@@ -13,6 +13,7 @@ from app.applications.apparel.modules.catalog.models import Product, ProductVari
 from app.applications.apparel.modules.catalog.services._common import (
     _PRODUCT_STATUSES,
     _positive_decimal,
+    workspace_scope_filter,
 )
 from app.core.sql import like_pattern
 from app.modules.errors import ConflictError, NotFoundError, ValidationError
@@ -50,6 +51,12 @@ def _clean_material(raw: str | None) -> str | None:
     return cleaned
 
 
+def _with_scope(statement, model):
+    """Apply the workspace predicate when the request is scoped (§151)."""
+    scope = workspace_scope_filter(model)
+    return statement if scope is None else statement.where(scope)
+
+
 class ProductServiceMixin:
     """Product CRUD, queries, and external sync methods."""
 
@@ -57,9 +64,12 @@ class ProductServiceMixin:
     async def get_product(session: AsyncSession, tenant_id: UUID, product_id: UUID) -> Product:
         product = (
             await session.execute(
-                select(Product).where(
-                    Product.id == product_id,
-                    Product.tenant_id == tenant_id,
+                _with_scope(
+                    select(Product).where(
+                        Product.id == product_id,
+                        Product.tenant_id == tenant_id,
+                    ),
+                    Product,
                 )
             )
         ).scalar_one_or_none()
@@ -485,9 +495,12 @@ class ProductServiceMixin:
         rows = (
             (
                 await session.execute(
-                    select(Product).where(
-                        Product.tenant_id == tenant_id,
-                        Product.id.in_(product_ids),
+                    _with_scope(
+                        select(Product).where(
+                            Product.tenant_id == tenant_id,
+                            Product.id.in_(product_ids),
+                        ),
+                        Product,
                     )
                 )
             )
