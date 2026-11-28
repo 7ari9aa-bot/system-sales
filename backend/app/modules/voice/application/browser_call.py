@@ -22,8 +22,12 @@ import logging
 import uuid
 from collections.abc import Awaitable, Callable
 
-from app.modules.voice.application.client_delegation import ClientDelegationService
+from app.modules.voice.application.client_delegation import (
+    ClientDelegationService,
+    TurnRequest,
+)
 from app.modules.voice.application.live_loop import LiveCallLoop
+from app.modules.voice.application.spoken_turns import TurnLedger
 from app.modules.voice.runtime.gpt_live import GptLiveConfig, GptLiveProvider, GptLiveUnavailable
 from app.modules.voice.runtime.gpt_live_transport import transport_factory
 
@@ -53,8 +57,14 @@ async def build_browser_call(
         raise GptLiveUnavailable("no gateway key is configured for voice")
 
     provider = GptLiveProvider(live_config, transport_factory=transport_factory)
+    # ONE ledger for the call: the delegation begins each turn on it, the assistant turn reads it
+    # to see whether that turn is still wanted, and the loop drops the turn on a barge-in.
+    ledger = TurnLedger()
     delegations = ClientDelegationService(
-        provider, _turn_runner(session_id, tenant_id, user_id, send_transcript)
+        provider,
+        _turn_runner(session_id, tenant_id, user_id, send_transcript, ledger),
+        call_id=str(session_id),
+        ledger=ledger,
     )
     loop = LiveCallLoop(
         provider,
@@ -81,7 +91,13 @@ async def _tell(send_transcript: TranscriptSender | None, role: str, text: str) 
         logger.debug("voice.transcript_send_failed role=%s", role, exc_info=True)
 
 
-def _turn_runner(session_id, tenant_id, user_id, send_transcript: TranscriptSender | None = None):
+def _turn_runner(
+    session_id,
+    tenant_id,
+    user_id,
+    send_transcript: TranscriptSender | None = None,
+    ledger: TurnLedger | None = None,
+):
     """Answer a delegation with the same assistant turn the text route runs.
 
     The caller was resolved once, over HTTP, when the ticket was minted; here that
@@ -90,12 +106,15 @@ def _turn_runner(session_id, tenant_id, user_id, send_transcript: TranscriptSend
     so a spoken turn is governed by the same rules as a typed one and not by a
     second, weaker copy of them. A user who lost access between the ticket and the
     answer is refused by that same gate.
+
+    The turn arrives with the id the delegation minted for it and goes down the
+    same ledger, so the answer can be recognised as stale before it is spoken.
     """
 
-    async def run(transcript: str, idempotency_key: str) -> str:
-        if not (transcript or "").strip():
+    async def run(request: TurnRequest) -> str:
+        if not (request.transcript or "").strip():
             return ""
-        await _tell(send_transcript, "user", transcript)
+        await _tell(send_transcript, "user", request.transcript)
         from app.core.db import get_sessionmaker
         from app.modules.ai.budget import SHORT_TRANSACTION_FLAG
         from app.modules.identity.deps import build_tenant_context_for_user
@@ -119,10 +138,16 @@ def _turn_runner(session_id, tenant_id, user_id, send_transcript: TranscriptSend
                 session,
                 ctx,
                 session_id=session_id,
-                text=transcript,
-                idempotency_key=idempotency_key,
+                text=request.transcript,
+                idempotency_key=request.idempotency_key,
+                turn=request.turn,
+                ledger=ledger,
             )
             await session.commit()
+            if result.superseded:
+                # The caller asked something else while this one was being answered. The record
+                # keeps the work; the audio and the caption do not.
+                return ""
             answer = str(result.content or "")
             await _tell(send_transcript, "assistant", answer)
             return answer
