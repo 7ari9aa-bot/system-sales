@@ -146,22 +146,38 @@ def _move(source: str, target: str) -> None:
         )
 
 
-def _best_effort(statement: str) -> None:
-    """Run a privilege statement, but never fail the deploy over one.
+def _guarded(statement: str) -> str:
+    """Wrap a privilege statement in the two guards a deploy needs.
 
-    The role setting is what makes unqualified names resolve, so it matters; it is
-    also already applied on a database that was split by hand. Where the migration
-    runs as a role that may not grant or alter, the statement is skipped with a
-    notice instead of aborting a container start - the tables still move, and ops
-    sets the default out of band.
+    ``pg_roles`` is the first: on a fresh database ``provision.py`` creates
+    ``sales_app`` *after* ``alembic upgrade head``, so a GRANT or ALTER ROLE here
+    runs before the role exists and Postgres answers ``role "sales_app" does not
+    exist`` (SQLSTATE ``undefined_object``) - which aborted every later migration
+    on an empty database (CI, a new environment) while passing on the production
+    database, where the role already existed.
+
+    ``insufficient_privilege`` is the second: where the migration runs as a role
+    that may not grant or alter, the statement is skipped with a notice instead of
+    aborting a container start - the tables still move, and ``provision.py``
+    applies the same search_path once the role exists.
+
+    The SQL is built by a pure function so a test can read it without a database.
     """
-    op.execute(
-        "DO $$ BEGIN "
-        + statement
-        + " EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'skipped: "
-        + statement.replace("'", "''")
-        + "'; END $$;"
+    escaped = statement.replace("'", "''")
+    return (
+        f"DO $$ BEGIN "
+        f"IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{APP_ROLE}') THEN "
+        f"{statement} "
+        f"END IF; "
+        f"EXCEPTION WHEN insufficient_privilege OR undefined_object "
+        f"THEN RAISE NOTICE 'skipped: {escaped}'; "
+        f"END $$;"
     )
+
+
+def _best_effort(statement: str) -> None:
+    """Run a privilege statement, but never fail the deploy over one."""
+    op.execute(_guarded(statement))
 
 
 def upgrade() -> None:

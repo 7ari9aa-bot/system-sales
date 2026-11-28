@@ -593,7 +593,15 @@ async def setup_app_role(conn: asyncpg.Connection, password: str) -> None:
     # Supabase, pgvector lives there, and the memory/knowledge cosine queries
     # fail to resolve `extensions.vector <=> unknown` without it — aborting
     # the whole worker transaction (the Oct-19 telegram silence).
-    await conn.execute('ALTER ROLE sales_app SET search_path = "$user", public, extensions')
+    #
+    # It must also lead with the sector schemas. The ORM models declare no
+    # ``schema=`` and rely on the search_path that
+    # ``fe2026112801_apparel_schema_split`` sets; provisioning used to overwrite
+    # it with ``"$user", public, extensions``, which would have hidden every
+    # apparel and platform table from the runtime role on the next provision run.
+    await conn.execute(
+        'ALTER ROLE sales_app SET search_path = apparel, platform, "$user", public, extensions'
+    )
     grants = [
         "GRANT USAGE ON SCHEMA public TO sales_app",
         (
@@ -603,7 +611,24 @@ async def setup_app_role(conn: asyncpg.Connection, password: str) -> None:
         (
             "DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sales_app') AND "
             "EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'extensions') THEN "
-            'ALTER ROLE sales_app SET search_path = "$user", public, extensions; '
+            "ALTER ROLE sales_app SET search_path = apparel, platform, "
+            '"$user", public, extensions; '
+            "END IF; END $$;"
+        ),
+        # The sector schemas hold the shop's trading tables; the runtime role needs
+        # the same USAGE and table privileges there that it has on public.
+        (
+            "DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'apparel') "
+            "THEN GRANT USAGE ON SCHEMA apparel TO sales_app; "
+            "GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA apparel TO sales_app; "
+            "GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA apparel TO sales_app; "
+            "END IF; END $$;"
+        ),
+        (
+            "DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'platform') "
+            "THEN GRANT USAGE ON SCHEMA platform TO sales_app; "
+            "GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA platform TO sales_app; "
+            "GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA platform TO sales_app; "
             "END IF; END $$;"
         ),
         "GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO sales_app",
