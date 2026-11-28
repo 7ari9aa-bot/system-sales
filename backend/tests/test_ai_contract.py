@@ -101,7 +101,8 @@ def _app(session: Any = None) -> FastAPI:
         role_code="owner",
         # settings:write + settings:read: the trace routes are operator-gated
         # (P1-3) and the owner role carries both.
-        permission_codes={"settings:write", "settings:read"},
+        # The AI surface is an addon: these operator routes need its code too.
+        permission_codes={"settings:write", "settings:read", "apparel.ai_support.use"},
     )
 
     app = FastAPI()
@@ -838,7 +839,7 @@ async def test_a_real_numeric_cost_row_leaves_the_api_as_an_exact_string(
         user=AuthedUser(id=USER, tenant_id=tenant_ctx.tenant_id, role_code="owner"),
         tenant_id=tenant_ctx.tenant_id,
         role_code="owner",
-        permission_codes={"settings:write"},
+        permission_codes={"settings:write", "apparel.ai_support.use"},
     )
 
     async def _fake_ctx() -> TenantContext:

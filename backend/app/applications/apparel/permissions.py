@@ -89,6 +89,18 @@ PERMISSIONS: tuple[ApparelPermission, ...] = (
         "apparel.integrations.manage", "integrations", "إدارة التكاملات", "Manage integrations"
     ),
     ApparelPermission("apparel.ai.manage", "ai", "إعدادات الذكاء الاصطناعي", "Manage AI settings"),
+    ApparelPermission(
+        "apparel.ai_support.use",
+        "ai",
+        "استخدام مساعد خدمة العملاء",
+        "Use the customer support assistant",
+    ),
+    ApparelPermission(
+        "apparel.ai_intelligence.view",
+        "ai",
+        "عرض تحليلات الذكاء الاصطناعي",
+        "View AI analytics",
+    ),
 )
 
 _BY_CODE: dict[str, ApparelPermission] = {permission.code: permission for permission in PERMISSIONS}

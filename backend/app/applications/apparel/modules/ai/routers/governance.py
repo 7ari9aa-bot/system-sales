@@ -4,11 +4,11 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 
-from app.core.errors import ConflictError, NotFoundError, ValidationError
+from app.applications.apparel.guard import require_addon
 from app.applications.apparel.modules.ai.approvals import ApprovalService
 from app.applications.apparel.modules.ai.models import AIHandover
 from app.applications.apparel.modules.ai.policy import AIProviderPolicyService
@@ -29,8 +29,12 @@ from app.applications.apparel.modules.ai.schemas import (
     PolicyList,
     PolicyOut,
 )
+from app.core.errors import ConflictError, NotFoundError, ValidationError
 
-router = APIRouter(prefix="/ai", tags=["ai"])
+router = APIRouter(
+    dependencies=[Depends(require_addon("apparel.ai_support.use"))],
+    prefix="/ai", tags=["ai"],
+)
 
 
 # ---------- approvals (§135) ----------

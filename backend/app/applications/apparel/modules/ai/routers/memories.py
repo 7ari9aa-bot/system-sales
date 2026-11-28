@@ -4,18 +4,22 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from app.core.errors import NotFoundError
-from app.core.pagination import paginate
+from app.applications.apparel.guard import require_addon
 from app.applications.apparel.modules.ai import knowledge
 from app.applications.apparel.modules.ai.models import Memory
 from app.applications.apparel.modules.ai.routers._deps import SettingsCtx, TenantContext
 from app.applications.apparel.modules.ai.schemas import MemoryList, MemoryOut
+from app.core.errors import NotFoundError
+from app.core.pagination import paginate
 
-router = APIRouter(prefix="/ai", tags=["ai"])
+router = APIRouter(
+    dependencies=[Depends(require_addon("apparel.ai_support.use"))],
+    prefix="/ai", tags=["ai"],
+)
 
 
 # ---------- memories (§158 staff review surface) ----------

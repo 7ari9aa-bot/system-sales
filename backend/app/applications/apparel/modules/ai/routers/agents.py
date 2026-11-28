@@ -2,11 +2,10 @@
 
 import uuid
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy import select
 
-from app.core.errors import NotFoundError
-from app.core.idempotency import IfMatch, apply_etag, apply_versioned_update
+from app.applications.apparel.guard import require_addon
 from app.applications.apparel.modules.ai.models import Agent
 from app.applications.apparel.modules.ai.routers._deps import (
     SettingsCtx,
@@ -22,8 +21,13 @@ from app.applications.apparel.modules.ai.schemas import (
     AgentUpdateRequest,
     AgentVersionOut,
 )
+from app.core.errors import NotFoundError
+from app.core.idempotency import IfMatch, apply_etag, apply_versioned_update
 
-router = APIRouter(prefix="/ai", tags=["ai"])
+router = APIRouter(
+    dependencies=[Depends(require_addon("apparel.ai_support.use"))],
+    prefix="/ai", tags=["ai"],
+)
 
 
 @router.get("/agent-kinds")
@@ -68,9 +72,9 @@ async def list_agents(ctx: TenantCtxDep) -> list[AgentOut]:
 
 @router.post("/agents", status_code=201)
 async def create_agent(ctx: SettingsCtx, body: AgentCreateRequest) -> AgentOut:
-    from app.core.errors import ConflictError, ValidationError
     from app.applications.apparel.modules.ai.core.registry import AgentRegistry
     from app.applications.apparel.modules.ai.models import AgentTool
+    from app.core.errors import ConflictError, ValidationError
 
     defn = AgentRegistry.get_or_none(body.kind)
     if defn is None:

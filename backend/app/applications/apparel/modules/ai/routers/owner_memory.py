@@ -17,11 +17,14 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.core.errors import ConflictError, DomainError, NotFoundError
-from app.applications.apparel.modules.ai.owner_habits_service import HabitNotFound, OwnerHabitService
+from app.applications.apparel.guard import require_addon
+from app.applications.apparel.modules.ai.owner_habits_service import (
+    HabitNotFound,
+    OwnerHabitService,
+)
 from app.applications.apparel.modules.ai.owner_memory import (
     MAX_ACTIVE_MEMORIES,
     MAX_MEMORY_CHARS,
@@ -29,9 +32,13 @@ from app.applications.apparel.modules.ai.owner_memory import (
     OwnerMemoryService,
 )
 from app.applications.apparel.modules.ai.routers._deps import AnalyticsCtx
+from app.core.errors import ConflictError, DomainError, NotFoundError
 
 # The prefix lives on THIS router: the aggregator copies routes as they are, it does not add "/ai".
-router = APIRouter(prefix="/ai", tags=["ai"])
+router = APIRouter(
+    dependencies=[Depends(require_addon("apparel.ai_support.use"))],
+    prefix="/ai", tags=["ai"],
+)
 
 _MESSAGES = {
     "sensitive": "الملاحظة دي شكلها سر (باسورد أو كارت أو رقم قومي أو مفتاح) ومبتتحفظش.",

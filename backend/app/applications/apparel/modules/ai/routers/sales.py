@@ -4,9 +4,9 @@ import uuid
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
-from app.core.db import bind_tenant
+from app.applications.apparel.guard import require_addon
 from app.applications.apparel.modules.ai.agents.sales_intelligence.agent import (
     AnalysisOut as SalesAnalysisOut,
 )
@@ -44,8 +44,12 @@ from app.applications.apparel.modules.ai.chat.schemas import (
 )
 from app.applications.apparel.modules.ai.chat.turns import retry_chat_turn, turn_session
 from app.applications.apparel.modules.ai.routers._deps import AnalyticsAICtx, AnalyticsCtx
+from app.core.db import bind_tenant
 
-router = APIRouter(prefix="/ai", tags=["ai"])
+router = APIRouter(
+    dependencies=[Depends(require_addon("apparel.ai_support.use"))],
+    prefix="/ai", tags=["ai"],
+)
 
 
 @router.post("/sales/analyses")
@@ -125,8 +129,8 @@ async def create_deep_analysis(
 @router.get("/sales/analyses/{analysis_id}", response_model=SalesAnalysisStoredOut)
 async def get_sales_analysis(ctx: AnalyticsCtx, analysis_id: uuid.UUID) -> SalesAnalysisStoredOut:
     """§12.4 — a stored analysis: the immutable pack plus its graded findings."""
-    from app.core.errors import NotFoundError
     from app.applications.apparel.modules.analytics.persistence import load_analysis
+    from app.core.errors import NotFoundError
 
     stored = await load_analysis(ctx.session, ctx.tenant_id, analysis_id)
     if stored is None:

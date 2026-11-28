@@ -2,13 +2,17 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 
-from app.core.pagination import paginate
+from app.applications.apparel.guard import require_addon
 from app.applications.apparel.modules.ai import knowledge, policies
 from app.applications.apparel.modules.ai.models import KnowledgeItem
-from app.applications.apparel.modules.ai.routers._deps import SettingsCtx, SettingsReadCtx, TenantCtxDep
+from app.applications.apparel.modules.ai.routers._deps import (
+    SettingsCtx,
+    SettingsReadCtx,
+    TenantCtxDep,
+)
 from app.applications.apparel.modules.ai.schemas import (
     KnowledgeIngested,
     KnowledgeIngestRequest,
@@ -18,8 +22,12 @@ from app.applications.apparel.modules.ai.schemas import (
     StorePolicyOut,
     StorePolicySaveRequest,
 )
+from app.core.pagination import paginate
 
-router = APIRouter(prefix="/ai", tags=["ai"])
+router = APIRouter(
+    dependencies=[Depends(require_addon("apparel.ai_support.use"))],
+    prefix="/ai", tags=["ai"],
+)
 
 
 @router.post("/knowledge", status_code=201, response_model=KnowledgeIngested)

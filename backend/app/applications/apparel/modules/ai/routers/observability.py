@@ -5,13 +5,18 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
-from app.core.errors import NotFoundError
+from app.applications.apparel.guard import require_addon
 from app.applications.apparel.modules.ai.models import AIUsage
-from app.applications.apparel.modules.ai.routers._deps import ApproveCtx, SettingsCtx, SettingsReadCtx, TenantCtxDep
+from app.applications.apparel.modules.ai.routers._deps import (
+    ApproveCtx,
+    SettingsCtx,
+    SettingsReadCtx,
+    TenantCtxDep,
+)
 from app.applications.apparel.modules.ai.schemas import (
     EvaluationList,
     EvaluationOut,
@@ -27,8 +32,12 @@ from app.applications.apparel.modules.ai.trace import (
     list_evaluations,
     update_evaluation_status,
 )
+from app.core.errors import NotFoundError
 
-router = APIRouter(prefix="/ai", tags=["ai"])
+router = APIRouter(
+    dependencies=[Depends(require_addon("apparel.ai_support.use"))],
+    prefix="/ai", tags=["ai"],
+)
 
 
 @router.get("/usage/summary", response_model=UsageSummaryOut)
