@@ -10,14 +10,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from app.platform.applications.dependencies import workspace_gate
-from app.modules.errors import ValidationError
-from app.platform.identity.deps import (
-    TenantContext,
-    TenantCtxDep,
-    get_tenant_ctx,
-    require_permission,
-)
+from app.applications.apparel.guard import require_addon
 from app.applications.apparel.modules.inventory.reconciliation import InventoryReconciliationService
 from app.applications.apparel.modules.inventory.service import (
     MOVEMENT_DIRECTION_PATTERN,
@@ -35,6 +28,20 @@ from app.applications.apparel.modules.inventory.service import (
 )
 from app.applications.apparel.modules.inventory.services.expiry import expiry_report
 from app.applications.apparel.modules.inventory.services.screens import visible_screens
+from app.modules.errors import ValidationError
+from app.platform.applications.dependencies import workspace_gate
+from app.platform.identity.deps import (
+    TenantContext,
+    TenantCtxDep,
+    get_tenant_ctx,
+    require_permission,
+)
+
+# The addon gates are module-level singletons: the same dependency object on every
+# advanced route, declared once so a route cannot be added under an advanced path
+# without it, and so no default argument calls a function (ruff B008).
+_WAREHOUSE_ADDON = Depends(require_addon("apparel.warehouse.manage"))
+_ADVANCED_ADDON = Depends(require_addon("apparel.inventory_advanced.view"))
 
 
 async def _inventory_gate(ctx: TenantContext = Depends(get_tenant_ctx)):
@@ -317,7 +324,7 @@ class PutawayRequest(BaseModel):
     quantity: int = Field(gt=0)
 
 
-@router.post("/relocate", status_code=201)
+@router.post("/relocate", status_code=201, dependencies=[_WAREHOUSE_ADDON])
 async def relocate_stock(
     body: RelocateRequest,
     ctx: TenantContext = Depends(require_permission("inventory:write")),
@@ -335,7 +342,7 @@ async def relocate_stock(
     return {"id": str(mov.id), "quantity": mov.quantity}
 
 
-@router.post("/putaway", status_code=201)
+@router.post("/putaway", status_code=201, dependencies=[_WAREHOUSE_ADDON])
 async def putaway_stock(
     body: PutawayRequest,
     ctx: TenantContext = Depends(require_permission("inventory:write")),
@@ -374,7 +381,7 @@ class InspectionCompleteRequest(BaseModel):
     note: str | None = Field(default=None, max_length=2000)
 
 
-@router.post("/inspections", status_code=201)
+@router.post("/inspections", status_code=201, dependencies=[_WAREHOUSE_ADDON])
 async def create_inspection(
     body: InspectionCreateRequest,
     ctx: TenantContext = Depends(require_permission("inventory:write")),
@@ -403,7 +410,11 @@ async def get_inspection(inspection_id: uuid.UUID, ctx: TenantCtxDep):
     }
 
 
-@router.post("/inspections/{inspection_id}/results", status_code=201)
+@router.post(
+    "/inspections/{inspection_id}/results",
+    status_code=201,
+    dependencies=[_WAREHOUSE_ADDON],
+)
 async def record_inspection_result(
     inspection_id: uuid.UUID,
     body: InspectionResultRequest,
@@ -422,7 +433,7 @@ async def record_inspection_result(
     return {"id": str(res.id), "inspection_id": str(res.inspection_id), "verdict": res.verdict}
 
 
-@router.post("/inspections/{inspection_id}/complete")
+@router.post("/inspections/{inspection_id}/complete", dependencies=[_WAREHOUSE_ADDON])
 async def complete_inspection(
     inspection_id: uuid.UUID,
     body: InspectionCompleteRequest,
@@ -480,7 +491,7 @@ class TransferReceiveRequest(BaseModel):
     note: str | None = Field(default=None, max_length=2000)
 
 
-@router.get("/transfers")
+@router.get("/transfers", dependencies=[_WAREHOUSE_ADDON])
 async def list_transfers(
     ctx: TenantCtxDep,
     status: str | None = None,
@@ -521,7 +532,7 @@ async def get_transfer(transfer_id: uuid.UUID, ctx: TenantCtxDep):
     }
 
 
-@router.post("/transfers", status_code=201)
+@router.post("/transfers", status_code=201, dependencies=[_WAREHOUSE_ADDON])
 async def create_transfer(
     body: TransferCreateRequest,
     ctx: TenantContext = Depends(require_permission("inventory:write")),
@@ -537,7 +548,7 @@ async def create_transfer(
     return {"id": str(tr.id), "status": tr.status}
 
 
-@router.post("/transfers/{transfer_id}/ship")
+@router.post("/transfers/{transfer_id}/ship", dependencies=[_WAREHOUSE_ADDON])
 async def ship_transfer(
     transfer_id: uuid.UUID,
     body: TransferShipRequest,
@@ -559,7 +570,7 @@ async def ship_transfer(
     return {"shipment_id": str(sh.id), "transfer_id": str(transfer_id)}
 
 
-@router.post("/transfers/{transfer_id}/receive")
+@router.post("/transfers/{transfer_id}/receive", dependencies=[_WAREHOUSE_ADDON])
 async def receive_transfer(
     transfer_id: uuid.UUID,
     body: TransferReceiveRequest,
@@ -605,7 +616,7 @@ class StocktakeCountRequest(BaseModel):
     counts: list[StocktakeCountLineIn] | None = None
 
 
-@router.get("/stocktakes")
+@router.get("/stocktakes", dependencies=[_WAREHOUSE_ADDON])
 async def list_stocktakes(
     ctx: TenantCtxDep,
     warehouse_id: uuid.UUID | None = None,
@@ -620,7 +631,7 @@ async def get_stocktake(stocktake_id: uuid.UUID, ctx: TenantCtxDep):
     return await StocktakeService.detail(ctx.session, ctx.tenant_id, stocktake_id=stocktake_id)
 
 
-@router.post("/stocktakes", status_code=201)
+@router.post("/stocktakes", status_code=201, dependencies=[_WAREHOUSE_ADDON])
 async def create_stocktake(
     body: StocktakeCreateRequest,
     ctx: TenantContext = Depends(require_permission("inventory:write")),
@@ -639,7 +650,7 @@ async def create_stocktake(
     return {"id": str(st.id), "status": st.status, "warehouse_id": str(st.warehouse_id)}
 
 
-@router.post("/stocktakes/{stocktake_id}/count")
+@router.post("/stocktakes/{stocktake_id}/count", dependencies=[_WAREHOUSE_ADDON])
 async def record_stocktake_count(
     stocktake_id: uuid.UUID,
     body: StocktakeCountRequest,
@@ -670,7 +681,7 @@ async def record_stocktake_count(
     }
 
 
-@router.post("/stocktakes/{stocktake_id}/complete")
+@router.post("/stocktakes/{stocktake_id}/complete", dependencies=[_WAREHOUSE_ADDON])
 async def complete_stocktake(
     stocktake_id: uuid.UUID,
     ctx: TenantContext = Depends(require_permission("inventory:write")),
@@ -701,7 +712,7 @@ class PolicySetRequest(BaseModel):
     preferred_supplier_id: uuid.UUID | None = None
 
 
-@router.get("/replenishment/policies")
+@router.get("/replenishment/policies", dependencies=[_ADVANCED_ADDON])
 async def list_replenishment_policies(
     ctx: TenantCtxDep,
     warehouse_id: uuid.UUID | None = None,
@@ -730,7 +741,7 @@ async def list_replenishment_policies(
     ]
 
 
-@router.post("/replenishment/policies", status_code=201)
+@router.post("/replenishment/policies", status_code=201, dependencies=[_ADVANCED_ADDON])
 async def set_replenishment_policy(
     body: PolicySetRequest,
     ctx: TenantContext = Depends(require_permission("inventory:write")),
@@ -757,7 +768,7 @@ async def set_replenishment_policy(
     }
 
 
-@router.get("/replenishment/suggestions")
+@router.get("/replenishment/suggestions", dependencies=[_ADVANCED_ADDON])
 async def list_reorder_suggestions(
     ctx: TenantCtxDep,
     warehouse_id: uuid.UUID | None = None,
@@ -793,7 +804,7 @@ async def list_reorder_suggestions(
     ]
 
 
-@router.post("/replenishment/generate")
+@router.post("/replenishment/generate", dependencies=[_ADVANCED_ADDON])
 async def generate_reorder_suggestions(
     ctx: TenantContext = Depends(require_permission("inventory:write")),
     warehouse_id: uuid.UUID | None = None,
@@ -804,7 +815,7 @@ async def generate_reorder_suggestions(
     return {"generated_count": len(suggestions)}
 
 
-@router.post("/replenishment/suggestions/{suggestion_id}/approve")
+@router.post("/replenishment/suggestions/{suggestion_id}/approve", dependencies=[_ADVANCED_ADDON])
 async def approve_reorder_suggestion(
     suggestion_id: uuid.UUID,
     ctx: TenantContext = Depends(require_permission("inventory:write")),
@@ -818,7 +829,7 @@ async def approve_reorder_suggestion(
     }
 
 
-@router.post("/replenishment/suggestions/{suggestion_id}/dismiss")
+@router.post("/replenishment/suggestions/{suggestion_id}/dismiss", dependencies=[_ADVANCED_ADDON])
 async def dismiss_reorder_suggestion(
     suggestion_id: uuid.UUID,
     ctx: TenantContext = Depends(require_permission("inventory:write")),
@@ -839,7 +850,7 @@ class LandedCostCreateRequest(BaseModel):
     note: str | None = Field(default=None, max_length=500)
 
 
-@router.get("/valuation")
+@router.get("/valuation", dependencies=[_ADVANCED_ADDON])
 async def get_valuation(ctx: TenantCtxDep, warehouse_id: uuid.UUID | None = None):
     res = await ValuationService.calculate_valuation(
         ctx.session, ctx.tenant_id, warehouse_id=warehouse_id
@@ -852,7 +863,7 @@ async def get_valuation(ctx: TenantCtxDep, warehouse_id: uuid.UUID | None = None
     }
 
 
-@router.post("/landed-costs", status_code=201)
+@router.post("/landed-costs", status_code=201, dependencies=[_ADVANCED_ADDON])
 async def create_landed_cost(
     body: LandedCostCreateRequest,
     ctx: TenantContext = Depends(require_permission("inventory:write")),
@@ -885,7 +896,7 @@ class LandedCostAllocateRequest(BaseModel):
     items: list[LandedCostAllocateItemIn] | None = None
 
 
-@router.post("/landed-costs/{cost_id}/allocate")
+@router.post("/landed-costs/{cost_id}/allocate", dependencies=[_ADVANCED_ADDON])
 async def allocate_landed_cost(
     cost_id: uuid.UUID,
     body: LandedCostAllocateRequest,
@@ -905,7 +916,7 @@ async def allocate_landed_cost(
     }
 
 
-@router.post("/landed-costs/{cost_id}/post")
+@router.post("/landed-costs/{cost_id}/post", dependencies=[_ADVANCED_ADDON])
 async def post_landed_cost(
     cost_id: uuid.UUID,
     ctx: TenantContext = Depends(require_permission("inventory:write")),
@@ -968,13 +979,13 @@ async def set_tracking_policy(
     }
 
 
-@router.get("/expiry-report")
+@router.get("/expiry-report", dependencies=[_ADVANCED_ADDON])
 async def get_expiry_report(ctx: TenantCtxDep):
     """Expired and soon-to-expire batches; the owner sets the window."""
     return await expiry_report(ctx.session, ctx.tenant_id)
 
 
-@router.get("/variants/{variant_id}/lots")
+@router.get("/variants/{variant_id}/lots", dependencies=[_ADVANCED_ADDON])
 async def list_variant_lots(variant_id: uuid.UUID, ctx: TenantCtxDep):
     rows = await TraceabilityService.list_lots(ctx.session, ctx.tenant_id, variant_id=variant_id)
     return [
@@ -989,7 +1000,7 @@ async def list_variant_lots(variant_id: uuid.UUID, ctx: TenantCtxDep):
     ]
 
 
-@router.post("/variants/{variant_id}/lots", status_code=201)
+@router.post("/variants/{variant_id}/lots", status_code=201, dependencies=[_ADVANCED_ADDON])
 async def create_variant_lot(
     variant_id: uuid.UUID,
     body: LotCreateRequest,
@@ -1007,7 +1018,7 @@ async def create_variant_lot(
     return {"id": str(lot.id), "lot_code": lot.lot_code}
 
 
-@router.get("/variants/{variant_id}/serials")
+@router.get("/variants/{variant_id}/serials", dependencies=[_ADVANCED_ADDON])
 async def list_variant_serials(
     variant_id: uuid.UUID,
     ctx: TenantCtxDep,
@@ -1030,7 +1041,7 @@ async def list_variant_serials(
     ]
 
 
-@router.post("/variants/{variant_id}/serials", status_code=201)
+@router.post("/variants/{variant_id}/serials", status_code=201, dependencies=[_ADVANCED_ADDON])
 async def register_variant_serials(
     variant_id: uuid.UUID,
     body: SerialsRegisterRequest,
@@ -1154,7 +1165,11 @@ async def get_visible_screens(ctx: TenantCtxDep) -> dict[str, bool]:
     return await visible_screens(ctx.session, ctx.tenant_id)
 
 
-@router.get("/channel-allocations", response_model=list[ChannelAllocationOut])
+@router.get(
+    "/channel-allocations",
+    response_model=list[ChannelAllocationOut],
+    dependencies=[_ADVANCED_ADDON],
+)
 async def list_channel_allocations(
     ctx: TenantCtxDep,
     warehouse_id: uuid.UUID | None = None,
@@ -1181,7 +1196,12 @@ async def list_channel_allocations(
     ]
 
 
-@router.post("/channel-allocations", response_model=ChannelAllocationOut, status_code=201)
+@router.post(
+    "/channel-allocations",
+    response_model=ChannelAllocationOut,
+    status_code=201,
+    dependencies=[_ADVANCED_ADDON],
+)
 async def set_channel_allocation(
     body: ChannelAllocationIn,
     ctx: TenantContext = Depends(require_permission("inventory:write")),
@@ -1237,7 +1257,7 @@ async def get_channel_availability(
 # ------------------------------------------------ checkout traceability ----
 
 
-@router.get("/variants/{variant_id}/checkout-traceability")
+@router.get("/variants/{variant_id}/checkout-traceability", dependencies=[_ADVANCED_ADDON])
 async def get_checkout_traceability(
     variant_id: uuid.UUID,
     ctx: TenantCtxDep,
@@ -1304,7 +1324,7 @@ async def mark_serials_sold(
     return {"ok": True, "count": len(body.serial_codes)}
 
 
-@router.post("/variants/{variant_id}/serials/mark-returned")
+@router.post("/variants/{variant_id}/serials/mark-returned", dependencies=[_ADVANCED_ADDON])
 async def mark_serials_returned(
     variant_id: uuid.UUID,
     body: MarkSerialsRequest,

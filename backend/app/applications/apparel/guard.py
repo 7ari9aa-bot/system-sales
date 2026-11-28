@@ -172,6 +172,28 @@ async def apparel_access(ctx: TenantContext, permission_code: str) -> ApparelAcc
     )
 
 
+def require_addon(permission_code: str) -> Callable[..., object]:
+    """One addon capability on one advanced route.
+
+    The licence gate answers "this workspace runs apparel". An addon gate
+    answers "this workspace bought this capability", which is a different
+    question with a different owner: the plan, not the application. It is
+    declared on the route that needs it, so an advanced operation cannot be
+    reached by a plan that does not include it.
+
+    Unknown codes fail at import time, exactly like ``require_apparel``.
+    """
+    get_permission(permission_code)
+
+    from fastapi import Depends  # noqa: F401  (the dependency contract needs it)
+
+    from app.platform.identity.deps import require_permission
+
+    dependency = require_permission(permission_code)
+    dependency.__name__ = f"require_addon_{permission_code.replace('.', '_')}"
+    return dependency
+
+
 def require_apparel(permission_code: str) -> Callable[..., object]:
     """Build the dependency a route declares.
 

@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 725,
-    "sha256": "70b4f08ed4f74b13cad51a3291227ace15aafcc14a8bb508b2b25d22a85f2cf6",
+    "sha256": "46df7cb01a7ffaacbcca0465f40e51b96455fa9ec463e9d1b778869943b73a77",
     "typed_operations": 408
   },
   "spec": {
@@ -59055,6 +59055,7 @@
       },
       "/api/v1/inventory/balances": {
         "get": {
+          "description": "Balances with the sellable quantity already worked out.\n\n`quarantined` is a subset of `on_hand` held for inspection, so the shelf is\nonly sellable minus that hold and minus what is reserved. The model defines\navailability as `on_hand - quarantined - reserved`; a response that omitted\nthe quarantine left every reader to guess it, so the arithmetic is returned\ninstead of being re-derived per client.",
           "operationId": "list_balances_api_v1_inventory_balances_get",
           "parameters": [
             {

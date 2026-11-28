@@ -38,6 +38,21 @@ PERMISSIONS: tuple[ApparelPermission, ...] = (
     ApparelPermission("apparel.products.edit", "catalog", "تعديل منتج", "Edit products"),
     ApparelPermission("apparel.products.delete", "catalog", "حذف منتج", "Delete products"),
     ApparelPermission("apparel.products.import", "catalog", "استيراد منتجات", "Import products"),
+    # Addons: capabilities a plan can include on top of the core shop. The
+    # routes they unlock carry these codes (inventory advanced operations), so
+    # "declared but not enforced" cannot happen quietly again.
+    ApparelPermission(
+        "apparel.warehouse.manage",
+        "inventory",
+        "إدارة عمليات المستودع المتقدمة",
+        "Manage advanced warehouse operations",
+    ),
+    ApparelPermission(
+        "apparel.inventory_advanced.view",
+        "inventory",
+        "عرض التقييم والتجديد والتتبع",
+        "View valuation, replenishment and traceability",
+    ),
     ApparelPermission("apparel.expenses.view", "expenses", "عرض المصروفات", "View expenses"),
     ApparelPermission("apparel.expenses.edit", "expenses", "تسجيل وتعديل المصروفات", "Manage expenses"),
     ApparelPermission("apparel.inventory.view", "inventory", "عرض المخزون", "View inventory"),
