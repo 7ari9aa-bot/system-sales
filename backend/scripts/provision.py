@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -35,6 +36,82 @@ import asyncpg  # noqa: E402
 from _bootstrap import load_settings  # noqa: E402
 
 from app.core.model_registry import Base  # noqa: E402
+
+#: The schemas a table may live in, most specific first. The apparel split moved the
+#: shop's trading tables to ``apparel`` and the owner console's to ``platform``;
+#: provisioning statements were written when everything was in ``public``.
+SCHEMA_PRIORITY = ("apparel", "platform", "public")
+
+TABLE_REF = re.compile(r"\bpublic\.([a-z_][a-z0-9_]*)\b")
+
+
+def _qualify(statement: str, schemas: dict[str, str]) -> str:
+    """Point every ``public.<table>`` at the schema the table actually lives in.
+
+    Only names the catalog reports as tables are rewritten, so a function such as
+    ``public.resolve_channel_tenant(...)`` keeps its qualified name. A table that is
+    still in ``public`` is left untouched, which is what makes this safe on a
+    database that has not been split yet.
+    """
+
+    def _swap(match: re.Match[str]) -> str:
+        name = match.group(1)
+        schema = schemas.get(name)
+        return match.group(0) if schema in (None, "public") else f"{schema}.{name}"
+
+    return TABLE_REF.sub(_swap, statement)
+
+
+async def _table_schemas(conn) -> dict[str, str]:
+    """Every table name the app knows, mapped to the schema that holds it."""
+    rows = await conn.fetch(
+        """
+        SELECT c.relname AS name, n.nspname AS schema
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE c.relkind IN ('r', 'p', 'v')
+          AND n.nspname = ANY($1::text[])
+        """,
+        list(SCHEMA_PRIORITY),
+    )
+    resolved: dict[str, str] = {}
+    for row in sorted(rows, key=lambda r: SCHEMA_PRIORITY.index(r["schema"])):
+        resolved.setdefault(row["name"], row["schema"])
+    return resolved
+
+
+class _SchemaAwareConnection:
+    """A connection that resolves ``public.<table>`` before Postgres sees it.
+
+    The alternative - rewriting seventy statements by hand - would encode today's
+    schema layout into provisioning and break again the next time a table moves.
+    """
+
+    def __init__(self, conn, schemas: dict[str, str]) -> None:
+        self._conn = conn
+        self._schemas = schemas
+
+    def __getattr__(self, name):
+        return getattr(self._conn, name)
+
+    def _sql(self, query: str) -> str:
+        return _qualify(query, self._schemas) if isinstance(query, str) else query
+
+    async def execute(self, query: str, *args, **kwargs):
+        return await self._conn.execute(self._sql(query), *args, **kwargs)
+
+    async def executemany(self, query: str, *args, **kwargs):
+        return await self._conn.executemany(self._sql(query), *args, **kwargs)
+
+    async def fetch(self, query: str, *args, **kwargs):
+        return await self._conn.fetch(self._sql(query), *args, **kwargs)
+
+    async def fetchrow(self, query: str, *args, **kwargs):
+        return await self._conn.fetchrow(self._sql(query), *args, **kwargs)
+
+    async def fetchval(self, query: str, *args, **kwargs):
+        return await self._conn.fetchval(self._sql(query), *args, **kwargs)
+
 
 GUC = "app.tenant_id"
 USER_GUC = "app.user_id"
@@ -823,7 +900,8 @@ async def main() -> None:
                 except Exception:
                     existing = {}
     app_password = existing or settings.sales_app_db_password or _random_password()
-    conn = await asyncpg.connect(dsn, timeout=20)
+    raw = await asyncpg.connect(dsn, timeout=20)
+    conn = _SchemaAwareConnection(raw, await _table_schemas(raw))
     try:
         await setup_app_role(conn, app_password)
         statements = _rls_statements()
@@ -917,7 +995,7 @@ async def main() -> None:
         """
         await conn.execute(infra_rls_sql)
     finally:
-        await conn.close()
+        await raw.close()
 
     try:
         from app.applications.apparel.modules.ai.core.provisioning import backfill_all_tenants
