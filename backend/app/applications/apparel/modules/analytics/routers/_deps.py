@@ -9,9 +9,9 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.applications.apparel.guard import require_addon
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.analytics import service as analytics_service
 from app.applications.apparel.modules.analytics.timekit import ResolvedTimezone
+from app.core.errors import ValidationError
 from app.platform.identity.deps import TenantContext, require_permission
 from app.platform.identity.deps import (
     TenantCtxDep as TenantCtxDep,  # noqa: F401  — re-exported for metrics.py

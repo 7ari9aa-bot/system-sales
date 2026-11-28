@@ -32,7 +32,9 @@ def _codes(route: APIRoute) -> set[str]:
 def test_every_analytics_route_requires_the_intelligence_addon() -> None:
     routes = [r for r in analytics_router.routes if isinstance(r, APIRoute)]
     assert routes, "the analytics router mounted no routes"
-    ungated = sorted(f"{sorted(r.methods)} {r.path}" for r in routes if AI_INTELLIGENCE not in _codes(r))
+    ungated = sorted(
+        f"{sorted(r.methods)} {r.path}" for r in routes if AI_INTELLIGENCE not in _codes(r)
+    )
     assert ungated == [], f"analytics routes reachable without the addon: {ungated}"
 
 
