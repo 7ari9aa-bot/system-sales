@@ -88,6 +88,8 @@ _VOICE_UNWIRED_WHY = (
 
 KNOWN_DEAD_MODULES: dict[str, str] = {
     # --- voice: unwired until the assistant turn service owns the call ---
+    # transcript_sync is NOT here any more: the live spoken turn writes its question and its
+    # voice_turns row through it (assistant_turn.run_voice_turn), so it has a real caller.
     "app.modules.voice.application.customer_context": _VOICE_UNWIRED_WHY,
     "app.modules.voice.application.hardening": _VOICE_UNWIRED_WHY,
     "app.modules.voice.application.inbound_calls": _VOICE_UNWIRED_WHY,
