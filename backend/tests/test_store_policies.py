@@ -247,5 +247,8 @@ def test_the_routes_are_gated_by_settings_permissions() -> None:
         (route,) = [r for r in router.routes if r.path == path and method in r.methods]
         return {d.call.code for d in route.dependant.dependencies if hasattr(d.call, "code")}
 
-    assert codes("/ai/store-policies", "GET") == {"settings:read"}
-    assert codes("/ai/store-policies/{key}", "PUT") == {"settings:write"}
+    # The router also carries the add-on gate (`require_addon("apparel.ai_support.use")`),
+    # so a workspace that never bought the agent cannot read or rewrite the policies
+    # the agent quotes even if the reader holds settings access.
+    assert codes("/ai/store-policies", "GET") == {"settings:read", "apparel.ai_support.use"}
+    assert codes("/ai/store-policies/{key}", "PUT") == {"settings:write", "apparel.ai_support.use"}

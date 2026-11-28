@@ -10,6 +10,7 @@ import uuid
 import sqlalchemy as sa
 
 from app.core.errors import ConflictError, NotFoundError, ValidationError
+from app.core.workspace_hooks import workspace_created
 from app.platform.identity.models import (
     Location,
     TenantUser,
@@ -134,6 +135,12 @@ class HierarchyService:
         ws = Workspace(tenant_id=tenant_id, name=name, slug=slug)
         session.add(ws)
         await session.flush()
+        # A workspace is licensed from the moment it exists: the applications
+        # layer installs what the account's plan covers. Without this the shop
+        # would have no installation rows until it finished the setup dialog,
+        # and every gated route would answer 403 workspace_not_configured -
+        # including the screens the setup needs (core/workspace_hooks.py).
+        await workspace_created(session, tenant_id=tenant_id, workspace_id=ws.id)
         return ws
 
     @staticmethod

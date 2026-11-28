@@ -87,7 +87,7 @@ def test_an_entitled_and_active_application_passes(facts_from_ctx) -> None:
     assert result.reason == "allowed"
 
 
-def test_a_workspace_with_no_installations_at_all_is_refused(facts_from_ctx) -> None:
+def test_a_workspace_with_no_installations_at_all_is_refused(facts_from_ctx, monkeypatch) -> None:
     """No installation row means no licence.
 
     This used to pass as "the gate cannot speak for it", which is how a
@@ -96,6 +96,10 @@ def test_a_workspace_with_no_installations_at_all_is_refused(facts_from_ctx) -> 
     """
     ctx = _Ctx(states={}, entitled=set())
     facts_from_ctx(ctx)
+    # The suite turns the staged-rollout hatch on for its fixture workspaces
+    # (tests/conftest.py); this test is about the production default, so it
+    # pins the hatch shut.
+    monkeypatch.setattr(dependencies.get_settings(), "application_gate_allow_unconfigured", False)
     with pytest.raises(PermissionDeniedError, match="workspace_not_configured"):
         _gate(ctx)
 
@@ -106,10 +110,11 @@ def test_a_route_without_a_facts_provider_refuses_to_run() -> None:
         dependency()
 
 
-def test_the_refusal_is_logged_with_the_reason(facts_from_ctx, caplog) -> None:
+def test_the_refusal_is_logged_with_the_reason(facts_from_ctx, caplog, monkeypatch) -> None:
     """A workspace refused for having no installation must leave a trace."""
     ctx = _Ctx(states={}, entitled=set())
     facts_from_ctx(ctx)
+    monkeypatch.setattr(dependencies.get_settings(), "application_gate_allow_unconfigured", False)
     with caplog.at_level("WARNING", logger="app.platform.applications.dependencies"):
         with pytest.raises(PermissionDeniedError):
             _gate(ctx)

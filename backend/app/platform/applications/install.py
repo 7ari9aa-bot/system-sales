@@ -20,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.activity_setup import register_setup_completed_hook
+from app.core.workspace_hooks import register_workspace_created_hook
 from app.platform.applications.manifests import get_manifest
 from app.platform.applications.models import WorkspaceAppInstallation
 from app.platform.applications.repository import entitled
@@ -69,6 +70,18 @@ async def install_entitled(
     return fresh
 
 
+async def _install_after_workspace_created(session, *, tenant_id, workspace_id) -> None:
+    """A new workspace is licensed immediately, not when the setup dialog closes.
+
+    The gate refuses a workspace with no installation rows, and the setup screens
+    are themselves gated, so waiting for setup completion deadlocked a fresh shop.
+    ``install_entitled`` is idempotent and installs only what the plan covers, so
+    calling it here costs one query per workspace and never reopens a product
+    somebody closed on purpose.
+    """
+    await install_entitled(session, tenant_id=tenant_id, workspace_id=workspace_id)
+
+
 async def _install_after_setup(ctx, result: dict) -> None:
     """Hook for core's setup completion: licensed products become installed ones."""
     workspace_id = getattr(ctx, "workspace_id", None)
@@ -80,6 +93,7 @@ async def _install_after_setup(ctx, result: dict) -> None:
 
 
 register_setup_completed_hook(_install_after_setup)
+register_workspace_created_hook(_install_after_workspace_created)
 
 
 async def install_entitled_many(

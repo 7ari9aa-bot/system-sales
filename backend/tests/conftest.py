@@ -29,6 +29,15 @@ from collections.abc import AsyncIterator
 # still point it at "staging" deliberately. Must run before `get_settings()` is
 # first called, because it is lru_cached.
 os.environ.setdefault("ENVIRONMENT", "local")
+# A workspace a fixture creates was never signed up, so it has no
+# WorkspaceAppInstallation rows. The gate refuses an unconfigured workspace in
+# production (that is the point: a workspace cannot run an application it never
+# installed), and it offers exactly one escape hatch for a staged rollout. The
+# suite is that rollout: every fixture workspace is unconfigured by construction.
+# The tests that are ABOUT the refusal turn the hatch back off themselves
+# (tests/test_application_gate.py), so the production behaviour stays pinned.
+os.environ.setdefault("APPLICATION_GATE_ALLOW_UNCONFIGURED", "true")
+
 # Keep token primitives realistic in tests without reusing a deployment key.
 os.environ.setdefault("JWT_SECRET", "pytest-only-hmac-key-longer-than-thirty-two-bytes")
 
