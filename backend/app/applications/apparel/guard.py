@@ -123,6 +123,26 @@ async def apparel_access(ctx: TenantContext, permission_code: str) -> ApparelAcc
     place to be fixed.
     """
     state = UNCONFIGURED
+
+    def _refuse_unless_allowed(reason: str) -> None:
+        """A workspace the gate cannot vouch for is refused, not waved through."""
+        if getattr(get_settings(), "apparel_allow_unconfigured", False):
+            logger.warning(
+                "apparel gate: %s, allowed by apparel_allow_unconfigured",
+                reason,
+                extra={
+                    "workspace_id": str(ctx.workspace_id),
+                    "tenant_id": str(ctx.tenant_id),
+                },
+            )
+            return
+        raise PermissionDeniedError(reason)
+
+    if getattr(ctx, "session", None) is None:
+        # No session means no facts, which on a real request is a wiring bug:
+        # the licence cannot be read, so it cannot be assumed.
+        _refuse_unless_allowed("apparel is not installed for this workspace")
+
     if getattr(ctx, "session", None) is not None:
         facts = await gather_facts(
             ctx.session,
@@ -136,13 +156,11 @@ async def apparel_access(ctx: TenantContext, permission_code: str) -> ApparelAcc
                 raise PermissionDeniedError(decision.reason)
             state = facts.installation_states.get(APPAREL_LICENCE_KEY) or UNCONFIGURED
         else:
-            logger.warning(
-                "apparel gate: workspace has no installations, licence not enforced",
-                extra={
-                    "workspace_id": str(ctx.workspace_id),
-                    "tenant_id": str(ctx.tenant_id),
-                },
-            )
+            # No installation row means no licence for this workspace. Passing it
+            # through was the transition rule that let a workspace trade without
+            # ever being installed; the refusal is now the rule, and the escape
+            # hatch is a named setting an operator has to set on purpose.
+            _refuse_unless_allowed("apparel is not installed for this workspace")
 
     return decide_apparel_access(
         tenant_id=ctx.tenant_id,
@@ -169,7 +187,7 @@ def require_apparel(permission_code: str) -> Callable[..., object]:
     from app.platform.identity.deps import get_tenant_ctx
 
     async def dependency(ctx: TenantContext = Depends(get_tenant_ctx)) -> ApparelAccess | None:
-        mode = getattr(get_settings(), "apparel_gate_mode", "shadow")
+        mode = getattr(get_settings(), "apparel_gate_mode", "enforce")
         if mode == "off":
             return None
         try:

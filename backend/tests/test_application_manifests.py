@@ -226,13 +226,27 @@ def test_an_unknown_application_raises_instead_of_opening() -> None:
         evaluate(AccessFacts(application_key="nope.nope"), "nope.nope")
 
 
-def test_an_unconfigured_workspace_is_the_documented_transition_case() -> None:
-    """Every account today has zero installations; closing them all at once is
-    a lockout, not enforcement. The reason says so out loud."""
+def test_an_unconfigured_workspace_is_refused_by_default() -> None:
+    """No installation row means no licence, so the answer is no.
+
+    The old rule passed it through as a transition case, which is how a
+    workspace could run the application without ever installing it.
+    """
     verdict = evaluate(
         AccessFacts(application_key="apparel"), "apparel", workspace_configured=False
     )
-    assert verdict == GateResult(True, "workspace_not_configured")
+    assert verdict == GateResult(False, "workspace_not_configured")
+
+
+def test_the_unconfigured_pass_exists_only_when_an_operator_asks_for_it() -> None:
+    """The escape hatch is explicit, and it says in the reason that it was used."""
+    verdict = evaluate(
+        AccessFacts(application_key="apparel"),
+        "apparel",
+        workspace_configured=False,
+        allow_unconfigured=True,
+    )
+    assert verdict == GateResult(True, "workspace_not_configured_allowed")
 
 
 def test_the_dependency_fails_loudly_until_a_facts_provider_is_wired() -> None:

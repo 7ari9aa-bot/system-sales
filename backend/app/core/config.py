@@ -41,10 +41,20 @@ class Settings(BaseSettings):
 
     # How the apparel gate behaves on the trading routes:
     #   "off"     - not consulted (the pre-gate behaviour)
-    #   "shadow"  - consulted and logged, never blocks. Default, so a deploy can
-    #               never lock a shop out of its own till on the first request.
+    #   "shadow"  - consulted and logged, never blocks. Opt-in only: it is a
+    #               diagnostic mode, not a safe default, because a gate that
+    #               only logs reads as enforcement in review and is not.
     #   "enforce" - a denial is a 403 before any handler touches the database.
-    apparel_gate_mode: str = "shadow"
+    # Default, because a licence gate that does not gate is the gap it exists
+    # to close.
+    apparel_gate_mode: str = "enforce"
+
+    # A workspace with no installation row is REFUSED, not waved through: that
+    # transitional pass is how a workspace ran the app without ever holding a
+    # licence. Flipping this to true is an explicit, temporary rollout decision
+    # for a named deployment, never the shipped default.
+    apparel_allow_unconfigured: bool = False
+    application_gate_allow_unconfigured: bool = False
     # DEBUG defaults to the QUIET direction (it used to default True, so a
     # deploy that never set it ran verbose in production). Local development
     # sets DEBUG=true explicitly — see .env.example. Outside local/test a

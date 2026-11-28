@@ -137,12 +137,16 @@ def test_an_unknown_permission_code_is_a_programming_error() -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_context_without_a_session_still_checks_the_permission() -> None:
-    """The cheap refusal: no database read, but never a free pass."""
-    access = await apparel_access(_ctx(), "apparel.reports.view")
-    assert access.installation_state == UNCONFIGURED
+async def test_a_context_without_a_session_cannot_prove_a_licence() -> None:
+    """No session means no facts, so the licence cannot be read or assumed.
 
-    with pytest.raises(PermissionDeniedError, match="missing permission"):
+    It used to pass the licence question and only check the permission, which
+    made a wiring bug indistinguishable from an installed workspace.
+    """
+    with pytest.raises(PermissionDeniedError, match="not installed"):
+        await apparel_access(_ctx(), "apparel.reports.view")
+
+    with pytest.raises(PermissionDeniedError, match="not installed"):
         await apparel_access(_ctx(codes=set()), "apparel.reports.view")
 
 

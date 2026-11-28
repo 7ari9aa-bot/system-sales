@@ -18,6 +18,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
+from app.core.config import get_settings
 from app.core.errors import PermissionDeniedError
 from app.platform.applications.access import AccessFacts, decide_access
 from app.platform.applications.manifests import get_manifest
@@ -39,15 +40,20 @@ def evaluate(
     application_key: str,
     *,
     workspace_configured: bool = True,
+    allow_unconfigured: bool = False,
 ) -> GateResult:
     """Decide one application for one workspace.
 
-    ``workspace_configured`` is the transition switch described in the module
-    docstring: false means no installations exist yet for this workspace, so the
-    gate cannot speak for it and says so in the reason.
+    ``workspace_configured`` is false when no installation rows exist for this
+    workspace. That used to be an unconditional pass ("the gate cannot speak for
+    it"), which meant a workspace could run an application it never installed.
+    It is a refusal now; ``allow_unconfigured`` is the explicit, operator-set
+    escape hatch for a staged rollout, and the reason says which one happened.
     """
     if not workspace_configured:
-        return GateResult(True, "workspace_not_configured")
+        if allow_unconfigured:
+            return GateResult(True, "workspace_not_configured_allowed")
+        return GateResult(False, "workspace_not_configured")
     get_manifest(application_key)  # raises on an unknown key: fail closed
     decision = decide_access(replace(facts, application_key=application_key))
     return GateResult(decision.allowed, decision.reason)
@@ -109,6 +115,9 @@ async def workspace_gate(
             AccessFacts(application_key=application_key),
             application_key,
             workspace_configured=False,
+            allow_unconfigured=getattr(
+                get_settings(), "application_gate_allow_unconfigured", False
+            ),
         )
     if product_permission is not None:
         prefix = f"{product_permission}:"
@@ -127,15 +136,22 @@ async def workspace_gate(
         # The transition rule has to be loud. Every account today has zero rows, so
         # this line is the only record of which workspaces are still outside the
         # gate - silent, it would look like enforcement that never happened.
+        allowed = getattr(get_settings(), "application_gate_allow_unconfigured", False)
         logger.warning(
-            "application gate bypassed: workspace has no installations",
+            "application gate: workspace has no installations (%s)",
+            "allowed by application_gate_allow_unconfigured" if allowed else "refused",
             extra={
                 "application_key": application_key,
                 "workspace_id": str(ctx.workspace_id),
                 "tenant_id": str(ctx.tenant_id),
             },
         )
-        return evaluate(facts, application_key, workspace_configured=False)
+        result = evaluate(
+            facts, application_key, workspace_configured=False, allow_unconfigured=allowed
+        )
+        if not result.allowed:
+            raise PermissionDeniedError(result.reason)
+        return result
     result = evaluate(facts, application_key)
     if not result.allowed:
         raise PermissionDeniedError(result.reason)

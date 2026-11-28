@@ -87,13 +87,17 @@ def test_an_entitled_and_active_application_passes(facts_from_ctx) -> None:
     assert result.reason == "allowed"
 
 
-def test_a_workspace_with_no_installations_at_all_still_passes(facts_from_ctx) -> None:
-    """The temporary transition rule: every account today has zero rows."""
+def test_a_workspace_with_no_installations_at_all_is_refused(facts_from_ctx) -> None:
+    """No installation row means no licence.
+
+    This used to pass as "the gate cannot speak for it", which is how a
+    workspace could run an application it never installed. It refuses now, and
+    the refusal is a 403 before any handler runs.
+    """
     ctx = _Ctx(states={}, entitled=set())
     facts_from_ctx(ctx)
-    result = _gate(ctx)
-    assert result.allowed is True
-    assert result.reason == "workspace_not_configured"
+    with pytest.raises(PermissionDeniedError, match="workspace_not_configured"):
+        _gate(ctx)
 
 
 def test_a_route_without_a_facts_provider_refuses_to_run() -> None:
@@ -102,14 +106,15 @@ def test_a_route_without_a_facts_provider_refuses_to_run() -> None:
         dependency()
 
 
-def test_the_bypass_is_logged_because_it_is_temporary(facts_from_ctx, caplog) -> None:
-    """A workspace outside the gate must leave a trace, not pass in silence."""
+def test_the_refusal_is_logged_with_the_reason(facts_from_ctx, caplog) -> None:
+    """A workspace refused for having no installation must leave a trace."""
     ctx = _Ctx(states={}, entitled=set())
     facts_from_ctx(ctx)
     with caplog.at_level("WARNING", logger="app.platform.applications.dependencies"):
-        _gate(ctx)
-    assert any("bypassed" in record.getMessage() for record in caplog.records), (
-        "the transition bypass went unlogged"
+        with pytest.raises(PermissionDeniedError):
+            _gate(ctx)
+    assert any("no installations (refused)" in r.getMessage() for r in caplog.records), (
+        "the refusal went unlogged"
     )
 
 
@@ -118,7 +123,7 @@ def test_a_real_decision_is_not_logged_as_a_bypass(facts_from_ctx, caplog) -> No
     facts_from_ctx(ctx)
     with caplog.at_level("WARNING", logger="app.platform.applications.dependencies"):
         _gate(ctx)
-    assert not any("bypassed" in record.message for record in caplog.records)
+    assert not any("no installations" in record.message for record in caplog.records)
 
 
 async def test_install_route_only_touches_the_workspace_in_the_context(monkeypatch) -> None:
