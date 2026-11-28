@@ -36,30 +36,40 @@ def test_a_malformed_name_is_refused(name: str) -> None:
 
 
 async def test_a_registered_event_reaches_its_consumer() -> None:
+    from app.core.events.schemas import EventEnvelope, register_event
+
     register()
+    # A probe type of its own: every real apparel event now has a consumer that
+    # writes an audit row, and a dispatch test must not reach the database.
+    register_event("apparel.catalog.probe")(EventEnvelope)
     seen: list[dict] = []
 
-    @consumes("apparel.ai.agent_escalated")
+    @consumes("apparel.catalog.probe")
     async def record(payload: dict) -> None:
         seen.append(payload)
 
     try:
-        assert consumers_for("apparel.ai.agent_escalated") == (record,)
-        assert await dispatch("apparel.ai.agent_escalated", {"reason": "refund"}) == 1
+        assert consumers_for("apparel.catalog.probe") == (record,)
+        assert await dispatch("apparel.catalog.probe", {"reason": "refund"}) == 1
         # A consumer is handed the envelope, not the bare payload: the tenant and
         # the event id are what make its work attributable and repeatable.
-        assert seen[0]["type"] == "apparel.ai.agent_escalated"
+        assert seen[0]["type"] == "apparel.catalog.probe"
         assert seen[0]["payload"] == {"reason": "refund"}
     finally:
         # The registry is process-wide; leave it as the test found it.
         from app.platform.events import routing
 
-        routing._CONSUMERS["apparel.ai.agent_escalated"].remove(record)
+        routing._CONSUMERS["apparel.catalog.probe"].remove(record)
 
 
 async def test_an_event_nobody_consumes_is_an_error_not_a_silent_drop() -> None:
+    from app.core.events.schemas import EventEnvelope, register_event
+
     register()
-    unhandled = event_names()[0]
+    # Every declared apparel event is consumed now, so the unrouted case needs a
+    # type of its own; the behaviour under test is the refusal, not the name.
+    register_event("apparel.catalog.unhandled_probe")(EventEnvelope)
+    unhandled = "apparel.catalog.unhandled_probe"
     assert consumers_for(unhandled) == ()
     with pytest.raises(NoConsumer):
         await dispatch(unhandled, {})
@@ -142,3 +152,47 @@ def test_consumed_events_are_wired_to_a_handler() -> None:
     apparel_consumers.register()
     for name in apparel_consumers.CONSUMED_EVENTS:
         assert consumers_for(name), f"{name} is declared consumed with no handler"
+
+
+def test_every_declared_event_now_has_a_consumer() -> None:
+    """The audit found two consumers for sixteen declared events.
+
+    Publishing an event nobody consumes is a wiring gap: the shop's own record of
+    a stock adjustment or a supplier return would never exist. Every declared
+    event is consumed here, so the coverage cannot drift back.
+    """
+    import app.applications.apparel.consumers as apparel_consumers
+
+    register()
+    apparel_consumers.register()
+    declared = set(event_names())
+    assert declared - set(apparel_consumers.CONSUMED_EVENTS) == set()
+    assert all(consumers_for(name) for name in declared)
+
+
+def _spec_names() -> list[str]:
+    from app.applications.apparel.consumers import _SPECS
+
+    return list(_SPECS)
+
+
+@pytest.mark.parametrize("name", sorted(_spec_names()))
+def test_a_business_event_maps_to_one_attributable_audit_row(name: str) -> None:
+    from app.applications.apparel.consumers import _SPECS, business_audit
+
+    envelope = {
+        "event_id": "11111111-1111-1111-1111-111111111111",
+        "type": name,
+        "tenant_id": "22222222-2222-2222-2222-222222222222",
+        "workspace_id": "33333333-3333-3333-3333-333333333333",
+        "correlation_id": "44444444-4444-4444-4444-444444444444",
+        "aggregate_id": "55555555-5555-5555-5555-555555555555",
+        "payload": {"quantity": 3},
+    }
+    row = business_audit(envelope, _SPECS[name])
+    assert row["tenant_id"] is not None
+    assert row["action"].startswith("apparel.")
+    assert row["resource_type"]
+    assert row["resource_id"] == "55555555-5555-5555-5555-555555555555"
+    assert row["after"]["event_id"] == envelope["event_id"]
+    assert row["after"]["workspace_id"] == envelope["workspace_id"]
