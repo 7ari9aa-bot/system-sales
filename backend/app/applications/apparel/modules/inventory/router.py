@@ -63,6 +63,14 @@ class MovementRequest(BaseModel):
 
 @router.get("/balances")
 async def list_balances(ctx: TenantCtxDep, limit: int = 200):
+    """Balances with the sellable quantity already worked out.
+
+    `quarantined` is a subset of `on_hand` held for inspection, so the shelf is
+    only sellable minus that hold and minus what is reserved. The model defines
+    availability as `on_hand - quarantined - reserved`; a response that omitted
+    the quarantine left every reader to guess it, so the arithmetic is returned
+    instead of being re-derived per client.
+    """
     rows = await InventoryService.list_balances(ctx.session, ctx.tenant_id, limit=limit)
     return [
         {
@@ -70,6 +78,9 @@ async def list_balances(ctx: TenantCtxDep, limit: int = 200):
             "warehouse_id": str(b.warehouse_id),
             "on_hand": b.on_hand,
             "reserved": b.reserved,
+            "quarantined": b.quarantined,
+            "sellable": b.on_hand - b.quarantined,
+            "available": b.on_hand - b.quarantined - b.reserved,
         }
         for b in rows
     ]
