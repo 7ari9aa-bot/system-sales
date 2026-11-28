@@ -4,9 +4,11 @@
 الوثيقة المعمارية المعتمدة من المالك هي الأصل، وهذا المستند يحوّلها إلى
 خطوات قابلة للتنفيذ داخل الكود الحالي، مع قياس الوضع القائم بالأرقام والملفات.
 
-**الحالة:** المرحلة الأولى (تثبيت حدود الملكية) جارية.
-**الفرع:** `feat/industry-applications`
-**القياس:** على `main` = `82fd171f`.
+**الحالة:** الطبقة مدموجة على `main`: الوحدات والواجهة في مسار التطبيق، وقاعدة
+البيانات مقسومة بـschemas، وبوابة الترخيص enforce. البنود الباقية متتبَّعة في
+الهدف، وكل رقم هنا مقيس من الشجرة في تاريخ القياس أدناه.
+**الفرع:** `main`
+**القياس:** على `main` = `5509c9bd` (28 نوفمبر 2026).
 
 ---
 
@@ -14,13 +16,14 @@
 
 | العنصر | القيمة المقاسة |
 |---|---|
-| وحدات الـBackend | 17 وحدة منصة تحت `backend/app/platform/` و17 وحدة ملابس تحت `backend/app/applications/apparel/modules/` |
+| وحدات الـBackend | 18 مجلداً تحت `backend/app/platform/` و17 وحدة ملابس تحت `backend/app/applications/apparel/modules/`، و`backend/app/modules` لم يبق فيه غير `errors.py` |
 | أسطر Python في الوحدات | نحو 150 ألف سطر |
 | جداول معرّفة (`__tablename__`) | 241 جدولاً |
-| مخططات قاعدة البيانات المستخدمة | مخطط `public` واحد فقط (لا `platform` ولا `apparel`) |
-| مسارات الواجهة | 133 مساراً في `frontend/src/App.jsx` |
-| هجرات Alembic | 245 هجرة في `backend/migrations/versions` |
-| سجلات الإعدادات | سجل واحد فيه 19 قسماً في `backend/app/platform/settings/registry.py` |
+| مخططات قاعدة البيانات المستخدمة | `platform` و`apparel` و`public`، وsearch_path للدور `sales_app` = `apparel, platform, public` |
+| مسارات الواجهة | 135 مساراً في `frontend/src/App.jsx`، و477 ملفاً داخل `frontend/src/applications/apparel` |
+| هجرات Alembic | 246 هجرة في `backend/migrations/versions` |
+| سطح الـAPI | 600 مسار و725 عملية في `desktop/openapi.lock.json` |
+| سجلات الإعدادات | محرك واحد بـ19 قسماً في `backend/app/platform/settings/registry.py`، وملكية الأقسام مفروضة في `settings_ownership.py` |
 | تطبيقات معلنة | 7 تطبيقات في `backend/app/platform/applications/manifests.py` |
 
 ### ما هو موجود فعلاً ويصلح كأساس
@@ -53,7 +56,7 @@
    أقساماً منصة (`business`, `organization`, `branch`, `team`, `security`,
    `billing`) وأقساماً تجارية (`catalog`, `pos`, `print`, `inventory`,
    `purchasing`, `orders`, `pricing`, `einvoice`). القسم 12 يمنع ذلك.
-3. **لا حدود تطبيق في الكود.** لا يوجد `backend/app/applications/` ولا
+3. **حدود التطبيق كانت غائبة وقت القياس الأول، ولم تعد كذلك.** زمن القياس الأول لم يكن هناك `backend/app/applications/` ولا
    `manifest` تنفيذي للتطبيق القطاعي، ولا حزمة واجهة مقابلة.
    منطق الملابس مبعثر على 13 وحدة مستقلة.
 4. **لا مفتاح تطبيق إلزامي في الطلب.** `access.py` يحكم على تطبيق
@@ -216,7 +219,8 @@
 
 | التاريخ | الخطوة | الحالة | الدليل |
 |---|---|---|---|
-| 2026-11-28 | قياس الوضع القائم وخريطة الملكية | منتهية | هذا المستند على `main` = `82fd171f` |
+| 2026-11-28 | قياس الوضع القائم وخريطة الملكية | منتهية | القياس الأول كان على `main` = `82fd171f` |
+| 2026-11-28 | إعادة قياس بعد إعادة الهيكلة والنشر | منتهية | هذا المستند على `main` = `5509c9bd`، والأرقام في الجدول أعلاه مقيسة من الشجرة |
 | 2026-11-28 | اختبار حدود الملكية | منتهية | `app/core/ownership.py` + `tests/test_application_boundaries.py` |
 | 2026-11-28 | حدود تطبيق الملابس | منتهية | `app/applications/apparel/` (manifest، permissions، routes، settings_ownership) |
 | 2026-11-28 | بوابة التطبيق | منتهية | `guard.py` + `tests/test_apparel_guard.py` |
