@@ -48,6 +48,10 @@ BRIDGE: dict[str, tuple[str, ...]] = {
     "apparel.returns.approve": ("pos:override",),
     "apparel.customers.view": ("customers:read", "customers:write"),
     "apparel.customers.edit": ("customers:write",),
+    # Expenses are read and written today under the order and inventory codes the
+    # module's own handlers already ask for, so the bridge mirrors that exactly.
+    "apparel.expenses.view": ("orders:read", "orders:write"),
+    "apparel.expenses.edit": ("orders:write",),
     "apparel.reports.view": ("analytics:read", "finance:read"),
     "apparel.reports.export": ("analytics:read", "analytics:write"),
     "apparel.integrations.view": ("conversations:read", "conversations:write"),

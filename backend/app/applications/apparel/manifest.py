@@ -74,7 +74,10 @@ MODULES: tuple[ApparelModule, ...] = (
         key="sales",
         title_ar="المبيعات",
         title_en="Sales",
-        backend_modules=("orders",),
+        # Pricing and the tax/e-invoice documents are not separate packages the
+        # shop sells from: they are the arithmetic and the legal paper behind a
+        # sale, so they are named here instead of pretending to be products.
+        backend_modules=("orders", "pricing", "einvoice", "taxation"),
         settings_domains=("orders", "pricing", "einvoice"),
         events=("SaleCompleted", "SaleCorrected"),
     ),
@@ -93,6 +96,14 @@ MODULES: tuple[ApparelModule, ...] = (
         title_en="Customers",
         backend_modules=("customers", "customer_accounts", "segments"),
         events=("CustomerCreated", "CustomerMerged"),
+    ),
+    ApparelModule(
+        key="expenses",
+        title_ar="المصروفات",
+        title_en="Expenses",
+        backend_modules=("expenses",),
+        settings_domains=("expenses",),
+        events=(),
     ),
     ApparelModule(
         key="reporting",

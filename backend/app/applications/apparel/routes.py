@@ -32,6 +32,7 @@ ROUTES: tuple[ApparelRoute, ...] = (
     ApparelRoute("/apparel/pos", "pos", "الكاشير", "/pos"),
     ApparelRoute("/apparel/products", "catalog", "المنتجات", "/products"),
     ApparelRoute("/apparel/products/new", "catalog", "منتج جديد", "/products/new"),
+    ApparelRoute("/apparel/expenses", "expenses", "المصروفات"),
     ApparelRoute("/apparel/inventory", "inventory", "المخزون", "/inventory"),
     ApparelRoute("/apparel/purchases", "purchasing", "المشتريات", "/supply-chain"),
     ApparelRoute("/apparel/suppliers", "purchasing", "الموردون"),

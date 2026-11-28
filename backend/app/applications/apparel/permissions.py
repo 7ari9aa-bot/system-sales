@@ -38,6 +38,8 @@ PERMISSIONS: tuple[ApparelPermission, ...] = (
     ApparelPermission("apparel.products.edit", "catalog", "تعديل منتج", "Edit products"),
     ApparelPermission("apparel.products.delete", "catalog", "حذف منتج", "Delete products"),
     ApparelPermission("apparel.products.import", "catalog", "استيراد منتجات", "Import products"),
+    ApparelPermission("apparel.expenses.view", "expenses", "عرض المصروفات", "View expenses"),
+    ApparelPermission("apparel.expenses.edit", "expenses", "تسجيل وتعديل المصروفات", "Manage expenses"),
     ApparelPermission("apparel.inventory.view", "inventory", "عرض المخزون", "View inventory"),
     ApparelPermission("apparel.inventory.adjust", "inventory", "تسوية المخزون", "Adjust stock"),
     ApparelPermission("apparel.inventory.count", "inventory", "الجرد", "Count stock"),
