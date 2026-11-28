@@ -37,7 +37,8 @@ from app.core.errors import ConflictError, DomainError, NotFoundError
 # The prefix lives on THIS router: the aggregator copies routes as they are, it does not add "/ai".
 router = APIRouter(
     dependencies=[Depends(require_addon("apparel.ai_support.use"))],
-    prefix="/ai", tags=["ai"],
+    prefix="/ai",
+    tags=["ai"],
 )
 
 _MESSAGES = {

@@ -131,7 +131,8 @@ class _FakeStorage:
 def storage(monkeypatch):
     fake = _FakeStorage()
     monkeypatch.setattr(
-        "app.applications.apparel.modules.conversations.outbound_media_service.get_storage", lambda: fake
+        "app.applications.apparel.modules.conversations.outbound_media_service.get_storage",
+        lambda: fake,
     )
     return fake
 

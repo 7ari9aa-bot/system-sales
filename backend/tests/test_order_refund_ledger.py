@@ -4,7 +4,8 @@ Gap register line 153 claimed ``reconcile_payment`` could flip a CAPTURED paymen
 back to FAILED and so "forge refunds without Refund rows", citing
 ``orders/service.py:527-542``. That citation is STALE: the §47 money merge moved
 the rule into ``orders.money.reconciliation_refusal`` and ``reconcile_payment``
-now raises ``ConflictError`` for it (``app/applications/apparel/modules/orders/service.py:936-940``).
+now raises ``ConflictError`` for it
+(``app/applications/apparel/modules/orders/service.py:936-940``).
 What was missing is coverage of the ledger as a whole, which is what this file
 owns — the pieces no other test pins:
 

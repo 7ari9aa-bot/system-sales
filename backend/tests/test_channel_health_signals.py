@@ -63,7 +63,7 @@ def test_a_naive_timestamp_is_read_as_utc():
 import uuid  # noqa: E402
 from types import SimpleNamespace  # noqa: E402
 
-from app.applications.apparel.modules.conversations.gateway.ingest import (
+from app.applications.apparel.modules.conversations.gateway.ingest import (  # noqa: E402
     IngestService,  # noqa: E402
 )
 

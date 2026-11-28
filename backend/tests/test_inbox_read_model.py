@@ -403,7 +403,8 @@ def test_write_service_no_longer_performs_inbox_reads() -> None:
         "the §137 inbox read still lives on the write service"
     )
     service_src = (
-        pathlib.Path(__file__).resolve().parents[1] / "app/applications/apparel/modules/conversations/service.py"
+        pathlib.Path(__file__).resolve().parents[1]
+        / "app/applications/apparel/modules/conversations/service.py"
     ).read_text(encoding="utf-8")
     assert "FROM conversations" not in service_src.lower(), (
         "the write service is still hand-writing inbox SQL"
@@ -450,7 +451,10 @@ def test_read_model_imports_no_other_module() -> None:
     projection, and the one the boundary ratchet in
     ``tests/test_module_boundaries.py`` exists to route around.
     """
-    path = pathlib.Path(__file__).resolve().parents[1] / "app/applications/apparel/modules/conversations/inbox.py"
+    path = (
+        pathlib.Path(__file__).resolve().parents[1]
+        / "app/applications/apparel/modules/conversations/inbox.py"
+    )
     tree = ast.parse(path.read_text(encoding="utf-8"))
     offenders = []
     for node in ast.walk(tree):

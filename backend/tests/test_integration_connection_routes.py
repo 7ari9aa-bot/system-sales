@@ -34,7 +34,8 @@ async def test_whatsapp_cannot_be_connected_with_a_pasted_token(monkeypatch) -> 
         staticmethod(allow_channel),
     )
     monkeypatch.setattr(
-        "app.applications.apparel.modules.customers.routers.integrations.verify_channel_credentials", verify
+        "app.applications.apparel.modules.customers.routers.integrations.verify_channel_credentials",
+        verify,
     )  # noqa: E501
 
     response, _session = await _call(
@@ -70,7 +71,8 @@ async def test_connect_persists_only_after_provider_verification(monkeypatch) ->
         staticmethod(allow_channel),
     )
     monkeypatch.setattr(
-        "app.applications.apparel.modules.customers.routers.integrations.verify_channel_credentials", verify
+        "app.applications.apparel.modules.customers.routers.integrations.verify_channel_credentials",
+        verify,
     )  # noqa: E501
 
     response, _session = await _call(
@@ -109,10 +111,12 @@ async def test_telegram_connect_registers_webhook_with_server_routing_key(monkey
         staticmethod(allow_channel),
     )
     monkeypatch.setattr(
-        "app.applications.apparel.modules.customers.routers.integrations.verify_channel_credentials", verify
+        "app.applications.apparel.modules.customers.routers.integrations.verify_channel_credentials",
+        verify,
     )  # noqa: E501
     monkeypatch.setattr(
-        "app.applications.apparel.modules.customers.routers.integrations.configure_telegram_webhook", configure
+        "app.applications.apparel.modules.customers.routers.integrations.configure_telegram_webhook",
+        configure,
     )  # noqa: E501
     monkeypatch.setattr(
         "app.applications.apparel.modules.customers.routers.integrations._telegram_webhook_url",
@@ -156,10 +160,12 @@ async def test_telegram_reconnect_keeps_routing_key_and_updates_bot_identity(mon
         registered_urls.append(webhook_url)
 
     monkeypatch.setattr(
-        "app.applications.apparel.modules.customers.routers.integrations.verify_channel_credentials", verify
+        "app.applications.apparel.modules.customers.routers.integrations.verify_channel_credentials",
+        verify,
     )  # noqa: E501
     monkeypatch.setattr(
-        "app.applications.apparel.modules.customers.routers.integrations.configure_telegram_webhook", configure
+        "app.applications.apparel.modules.customers.routers.integrations.configure_telegram_webhook",
+        configure,
     )  # noqa: E501
     monkeypatch.setattr(
         "app.applications.apparel.modules.customers.routers.integrations._telegram_webhook_url",
@@ -256,7 +262,8 @@ async def test_failed_provider_verification_does_not_create_an_active_channel(
         staticmethod(allow_channel),
     )
     monkeypatch.setattr(
-        "app.applications.apparel.modules.customers.routers.integrations.verify_channel_credentials", reject
+        "app.applications.apparel.modules.customers.routers.integrations.verify_channel_credentials",
+        reject,
     )  # noqa: E501
 
     response, _session = await _call(
@@ -318,7 +325,8 @@ async def test_verify_marks_revoked_saved_credentials_for_reauthentication(
 
     monkeypatch.setattr(IntegrationCredentialsService, "decrypt", staticmethod(decrypt))
     monkeypatch.setattr(
-        "app.applications.apparel.modules.customers.routers.integrations.verify_channel_credentials", reject
+        "app.applications.apparel.modules.customers.routers.integrations.verify_channel_credentials",
+        reject,
     )  # noqa: E501
 
     response, _session = await _call(
@@ -360,7 +368,8 @@ async def test_verify_success_returns_identity_without_credentials(monkeypatch) 
 
     monkeypatch.setattr(IntegrationCredentialsService, "decrypt", staticmethod(decrypt))
     monkeypatch.setattr(
-        "app.applications.apparel.modules.customers.routers.integrations.verify_channel_credentials", verify
+        "app.applications.apparel.modules.customers.routers.integrations.verify_channel_credentials",
+        verify,
     )  # noqa: E501
 
     response, _session = await _call(
@@ -535,7 +544,8 @@ async def test_connect_writes_an_audit_entry_without_secrets(db, tenant_ctx, mon
         staticmethod(allow_channel),
     )
     monkeypatch.setattr(
-        "app.applications.apparel.modules.customers.routers.integrations.verify_channel_credentials", verify
+        "app.applications.apparel.modules.customers.routers.integrations.verify_channel_credentials",
+        verify,
     )  # noqa: E501
     ctx = _settings_ctx(db, tenant_ctx)
 
@@ -589,7 +599,8 @@ async def test_verification_failure_demotes_the_channel_and_audits(
 
     monkeypatch.setattr(IntegrationCredentialsService, "decrypt", staticmethod(decrypt))
     monkeypatch.setattr(
-        "app.applications.apparel.modules.customers.routers.integrations.verify_channel_credentials", reject
+        "app.applications.apparel.modules.customers.routers.integrations.verify_channel_credentials",
+        reject,
     )  # noqa: E501
     ctx = _settings_ctx(db, tenant_ctx)
 

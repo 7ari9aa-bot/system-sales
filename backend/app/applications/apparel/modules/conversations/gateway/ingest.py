@@ -1161,9 +1161,11 @@ class IngestService:
                     # when `apply` could not find the object (unknown_post): a post published
                     # before the Page was connected is still news the merchant should see, and
                     # the row is what makes the read mark shared instead of per browser.
-                    from app.applications.apparel.modules.conversations.page_activity_service import (
-                        PageActivityService,
+                    from app.applications.apparel.modules.conversations import (
+                        page_activity_service,
                     )
+
+                    PageActivityService = page_activity_service.PageActivityService
 
                     noted = await PageActivityService.record_changes(
                         session, tenant_id, channel, changes

@@ -85,7 +85,9 @@ def harness(monkeypatch):
     async def no_sync(*_a, **_k):
         return {}
 
-    monkeypatch.setattr("app.applications.apparel.modules.conversations.whatsapp_sync.request_all", no_sync)
+    monkeypatch.setattr(
+        "app.applications.apparel.modules.conversations.whatsapp_sync.request_all", no_sync
+    )
     monkeypatch.setattr(
         "app.platform.platform.integration_verifier.verify_channel_credentials", verify
     )

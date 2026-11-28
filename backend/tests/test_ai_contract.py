@@ -1,7 +1,8 @@
 """§47/ADR-053, §157/§158, §135 — the AI surface must answer with a typed
 contract, and its money must still be money on the other side of the wire.
 
-``app/applications/apparel/modules/ai/router.py`` carries 24 routes and, before this file, not one of
+``app/applications/apparel/modules/ai/router.py`` carries 24 routes and, before this file, not one
+of
 them declared a ``response_model``: the return annotations were ``dict`` /
 ``list[dict]``, which FastAPI publishes as an open object — "any key may appear,
 any key may be missing". That is the same hole as a hand-built dict, just

@@ -48,7 +48,8 @@ from app.core.db import bind_tenant
 
 router = APIRouter(
     dependencies=[Depends(require_addon("apparel.ai_support.use"))],
-    prefix="/ai", tags=["ai"],
+    prefix="/ai",
+    tags=["ai"],
 )
 
 

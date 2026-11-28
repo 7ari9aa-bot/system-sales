@@ -4,7 +4,8 @@ The cashier is no longer only a sales ledger. A shift opens with a float PER PAY
 (``pos_session_floats``), books every drawer movement (``pos_cash_movements``), counts the drawer
 at close and at every hand-off, and writes one expected-versus-counted row per method
 (``pos_session_reconciliations``, ``pos_session_handovers``). The owner assistant has to be able
-to read all of it, and it may not import ``app.applications.apparel.modules.pos``: the cross-module import ratchet is
+to read all of it, and it may not import ``app.applications.apparel.modules.pos``: the cross-module
+import ratchet is
 already at its ceiling, an ``si_*`` handler may not import another module's service (that is
 where the writes live — see ``tests/test_si_tools_are_read_only.py``), and ``pos`` already
 imports ``analytics`` (``analytics.timekit.merchant_day``), so the reverse edge would close a

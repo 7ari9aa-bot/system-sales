@@ -40,7 +40,8 @@ BACKEND_ROOT = pathlib.Path(__file__).resolve().parent.parent
 # were already removed; these are the remaining surfaces.
 TRANSACTING_TOOLS = {"create_order", "add_task", "add_tag"}
 
-# The closed reason vocabulary from `app/applications/apparel/modules/ai/models.py::AIHandover.reason`.
+# The closed reason vocabulary from
+# `app/applications/apparel/modules/ai/models.py::AIHandover.reason`.
 HANDOVER_REASONS = {
     "budget",
     "policy",

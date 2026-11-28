@@ -33,7 +33,8 @@ from app.core.errors import ConflictError, NotFoundError, ValidationError
 
 router = APIRouter(
     dependencies=[Depends(require_addon("apparel.ai_support.use"))],
-    prefix="/ai", tags=["ai"],
+    prefix="/ai",
+    tags=["ai"],
 )
 
 

@@ -24,8 +24,14 @@ GATED: dict[str, tuple[str, str]] = {
         "apparel",
         "the catalog is part of the base every shop starts with",
     ),
-    "app/applications/apparel/modules/inventory/router.py": ("apparel", "stock is part of the base"),
-    "app/applications/apparel/modules/pos/router.py": ("apparel", "the register is part of the base"),
+    "app/applications/apparel/modules/inventory/router.py": (
+        "apparel",
+        "stock is part of the base",
+    ),
+    "app/applications/apparel/modules/pos/router.py": (
+        "apparel",
+        "the register is part of the base",
+    ),
     "app/applications/apparel/modules/purchasing/router.py": (
         "apparel.purchasing",
         "suppliers and purchase orders are the purchasing product",

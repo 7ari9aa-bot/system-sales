@@ -34,7 +34,10 @@ def _analysis(monkeypatch):
     async def fake(session, tenant_id, *, agent_id, question, runner=None, history=None, **_):
         return _result()
 
-    monkeypatch.setattr("app.applications.apparel.modules.ai.agents.sales_intelligence.agent.run_sales_analysis", fake)
+    monkeypatch.setattr(
+        "app.applications.apparel.modules.ai.agents.sales_intelligence.agent.run_sales_analysis",
+        fake,
+    )
 
 
 def _model(monkeypatch, reply=None, *, boom=False):

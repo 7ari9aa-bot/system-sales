@@ -138,7 +138,8 @@ _bootstrap()
 
 # ---------------------------------------------------------------- re-exports --
 #
-# Re-exported from app.applications.apparel.modules.ai.agents.customer.tools for backward compatibility
+# Re-exported from app.applications.apparel.modules.ai.agents.customer.tools for backward
+# compatibility
 # with existing callers and tests.
 
 from app.applications.apparel.modules.ai.agents.customer.tools import (  # noqa: E402, F401

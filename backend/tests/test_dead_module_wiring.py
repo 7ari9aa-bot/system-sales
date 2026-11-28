@@ -11,7 +11,8 @@ tests therefore pin the caller in a way that RUNS locally:
   edge statically AND drive ``_dr_subsystem`` directly over a fake session with
   a stubbed ``DRService``, so the status mapping is proven without a database.
 * ``app.applications.apparel.modules.conversations.gateway.registry`` is the sole caller of
-  ``app.applications.apparel.modules.conversations.gateway.email``. We assert ``get_adapter("email")``
+  ``app.applications.apparel.modules.conversations.gateway.email``. We assert
+  ``get_adapter("email")``
   actually returns the registered ``EmailAdapter`` and that it parses an
   inbound payload — the whole point of the adapter — with no network.
 
@@ -27,7 +28,16 @@ import pytest
 
 BACKEND_ROOT = pathlib.Path(__file__).resolve().parents[1]
 PLATFORM_ROUTER = BACKEND_ROOT / "app" / "platform" / "platform" / "router.py"
-GATEWAY_REGISTRY = BACKEND_ROOT / "app" / "applications" / "apparel" / "modules" / "conversations" / "gateway" / "registry.py"
+GATEWAY_REGISTRY = (
+    BACKEND_ROOT
+    / "app"
+    / "applications"
+    / "apparel"
+    / "modules"
+    / "conversations"
+    / "gateway"
+    / "registry.py"
+)
 
 
 def _imported_names(path: pathlib.Path) -> set[str]:

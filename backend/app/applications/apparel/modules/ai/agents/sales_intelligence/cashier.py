@@ -8,7 +8,8 @@ method collected.
 
 It lives in its own file because ``tools.py`` is 3,200 lines and a new tool does not have to grow
 it. It reads through ``analytics.cashier_reads`` (a read model) and never imports
-``app.applications.apparel.modules.pos``: an ``si_*`` handler may not import another module's service, and the
+``app.applications.apparel.modules.pos``: an ``si_*`` handler may not import another module's
+service, and the
 cross-module import ratchet is at its ceiling. The handler itself runs no SQL, so the read-only
 guard (``tests/test_si_tools_are_read_only.py``) sees nothing but calls.
 

@@ -76,7 +76,11 @@ def claims(kind: str) -> dict[str, str]:
     """Every claimed name of ``kind`` mapped to its application."""
     if kind not in KINDS:
         raise ValueError(f"unknown claim kind: {kind!r}")
-    return {name: claim.application for (claim_kind, name), claim in _CLAIMS.items() if claim_kind == kind}
+    return {
+        name: claim.application
+        for (claim_kind, name), claim in _CLAIMS.items()
+        if claim_kind == kind
+    }
 
 
 def applications() -> tuple[str, ...]:

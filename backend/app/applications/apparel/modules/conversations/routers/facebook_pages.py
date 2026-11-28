@@ -41,7 +41,7 @@ router = APIRouter(tags=["facebook"])
 _PROVIDER = "facebook"
 
 
-from app.applications.apparel.modules.conversations.gateway.facebook_pages import (
+from app.applications.apparel.modules.conversations.gateway.facebook_pages import (  # noqa: E402
     MAX_PHOTOS_PER_POST,  # noqa: E402
 )
 

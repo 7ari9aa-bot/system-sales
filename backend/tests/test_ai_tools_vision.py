@@ -64,7 +64,8 @@ async def test_product_match_result_is_business_only(monkeypatch, db, tenant_ctx
         assert text_hint == "abaya كحلي"
         return MatchResult(
             confidence=__import__(
-                "app.applications.apparel.modules.ai.agents.customer.vision.schemas", fromlist=["Confidence"]
+                "app.applications.apparel.modules.ai.agents.customer.vision.schemas",
+                fromlist=["Confidence"],
             ).Confidence.HIGH,
             candidates=[
                 {

@@ -2,7 +2,8 @@
 
 The layer ships two canonical agents with completely different mandates (a
 customer-facing service agent and an owner-facing analyst) and more are coming.
-This file proves the promise ``app/applications/apparel/modules/ai/agents/__init__.py`` makes: adding
+This file proves the promise ``app/applications/apparel/modules/ai/agents/__init__.py`` makes:
+adding
 a kind needs a new ``definition.py`` and NOTHING else — registration, discovery,
 provisioning, tool authorization and the guardrail routing all pick it up
 without a single edit to shared code, and the two existing agents cannot reach

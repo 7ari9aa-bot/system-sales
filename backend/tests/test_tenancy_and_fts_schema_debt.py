@@ -460,8 +460,18 @@ def test_gin_index_sits_on_every_search_column(table_name: str) -> None:
 @pytest.mark.parametrize(
     ("table_name", "import_path", "attr", "columns"),
     [
-        ("customers", "app.applications.apparel.modules.customers.models", "Customer", ["name", "email", "phone"]),
-        ("products", "app.applications.apparel.modules.catalog.models", "Product", ["title", "description"]),
+        (
+            "customers",
+            "app.applications.apparel.modules.customers.models",
+            "Customer",
+            ["name", "email", "phone"],
+        ),
+        (
+            "products",
+            "app.applications.apparel.modules.catalog.models",
+            "Product",
+            ["title", "description"],
+        ),
         (
             "knowledge_items",
             "app.applications.apparel.modules.ai.models",

@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from urllib.parse import urlencode, urlparse
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Response
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
@@ -31,7 +31,7 @@ from app.platform.platform.integration_verifier import (
 from app.platform.platform.models import Integration, WebhookEvent
 from app.platform.platform.service import AuditService, IntegrationCredentialsService
 
-from ._deps import SettingsReadCtx, TenantContext, require_permission
+from ._deps import SettingsReadCtx, SettingsWriteCtx, TenantContext
 
 platform_router = APIRouter(tags=["platform"])
 
@@ -216,7 +216,7 @@ def _verification_metadata(
 
 @platform_router.get("/invitations", response_model=list[schemas.PlatformInvitation])
 async def list_invitations(
-    ctx: TenantContext = Depends(require_permission("settings:write")),
+    ctx: SettingsWriteCtx,
 ):
     rows = (
         await ctx.session.execute(
@@ -244,7 +244,7 @@ async def list_invitations(
 )
 async def revoke_invitation(
     invitation_id: UUID,
-    ctx: TenantContext = Depends(require_permission("settings:write")),
+    ctx: SettingsWriteCtx,
 ):
     invitation = (
         await ctx.session.execute(
@@ -309,7 +309,7 @@ async def audit_channel_connected(
 )
 async def connect_integration(
     body: schemas.IntegrationConnectBody,
-    ctx: TenantContext = Depends(require_permission("settings:write")),
+    ctx: SettingsWriteCtx,
 ):
     """Verify credentials before persisting a channel as active."""
     provider = body.provider
@@ -431,7 +431,7 @@ async def connect_integration(
 )
 async def verify_integration(
     integration_id: UUID,
-    ctx: TenantContext = Depends(require_permission("settings:write")),
+    ctx: SettingsWriteCtx,
 ):
     """Recheck a saved connection without returning its encrypted credentials."""
     integration = (
@@ -649,7 +649,7 @@ def _store_cleanup(integration: Integration, outcome: dict | None) -> None:
 async def disconnect_integration(
     integration_id: UUID,
     body: schemas.IntegrationDisconnectBody,
-    ctx: TenantContext = Depends(require_permission("settings:write")),
+    ctx: SettingsWriteCtx,
 ):
     """Disconnect a channel (§145 lifecycle: active|restricted → disconnected).
 
@@ -1032,7 +1032,7 @@ async def whatsapp_roadmap(integration_id: UUID, ctx: SettingsReadCtx):
 )
 async def retry_meta_cleanup(
     integration_id: UUID,
-    ctx: TenantContext = Depends(require_permission("settings:write")),
+    ctx: SettingsWriteCtx,
 ):
     """Try again to remove a disconnected channel's subscription from Meta.
 
@@ -1077,7 +1077,7 @@ async def retry_meta_cleanup(
 )
 async def upsert_integration(
     body: IntegrationBody,
-    ctx: TenantContext = Depends(require_permission("settings:write")),
+    ctx: SettingsWriteCtx,
 ):
     """Register a non-channel integration through the generic lifecycle API."""
     if body.kind == "channel" and body.provider in _CHANNEL_PROVIDERS:

@@ -3423,7 +3423,8 @@ class PosService(PosReceiptReads):
            that every later return caps against. ``restock`` puts the returned quantities back on
            the register's shelf.
         2. the **money** — the return value is refunded across the tenders the sale actually
-           collected, per ``app.applications.apparel.modules.pos.refund``: cash first, then the rest in the order they
+           collected, per ``app.applications.apparel.modules.pos.refund``: cash first, then the rest
+           in the order they
            were taken, each tender never giving back more than it holds. Every slice writes a
            ``Refund`` row against that payment, and the cash part writes an ``out`` row on the
            drawer ledger (``cash_refund``), so the close arithmetic sees it.
@@ -4049,7 +4050,8 @@ class PosService(PosReceiptReads):
         """Turn the request's explicit refund lines into ``(method, amount)`` pairs, or None.
 
         ``None`` means "the shop's policy" — cash first, then the tenders in the order they were
-        taken (``app.applications.apparel.modules.pos.refund``). An explicit list is the cashier overriding that: give
+        taken (``app.applications.apparel.modules.pos.refund``). An explicit list is the cashier
+        overriding that: give
         the notes back even though the card was charged, when the terminal is down.
         """
         if refund is None:
@@ -4753,7 +4755,8 @@ class PosService(PosReceiptReads):
         * **replacement costs more** — the difference is COLLECTED on the new order through the
           till's tender rules (``payments``), and the cash part goes into the drawer.
         * **replacement costs less** — the difference is REFUNDED across the tenders the original
-          sale collected (``app.applications.apparel.modules.pos.refund``), and the cash part comes out of the drawer.
+          sale collected (``app.applications.apparel.modules.pos.refund``), and the cash part comes
+          out of the drawer.
         * **the same** — nothing moves, and the result says so (``settlement: exchange_only``)
           instead of leaving the cashier to guess.
 

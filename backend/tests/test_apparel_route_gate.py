@@ -150,9 +150,7 @@ async def test_the_unconfigured_pass_needs_the_named_setting(monkeypatch) -> Non
     monkeypatch.setattr(
         guard_module,
         "get_settings",
-        lambda: SimpleNamespace(
-            apparel_gate_mode="enforce", apparel_allow_unconfigured=True
-        ),
+        lambda: SimpleNamespace(apparel_gate_mode="enforce", apparel_allow_unconfigured=True),
     )
     ctx = _ctx(frozenset({"apparel.products.view"}))
 

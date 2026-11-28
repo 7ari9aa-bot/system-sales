@@ -132,7 +132,7 @@ async def test_a_failed_upload_stops_before_any_post_is_made():
 from types import SimpleNamespace  # noqa: E402
 
 from app.applications.apparel.modules.conversations import facebook_service as fs  # noqa: E402
-from app.applications.apparel.modules.conversations.facebook_service import (
+from app.applications.apparel.modules.conversations.facebook_service import (  # noqa: E402
     FacebookService,  # noqa: E402
 )
 from app.core.errors import ConflictError, ValidationError  # noqa: E402
@@ -230,10 +230,10 @@ async def test_without_storage_the_post_is_refused(monkeypatch):
 
 
 # ---- the request: pictures ride in the JSON body as base64, so the limit must hold an album ----
-from app.applications.apparel.modules.conversations.facebook_service import (
+from app.applications.apparel.modules.conversations.facebook_service import (  # noqa: E402
     MAX_PICTURE_BYTES,  # noqa: E402
 )
-from app.applications.apparel.modules.conversations.routers.facebook_pages import (
+from app.applications.apparel.modules.conversations.routers.facebook_pages import (  # noqa: E402
     PublishRequest,  # noqa: E402
 )
 from app.core.middleware import MAX_BODY_BYTES, MAX_FACEBOOK_POST_BYTES  # noqa: E402

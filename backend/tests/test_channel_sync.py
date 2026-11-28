@@ -236,7 +236,8 @@ async def test_failed_recheck_demotes_to_reauth_required_and_audits(
         raise DomainValidationError("The provider rejected these credentials.")
 
     monkeypatch.setattr(
-        "app.applications.apparel.modules.customers.routers.integrations.verify_channel_credentials", reject
+        "app.applications.apparel.modules.customers.routers.integrations.verify_channel_credentials",
+        reject,
     )
 
     async with AsyncClient(
@@ -279,7 +280,8 @@ async def test_successful_recheck_rearms_the_channel_without_credential_writes(
         return VerifiedChannel({"phone_number_id": "201008888888"}, "Shop")
 
     monkeypatch.setattr(
-        "app.applications.apparel.modules.customers.routers.integrations.verify_channel_credentials", approve
+        "app.applications.apparel.modules.customers.routers.integrations.verify_channel_credentials",
+        approve,
     )
 
     async with AsyncClient(

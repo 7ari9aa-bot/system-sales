@@ -289,7 +289,8 @@ async def test_one_meta_batch_is_split_and_queued_under_each_phone_tenant(
     adapter = webhook_routes.default_get_adapter("whatsapp")
     monkeypatch.setattr(webhook_routes, "default_get_adapter", lambda _channel: adapter)
     monkeypatch.setattr(
-        "app.applications.apparel.modules.conversations.routers.webhooks.IngestService.resolve_tenant", _resolve
+        "app.applications.apparel.modules.conversations.routers.webhooks.IngestService.resolve_tenant",
+        _resolve,
     )
     monkeypatch.setattr(
         "app.applications.apparel.modules.conversations.gateway.whatsapp.whatsapp_adapter.check_signature",

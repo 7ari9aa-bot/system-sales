@@ -24,7 +24,10 @@ pytestmark = pytest.mark.asyncio
 def spy(monkeypatch):
     """A stand-in provider adapter, so no network is touched."""
     s = _Spy()
-    monkeypatch.setattr("app.applications.apparel.modules.conversations.read_signal_service.get_adapter", lambda name: s)
+    monkeypatch.setattr(
+        "app.applications.apparel.modules.conversations.read_signal_service.get_adapter",
+        lambda name: s,
+    )
     return s
 
 

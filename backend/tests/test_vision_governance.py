@@ -42,7 +42,9 @@ def _embed_ok_response():
 
 
 async def test_embed_vision_reserves_records_and_calls_provider(db, tenant_ctx, monkeypatch):
-    monkeypatch.setattr("app.applications.apparel.modules.ai.gateway.get_settings", lambda: _StubVisionSettings())
+    monkeypatch.setattr(
+        "app.applications.apparel.modules.ai.gateway.get_settings", lambda: _StubVisionSettings()
+    )
     seen: dict = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -89,7 +91,9 @@ async def test_embed_vision_reserves_records_and_calls_provider(db, tenant_ctx, 
 
 
 async def test_embed_vision_blocked_by_egress_policy(db, tenant_ctx, monkeypatch):
-    monkeypatch.setattr("app.applications.apparel.modules.ai.gateway.get_settings", lambda: _StubVisionSettings())
+    monkeypatch.setattr(
+        "app.applications.apparel.modules.ai.gateway.get_settings", lambda: _StubVisionSettings()
+    )
     db.add(
         AIProviderPolicy(
             tenant_id=tenant_ctx.tenant_id,
@@ -120,7 +124,9 @@ async def test_embed_vision_blocked_by_egress_policy(db, tenant_ctx, monkeypatch
 
 
 async def test_rerank_vision_records_and_scores(db, tenant_ctx, monkeypatch):
-    monkeypatch.setattr("app.applications.apparel.modules.ai.gateway.get_settings", lambda: _StubVisionSettings())
+    monkeypatch.setattr(
+        "app.applications.apparel.modules.ai.gateway.get_settings", lambda: _StubVisionSettings()
+    )
 
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(

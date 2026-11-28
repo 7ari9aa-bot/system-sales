@@ -19,7 +19,8 @@ conversation from its own context — the model never passes them.
 
 
 This package replaced a single 1,270-line ``tools.py``. Every name that file exposed is
-re-exported here, so ``from app.applications.apparel.modules.ai.agents.customer.tools import X`` keeps working.
+re-exported here, so ``from app.applications.apparel.modules.ai.agents.customer.tools import X``
+keeps working.
 The tools live in ``catalog``, ``orders``, ``store`` and ``support``; ``_shared`` holds what they
 all use and ``specs`` holds the text the model sees and the registration.
 """

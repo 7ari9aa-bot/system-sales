@@ -46,7 +46,8 @@ def _use(monkeypatch, **fields):
     # Facebook inherits Messenger's rule, so there is exactly one place to configure.
     settings = _settings(**fields)
     monkeypatch.setattr(
-        "app.applications.apparel.modules.conversations.gateway.messenger.get_settings", lambda: settings
+        "app.applications.apparel.modules.conversations.gateway.messenger.get_settings",
+        lambda: settings,
     )
 
 

@@ -57,8 +57,7 @@ def assert_platform_may_read(domain: str) -> None:
     if owner is None:
         raise PermissionDeniedError(f"settings domain {domain!r} has no owner")
     raise PermissionDeniedError(
-        f"settings domain {domain!r} belongs to application {owner!r}, "
-        "not to the platform layer"
+        f"settings domain {domain!r} belongs to application {owner!r}, not to the platform layer"
     )
 
 

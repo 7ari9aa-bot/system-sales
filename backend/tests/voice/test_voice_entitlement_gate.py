@@ -2,7 +2,8 @@
 
 ``require_ai_entitlement`` (capability ``CanUseAI``) is what refuses a tenant whose plan does not
 sell the AI agents on the typed assistant — ``AnalyticsAICtx`` in
-``app/applications/apparel/modules/ai/routers/_deps.py``. The voice control plane used to check only ``analytics:read``,
+``app/applications/apparel/modules/ai/routers/_deps.py``. The voice control plane used to check only
+``analytics:read``,
 so the same tenant could open a paid realtime session and stream audio to the model.
 
 These cases pin three things, without a database (the harness is the same as the rest of

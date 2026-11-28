@@ -26,7 +26,8 @@ from app.core.idempotency import IfMatch, apply_etag, apply_versioned_update
 
 router = APIRouter(
     dependencies=[Depends(require_addon("apparel.ai_support.use"))],
-    prefix="/ai", tags=["ai"],
+    prefix="/ai",
+    tags=["ai"],
 )
 
 

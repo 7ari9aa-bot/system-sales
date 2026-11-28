@@ -225,7 +225,8 @@ def test_the_money_rules_are_reached_from_the_real_service_methods() -> None:
 def test_the_orders_service_imports_the_money_module() -> None:
     """The rules live in ``orders.money`` and are imported, not re-implemented."""
     assert any(
-        isinstance(node, ast.ImportFrom) and node.module == "app.applications.apparel.modules.orders.money"
+        isinstance(node, ast.ImportFrom)
+        and node.module == "app.applications.apparel.modules.orders.money"
         for node in SERVICE_TREE.body
     )
 

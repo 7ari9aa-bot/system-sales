@@ -355,7 +355,8 @@ def test_the_budget_expiry_sweep_is_a_recurring_job_with_a_handler() -> None:
 
 def test_the_budget_expiry_handler_imports_the_owning_module() -> None:
     """The README warns re-exports break patching: the handler must call
-    `app.applications.apparel.modules.ai.budget.expire_stale_reservations`, not the gateway alias."""
+    `app.applications.apparel.modules.ai.budget.expire_stale_reservations`, not the gateway
+    alias."""
     import ast
     import pathlib
 

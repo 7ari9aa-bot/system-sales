@@ -3,7 +3,8 @@
 Three measured gaps from ``docs/GAP_REGISTER.md``:
 
 * **P8** — "~45 of 62 routes untyped (no ``response_model``)". Every one of the
-  19 routes in ``app/applications/apparel/modules/customers/router.py`` is in that set: ZERO declared
+  19 routes in ``app/applications/apparel/modules/customers/router.py`` is in that set: ZERO
+  declared
   ``response_model``, so the OpenAPI document describes an empty ``{}`` for the
   whole CRM surface and a generated client produces a contract with no fields.
   Money sits inside that hole: ``lifetime_value`` and the 360's order/payment

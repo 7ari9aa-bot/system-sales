@@ -54,7 +54,9 @@ PERMISSIONS: tuple[ApparelPermission, ...] = (
         "View valuation, replenishment and traceability",
     ),
     ApparelPermission("apparel.expenses.view", "expenses", "عرض المصروفات", "View expenses"),
-    ApparelPermission("apparel.expenses.edit", "expenses", "تسجيل وتعديل المصروفات", "Manage expenses"),
+    ApparelPermission(
+        "apparel.expenses.edit", "expenses", "تسجيل وتعديل المصروفات", "Manage expenses"
+    ),
     ApparelPermission("apparel.inventory.view", "inventory", "عرض المخزون", "View inventory"),
     ApparelPermission("apparel.inventory.adjust", "inventory", "تسوية المخزون", "Adjust stock"),
     ApparelPermission("apparel.inventory.count", "inventory", "الجرد", "Count stock"),

@@ -116,7 +116,10 @@ class _Spy:
 @pytest.fixture
 def spy(monkeypatch):
     s = _Spy()
-    monkeypatch.setattr("app.applications.apparel.modules.conversations.read_signal_service.get_adapter", lambda name: s)
+    monkeypatch.setattr(
+        "app.applications.apparel.modules.conversations.read_signal_service.get_adapter",
+        lambda name: s,
+    )
 
     async def _decrypt(session, integration):
         return {"phone_number_id": "1065", "access_token": "tok"}

@@ -52,7 +52,9 @@ def runtime(monkeypatch):
             status="completed",
         )
 
-    monkeypatch.setattr("app.applications.apparel.modules.ai.chat.turns.run_chat_turn", fake_run_chat_turn)
+    monkeypatch.setattr(
+        "app.applications.apparel.modules.ai.chat.turns.run_chat_turn", fake_run_chat_turn
+    )
     return calls
 
 

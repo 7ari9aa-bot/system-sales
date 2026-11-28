@@ -2,7 +2,8 @@
 
 Split out of ``service.py`` so that file stays navigable. These methods only read: they
 call no other ``PosService`` method and do no date arithmetic, so moving them cannot change
-behaviour or the clock that tests freeze on ``app.applications.apparel.modules.pos.service.datetime``.
+behaviour or the clock that tests freeze on
+``app.applications.apparel.modules.pos.service.datetime``.
 ``PosService`` inherits this class, so every caller still writes ``PosService.get_receipt(...)``.
 """
 

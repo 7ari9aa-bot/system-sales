@@ -56,7 +56,9 @@ from app.core.circuit_breaker import (
 from app.core.errors import CircuitOpenError, ExternalProviderError
 
 BACKEND_ROOT = pathlib.Path(__file__).resolve().parents[1]
-GATEWAY_DIR = BACKEND_ROOT / "app" / "applications" / "apparel" / "modules" / "conversations" / "gateway"
+GATEWAY_DIR = (
+    BACKEND_ROOT / "app" / "applications" / "apparel" / "modules" / "conversations" / "gateway"
+)
 
 _THRESHOLD = 2
 

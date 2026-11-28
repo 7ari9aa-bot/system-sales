@@ -103,8 +103,7 @@ REGISTRY: dict[str, ApplicationManifest] = {
             navigation_group="industry",
             setup_flow="apparel_setup",
             notes_ar=(
-                "المنتجات والمقاسات والألوان والباركود والمخزون والكاشير "
-                "والمرتجعات والورديات."
+                "المنتجات والمقاسات والألوان والباركود والمخزون والكاشير والمرتجعات والورديات."
             ),
         ),
         ApplicationManifest(

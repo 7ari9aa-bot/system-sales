@@ -27,7 +27,11 @@ def module_file(*parts: str) -> Path:
         if candidate.exists():
             return candidate
     raise FileNotFoundError("/".join(parts))
-SERVICE_FILES = sorted(p for root in MODULES_DIRS if root.exists() for p in root.glob("*/service.py"))
+
+
+SERVICE_FILES = sorted(
+    p for root in MODULES_DIRS if root.exists() for p in root.glob("*/service.py")
+)
 
 # Modules that are allowed to import their own models — these are
 # cross-cutting infrastructure modules whose models are shared contracts
@@ -99,5 +103,7 @@ def test_no_domain_service_imports_other_module_models():
             continue
         violations = _extract_cross_module_model_imports(file)
         if violations:
-            all_violations[str(file.relative_to(next(r for r in MODULES_DIRS if file.is_relative_to(r))))] = violations
+            all_violations[
+                str(file.relative_to(next(r for r in MODULES_DIRS if file.is_relative_to(r))))
+            ] = violations
     assert not all_violations, f"Cross-module model import violations: {all_violations}"

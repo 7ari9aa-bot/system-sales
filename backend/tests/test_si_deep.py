@@ -71,7 +71,8 @@ async def test_handler_runs_the_analysis_and_finalizes_the_shell(db, tenant_ctx,
         )
 
     monkeypatch.setattr(
-        "app.applications.apparel.modules.ai.agents.sales_intelligence.agent.run_sales_analysis", fake_run
+        "app.applications.apparel.modules.ai.agents.sales_intelligence.agent.run_sales_analysis",
+        fake_run,
     )
     handler = get_job_handler("si.deep_analysis")
     assert handler is not None
@@ -102,7 +103,8 @@ async def test_handler_failure_marks_the_shell_failed(db, tenant_ctx, monkeypatc
         raise ExternalProviderError("provider down")
 
     monkeypatch.setattr(
-        "app.applications.apparel.modules.ai.agents.sales_intelligence.agent.run_sales_analysis", fake_run
+        "app.applications.apparel.modules.ai.agents.sales_intelligence.agent.run_sales_analysis",
+        fake_run,
     )
     handler = get_job_handler("si.deep_analysis")
     job = Job(

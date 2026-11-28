@@ -125,7 +125,9 @@ KNOWN_DEAD_MODULES: dict[str, str] = {
     # the two validators. Unit-tested; their CALLERS are the query compiler
     # and the sales-intelligence agent loop (next phase), per the spec's
     # dependency order (Phase 1 contracts before Phase 4+ engines).
-    "app.applications.apparel.modules.analytics.coverage": "SI Phase 7 controller — agent loop lands later.",
+    "app.applications.apparel.modules.analytics.coverage": (
+        "SI Phase 7 controller — agent loop lands later."
+    ),
     # evaluation.synthetic and evaluation.golden are no longer recorded:
     # golden.py imports the generator, and the operator harness
     # (scripts/run_golden_eval.py — scripts count as import roots) runs the

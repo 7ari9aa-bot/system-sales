@@ -1,6 +1,7 @@
 """WS-GATEWAY — inbound webhook authenticity, replay, and provider-response handling.
 
-Audit of `app/applications/apparel/modules/conversations/gateway/**` against the three things a channel
+Audit of `app/applications/apparel/modules/conversations/gateway/**` against the three things a
+channel
 gateway must never get wrong:
 
 1. **Signature verification on EVERY channel.** WhatsApp = app-secret HMAC over
@@ -119,7 +120,8 @@ def _wa_sign(secret: str, raw: bytes) -> str:
 def test_whatsapp_signature_is_hmac_over_the_raw_body(monkeypatch):
     """A byte of tampering after signing must invalidate the delivery."""
     monkeypatch.setattr(
-        "app.applications.apparel.modules.conversations.gateway.whatsapp.get_settings", lambda: _Settings()
+        "app.applications.apparel.modules.conversations.gateway.whatsapp.get_settings",
+        lambda: _Settings(),
     )
     raw = json.dumps({"entry": [{"changes": []}]}).encode()
     headers = {"x-hub-signature-256": _wa_sign(_Settings.whatsapp_app_secret, raw)}
@@ -144,7 +146,9 @@ def test_meta_channel_signature_is_hmac_over_the_bare_digest(monkeypatch, adapte
     while the WhatsApp-only tests stayed green."""
     import importlib
 
-    module = importlib.import_module(f"app.applications.apparel.modules.conversations.gateway.{adapter_name}")
+    module = importlib.import_module(
+        f"app.applications.apparel.modules.conversations.gateway.{adapter_name}"
+    )
     adapter = getattr(module, f"{adapter_name}_adapter")
     monkeypatch.setattr(
         f"app.applications.apparel.modules.conversations.gateway.{adapter_name}.get_settings",
@@ -178,7 +182,8 @@ def test_whatsapp_signature_fails_closed_without_a_configured_secret(monkeypatch
 
 def test_telegram_secret_token_is_required_and_compared_exactly(monkeypatch):
     monkeypatch.setattr(
-        "app.applications.apparel.modules.conversations.gateway.telegram.get_settings", lambda: _Settings()
+        "app.applications.apparel.modules.conversations.gateway.telegram.get_settings",
+        lambda: _Settings(),
     )
     header = {"x-telegram-bot-api-secret-token": _Settings.telegram_webhook_secret}
     assert telegram_adapter.check_signature(header, b"{}") is True
@@ -215,7 +220,9 @@ def test_meta_channel_handshake_fails_closed_without_a_verify_token(monkeypatch,
     caller's own challenge. Not configured = cannot verify = reject."""
     import importlib
 
-    module = importlib.import_module(f"app.applications.apparel.modules.conversations.gateway.{adapter_name}")
+    module = importlib.import_module(
+        f"app.applications.apparel.modules.conversations.gateway.{adapter_name}"
+    )
     adapter = getattr(module, f"{adapter_name}_adapter")
     monkeypatch.setattr(
         f"app.applications.apparel.modules.conversations.gateway.{adapter_name}.get_settings",
@@ -234,7 +241,9 @@ def test_meta_channel_handshake_completes_only_with_the_configured_token(monkeyp
     """The fail-closed guard must not take the happy path down with it."""
     import importlib
 
-    module = importlib.import_module(f"app.applications.apparel.modules.conversations.gateway.{adapter_name}")
+    module = importlib.import_module(
+        f"app.applications.apparel.modules.conversations.gateway.{adapter_name}"
+    )
     adapter = getattr(module, f"{adapter_name}_adapter")
     monkeypatch.setattr(
         f"app.applications.apparel.modules.conversations.gateway.{adapter_name}.get_settings",

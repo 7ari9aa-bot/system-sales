@@ -43,82 +43,82 @@ _SPECS: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "apparel.catalog.product_created": (
         "apparel.catalog.product_created",
         "product",
-        ('product_id',),
+        ("product_id",),
     ),
     "apparel.catalog.variant_updated": (
         "apparel.catalog.variant_updated",
         "product_variant",
-        ('variant_id', 'product_id'),
+        ("variant_id", "product_id"),
     ),
     "apparel.inventory.inventory_adjusted": (
         "apparel.inventory.adjusted",
         "inventory_balance",
-        ('balance_id', 'variant_id'),
+        ("balance_id", "variant_id"),
     ),
     "apparel.inventory.stock_counted": (
         "apparel.inventory.stock_counted",
         "stocktake",
-        ('stocktake_id',),
+        ("stocktake_id",),
     ),
     "apparel.inventory.stock_transferred": (
         "apparel.inventory.stock_transferred",
         "stock_transfer",
-        ('transfer_id',),
+        ("transfer_id",),
     ),
     "apparel.purchasing.purchase_received": (
         "apparel.purchasing.purchase_received",
         "goods_receipt",
-        ('receipt_id', 'purchase_order_id'),
+        ("receipt_id", "purchase_order_id"),
     ),
     "apparel.purchasing.supplier_returned": (
         "apparel.purchasing.supplier_returned",
         "supplier_return",
-        ('return_id', 'supplier_id'),
+        ("return_id", "supplier_id"),
     ),
     "apparel.pos.shift_closed": (
         "apparel.pos.shift_closed",
         "pos_session",
-        ('session_id', 'shift_id'),
+        ("session_id", "shift_id"),
     ),
     "apparel.pos.cash_moved": (
         "apparel.pos.cash_moved",
         "cash_movement",
-        ('movement_id', 'session_id'),
+        ("movement_id", "session_id"),
     ),
     "apparel.sales.sale_corrected": (
         "apparel.sales.sale_corrected",
         "sale",
-        ('sale_id', 'order_id'),
+        ("sale_id", "order_id"),
     ),
     "apparel.returns.return_completed": (
         "apparel.returns.return_completed",
         "return",
-        ('return_id', 'order_id'),
+        ("return_id", "order_id"),
     ),
     "apparel.returns.exchange_completed": (
         "apparel.returns.exchange_completed",
         "exchange",
-        ('exchange_id', 'order_id'),
+        ("exchange_id", "order_id"),
     ),
     "apparel.customers.customer_created": (
         "apparel.customers.customer_created",
         "customer",
-        ('customer_id',),
+        ("customer_id",),
     ),
     "apparel.customers.customer_merged": (
         "apparel.customers.customer_merged",
         "customer",
-        ('customer_id', 'merged_into_id'),
+        ("customer_id", "merged_into_id"),
     ),
     "apparel.integrations.channel_connected": (
         "apparel.integrations.channel_connected",
         "channel_connection",
-        ('connection_id', 'channel'),
+        ("connection_id", "channel"),
     ),
     "apparel.integrations.campaign_sent": (
         "apparel.integrations.campaign_sent",
         "campaign",
-        ('campaign_id', 'run_id'),
+        ("campaign_id", "run_id"),
     ),
 }
 

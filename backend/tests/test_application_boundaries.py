@@ -57,7 +57,11 @@ _RELATIVE = re.compile(r"^\s*from\s+(\.{2,})([A-Za-z_]\w*)")
 
 def _module_dirs() -> list[Path]:
     return sorted(
-        d for root in MODULES_ROOTS if root.exists() for d in root.iterdir() if d.is_dir() and (d / "__init__.py").exists()
+        d
+        for root in MODULES_ROOTS
+        if root.exists()
+        for d in root.iterdir()
+        if d.is_dir() and (d / "__init__.py").exists()
     )
 
 

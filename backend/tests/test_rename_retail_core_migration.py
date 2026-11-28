@@ -94,7 +94,8 @@ def _seed(engine, schema) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID]:
         conn.execute(text(f"SET search_path TO {schema}"))
         conn.execute(
             text(
-                "INSERT INTO plan_application_inclusions VALUES (:p,'retail.core'),(:p,'retail.purchasing')"
+                "INSERT INTO plan_application_inclusions VALUES"
+                " (:p,'retail.core'),(:p,'retail.purchasing')"
             ),
             {"p": plan},
         )
@@ -106,7 +107,8 @@ def _seed(engine, schema) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID]:
         )
         conn.execute(
             text(
-                "INSERT INTO workspace_app_installations VALUES (:w,'retail.core','active'),(:w,'retail.warehouse','active')"
+                "INSERT INTO workspace_app_installations VALUES"
+                " (:w,'retail.core','active'),(:w,'retail.warehouse','active')"
             ),
             {"w": workspace},
         )
@@ -118,15 +120,23 @@ def test_the_rename_moves_every_legacy_key(db) -> None:
     plan, sub, workspace = _seed(engine, schema)
     _run(engine, schema, SQL)
 
-    inclusions = _rows(engine, schema, "SELECT application_key FROM plan_application_inclusions ORDER BY 1")
+    inclusions = _rows(
+        engine, schema, "SELECT application_key FROM plan_application_inclusions ORDER BY 1"
+    )
     assert inclusions == [("apparel",), ("apparel.purchasing",)]
-    assert _rows(engine, schema, "SELECT count(*) FROM plan_application_inclusions WHERE application_key LIKE 'retail.%'") == [(0,)]
+    assert _rows(
+        engine,
+        schema,
+        "SELECT count(*) FROM plan_application_inclusions WHERE application_key LIKE 'retail.%'",
+    ) == [(0,)]
 
     # A duplicate new key is merged, not duplicated: the subscription keeps one row.
     subs = _rows(engine, schema, "SELECT application_key FROM subscription_items")
     assert subs == [("apparel",)]
 
-    installs = _rows(engine, schema, "SELECT application_key FROM workspace_app_installations ORDER BY 1")
+    installs = _rows(
+        engine, schema, "SELECT application_key FROM workspace_app_installations ORDER BY 1"
+    )
     assert installs == [("apparel",), ("apparel.warehouse",)]
     assert workspace  # the surviving installation row is the same workspace
     assert plan
@@ -136,9 +146,13 @@ def test_running_it_twice_changes_nothing(db) -> None:
     engine, schema = db
     _seed(engine, schema)
     _run(engine, schema, SQL)
-    before = _rows(engine, schema, "SELECT application_key FROM workspace_app_installations ORDER BY 1")
+    before = _rows(
+        engine, schema, "SELECT application_key FROM workspace_app_installations ORDER BY 1"
+    )
     _run(engine, schema, SQL)
-    after = _rows(engine, schema, "SELECT application_key FROM workspace_app_installations ORDER BY 1")
+    after = _rows(
+        engine, schema, "SELECT application_key FROM workspace_app_installations ORDER BY 1"
+    )
     assert before == after
 
 
@@ -147,5 +161,8 @@ def test_the_rollback_puts_the_old_keys_back(db) -> None:
     _seed(engine, schema)
     _run(engine, schema, SQL)
     _run(engine, schema, ROLLBACK)
-    keys = {r[0] for r in _rows(engine, schema, "SELECT application_key FROM plan_application_inclusions")}
+    keys = {
+        r[0]
+        for r in _rows(engine, schema, "SELECT application_key FROM plan_application_inclusions")
+    }
     assert keys == {"retail.core", "retail.purchasing"}

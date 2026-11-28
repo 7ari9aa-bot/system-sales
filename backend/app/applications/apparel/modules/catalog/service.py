@@ -2,7 +2,8 @@
 
 .. deprecated:: refactored
    The service implementation has been refactored into modular mixins inside
-   ``app.applications.apparel.modules.catalog.services``. This file is maintained as a backward-compatible
+   ``app.applications.apparel.modules.catalog.services``. This file is maintained as a
+   backward-compatible
    aggregator re-exporting all symbols.
 """
 

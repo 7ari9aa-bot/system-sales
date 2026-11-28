@@ -72,7 +72,7 @@ async def test_the_summary_is_what_is_asked_for_not_the_people():
 
 
 # ---- the route: GET /facebook/objects/{id}/reactions ----
-from app.applications.apparel.modules.conversations.routers import (
+from app.applications.apparel.modules.conversations.routers import (  # noqa: E402
     facebook_pages as router,  # noqa: E402
 )
 

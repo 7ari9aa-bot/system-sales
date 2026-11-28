@@ -240,8 +240,14 @@ def _stub_message_services(monkeypatch) -> None:
     async def _all_channels(_ctx):
         return None
 
-    monkeypatch.setattr("app.applications.apparel.modules.conversations.routers.inbox._allowed_channels", _all_channels)
-    monkeypatch.setattr("app.applications.apparel.modules.conversations.routers.inbox._sendable_channels", _all_channels)
+    monkeypatch.setattr(
+        "app.applications.apparel.modules.conversations.routers.inbox._allowed_channels",
+        _all_channels,
+    )
+    monkeypatch.setattr(
+        "app.applications.apparel.modules.conversations.routers.inbox._sendable_channels",
+        _all_channels,
+    )
 
 
 def test_send_message_declares_the_write_permission_gate() -> None:

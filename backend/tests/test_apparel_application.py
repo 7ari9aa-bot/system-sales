@@ -63,9 +63,7 @@ def test_every_module_names_backend_packages_that_exist() -> None:
             if not (MODULES_ROOT / package / "__init__.py").exists():
                 missing.append(f"{module.key} -> app/applications/apparel/modules/{package}")
             elif layer_of(package) != "apparel":
-                missing.append(
-                    f"{module.key} -> {package} is classified {layer_of(package)}"
-                )
+                missing.append(f"{module.key} -> {package} is classified {layer_of(package)}")
     assert missing == [], f"modules claim packages that do not exist as apparel code: {missing}"
 
 

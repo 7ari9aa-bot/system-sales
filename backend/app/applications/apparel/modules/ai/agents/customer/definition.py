@@ -34,7 +34,7 @@ CUSTOMER_TOOLS = [
 # kind, so reconciliation quarantines any tenant row that still carries it.
 
 # Canonical system prompt defined in dedicated prompts.py module
-from app.applications.apparel.modules.ai.agents.customer.prompts import (
+from app.applications.apparel.modules.ai.agents.customer.prompts import (  # noqa: E402
     CUSTOMER_SYSTEM_PROMPT,  # noqa: E402
 )
 

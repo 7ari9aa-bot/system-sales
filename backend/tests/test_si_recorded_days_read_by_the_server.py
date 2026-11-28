@@ -258,7 +258,9 @@ def _validate_calls(module):
 def test_every_real_gate_call_hands_over_the_recorded_days(module_name):
     import importlib
 
-    module = importlib.import_module(f"app.applications.apparel.modules.ai.agents.sales_intelligence.{module_name}")
+    module = importlib.import_module(
+        f"app.applications.apparel.modules.ai.agents.sales_intelligence.{module_name}"
+    )
     calls = _validate_calls(module)
     assert calls, "this module no longer validates an answer: update this test"
     for call in calls:

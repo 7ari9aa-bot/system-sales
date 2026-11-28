@@ -18,6 +18,10 @@ WriteCtx = Annotated[TenantContext, Depends(require_permission("customers:write"
 # reason — its three siblings in this file already required ``settings:write``.
 ReadCtx = Annotated[TenantContext, Depends(require_permission("customers:read"))]
 SettingsReadCtx = Annotated[TenantContext, Depends(require_permission("settings:read"))]
+# The seven channel-settings writes in integrations.py each spelled this dependency
+# inline; one module-level singleton is the shape the rest of the file uses, and it
+# keeps B008 (a call in an argument default) off the router.
+SettingsWriteCtx = Annotated[TenantContext, Depends(require_permission("settings:write"))]
 
 # The contact report renames a phone before it reports it, and §146 redacts by
 # FIELD NAME — so the renamed ones have to be listed alongside PII_FIELDS.
