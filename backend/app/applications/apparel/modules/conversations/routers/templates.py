@@ -7,14 +7,17 @@ import uuid
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from app.core.errors import ConflictError, PermissionDeniedError
-from app.applications.apparel.modules.conversations.routers._deps import TenantContext, require_permission
+from app.applications.apparel.modules.conversations.routers._deps import (
+    TenantContext,
+    require_permission,
+)
 from app.applications.apparel.modules.conversations.routers.inbox import (
     _allowed_channels,
     _channel_config,
     _sendable_channels,
 )
 from app.applications.apparel.modules.conversations.templates import TemplateInput, TemplateService
+from app.core.errors import ConflictError, PermissionDeniedError
 
 templates_router = APIRouter(prefix="/message-templates", tags=["templates"])
 

@@ -12,12 +12,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.applications.apparel.modules.catalog.models import ProductPrice
 from app.applications.apparel.modules.catalog.service import CatalogService
 from app.applications.apparel.modules.customers.service import CustomerService
-from app.modules.errors import ConflictError, NotFoundError, ValidationError
 from app.applications.apparel.modules.inventory.models import InventoryBalance, Warehouse
 from app.applications.apparel.modules.inventory.service import InventoryService
 from app.applications.apparel.modules.orders.errors import InsufficientStockError
-from app.applications.apparel.modules.orders.models import OrderItem, OrderPayment, OrderStatusHistory
+from app.applications.apparel.modules.orders.models import (
+    OrderItem,
+    OrderPayment,
+    OrderStatusHistory,
+)
 from app.applications.apparel.modules.orders.service import OrderService
+from app.modules.errors import ConflictError, NotFoundError, ValidationError
 from app.platform.platform.models import OutboxEvent
 
 

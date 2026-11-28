@@ -17,11 +17,14 @@ from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.applications.apparel.modules.conversations.gateway import facebook_video
+from app.applications.apparel.modules.conversations.gateway.facebook_pages import (
+    MAX_PHOTOS_PER_POST,
+    facebook_pages,
+)
+from app.applications.apparel.modules.conversations.models import SocialComment, SocialPost
 from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.core.storage import FetchedMedia, get_storage
-from app.applications.apparel.modules.conversations.gateway import facebook_video
-from app.applications.apparel.modules.conversations.gateway.facebook_pages import MAX_PHOTOS_PER_POST, facebook_pages
-from app.applications.apparel.modules.conversations.models import SocialComment, SocialPost
 
 PLATFORM = "facebook"
 

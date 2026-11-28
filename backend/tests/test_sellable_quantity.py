@@ -15,7 +15,10 @@ import pytest
 import app.applications.apparel.modules.purchasing.models  # noqa: F401 - registers the suppliers table
 from app.applications.apparel.modules.catalog.models import Product, ProductVariant
 from app.applications.apparel.modules.inventory.models import InventoryLot, Warehouse
-from app.applications.apparel.modules.inventory.services.expiry import expired_quantity, sellable_quantity
+from app.applications.apparel.modules.inventory.services.expiry import (
+    expired_quantity,
+    sellable_quantity,
+)
 from app.applications.apparel.modules.inventory.services.valuation import ValuationService
 from app.platform.settings.service import SettingsService
 

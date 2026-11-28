@@ -16,7 +16,10 @@ import httpx
 import pytest
 
 from app.applications.apparel.modules.conversations import read_signal_service as svc
-from app.applications.apparel.modules.conversations.gateway.base import ExternalProviderError, ProviderCredentials
+from app.applications.apparel.modules.conversations.gateway.base import (
+    ExternalProviderError,
+    ProviderCredentials,
+)
 from app.applications.apparel.modules.conversations.gateway.instagram import InstagramAdapter
 from app.applications.apparel.modules.conversations.read_signal_service import ReadSignalService
 

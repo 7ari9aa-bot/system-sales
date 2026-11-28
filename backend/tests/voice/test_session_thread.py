@@ -11,8 +11,8 @@ import uuid
 
 import pytest
 
-from app.core.errors import NotFoundError
 from app.applications.apparel.modules.ai.chat import service as chat_service
+from app.core.errors import NotFoundError
 from app.platform.voice.application import session_thread
 from app.platform.voice.application.session_thread import DEFAULT_TITLE, ensure_session_thread
 

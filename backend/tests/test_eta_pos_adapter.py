@@ -14,12 +14,17 @@ import pytest
 import sqlalchemy as sa
 
 import app.core.model_registry  # noqa: F401
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.catalog.service import CatalogService
 from app.applications.apparel.modules.einvoice.providers.eta.calc import q5
-from app.applications.apparel.modules.pos.eta_adapter import NotReady, build_context, eta_settings, split_line
+from app.applications.apparel.modules.pos.eta_adapter import (
+    NotReady,
+    build_context,
+    eta_settings,
+    split_line,
+)
 from app.applications.apparel.modules.pos.models import PosReceipt
 from app.applications.apparel.modules.pos.service import PosService
+from app.core.errors import ValidationError
 from app.platform.settings.service import SettingsService
 from tests._pos_sell import sell as pos_sell
 from tests.test_pos_returns import _customer, _register, _sellable_variant

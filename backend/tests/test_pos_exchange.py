@@ -250,8 +250,8 @@ async def test_exchange_for_a_cheaper_item_refunds_nothing_new(db, tenant_ctx):
 
 
 async def test_exchange_is_capped_like_a_return(db, tenant_ctx):
-    from app.modules.errors import ConflictError
     from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.errors import ConflictError
 
     register = await _register(db, tenant_ctx)
     pos_session = await PosService.open_session(db, tenant_ctx.tenant_id, register.id)
@@ -285,8 +285,8 @@ async def test_exchange_is_capped_like_a_return(db, tenant_ctx):
 
 
 async def test_exchange_event_is_staged(db, tenant_ctx):
-    from app.platform.platform.models import OutboxEvent
     from app.applications.apparel.modules.pos.service import PosService
+    from app.platform.platform.models import OutboxEvent
 
     register = await _register(db, tenant_ctx)
     pos_session = await PosService.open_session(db, tenant_ctx.tenant_id, register.id)

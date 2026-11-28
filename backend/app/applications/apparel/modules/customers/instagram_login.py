@@ -160,8 +160,10 @@ async def exchange_and_connect(
     redirect_uri: str,
 ) -> tuple[str, str]:
     """Store the Instagram account as the channel. Returns (provider, display name)."""
+    from app.applications.apparel.modules.customers.routers.integrations import (
+        _activate_verified_channel,
+    )
     from app.platform.billing.service import EntitlementService
-    from app.applications.apparel.modules.customers.routers.integrations import _activate_verified_channel
 
     account = await exchange_code(
         http, app_id=app_id, app_secret=app_secret, redirect_uri=redirect_uri, code=code

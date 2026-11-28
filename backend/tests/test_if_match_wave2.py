@@ -31,12 +31,12 @@ from datetime import UTC, datetime
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.applications.apparel.modules.orders.models import Order
+from app.applications.apparel.modules.orders.service import OrderService
 from app.main import create_app
 from app.platform.automation.models import Workflow
 from app.platform.automation.service import WorkflowService
 from app.platform.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
-from app.applications.apparel.modules.orders.models import Order
-from app.applications.apparel.modules.orders.service import OrderService
 
 # ---------------------------------------------------------------------------
 # Doubles

@@ -14,11 +14,13 @@ from datetime import datetime
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.ai.gateway import AIGateway
 from app.applications.apparel.modules.ai.models import KnowledgeItem, Memory
-from app.applications.apparel.modules.conversations import models as _conversations_models  # noqa: F401
+from app.applications.apparel.modules.conversations import (
+    models as _conversations_models,  # noqa: F401
+)
 from app.applications.apparel.modules.customers import models as _customers_models  # noqa: F401
+from app.core.errors import ValidationError
 
 # Registering the conversations/customers tables in the shared metadata makes
 # Memory's FKs (customers.id, conversations.id) resolvable in processes that

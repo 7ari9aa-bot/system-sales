@@ -6,7 +6,11 @@ Import triggers registration (used by ``discover_agents``).
 
 from __future__ import annotations
 
-from app.applications.apparel.modules.ai.core.registry import AgentCapability, AgentDefinition, AgentRegistry
+from app.applications.apparel.modules.ai.core.registry import (
+    AgentCapability,
+    AgentDefinition,
+    AgentRegistry,
+)
 
 # LANGUAGE-ONLY (scope cut, 2026-10-18): the customer agent answers from store
 # data and escalates — it never sells, never mutates records. The sales cycle
@@ -30,7 +34,9 @@ CUSTOMER_TOOLS = [
 # kind, so reconciliation quarantines any tenant row that still carries it.
 
 # Canonical system prompt defined in dedicated prompts.py module
-from app.applications.apparel.modules.ai.agents.customer.prompts import CUSTOMER_SYSTEM_PROMPT  # noqa: E402
+from app.applications.apparel.modules.ai.agents.customer.prompts import (
+    CUSTOMER_SYSTEM_PROMPT,  # noqa: E402
+)
 
 _DEFINITION = AgentDefinition(
     kind="customer",

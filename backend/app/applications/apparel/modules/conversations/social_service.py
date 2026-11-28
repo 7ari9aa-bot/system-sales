@@ -21,10 +21,10 @@ from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ConflictError, NotFoundError, ValidationError
-from app.core.storage import FetchedMedia, get_storage
 from app.applications.apparel.modules.conversations.gateway.instagram import instagram_adapter
 from app.applications.apparel.modules.conversations.models import SocialComment, SocialPost
+from app.core.errors import ConflictError, NotFoundError, ValidationError
+from app.core.storage import FetchedMedia, get_storage
 
 PRIVATE_REPLY_WINDOW = timedelta(days=7)
 MAX_REPLY_CHARS = 2200  # Instagram's comment length limit

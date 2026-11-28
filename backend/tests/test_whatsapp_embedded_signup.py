@@ -17,9 +17,9 @@ from __future__ import annotations
 import httpx
 import pytest
 
+from app.applications.apparel.modules.customers import meta_whatsapp_signup as signup
 from app.core.config import get_settings
 from app.core.errors import ExternalProviderError, ValidationError
-from app.applications.apparel.modules.customers import meta_whatsapp_signup as signup
 
 _START = "/api/v1/integrations/whatsapp/embedded-signup/start"
 _COMPLETE = "/api/v1/integrations/whatsapp/embedded-signup/complete"
@@ -49,7 +49,9 @@ def test_start_refuses_loudly_when_unconfigured(monkeypatch) -> None:
 
 
 def test_completion_payload_is_validated_before_any_provider_call() -> None:
-    from app.applications.apparel.modules.customers.meta_whatsapp_signup import WhatsAppSignupCompleteBody
+    from app.applications.apparel.modules.customers.meta_whatsapp_signup import (
+        WhatsAppSignupCompleteBody,
+    )
 
     with pytest.raises(ValueError):
         WhatsAppSignupCompleteBody(code="short", waba_id="1", phone_number_id="2")

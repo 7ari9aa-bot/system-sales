@@ -14,11 +14,11 @@ import uuid
 
 import pytest
 
-from app.core.sql import arabic_regex, normalize_digits
 from app.applications.apparel.modules.catalog.service import CatalogService
 from app.applications.apparel.modules.inventory.service import InventoryService
 from app.applications.apparel.modules.pos.service import PosService
 from app.applications.apparel.modules.pos.stock_view import StockViewService
+from app.core.sql import arabic_regex, normalize_digits
 from tests.test_pos_receipt_search import _number, _sale_on_a_closed_shift
 from tests.test_pos_returns import _register, _warehouse
 

@@ -17,11 +17,11 @@ import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from app.applications.apparel.modules.customers import meta_oauth
 from app.core.errors import ExternalProviderError
 from app.core.secrets import decrypt_credentials_dict
 from app.core.security import create_oauth_state_token, decode_token
 from app.main import create_app
-from app.applications.apparel.modules.customers import meta_oauth
 from app.platform.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
 from app.platform.platform.models import Integration
 
@@ -731,8 +731,8 @@ async def test_messenger_connect_does_not_need_the_page_permissions(
 
 async def test_a_refused_page_subscription_fails_the_connect() -> None:
     """A Page Meta will not deliver webhooks for must not be stored as connected."""
-    from app.core.errors import ExternalProviderError
     from app.applications.apparel.modules.customers.meta_oauth import _subscribe_page_to_app
+    from app.core.errors import ExternalProviderError
 
     def refuse(request: httpx.Request) -> httpx.Response:
         return httpx.Response(403, json={"error": {"message": "(#200) Permissions error"}})
@@ -743,8 +743,8 @@ async def test_a_refused_page_subscription_fails_the_connect() -> None:
 
 
 async def test_a_subscription_that_does_not_say_success_fails_the_connect() -> None:
-    from app.core.errors import ExternalProviderError
     from app.applications.apparel.modules.customers.meta_oauth import _subscribe_page_to_app
+    from app.core.errors import ExternalProviderError
 
     def odd(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"success": False})
@@ -755,8 +755,8 @@ async def test_a_subscription_that_does_not_say_success_fails_the_connect() -> N
 
 
 async def test_a_unreachable_meta_during_subscription_is_a_retryable_failure() -> None:
-    from app.core.errors import ExternalProviderError
     from app.applications.apparel.modules.customers.meta_oauth import _subscribe_page_to_app
+    from app.core.errors import ExternalProviderError
 
     def down(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("down")
@@ -812,7 +812,10 @@ async def test_a_subscription_that_cannot_be_read_is_never_overwritten() -> None
 async def test_linking_a_second_capability_keeps_the_first_ones_fields() -> None:
     """Messenger already on the Page, then Facebook linked: the POST must still carry Messenger's
     fields, or linking Facebook would cut Messenger's webhooks."""
-    from app.applications.apparel.modules.customers.meta_oauth import _subscribe_page_to_app, subscribed_fields
+    from app.applications.apparel.modules.customers.meta_oauth import (
+        _subscribe_page_to_app,
+        subscribed_fields,
+    )
 
     sent: dict[str, str] = {}
 

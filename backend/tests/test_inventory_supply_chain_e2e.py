@@ -26,8 +26,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.applications.apparel.modules.catalog.models import ProductVariant
 from app.applications.apparel.modules.catalog.service import CatalogService
-from app.modules.errors import ConflictError, ValidationError
-from app.applications.apparel.modules.inventory.models import InventoryBalance, InventoryMovement, Warehouse
+from app.applications.apparel.modules.inventory.models import (
+    InventoryBalance,
+    InventoryMovement,
+    Warehouse,
+)
 from app.applications.apparel.modules.inventory.reconciliation import InventoryReconciliationService
 from app.applications.apparel.modules.inventory.service import InventoryService
 from app.applications.apparel.modules.inventory.services.stocktakes import StocktakeService
@@ -38,6 +41,7 @@ from app.applications.apparel.modules.purchasing.service import (
     PurchaseService,
     SupplierService,
 )
+from app.modules.errors import ConflictError, ValidationError
 from app.platform.settings.service import SettingsService
 
 # ───────────────────────────── helpers ──────────────────────────────

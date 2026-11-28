@@ -12,10 +12,10 @@ import uuid
 
 from sqlalchemy import func, select
 
-from app.core.errors import ConflictError, NotFoundError, ValidationError
-from app.core.sql import like_pattern
 from app.applications.apparel.modules.ai.core.resolver import resolve_agent_by_kind
 from app.applications.apparel.modules.ai.models import AIChatMessage, AIChatThread
+from app.core.errors import ConflictError, NotFoundError, ValidationError
+from app.core.sql import like_pattern
 
 TITLE_MAX = 200
 MESSAGE_MAX = 4000

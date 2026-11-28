@@ -24,7 +24,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.ai.agents.sales_intelligence import cashier as tool
 from app.applications.apparel.modules.ai.agents.sales_intelligence.permissions import asking_with
 from app.applications.apparel.modules.analytics import cashier_reads as reads
@@ -33,7 +32,12 @@ from app.applications.apparel.modules.analytics.cashier_reads import (
     difference_side,
     money_str,
 )
-from app.applications.apparel.modules.analytics.contracts import AnalysisPeriod, MaturityPolicy, MaturityStatus
+from app.applications.apparel.modules.analytics.contracts import (
+    AnalysisPeriod,
+    MaturityPolicy,
+    MaturityStatus,
+)
+from app.core.errors import ValidationError
 
 TENANT = uuid.UUID("11111111-1111-1111-1111-111111111111")
 SESSION = "22222222-2222-2222-2222-222222222222"
@@ -396,7 +400,9 @@ async def test_daily_by_device_reads_the_projection_and_never_its_placeholders()
 
 
 async def test_sales_by_method_matches_the_collected_statuses_the_orders_module_uses():
-    from app.applications.apparel.modules.orders.money import COLLECTED_PAYMENT_STATUSES as ORDERS_STATUSES
+    from app.applications.apparel.modules.orders.money import (
+        COLLECTED_PAYMENT_STATUSES as ORDERS_STATUSES,
+    )
 
     assert COLLECTED_PAYMENT_STATUSES == ORDERS_STATUSES
     summary = await reads.sales_by_method(
@@ -425,7 +431,10 @@ def _period() -> AnalysisPeriod:
 @pytest.fixture
 def fake_window(monkeypatch):
     """The tool resolves its window through analytics (a DB read); here it is fixed."""
-    from app.applications.apparel.modules.ai.agents.sales_intelligence.tools import _evidence_store, _typed_facts
+    from app.applications.apparel.modules.ai.agents.sales_intelligence.tools import (
+        _evidence_store,
+        _typed_facts,
+    )
 
     async def resolve_window(session, tenant_id, days):
         return _period()
@@ -552,8 +561,8 @@ def test_the_read_model_contains_no_write_and_no_pos_import():
 
 def test_the_tool_is_registered_low_risk_and_known_to_the_risk_engine():
     import app.applications.apparel.modules.ai.agents.sales_intelligence.tools as si
-    from app.core.risk import known_actions
     from app.applications.apparel.modules.ai.tools import TOOLS
+    from app.core.risk import known_actions
 
     si.register_si_tools()
     assert "si_cashier" in si.SI_TOOLS

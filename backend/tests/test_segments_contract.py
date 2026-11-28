@@ -56,9 +56,6 @@ from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import asyncpg
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ValidationError
-from app.main import create_app
-from app.platform.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
 from app.applications.apparel.modules.segments.router import _segment_dict
 from app.applications.apparel.modules.segments.router import router as segments_router
 from app.applications.apparel.modules.segments.service import (
@@ -67,6 +64,9 @@ from app.applications.apparel.modules.segments.service import (
     _compile_where,
     validate_dsl,
 )
+from app.core.errors import ValidationError
+from app.main import create_app
+from app.platform.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
 
 TENANT = uuid.UUID("11111111-1111-1111-1111-111111111111")
 VERSIONS = pathlib.Path(__file__).resolve().parent.parent / "migrations" / "versions"

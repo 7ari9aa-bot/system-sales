@@ -39,10 +39,10 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import select
 
-from app.core.errors import ConflictError
 from app.applications.apparel.modules.customers.service import CustomerService
 from app.applications.apparel.modules.orders.models import Order, OrderPayment
 from app.applications.apparel.modules.orders.service import OrderService
+from app.core.errors import ConflictError
 
 pytestmark = [pytest.mark.gate]
 

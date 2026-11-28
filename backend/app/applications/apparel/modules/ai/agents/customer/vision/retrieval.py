@@ -17,10 +17,10 @@ from typing import TYPE_CHECKING
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import get_settings
-from app.core.storage import get_storage
 from app.applications.apparel.modules.ai.agents.customer.vision.schemas import Candidate
 from app.applications.apparel.modules.ai.providers import MultimodalContent
+from app.core.config import get_settings
+from app.core.storage import get_storage
 
 if TYPE_CHECKING:
     from app.applications.apparel.modules.ai.providers import MultimodalEmbeddingProvider

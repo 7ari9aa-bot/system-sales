@@ -16,7 +16,10 @@ from app.applications.apparel.modules.customers.meta_channel_diagnostics import 
     REQUIRED_FIELDS,
     build_report,
 )
-from app.applications.apparel.modules.customers.meta_scopes import FACEBOOK_PAGE_SCOPES, MESSENGER_SCOPES
+from app.applications.apparel.modules.customers.meta_scopes import (
+    FACEBOOK_PAGE_SCOPES,
+    MESSENGER_SCOPES,
+)
 
 NOW = datetime(2026, 11, 23, 9, 0, tzinfo=UTC)
 

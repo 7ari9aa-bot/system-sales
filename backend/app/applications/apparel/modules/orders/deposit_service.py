@@ -9,10 +9,6 @@ from typing import Any
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.audit import write_audit_row
-from app.core.events.writer import add_outbox_event
-from app.core.tenancy import resolve_tenant_currency
-from app.modules.errors import ValidationError
 from app.applications.apparel.modules.orders.deposit import (
     BASE_GRAND_TOTAL,
     MAX_POLICY_AMOUNT,
@@ -28,6 +24,10 @@ from app.applications.apparel.modules.orders.deposit import (
 from app.applications.apparel.modules.orders.models import DepositPolicy, OrderPayment, Refund
 from app.applications.apparel.modules.orders.money import COLLECTED_PAYMENT_STATUSES, net_collected
 from app.applications.apparel.modules.orders.service import CONFIRMED_REFUND_STATES, OrderService
+from app.core.audit import write_audit_row
+from app.core.events.writer import add_outbox_event
+from app.core.tenancy import resolve_tenant_currency
+from app.modules.errors import ValidationError
 
 __all__ = ["DepositService"]
 

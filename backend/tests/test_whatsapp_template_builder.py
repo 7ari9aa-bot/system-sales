@@ -10,8 +10,8 @@ Sources (read, not remembered):
 
 import pytest
 
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.conversations.gateway import whatsapp_templates as wa
+from app.core.errors import ValidationError
 
 
 def _by_type(components, kind):

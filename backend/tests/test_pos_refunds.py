@@ -16,7 +16,12 @@ from decimal import Decimal
 import pytest
 import sqlalchemy as sa
 
-from app.applications.apparel.modules.pos.refund import Tender, allocate, allocate_by_method, plan_for
+from app.applications.apparel.modules.pos.refund import (
+    Tender,
+    allocate,
+    allocate_by_method,
+    plan_for,
+)
 
 RETURNS_PATH = "/api/v1/pos/sessions/{session_id}/returns"
 EXCHANGES_PATH = "/api/v1/pos/sessions/{session_id}/exchanges"
@@ -385,8 +390,8 @@ async def test_a_reference_typed_up_front_never_leaves_a_pending_row(db, tenant_
 
 
 async def test_confirming_a_refund_needs_a_reference_and_happens_once(db, tenant_ctx):
-    from app.modules.errors import ConflictError, ValidationError
     from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.errors import ConflictError, ValidationError
 
     shift, variant, customer = await _paid_till(db, tenant_ctx, methods=("cash", "card"))
     sold = await _sale(
@@ -445,8 +450,8 @@ async def test_a_cash_only_shop_reports_the_card_reversal_instead_of_recording_i
 
 
 async def test_a_second_return_cannot_refund_the_same_piece_twice(db, tenant_ctx):
-    from app.modules.errors import ConflictError
     from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.errors import ConflictError
 
     shift, variant, customer = await _paid_till(db, tenant_ctx)
     sold = await _sale(
@@ -549,8 +554,8 @@ async def test_an_even_exchange_moves_no_money_and_says_so(db, tenant_ctx):
 
 async def test_a_dearer_exchange_without_a_payment_is_refused(db, tenant_ctx):
     """The old behaviour (report the difference, collect nothing) is now a 422."""
-    from app.modules.errors import ValidationError
     from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.errors import ValidationError
     from tests.test_pos_returns import _sellable_variant
 
     shift, variant, customer = await _paid_till(db, tenant_ctx)
@@ -674,8 +679,8 @@ async def test_the_close_route_carries_the_method_counts(db, tenant_ctx):
 
 
 async def test_close_refuses_to_skip_an_uncounted_card_when_the_shop_requires_it(db, tenant_ctx):
-    from app.modules.errors import ValidationError
     from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.errors import ValidationError
     from app.platform.settings.service import SettingsService
 
     shift, variant, customer = await _paid_till(db, tenant_ctx, methods=("cash", "card"))
@@ -733,8 +738,8 @@ async def test_handover_records_a_custody_snapshot_per_cashier(db, tenant_ctx):
 
 
 async def test_handover_refuses_to_move_a_drawer_nobody_counted(db, tenant_ctx):
-    from app.modules.errors import ValidationError
     from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.errors import ValidationError
 
     shift, _variant, _customer_row = await _paid_till(db, tenant_ctx)
     with pytest.raises(ValidationError):
@@ -762,8 +767,8 @@ async def _apparel_shop_that_skipped_setup(db, tenant_ctx):
 
 async def test_an_apparel_shop_that_skipped_setup_cannot_sell_without_collecting(db, tenant_ctx):
     """§2.3: the sale that looks normal and records no money is refused."""
-    from app.modules.errors import ValidationError
     from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.errors import ValidationError
 
     await _apparel_shop_that_skipped_setup(db, tenant_ctx)
     shift, variant, customer = await _paid_till(db, tenant_ctx)
@@ -919,8 +924,8 @@ async def test_a_voided_sale_is_not_counted_in_the_shift_or_the_day(db, tenant_c
 
 
 async def test_a_void_needs_a_manager_override(db, tenant_ctx):
-    from app.modules.errors import PermissionDeniedError
     from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.errors import PermissionDeniedError
 
     shift, variant, customer = await _paid_till(db, tenant_ctx)
     sold = await _sale(
@@ -938,8 +943,8 @@ async def test_a_void_needs_a_manager_override(db, tenant_ctx):
 
 
 async def test_a_void_needs_a_reason(db, tenant_ctx):
-    from app.modules.errors import ValidationError
     from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.errors import ValidationError
 
     shift, variant, customer = await _paid_till(db, tenant_ctx)
     sold = await _sale(
@@ -958,8 +963,8 @@ async def test_a_void_needs_a_reason(db, tenant_ctx):
 
 
 async def test_a_sale_cannot_be_voided_twice(db, tenant_ctx):
-    from app.modules.errors import ConflictError
     from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.errors import ConflictError
 
     shift, variant, customer = await _paid_till(db, tenant_ctx)
     sold = await _sale(
@@ -987,8 +992,8 @@ async def test_a_sale_cannot_be_voided_twice(db, tenant_ctx):
 
 
 async def test_a_partly_returned_sale_is_finished_as_a_return_not_a_void(db, tenant_ctx):
-    from app.modules.errors import ConflictError
     from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.errors import ConflictError
 
     shift, variant, customer = await _paid_till(db, tenant_ctx)
     sold = await _sale(
@@ -1137,8 +1142,8 @@ async def test_a_supplier_return_is_not_stock_and_keeps_the_condition_on_the_lin
 
 
 async def test_an_unknown_condition_is_refused(db, tenant_ctx):
-    from app.modules.errors import ValidationError
     from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.errors import ValidationError
 
     shift, variant, customer = await _paid_till(db, tenant_ctx)
     sold = await _sale(
@@ -1776,9 +1781,9 @@ async def test_cash_only_records_the_manual_reversal_as_a_pending_row(db, tenant
 @pytest.mark.asyncio
 async def test_a_declined_reversal_is_rejected_and_the_room_comes_back(db, tenant_ctx) -> None:
     """The report's follow-up: a declined card had no way out, and its hold blocked a retry."""
-    from app.modules.errors import ConflictError
     from app.applications.apparel.modules.orders.service import OrderService
     from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.errors import ConflictError
 
     shift, variant, customer = await _paid_till(db, tenant_ctx, methods=("cash", "card"))
     sold = await _sale(
@@ -1946,8 +1951,8 @@ async def test_a_cash_replacement_leaves_the_drawer_and_moves_the_payment(db, te
 @pytest.mark.asyncio
 async def test_a_replacement_that_cannot_cover_the_whole_amount_is_refused(db, tenant_ctx) -> None:
     """Blocker 1b: 60 of 100 recorded as done left a 40 nobody was chasing."""
-    from app.modules.errors import ValidationError
     from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.errors import ValidationError
 
     shift, variant, customer = await _paid_till(db, tenant_ctx, methods=("cash", "card"))
     sold = await _sale(
@@ -2060,7 +2065,9 @@ def test_a_manual_refund_reports_only_its_own_uncovered_part() -> None:
 async def test_a_fully_unpaid_sale_stops_being_owed_when_the_goods_come_back(
     db, tenant_ctx
 ) -> None:
-    from app.applications.apparel.modules.customer_accounts.service import CustomerAccountService as Accounts
+    from app.applications.apparel.modules.customer_accounts.service import (
+        CustomerAccountService as Accounts,
+    )
     from app.applications.apparel.modules.pos.service import PosService
     from app.platform.settings.service import SettingsService
 
@@ -2095,7 +2102,9 @@ async def test_a_fully_unpaid_sale_stops_being_owed_when_the_goods_come_back(
 @pytest.mark.asyncio
 async def test_the_credit_cancels_only_the_invoice_that_came_back(db, tenant_ctx) -> None:
     """Two credit invoices for one customer: returning the first must not pay off the second."""
-    from app.applications.apparel.modules.customer_accounts.service import CustomerAccountService as Accounts
+    from app.applications.apparel.modules.customer_accounts.service import (
+        CustomerAccountService as Accounts,
+    )
     from app.applications.apparel.modules.pos.service import PosService
     from app.platform.settings.service import SettingsService
 
@@ -2165,10 +2174,10 @@ async def test_a_cashier_cannot_reject_a_refund_from_another_drawer(db, tenant_c
     it says "no", so any cashier could pay a refund out of a drawer that was not theirs."""
     from httpx import ASGITransport, AsyncClient
 
+    from app.applications.apparel.modules.pos.service import PosService
     from app.core.security import hash_password
     from app.platform.identity.deps import AuthedUser, TenantContext
     from app.platform.identity.models import Role, TenantUser, User
-    from app.applications.apparel.modules.pos.service import PosService
     from tests._pos_helpers import ctx_for
 
     owner_ctx = await ctx_for(db, tenant_ctx, "owner")

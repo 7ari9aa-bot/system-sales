@@ -5,13 +5,13 @@ from __future__ import annotations
 import uuid
 
 import app.core.model_registry  # noqa: F401  (loads every table so foreign keys resolve)
-from app.core.db import bind_tenant
 from app.applications.apparel.modules.catalog.service import CatalogService
+from app.applications.apparel.modules.inventory.models import Warehouse
+from app.applications.apparel.modules.inventory.service import InventoryService
+from app.core.db import bind_tenant
 from app.platform.identity.models import Tenant
 from app.platform.imports import lookup
 from app.platform.imports.validation import Existing
-from app.applications.apparel.modules.inventory.models import Warehouse
-from app.applications.apparel.modules.inventory.service import InventoryService
 from app.platform.settings.service import SettingsService
 
 

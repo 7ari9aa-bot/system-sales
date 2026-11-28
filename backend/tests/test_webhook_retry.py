@@ -28,11 +28,11 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import func, select
 
-from app.core.errors import PermissionDeniedError, ValidationError
-from app.core.events.writer import add_outbox_event
 from app.applications.apparel.modules.conversations.gateway.ingest import IngestService
 from app.applications.apparel.modules.conversations.gateway.whatsapp import whatsapp_adapter
 from app.applications.apparel.modules.conversations.models import Message
+from app.core.errors import PermissionDeniedError, ValidationError
+from app.core.events.writer import add_outbox_event
 from app.platform.identity.deps import AuthedUser, TenantContext
 from app.platform.platform.models import OutboxEvent, WebhookEvent
 from app.platform.platform.router import admin_retry_webhook_event

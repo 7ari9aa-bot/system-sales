@@ -21,10 +21,10 @@ from decimal import Decimal
 from sqlalchemy import select
 
 import app.applications.apparel.modules.conversations.models  # noqa: F401 — registers agent_runs' conversations FK
-from app.core.db import bind_tenant
 from app.applications.apparel.modules.ai.models import Agent, AgentRun, AIUsage, BudgetPolicy
 from app.applications.apparel.modules.ai.spend_read import monthly_spend_rows
 from app.applications.apparel.modules.ai.usage import record_usage
+from app.core.db import bind_tenant
 
 
 async def _seed_agent(db, tenant_id: uuid.UUID) -> Agent:

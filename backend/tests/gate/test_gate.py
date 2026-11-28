@@ -12,11 +12,11 @@ from datetime import UTC, datetime
 import pytest
 from sqlalchemy import select, text
 
-from app.core.errors import DomainError, NotFoundError, ValidationError
-from app.core.lease import conversation_lease
 from app.applications.apparel.modules.conversations.service import ConversationService
 from app.applications.apparel.modules.customers.models import Customer
 from app.applications.apparel.modules.customers.service import IdentityMergeService
+from app.core.errors import DomainError, NotFoundError, ValidationError
+from app.core.lease import conversation_lease
 from app.platform.platform.models import ProcessedEvent
 
 pytestmark = [pytest.mark.gate]
@@ -472,10 +472,10 @@ async def test_gate_ai_stale_run_cancellation(db, tenant_ctx):
     """§176/§126: an older AI run must not send a stale response after a
     newer message arrives. The conversation lease serializes runs so only
     the newest run's reply goes out."""
-    from app.core.lease import conversation_lease
     from app.applications.apparel.modules.ai.runtime import AgentRunner
     from app.applications.apparel.modules.conversations.service import ConversationService
     from app.applications.apparel.modules.customers.models import Customer
+    from app.core.lease import conversation_lease
 
     # Create a customer + conversation to hold the lease
     customer = Customer(tenant_id=tenant_ctx.tenant_id, name="Stale Run Test")

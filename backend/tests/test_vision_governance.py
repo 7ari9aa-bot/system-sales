@@ -12,10 +12,14 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.ai.gateway import AIGateway
-from app.applications.apparel.modules.ai.models import AIBudgetReservation, AIProviderPolicy, ModelCall
+from app.applications.apparel.modules.ai.models import (
+    AIBudgetReservation,
+    AIProviderPolicy,
+    ModelCall,
+)
 from app.applications.apparel.modules.ai.providers import MultimodalContent
+from app.core.errors import ValidationError
 
 
 class _StubVisionSettings:

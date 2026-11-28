@@ -43,8 +43,8 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.ai.models import AIProviderPolicy
+from app.core.errors import ValidationError
 
 # Ordered data-classification ladder. A provider policy declares the most
 # sensitive class it is cleared to receive; anything above it is denied.

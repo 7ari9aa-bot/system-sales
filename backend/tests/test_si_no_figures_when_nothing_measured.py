@@ -105,8 +105,10 @@ async def test_every_registered_tool_is_wrapped():
 def test_the_rewrite_instruction_speaks_to_the_owner_not_to_a_reviewer():
     """Production: the rewrite began 'OK, here is the answer after the correction', talking to the
     reviewer. The instruction now says the owner reads it as written and not to say it is a redo."""
+    from app.applications.apparel.modules.ai.agents.sales_intelligence.coverage import (
+        build_rejection_instruction,
+    )
     from app.core.guardrails import screen_inbound
-    from app.applications.apparel.modules.ai.agents.sales_intelligence.coverage import build_rejection_instruction
 
     text = build_rejection_instruction(["30", "17"])
     assert "صاحب المحل هيقرأ" in text

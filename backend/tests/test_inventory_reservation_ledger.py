@@ -42,7 +42,10 @@ from app.applications.apparel.modules.inventory.models import (
     InventoryReservation,
     Warehouse,
 )
-from app.applications.apparel.modules.inventory.service import InventoryReservationService, InventoryService
+from app.applications.apparel.modules.inventory.service import (
+    InventoryReservationService,
+    InventoryService,
+)
 from app.applications.apparel.modules.orders.service import OrderService
 
 

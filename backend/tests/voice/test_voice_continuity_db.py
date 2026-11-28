@@ -17,10 +17,10 @@ from types import SimpleNamespace
 import pytest
 import sqlalchemy as sa
 
-from app.core.db import bind_tenant
-from app.core.errors import NotFoundError
 from app.applications.apparel.modules.ai.chat import service as chat_service
 from app.applications.apparel.modules.ai.models import Agent
+from app.core.db import bind_tenant
+from app.core.errors import NotFoundError
 from app.platform.voice.application.session_manager import VoiceSessionManager
 from app.platform.voice.application.session_thread import ensure_session_thread
 from app.platform.voice.domain.models import VoiceSessionRow

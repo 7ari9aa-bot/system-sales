@@ -14,12 +14,12 @@ from unittest.mock import MagicMock
 import pytest
 import sqlalchemy as sa
 
-from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.applications.apparel.modules.conversations.gateway.base import OutboundMessage
 from app.applications.apparel.modules.conversations.gateway.whatsapp import WhatsAppAdapter
 from app.applications.apparel.modules.conversations.models import Attachment, Message
 from app.applications.apparel.modules.conversations.routers._deps import SendMessageRequest
 from app.applications.apparel.modules.conversations.routers.inbox import send_message
+from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.workers.message_worker import MessageWorker, PermanentError
 from tests._pos_helpers import ctx_for
 from tests.test_whatsapp_staff_reply_send import _customer_message
@@ -152,7 +152,9 @@ async def _upload(
     sticker=False,
 ):
     from app.applications.apparel.modules.conversations.outbound_media import check_outbound_media
-    from app.applications.apparel.modules.conversations.outbound_media_service import OutboundMediaService
+    from app.applications.apparel.modules.conversations.outbound_media_service import (
+        OutboundMediaService,
+    )
 
     spec = check_outbound_media(content_type=mime, data=data, filename=name, as_sticker=sticker)
     return await OutboundMediaService.store_upload(

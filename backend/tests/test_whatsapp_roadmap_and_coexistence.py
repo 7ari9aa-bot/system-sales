@@ -22,7 +22,9 @@ from app.applications.apparel.modules.customers.capability_states import (
     STATES,
     evaluate,
 )
-from app.applications.apparel.modules.customers.meta_whatsapp_signup import WhatsAppSignupCompleteBody
+from app.applications.apparel.modules.customers.meta_whatsapp_signup import (
+    WhatsAppSignupCompleteBody,
+)
 
 
 def test_every_gated_feature_is_declared_with_evidence_and_an_action():

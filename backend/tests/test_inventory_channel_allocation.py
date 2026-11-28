@@ -14,7 +14,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import app.applications.apparel.modules.purchasing.models  # noqa: F401
 from app.applications.apparel.modules.catalog.models import Product
 from app.applications.apparel.modules.catalog.service import CatalogService
-from app.platform.identity.deps import TenantContext
 from app.applications.apparel.modules.inventory.models import Warehouse
 from app.applications.apparel.modules.inventory.router import (
     ChannelAllocationIn,
@@ -33,6 +32,7 @@ from app.applications.apparel.modules.inventory.service import (
     TraceabilityService,
 )
 from app.applications.apparel.modules.orders.service import OrderService
+from app.platform.identity.deps import TenantContext
 
 
 def _ctx(db, tenant_ctx) -> TenantContext:

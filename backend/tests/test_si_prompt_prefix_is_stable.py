@@ -12,7 +12,9 @@ import random
 from sqlalchemy import delete
 
 from app.applications.apparel.modules.ai.agents.sales_intelligence.dialect import directive_for_shop
-from app.applications.apparel.modules.ai.agents.sales_intelligence.prompts import SI_SYSTEM_PROMPT as PROMPT
+from app.applications.apparel.modules.ai.agents.sales_intelligence.prompts import (
+    SI_SYSTEM_PROMPT as PROMPT,
+)
 from app.applications.apparel.modules.ai.agents.sales_intelligence.today import today_context
 from app.applications.apparel.modules.ai.models import Agent, AgentTool
 from app.applications.apparel.modules.ai.runtime import AgentRunner

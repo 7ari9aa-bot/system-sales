@@ -11,7 +11,6 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from sqlalchemy import case, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app.core.errors import NotFoundError, PermissionDeniedError
 from app.applications.apparel.modules.conversations.gateway.ingest import IngestService
 from app.applications.apparel.modules.conversations.gateway.meta_page_events import (
     MESSENGER,
@@ -19,8 +18,11 @@ from app.applications.apparel.modules.conversations.gateway.meta_page_events imp
     route_page_payload,
     verify_page_request,
 )
-from app.applications.apparel.modules.conversations.gateway.registry import get_adapter as default_get_adapter
+from app.applications.apparel.modules.conversations.gateway.registry import (
+    get_adapter as default_get_adapter,
+)
 from app.applications.apparel.modules.conversations.routers._deps import DbSession
+from app.core.errors import NotFoundError, PermissionDeniedError
 from app.platform.platform.models import Integration, WebhookEvent
 
 logger = logging.getLogger(__name__)

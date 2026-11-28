@@ -201,7 +201,9 @@ async def _si_deep_analysis(session: AsyncSession, job: Job) -> dict:
     writes the summary into the shell + the job result. A failed run marks
     the shell FAILED — the merchant sees the honest outcome, never silence.
     """
-    from app.applications.apparel.modules.ai.agents.sales_intelligence.agent import run_sales_analysis
+    from app.applications.apparel.modules.ai.agents.sales_intelligence.agent import (
+        run_sales_analysis,
+    )
     from app.applications.apparel.modules.analytics.persistence import load_analysis
 
     shell = await load_analysis(session, job.tenant_id, uuid.UUID(job.correlation_id))

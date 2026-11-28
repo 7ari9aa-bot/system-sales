@@ -747,12 +747,12 @@ async def whatsapp_signup_complete(
     ctx: TenantContext = Depends(require_permission("settings:write")),
 ):
     """Finish the popup: exchange → subscribe → verify → store the channel."""
-    from app.platform.billing.service import EntitlementService
     from app.applications.apparel.modules.customers.routers.integrations import (
         _activate_verified_channel,
         _verification_metadata,
         audit_channel_connected,
     )
+    from app.platform.billing.service import EntitlementService
     from app.platform.platform.integration_verifier import verify_channel_credentials
     from app.platform.platform.models import Integration
 

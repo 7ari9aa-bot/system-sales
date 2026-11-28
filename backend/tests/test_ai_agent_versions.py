@@ -12,7 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.applications.apparel.modules.ai.models import Agent, AgentVersion, Deployment
 from app.applications.apparel.modules.ai.runtime import AgentRunner
-from app.applications.apparel.modules.ai.versions import AIAgentVersionService, filter_agent_tools_by_policy
+from app.applications.apparel.modules.ai.versions import (
+    AIAgentVersionService,
+    filter_agent_tools_by_policy,
+)
 
 pytestmark = pytest.mark.usefixtures("db")
 

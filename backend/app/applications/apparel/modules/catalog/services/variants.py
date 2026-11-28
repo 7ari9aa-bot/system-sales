@@ -142,9 +142,9 @@ class VariantServiceMixin:
                 "catalog.barcode_auto_generate"
             )
         if auto_barcode:
-            from app.core.sequences import next_sequence
             from app.applications.apparel.modules.catalog.apparel.barcode import internal_ean13
             from app.applications.apparel.modules.catalog.models import ProductIdentifier
+            from app.core.sequences import next_sequence
 
             existing = (
                 await session.execute(
@@ -285,8 +285,8 @@ class VariantServiceMixin:
         refused. A tier in a currency this tenant does not trade in can never
         be sold — it is not a price, it is a future wrong invoice.
         """
-        from app.core.tenancy import resolve_tenant_currency
         from app.applications.apparel.modules.catalog.services import CatalogService
+        from app.core.tenancy import resolve_tenant_currency
 
         variant = await CatalogService.get_variant(
             session, tenant_id, variant_id, include_inactive=True

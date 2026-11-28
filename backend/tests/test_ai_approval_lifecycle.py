@@ -19,11 +19,11 @@ from datetime import UTC, datetime
 import pytest
 from sqlalchemy import select
 
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.ai.approvals import ApprovalService
 from app.applications.apparel.modules.ai.models import Agent, AgentRun, AIHandover, ApprovalRequest
 from app.applications.apparel.modules.conversations.service import ConversationService
 from app.applications.apparel.modules.customers.models import Customer
+from app.core.errors import ValidationError
 from app.platform.platform.models import OutboxEvent
 
 AI_DIR = pathlib.Path(__file__).resolve().parents[1] / "app" / "applications" / "apparel" / "modules" / "ai"

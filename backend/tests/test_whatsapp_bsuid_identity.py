@@ -15,11 +15,11 @@ import uuid
 
 import pytest
 
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.conversations.gateway.base import InboundMessage
 from app.applications.apparel.modules.conversations.gateway.ingest import IngestService
 from app.applications.apparel.modules.conversations.gateway.whatsapp import WhatsAppAdapter
 from app.applications.apparel.modules.customers.models import CustomerIdentity
+from app.core.errors import ValidationError
 
 pytestmark = pytest.mark.asyncio
 

@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import pytest
 
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.conversations.templates import (
     ALLOWED_TRANSITIONS,
     EDITABLE_STATUSES,
@@ -21,6 +20,7 @@ from app.applications.apparel.modules.conversations.templates import (
     TemplateService,
     _validate,
 )
+from app.core.errors import ValidationError
 
 GOOD = TemplateInput(
     name="order_update",

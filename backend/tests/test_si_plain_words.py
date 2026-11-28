@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import pytest
 
-from app.applications.apparel.modules.ai.agents.sales_intelligence.plain_words import KNOWN, plain_words
+from app.applications.apparel.modules.ai.agents.sales_intelligence.plain_words import (
+    KNOWN,
+    plain_words,
+)
 
 
 def test_a_known_name_in_brackets_after_its_word_is_dropped_not_doubled():

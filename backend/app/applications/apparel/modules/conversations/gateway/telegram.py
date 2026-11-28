@@ -9,9 +9,6 @@ from __future__ import annotations
 
 import httpx
 
-from app.core.circuit_breaker import PROVIDER_TELEGRAM, get_breaker
-from app.core.config import get_settings
-from app.core.errors import ExternalProviderError
 from app.applications.apparel.modules.conversations.gateway.base import (
     InboundMessage,
     OutboundMessage,
@@ -26,6 +23,9 @@ from app.applications.apparel.modules.conversations.gateway.telegram_media impor
     file_field,
     send_method,
 )
+from app.core.circuit_breaker import PROVIDER_TELEGRAM, get_breaker
+from app.core.config import get_settings
+from app.core.errors import ExternalProviderError
 
 API_BASE = "https://api.telegram.org"
 

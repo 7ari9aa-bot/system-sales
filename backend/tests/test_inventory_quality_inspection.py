@@ -16,15 +16,18 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.applications.apparel.modules.catalog.service import CatalogService
-from app.modules.errors import ConflictError, ValidationError
 from app.applications.apparel.modules.inventory.models import Warehouse
-from app.applications.apparel.modules.inventory.service import InventoryService, QualityInspectionService
+from app.applications.apparel.modules.inventory.service import (
+    InventoryService,
+    QualityInspectionService,
+)
 from app.applications.apparel.modules.purchasing.models import PurchaseOrderLine
 from app.applications.apparel.modules.purchasing.service import (
     GoodsReceiptService,
     PurchaseService,
     SupplierService,
 )
+from app.modules.errors import ConflictError, ValidationError
 
 
 async def _warehouse(db: AsyncSession, tenant_id: uuid.UUID) -> Warehouse:

@@ -20,9 +20,9 @@ from uuid import UUID
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.applications.apparel.modules.ai.models import AIBudgetReservation, AIUsage, BudgetPolicy
 from app.core.config import get_settings
 from app.core.errors import RateLimitExceededError
-from app.applications.apparel.modules.ai.models import AIBudgetReservation, AIUsage, BudgetPolicy
 
 logger = logging.getLogger(__name__)
 

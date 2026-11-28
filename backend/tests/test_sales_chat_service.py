@@ -13,9 +13,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.applications.apparel.modules.ai.chat import service as chat_service
 from app.applications.apparel.modules.ai.models import AIChatMessage, AIChatThread
+from app.core.errors import ConflictError, NotFoundError, ValidationError
 
 TENANT = uuid.uuid4()
 USER = uuid.uuid4()
@@ -258,7 +258,9 @@ def test_thread_model_table_name_is_stable():
 
 from datetime import UTC, datetime  # noqa: E402 — turn tests live below the fold
 
-from app.applications.apparel.modules.ai.agents.sales_intelligence.agent import AnalysisResult  # noqa: E402
+from app.applications.apparel.modules.ai.agents.sales_intelligence.agent import (
+    AnalysisResult,  # noqa: E402
+)
 from app.applications.apparel.modules.ai.chat.schemas import MessageOut  # noqa: E402
 from app.applications.apparel.modules.ai.chat.turns import (  # noqa: E402
     HISTORY_MESSAGE_LIMIT,

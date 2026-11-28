@@ -22,11 +22,11 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import get_settings
-from app.core.db import bind_tenant
 from app.applications.apparel.modules.orders.models import Order
 from app.applications.apparel.modules.orders.routers._deps import get_db
 from app.applications.apparel.modules.orders.service import OrderService
+from app.core.config import get_settings
+from app.core.db import bind_tenant
 
 router = APIRouter()
 

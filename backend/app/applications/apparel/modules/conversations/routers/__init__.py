@@ -12,7 +12,9 @@ from app.applications.apparel.modules.conversations.routers._deps import (
     _inbox_page,
     _redact_inbox_item,
 )
-from app.applications.apparel.modules.conversations.routers.facebook_pages import router as _facebook_pages_router
+from app.applications.apparel.modules.conversations.routers.facebook_pages import (
+    router as _facebook_pages_router,
+)
 from app.applications.apparel.modules.conversations.routers.inbox import (
     assign,
     close,
@@ -67,7 +69,9 @@ from app.applications.apparel.modules.conversations.routers.webhooks import (
     verify_webhook,
     webhook_router,
 )
-from app.applications.apparel.modules.conversations.routers.whatsapp_flows import router as _whatsapp_flows_router
+from app.applications.apparel.modules.conversations.routers.whatsapp_flows import (
+    router as _whatsapp_flows_router,
+)
 
 # Combine inbox and stream routes into the canonical conversations `router`
 router = APIRouter(tags=["inbox"])

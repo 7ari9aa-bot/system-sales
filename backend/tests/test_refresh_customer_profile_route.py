@@ -5,12 +5,12 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import select
 
-from app.core.errors import NotFoundError
 from app.applications.apparel.modules.conversations.models import Conversation
 from app.applications.apparel.modules.conversations.routers import inbox as route_mod
 from app.applications.apparel.modules.conversations.routers.inbox import refresh_customer_profile
 from app.applications.apparel.modules.customers.models import CustomerIdentity
 from app.applications.apparel.modules.customers.services.customer import CustomerService
+from app.core.errors import NotFoundError
 from tests._pos_helpers import ctx_for
 
 PROFILE = {

@@ -29,12 +29,15 @@ import pathlib
 from sqlalchemy import select
 
 import app.applications.apparel.modules.ai  # noqa: F401 — importing the package registers the hook
-from app.core.tenancy import dispatch_tenant_created_hooks, tenant_created_hooks
-from app.applications.apparel.modules.ai.agents.customer.definition import CUSTOMER_SYSTEM_PROMPT, CUSTOMER_TOOLS
+from app.applications.apparel.modules.ai.agents.customer.definition import (
+    CUSTOMER_SYSTEM_PROMPT,
+    CUSTOMER_TOOLS,
+)
 from app.applications.apparel.modules.ai.agents.sales_intelligence.agent import SI_SYSTEM_PROMPT
 from app.applications.apparel.modules.ai.agents.sales_intelligence.tools import SI_TOOLS
 from app.applications.apparel.modules.ai.core.provisioning import provision_canonical_agents
 from app.applications.apparel.modules.ai.models import Agent, AgentTool
+from app.core.tenancy import dispatch_tenant_created_hooks, tenant_created_hooks
 from app.platform.identity.bootstrap import seed_tenant_defaults
 
 BOOTSTRAP = pathlib.Path(__file__).resolve().parents[1] / "app/platform/identity/bootstrap.py"

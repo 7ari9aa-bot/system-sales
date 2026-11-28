@@ -14,7 +14,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.applications.apparel.modules.catalog.service import CatalogService
-from app.modules.errors import ConflictError
 from app.applications.apparel.modules.inventory.models import Warehouse
 from app.applications.apparel.modules.inventory.service import (
     InventoryService,
@@ -22,6 +21,7 @@ from app.applications.apparel.modules.inventory.service import (
 )
 from app.applications.apparel.modules.purchasing.models import PurchaseOrder, PurchaseOrderLine
 from app.applications.apparel.modules.purchasing.service import PurchaseService, SupplierService
+from app.modules.errors import ConflictError
 from app.platform.settings.registry import Scope
 from app.platform.settings.service import SettingsService
 

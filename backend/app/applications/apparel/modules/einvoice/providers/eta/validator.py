@@ -15,7 +15,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-from app.applications.apparel.modules.einvoice.providers.eta.calc import compute_line, compute_totals
+from app.applications.apparel.modules.einvoice.providers.eta.calc import (
+    compute_line,
+    compute_totals,
+)
 from app.applications.apparel.modules.einvoice.providers.eta.codes import (
     ITEM_TYPES,
     NATIONAL_ID_THRESHOLD_EGP,

@@ -23,19 +23,24 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 from pydantic import ValidationError as PydanticValidationError
 
+from app.applications.apparel.modules.conversations.gateway.facebook_pages import page_token_and_id
+from app.applications.apparel.modules.conversations.gateway.messenger_profile import (
+    MessengerProfile,
+)
+from app.applications.apparel.modules.conversations.routers._deps import (
+    TenantContext,
+    require_permission,
+)
+from app.applications.apparel.modules.conversations.routers.inbox import (
+    _allowed_channels,
+    _channel_config,
+    _sendable_channels,
+)
 from app.core.errors import (
     ConflictError,
     NotFoundError,
     PermissionDeniedError,
     ValidationError,
-)
-from app.applications.apparel.modules.conversations.gateway.facebook_pages import page_token_and_id
-from app.applications.apparel.modules.conversations.gateway.messenger_profile import MessengerProfile
-from app.applications.apparel.modules.conversations.routers._deps import TenantContext, require_permission
-from app.applications.apparel.modules.conversations.routers.inbox import (
-    _allowed_channels,
-    _channel_config,
-    _sendable_channels,
 )
 
 router = APIRouter(tags=["messenger"])

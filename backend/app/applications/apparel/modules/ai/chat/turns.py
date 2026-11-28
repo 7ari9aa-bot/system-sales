@@ -16,13 +16,13 @@ from contextlib import asynccontextmanager
 
 from sqlalchemy import select
 
-from app.core import db as core_db
-from app.core.db import bind_tenant
-from app.core.errors import ConflictError
 from app.applications.apparel.modules.ai.chat import trace as chat_trace
 from app.applications.apparel.modules.ai.chat.progress import announcing_to
 from app.applications.apparel.modules.ai.chat.titles import fallback_title, model_title
 from app.applications.apparel.modules.ai.models import AIChatMessage
+from app.core import db as core_db
+from app.core.db import bind_tenant
+from app.core.errors import ConflictError
 
 HISTORY_MESSAGE_LIMIT = 12  # 6 turns max reach the prompt
 
@@ -370,7 +370,9 @@ async def run_chat_turn(session, ctx, thread) -> AIChatMessage:
 
     history = await _bounded_history(session, ctx, thread, through_seq=user_row.sequence_no - 1)
     try:
-        from app.applications.apparel.modules.ai.agents.sales_intelligence.agent import run_sales_analysis
+        from app.applications.apparel.modules.ai.agents.sales_intelligence.agent import (
+            run_sales_analysis,
+        )
 
         # While the question runs, each tool that starts writes its step on THIS answer's row (on
         # its own session, see chat/progress.py), so the page can show what is really happening.

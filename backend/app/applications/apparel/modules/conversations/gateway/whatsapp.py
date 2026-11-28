@@ -12,9 +12,6 @@ import hmac
 
 import httpx
 
-from app.core.circuit_breaker import PROVIDER_WHATSAPP, get_breaker
-from app.core.config import get_settings
-from app.core.errors import ExternalProviderError
 from app.applications.apparel.modules.conversations.gateway.base import (
     InboundMessage,
     OutboundMessage,
@@ -29,9 +26,16 @@ from app.applications.apparel.modules.conversations.gateway.whatsapp_coexistence
     parse_state_sync_batches,
     parse_unsupported_notices,
 )
-from app.applications.apparel.modules.conversations.gateway.whatsapp_interactive import build_interactive
-from app.applications.apparel.modules.conversations.gateway.whatsapp_templates import build_send_components
+from app.applications.apparel.modules.conversations.gateway.whatsapp_interactive import (
+    build_interactive,
+)
+from app.applications.apparel.modules.conversations.gateway.whatsapp_templates import (
+    build_send_components,
+)
 from app.applications.apparel.modules.conversations.policy import template_language
+from app.core.circuit_breaker import PROVIDER_WHATSAPP, get_breaker
+from app.core.config import get_settings
+from app.core.errors import ExternalProviderError
 
 GRAPH_BASE = "https://graph.facebook.com/v27.0"
 
@@ -416,7 +420,9 @@ class WhatsAppAdapter:
     @staticmethod
     def _contact_body(contacts: list | None) -> str | None:
         """First shared contact as a short human-readable body (§155)."""
-        from app.applications.apparel.modules.conversations.gateway.whatsapp_coexistence import contact_body
+        from app.applications.apparel.modules.conversations.gateway.whatsapp_coexistence import (
+            contact_body,
+        )
 
         return contact_body(contacts)
 

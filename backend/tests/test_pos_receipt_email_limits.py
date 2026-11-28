@@ -12,9 +12,9 @@ from datetime import timedelta
 
 import pytest
 
+from app.applications.apparel.modules.pos.service import PosService
 from app.core.config import Settings
 from app.core.errors import RateLimitExceededError
-from app.applications.apparel.modules.pos.service import PosService
 from tests._pos_helpers import till
 from tests._pos_sell import sell
 

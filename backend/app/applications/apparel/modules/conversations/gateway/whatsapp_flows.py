@@ -21,9 +21,9 @@ from typing import Any
 
 import httpx
 
+from app.applications.apparel.modules.conversations.gateway.base import parse_provider_body
 from app.core.circuit_breaker import PROVIDER_WHATSAPP, get_breaker
 from app.core.errors import ExternalProviderError, ValidationError
-from app.applications.apparel.modules.conversations.gateway.base import parse_provider_body
 
 GRAPH_BASE = "https://graph.facebook.com/v27.0"
 

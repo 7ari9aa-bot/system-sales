@@ -478,8 +478,8 @@ async def test_one_shop_never_sees_another_shops_till(db, tenant_ctx):
 
 def test_registered_with_the_same_permission_the_till_reports_use():
     import app.applications.apparel.modules.ai.agents.sales_intelligence.tools as si
-    from app.core.risk import known_actions
     from app.applications.apparel.modules.ai.core.registry import AgentRegistry
+    from app.core.risk import known_actions
 
     si.register_si_tools()
     from app.applications.apparel.modules.ai.agents.sales_intelligence.tools import _SHOP_VIEWS

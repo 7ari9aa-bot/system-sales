@@ -32,10 +32,10 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.applications.apparel.modules.conversations.gateway import whatsapp_templates as wa
 from app.applications.apparel.modules.conversations.models import MessageTemplate, TemplateApproval
 from app.applications.apparel.modules.conversations.policy import CHANNEL_POLICIES
+from app.core.errors import ConflictError, NotFoundError, ValidationError
 
 # Template providers we know how to validate against.
 KNOWN_PROVIDERS = frozenset(

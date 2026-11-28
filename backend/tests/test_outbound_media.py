@@ -2,7 +2,6 @@
 
 import pytest
 
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.conversations.outbound_media import (
     CAPTION_MAX,
     MAX_BYTES,
@@ -12,6 +11,7 @@ from app.applications.apparel.modules.conversations.outbound_media import (
     content_type_for,
     safe_filename,
 )
+from app.core.errors import ValidationError
 
 JPEG = b"\xff\xd8\xff\xe0" + b"0" * 64
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 64

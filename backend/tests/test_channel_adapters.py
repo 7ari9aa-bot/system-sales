@@ -18,9 +18,11 @@ import uuid
 import httpx
 import pytest
 
-from app.core.errors import ExternalProviderError
 from app.applications.apparel.modules.conversations.gateway import registry as gateway_registry
-from app.applications.apparel.modules.conversations.gateway.base import OutboundMessage, ProviderCredentials
+from app.applications.apparel.modules.conversations.gateway.base import (
+    OutboundMessage,
+    ProviderCredentials,
+)
 from app.applications.apparel.modules.conversations.gateway.email import email_adapter
 from app.applications.apparel.modules.conversations.gateway.instagram import instagram_adapter
 from app.applications.apparel.modules.conversations.gateway.messenger import messenger_adapter
@@ -28,6 +30,7 @@ from app.applications.apparel.modules.conversations.gateway.registry import ADAP
 from app.applications.apparel.modules.conversations.gateway.telegram import telegram_adapter
 from app.applications.apparel.modules.conversations.gateway.webchat import webchat_adapter
 from app.applications.apparel.modules.conversations.gateway.whatsapp import whatsapp_adapter
+from app.core.errors import ExternalProviderError
 
 
 def _wa_payload_with_messages(messages: list[dict]) -> dict:

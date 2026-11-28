@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from app.applications.apparel.modules.segments.service import Segment, SegmentService, validate_dsl
 from app.core.errors import NotFoundError
 from app.platform.applications.dependencies import workspace_gate
 from app.platform.identity.deps import (
@@ -28,7 +29,6 @@ from app.platform.identity.deps import (
     get_tenant_ctx,
     require_permission,
 )
-from app.applications.apparel.modules.segments.service import Segment, SegmentService, validate_dsl
 
 
 async def _segments_gate(ctx: TenantContext = Depends(get_tenant_ctx)):

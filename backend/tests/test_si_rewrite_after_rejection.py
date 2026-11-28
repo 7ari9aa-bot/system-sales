@@ -213,7 +213,9 @@ def test_without_a_useful_list_the_instruction_is_exactly_what_it_was():
 
 
 def test_only_short_plain_numerals_reach_the_prompt_and_a_huge_set_sends_none():
-    from app.applications.apparel.modules.ai.agents.sales_intelligence.coverage import _allowed_for_the_prompt
+    from app.applications.apparel.modules.ai.agents.sales_intelligence.coverage import (
+        _allowed_for_the_prompt,
+    )
 
     got = _allowed_for_the_prompt({"1112.98", "3", "90", "fec5f9c9", "20261116161313", ""})
     assert got == ["3", "90", "1112.98"]
@@ -266,7 +268,9 @@ def test_the_instruction_says_to_delete_the_sentence_not_to_reword_it():
     """Measured live: a 52 s, 2,574 token rewrite whose reasoning spent its time deciding whether
     dates, product codes and a year were allowed, because it was told to replace the figure and to
     write no other number. Removing the sentence leaves nothing to deliberate."""
-    from app.applications.apparel.modules.ai.agents.sales_intelligence.coverage import build_rejection_instruction
+    from app.applications.apparel.modules.ai.agents.sales_intelligence.coverage import (
+        build_rejection_instruction,
+    )
 
     text = build_rejection_instruction(["17", "30"], ["0", "5", "200"])
     assert "امسح من الإجابة أي جملة فيها الأرقام دي" in text
@@ -280,7 +284,9 @@ def test_the_instruction_says_to_delete_the_sentence_not_to_reword_it():
 
 
 def test_the_instruction_passes_the_shared_inbound_guard():
+    from app.applications.apparel.modules.ai.agents.sales_intelligence.coverage import (
+        build_rejection_instruction,
+    )
     from app.core.guardrails import screen_inbound
-    from app.applications.apparel.modules.ai.agents.sales_intelligence.coverage import build_rejection_instruction
 
     assert screen_inbound(build_rejection_instruction(["17"], ["0", "5"])).decision == "allow"

@@ -9,12 +9,12 @@ from uuid import UUID
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.errors import ValidationError
 from app.applications.apparel.modules.inventory.models import (
     InventoryBalance,
     InventoryMovement,
     InventoryReservation,
 )
+from app.modules.errors import ValidationError
 
 from ._common import (
     _AVAILABILITY_DIRECTIONS,

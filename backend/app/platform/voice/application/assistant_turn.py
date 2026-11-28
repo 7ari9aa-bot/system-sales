@@ -34,11 +34,15 @@ from __future__ import annotations
 import logging
 import uuid
 
-from app.core.db import bind_tenant
-from app.core.errors import ValidationError
-from app.applications.apparel.modules.ai.assistant.contracts import LIVE_VOICE, AssistantTurnInput, AssistantTurnResult
+from app.applications.apparel.modules.ai.assistant.contracts import (
+    LIVE_VOICE,
+    AssistantTurnInput,
+    AssistantTurnResult,
+)
 from app.applications.apparel.modules.ai.assistant.service import AssistantTurnService
 from app.applications.apparel.modules.ai.chat import service as chat_service
+from app.core.db import bind_tenant
+from app.core.errors import ValidationError
 from app.platform.voice.application import spoken_turns, transcript_sync
 from app.platform.voice.application.session_thread import ensure_session_thread
 from app.platform.voice.application.spoken_turns import SpokenTurn, TurnLedger

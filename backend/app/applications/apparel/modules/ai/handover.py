@@ -46,9 +46,9 @@ async def request_human_takeover(
     an open handover already exists for it (idempotent — the caller should not
     treat that as a failure, and no second outbox event or bell is emitted).
     """
-    from app.core.events.writer import add_outbox_event
     from app.applications.apparel.modules.ai.models import AIHandover
     from app.applications.apparel.modules.conversations.service import ConversationService
+    from app.core.events.writer import add_outbox_event
 
     conversation = await ConversationService.get(session, tenant_id, conversation_id)
     if conversation.status == "closed":

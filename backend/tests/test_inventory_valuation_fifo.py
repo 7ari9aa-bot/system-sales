@@ -14,9 +14,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import app.applications.apparel.modules.purchasing.models  # noqa: F401
-from app.core.errors import InsufficientStockError
 from app.applications.apparel.modules.catalog.service import CatalogService
-from app.modules.errors import ConflictError, ValidationError
 from app.applications.apparel.modules.inventory.models import (
     Warehouse,
 )
@@ -24,6 +22,8 @@ from app.applications.apparel.modules.inventory.service import (
     InventoryService,
     ValuationService,
 )
+from app.core.errors import InsufficientStockError
+from app.modules.errors import ConflictError, ValidationError
 
 
 async def _warehouse(db: AsyncSession, tenant_id: uuid.UUID) -> Warehouse:

@@ -6,8 +6,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.analytics import retention, schemas
+from app.core.errors import ValidationError
 
 from ._deps import AnalyticsReadCtx, AnalyticsWriteCtx, router
 

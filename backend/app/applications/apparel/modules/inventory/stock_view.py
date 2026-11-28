@@ -18,8 +18,8 @@ from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.errors import NotFoundError, ValidationError
 from app.applications.apparel.modules.inventory.models import VariantStockSetting
+from app.modules.errors import NotFoundError, ValidationError
 
 MAX_REORDER_LEVEL = 1_000_000
 

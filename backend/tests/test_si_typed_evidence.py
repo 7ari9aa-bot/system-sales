@@ -544,7 +544,9 @@ async def test_top_products_reports_units_revenue_and_options(db, tenant_ctx) ->
 async def test_customer_activity_lists_contacted_customers(db, tenant_ctx) -> None:
     """Customers who reached the store — through any channel or the customer
     agent — surface with their conversation volume, as typed facts."""
-    from app.applications.apparel.modules.ai.agents.sales_intelligence.tools import _si_customer_activity
+    from app.applications.apparel.modules.ai.agents.sales_intelligence.tools import (
+        _si_customer_activity,
+    )
     from app.applications.apparel.modules.conversations.models import Conversation, Message
 
     tenant_id = tenant_ctx.tenant_id
@@ -604,7 +606,9 @@ async def test_channel_activity_breaks_down_by_platform(db, tenant_ctx) -> None:
     as facts per channel so the answer can quote them. Message counts group by
     the MESSAGE's own channel column; rows without one (legacy, or direct
     inserts) fall back to the conversation's channel."""
-    from app.applications.apparel.modules.ai.agents.sales_intelligence.tools import _si_channel_activity
+    from app.applications.apparel.modules.ai.agents.sales_intelligence.tools import (
+        _si_channel_activity,
+    )
     from app.applications.apparel.modules.conversations.models import Conversation, Message
     from app.applications.apparel.modules.conversations.service import ConversationService
 
@@ -684,7 +688,9 @@ async def test_channel_activity_breaks_down_by_platform(db, tenant_ctx) -> None:
 async def test_si_social_comments_reads_ingested_comments(db, tenant_ctx) -> None:
     """The analyst reads the store's PUBLIC comments per platform and per post
     — hidden/removed excluded, and every volume registered as a fact."""
-    from app.applications.apparel.modules.ai.agents.sales_intelligence.tools import _si_social_comments
+    from app.applications.apparel.modules.ai.agents.sales_intelligence.tools import (
+        _si_social_comments,
+    )
     from app.applications.apparel.modules.conversations.models import SocialComment
 
     tenant_id = tenant_ctx.tenant_id
@@ -758,7 +764,9 @@ async def test_si_social_comments_withholds_injected_bodies(db, tenant_ctx) -> N
     """A public comment is written by ANYONE on the internet and rides the
     model context verbatim — an injection attempt must never reach the
     analyst as text (its VOLUME still counts; only the body is withheld)."""
-    from app.applications.apparel.modules.ai.agents.sales_intelligence.tools import _si_social_comments
+    from app.applications.apparel.modules.ai.agents.sales_intelligence.tools import (
+        _si_social_comments,
+    )
     from app.applications.apparel.modules.conversations.models import SocialComment
 
     tenant_id = tenant_ctx.tenant_id

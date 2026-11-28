@@ -13,7 +13,9 @@ import pytest
 from sqlalchemy import select
 
 from app.applications.apparel.modules.conversations.gateway.ingest import IngestService
-from app.applications.apparel.modules.conversations.gateway.whatsapp import whatsapp_adapter as adapter
+from app.applications.apparel.modules.conversations.gateway.whatsapp import (
+    whatsapp_adapter as adapter,
+)
 from app.platform.platform.models import WebhookEvent
 
 FIELD = "message_template_status_update"

@@ -25,8 +25,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
 
-from app.core.config import get_settings
-from app.core.errors import DomainError, ExternalProviderError, NotFoundError
 from app.applications.apparel.modules.ai.constants import (
     VOICE_ECHO_SENTINEL,
     VOICE_NO_TRANSCRIPT_MARKER_PREFIX,
@@ -38,19 +36,30 @@ from app.applications.apparel.modules.ai.gateway import (
     AIGateway,
     estimate_cost,
 )
-from app.applications.apparel.modules.ai.guardrails import analytics_guardrail, default_guardrail, screen_inbound
+from app.applications.apparel.modules.ai.guardrails import (
+    analytics_guardrail,
+    default_guardrail,
+    screen_inbound,
+)
 from app.applications.apparel.modules.ai.models import Agent, AgentRun, AgentTool, ToolCall
 from app.applications.apparel.modules.ai.multimodal import (
     _assistant_tool_call,
     _customer_user_content,
     _omni_audio_content_part,
 )
-from app.applications.apparel.modules.ai.prompts import AWAITING_APPROVAL_MESSAGE, DEFAULT_SYSTEM_PROMPT
+from app.applications.apparel.modules.ai.prompts import (
+    AWAITING_APPROVAL_MESSAGE,
+    DEFAULT_SYSTEM_PROMPT,
+)
 from app.applications.apparel.modules.ai.providers import ToolCallRequest
 from app.applications.apparel.modules.ai.tools import tool_to_openai_schema  # noqa: E402
 from app.applications.apparel.modules.ai.usage import record_usage  # noqa: E402
-from app.applications.apparel.modules.conversations import models as _conversations_models  # noqa: E402,F401
+from app.applications.apparel.modules.conversations import (
+    models as _conversations_models,  # noqa: E402,F401
+)
 from app.applications.apparel.modules.conversations.voice import omni_audio_format  # noqa: E402
+from app.core.config import get_settings
+from app.core.errors import DomainError, ExternalProviderError, NotFoundError
 
 # Importing the conversations models registers their tables in the shared
 # metadata so agent_runs' FK to conversations.id resolves even when the AI
@@ -595,7 +604,10 @@ class AgentRunner:
         pre_run_hook's returned dict merges into the run context — its
         entries ride the system-owned context lines channel.
         """
-        from app.applications.apparel.modules.ai.core.registry import HOOK_FIELDS, resolve_definition_hook
+        from app.applications.apparel.modules.ai.core.registry import (
+            HOOK_FIELDS,
+            resolve_definition_hook,
+        )
 
         for hook_field in HOOK_FIELDS:
             if not getattr(definition, hook_field, None):

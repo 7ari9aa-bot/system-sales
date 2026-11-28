@@ -14,16 +14,16 @@ from urllib.parse import parse_qs
 import httpx
 import pytest
 
+from app.applications.apparel.modules.conversations import facebook_service as fs
+from app.applications.apparel.modules.conversations.facebook_service import FacebookService
+from app.applications.apparel.modules.conversations.gateway import facebook_pages as fp
+from app.applications.apparel.modules.conversations.gateway import facebook_video as fv
 from app.core.errors import ConflictError, ExternalProviderError, ValidationError
 from app.core.middleware import (
     MAX_BODY_BYTES,
     MAX_FACEBOOK_VIDEO_UPLOAD_BYTES,
     BodySizeLimitMiddleware,
 )
-from app.applications.apparel.modules.conversations import facebook_service as fs
-from app.applications.apparel.modules.conversations.facebook_service import FacebookService
-from app.applications.apparel.modules.conversations.gateway import facebook_pages as fp
-from app.applications.apparel.modules.conversations.gateway import facebook_video as fv
 
 FIX = Path(__file__).parent / "fixtures"
 CREDS = {"api_key": "page-token", "account_id": "111"}

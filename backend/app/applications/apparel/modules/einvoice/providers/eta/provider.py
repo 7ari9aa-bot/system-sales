@@ -45,7 +45,10 @@ from app.applications.apparel.modules.einvoice.providers.eta.client import (
     EtaError,
     EtaTransientError,
 )
-from app.applications.apparel.modules.einvoice.providers.eta.context import device_profile, to_eta_input
+from app.applications.apparel.modules.einvoice.providers.eta.context import (
+    device_profile,
+    to_eta_input,
+)
 from app.applications.apparel.modules.einvoice.providers.eta.notifications import stored_status
 from app.applications.apparel.modules.einvoice.providers.eta.qr import build_qr_payload
 from app.applications.apparel.modules.einvoice.providers.eta.validator import (

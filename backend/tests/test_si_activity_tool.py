@@ -12,10 +12,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.ai.agents.sales_intelligence import tools as T
 from app.applications.apparel.modules.ai.tools import get_tool
 from app.applications.apparel.modules.customers.models import Customer
+from app.core.errors import ValidationError
 
 OLD = ("si_customer_activity", "si_channel_activity", "si_social_comments")
 VIEWS = ("customers", "channels", "comments")

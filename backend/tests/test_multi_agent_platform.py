@@ -372,9 +372,9 @@ async def test_reconciliation_never_reactivates_a_disabled_tool() -> None:
 @pytest.mark.asyncio
 async def test_handover_atomic_claim_and_resolve_lifecycle() -> None:
     """§29-30 Handover claim atomicity and resolve conversation status sync."""
-    from app.core.errors import ConflictError
     from app.applications.apparel.modules.ai.models import AIHandover
     from app.applications.apparel.modules.ai.router import claim_handover, resolve_handover
+    from app.core.errors import ConflictError
 
     tenant_id = uuid.uuid4()
     user_id = uuid.uuid4()
@@ -421,8 +421,8 @@ async def test_handover_atomic_claim_and_resolve_lifecycle() -> None:
 @pytest.mark.asyncio
 async def test_ai_approval_rbac_gate() -> None:
     """§33 Approval RBAC: require_ai_approve gates decision endpoint."""
-    from app.core.errors import PermissionDeniedError
     from app.applications.apparel.modules.ai.router import require_ai_approve
+    from app.core.errors import PermissionDeniedError
 
     gate = require_ai_approve()
 
@@ -459,7 +459,12 @@ async def test_canary_rollout_updates_the_real_deployment_state(db, tenant_ctx) 
     from sqlalchemy import select
 
     from app.applications.apparel.modules.ai.evaluation import AIEvaluationService
-    from app.applications.apparel.modules.ai.models import Agent, AgentVersion, AIEvaluation, Deployment
+    from app.applications.apparel.modules.ai.models import (
+        Agent,
+        AgentVersion,
+        AIEvaluation,
+        Deployment,
+    )
 
     tenant_id = tenant_ctx.tenant_id
     agent = Agent(
@@ -560,8 +565,8 @@ async def test_canary_rollout_updates_the_real_deployment_state(db, tenant_ctx) 
 @pytest.mark.asyncio
 async def test_customer_tools_enforce_canonical_sellability() -> None:
     """§22 Customer Product Sellability: draft products rejected across all customer tools."""
-    from app.core.errors import NotFoundError
     from app.applications.apparel.modules.ai.tools import _get_product_details, _get_product_photos
+    from app.core.errors import NotFoundError
 
     tenant_id = uuid.uuid4()
     product_id = uuid.uuid4()

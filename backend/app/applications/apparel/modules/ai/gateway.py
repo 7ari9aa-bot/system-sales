@@ -28,10 +28,6 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import errors as _errors
-from app.core.circuit_breaker import PROVIDER_AI, get_breaker
-from app.core.config import get_settings
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.ai import budget as _budget
 from app.applications.apparel.modules.ai.models import ModelCall, ModelConfig
 from app.applications.apparel.modules.ai.providers import (
@@ -43,6 +39,10 @@ from app.applications.apparel.modules.ai.providers import (
     MultimodalEmbeddingProvider,
     RerankerProvider,
 )
+from app.core import errors as _errors
+from app.core.circuit_breaker import PROVIDER_AI, get_breaker
+from app.core.config import get_settings
+from app.core.errors import ValidationError
 
 # Budget management & financial guardrails (Section 42): the implementation
 # lives in budget.py; the gateway is the surface runtime, the message worker
@@ -323,7 +323,10 @@ class AIGateway:
             # can downgrade the class (masked PII is no longer restricted), so
             # the gate is evaluated with the class the payload actually has when
             # it would leave this process.
-            from app.applications.apparel.modules.ai.policy import AIProviderPolicyService, classify_data
+            from app.applications.apparel.modules.ai.policy import (
+                AIProviderPolicyService,
+                classify_data,
+            )
 
             region = str((config.get("extra") or {}).get("region") or "")
             data_class = classify_data(messages)
@@ -480,7 +483,10 @@ class AIGateway:
         # §43: data-egress policy on the embedding path too — embeddings
         # carry customer text to a provider, so the same gate applies (same
         # Classify → Redact → Apply order as chat).
-        from app.applications.apparel.modules.ai.policy import AIProviderPolicyService, classify_data
+        from app.applications.apparel.modules.ai.policy import (
+            AIProviderPolicyService,
+            classify_data,
+        )
 
         region = str((config.get("extra") or {}).get("region") or "")
         data_class = classify_data(texts)
@@ -600,7 +606,10 @@ class AIGateway:
             session, tenant_id, agent_id=None, estimated_cost=estimated
         )
 
-        from app.applications.apparel.modules.ai.policy import AIProviderPolicyService, classify_data
+        from app.applications.apparel.modules.ai.policy import (
+            AIProviderPolicyService,
+            classify_data,
+        )
 
         started = time.perf_counter()
         status = "ok"
@@ -724,7 +733,10 @@ class AIGateway:
             session, tenant_id, agent_id=None, estimated_cost=estimated
         )
 
-        from app.applications.apparel.modules.ai.policy import AIProviderPolicyService, classify_data
+        from app.applications.apparel.modules.ai.policy import (
+            AIProviderPolicyService,
+            classify_data,
+        )
 
         started = time.perf_counter()
         status = "ok"

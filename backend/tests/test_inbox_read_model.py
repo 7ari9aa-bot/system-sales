@@ -83,8 +83,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.core.db import Base
 from app.applications.apparel.modules.conversations.inbox import INBOX_PREVIEW_CHARS, InboxQuery
+from app.core.db import Base
 
 TENANT = uuid.UUID("11111111-1111-1111-1111-111111111111")
 OTHER_TENANT = uuid.UUID("22222222-2222-2222-2222-222222222222")
@@ -343,8 +343,8 @@ def test_keyset_cursor_still_accepts_the_shape_it_shipped_with() -> None:
     import base64
     import json
 
-    from app.core.pagination import decode_cursor
     from app.applications.apparel.modules.conversations.inbox import decode_keyset
+    from app.core.pagination import decode_cursor
 
     legacy = (
         base64.urlsafe_b64encode(
@@ -357,8 +357,8 @@ def test_keyset_cursor_still_accepts_the_shape_it_shipped_with() -> None:
 
 
 def test_keyset_cursor_rejects_garbage_as_the_other_lists_do() -> None:
-    from app.core.errors import InvalidCursorError
     from app.applications.apparel.modules.conversations.inbox import decode_keyset
+    from app.core.errors import InvalidCursorError
 
     with pytest.raises(InvalidCursorError):
         decode_keyset("not-a-cursor")
@@ -604,9 +604,9 @@ async def inbox_seed(db):
       name that uuid; ``default=uuid.uuid4`` on the column only fills in when
       the id is left unset.
     """
-    from app.core.db import bind_tenant
     from app.applications.apparel.modules.conversations.models import Conversation, Message
     from app.applications.apparel.modules.customers.models import Customer
+    from app.core.db import bind_tenant
     from app.platform.identity.models import Tenant
     from app.platform.operations.models import SLAEvent
 
@@ -786,9 +786,9 @@ async def test_page_is_tenant_isolated(db, inbox_seed) -> None:
     the bottom still has to come from row-level security rather than from an
     absent tenant.
     """
-    from app.core.db import bind_tenant
     from app.applications.apparel.modules.conversations.models import Conversation
     from app.applications.apparel.modules.customers.models import Customer
+    from app.core.db import bind_tenant
     from app.platform.identity.models import Tenant
 
     db.add(

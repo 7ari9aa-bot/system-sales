@@ -17,9 +17,9 @@ import uuid
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.guardrails import AI_SENDER_TYPES, default_guardrail
 from app.applications.apparel.modules.conversations.policy import OutboundBlockedError
 from app.applications.apparel.modules.conversations.service import ConversationService
+from app.core.guardrails import AI_SENDER_TYPES, default_guardrail
 
 PII_BODY = "your card 4111 1111 1111 1111 was charged"
 API_KEY_BODY = "use sk-abcdefghijklmnopqrstuvwxyz012345 to authenticate"

@@ -94,7 +94,9 @@ async def test_the_real_top_customers_tool_carries_it_with_its_measured_total(db
     from decimal import Decimal
 
     from app.applications.apparel.modules.ai.agents.sales_intelligence import tools as si
-    from app.applications.apparel.modules.ai.agents.sales_intelligence.permissions import asking_with
+    from app.applications.apparel.modules.ai.agents.sales_intelligence.permissions import (
+        asking_with,
+    )
     from app.applications.apparel.modules.ai.tools import TOOLS
     from app.applications.apparel.modules.customers.models import Customer
     from app.applications.apparel.modules.orders.models import Order

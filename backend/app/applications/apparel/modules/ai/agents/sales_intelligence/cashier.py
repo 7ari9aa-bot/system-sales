@@ -30,9 +30,9 @@ from typing import Literal
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.ai.agents.sales_intelligence.permissions import require
 from app.applications.apparel.modules.analytics import cashier_reads as reads
+from app.core.errors import ValidationError
 
 #: Each view: (the permission THAT view needs, default limit, highest limit, highest days).
 #: The ceilings are the till's own report caps (366 days), so folding these reads into one tool

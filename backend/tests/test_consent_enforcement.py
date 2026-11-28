@@ -25,6 +25,8 @@ from datetime import UTC, datetime
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.applications.apparel.modules.conversations.policy import OutboundBlockedError
+from app.applications.apparel.modules.conversations.service import ConversationService
 from app.core.consent import (
     CONSENT_PURPOSES,
     CONSENT_REQUIRED_PURPOSES,
@@ -34,8 +36,6 @@ from app.core.consent import (
     validate_purpose,
 )
 from app.core.errors import ValidationError
-from app.applications.apparel.modules.conversations.policy import OutboundBlockedError
-from app.applications.apparel.modules.conversations.service import ConversationService
 
 MARKETING = "50% off everything this weekend — shop now!"
 TRANSACTIONAL = "Your order #1042 has shipped."

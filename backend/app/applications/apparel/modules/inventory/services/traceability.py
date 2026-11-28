@@ -15,13 +15,13 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.errors import ConflictError, NotFoundError, ValidationError
 from app.applications.apparel.modules.inventory.models import (
     InventoryLot,
     InventorySerial,
     VariantTrackingPolicy,
 )
 from app.applications.apparel.modules.inventory.services.balances import BalanceServiceMixin
+from app.modules.errors import ConflictError, NotFoundError, ValidationError
 
 
 class TraceabilityService:

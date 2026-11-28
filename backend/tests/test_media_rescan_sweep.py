@@ -14,12 +14,12 @@ from types import SimpleNamespace
 
 from sqlalchemy import select
 
-from app.core.media_scanner import MediaScannerError
 from app.applications.apparel.modules.conversations import media as media_mod
 from app.applications.apparel.modules.conversations.media import MediaService
 from app.applications.apparel.modules.conversations.models import Attachment
 from app.applications.apparel.modules.conversations.service import ConversationService
 from app.applications.apparel.modules.customers.models import Customer
+from app.core.media_scanner import MediaScannerError
 
 
 class _FakeStorage:

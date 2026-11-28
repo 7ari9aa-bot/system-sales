@@ -18,9 +18,12 @@ import uuid
 import httpx
 import pytest
 
-from app.core.errors import ExternalProviderError
-from app.applications.apparel.modules.conversations.gateway.base import OutboundMessage, ProviderCredentials
+from app.applications.apparel.modules.conversations.gateway.base import (
+    OutboundMessage,
+    ProviderCredentials,
+)
 from app.applications.apparel.modules.conversations.gateway.messenger import messenger_adapter
+from app.core.errors import ExternalProviderError
 
 CREDS = ProviderCredentials(config={"api_key": "PAGE-TOKEN"})
 

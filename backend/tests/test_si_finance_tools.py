@@ -28,7 +28,9 @@ from app.applications.apparel.modules.catalog.models import Product, ProductVari
 from app.applications.apparel.modules.customers.models import Customer
 from app.applications.apparel.modules.expenses.models import Expense, ExpenseCategory
 from app.applications.apparel.modules.orders.models import Order, OrderItem, Shipment
-from app.applications.apparel.modules.pos import models as _pos_models  # noqa: F401  (expenses.session_id FK)
+from app.applications.apparel.modules.pos import (
+    models as _pos_models,  # noqa: F401  (expenses.session_id FK)
+)
 from app.applications.apparel.modules.purchasing.models import VariantCost
 
 pytestmark = pytest.mark.usefixtures("db")
@@ -385,8 +387,8 @@ async def test_one_shop_never_sees_another_shops_money(db, tenant_ctx):
 
 def test_the_money_tool_is_registered_gated_low_risk_and_allowed():
     import app.applications.apparel.modules.ai.agents.sales_intelligence.tools as si
-    from app.core.risk import known_actions
     from app.applications.apparel.modules.ai.core.registry import AgentRegistry
+    from app.core.risk import known_actions
 
     si.register_si_tools()
     for name in ("si_finance",):

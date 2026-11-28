@@ -34,10 +34,15 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.applications.apparel.modules.catalog.models import (
+    Category,
+    Product,
+    ProductImage,
+    ProductVariant,
+)
 from app.core.config import get_settings
 from app.core.db import bind_tenant
 from app.core.storage import get_storage
-from app.applications.apparel.modules.catalog.models import Category, Product, ProductImage, ProductVariant
 from app.platform.identity.deps import get_db
 
 router = APIRouter()

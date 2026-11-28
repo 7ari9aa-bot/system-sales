@@ -14,13 +14,13 @@ from __future__ import annotations
 
 from sqlalchemy import select
 
-from app.core.errors import ValidationError as DomainValidationError
 from app.applications.apparel.modules.ai.agents.customer.turn import TurnInput, run_customer_turn
 from app.applications.apparel.modules.ai.models import Agent
 from app.applications.apparel.modules.ai.runtime import AgentRunResult
 from app.applications.apparel.modules.conversations.models import Message
 from app.applications.apparel.modules.conversations.service import ConversationService
 from app.applications.apparel.modules.customers.models import Customer
+from app.core.errors import ValidationError as DomainValidationError
 
 
 class _ReplyRunner:

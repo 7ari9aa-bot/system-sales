@@ -8,8 +8,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.core.field_auth import PII_FIELDS, redact_fields
 from app.applications.apparel.modules.conversations.inbox import encode_keyset
+from app.core.field_auth import PII_FIELDS, redact_fields
 
 # Re-exports: the sibling routers import their identity dependencies from
 # here (the aggregator contract) — the alias form marks them as deliberate

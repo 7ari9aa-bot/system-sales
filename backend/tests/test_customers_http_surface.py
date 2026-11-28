@@ -46,14 +46,20 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.dialects import postgresql
 
-from app.core.idempotency import IdempotencyMiddleware
-from app.core.middleware import RateLimitMiddleware
-from app.main import create_app
-from app.applications.apparel.modules.customers.models import Address, Customer, CustomerIdentity, Note, Tag
+from app.applications.apparel.modules.customers.models import (
+    Address,
+    Customer,
+    CustomerIdentity,
+    Note,
+    Tag,
+)
 from app.applications.apparel.modules.customers.router import platform_router
 from app.applications.apparel.modules.customers.router import router as customers_router
 from app.applications.apparel.modules.customers.service import CustomerService
 from app.applications.apparel.modules.customers.timeline import Customer360Service
+from app.core.idempotency import IdempotencyMiddleware
+from app.core.middleware import RateLimitMiddleware
+from app.main import create_app
 from app.platform.identity.deps import AuthedUser, TenantContext, get_db, get_tenant_ctx
 from app.platform.platform.models import Integration
 

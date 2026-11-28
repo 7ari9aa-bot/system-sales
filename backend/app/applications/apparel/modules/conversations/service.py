@@ -13,9 +13,6 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.consent import MARKETING_PURPOSE, evaluate_outbound_consent
-from app.core.errors import ConflictError, NotFoundError, ValidationError
-from app.core.guardrails import AI_SENDER_TYPES, default_guardrail
 from app.applications.apparel.modules.conversations.media import MediaService, MediaStorage
 from app.applications.apparel.modules.conversations.models import (
     CONVERSATION_STATUSES,
@@ -32,6 +29,9 @@ from app.applications.apparel.modules.conversations.policy import (
     ad_window_state,
     template_language,
 )
+from app.core.consent import MARKETING_PURPOSE, evaluate_outbound_consent
+from app.core.errors import ConflictError, NotFoundError, ValidationError
+from app.core.guardrails import AI_SENDER_TYPES, default_guardrail
 
 
 class ConversationService:

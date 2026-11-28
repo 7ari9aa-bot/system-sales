@@ -16,12 +16,6 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from app.core.errors import (
-    ConflictError,
-    NotFoundError,
-    PermissionDeniedError,
-    ValidationError,
-)
 from app.applications.apparel.modules.conversations.gateway.instagram import instagram_adapter
 from app.applications.apparel.modules.conversations.models import SocialComment, SocialPost
 from app.applications.apparel.modules.conversations.routers._deps import (
@@ -38,6 +32,12 @@ from app.applications.apparel.modules.conversations.social_service import (
     MAX_REPLY_CHARS,
     MAX_VIDEO_BYTES,
     SocialService,
+)
+from app.core.errors import (
+    ConflictError,
+    NotFoundError,
+    PermissionDeniedError,
+    ValidationError,
 )
 
 router = APIRouter(tags=["social"])

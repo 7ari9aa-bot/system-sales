@@ -22,13 +22,13 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.applications.apparel.modules.customers.models import Customer
+from app.applications.apparel.modules.customers.service import CustomerService, IdentityMergeService
 from app.core.contact_norm import (
     ContactNormalizationError,
     normalize_email,
     normalize_phone,
 )
-from app.applications.apparel.modules.customers.models import Customer
-from app.applications.apparel.modules.customers.service import CustomerService, IdentityMergeService
 from app.modules.errors import ConflictError, NotFoundError, ValidationError
 
 EGYPT_CANONICAL = "+201001234567"
@@ -340,9 +340,12 @@ async def test_two_concurrent_merges_of_one_source_admit_exactly_one(
     import sqlalchemy as sa
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+    from app.applications.apparel.modules.customers.service import (
+        CustomerService,
+        IdentityMergeService,
+    )
     from app.core.db import bind_tenant
     from app.core.errors import ConflictError, NotFoundError
-    from app.applications.apparel.modules.customers.service import CustomerService, IdentityMergeService
 
     engine = create_async_engine(db_url, connect_args={"statement_cache_size": 0})
     sessions = async_sessionmaker(engine, expire_on_commit=False)

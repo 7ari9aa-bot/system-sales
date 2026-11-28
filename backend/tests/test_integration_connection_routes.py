@@ -198,8 +198,8 @@ def test_telegram_callback_uses_only_the_configured_canonical_origin(monkeypatch
 def test_telegram_callback_rejects_noncanonical_or_insecure_origins(monkeypatch) -> None:  # noqa: ANN001
     from types import SimpleNamespace
 
-    from app.core.errors import ExternalProviderError
     from app.applications.apparel.modules.customers.router import _telegram_webhook_url
+    from app.core.errors import ExternalProviderError
 
     for origin in (
         "http://api.example.test",
@@ -222,7 +222,9 @@ def test_telegram_callback_rejects_noncanonical_or_insecure_origins(monkeypatch)
 def test_meta_webhook_callbacks_use_the_configured_public_api_origin(monkeypatch) -> None:  # noqa: ANN001
     from types import SimpleNamespace
 
-    from app.applications.apparel.modules.customers.routers.integrations import _provider_webhook_url
+    from app.applications.apparel.modules.customers.routers.integrations import (
+        _provider_webhook_url,
+    )
 
     monkeypatch.setattr(
         "app.core.config.get_settings",

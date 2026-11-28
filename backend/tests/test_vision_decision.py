@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import uuid
 
-from app.applications.apparel.modules.ai.agents.customer.vision.decision import ScoredCandidate, decide
+from app.applications.apparel.modules.ai.agents.customer.vision.decision import (
+    ScoredCandidate,
+    decide,
+)
 from app.applications.apparel.modules.ai.agents.customer.vision.schemas import Candidate, Confidence
 from app.applications.apparel.modules.ai.agents.customer.vision.thresholds import VisionThresholds
 

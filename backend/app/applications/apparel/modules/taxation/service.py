@@ -12,8 +12,8 @@ from decimal import Decimal, InvalidOperation
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.errors import ConflictError, NotFoundError, ValidationError
 from app.applications.apparel.modules.taxation.models import VAT_STATUSES, BusinessProfile, TaxClass
+from app.modules.errors import ConflictError, NotFoundError, ValidationError
 
 # Arabic-Indic and Eastern Arabic-Indic digits -> ASCII, so a number typed on an Arabic keyboard
 # is stored (and sent to the tax authority) in the one form it accepts.

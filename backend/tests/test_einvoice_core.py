@@ -9,7 +9,6 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from app.core.errors import ConflictError
 from app.applications.apparel.modules.einvoice.models import EInvoiceDevice, EInvoiceDocument
 from app.applications.apparel.modules.einvoice.ports import (
     EInvoiceContext,
@@ -22,6 +21,7 @@ from app.applications.apparel.modules.einvoice.providers.sandbox import (
 )
 from app.applications.apparel.modules.einvoice.registry import get_einvoice_provider
 from app.applications.apparel.modules.einvoice.service import EInvoiceService
+from app.core.errors import ConflictError
 
 
 def _sample_context(

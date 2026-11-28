@@ -8,7 +8,6 @@ from typing import Annotated
 from fastapi import Query
 from sqlalchemy import select
 
-from app.core.errors import NotFoundError
 from app.applications.apparel.modules.marketing.campaign import (
     CampaignExecutionService,
     CampaignRun,
@@ -24,6 +23,7 @@ from app.applications.apparel.modules.marketing.schemas import (
     ConversionListOut,
 )
 from app.applications.apparel.modules.marketing.service import MarketingService
+from app.core.errors import NotFoundError
 
 from ._deps import (
     MAX_PAGE_SIZE,

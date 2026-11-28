@@ -21,12 +21,12 @@ from sqlalchemy import case, select, text
 from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ValidationError
-from app.core.events.writer import add_outbox_event
 from app.applications.apparel.modules.conversations.gateway.base import InboundMessage
 from app.applications.apparel.modules.conversations.models import Conversation, Message
 from app.applications.apparel.modules.conversations.service import ConversationService
 from app.applications.apparel.modules.customers.service import CustomerService
+from app.core.errors import ValidationError
+from app.core.events.writer import add_outbox_event
 from app.platform.platform.models import IdempotencyKey, Integration, WebhookEvent
 
 logger = logging.getLogger(__name__)
@@ -337,8 +337,10 @@ class IngestService:
             return
 
         async def _run() -> None:
+            from app.applications.apparel.modules.conversations.customer_profile import (
+                CustomerProfileService,
+            )
             from app.core.db import SessionLocal, bind_tenant
-            from app.applications.apparel.modules.conversations.customer_profile import CustomerProfileService
             from app.platform.platform.services.channel_access import channel_credentials_config
 
             try:
@@ -1098,7 +1100,9 @@ class IngestService:
             # contribute none.
             parse_comments = getattr(adapter, "parse_comments", None)
             if callable(parse_comments):
-                from app.applications.apparel.modules.conversations.social_comments import SocialCommentService
+                from app.applications.apparel.modules.conversations.social_comments import (
+                    SocialCommentService,
+                )
 
                 for comment in parse_comments(payload):
                     await SocialCommentService.ingest(
@@ -1109,7 +1113,9 @@ class IngestService:
             # story metric Meta sent was dropped on the floor.
             parse_story_insights = getattr(adapter, "parse_story_insights", None)
             if callable(parse_story_insights):
-                from app.applications.apparel.modules.conversations.instagram_insights import StoryInsightsService
+                from app.applications.apparel.modules.conversations.instagram_insights import (
+                    StoryInsightsService,
+                )
 
                 deliveries = parse_story_insights(payload)
                 if deliveries:
@@ -1140,7 +1146,9 @@ class IngestService:
             # to disappear and the merchant kept seeing the post as it was on publication day.
             parse_feed = getattr(adapter, "parse_feed_events", None)
             if callable(parse_feed):
-                from app.applications.apparel.modules.conversations.facebook_feed import PageEventProcessor
+                from app.applications.apparel.modules.conversations.facebook_feed import (
+                    PageEventProcessor,
+                )
 
                 changes = parse_feed(payload)
                 if changes:
@@ -1679,7 +1687,9 @@ async def _apply_policy_events(
     news uses, with the event's own timestamp in the dedup key, so a delivery Meta retries updates
     the row instead of nagging the owner twice.
     """
-    from app.applications.apparel.modules.conversations.page_activity_service import PageActivityService
+    from app.applications.apparel.modules.conversations.page_activity_service import (
+        PageActivityService,
+    )
 
     try:
         integration = (

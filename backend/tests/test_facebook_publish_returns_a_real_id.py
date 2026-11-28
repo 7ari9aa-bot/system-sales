@@ -8,8 +8,8 @@ owner, and later used to comment on or delete a post that does not exist.
 import httpx
 import pytest
 
-from app.core.errors import ExternalProviderError
 from app.applications.apparel.modules.conversations.gateway import facebook_pages as fp
+from app.core.errors import ExternalProviderError
 
 CREDS = {"api_key": "tok", "account_id": "111"}
 

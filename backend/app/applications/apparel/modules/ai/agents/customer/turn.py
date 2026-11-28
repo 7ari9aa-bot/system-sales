@@ -54,7 +54,10 @@ from app.applications.apparel.modules.ai.agents.customer.state import (
     load_state,
 )
 from app.applications.apparel.modules.ai.agents.customer.vision.pipeline import run_vision_match
-from app.applications.apparel.modules.ai.agents.customer.vision.schemas import ImageKind, MatchResult
+from app.applications.apparel.modules.ai.agents.customer.vision.schemas import (
+    ImageKind,
+    MatchResult,
+)
 from app.applications.apparel.modules.ai.constants import VOICE_ECHO_SENTINEL
 from app.applications.apparel.modules.ai.runtime import AgentRunner, AgentRunResult
 
@@ -419,7 +422,9 @@ async def run_customer_turn(
             if image_classifier is not None:
                 classified_kind = await image_classifier(session, params.tenant_id, url)
             else:
-                from app.applications.apparel.modules.ai.core.resolver import resolve_agent_by_kind_optional
+                from app.applications.apparel.modules.ai.core.resolver import (
+                    resolve_agent_by_kind_optional,
+                )
 
                 agent_row = await resolve_agent_by_kind_optional(
                     session, params.tenant_id, "customer"

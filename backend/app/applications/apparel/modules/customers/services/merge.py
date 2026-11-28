@@ -130,10 +130,10 @@ class IdentityMergeService:
 
         from sqlalchemy import text
 
+        from app.applications.apparel.modules.customers.models import IdentityMergeEvent
         from app.core.audit import write_audit_row
         from app.core.errors import ConflictError, NotFoundError
         from app.core.events.writer import add_outbox_event
-        from app.applications.apparel.modules.customers.models import IdentityMergeEvent
 
         if canonical_customer_id == merged_away_customer_id:
             raise ConflictError("cannot merge a customer into itself")
@@ -296,8 +296,8 @@ class IdentityMergeService:
 
         from sqlalchemy import select
 
-        from app.core.errors import ValidationError
         from app.applications.apparel.modules.customers.models import IdentityMergeCandidate
+        from app.core.errors import ValidationError
 
         candidate = (
             await session.execute(

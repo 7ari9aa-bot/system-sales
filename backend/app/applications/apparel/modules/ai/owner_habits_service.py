@@ -13,7 +13,12 @@ import uuid
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.applications.apparel.modules.ai.models import AIChatMessage, AIChatThread, OwnerMemory, OwnerMemorySettings
+from app.applications.apparel.modules.ai.models import (
+    AIChatMessage,
+    AIChatThread,
+    OwnerMemory,
+    OwnerMemorySettings,
+)
 from app.applications.apparel.modules.ai.owner_habits import (
     PERIODS,
     RECENT_QUESTIONS,

@@ -29,7 +29,11 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.applications.apparel.modules.einvoice.models import EInvoiceDevice, EInvoiceDocument, EInvoiceNotification
+from app.applications.apparel.modules.einvoice.models import (
+    EInvoiceDevice,
+    EInvoiceDocument,
+    EInvoiceNotification,
+)
 from app.applications.apparel.modules.einvoice.providers.eta.client import (
     EtaAuthError,
     EtaError,

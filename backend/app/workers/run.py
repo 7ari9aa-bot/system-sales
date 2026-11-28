@@ -128,8 +128,8 @@ async def main(pools: list[str], *, stop: asyncio.Event | None = None) -> None:
     # the customer-image gate run HERE, not in the API — a scanner/credential
     # that is off in this process fails closed invisibly unless the startup
     # log says exactly what is off and which env var turns it on.
-    from app.core.config import get_settings
     from app.applications.apparel.modules.ai.readiness import multimodal_readiness
+    from app.core.config import get_settings
 
     _, worker_warnings = multimodal_readiness(get_settings())
     for _warning in worker_warnings:

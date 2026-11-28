@@ -24,7 +24,9 @@ from typing import Any
 
 import httpx
 
-from app.applications.apparel.modules.einvoice.providers.eta.validator import check_document_consistency
+from app.applications.apparel.modules.einvoice.providers.eta.validator import (
+    check_document_consistency,
+)
 
 _DUP_WINDOW_SECONDS = 600
 

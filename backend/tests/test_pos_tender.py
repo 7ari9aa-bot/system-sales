@@ -6,7 +6,6 @@ from decimal import Decimal
 
 import pytest
 
-from app.modules.errors import ValidationError
 from app.applications.apparel.modules.pos.tender import (
     TenderLine,
     expected_drawer_cash,
@@ -14,6 +13,7 @@ from app.applications.apparel.modules.pos.tender import (
     settle,
     variance,
 )
+from app.modules.errors import ValidationError
 
 D = Decimal
 ALL = ("cash", "card", "wallet", "bank_transfer")

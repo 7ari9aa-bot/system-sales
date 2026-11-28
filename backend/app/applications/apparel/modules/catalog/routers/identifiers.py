@@ -6,8 +6,8 @@ from uuid import UUID
 
 from fastapi import APIRouter
 
-from app.core.errors import NotFoundError
 from app.applications.apparel.modules.catalog.service import CatalogService
+from app.core.errors import NotFoundError
 
 from ._deps import (
     AddIdentifierRequest,

@@ -31,10 +31,6 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-# Re-export: the provisioning single-source test imports the canonical prompt
-# FROM this module (the agent module is the prompt's public face) — the alias
-# form keeps it alive under any lint sweep.
-from app.core.guardrails import screen_inbound as _screen_inbound
 from app.applications.apparel.modules.ai.agents.sales_intelligence import (
     permissions as _permissions,
 )
@@ -76,6 +72,11 @@ from app.applications.apparel.modules.analytics.contracts import (
     MetricFact,
     Outcome,
 )
+
+# Re-export: the provisioning single-source test imports the canonical prompt
+# FROM this module (the agent module is the prompt's public face) — the alias
+# form keeps it alive under any lint sweep.
+from app.core.guardrails import screen_inbound as _screen_inbound
 
 logger = logging.getLogger(__name__)
 

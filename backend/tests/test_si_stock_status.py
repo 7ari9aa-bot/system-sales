@@ -26,7 +26,11 @@ from app.applications.apparel.modules.ai.agents.sales_intelligence.tools import 
 from app.applications.apparel.modules.ai.tools import get_tool
 from app.applications.apparel.modules.catalog.models import Product, ProductVariant
 from app.applications.apparel.modules.customers.models import Customer
-from app.applications.apparel.modules.inventory.models import InventoryBalance, VariantStockSetting, Warehouse
+from app.applications.apparel.modules.inventory.models import (
+    InventoryBalance,
+    VariantStockSetting,
+    Warehouse,
+)
 
 pytestmark = pytest.mark.usefixtures("db")
 

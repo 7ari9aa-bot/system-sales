@@ -14,8 +14,8 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.db import bind_tenant
 from app.applications.apparel.modules.ai.models import Agent, AgentVersion, Deployment
+from app.core.db import bind_tenant
 
 pytestmark = pytest.mark.usefixtures("db")
 

@@ -542,7 +542,9 @@ def test_corrective_instruction_names_the_gaps_and_forbids_new_numbers():
 async def test_si_definition_still_resolves_with_the_coverage_module_wired():
     """Pin: the SI kind registers, and the coverage module the orchestrator
     depends on exposes the exact callables the wiring uses."""
-    from app.applications.apparel.modules.ai.agents.sales_intelligence import coverage as coverage_module
+    from app.applications.apparel.modules.ai.agents.sales_intelligence import (
+        coverage as coverage_module,
+    )
     from app.applications.apparel.modules.ai.core.registry import AgentRegistry
 
     defn = AgentRegistry.get("sales_intelligence")

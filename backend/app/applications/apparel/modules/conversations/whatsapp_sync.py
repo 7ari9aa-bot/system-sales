@@ -36,13 +36,13 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ExternalProviderError, ValidationError
 from app.applications.apparel.modules.conversations.models import (
     WHATSAPP_SYNC_CONTACTS,
     WHATSAPP_SYNC_HISTORY,
     WhatsAppContactTombstone,
     WhatsAppSyncRun,
 )
+from app.core.errors import ExternalProviderError, ValidationError
 
 logger = logging.getLogger(__name__)
 

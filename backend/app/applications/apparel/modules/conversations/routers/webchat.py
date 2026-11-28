@@ -9,12 +9,12 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, Field
 
-from app.core.errors import NotFoundError, PermissionDeniedError, ValidationError
-from app.core.pagination import decode_cursor, encode_cursor
 from app.applications.apparel.modules.conversations.gateway.ingest import IngestService
 from app.applications.apparel.modules.conversations.gateway.registry import get_adapter
 from app.applications.apparel.modules.conversations.routers._deps import DbSession
 from app.applications.apparel.modules.conversations.service import ConversationService
+from app.core.errors import NotFoundError, PermissionDeniedError, ValidationError
+from app.core.pagination import decode_cursor, encode_cursor
 
 logger = logging.getLogger(__name__)
 

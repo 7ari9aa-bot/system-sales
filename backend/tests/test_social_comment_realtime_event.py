@@ -35,7 +35,9 @@ def test_the_envelope_builds_with_the_post_it_belongs_to() -> None:
 
 
 def test_the_announcement_carries_ids_only_never_the_comment_text() -> None:
-    from app.applications.apparel.modules.conversations.social_comments import comment_changed_payload
+    from app.applications.apparel.modules.conversations.social_comments import (
+        comment_changed_payload,
+    )
 
     payload = comment_changed_payload(
         platform="facebook",
@@ -56,7 +58,9 @@ def test_the_announcement_carries_ids_only_never_the_comment_text() -> None:
 
 def test_a_comment_with_no_post_is_not_announced() -> None:
     """A screen refetches by post, so an announcement without one has nobody to wake."""
-    from app.applications.apparel.modules.conversations.social_comments import comment_changed_payload
+    from app.applications.apparel.modules.conversations.social_comments import (
+        comment_changed_payload,
+    )
 
     assert (
         comment_changed_payload(

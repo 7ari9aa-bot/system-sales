@@ -17,9 +17,9 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from httpx import ASGITransport, AsyncClient
 
-from app.core.errors import DomainError, build_error_body
 from app.applications.apparel.modules.conversations.routers.inbox import router as inbox_router
 from app.applications.apparel.modules.conversations.service import ConversationService
+from app.core.errors import DomainError, build_error_body
 from app.platform.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
 
 CONVERSATION = uuid.UUID("88888888-8888-8888-8888-888888888888")
@@ -180,7 +180,9 @@ def _row(meta, direction="outbound"):
 
 
 def test_the_thread_gets_the_checked_message_to_draw():
-    from app.applications.apparel.modules.conversations.gateway.whatsapp_interactive import build_interactive
+    from app.applications.apparel.modules.conversations.gateway.whatsapp_interactive import (
+        build_interactive,
+    )
     from app.applications.apparel.modules.conversations.routers.inbox import _present_interactive
 
     assert _present_interactive(_row({"interactive": BUTTONS})) == build_interactive(BUTTONS)

@@ -43,11 +43,6 @@ from sqlalchemy import update as sa_update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.db import SessionLocal, bind_tenant
-from app.core.errors import RateLimitExceededError, ValidationError
-from app.core.events.bus import Event
-from app.core.events.schemas import EventEnvelope, deserialize_event
-from app.core.lease import ConversationBusy
 from app.applications.apparel.modules.ai.gateway import (
     AIBudgetFallbackRequested,
     reserve_budget,
@@ -62,8 +57,17 @@ from app.applications.apparel.modules.conversations.gateway.base import (
 from app.applications.apparel.modules.conversations.gateway.registry import get_adapter
 from app.applications.apparel.modules.conversations.models import Attachment, Conversation, Message
 from app.applications.apparel.modules.conversations.policy import MessagingPolicyService
-from app.applications.apparel.modules.conversations.voice import STTProvider, VoiceService, stt_cost_estimate
+from app.applications.apparel.modules.conversations.voice import (
+    STTProvider,
+    VoiceService,
+    stt_cost_estimate,
+)
 from app.applications.apparel.modules.customers.models import CustomerIdentity
+from app.core.db import SessionLocal, bind_tenant
+from app.core.errors import RateLimitExceededError, ValidationError
+from app.core.events.bus import Event
+from app.core.events.schemas import EventEnvelope, deserialize_event
+from app.core.lease import ConversationBusy
 from app.platform.platform.models import DeliveryAttempt, Integration, ProcessedEvent
 from app.workers.base import (
     DeferredError,
@@ -778,7 +782,9 @@ class MessageWorker(StreamWorker):
             # A file an agent uploaded: the row holds our object key (a signed
             # link would expire), so a fresh link is made now for the provider
             # to download from, and its kind and name are passed along.
-            from app.applications.apparel.modules.conversations.outbound_media_service import OutboundMediaService
+            from app.applications.apparel.modules.conversations.outbound_media_service import (
+                OutboundMediaService,
+            )
 
             try:
                 media_url = OutboundMediaService.link_for_provider(media_url[len("s3://") :])

@@ -7,8 +7,6 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import select
 
-from app.core.errors import ExternalProviderError
-from app.core.storage import FetchedMedia, StoredMedia
 from app.applications.apparel.modules.conversations import customer_profile as cp
 from app.applications.apparel.modules.conversations.customer_profile import (
     CustomerProfileService,
@@ -17,6 +15,8 @@ from app.applications.apparel.modules.conversations.customer_profile import (
 )
 from app.applications.apparel.modules.customers.models import CustomerIdentity
 from app.applications.apparel.modules.customers.services.customer import CustomerService
+from app.core.errors import ExternalProviderError
+from app.core.storage import FetchedMedia, StoredMedia
 
 CREDS = {"api_key": "t", "account_id": "ig1"}
 T0 = datetime(2026, 11, 18, 12, 0, tzinfo=UTC)

@@ -9,15 +9,15 @@ from uuid import UUID
 from fastapi import Depends
 from pydantic import BaseModel, Field
 
+from app.applications.apparel.modules.catalog.limits import MATERIAL_MAX_LENGTH, SEASON_MAX_LENGTH
+from app.applications.apparel.modules.inventory.models import (
+    Warehouse as Warehouse,  # noqa: F401  — re-exported for taxonomy.py
+)
 from app.core.middleware import MAX_BODY_BYTES
 from app.core.storage import get_storage
-from app.applications.apparel.modules.catalog.limits import MATERIAL_MAX_LENGTH, SEASON_MAX_LENGTH
 from app.platform.identity.deps import TenantContext, require_permission
 from app.platform.identity.deps import (
     TenantCtxDep as TenantCtxDep,  # noqa: F401  — re-exported for the routers
-)
-from app.applications.apparel.modules.inventory.models import (
-    Warehouse as Warehouse,  # noqa: F401  — re-exported for taxonomy.py
 )
 
 WriteCtx = Annotated[TenantContext, Depends(require_permission("products:write"))]

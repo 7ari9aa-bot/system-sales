@@ -33,8 +33,8 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
-from app.modules.errors import ValidationError
 from app.applications.apparel.modules.pos.tender import CASH, to_money
+from app.modules.errors import ValidationError
 
 ZERO = Decimal("0.00")
 

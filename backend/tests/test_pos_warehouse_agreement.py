@@ -12,9 +12,9 @@ import uuid
 
 import pytest
 
-from app.modules.errors import ConflictError, ValidationError
 from app.applications.apparel.modules.pos.profiles import PosProfileService
 from app.applications.apparel.modules.pos.service import PosService
+from app.modules.errors import ConflictError, ValidationError
 from tests.test_pos_returns import _warehouse as _default_warehouse
 
 pytestmark = pytest.mark.asyncio

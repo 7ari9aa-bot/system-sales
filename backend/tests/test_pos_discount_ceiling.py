@@ -107,8 +107,8 @@ async def test_splitting_a_discount_across_both_fields_does_not_get_around_it(db
 async def test_a_refused_sale_leaves_no_order_and_no_stock_movement(db, tenant_ctx):
     import sqlalchemy as sa
 
-    from app.modules.errors import ValidationError
     from app.applications.apparel.modules.orders.models import Order
+    from app.modules.errors import ValidationError
 
     register, _ = await _till(db, tenant_ctx, ceiling="20")
     variant = await _sellable_variant(db, tenant_ctx, price="100.00")
@@ -127,8 +127,8 @@ async def test_a_manager_is_not_held_to_the_ceiling(db, tenant_ctx):
 
 
 async def test_the_quote_refuses_it_before_the_sale_is_even_tried(db, tenant_ctx):
-    from app.modules.errors import ValidationError
     from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.errors import ValidationError
 
     register, _ = await _till(db, tenant_ctx, ceiling="20")
     variant = await _sellable_variant(db, tenant_ctx, price="100.00")
@@ -146,8 +146,8 @@ async def test_the_quote_refuses_it_before_the_sale_is_even_tried(db, tenant_ctx
 
 @pytest.mark.parametrize("bad", ["-1", "101", "abc", "", "nan", "20.555"])
 async def test_the_owner_cannot_save_a_nonsense_ceiling(db, tenant_ctx, bad):
-    from app.modules.errors import ValidationError
     from app.applications.apparel.modules.pos.profiles import PosProfileService
+    from app.modules.errors import ValidationError
 
     warehouse = await _warehouse(db, tenant_ctx)
     with pytest.raises(ValidationError):

@@ -19,9 +19,6 @@ from pydantic import Field
 from sqlalchemy import case, func, literal_column, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import DomainError, NotFoundError
-from app.core.sql import LIKE_ESCAPE, like_pattern
-from app.core.storage import get_storage
 from app.applications.apparel.modules.ai.agents.customer.tools._shared import (
     _money,
     _StrictArgs,
@@ -29,6 +26,9 @@ from app.applications.apparel.modules.ai.agents.customer.tools._shared import (
 )
 from app.applications.apparel.modules.ai.agents.customer.vision.schemas import ImageKind
 from app.applications.apparel.modules.ai.models import IncomingStock
+from app.core.errors import DomainError, NotFoundError
+from app.core.sql import LIKE_ESCAPE, like_pattern
+from app.core.storage import get_storage
 
 #: "قليل" is the top of the low-stock band. A constant, like the vision
 #: thresholds — the model never derives scarcity itself.
@@ -94,8 +94,8 @@ async def _unit_prices(
     session: AsyncSession, tenant_id: uuid.UUID, variants: list
 ) -> dict[uuid.UUID, Decimal]:
     """Price for ONE unit, exactly as the cashier prices it (tier ladder, qty 1)."""
-    from app.core.tenancy import resolve_tenant_currency
     from app.applications.apparel.modules.catalog.service import CatalogService
+    from app.core.tenancy import resolve_tenant_currency
 
     if not variants:
         return {}

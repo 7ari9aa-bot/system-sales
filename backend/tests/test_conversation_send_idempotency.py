@@ -22,11 +22,11 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from httpx import ASGITransport, AsyncClient
 
-from app.core.errors import DomainError, build_error_body
-from app.core.idempotency import IDEMPOTENT_PATHS, IdempotencyMiddleware
 from app.applications.apparel.modules.conversations.routers import inbox as inbox_router_module
 from app.applications.apparel.modules.conversations.routers.inbox import router as inbox_router
 from app.applications.apparel.modules.conversations.service import ConversationService
+from app.core.errors import DomainError, build_error_body
+from app.core.idempotency import IDEMPOTENT_PATHS, IdempotencyMiddleware
 from app.platform.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
 from tests.test_order_idempotency import MemoryStore
 

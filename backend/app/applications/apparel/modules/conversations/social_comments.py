@@ -18,9 +18,9 @@ from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.events.writer import add_outbox_event
 from app.applications.apparel.modules.conversations.gateway.base import InboundComment
 from app.applications.apparel.modules.conversations.models import SocialComment
+from app.core.events.writer import add_outbox_event
 
 
 def comment_changed_payload(

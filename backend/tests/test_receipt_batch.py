@@ -15,14 +15,18 @@ import pytest
 from sqlalchemy import select
 
 import app.applications.apparel.modules.purchasing.models  # noqa: F401 - registers the suppliers table
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.catalog.service import CatalogService
-from app.applications.apparel.modules.inventory.models import InventoryCostLayer, InventoryLot, Warehouse
+from app.applications.apparel.modules.inventory.models import (
+    InventoryCostLayer,
+    InventoryLot,
+    Warehouse,
+)
 from app.applications.apparel.modules.purchasing.service import (
     GoodsReceiptService,
     PurchaseService,
     SupplierService,
 )
+from app.core.errors import ValidationError
 
 pytestmark = pytest.mark.asyncio
 

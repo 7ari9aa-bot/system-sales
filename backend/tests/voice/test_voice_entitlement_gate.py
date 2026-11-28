@@ -24,10 +24,10 @@ from typing import Annotated, get_args, get_origin
 
 import pytest
 
-from app.core.ai_entitlement import require_ai_entitlement
-from app.core.errors import PermissionDeniedError
 from app.applications.apparel.modules.ai.chat import service as chat_service
 from app.applications.apparel.modules.ai.routers import _deps as ai_deps
+from app.core.ai_entitlement import require_ai_entitlement
+from app.core.errors import PermissionDeniedError
 from app.platform.voice.application.session_manager import (
     InMemorySessionStore,
     VoiceSessionManager,

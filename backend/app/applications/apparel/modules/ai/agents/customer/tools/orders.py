@@ -11,8 +11,12 @@ from pydantic import Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.applications.apparel.modules.ai.agents.customer.tools._shared import (
+    _money,
+    _parse_bound_id,
+    _StrictArgs,
+)
 from app.core.errors import DomainError
-from app.applications.apparel.modules.ai.agents.customer.tools._shared import _money, _parse_bound_id, _StrictArgs
 
 
 class GetMyOrdersArgs(_StrictArgs):

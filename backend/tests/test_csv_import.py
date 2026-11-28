@@ -25,12 +25,12 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.main import create_app
 from app.applications.apparel.modules.catalog.external.csv_import import CSVImportService
 from app.applications.apparel.modules.catalog.models import Product, ProductVariant
 from app.applications.apparel.modules.catalog.service import CatalogService
 from app.applications.apparel.modules.customers.models import Customer
 from app.applications.apparel.modules.customers.service import CustomerService
+from app.main import create_app
 from app.modules.errors import ConflictError
 from app.platform.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
 

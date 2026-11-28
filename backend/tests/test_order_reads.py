@@ -23,10 +23,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.applications.apparel.modules.catalog.service import CatalogService
 from app.applications.apparel.modules.customers.service import CustomerService
-from app.modules.errors import ConflictError, NotFoundError, ValidationError
 from app.applications.apparel.modules.inventory.service import InventoryService
 from app.applications.apparel.modules.orders.models import Order, OrderStatusHistory
 from app.applications.apparel.modules.orders.service import OrderService
+from app.modules.errors import ConflictError, NotFoundError, ValidationError
 from app.platform.platform.models import AuditLog
 
 # ------------------------------------------------------------------ fixtures ----
@@ -531,9 +531,9 @@ async def test_the_detail_route_answers_the_address_a_correction_stored(
     both, under the names its PATCH sends back."""
     from fastapi import Response
 
+    from app.applications.apparel.modules.orders.router import get_order
     from app.core.idempotency import etag_for
     from app.platform.identity.deps import AuthedUser, TenantContext
-    from app.applications.apparel.modules.orders.router import get_order
 
     tenant_id = tenant_ctx.tenant_id
     order = await _order(db, tenant_id)
@@ -572,8 +572,8 @@ async def test_the_detail_route_hides_the_address_without_pii_read(db: AsyncSess
     """DB-backed (CI-only): the guard is on the route, not only the builder."""
     from fastapi import Response
 
-    from app.platform.identity.deps import AuthedUser, TenantContext
     from app.applications.apparel.modules.orders.router import get_order
+    from app.platform.identity.deps import AuthedUser, TenantContext
 
     tenant_id = tenant_ctx.tenant_id
     order = await _order(db, tenant_id)
@@ -614,9 +614,9 @@ async def test_the_shipping_write_does_not_echo_back_what_the_read_withholds(
     """
     from fastapi import Response
 
-    from app.platform.identity.deps import AuthedUser, TenantContext
     from app.applications.apparel.modules.orders import router as orders_router
     from app.applications.apparel.modules.orders.router import ShippingUpdateRequest
+    from app.platform.identity.deps import AuthedUser, TenantContext
 
     row = _detail_order(shipping_address={"city": "Giza", "street": "Nile 4"})
 
@@ -657,9 +657,9 @@ async def test_the_shipping_write_echoes_the_address_to_a_pii_reader(
     dialog that just submitted a corrected address must see it come back."""
     from fastapi import Response
 
-    from app.platform.identity.deps import AuthedUser, TenantContext
     from app.applications.apparel.modules.orders import router as orders_router
     from app.applications.apparel.modules.orders.router import ShippingUpdateRequest
+    from app.platform.identity.deps import AuthedUser, TenantContext
 
     address = {"city": "Alexandria", "street": "Rami 12"}
     row = _detail_order(shipping_address=address)

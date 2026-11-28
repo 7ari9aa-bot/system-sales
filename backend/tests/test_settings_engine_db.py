@@ -17,9 +17,9 @@ import sqlalchemy as sa
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.exc import IntegrityError
 
+from app.applications.apparel.modules.pos.profiles import PosProfileService
 from app.core.errors import NotFoundError, PermissionDeniedError, ValidationError
 from app.platform.identity.models import Location, Workspace
-from app.applications.apparel.modules.pos.profiles import PosProfileService
 from app.platform.settings.models import TenantSetting
 from app.platform.settings.registry import Scope
 from app.platform.settings.service import SettingsService

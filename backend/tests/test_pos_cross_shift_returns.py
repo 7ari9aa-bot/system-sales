@@ -79,8 +79,8 @@ async def test_the_closed_shift_is_not_touched_by_a_later_return(db, tenant_ctx)
 
 
 async def test_the_quantity_cap_still_holds_across_shifts(db, tenant_ctx):
-    from app.modules.errors import ConflictError
     from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.errors import ConflictError
 
     first, second, variant, sold = await _sale_then_next_day(db, tenant_ctx, qty=2)
     await PosService.return_sale(

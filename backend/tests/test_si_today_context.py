@@ -65,7 +65,9 @@ def test_on_the_first_there_is_no_completed_day_of_this_month():
 def test_yesterday_is_one_day_and_last_seven_is_seven():
     """These two counts never change, so they live in the main prompt (the stable part of the
     message) and not in the daily date block. Each is read from ITS OWN clause."""
-    from app.applications.apparel.modules.ai.agents.sales_intelligence.prompts import SI_SYSTEM_PROMPT as P
+    from app.applications.apparel.modules.ai.agents.sales_intelligence.prompts import (
+        SI_SYSTEM_PROMPT as P,
+    )
 
     assert "Yesterday is days=1" in P and "days=2" not in P.split("Yesterday is days=1")[1][:12]
     assert "last week is days=7" in P and "days=8" not in P
@@ -92,8 +94,13 @@ def test_last_month_across_a_year_boundary():
 
 
 def test_the_longest_window_the_tools_accept_is_stated_so_it_is_never_exceeded():
-    from app.applications.apparel.modules.ai.agents.sales_intelligence.prompts import SI_SYSTEM_PROMPT as P
-    from app.applications.apparel.modules.ai.agents.sales_intelligence.today import MONEY_MAX_DAYS, SALES_MAX_DAYS
+    from app.applications.apparel.modules.ai.agents.sales_intelligence.prompts import (
+        SI_SYSTEM_PROMPT as P,
+    )
+    from app.applications.apparel.modules.ai.agents.sales_intelligence.today import (
+        MONEY_MAX_DAYS,
+        SALES_MAX_DAYS,
+    )
 
     assert f"{SALES_MAX_DAYS} days" in P and str(MONEY_MAX_DAYS) in P
     assert (
@@ -104,7 +111,9 @@ def test_the_longest_window_the_tools_accept_is_stated_so_it_is_never_exceeded()
 def test_the_daily_block_holds_only_what_changes_so_the_cache_prefix_survives():
     """The date block rides last. Everything fixed is in the main prompt, so two different days
     share the whole prompt and the dialect and differ only inside this short block."""
-    from app.applications.apparel.modules.ai.agents.sales_intelligence.prompts import SI_SYSTEM_PROMPT as P
+    from app.applications.apparel.modules.ai.agents.sales_intelligence.prompts import (
+        SI_SYSTEM_PROMPT as P,
+    )
 
     a = today_context(_at(2026, 11, 15))
     b = today_context(_at(2026, 12, 3))
@@ -132,7 +141,9 @@ def test_it_never_contains_text_meant_to_be_said_to_the_owner():
 
 
 async def _messages_sent(db, tenant_ctx, monkeypatch, *, question="مبيعات الشهر ده؟", kind=None):
-    from app.applications.apparel.modules.ai.agents.sales_intelligence.agent import run_sales_analysis
+    from app.applications.apparel.modules.ai.agents.sales_intelligence.agent import (
+        run_sales_analysis,
+    )
     from app.applications.apparel.modules.ai.gateway import AIGateway
     from app.applications.apparel.modules.ai.providers import ChatCompletionResult
     from tests.test_si_tools_reach_the_chat_agent import _agent
@@ -329,7 +340,9 @@ async def _regen_system_text(monkeypatch, **extra) -> str:
     """The system message the corrective regeneration sends to the model."""
     import uuid
 
-    from app.applications.apparel.modules.ai.agents.sales_intelligence.coverage import regenerate_on_coverage_gap
+    from app.applications.apparel.modules.ai.agents.sales_intelligence.coverage import (
+        regenerate_on_coverage_gap,
+    )
     from app.applications.apparel.modules.ai.gateway import AIGateway
     from app.applications.apparel.modules.ai.providers import ChatCompletionResult
 

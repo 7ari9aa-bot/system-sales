@@ -272,8 +272,8 @@ async def test_returning_a_line_discounted_item_refunds_what_was_paid(db, tenant
 
 
 async def test_return_is_capped_at_what_was_sold(db, tenant_ctx):
-    from app.modules.errors import ConflictError
     from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.errors import ConflictError
 
     register = await _register(db, tenant_ctx)
     pos_session = await PosService.open_session(db, tenant_ctx.tenant_id, register.id)

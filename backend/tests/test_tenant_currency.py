@@ -32,18 +32,18 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import Request
 
-from app.core.events.schemas import deserialize
 from app.applications.apparel.modules.catalog.service import CatalogService
 from app.applications.apparel.modules.customers.service import CustomerService
-from app.modules.errors import ConflictError, ValidationError
-from app.platform.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
-from app.platform.identity.models import Tenant
-from app.platform.identity.service import TenantSettingsService
 from app.applications.apparel.modules.inventory.models import Warehouse
 from app.applications.apparel.modules.inventory.service import InventoryService
 from app.applications.apparel.modules.orders import money as order_money
 from app.applications.apparel.modules.orders.models import Order, OrderItem
 from app.applications.apparel.modules.orders.service import OrderService
+from app.core.events.schemas import deserialize
+from app.modules.errors import ConflictError, ValidationError
+from app.platform.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
+from app.platform.identity.models import Tenant
+from app.platform.identity.service import TenantSettingsService
 
 BACKEND_ROOT = pathlib.Path(__file__).resolve().parent.parent
 

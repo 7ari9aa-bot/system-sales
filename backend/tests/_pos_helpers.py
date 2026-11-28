@@ -7,11 +7,11 @@ import uuid
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from app.applications.apparel.modules.pos.profiles import PosProfileService
+from app.applications.apparel.modules.pos.service import PosService
 from app.core.db import bind_tenant
 from app.core.security import hash_password
 from app.platform.identity.models import Role, Tenant, TenantUser, User
-from app.applications.apparel.modules.pos.profiles import PosProfileService
-from app.applications.apparel.modules.pos.service import PosService
 from tests._pos_sell import sell  # noqa: F401  (re-exported)
 from tests.test_pos_returns import _customer, _register, _sellable_variant, _warehouse
 

@@ -10,11 +10,11 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import func, select
 
+from app.applications.apparel.modules.catalog.routers import taxonomy
+from app.applications.apparel.modules.inventory.models import Warehouse
 from app.core.errors import PermissionDeniedError
 from app.main import create_app
-from app.applications.apparel.modules.catalog.routers import taxonomy
 from app.platform.identity.deps import require_permission
-from app.applications.apparel.modules.inventory.models import Warehouse
 from tests.conftest import TenantCtx
 
 

@@ -12,9 +12,12 @@ import uuid
 from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 
+from app.applications.apparel.modules.conversations.routers._deps import (
+    AuthedUser,
+    tenant_may_use_api,
+)
 from app.core.errors import PermissionDeniedError
 from app.core.security import decode_token
-from app.applications.apparel.modules.conversations.routers._deps import AuthedUser, tenant_may_use_api
 
 logger = logging.getLogger(__name__)
 
@@ -139,8 +142,8 @@ async def stream_conversations(request: Request, token: str | None = None):
                     return
                 from sqlalchemy import select as sa_select
 
-                from app.core.db import SessionLocal, bind_tenant
                 from app.applications.apparel.modules.conversations.models import Conversation
+                from app.core.db import SessionLocal, bind_tenant
 
                 try:
                     async with SessionLocal() as session:

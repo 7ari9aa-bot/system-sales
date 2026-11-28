@@ -18,10 +18,13 @@ from typing import Any
 
 import httpx
 
+from app.applications.apparel.modules.conversations.gateway.base import (
+    ProviderCredentials,
+    parse_provider_body,
+)
 from app.core.circuit_breaker import PROVIDER_MESSENGER, get_breaker
 from app.core.errors import ExternalProviderError
 from app.core.instagram_version import INSTAGRAM_API_VERSION
-from app.applications.apparel.modules.conversations.gateway.base import ProviderCredentials, parse_provider_body
 
 #: Where Meta takes the bytes of a Reel or a Story video (every other call stays on graph).
 UPLOAD_HOST = "https://rupload.facebook.com/video-upload"

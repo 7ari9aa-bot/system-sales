@@ -19,8 +19,8 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy import text as sa_text
 
-from app.core.db import bind_tenant
 from app.applications.apparel.modules.customers.models import Customer, CustomerIdentity
+from app.core.db import bind_tenant
 from app.platform.identity.deps import get_db
 from app.platform.identity.models import Tenant
 from app.platform.privacy.meta_deletion import (

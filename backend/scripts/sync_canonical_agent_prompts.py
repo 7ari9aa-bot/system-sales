@@ -94,9 +94,9 @@ async def reconcile(*, apply: bool, publish: bool, only_kind: str | None) -> int
     from sqlalchemy import select
     from sqlalchemy import text as sa_text
 
-    from app.core.db import bind_tenant, get_sessionmaker
     from app.applications.apparel.modules.ai.models import Agent
     from app.applications.apparel.modules.ai.versions import AIAgentVersionService
+    from app.core.db import bind_tenant, get_sessionmaker
 
     definitions = canonical_definitions()
     kinds = [only_kind] if only_kind else sorted(definitions)

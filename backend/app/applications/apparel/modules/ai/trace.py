@@ -39,8 +39,8 @@ from decimal import Decimal
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import NotFoundError
 from app.applications.apparel.modules.ai.models import AgentRun, AIEvaluation, ModelCall, ToolCall
+from app.core.errors import NotFoundError
 
 # Run statuses that represent a failed interaction from the customer's side.
 # ``timeout`` is included: the agent hit a run limit and produced no answer.

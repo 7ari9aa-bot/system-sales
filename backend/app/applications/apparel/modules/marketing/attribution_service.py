@@ -34,13 +34,13 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ConflictError, NotFoundError
 from app.applications.apparel.modules.marketing.analytics import wire_money
 from app.applications.apparel.modules.marketing.models import (
     Attribution,
     Conversion,
     Touchpoint,
 )
+from app.core.errors import ConflictError, NotFoundError
 
 # Attribution models supported
 _ATTRIBUTION_MODELS = frozenset(

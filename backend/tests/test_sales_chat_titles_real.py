@@ -9,9 +9,9 @@ from __future__ import annotations
 import pytest
 import sqlalchemy as sa
 
-from app.core.db import bind_tenant
 from app.applications.apparel.modules.ai.chat.titles import TITLE_LIMIT
 from app.applications.apparel.modules.ai.gateway import AIGateway
+from app.core.db import bind_tenant
 from tests import test_sales_chat_real_transaction as _real
 
 ANSWER, _client, _result = _real.ANSWER, _real._client, _real._result

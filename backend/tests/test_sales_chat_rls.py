@@ -17,8 +17,8 @@ import uuid
 import pytest
 import sqlalchemy as sa
 
-from app.core.db import bind_tenant
 from app.applications.apparel.modules.ai.models import Agent, AIChatMessage, AIChatThread
+from app.core.db import bind_tenant
 
 pytestmark = [pytest.mark.usefixtures("db")]
 

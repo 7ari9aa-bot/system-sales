@@ -1,4 +1,7 @@
-from app.applications.apparel.modules.customers.meta_oauth import _INSTAGRAM_SCOPES, subscribed_fields
+from app.applications.apparel.modules.customers.meta_oauth import (
+    _INSTAGRAM_SCOPES,
+    subscribed_fields,
+)
 from app.applications.apparel.modules.customers.meta_scopes import missing_instagram_scopes
 
 # Every field below exists on Meta's `page` object. Instagram's own fields do not.

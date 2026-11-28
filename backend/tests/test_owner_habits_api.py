@@ -13,10 +13,15 @@ import uuid
 import sqlalchemy as sa
 from httpx import ASGITransport, AsyncClient
 
-from app.main import create_app
-from app.applications.apparel.modules.ai.models import Agent, AIChatMessage, AIChatThread, OwnerMemory
+from app.applications.apparel.modules.ai.models import (
+    Agent,
+    AIChatMessage,
+    AIChatThread,
+    OwnerMemory,
+)
 from app.applications.apparel.modules.ai.owner_habits import MIN_PERIOD_QUESTIONS
 from app.applications.apparel.modules.ai.owner_memory import OwnerMemoryService
+from app.main import create_app
 from app.platform.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
 from app.platform.identity.models import User
 
@@ -376,7 +381,10 @@ async def test_the_service_itself_refuses_a_period_that_is_not_one_of_ours(db, t
     # the route's Literal already stops this; the service must not rely on it
     import pytest
 
-    from app.applications.apparel.modules.ai.owner_habits_service import HabitNotFound, OwnerHabitService
+    from app.applications.apparel.modules.ai.owner_habits_service import (
+        HabitNotFound,
+        OwnerHabitService,
+    )
 
     svc = OwnerHabitService(db, tenant_ctx.tenant_id, tenant_ctx.user.id)
     with pytest.raises(HabitNotFound):

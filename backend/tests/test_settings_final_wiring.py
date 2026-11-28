@@ -142,7 +142,9 @@ def test_include_branches_is_read_by_sales_intelligence():
     """run_sales_analysis reads analytics_agent.include_branches."""
     import inspect
 
-    from app.applications.apparel.modules.ai.agents.sales_intelligence.agent import run_sales_analysis
+    from app.applications.apparel.modules.ai.agents.sales_intelligence.agent import (
+        run_sales_analysis,
+    )
 
     source = inspect.getsource(run_sales_analysis)
     assert "include_branches" in source

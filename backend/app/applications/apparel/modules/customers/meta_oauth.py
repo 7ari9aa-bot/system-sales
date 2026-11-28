@@ -29,17 +29,20 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import DomainError, ExternalProviderError, ValidationError
-from app.core.redis import get_redis
-from app.core.secrets import decrypt_credentials_dict, encrypt_credentials_dict
-from app.core.security import create_oauth_state_token, decode_token
 from app.applications.apparel.modules.customers.meta_scopes import (
     FACEBOOK_SCOPES,
     MESSENGER_SCOPES,
     granted_scopes_from_permissions,
     missing_facebook_scopes,
 )
-from app.applications.apparel.modules.customers.schemas import MetaOAuthChoosePageOut, MetaOAuthStartOut
+from app.applications.apparel.modules.customers.schemas import (
+    MetaOAuthChoosePageOut,
+    MetaOAuthStartOut,
+)
+from app.core.errors import DomainError, ExternalProviderError, ValidationError
+from app.core.redis import get_redis
+from app.core.secrets import decrypt_credentials_dict, encrypt_credentials_dict
+from app.core.security import create_oauth_state_token, decode_token
 from app.platform.identity.deps import DbSession, TenantContext, require_permission
 from app.platform.platform.integration_verifier import verify_channel_credentials
 from app.platform.platform.models import Integration
@@ -904,11 +907,11 @@ async def _connect_page(
     config_id: str,
 ) -> tuple[str, str]:
     """Store the channel for ONE chosen Page (credentials, webhook subscription, activation)."""
-    from app.platform.billing.service import EntitlementService
     from app.applications.apparel.modules.customers.routers.integrations import (
         _activate_verified_channel,
         _verification_metadata,
     )
+    from app.platform.billing.service import EntitlementService
 
     _config_id = config_id
     # 4) Local refusals FIRST. A disabled channel and a plan that has no room for another
@@ -1328,8 +1331,8 @@ async def _instagram_login_callback(*, session, code, payload, frontend, back, f
     """The standalone Instagram Login callback: no Page, no page token, its own Graph host."""
     import uuid as _uuid
 
-    from app.core.db import bind_tenant
     from app.applications.apparel.modules.customers import instagram_login
+    from app.core.db import bind_tenant
 
     try:
         app_id, app_secret, redirect_uri = _instagram_login_config()

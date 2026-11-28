@@ -20,7 +20,6 @@ import re
 
 import pytest
 
-from app.core.guardrails import screen_inbound
 from app.applications.apparel.modules.ai.agents.sales_intelligence.agent import run_sales_analysis
 from app.applications.apparel.modules.ai.agents.sales_intelligence.response import (
     FALLBACK_IF_THE_MODEL_FAILS,
@@ -31,6 +30,7 @@ from app.applications.apparel.modules.ai.agents.sales_intelligence.response impo
 from app.applications.apparel.modules.ai.gateway import AIGateway
 from app.applications.apparel.modules.ai.models import AgentRun
 from app.applications.apparel.modules.ai.providers import ChatCompletionResult
+from app.core.guardrails import screen_inbound
 from tests.test_si_agent import _seed
 
 LATIN_WORD = re.compile(r"[A-Za-z]{2,}")

@@ -16,7 +16,10 @@ from app.applications.apparel.modules.einvoice.ports import (
 )
 from app.applications.apparel.modules.einvoice.providers.sandbox import INITIAL_PIH_SEED
 from app.applications.apparel.modules.einvoice.providers.zatca.provider import ZatcaEInvoiceProvider
-from app.applications.apparel.modules.einvoice.providers.zatca.tlv import decode_zatca_tlv, encode_zatca_tlv
+from app.applications.apparel.modules.einvoice.providers.zatca.tlv import (
+    decode_zatca_tlv,
+    encode_zatca_tlv,
+)
 from app.applications.apparel.modules.einvoice.providers.zatca.ubl import build_zatca_ubl_xml
 
 

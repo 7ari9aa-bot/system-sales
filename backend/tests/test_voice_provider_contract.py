@@ -155,8 +155,8 @@ def _patch_httpx(monkeypatch, captured: _CapturedPost) -> None:
 
 async def test_stt_sends_the_configured_model_and_credential(monkeypatch) -> None:
     """The model is a setting, not a hardcoded `whisper-1` in the payload."""
-    from app.core.storage import get_storage
     from app.applications.apparel.modules.conversations import voice
+    from app.core.storage import get_storage
 
     monkeypatch.setattr(
         "app.core.config.get_settings",

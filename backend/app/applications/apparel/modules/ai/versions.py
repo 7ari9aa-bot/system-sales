@@ -24,8 +24,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import NotFoundError
 from app.applications.apparel.modules.ai.models import Agent, AgentVersion
+from app.core.errors import NotFoundError
 
 logger = logging.getLogger(__name__)
 

@@ -6,10 +6,10 @@ from typing import Annotated, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from app.applications.apparel.modules.marketing import analytics
 from app.core.pagination import decode_cursor, encode_cursor, page_slice, paginate
 from app.platform.billing.service import EntitlementService
 from app.platform.identity.deps import TenantContext, TenantCtxDep, require_permission
-from app.applications.apparel.modules.marketing import analytics
 
 router = APIRouter(tags=["marketing"])
 analytics_router = APIRouter(prefix="/analytics", tags=["analytics"])

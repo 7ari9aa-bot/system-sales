@@ -31,16 +31,20 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.saga import Saga, SagaManager, SagaStatus, SagaStepHandler
-from app.main import create_app
 from app.applications.apparel.modules.catalog.service import CatalogService
 from app.applications.apparel.modules.customers.service import CustomerService
-from app.modules.errors import ConflictError, NotFoundError
-from app.platform.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
-from app.applications.apparel.modules.inventory.models import InventoryMovement, InventoryReservation, Warehouse
+from app.applications.apparel.modules.inventory.models import (
+    InventoryMovement,
+    InventoryReservation,
+    Warehouse,
+)
 from app.applications.apparel.modules.inventory.service import InventoryService
 from app.applications.apparel.modules.orders.models import Order, OrderStatusHistory
 from app.applications.apparel.modules.orders.service import TRANSITIONS, OrderService
+from app.core.saga import Saga, SagaManager, SagaStatus, SagaStepHandler
+from app.main import create_app
+from app.modules.errors import ConflictError, NotFoundError
+from app.platform.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
 
 # ------------------------------------------------------------------ helpers ----
 

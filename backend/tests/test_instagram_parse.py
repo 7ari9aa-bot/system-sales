@@ -7,8 +7,13 @@ import uuid
 import pytest
 
 from app.applications.apparel.modules.conversations.gateway.base import OutboundMessage
-from app.applications.apparel.modules.conversations.gateway.instagram import REACTION_REMOVED, InstagramAdapter
-from app.applications.apparel.modules.conversations.gateway.instagram_limits import InstagramLimitError
+from app.applications.apparel.modules.conversations.gateway.instagram import (
+    REACTION_REMOVED,
+    InstagramAdapter,
+)
+from app.applications.apparel.modules.conversations.gateway.instagram_limits import (
+    InstagramLimitError,
+)
 
 A = InstagramAdapter()
 

@@ -13,7 +13,12 @@ from types import SimpleNamespace
 import sqlalchemy as sa
 
 from app.applications.apparel.modules.ai.chat.turns import run_chat_turn
-from app.applications.apparel.modules.ai.models import Agent, AIChatMessage, AIChatThread, OwnerMemory
+from app.applications.apparel.modules.ai.models import (
+    Agent,
+    AIChatMessage,
+    AIChatThread,
+    OwnerMemory,
+)
 
 
 async def _thread_with_question(db, tenant_ctx, text: str):

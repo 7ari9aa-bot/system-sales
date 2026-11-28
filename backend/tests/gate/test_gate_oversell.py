@@ -35,12 +35,12 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from app.core.db import bind_tenant
 from app.applications.apparel.modules.catalog.service import CatalogService
-from app.platform.identity.models import Tenant
 from app.applications.apparel.modules.inventory.models import Warehouse
 from app.applications.apparel.modules.inventory.service import InventoryService
 from app.applications.apparel.modules.orders.errors import InsufficientStockError
+from app.core.db import bind_tenant
+from app.platform.identity.models import Tenant
 
 pytestmark = [pytest.mark.gate]
 

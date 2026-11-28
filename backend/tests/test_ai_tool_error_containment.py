@@ -20,12 +20,12 @@ import uuid
 import pytest
 from pydantic import BaseModel
 
-from app.core.errors import ConflictError
 from app.applications.apparel.modules.ai.gateway import AIGateway
 from app.applications.apparel.modules.ai.models import Agent, AgentTool
 from app.applications.apparel.modules.ai.providers import ChatCompletionResult, ToolCallRequest
 from app.applications.apparel.modules.ai.runtime import AgentRunner
 from app.applications.apparel.modules.ai.tools import ToolSpec, register_tool
+from app.core.errors import ConflictError
 
 # A fingerprint no legitimate tool output would carry — each matrix entry
 # raises an exception whose message embeds it, and the assertions check that

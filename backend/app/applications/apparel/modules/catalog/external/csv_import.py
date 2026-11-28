@@ -23,8 +23,8 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.currency import storage_refusal
 from app.applications.apparel.modules.catalog.service import CatalogService
+from app.core.currency import storage_refusal
 from app.modules.errors import ConflictError
 
 logger = logging.getLogger(__name__)

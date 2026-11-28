@@ -651,8 +651,8 @@ def test_segments_table_exists_and_is_registered_despite_the_empty_revision() ->
     thing that WAS wrong: a revision named `segments_table` that creates no
     segments table.
     """
-    from app.core.model_registry import Base
     from app.applications.apparel.modules.segments.service import Segment
+    from app.core.model_registry import Base
 
     assert "segments" in Base.metadata.tables
     assert Segment.__tablename__ == "segments"

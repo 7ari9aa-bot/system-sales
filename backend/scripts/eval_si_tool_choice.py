@@ -109,7 +109,9 @@ def _tools() -> list[dict]:
 
 
 def _system() -> str:
-    from app.applications.apparel.modules.ai.agents.sales_intelligence.prompts import SI_SYSTEM_PROMPT
+    from app.applications.apparel.modules.ai.agents.sales_intelligence.prompts import (
+        SI_SYSTEM_PROMPT,
+    )
 
     return SI_SYSTEM_PROMPT
 

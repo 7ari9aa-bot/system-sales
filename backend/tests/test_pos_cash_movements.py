@@ -7,10 +7,10 @@ from decimal import Decimal
 
 import pytest
 
+from app.applications.apparel.modules.pos.service import PosService
 from app.main import create_app
 from app.modules.errors import ConflictError, PermissionDeniedError, ValidationError
 from app.platform.identity.models import Role, TenantUser, User
-from app.applications.apparel.modules.pos.service import PosService
 from tests._pos_helpers import till
 
 

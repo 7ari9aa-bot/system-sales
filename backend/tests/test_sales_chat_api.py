@@ -16,10 +16,14 @@ import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
-from app.main import create_app
 from app.applications.apparel.modules.ai.agents.sales_intelligence.agent import AnalysisResult
 from app.applications.apparel.modules.ai.models import AIChatThread
-from app.applications.apparel.modules.analytics.contracts import DataQuality, DataQualityStatus, Outcome
+from app.applications.apparel.modules.analytics.contracts import (
+    DataQuality,
+    DataQualityStatus,
+    Outcome,
+)
+from app.main import create_app
 from app.platform.identity.deps import AuthedUser, get_tenant_ctx
 
 _SESSIONS: list = []

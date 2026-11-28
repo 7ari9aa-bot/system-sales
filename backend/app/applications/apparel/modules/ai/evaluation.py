@@ -12,8 +12,8 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.applications.apparel.modules.ai.models import AIEvaluation
+from app.core.errors import ConflictError, NotFoundError, ValidationError
 
 logger = logging.getLogger(__name__)
 

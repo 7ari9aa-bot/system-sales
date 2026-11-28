@@ -13,13 +13,13 @@ import uuid
 import pytest
 from sqlalchemy import select
 
+from app.applications.apparel.modules.catalog.models import Category
 from app.core.errors import ValidationError
 from app.core.shop_type import (
     APPAREL_STARTER_TREE,
     CHOOSABLE_VERTICALS,
     choose_vertical,
 )
-from app.applications.apparel.modules.catalog.models import Category
 from app.platform.settings.service import SettingsService
 
 pytestmark = pytest.mark.asyncio

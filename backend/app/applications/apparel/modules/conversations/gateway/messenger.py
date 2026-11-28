@@ -13,9 +13,6 @@ from typing import Any
 
 import httpx
 
-from app.core.circuit_breaker import PROVIDER_MESSENGER, get_breaker
-from app.core.config import get_settings
-from app.core.errors import ExternalProviderError
 from app.applications.apparel.modules.conversations.gateway.base import (
     ChannelAdapter,
     InboundComment,
@@ -32,6 +29,9 @@ from app.applications.apparel.modules.conversations.gateway.messenger_media impo
     attachment_type,
     check_attachment,
 )
+from app.core.circuit_breaker import PROVIDER_MESSENGER, get_breaker
+from app.core.config import get_settings
+from app.core.errors import ExternalProviderError
 
 logger = logging.getLogger(__name__)
 

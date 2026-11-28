@@ -28,10 +28,10 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.saga import Saga, SagaManager, SagaStatus, SagaStepHandler
-from app.modules.errors import ConflictError, ValidationError
 from app.applications.apparel.modules.orders.models import Order, OrderItem, OrderStatusHistory
 from app.applications.apparel.modules.orders.service import OrderService, _now, reservation_ttl
+from app.core.saga import Saga, SagaManager, SagaStatus, SagaStepHandler
+from app.modules.errors import ConflictError, ValidationError
 
 #: The saga type registered on :class:`app.core.saga.SagaManager`.
 RETURN_SAGA_TYPE = "order_return"

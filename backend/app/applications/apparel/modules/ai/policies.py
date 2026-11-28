@@ -17,9 +17,9 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.ai.knowledge import embed_text
 from app.applications.apparel.modules.ai.models import KnowledgeItem
+from app.core.errors import ValidationError
 
 POLICY_SOURCE_TYPE = "policy"
 

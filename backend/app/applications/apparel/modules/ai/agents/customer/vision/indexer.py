@@ -20,13 +20,13 @@ import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import get_settings
-from app.core.errors import ExternalProviderError
-from app.core.storage import get_storage
 from app.applications.apparel.modules.ai.agents.customer.vision.retrieval import MODEL_VERSION
 from app.applications.apparel.modules.ai.models import ProductEmbedding
 from app.applications.apparel.modules.ai.providers import MultimodalContent
 from app.applications.apparel.modules.ai.tools import sellable_product_statuses
+from app.core.config import get_settings
+from app.core.errors import ExternalProviderError
+from app.core.storage import get_storage
 
 logger = logging.getLogger(__name__)
 

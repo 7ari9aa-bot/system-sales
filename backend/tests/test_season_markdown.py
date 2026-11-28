@@ -13,15 +13,15 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import text
 
+from app.applications.apparel.modules.catalog.apparel.matrix import COLOR_AXIS, SIZE_AXIS
+from app.applications.apparel.modules.catalog.service import CatalogService
+from app.applications.apparel.modules.purchasing.models import VariantCost
 from app.core.season_markdown import (
     SeasonMarkdownService,
     marked_down,
     parse_percent,
 )
-from app.applications.apparel.modules.catalog.apparel.matrix import COLOR_AXIS, SIZE_AXIS
-from app.applications.apparel.modules.catalog.service import CatalogService
 from app.modules.errors import ConflictError, ValidationError
-from app.applications.apparel.modules.purchasing.models import VariantCost
 
 pytestmark = pytest.mark.asyncio
 

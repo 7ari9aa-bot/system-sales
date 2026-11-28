@@ -14,7 +14,11 @@ import pytest
 import sqlalchemy as sa
 
 import app.core.model_registry  # noqa: F401  (completes Base.metadata so every FK resolves)
-from app.applications.apparel.modules.einvoice.models import EInvoiceDevice, EInvoiceDocument, EInvoiceNotification
+from app.applications.apparel.modules.einvoice.models import (
+    EInvoiceDevice,
+    EInvoiceDocument,
+    EInvoiceNotification,
+)
 from app.applications.apparel.modules.einvoice.providers.eta.delivery import (
     apply_device_event,
     apply_receipt_events,
@@ -582,7 +586,10 @@ class TestTellingTheOwner:
             assert not any(c in title + body for c in ("CF3", "ETA-L", "HTTP"))
 
     async def test_a_rejected_receipt_reaches_the_owners_bell_once_a_day(self, db, tenant_ctx):
-        from app.applications.apparel.modules.einvoice.providers.eta.delivery import deliver_tenant, notify_owners
+        from app.applications.apparel.modules.einvoice.providers.eta.delivery import (
+            deliver_tenant,
+            notify_owners,
+        )
         from app.workers.scheduler_worker import _tenant_owner_ids
 
         tid = tenant_ctx.tenant_id

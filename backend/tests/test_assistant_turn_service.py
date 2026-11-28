@@ -15,9 +15,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.core.errors import ValidationError
-from app.applications.apparel.modules.ai.assistant.contracts import LIVE_VOICE, TEXT, AssistantTurnInput
+from app.applications.apparel.modules.ai.assistant.contracts import (
+    LIVE_VOICE,
+    TEXT,
+    AssistantTurnInput,
+)
 from app.applications.apparel.modules.ai.assistant.service import AssistantTurnService
+from app.core.errors import ValidationError
 
 TENANT = uuid.uuid4()
 AGENT = uuid.uuid4()

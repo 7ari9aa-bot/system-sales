@@ -28,9 +28,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.applications.apparel.modules.catalog.models import ProductIdentifier
-from app.applications.apparel.modules.einvoice.ports import EInvoiceContext, InvoiceLineItem, PartyInfo
+from app.applications.apparel.modules.einvoice.ports import (
+    EInvoiceContext,
+    InvoiceLineItem,
+    PartyInfo,
+)
 from app.applications.apparel.modules.einvoice.providers.eta.calc import price_excluding_vat, q5
-from app.applications.apparel.modules.einvoice.providers.eta.codes import UNIT_EACH, payment_method_for_tender
+from app.applications.apparel.modules.einvoice.providers.eta.codes import (
+    UNIT_EACH,
+    payment_method_for_tender,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -463,10 +470,10 @@ async def issue_for_receipt(
     """
     from sqlalchemy.exc import SQLAlchemyError
 
-    from app.core.errors import DomainError
     from app.applications.apparel.modules.einvoice.models import EInvoiceDevice
     from app.applications.apparel.modules.einvoice.providers.eta.client import EtaError
     from app.applications.apparel.modules.einvoice.service import EInvoiceService
+    from app.core.errors import DomainError
 
     try:
         shop = await eta_settings(session, tenant_id)

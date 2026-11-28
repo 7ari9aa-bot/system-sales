@@ -21,6 +21,12 @@ import uuid
 import httpx
 import pytest
 
+from app.applications.apparel.modules.conversations.gateway.base import (
+    OutboundMessage,
+    ProviderCredentials,
+)
+from app.applications.apparel.modules.conversations.gateway.telegram import telegram_adapter
+from app.applications.apparel.modules.conversations.gateway.whatsapp import whatsapp_adapter
 from app.core.circuit_breaker import (
     PROVIDER_TELEGRAM,
     PROVIDER_WHATSAPP,
@@ -28,9 +34,6 @@ from app.core.circuit_breaker import (
     reset_breakers,
 )
 from app.core.errors import CircuitOpenError, ExternalProviderError
-from app.applications.apparel.modules.conversations.gateway.base import OutboundMessage, ProviderCredentials
-from app.applications.apparel.modules.conversations.gateway.telegram import telegram_adapter
-from app.applications.apparel.modules.conversations.gateway.whatsapp import whatsapp_adapter
 
 _THRESHOLD = 2
 

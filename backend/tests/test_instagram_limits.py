@@ -5,11 +5,14 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from app.core.circuit_breaker import reset_breakers
-from app.core.errors import ExternalProviderError
-from app.core.instagram_version import INSTAGRAM_API_VERSION
-from app.applications.apparel.modules.conversations.gateway.base import OutboundMessage, ProviderCredentials
-from app.applications.apparel.modules.conversations.gateway.instagram import InstagramAdapter, InstagramProviderError
+from app.applications.apparel.modules.conversations.gateway.base import (
+    OutboundMessage,
+    ProviderCredentials,
+)
+from app.applications.apparel.modules.conversations.gateway.instagram import (
+    InstagramAdapter,
+    InstagramProviderError,
+)
 from app.applications.apparel.modules.conversations.gateway.instagram_limits import (
     LIMIT,
     MAX_TEXT_BYTES,
@@ -26,6 +29,9 @@ from app.applications.apparel.modules.conversations.gateway.instagram_limits imp
     classify_instagram_error,
     text_bytes,
 )
+from app.core.circuit_breaker import reset_breakers
+from app.core.errors import ExternalProviderError
+from app.core.instagram_version import INSTAGRAM_API_VERSION
 
 A = InstagramAdapter()
 CREDS = ProviderCredentials(config={"api_key": "tok", "account_id": "ig1"})

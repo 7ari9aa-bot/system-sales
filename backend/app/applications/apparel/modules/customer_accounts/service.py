@@ -14,7 +14,10 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.applications.apparel.modules.customer_accounts.models import CustomerAccount, CustomerLedgerEntry
+from app.applications.apparel.modules.customer_accounts.models import (
+    CustomerAccount,
+    CustomerLedgerEntry,
+)
 from app.applications.apparel.modules.customer_accounts.rules import (
     AccountRuleError,
     apply_deposit,

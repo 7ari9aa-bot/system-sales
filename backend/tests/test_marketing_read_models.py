@@ -34,12 +34,12 @@ from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.main import create_app
 from app.applications.apparel.modules.analytics import service as analytics_service
 from app.applications.apparel.modules.customers.service import CustomerService
 from app.applications.apparel.modules.marketing import analytics
 from app.applications.apparel.modules.marketing import router as marketing_router
 from app.applications.apparel.modules.orders.models import Order, OrderPayment, Refund
+from app.main import create_app
 from app.platform.platform.metrics import MetricRegistry
 
 TENANT = uuid.UUID("11111111-1111-1111-1111-111111111111")

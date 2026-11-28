@@ -36,9 +36,9 @@ from datetime import UTC, date, datetime
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.applications.apparel.modules.ai.models import Agent, AIUsage
 from app.core import partitioning
 from app.core.model_kit import AI_COST
-from app.applications.apparel.modules.ai.models import Agent, AIUsage
 
 BACKEND_ROOT = pathlib.Path(partitioning.__file__).resolve().parents[2]
 VERSIONS_DIR = BACKEND_ROOT / "migrations" / "versions"

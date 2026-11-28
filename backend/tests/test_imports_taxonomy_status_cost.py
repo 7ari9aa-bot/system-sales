@@ -15,12 +15,12 @@ import pytest
 import sqlalchemy as sa
 
 import app.core.model_registry  # noqa: F401  (loads every table so foreign keys resolve)
+from app.applications.apparel.modules.inventory.models import Warehouse
 from app.platform.imports import apply as apply_mod
 from app.platform.imports.apply import apply_batch
 from app.platform.imports.fields import SHEET_PRODUCTS, SHEET_STOCK, SHEET_VARIANTS
 from app.platform.imports.models import ImportRow, ImportSession
 from app.platform.imports.verdicts import encode_values, values_of
-from app.applications.apparel.modules.inventory.models import Warehouse
 from app.workers.import_runner import PORTS
 
 pytestmark = pytest.mark.asyncio

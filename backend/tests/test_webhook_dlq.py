@@ -23,8 +23,8 @@ import pytest
 from sqlalchemy import select, update
 from sqlalchemy.dialects import postgresql
 
-from app.core.errors import NotFoundError, PermissionDeniedError, ValidationError
 from app.applications.apparel.modules.conversations.gateway.ingest import IngestService
+from app.core.errors import NotFoundError, PermissionDeniedError, ValidationError
 from app.platform.platform.models import AuditLog, OutboxEvent, WebhookEvent
 from app.platform.platform.router import (
     admin_ignore_webhook_event,

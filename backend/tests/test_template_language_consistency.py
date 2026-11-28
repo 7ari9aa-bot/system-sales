@@ -14,7 +14,10 @@ import pytest
 
 from app.applications.apparel.modules.conversations.gateway.base import OutboundMessage
 from app.applications.apparel.modules.conversations.gateway.whatsapp import WhatsAppAdapter
-from app.applications.apparel.modules.conversations.policy import MessagingPolicyService, template_language
+from app.applications.apparel.modules.conversations.policy import (
+    MessagingPolicyService,
+    template_language,
+)
 
 
 @pytest.mark.parametrize(

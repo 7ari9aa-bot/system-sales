@@ -26,10 +26,10 @@ import uuid
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.main import create_app
 from app.applications.apparel.modules.customers.models import Customer
 from app.applications.apparel.modules.customers.routers import customers as customers_router
 from app.applications.apparel.modules.customers.service import CustomerService
+from app.main import create_app
 from app.platform.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
 
 # ---------------------------------------------------------------------------

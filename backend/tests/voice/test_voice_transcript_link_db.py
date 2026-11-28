@@ -19,10 +19,10 @@ import uuid
 
 import sqlalchemy as sa
 
-from app.core.db import bind_tenant
 from app.applications.apparel.modules.ai.assistant.contracts import AssistantTurnResult
 from app.applications.apparel.modules.ai.assistant.service import AssistantTurnService
 from app.applications.apparel.modules.ai.models import Agent, AIChatMessage
+from app.core.db import bind_tenant
 from app.platform.voice.application import assistant_turn
 from app.platform.voice.application.session_manager import VoiceSessionManager
 from app.platform.voice.domain.models import VoiceSessionRow, VoiceTurnRow

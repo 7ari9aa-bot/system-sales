@@ -9,8 +9,8 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError as PydanticValidationError
 
-from app.modules.errors import ValidationError
 from app.applications.apparel.modules.pos.router import ReceiptEmailRequest
+from app.modules.errors import ValidationError
 
 BAD = [
     "a@",

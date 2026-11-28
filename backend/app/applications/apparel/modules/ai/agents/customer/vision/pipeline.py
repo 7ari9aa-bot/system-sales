@@ -17,12 +17,18 @@ from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ExternalProviderError
-from app.applications.apparel.modules.ai.agents.customer.vision.decision import ScoredCandidate, decide
+from app.applications.apparel.modules.ai.agents.customer.vision.decision import (
+    ScoredCandidate,
+    decide,
+)
 from app.applications.apparel.modules.ai.agents.customer.vision.reranker import rerank_candidates
 from app.applications.apparel.modules.ai.agents.customer.vision.retrieval import retrieve_candidates
-from app.applications.apparel.modules.ai.agents.customer.vision.schemas import Confidence, MatchResult
+from app.applications.apparel.modules.ai.agents.customer.vision.schemas import (
+    Confidence,
+    MatchResult,
+)
 from app.applications.apparel.modules.ai.agents.customer.vision.verifier import verify_products
+from app.core.errors import ExternalProviderError
 
 # Candidates surfaced to the model after verification (§12.3): enough to
 # present a match plus its close alternatives, small enough to read.

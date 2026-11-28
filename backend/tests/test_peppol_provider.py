@@ -19,7 +19,9 @@ from app.applications.apparel.modules.einvoice.providers.peppol_ae.pint import (
     PROFILE_ID,
     build_pint_ae_xml,
 )
-from app.applications.apparel.modules.einvoice.providers.peppol_ae.provider import PeppolAeEInvoiceProvider
+from app.applications.apparel.modules.einvoice.providers.peppol_ae.provider import (
+    PeppolAeEInvoiceProvider,
+)
 
 
 def _sample_uae_context() -> EInvoiceContext:

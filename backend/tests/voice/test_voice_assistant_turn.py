@@ -20,8 +20,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.ai.assistant.contracts import LIVE_VOICE
+from app.core.errors import ValidationError
 from app.platform.voice.application import assistant_turn
 from app.platform.voice.application.transcript_sync import (
     DELIVERED,

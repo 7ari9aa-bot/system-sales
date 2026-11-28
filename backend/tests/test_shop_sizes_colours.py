@@ -12,12 +12,12 @@ import uuid
 
 import pytest
 
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.catalog.apparel.options import (
     DEFAULT_COLOURS,
     DEFAULT_SIZE_SETS,
     ShopOptionsService,
 )
+from app.core.errors import ValidationError
 
 pytestmark = pytest.mark.asyncio
 

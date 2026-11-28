@@ -18,13 +18,13 @@ from typing import Any
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.currency import storage_refusal
-from app.core.errors import ExternalProviderError
-from app.core.tenancy import resolve_tenant_currency
 from app.applications.apparel.modules.catalog.external.source_of_truth import (
     SourceOfTruthService,
 )
 from app.applications.apparel.modules.catalog.service import CatalogService
+from app.core.currency import storage_refusal
+from app.core.errors import ExternalProviderError
+from app.core.tenancy import resolve_tenant_currency
 from app.modules.errors import ConflictError, ValidationError
 
 logger = logging.getLogger(__name__)

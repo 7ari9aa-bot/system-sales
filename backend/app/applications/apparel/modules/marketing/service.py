@@ -31,8 +31,14 @@ from sqlalchemy import select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.applications.apparel.modules.marketing.models import (
+    Attribution,
+    Campaign,
+    Conversion,
+    Lead,
+    Touchpoint,
+)
 from app.core.errors import ConflictError, NotFoundError, ValidationError
-from app.applications.apparel.modules.marketing.models import Attribution, Campaign, Conversion, Lead, Touchpoint
 
 _ALLOWED_PROVIDERS = {"facebook", "google", "tiktok", "snapchat", "manual"}
 _ALLOWED_CONVERSION_TYPES = {"purchase", "signup", "lead", "custom"}

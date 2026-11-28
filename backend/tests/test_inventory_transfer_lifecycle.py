@@ -13,9 +13,9 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.applications.apparel.modules.catalog.service import CatalogService
-from app.modules.errors import ConflictError
 from app.applications.apparel.modules.inventory.models import Warehouse
 from app.applications.apparel.modules.inventory.service import InventoryService
+from app.modules.errors import ConflictError
 
 
 async def _warehouse(db: AsyncSession, tenant_id: uuid.UUID, name: str = "WH") -> Warehouse:

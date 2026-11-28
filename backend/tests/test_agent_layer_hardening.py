@@ -15,7 +15,6 @@ import uuid
 import pytest
 from pydantic import BaseModel
 
-from app.core.idempotency import should_guard
 from app.applications.apparel.modules.ai.core.registry import (
     AgentCapability,
     AgentDefinition,
@@ -24,6 +23,7 @@ from app.applications.apparel.modules.ai.core.registry import (
 )
 from app.applications.apparel.modules.ai.runtime import _canary_chosen
 from app.applications.apparel.modules.ai.tools import TOOLS, ToolSpec, register_tool
+from app.core.idempotency import should_guard
 
 
 class _Args(BaseModel):

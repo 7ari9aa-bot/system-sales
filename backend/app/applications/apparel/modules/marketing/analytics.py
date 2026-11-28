@@ -30,7 +30,12 @@ import sqlalchemy as sa
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.applications.apparel.modules.marketing.models import Attribution, Campaign, Conversion, Touchpoint
+from app.applications.apparel.modules.marketing.models import (
+    Attribution,
+    Campaign,
+    Conversion,
+    Touchpoint,
+)
 from app.applications.apparel.modules.orders.models import Order
 
 # What the ratio on a ROI row was divided by. §167 (metric definitions) demands a

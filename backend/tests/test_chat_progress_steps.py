@@ -17,7 +17,12 @@ import pytest
 from app.applications.apparel.modules.ai.agents.sales_intelligence import tools as si_tools
 from app.applications.apparel.modules.ai.agents.sales_intelligence.tools import SI_TOOLS
 from app.applications.apparel.modules.ai.chat import progress as progress_module
-from app.applications.apparel.modules.ai.chat.progress import STEP_TEXT, TOOL_STEP_BY, note_step, step_for_tool
+from app.applications.apparel.modules.ai.chat.progress import (
+    STEP_TEXT,
+    TOOL_STEP_BY,
+    note_step,
+    step_for_tool,
+)
 from app.applications.apparel.modules.ai.models import AIChatMessage, AIChatThread
 from tests.test_si_agent import _seed
 

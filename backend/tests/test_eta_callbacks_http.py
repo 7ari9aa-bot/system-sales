@@ -13,10 +13,10 @@ import sqlalchemy as sa
 from httpx import ASGITransport, AsyncClient
 
 import app.core.model_registry  # noqa: F401
-from app.core.db import bind_tenant
-from app.main import create_app
 from app.applications.apparel.modules.einvoice.models import EInvoiceDevice, EInvoiceDocument
 from app.applications.apparel.modules.einvoice.providers.eta.notifications import key_hash
+from app.core.db import bind_tenant
+from app.main import create_app
 from tests.test_eta_db_layer import _ctx, _device, _other_tenant
 
 pytestmark = pytest.mark.usefixtures("db")

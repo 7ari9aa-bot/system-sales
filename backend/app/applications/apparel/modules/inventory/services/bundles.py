@@ -11,11 +11,11 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import InsufficientStockError
-from app.modules.errors import NotFoundError, ValidationError
 from app.applications.apparel.modules.inventory.models import InventoryBalance, InventoryMovement
 from app.applications.apparel.modules.inventory.services.balances import BalanceServiceMixin
 from app.applications.apparel.modules.inventory.services.movements import MovementServiceMixin
+from app.core.errors import InsufficientStockError
+from app.modules.errors import NotFoundError, ValidationError
 
 
 class InventoryBundleService:

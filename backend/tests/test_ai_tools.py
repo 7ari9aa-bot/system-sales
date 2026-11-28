@@ -21,13 +21,18 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import TextClause
 
-from app.core.errors import DomainError, ValidationError
 from app.applications.apparel.modules.ai.models import AIHandover
-from app.applications.apparel.modules.ai.tools import ToolSpec, get_tool, requires_approval, tool_to_openai_schema
+from app.applications.apparel.modules.ai.tools import (
+    ToolSpec,
+    get_tool,
+    requires_approval,
+    tool_to_openai_schema,
+)
 from app.applications.apparel.modules.catalog.models import Product, ProductVariant
 from app.applications.apparel.modules.conversations.models import Conversation
 from app.applications.apparel.modules.conversations.service import ConversationService
 from app.applications.apparel.modules.customers.models import Customer
+from app.core.errors import DomainError, ValidationError
 
 # The language-only tool surface (scope cut, 2026-10-18).
 NEW_TOOLS = (
@@ -405,8 +410,8 @@ async def test_search_catalog_sums_every_warehouse_when_no_till_exists(db, tenan
 
 async def test_agent_quotes_the_same_unit_price_as_the_cashier(db, tenant_ctx) -> None:
     """The price ladder the till uses for qty 1 is the price the agent quotes."""
-    from app.core.tenancy import resolve_tenant_currency
     from app.applications.apparel.modules.catalog.models import ProductPrice
+    from app.core.tenancy import resolve_tenant_currency
 
     tenant_id = tenant_ctx.tenant_id
     variant = await _variant(db, tenant_id)  # base price 25.50

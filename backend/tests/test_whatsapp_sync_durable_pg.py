@@ -21,9 +21,9 @@ import httpx
 import pytest
 from sqlalchemy import select, text
 
-from app.core.db import bind_tenant
 from app.applications.apparel.modules.conversations import whatsapp_sync
 from app.applications.apparel.modules.conversations.models import WhatsAppSyncRun
+from app.core.db import bind_tenant
 from app.platform.platform.models import Integration
 
 NUMBER = "456"

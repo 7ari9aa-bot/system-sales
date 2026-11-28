@@ -10,14 +10,18 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from app.core.errors import ExternalProviderError
 from app.applications.apparel.modules.ai import gateway as ai_gateway
 from app.applications.apparel.modules.ai.chat import trace as trace_module
 from app.applications.apparel.modules.ai.chat.progress import with_progress
-from app.applications.apparel.modules.ai.chat.trace import REASONING_MAX_CHARS, clip_reasoning, explain
+from app.applications.apparel.modules.ai.chat.trace import (
+    REASONING_MAX_CHARS,
+    clip_reasoning,
+    explain,
+)
 from app.applications.apparel.modules.ai.gateway import AIGateway
 from app.applications.apparel.modules.ai.models import AIChatMessage, AIChatThread
 from app.applications.apparel.modules.ai.providers import _answer_text, _reasoning_text
+from app.core.errors import ExternalProviderError
 from tests.test_si_agent import _seed
 
 # ── the thinking is read, and never becomes the answer ────────────────────────────────────────────

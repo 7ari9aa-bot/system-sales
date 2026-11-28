@@ -15,8 +15,6 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from app.platform.applications.dependencies import workspace_gate
-from app.platform.identity.deps import TenantContext, get_tenant_ctx, require_permission
 from app.applications.apparel.modules.purchasing.service import (
     CostService,
     GoodsReceiptService,
@@ -25,6 +23,8 @@ from app.applications.apparel.modules.purchasing.service import (
     SupplierReturnService,
     SupplierService,
 )
+from app.platform.applications.dependencies import workspace_gate
+from app.platform.identity.deps import TenantContext, get_tenant_ctx, require_permission
 
 
 async def _purchasing_gate(ctx: TenantContext = Depends(get_tenant_ctx)):

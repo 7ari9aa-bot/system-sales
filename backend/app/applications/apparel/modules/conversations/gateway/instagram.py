@@ -14,10 +14,6 @@ from typing import Any
 
 import httpx
 
-from app.core.circuit_breaker import PROVIDER_INSTAGRAM, get_breaker
-from app.core.config import get_settings
-from app.core.errors import ExternalProviderError
-from app.core.instagram_version import INSTAGRAM_API_VERSION
 from app.applications.apparel.modules.conversations.gateway.base import (
     ChannelAdapter,
     InboundComment,
@@ -38,6 +34,10 @@ from app.applications.apparel.modules.conversations.gateway.instagram_limits imp
     classify_instagram_error,
     media_kind,
 )
+from app.core.circuit_breaker import PROVIDER_INSTAGRAM, get_breaker
+from app.core.config import get_settings
+from app.core.errors import ExternalProviderError
+from app.core.instagram_version import INSTAGRAM_API_VERSION
 
 logger = logging.getLogger(__name__)
 

@@ -10,10 +10,10 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import NotFoundError, StorageUnavailableError, ValidationError
-from app.core.storage import FetchedMedia, get_storage
 from app.applications.apparel.modules.conversations.models import Attachment, Message
 from app.applications.apparel.modules.conversations.outbound_media import OutboundMediaSpec
+from app.core.errors import NotFoundError, StorageUnavailableError, ValidationError
+from app.core.storage import FetchedMedia, get_storage
 
 logger = logging.getLogger(__name__)
 

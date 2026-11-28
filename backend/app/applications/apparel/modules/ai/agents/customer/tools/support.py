@@ -12,9 +12,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import case, func, literal_column, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.applications.apparel.modules.ai.agents.customer.tools._shared import (
+    _parse_bound_id,
+    _StrictArgs,
+)
 from app.core.errors import DomainError
 from app.core.sql import LIKE_ESCAPE, like_pattern
-from app.applications.apparel.modules.ai.agents.customer.tools._shared import _parse_bound_id, _StrictArgs
 
 
 class FindSupportPlaybookArgs(_StrictArgs):

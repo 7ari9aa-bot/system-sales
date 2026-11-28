@@ -14,6 +14,9 @@ from typing import Any
 
 import pytest
 
+from app.applications.apparel.modules.conversations.gateway.base import InboundMessage
+from app.applications.apparel.modules.conversations.gateway.ingest import IngestService
+from app.applications.apparel.modules.conversations.gateway.webchat import webchat_adapter
 from app.core.errors import ValidationError
 from app.core.middleware import (
     MAX_BODY_BYTES,
@@ -26,9 +29,6 @@ from app.core.security import (
     create_visitor_token,
     decode_visitor_token,
 )
-from app.applications.apparel.modules.conversations.gateway.base import InboundMessage
-from app.applications.apparel.modules.conversations.gateway.ingest import IngestService
-from app.applications.apparel.modules.conversations.gateway.webchat import webchat_adapter
 
 # --- S6: SSRF guard ----------------------------------------------------------
 
@@ -324,8 +324,8 @@ async def test_webchat_list_messages_polling_success(monkeypatch) -> None:
 
     from httpx import ASGITransport, AsyncClient
 
-    from app.main import create_app
     from app.applications.apparel.modules.conversations.service import ConversationService
+    from app.main import create_app
 
     app = create_app()
     tenant_id = uuid.uuid4()

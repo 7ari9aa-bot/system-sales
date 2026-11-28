@@ -16,9 +16,9 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import get_settings
 from app.applications.apparel.modules.ai.agents.customer.vision.schemas import Candidate
 from app.applications.apparel.modules.ai.providers import RerankerProvider, RerankResult
+from app.core.config import get_settings
 
 
 def _map_scores(

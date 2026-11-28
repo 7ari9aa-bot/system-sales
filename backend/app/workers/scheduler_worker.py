@@ -239,7 +239,9 @@ register_job_handler("reconcile_payments", _handle_reconcile_payments)
 
 
 async def _handle_reconcile_inventory(session, tenant_id, payload: dict) -> dict:
-    from app.applications.apparel.modules.inventory.reconciliation import InventoryReconciliationService
+    from app.applications.apparel.modules.inventory.reconciliation import (
+        InventoryReconciliationService,
+    )
 
     return await InventoryReconciliationService.reconcile_tenant(session, tenant_id)
 
@@ -692,8 +694,8 @@ async def _handle_journey_resume(session, tenant_id, payload: dict) -> dict:
     """
     from uuid import UUID
 
-    from app.core.errors import ValidationError
     from app.applications.apparel.modules.marketing.journey import JourneyExecutionService
+    from app.core.errors import ValidationError
 
     run_id = payload.get("run_id")
     if not run_id:
@@ -956,7 +958,10 @@ class SchedulerWorker(StreamWorker):
 
 async def _handle_eta_deliver(session, tenant_id, payload: dict) -> dict:
     """Send what is due for every ETA till of this store (see ``deliver_tenant``)."""
-    from app.applications.apparel.modules.einvoice.providers.eta.delivery import deliver_tenant, notify_owners
+    from app.applications.apparel.modules.einvoice.providers.eta.delivery import (
+        deliver_tenant,
+        notify_owners,
+    )
 
     result = await deliver_tenant(session, tenant_id)
     await notify_owners(
@@ -1029,7 +1034,9 @@ async def _handle_low_stock_alerts(session, tenant_id, payload: dict) -> dict:
     per owner (deduped per variant+warehouse per day so a persistent shortage
     reminds once, not every sweep).
     """
-    from app.applications.apparel.modules.inventory.services.reporting import InventoryReportingService
+    from app.applications.apparel.modules.inventory.services.reporting import (
+        InventoryReportingService,
+    )
     from app.platform.notifications.service import NotificationService
     from app.platform.settings.service import SettingsService
 

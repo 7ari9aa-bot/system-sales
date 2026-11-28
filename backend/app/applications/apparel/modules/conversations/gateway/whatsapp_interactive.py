@@ -310,7 +310,9 @@ def _location(spec: dict) -> dict:
 
 def _flow(spec: dict) -> dict:
     """A WhatsApp Flow message. The shapes and limits live in whatsapp_flows."""
-    from app.applications.apparel.modules.conversations.gateway.whatsapp_flows import build_flow_message
+    from app.applications.apparel.modules.conversations.gateway.whatsapp_flows import (
+        build_flow_message,
+    )
 
     return build_flow_message(
         body=str(spec.get("body") or ""),

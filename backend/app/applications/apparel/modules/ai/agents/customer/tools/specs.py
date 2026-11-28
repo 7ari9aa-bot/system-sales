@@ -15,7 +15,10 @@ from app.applications.apparel.modules.ai.agents.customer.tools.catalog import (
     _get_product_photos,
     _search_catalog,
 )
-from app.applications.apparel.modules.ai.agents.customer.tools.orders import GetMyOrdersArgs, _get_my_orders
+from app.applications.apparel.modules.ai.agents.customer.tools.orders import (
+    GetMyOrdersArgs,
+    _get_my_orders,
+)
 from app.applications.apparel.modules.ai.agents.customer.tools.store import (
     GetStoreInfoArgs,
     SearchKnowledgeArgs,

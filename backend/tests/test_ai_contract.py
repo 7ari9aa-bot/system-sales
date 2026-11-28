@@ -50,7 +50,9 @@ from fastapi.routing import APIRoute
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.applications.apparel.modules.ai.approvals import ApprovalService  # noqa: F401  (typing the stub)
+from app.applications.apparel.modules.ai.approvals import (
+    ApprovalService,  # noqa: F401  (typing the stub)
+)
 from app.applications.apparel.modules.ai.models import Agent, AIUsage, ApprovalRequest, Memory
 from app.applications.apparel.modules.ai.router import (
     _approval_out,

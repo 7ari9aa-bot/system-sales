@@ -14,12 +14,12 @@ import json
 import httpx
 import pytest
 
-from app.core.errors import ExternalProviderError
 from app.applications.apparel.modules.ai.providers import (
     MultimodalContent,
     MultimodalEmbeddingProvider,
     RerankerProvider,
 )
+from app.core.errors import ExternalProviderError
 
 DASH_URL = "https://dashscope.test/api/v1"
 JINA_URL = "https://rerank.test/v1"

@@ -11,7 +11,10 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from app.applications.apparel.modules.conversations.gateway.base import OutboundMessage, ProviderCredentials
+from app.applications.apparel.modules.conversations.gateway.base import (
+    OutboundMessage,
+    ProviderCredentials,
+)
 from app.applications.apparel.modules.conversations.gateway.messenger import messenger_adapter
 
 PAGE = "PAGE-1"

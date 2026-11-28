@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.ai import gateway as ai_gateway
 from app.applications.apparel.modules.ai.knowledge import (
     add_memory,
@@ -13,6 +12,7 @@ from app.applications.apparel.modules.ai.knowledge import (
     search_memory,
 )
 from app.applications.apparel.modules.ai.providers import EmbeddingProvider
+from app.core.errors import ValidationError
 
 VECTOR_DIM = 1536
 

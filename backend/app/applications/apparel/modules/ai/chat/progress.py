@@ -29,9 +29,9 @@ from contextvars import ContextVar
 
 from sqlalchemy import text
 
+from app.applications.apparel.modules.ai.chat import trace as chat_trace
 from app.core import db as core_db
 from app.core.db import bind_tenant
-from app.applications.apparel.modules.ai.chat import trace as chat_trace
 
 logger = logging.getLogger(__name__)
 

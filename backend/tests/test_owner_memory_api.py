@@ -12,8 +12,12 @@ import uuid
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from app.applications.apparel.modules.ai.owner_memory import (
+    MAX_ACTIVE_MEMORIES,
+    MAX_MEMORY_CHARS,
+    OwnerMemoryService,
+)
 from app.main import create_app
-from app.applications.apparel.modules.ai.owner_memory import MAX_ACTIVE_MEMORIES, MAX_MEMORY_CHARS, OwnerMemoryService
 from app.platform.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
 from app.platform.identity.models import User
 

@@ -38,10 +38,8 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.events.schemas import deserialize
 from app.applications.apparel.modules.catalog.service import CatalogService
 from app.applications.apparel.modules.customers.service import CustomerService
-from app.modules.errors import ConflictError
 from app.applications.apparel.modules.inventory.models import Warehouse
 from app.applications.apparel.modules.inventory.service import InventoryService
 from app.applications.apparel.modules.orders import service as orders_service
@@ -54,6 +52,8 @@ from app.applications.apparel.modules.orders.money import (
     to_money,
 )
 from app.applications.apparel.modules.orders.service import OrderService
+from app.core.events.schemas import deserialize
+from app.modules.errors import ConflictError
 from app.platform.platform.models import OutboxEvent
 
 SERVICE_TREE = ast.parse(pathlib.Path(orders_service.__file__).read_text(encoding="utf-8"))

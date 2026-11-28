@@ -21,8 +21,8 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import DomainError
 from app.applications.apparel.modules.ai.models import ConversationAgentState
+from app.core.errors import DomainError
 
 _ALLOWED_PATCH_KEYS = frozenset({"shown_items", "sent_media"})
 

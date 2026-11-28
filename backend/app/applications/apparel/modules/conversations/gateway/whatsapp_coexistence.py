@@ -106,7 +106,10 @@ def extract_content(msg: dict) -> tuple[str | None, str | None, str | None, str]
         return emoji.strip() or "\u2205", None, None, "reaction"
     if msg_type == "order":
         # A cart sent from our catalog, shown as a readable list rather than the raw webhook.
-        from app.applications.apparel.modules.conversations.gateway.whatsapp_order import order_summary, parse_order
+        from app.applications.apparel.modules.conversations.gateway.whatsapp_order import (
+            order_summary,
+            parse_order,
+        )
 
         cart = parse_order(msg)
         if cart is not None:

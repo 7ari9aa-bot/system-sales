@@ -102,7 +102,9 @@ async def test_the_corrective_regeneration_accepts_an_answer_naming_its_period(m
     import uuid
     from types import SimpleNamespace
 
-    from app.applications.apparel.modules.ai.agents.sales_intelligence.coverage import regenerate_on_coverage_gap
+    from app.applications.apparel.modules.ai.agents.sales_intelligence.coverage import (
+        regenerate_on_coverage_gap,
+    )
     from app.applications.apparel.modules.ai.gateway import AIGateway, ChatCompletionResult
 
     agent = SimpleNamespace(

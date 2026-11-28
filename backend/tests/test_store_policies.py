@@ -10,12 +10,12 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import func, select, text
 
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.ai import gateway as ai_gateway
 from app.applications.apparel.modules.ai import policies
 from app.applications.apparel.modules.ai.models import KnowledgeItem
 from app.applications.apparel.modules.ai.providers import EmbeddingProvider
 from app.applications.apparel.modules.ai.tools import get_tool
+from app.core.errors import ValidationError
 
 VECTOR_DIM = 1536
 

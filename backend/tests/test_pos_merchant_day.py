@@ -12,9 +12,9 @@ from datetime import UTC, datetime
 
 import pytest
 
-from app.modules.errors import ConflictError
 from app.applications.apparel.modules.pos.models import PosSession
 from app.applications.apparel.modules.pos.service import PosService
+from app.modules.errors import ConflictError
 
 CAIRO = "Africa/Cairo"
 

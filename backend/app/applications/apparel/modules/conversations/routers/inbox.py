@@ -9,10 +9,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
 
-from app.core.errors import ConflictError, NotFoundError, PermissionDeniedError, ValidationError
-from app.core.pagination import decode_cursor, encode_cursor
-from app.platform.applications.dependencies import workspace_gate
-from app.applications.apparel.modules.conversations.gateway.instagram_limits import InstagramLimitError, check_upload
+from app.applications.apparel.modules.conversations.gateway.instagram_limits import (
+    InstagramLimitError,
+    check_upload,
+)
 from app.applications.apparel.modules.conversations.gateway.messenger_media import (
     SENDABLE_REACTIONS,
     MessengerLimitError,
@@ -36,7 +36,9 @@ from app.applications.apparel.modules.conversations.outbound_media import (
     content_type_for,
     safe_filename,
 )
-from app.applications.apparel.modules.conversations.outbound_media_service import OutboundMediaService
+from app.applications.apparel.modules.conversations.outbound_media_service import (
+    OutboundMediaService,
+)
 from app.applications.apparel.modules.conversations.routers._deps import (
     AssignRequest,
     ListStateRequest,
@@ -50,6 +52,9 @@ from app.applications.apparel.modules.conversations.routers._deps import (
     require_permission,
 )
 from app.applications.apparel.modules.conversations.service import ConversationService
+from app.core.errors import ConflictError, NotFoundError, PermissionDeniedError, ValidationError
+from app.core.pagination import decode_cursor, encode_cursor
+from app.platform.applications.dependencies import workspace_gate
 from app.platform.identity.deps import get_tenant_ctx
 from app.platform.platform.services import channel_access as _channel_access
 
@@ -347,7 +352,9 @@ def _present_interactive(m) -> dict | None:
     spec = (m.provider_metadata or {}).get("interactive")
     if not spec or m.direction != "outbound":
         return None
-    from app.applications.apparel.modules.conversations.gateway.whatsapp_interactive import build_interactive
+    from app.applications.apparel.modules.conversations.gateway.whatsapp_interactive import (
+        build_interactive,
+    )
 
     try:
         return build_interactive(spec)
@@ -379,7 +386,9 @@ def _present_structured(m) -> dict | None:
     if m.direction != "inbound":
         return None
     payload = m.payload if isinstance(m.payload, dict) else {}
-    from app.applications.apparel.modules.conversations.gateway.whatsapp_structured import structured_payload
+    from app.applications.apparel.modules.conversations.gateway.whatsapp_structured import (
+        structured_payload,
+    )
 
     return structured_payload(str(m.content_type or ""), payload.get("raw"))
 
@@ -600,7 +609,9 @@ async def send_message(
         # Its text lives in the spec; a separate `body` would be silently ignored.
         if body.body:
             raise ValidationError("write the text inside the interactive message, not beside it")
-        from app.applications.apparel.modules.conversations.gateway.whatsapp_interactive import preview_text
+        from app.applications.apparel.modules.conversations.gateway.whatsapp_interactive import (
+            preview_text,
+        )
 
         interactive_text = preview_text(body.interactive)  # raises, naming the bad field
     if (
@@ -721,8 +732,8 @@ async def react_to_message(
     """
     from sqlalchemy import select as _select
 
-    from app.core.events.writer import add_outbox_event
     from app.applications.apparel.modules.conversations.models import Message as _Message
+    from app.core.events.writer import add_outbox_event
 
     conversation = await ConversationService.get(ctx.session, ctx.tenant_id, conversation_id)
     await _ensure_channel_access(ctx, conversation)
@@ -926,7 +937,9 @@ async def refresh_customer_profile(
     rate-limited by what is already known (a week after a success, six hours after a refusal),
     never raises for a refusal, and does not touch the webhook or the message pipeline.
     """
-    from app.applications.apparel.modules.conversations.customer_profile import CustomerProfileService
+    from app.applications.apparel.modules.conversations.customer_profile import (
+        CustomerProfileService,
+    )
 
     conversation = await ConversationService.get(ctx.session, ctx.tenant_id, conversation_id)
     await _ensure_channel_access(ctx, conversation)

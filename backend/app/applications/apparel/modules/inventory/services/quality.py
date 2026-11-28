@@ -21,13 +21,13 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.errors import ConflictError, NotFoundError, ValidationError
 from app.applications.apparel.modules.inventory.models import (
     InventoryInspectionResult,
     InventoryQualityInspection,
 )
 from app.applications.apparel.modules.inventory.services.balances import BalanceServiceMixin
 from app.applications.apparel.modules.inventory.services.movements import MovementServiceMixin
+from app.modules.errors import ConflictError, NotFoundError, ValidationError
 
 _VALID_SOURCES = frozenset({"goods_receipt", "return_receipt", "transfer_receipt"})
 _VALID_VERDICTS = frozenset({"pass", "quarantine", "reject"})

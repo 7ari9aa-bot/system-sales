@@ -21,9 +21,12 @@ from pathlib import Path
 import pytest
 from sqlalchemy import select
 
-from app.core.events.schemas import EVENT_TYPES
-from app.applications.apparel.modules.marketing.campaign import CampaignExecutionService, CampaignRunStatus
+from app.applications.apparel.modules.marketing.campaign import (
+    CampaignExecutionService,
+    CampaignRunStatus,
+)
 from app.applications.apparel.modules.marketing.service import MarketingService
+from app.core.events.schemas import EVENT_TYPES
 from app.platform.platform.models import OutboxEvent
 
 APP_DIR = Path(__file__).resolve().parents[1] / "app"

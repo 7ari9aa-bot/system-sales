@@ -7,14 +7,6 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
 
-from app.core.idempotency import (
-    IfMatch,
-    apply_etag,
-    apply_versioned_update,
-    parse_if_match,
-)
-from app.core.pagination import decode_cursor, page_slice
-from app.platform.applications.dependencies import workspace_gate
 from app.applications.apparel.modules.customers import schemas
 from app.applications.apparel.modules.customers.schemas import (
     ArchiveBody,
@@ -26,6 +18,14 @@ from app.applications.apparel.modules.customers.schemas import (
 )
 from app.applications.apparel.modules.customers.service import CustomerService
 from app.applications.apparel.modules.customers.timeline import Customer360Service
+from app.core.idempotency import (
+    IfMatch,
+    apply_etag,
+    apply_versioned_update,
+    parse_if_match,
+)
+from app.core.pagination import decode_cursor, page_slice
+from app.platform.applications.dependencies import workspace_gate
 from app.platform.identity.deps import TenantContext, get_tenant_ctx
 
 from ._deps import (

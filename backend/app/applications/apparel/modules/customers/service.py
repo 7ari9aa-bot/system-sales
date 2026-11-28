@@ -26,6 +26,12 @@ from app.applications.apparel.modules.customers.services._common import (  # noq
     _now,
     _open_contact_issues,
 )
-from app.applications.apparel.modules.customers.services.customer import CustomerService  # noqa: F401
-from app.applications.apparel.modules.customers.services.merge import IdentityMergeService  # noqa: F401
-from app.applications.apparel.modules.customers.services.query_360 import Customer360Query  # noqa: F401
+from app.applications.apparel.modules.customers.services.customer import (
+    CustomerService,  # noqa: F401
+)
+from app.applications.apparel.modules.customers.services.merge import (
+    IdentityMergeService,  # noqa: F401
+)
+from app.applications.apparel.modules.customers.services.query_360 import (
+    Customer360Query,  # noqa: F401
+)

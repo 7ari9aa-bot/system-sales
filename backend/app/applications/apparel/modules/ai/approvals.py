@@ -19,8 +19,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import NotFoundError, ValidationError
 from app.applications.apparel.modules.ai.models import AgentRun, ApprovalRequest
+from app.core.errors import NotFoundError, ValidationError
 
 APPROVAL_TTL_MINUTES = 60
 

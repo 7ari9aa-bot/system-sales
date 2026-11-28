@@ -11,7 +11,11 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from app.applications.apparel.modules.pos.router import HoldCartRequest, QuoteRequest, RecordSaleRequest
+from app.applications.apparel.modules.pos.router import (
+    HoldCartRequest,
+    QuoteRequest,
+    RecordSaleRequest,
+)
 
 VID = "5b6f0b9e-1c1d-4f5e-9a47-0a8f6d2c1e11"
 

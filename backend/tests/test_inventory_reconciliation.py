@@ -14,13 +14,13 @@ import pytest
 from sqlalchemy import select, update
 
 from app.applications.apparel.modules.catalog.service import CatalogService
-from app.modules.errors import ConflictError, NotFoundError
 from app.applications.apparel.modules.inventory.models import (
     InventoryBalance,
     InventoryMovement,
 )
 from app.applications.apparel.modules.inventory.reconciliation import InventoryReconciliationService
 from app.applications.apparel.modules.inventory.service import InventoryService
+from app.modules.errors import ConflictError, NotFoundError
 
 
 async def _variant_and_balance(db, tenant_ctx):

@@ -28,7 +28,11 @@ import pytest
 from sqlalchemy import select
 
 from app.applications.apparel.modules.ai.models import AIUsage, BudgetPolicy
-from app.applications.apparel.modules.ai.runtime import AgentRunner, _customer_user_content, _omni_audio_content_part
+from app.applications.apparel.modules.ai.runtime import (
+    AgentRunner,
+    _customer_user_content,
+    _omni_audio_content_part,
+)
 from app.applications.apparel.modules.conversations.media import (
     FetchedMedia,
     MediaService,
@@ -418,8 +422,8 @@ async def test_message_worker_uses_one_voice_understanding_path(
     Whisper, while the default/legacy mode preserves transcript-before-reply."""
     import app.core.config as config
     import app.workers.message_worker as mw
-    from app.core.events.schemas import EventEnvelope
     from app.applications.apparel.modules.ai import hooks as ai_hooks
+    from app.core.events.schemas import EventEnvelope
 
     tenant_id = tenant_ctx.tenant_id
     conversation = await _conversation(db, tenant_id)

@@ -15,17 +15,17 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, StrictInt, field_validator
 
-from app.platform.applications.dependencies import workspace_gate
+from app.applications.apparel.modules.pos.override import OverrideDep
+from app.applications.apparel.modules.pos.profiles import PosProfileService
+from app.applications.apparel.modules.pos.service import PosService
+from app.applications.apparel.modules.pos.stock_view import StockViewService
 from app.modules.errors import ValidationError
+from app.platform.applications.dependencies import workspace_gate
 from app.platform.identity.deps import (
     TenantContext,
     get_tenant_ctx,
     require_permission,
 )
-from app.applications.apparel.modules.pos.override import OverrideDep
-from app.applications.apparel.modules.pos.profiles import PosProfileService
-from app.applications.apparel.modules.pos.service import PosService
-from app.applications.apparel.modules.pos.stock_view import StockViewService
 
 
 async def _pos_gate(ctx: TenantContext = Depends(get_tenant_ctx)):

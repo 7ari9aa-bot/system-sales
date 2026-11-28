@@ -7,11 +7,11 @@ import uuid
 import pytest
 from sqlalchemy import select
 
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.conversations.gateway.ingest import IngestService
 from app.applications.apparel.modules.conversations.gateway.webchat import webchat_adapter
 from app.applications.apparel.modules.conversations.models import Conversation, Message
 from app.applications.apparel.modules.conversations.service import ConversationService
+from app.core.errors import ValidationError
 from app.platform.platform.models import Integration
 
 

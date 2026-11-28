@@ -19,9 +19,11 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from app.core.errors import ExternalProviderError, ValidationError
 from app.applications.apparel.modules.customers import meta_whatsapp_signup as signup
-from app.applications.apparel.modules.customers.meta_whatsapp_signup import WhatsAppSignupCompleteBody
+from app.applications.apparel.modules.customers.meta_whatsapp_signup import (
+    WhatsAppSignupCompleteBody,
+)
+from app.core.errors import ExternalProviderError, ValidationError
 from app.platform.platform.channel_specs import whatsapp as whatsapp_spec
 
 _ON_APP = {"is_on_biz_app": True, "platform_type": "CLOUD_API"}

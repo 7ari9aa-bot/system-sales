@@ -14,11 +14,11 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import case, func, select
 
-from app.core.errors import ValidationError
-from app.modules.errors import ConflictError, NotFoundError
 from app.applications.apparel.modules.inventory.models import InventoryMovement
 from app.applications.apparel.modules.inventory.service import InventoryService
 from app.applications.apparel.modules.inventory.services import StocktakeService
+from app.core.errors import ValidationError
+from app.modules.errors import ConflictError, NotFoundError
 from tests.test_inventory_stock_view import _variant
 
 pytestmark = pytest.mark.asyncio

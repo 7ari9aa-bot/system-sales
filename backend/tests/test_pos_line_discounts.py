@@ -23,8 +23,8 @@ SELL_PATH = "/api/v1/pos/sessions/{session_id}/sell"
 
 
 def test_line_discount_pct_bounds() -> None:
-    from app.modules.errors import ValidationError
     from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.errors import ValidationError
 
     assert PosService._line_discount_pct({}) == Decimal("0.00")
     assert PosService._line_discount_pct({"discount_pct": "12.5"}) == Decimal("12.50")
@@ -151,8 +151,8 @@ async def test_quote_composes_line_and_invoice_discounts(db, tenant_ctx):
 
 
 async def test_line_discount_refuses_out_of_bounds(db, tenant_ctx):
-    from app.modules.errors import ValidationError
     from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.errors import ValidationError
 
     register = await _register(db, tenant_ctx)
     pos_session = await PosService.open_session(db, tenant_ctx.tenant_id, register.id)

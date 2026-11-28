@@ -7,11 +7,13 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import func, select
 
-from app.core.errors import ConflictError, ValidationError
-from app.applications.apparel.modules.customer_accounts.service import CustomerAccountService as Accounts
+from app.applications.apparel.modules.customer_accounts.service import (
+    CustomerAccountService as Accounts,
+)
 from app.applications.apparel.modules.orders.models import Order, OrderPayment
 from app.applications.apparel.modules.pos.models import PosCashMovement
 from app.applications.apparel.modules.pos.service import PosService
+from app.core.errors import ConflictError, ValidationError
 from app.platform.settings.service import SettingsService
 from tests.test_pos_take_payments import _shop
 

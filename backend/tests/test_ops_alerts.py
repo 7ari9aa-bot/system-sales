@@ -10,8 +10,8 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from app.core import ops_alerts
 from app.applications.apparel.modules.conversations.gateway.ingest import IngestService
+from app.core import ops_alerts
 
 URL = "https://hooks.example.com/services/T000/B000/XXXX"
 

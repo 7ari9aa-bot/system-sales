@@ -42,8 +42,8 @@ from typing import Protocol
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import NotFoundError, ValidationError
 from app.applications.apparel.modules.conversations.models import Attachment
+from app.core.errors import NotFoundError, ValidationError
 
 logger = logging.getLogger(__name__)
 

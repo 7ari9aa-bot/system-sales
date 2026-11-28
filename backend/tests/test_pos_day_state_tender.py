@@ -127,7 +127,9 @@ async def test_the_payloads_the_cashier_screen_builds_are_what_the_server_accept
     would have caught first."""
     from decimal import Decimal
 
-    from app.applications.apparel.modules.customer_accounts.service import CustomerAccountService as Accounts
+    from app.applications.apparel.modules.customer_accounts.service import (
+        CustomerAccountService as Accounts,
+    )
 
     register, variant, customer = await _shop(db, tenant_ctx, methods=("cash", "card"))
     svc = SettingsService(db, tenant_ctx.tenant_id)

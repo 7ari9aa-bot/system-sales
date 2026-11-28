@@ -13,9 +13,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from app.platform.identity.deps import TenantContext, require_permission
 from app.applications.apparel.modules.taxation.models import BusinessProfile, TaxClass
 from app.applications.apparel.modules.taxation.service import TaxationService
+from app.platform.identity.deps import TenantContext, require_permission
 
 router = APIRouter(prefix="/taxation", tags=["taxation"])
 

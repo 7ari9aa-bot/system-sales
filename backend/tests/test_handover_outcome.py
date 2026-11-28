@@ -20,8 +20,10 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ConflictError, ValidationError
-from app.applications.apparel.modules.ai.handover import OPEN_HANDOVER_STATUSES, request_human_takeover
+from app.applications.apparel.modules.ai.handover import (
+    OPEN_HANDOVER_STATUSES,
+    request_human_takeover,
+)
 from app.applications.apparel.modules.ai.hooks import maybe_auto_reply
 from app.applications.apparel.modules.ai.models import Agent, AIHandover
 from app.applications.apparel.modules.ai.router import resolve_handover
@@ -29,6 +31,7 @@ from app.applications.apparel.modules.ai.runtime import AgentRunner
 from app.applications.apparel.modules.conversations.models import Conversation, Message
 from app.applications.apparel.modules.conversations.service import ConversationService
 from app.applications.apparel.modules.customers.models import Customer
+from app.core.errors import ConflictError, ValidationError
 from app.platform.platform.models import OutboxEvent
 
 # ------------------------------------------------------------- the intake ----

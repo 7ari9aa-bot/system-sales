@@ -29,9 +29,9 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.applications.apparel.modules.ai.models import AgentRun, AIUsage, BudgetPolicy
 from app.core.console_spending import register_console_spend_provider
 from app.core.db import bind_tenant
-from app.applications.apparel.modules.ai.models import AgentRun, AIUsage, BudgetPolicy
 
 
 @dataclass(frozen=True, slots=True)

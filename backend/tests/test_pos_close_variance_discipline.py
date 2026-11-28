@@ -15,8 +15,8 @@ from decimal import Decimal
 
 import pytest
 
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.pos.service import PosService
+from app.core.errors import ValidationError
 from app.platform.settings.service import SettingsService
 from tests._pos_helpers import start_day, till
 

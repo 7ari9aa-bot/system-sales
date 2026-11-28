@@ -34,17 +34,17 @@ import sqlalchemy as sa
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.idempotency import REPLAY_HEADER, should_guard
 from app.applications.apparel.modules.catalog.service import CatalogService
 from app.applications.apparel.modules.customers.models import Customer
 from app.applications.apparel.modules.customers.service import CustomerService
-from app.modules.errors import ConflictError
 from app.applications.apparel.modules.inventory.models import Warehouse
 from app.applications.apparel.modules.inventory.service import InventoryService
 from app.applications.apparel.modules.orders import money as orders_money
 from app.applications.apparel.modules.orders import service as orders_service
 from app.applications.apparel.modules.orders.models import OrderPayment, Refund
 from app.applications.apparel.modules.orders.service import OrderService
+from app.core.idempotency import REPLAY_HEADER, should_guard
+from app.modules.errors import ConflictError
 from tests.test_order_idempotency import KEY_HEADER, SessionStore, _build_app
 
 ORDERS_DIR = pathlib.Path(orders_service.__file__).parent

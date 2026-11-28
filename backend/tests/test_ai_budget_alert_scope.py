@@ -16,8 +16,8 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-import app.core.model_registry  # noqa: F401  (loads every model so foreign keys resolve alone)
 import app.applications.apparel.modules.ai.budget as budget_module
+import app.core.model_registry  # noqa: F401  (loads every model so foreign keys resolve alone)
 from app.applications.apparel.modules.ai.budget import reserve_budget
 from app.applications.apparel.modules.ai.models import Agent, BudgetPolicy
 from app.platform.notifications.models import Notification

@@ -15,7 +15,6 @@ import uuid
 import pytest
 import sqlalchemy as sa
 
-from app.core.db import bind_tenant
 from app.applications.apparel.modules.ai.owner_memory import (
     MAX_ACTIVE_MEMORIES,
     MAX_MEMORY_CHARS,
@@ -23,6 +22,7 @@ from app.applications.apparel.modules.ai.owner_memory import (
     OwnerMemoryService,
     render_memory_block,
 )
+from app.core.db import bind_tenant
 from app.platform.identity.models import Tenant, User
 
 pytestmark = pytest.mark.usefixtures("db")

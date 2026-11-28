@@ -19,11 +19,20 @@ from uuid import UUID
 from sqlalchemy import and_, case, column, func, select, table
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.sql import arabic_regex
-from app.applications.apparel.modules.catalog.models import Category, Product, ProductIdentifier, ProductVariant
-from app.modules.errors import ValidationError
-from app.applications.apparel.modules.inventory.stock_view import StockLevelService, StocktakeGateway, stock_status
+from app.applications.apparel.modules.catalog.models import (
+    Category,
+    Product,
+    ProductIdentifier,
+    ProductVariant,
+)
+from app.applications.apparel.modules.inventory.stock_view import (
+    StockLevelService,
+    StocktakeGateway,
+    stock_status,
+)
 from app.applications.apparel.modules.orders.money import to_money
+from app.core.sql import arabic_regex
+from app.modules.errors import ValidationError
 
 # `variant_costs` is purchasing's table. Importing its model would add a pos -> purchasing edge and
 # close the {expenses, pos, purchasing} import cycle (purchasing already imports pos), so the one

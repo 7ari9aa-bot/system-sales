@@ -11,12 +11,15 @@ from fastapi import APIRouter, Depends, Response
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
+from app.applications.apparel.modules.customers import meta_unsubscribe, schemas
+from app.applications.apparel.modules.customers.meta_scopes import (
+    missing_facebook_scopes,
+    missing_instagram_scopes,
+)
+from app.applications.apparel.modules.customers.schemas import IntegrationBody
 from app.core.errors import ConflictError, ExternalProviderError, NotFoundError, ValidationError
 from app.core.secrets import encrypt_credentials_dict
 from app.platform.billing.service import EntitlementService
-from app.applications.apparel.modules.customers import meta_unsubscribe, schemas
-from app.applications.apparel.modules.customers.meta_scopes import missing_facebook_scopes, missing_instagram_scopes
-from app.applications.apparel.modules.customers.schemas import IntegrationBody
 from app.platform.identity.models import Invitation, Role
 from app.platform.platform.integration_verifier import (
     channel_field_allow_lists,
@@ -734,8 +737,8 @@ async def channel_diagnostics(integration_id: UUID, ctx: SettingsReadCtx):
     """
     import httpx
 
-    from app.core.config import get_settings
     from app.applications.apparel.modules.customers import meta_channel_diagnostics as diag
+    from app.core.config import get_settings
 
     integration = (
         await ctx.session.execute(

@@ -11,10 +11,10 @@ from uuid import UUID
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.errors import ConflictError, NotFoundError, ValidationError
 from app.applications.apparel.modules.inventory.models import InventoryChannelAllocation
 from app.applications.apparel.modules.inventory.services._common import InsufficientStockError
 from app.applications.apparel.modules.inventory.services.balances import BalanceServiceMixin
+from app.modules.errors import ConflictError, NotFoundError, ValidationError
 
 
 class ChannelAllocationService:

@@ -386,8 +386,8 @@ async def test_a_customer_match_is_backed_by_evidence(db, tenant_ctx):
 
 def test_both_tools_are_registered_read_only_and_gated():
     import app.applications.apparel.modules.ai.agents.sales_intelligence.tools as si
-    from app.core.risk import known_actions
     from app.applications.apparel.modules.ai.core.registry import AgentRegistry
+    from app.core.risk import known_actions
 
     si.register_si_tools()
     from app.applications.apparel.modules.ai.agents.sales_intelligence.tools import _SHOP_VIEWS

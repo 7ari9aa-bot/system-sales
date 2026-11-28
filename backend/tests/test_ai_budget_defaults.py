@@ -27,7 +27,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import app.core.model_registry  # noqa: F401  (loads every model so foreign keys resolve alone)
-from app.core.errors import RateLimitExceededError
 from app.applications.apparel.modules.ai.gateway import (
     BUDGET_ALERT_THRESHOLDS,
     MONTHLY_BUDGET_CAP,
@@ -36,6 +35,7 @@ from app.applications.apparel.modules.ai.gateway import (
     _resolve_cap,
     reserve_budget,
 )
+from app.core.errors import RateLimitExceededError
 from app.platform.notifications.models import Notification
 
 

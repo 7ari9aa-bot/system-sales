@@ -9,8 +9,8 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.errors import NotFoundError
 from app.applications.apparel.modules.inventory.models import InventoryBalance, Warehouse
+from app.modules.errors import NotFoundError
 
 
 class BalanceServiceMixin:

@@ -29,9 +29,6 @@ import logging
 
 import httpx
 
-from app.core.circuit_breaker import PROVIDER_EMAIL, get_breaker
-from app.core.config import get_settings
-from app.core.errors import ExternalProviderError
 from app.applications.apparel.modules.conversations.gateway.base import (
     ChannelAdapter,
     InboundMessage,
@@ -39,6 +36,9 @@ from app.applications.apparel.modules.conversations.gateway.base import (
     ProviderCredentials,
     parse_provider_body,
 )
+from app.core.circuit_breaker import PROVIDER_EMAIL, get_breaker
+from app.core.config import get_settings
+from app.core.errors import ExternalProviderError
 
 logger = logging.getLogger(__name__)
 

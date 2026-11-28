@@ -9,7 +9,11 @@ from __future__ import annotations
 
 import pytest
 
-from app.applications.apparel.modules.inventory.services.screens import SCREEN_SWITCHES, decide, visible_screens
+from app.applications.apparel.modules.inventory.services.screens import (
+    SCREEN_SWITCHES,
+    decide,
+    visible_screens,
+)
 from app.platform.settings.registry import get_definition
 from app.platform.settings.service import SettingsService
 

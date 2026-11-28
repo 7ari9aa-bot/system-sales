@@ -9,8 +9,8 @@ from pydantic import Field
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import DomainError, ValidationError
 from app.applications.apparel.modules.ai.agents.customer.tools._shared import _money, _StrictArgs
+from app.core.errors import DomainError, ValidationError
 
 # Kept in step with ``policies.POLICY_TITLES``: a topic the shop can write but the
 # agent cannot name is a policy the customer cannot ask about by name. "deposit" has

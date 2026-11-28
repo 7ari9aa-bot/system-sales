@@ -16,7 +16,9 @@ from typing import Any
 
 import httpx
 
-from app.applications.apparel.modules.conversations.gateway.messenger_backfill import MessengerBackfill
+from app.applications.apparel.modules.conversations.gateway.messenger_backfill import (
+    MessengerBackfill,
+)
 
 
 def _thread_id(conversation: dict[str, Any]) -> str | None:
@@ -61,7 +63,10 @@ async def reconcile_page(
     This is a limited-history comparison: it reads at most the provider's bounds of recent
     conversations, so it can find a gap but never proves the whole history is in sync.
     """
-    from app.applications.apparel.modules.customers.meta_linking import backfill_bounds, backfill_supported
+    from app.applications.apparel.modules.customers.meta_linking import (
+        backfill_bounds,
+        backfill_supported,
+    )
 
     supported, why = backfill_supported(provider)
     if not supported:

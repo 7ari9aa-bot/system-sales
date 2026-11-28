@@ -16,7 +16,9 @@ from app.applications.apparel.modules.ai.routers.agents import router as _agents
 from app.applications.apparel.modules.ai.routers.governance import router as _governance_router
 from app.applications.apparel.modules.ai.routers.knowledge import router as _knowledge_router
 from app.applications.apparel.modules.ai.routers.memories import router as _memories_router
-from app.applications.apparel.modules.ai.routers.observability import router as _observability_router
+from app.applications.apparel.modules.ai.routers.observability import (
+    router as _observability_router,
+)
 from app.applications.apparel.modules.ai.routers.owner_memory import router as _owner_memory_router
 from app.applications.apparel.modules.ai.routers.sales import router as _sales_router
 

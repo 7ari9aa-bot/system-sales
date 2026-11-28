@@ -5,8 +5,6 @@ Re-export aggregator for the decomposed analytics routers package.
 
 from __future__ import annotations
 
-from app.core.audit import write_audit_row
-from app.core.tenancy import resolve_tenant_currency
 from app.applications.apparel.modules.analytics import service as analytics_service
 from app.applications.apparel.modules.analytics.routers import router
 from app.applications.apparel.modules.analytics.routers._deps import (
@@ -51,6 +49,8 @@ from app.applications.apparel.modules.analytics.routers.retention import (
     choose_retention_policy,
     retention_position,
 )
+from app.core.audit import write_audit_row
+from app.core.tenancy import resolve_tenant_currency
 
 # Preserve module qualification for introspection and test sweeps
 for _endpoint in (

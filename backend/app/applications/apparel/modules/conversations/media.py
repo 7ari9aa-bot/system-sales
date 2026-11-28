@@ -78,6 +78,7 @@ from typing import Protocol
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.applications.apparel.modules.conversations.models import Attachment, Message
 from app.core import media_scanner
 from app.core.config import get_settings
 from app.core.errors import NotFoundError, ValidationError
@@ -88,7 +89,6 @@ from app.core.storage import (
     StoredMedia,
     get_storage,
 )
-from app.applications.apparel.modules.conversations.models import Attachment, Message
 
 logger = logging.getLogger(__name__)
 

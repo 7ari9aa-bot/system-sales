@@ -257,7 +257,9 @@ async def test_the_shop_wide_setting_makes_a_named_customer_mandatory(db, tenant
 
 
 async def _policy(db, tenant_ctx, **kw):
-    from app.applications.apparel.modules.inventory.services.replenishment import ReplenishmentService
+    from app.applications.apparel.modules.inventory.services.replenishment import (
+        ReplenishmentService,
+    )
 
     variant = await _sellable_variant(db, tenant_ctx)
     from app.applications.apparel.modules.inventory.models import Warehouse

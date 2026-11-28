@@ -8,7 +8,11 @@ from __future__ import annotations
 
 from app.applications.apparel.modules.ai.agents.sales_intelligence.prompts import SI_SYSTEM_PROMPT
 from app.applications.apparel.modules.ai.agents.sales_intelligence.tools import SI_TOOLS
-from app.applications.apparel.modules.ai.core.registry import AgentCapability, AgentDefinition, AgentRegistry
+from app.applications.apparel.modules.ai.core.registry import (
+    AgentCapability,
+    AgentDefinition,
+    AgentRegistry,
+)
 
 _DEFINITION = AgentDefinition(
     kind="sales_intelligence",

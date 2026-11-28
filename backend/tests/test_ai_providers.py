@@ -7,8 +7,8 @@ import json
 import httpx
 import pytest
 
-from app.core.errors import ExternalProviderError, ValidationError
 from app.applications.apparel.modules.ai.providers import AIProvider, EmbeddingProvider
+from app.core.errors import ExternalProviderError, ValidationError
 
 BASE_URL = "https://api.test/v1"
 

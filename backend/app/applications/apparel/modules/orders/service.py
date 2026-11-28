@@ -22,12 +22,6 @@ from sqlalchemy import func, select, text, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.audit import write_audit_row
-from app.core.events.writer import add_outbox_event
-from app.core.idempotency import apply_versioned_update, require_version  # §17
-from app.core.sql import LIKE_ESCAPE, like_pattern
-from app.core.transitions import require_transition  # §183
-from app.modules.errors import ConflictError, NotFoundError, ValidationError
 from app.applications.apparel.modules.orders.models import (
     Order,
     OrderItem,
@@ -47,6 +41,12 @@ from app.applications.apparel.modules.orders.money import (
     refund_state,
     to_money,
 )
+from app.core.audit import write_audit_row
+from app.core.events.writer import add_outbox_event
+from app.core.idempotency import apply_versioned_update, require_version  # §17
+from app.core.sql import LIKE_ESCAPE, like_pattern
+from app.core.transitions import require_transition  # §183
+from app.modules.errors import ConflictError, NotFoundError, ValidationError
 from app.platform.settings.service import SettingsService
 
 logger = logging.getLogger(__name__)
@@ -532,11 +532,11 @@ class OrderService:
         prescription: dict | None = None,
         # §8: function-scope imports — avoids module-scope service coupling.
     ) -> Order:
-        from app.core.tenancy import resolve_tenant_currency
         from app.applications.apparel.modules.catalog.service import CatalogService
         from app.applications.apparel.modules.inventory.service import (
             InventoryService,
         )
+        from app.core.tenancy import resolve_tenant_currency
 
         CustomerService = OrderService._customer_service()
 
@@ -1110,7 +1110,9 @@ class OrderService:
                 item.quantity,
                 channel=order.channel,
             )
-        from app.applications.apparel.modules.inventory.service import InventoryReservationService as _IRS
+        from app.applications.apparel.modules.inventory.service import (
+            InventoryReservationService as _IRS,
+        )
 
         await _IRS.cancel_for_order(session, tenant_id, order.id)
 
@@ -1206,7 +1208,9 @@ class OrderService:
         session: AsyncSession, tenant_id: UUID, order_id: UUID, actor_user_id: UUID | None
     ) -> None:
         """ACTIVE stock reservations -> CONVERTED (a real sale); the one inventory call here."""
-        from app.applications.apparel.modules.inventory.service import InventoryReservationService as _IRS
+        from app.applications.apparel.modules.inventory.service import (
+            InventoryReservationService as _IRS,
+        )
 
         await _IRS.convert(session, tenant_id, order_id, actor_user_id)
 
@@ -1360,7 +1364,9 @@ class OrderService:
             payment.provider_ref = provider_ref
         if status == "captured":
             payment.paid_at = payment.paid_at or _now()
-            from app.applications.apparel.modules.inventory.service import InventoryReservationService as _IRS3
+            from app.applications.apparel.modules.inventory.service import (
+                InventoryReservationService as _IRS3,
+            )
 
             await _IRS3.convert(session, tenant_id, order.id)
             if OrderService._saga_move(order, "paid"):

@@ -9,9 +9,9 @@ from uuid import UUID
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from app.core.errors import ConflictError, ValidationError
 from app.applications.apparel.modules.catalog.limits import MATERIAL_MAX_LENGTH, SEASON_MAX_LENGTH
 from app.applications.apparel.modules.catalog.service import CatalogService
+from app.core.errors import ConflictError, ValidationError
 
 from ._deps import (
     CreateProductRequest,

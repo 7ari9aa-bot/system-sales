@@ -22,9 +22,9 @@ from decimal import Decimal
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.main import create_app
 from app.applications.apparel.modules.customers.service import CustomerService
 from app.applications.apparel.modules.orders.models import Order, OrderPayment, Refund
+from app.main import create_app
 
 # A fixed epoch far from "now" is not enough: the window functions read the
 # columns we set explicitly, so every seed below places its own instants.
@@ -183,7 +183,10 @@ def test_resolve_timezone_falls_back_to_the_deployment_zone(
 
 
 def test_resolve_timezone_refuses_a_zone_that_does_not_exist() -> None:
-    from app.applications.apparel.modules.analytics.timekit import UnknownTimezoneError, resolve_timezone
+    from app.applications.apparel.modules.analytics.timekit import (
+        UnknownTimezoneError,
+        resolve_timezone,
+    )
 
     with pytest.raises(UnknownTimezoneError):
         resolve_timezone("Mars/Olympus_Mons")
@@ -378,8 +381,8 @@ async def test_refund_without_a_processed_stamp_is_not_dropped(
 async def test_summary_reports_the_tenants_currency_not_a_literal(
     db: AsyncSession, tenant_ctx
 ) -> None:
-    from app.core.tenancy import resolve_tenant_currency
     from app.applications.apparel.modules.analytics.service import revenue_summary
+    from app.core.tenancy import resolve_tenant_currency
 
     tid = tenant_ctx.tenant_id
     summary = await revenue_summary(db, tid, since=W1_SINCE, until=W1_UNTIL)

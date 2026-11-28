@@ -5,8 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 
-from app.core.currency import exponent_of, storage_refusal
 from app.applications.apparel.modules.orders.money import amount_minor, from_amount_minor, to_money
+from app.core.currency import exponent_of, storage_refusal
 
 TYPE_NONE = "none"
 TYPE_PERCENTAGE = "percentage"

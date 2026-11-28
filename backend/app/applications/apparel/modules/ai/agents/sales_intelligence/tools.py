@@ -22,11 +22,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text as _sql
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ValidationError
-from app.core.guardrails import screen_inbound
 from app.applications.apparel.modules.ai.chat.progress import with_progress
 from app.applications.apparel.modules.ai.tools import ToolSpec, register_tool
 from app.applications.apparel.modules.analytics.contracts import AnalysisPeriod
+from app.core.errors import ValidationError
+from app.core.guardrails import screen_inbound
 
 logger = logging.getLogger(__name__)
 
@@ -244,7 +244,10 @@ async def _si_compare_periods(
     days: int = 30,
     context: dict | None = None,
 ) -> dict:
-    from app.applications.apparel.modules.analytics.capabilities import EvidenceStore, compare_periods
+    from app.applications.apparel.modules.analytics.capabilities import (
+        EvidenceStore,
+        compare_periods,
+    )
 
     _computable_metric(metric_name)
     store = EvidenceStore()
@@ -285,7 +288,10 @@ async def _si_breakdown(
     days: int = 30,
     context: dict | None = None,
 ) -> dict:
-    from app.applications.apparel.modules.analytics.capabilities import EvidenceStore, breakdown_metric
+    from app.applications.apparel.modules.analytics.capabilities import (
+        EvidenceStore,
+        breakdown_metric,
+    )
 
     _computable_metric(metric_name)
     store = EvidenceStore()
@@ -335,7 +341,10 @@ async def _si_analyze_drivers(
     days: int = 30,
     context: dict | None = None,
 ) -> dict:
-    from app.applications.apparel.modules.analytics.capabilities import EvidenceStore, analyze_drivers
+    from app.applications.apparel.modules.analytics.capabilities import (
+        EvidenceStore,
+        analyze_drivers,
+    )
 
     store = EvidenceStore()
     ctx = await _context(session, tenant_id)
@@ -2920,7 +2929,10 @@ def register_si_tools() -> None:
     """Idempotent registration into the platform registry."""
     # si_cashier lives in its own file (tools.py is 3,200 lines). Imported here, not at module
     # scope, because that module imports this one's helpers while it runs.
-    from app.applications.apparel.modules.ai.agents.sales_intelligence.cashier import SICashierArgs, si_cashier
+    from app.applications.apparel.modules.ai.agents.sales_intelligence.cashier import (
+        SICashierArgs,
+        si_cashier,
+    )
 
     _, computable_metric_names, _ = _metric_registry()
     # Read from the registry the tools validate against, so the model is never told to ask for
@@ -3054,7 +3066,10 @@ async def _si_analyze_seasonality(
     the weekday mix explains the change."""
     from decimal import Decimal
 
-    from app.applications.apparel.modules.analytics.capabilities import EvidenceStore, analyze_seasonality
+    from app.applications.apparel.modules.analytics.capabilities import (
+        EvidenceStore,
+        analyze_seasonality,
+    )
 
     current = await _resolve_window(session, tenant_id, days)
     previous_start = current.start - timedelta(days=days)
@@ -3137,7 +3152,10 @@ async def _si_analyze_customers(
 ) -> dict:
     """§5.4 v1 — new vs returning from the store's real orders."""
 
-    from app.applications.apparel.modules.analytics.capabilities import EvidenceStore, analyze_customers
+    from app.applications.apparel.modules.analytics.capabilities import (
+        EvidenceStore,
+        analyze_customers,
+    )
 
     current = await _resolve_window(session, tenant_id, days)
     # The 60-day returning-customer lookahead is computed here, not as
@@ -3197,7 +3215,10 @@ async def _si_analyze_fulfillment(
 ) -> dict:
     """§5.7 v1 — carrier performance from the store's real shipments."""
 
-    from app.applications.apparel.modules.analytics.capabilities import EvidenceStore, analyze_fulfillment
+    from app.applications.apparel.modules.analytics.capabilities import (
+        EvidenceStore,
+        analyze_fulfillment,
+    )
 
     current = await _resolve_window(session, tenant_id, days)
     rows = (

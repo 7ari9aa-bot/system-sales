@@ -26,12 +26,6 @@ from sqlalchemy import text as sa_text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.errors import (
-    ConflictError,
-    NotFoundError,
-    PermissionDeniedError,
-    ValidationError,
-)
 from app.applications.apparel.modules.orders.money import compute_totals, to_money
 from app.applications.apparel.modules.pos.models import (
     PosCashMovement,
@@ -62,6 +56,12 @@ from app.applications.apparel.modules.pos.tender import (
     parse_lines,
     settle,
     variance,
+)
+from app.modules.errors import (
+    ConflictError,
+    NotFoundError,
+    PermissionDeniedError,
+    ValidationError,
 )
 
 _SALE_METHODS = {"cash", "card", "wallet", "bank_transfer"}
@@ -756,7 +756,11 @@ class PosService(PosReceiptReads):
         catalog's own tier rules. The grid never writes — every mutation still
         goes through ``sell``.
         """
-        from app.applications.apparel.modules.catalog.models import Product, ProductIdentifier, ProductVariant
+        from app.applications.apparel.modules.catalog.models import (
+            Product,
+            ProductIdentifier,
+            ProductVariant,
+        )
         from app.applications.apparel.modules.inventory.models import InventoryBalance
 
         pos_session = await PosService._get_session(session, tenant_id, session_id)
@@ -825,9 +829,9 @@ class PosService(PosReceiptReads):
 
         # Prices come from the catalog's own ladder rules — the grid can never
         # disagree with what ``sell`` will charge.
-        from app.core.tenancy import resolve_tenant_currency
         from app.applications.apparel.modules.catalog.service import CatalogService
         from app.applications.apparel.modules.orders.service import line_title
+        from app.core.tenancy import resolve_tenant_currency
 
         currency = await resolve_tenant_currency(session, tenant_id)
         ladders = await CatalogService.price_tiers_for_many(
@@ -1581,7 +1585,9 @@ class PosService(PosReceiptReads):
         on_account_amount = Decimal("0.00")
         deposit_used = Decimal("0.00")
         if account_sale:
-            from app.applications.apparel.modules.customer_accounts.service import CustomerAccountService
+            from app.applications.apparel.modules.customer_accounts.service import (
+                CustomerAccountService,
+            )
 
             paid_now = tender.paid if tender is not None else Decimal("0.00")
             # A deposit the customer holds pays first. It comes off BEFORE the credit check so
@@ -2176,8 +2182,8 @@ class PosService(PosReceiptReads):
         (a previous day nobody closed) carry the same stored balance and emit the same
         ``pos.session.closed`` event under the same rules.
         """
-        from app.core.events.writer import add_outbox_event
         from app.applications.apparel.modules.analytics.timekit import merchant_day
+        from app.core.events.writer import add_outbox_event
 
         if pos_session.status == "CLOSED":
             # Already closed (a concurrent caller got there first): its balance and its
@@ -3434,9 +3440,9 @@ class PosService(PosReceiptReads):
         refuses a second execution of a key it already completed, so a dropped connection cannot
         refund twice.
         """
-        from app.core.events.writer import add_outbox_event
         from app.applications.apparel.modules.inventory.models import InventoryMovement
         from app.applications.apparel.modules.orders.models import Order, OrderItem
+        from app.core.events.writer import add_outbox_event
 
         pos_session = await PosService._get_session(session, tenant_id, session_id, lock=True)
         PosService._ensure_holds_shift(pos_session, actor_user_id, override=shift_override)
@@ -3881,9 +3887,9 @@ class PosService(PosReceiptReads):
         Refused when any of the sale has already come back: a half-returned, half-voided sale has
         no single meaning. Finish it as a return instead.
         """
-        from app.core.events.writer import add_outbox_event
         from app.applications.apparel.modules.inventory.stock_view import VoidGateway
         from app.applications.apparel.modules.orders.models import Order, OrderItem
+        from app.core.events.writer import add_outbox_event
 
         reason_text = str(reason or "").strip()
         if not reason_text:
@@ -4388,7 +4394,9 @@ class PosService(PosReceiptReads):
         goods refunded only the money actually collected, so the ledger kept the debt with nothing
         to reverse it: the customer gave the clothes back and still owed for them.
         """
-        from app.applications.apparel.modules.customer_accounts.service import CustomerAccountService
+        from app.applications.apparel.modules.customer_accounts.service import (
+            CustomerAccountService,
+        )
 
         customer_id = getattr(order, "customer_id", None)
         amount = to_money(uncollected, "uncollected")
@@ -4430,8 +4438,8 @@ class PosService(PosReceiptReads):
         terminal is down). It is a NEW row, because it is a different reversal; the rejected one
         keeps its place in history.
         """
-        from app.modules.errors import ConflictError
         from app.applications.apparel.modules.orders.models import OrderPayment, Refund
+        from app.modules.errors import ConflictError
 
         text_reason = str(reason or "").strip()
         if not text_reason:
@@ -4663,9 +4671,9 @@ class PosService(PosReceiptReads):
         Confirming the same refund twice is refused rather than silently accepted: the second
         confirmation is a different reversal, and it must be a new refund.
         """
-        from app.modules.errors import ConflictError
         from app.applications.apparel.modules.orders.models import Order, OrderPayment, Refund
         from app.applications.apparel.modules.orders.service import OrderService
+        from app.modules.errors import ConflictError
 
         reference = str(external_reference or "").strip()
         if not reference:
@@ -4751,10 +4759,10 @@ class PosService(PosReceiptReads):
 
         A till with ``pos.take_payments`` off moves no money and says ``record_only``. Whatever the
         sale never collected is reported as ``uncollected``, never paid out of the drawer."""
-        from app.core.events.writer import add_outbox_event
         from app.applications.apparel.modules.inventory.models import InventoryMovement
         from app.applications.apparel.modules.orders.models import Order, OrderItem
         from app.applications.apparel.modules.orders.service import OrderService
+        from app.core.events.writer import add_outbox_event
 
         pos_session = await PosService._get_session(session, tenant_id, session_id, lock=True)
         PosService._ensure_holds_shift(pos_session, actor_user_id, override=shift_override)

@@ -9,9 +9,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select
 
+from app.applications.apparel.modules.catalog.service import CatalogService
 from app.core.errors import StorageUnavailableError, ValidationError
 from app.core.storage import FetchedMedia, get_storage
-from app.applications.apparel.modules.catalog.service import CatalogService
 from app.platform.identity.deps import TenantContext, require_permission
 
 from ._deps import (
@@ -220,7 +220,9 @@ async def ensure_default_warehouse(
     bootstrapping 'Main'" so a double click converges on one row. Manager-only
     (``settings:write``) like the rest of the POS setup.
     """
-    from app.applications.apparel.modules.inventory.services import InventoryService  # inventory owns warehouses
+    from app.applications.apparel.modules.inventory.services import (
+        InventoryService,  # inventory owns warehouses
+    )
 
     w = await InventoryService.get_default_warehouse(ctx.session, ctx.tenant_id)
     return {

@@ -14,25 +14,36 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 
-from app.core.errors import ConflictError, NotFoundError, PermissionDeniedError, ValidationError
-from app.applications.apparel.modules.conversations.facebook_service import MAX_PICTURE_BYTES, FacebookService
+from app.applications.apparel.modules.conversations.facebook_service import (
+    MAX_PICTURE_BYTES,
+    FacebookService,
+)
 from app.applications.apparel.modules.conversations.gateway import facebook_video
-from app.applications.apparel.modules.conversations.gateway.facebook_pages import facebook_pages, page_token_and_id
+from app.applications.apparel.modules.conversations.gateway.facebook_pages import (
+    facebook_pages,
+    page_token_and_id,
+)
 from app.applications.apparel.modules.conversations.page_activity_service import PageActivityService
-from app.applications.apparel.modules.conversations.routers._deps import TenantContext, require_permission
+from app.applications.apparel.modules.conversations.routers._deps import (
+    TenantContext,
+    require_permission,
+)
 from app.applications.apparel.modules.conversations.routers.inbox import (
     _allowed_channels,
     _channel_config,
     _sendable_channels,
 )
 from app.applications.apparel.modules.conversations.routers.social import _comment_out
+from app.core.errors import ConflictError, NotFoundError, PermissionDeniedError, ValidationError
 
 router = APIRouter(tags=["facebook"])
 
 _PROVIDER = "facebook"
 
 
-from app.applications.apparel.modules.conversations.gateway.facebook_pages import MAX_PHOTOS_PER_POST  # noqa: E402
+from app.applications.apparel.modules.conversations.gateway.facebook_pages import (
+    MAX_PHOTOS_PER_POST,  # noqa: E402
+)
 
 
 class TextRequest(BaseModel):

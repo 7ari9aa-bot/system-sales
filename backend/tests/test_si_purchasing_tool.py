@@ -14,7 +14,9 @@ from decimal import Decimal
 
 import pytest
 
-from app.applications.apparel.modules.ai.agents.sales_intelligence.tools import _si_purchasing_summary
+from app.applications.apparel.modules.ai.agents.sales_intelligence.tools import (
+    _si_purchasing_summary,
+)
 from app.applications.apparel.modules.ai.tools import TOOLS
 from app.applications.apparel.modules.catalog.models import Product, ProductVariant
 from app.applications.apparel.modules.inventory.models import Warehouse
@@ -346,8 +348,8 @@ async def test_a_name_clash_with_another_shops_supplier_cannot_leak_money(db, te
 
 def test_registered_gated_by_purchasing_read_low_risk_and_allowed():
     import app.applications.apparel.modules.ai.agents.sales_intelligence.tools as si
-    from app.core.risk import known_actions
     from app.applications.apparel.modules.ai.core.registry import AgentRegistry
+    from app.core.risk import known_actions
 
     si.register_si_tools()
     spec = TOOLS["si_finance"]

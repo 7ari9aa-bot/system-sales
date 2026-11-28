@@ -18,12 +18,12 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import get_settings
-from app.core.storage import get_storage
 from app.applications.apparel.modules.ai.agents.customer.turn import TurnInput, run_customer_turn
 from app.applications.apparel.modules.ai.gateway import AIBudgetExhaustedError
 from app.applications.apparel.modules.conversations.policy import OutboundBlockedError
 from app.applications.apparel.modules.conversations.voice import omni_audio_format
+from app.core.config import get_settings
+from app.core.storage import get_storage
 
 logger = logging.getLogger(__name__)
 
@@ -144,10 +144,10 @@ async def _do_auto_reply(
 ) -> None:
     """Inner auto-reply logic (called under the conversation lease)."""
     # Lazy imports: conversations owns messages; AI is an optional layer.
-    from app.core.events.writer import add_outbox_event
     from app.applications.apparel.modules.ai.core.resolver import resolve_agent_by_kind_optional
     from app.applications.apparel.modules.ai.handover import request_human_takeover
     from app.applications.apparel.modules.conversations.service import ConversationService
+    from app.core.events.writer import add_outbox_event
 
     async def handover(reason: str, note: str, run_id: uuid.UUID | None) -> bool:
         return await request_human_takeover(

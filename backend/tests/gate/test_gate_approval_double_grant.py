@@ -44,13 +44,13 @@ import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 
-from app.core.db import bind_tenant
-from app.core.errors import ValidationError
-from app.core.security import hash_password
 from app.applications.apparel.modules.ai.approvals import ApprovalService, payload_fingerprint
 from app.applications.apparel.modules.ai.models import ApprovalRequest
 from app.applications.apparel.modules.conversations.models import Conversation
 from app.applications.apparel.modules.customers.models import Customer
+from app.core.db import bind_tenant
+from app.core.errors import ValidationError
+from app.core.security import hash_password
 from app.platform.identity.models import Tenant, User
 
 pytestmark = [pytest.mark.gate]

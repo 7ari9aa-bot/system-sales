@@ -23,11 +23,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.applications.apparel.modules.catalog.service import CatalogService
 from app.applications.apparel.modules.customers.service import CustomerService
-from app.modules.errors import ConflictError, NotFoundError, ValidationError
 from app.applications.apparel.modules.inventory.models import Warehouse
 from app.applications.apparel.modules.inventory.service import InventoryService
 from app.applications.apparel.modules.orders.models import Order, OrderStatusHistory, Shipment
 from app.applications.apparel.modules.orders.service import _PROCESS_TRANSITIONS, OrderService
+from app.modules.errors import ConflictError, NotFoundError, ValidationError
 
 # ------------------------------------------------------------------ helpers ----
 

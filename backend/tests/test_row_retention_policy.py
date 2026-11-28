@@ -54,9 +54,9 @@ import sqlalchemy as sa
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.applications.apparel.modules.analytics import retention
 from app.core.db import bind_tenant
 from app.main import create_app
-from app.applications.apparel.modules.analytics import retention
 from app.platform.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
 from app.workers import retention_worker
 

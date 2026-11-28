@@ -20,7 +20,13 @@ from sqlalchemy import select
 
 from app.applications.apparel.modules.ai.approvals import ApprovalService
 from app.applications.apparel.modules.ai.gateway import AIGateway
-from app.applications.apparel.modules.ai.models import Agent, AgentRun, AgentTool, ApprovalRequest, ToolCall
+from app.applications.apparel.modules.ai.models import (
+    Agent,
+    AgentRun,
+    AgentTool,
+    ApprovalRequest,
+    ToolCall,
+)
 from app.applications.apparel.modules.ai.providers import ChatCompletionResult, ToolCallRequest
 from app.applications.apparel.modules.ai.runtime import AgentRunner
 from app.applications.apparel.modules.ai.tools import ToolSpec, register_tool

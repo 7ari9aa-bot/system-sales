@@ -15,12 +15,12 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import select
 
-from app.core.sell_through_report import SellThroughReportService
 from app.applications.apparel.modules.catalog.apparel.matrix import color_of, size_of
 from app.applications.apparel.modules.catalog.apparel.service import ApparelMatrixService
 from app.applications.apparel.modules.catalog.models import ProductVariant
 from app.applications.apparel.modules.catalog.service import CatalogService
 from app.applications.apparel.modules.inventory.service import InventoryService
+from app.core.sell_through_report import SellThroughReportService
 from tests.test_profit_report import DAY, _sale, _wh
 
 ARABIC = {"المقاس": "M", "اللون": "أسود"}

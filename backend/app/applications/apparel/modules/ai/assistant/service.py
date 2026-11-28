@@ -11,12 +11,12 @@ from __future__ import annotations
 
 import logging
 
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.ai.assistant.contracts import (
     MODALITIES,
     AssistantTurnInput,
     AssistantTurnResult,
 )
+from app.core.errors import ValidationError
 
 logger = logging.getLogger(__name__)
 

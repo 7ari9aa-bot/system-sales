@@ -29,7 +29,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import func, select, text
 
-from app.core.db import bind_tenant
 from app.applications.apparel.modules.einvoice.models import EInvoiceDocument
 from app.applications.apparel.modules.einvoice.providers.eta.delivery import (
     apply_device_event,
@@ -43,6 +42,7 @@ from app.applications.apparel.modules.einvoice.providers.eta.notifications impor
     parse_receipt_notification,
 )
 from app.applications.apparel.modules.einvoice.tracking import attention_of, summarize_documents
+from app.core.db import bind_tenant
 from app.platform.identity.deps import DbSession, TenantContext, require_permission
 
 logger = logging.getLogger(__name__)

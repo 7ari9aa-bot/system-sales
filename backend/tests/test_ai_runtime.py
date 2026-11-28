@@ -10,7 +10,6 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import select
 
-from app.core.errors import DomainError, ExternalProviderError, NotFoundError
 from app.applications.apparel.modules.ai.gateway import AIGateway
 from app.applications.apparel.modules.ai.models import Agent, AgentRun, AgentTool, AIUsage, ToolCall
 from app.applications.apparel.modules.ai.providers import ChatCompletionResult, ToolCallRequest
@@ -21,9 +20,10 @@ from app.applications.apparel.modules.ai.tools import (
     tool_to_openai_schema,
 )
 from app.applications.apparel.modules.catalog.models import Product, ProductVariant
-from app.modules.errors import NotFoundError as ModuleNotFoundError
 from app.applications.apparel.modules.inventory.models import InventoryBalance, Warehouse
 from app.applications.apparel.modules.orders.service import SELLABLE_PRODUCT_STATUSES
+from app.core.errors import DomainError, ExternalProviderError, NotFoundError
+from app.modules.errors import NotFoundError as ModuleNotFoundError
 
 
 def _result(content=None, tool_calls=None, tokens_in=0, tokens_out=0) -> ChatCompletionResult:

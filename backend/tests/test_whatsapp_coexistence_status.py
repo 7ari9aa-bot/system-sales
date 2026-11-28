@@ -15,7 +15,10 @@ from datetime import UTC, datetime, timedelta
 
 from app.applications.apparel.modules.conversations import whatsapp_sync as sync
 from app.applications.apparel.modules.conversations.models import WhatsAppSyncRun
-from app.applications.apparel.modules.conversations.routers.inbox import _message_source, _present_messages
+from app.applications.apparel.modules.conversations.routers.inbox import (
+    _message_source,
+    _present_messages,
+)
 
 NOW = datetime(2026, 11, 24, 12, 0, tzinfo=UTC)
 

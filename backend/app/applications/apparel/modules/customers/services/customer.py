@@ -10,15 +10,6 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.contact_norm import (
-    ContactNormalizationError,
-    classify_stored_phone,
-    email_candidates,
-    normalize_email,
-    normalize_phone,
-    phone_candidates,
-)
-from app.core.sql import LIKE_ESCAPE, like_pattern
 from app.applications.apparel.modules.customers.models import (
     Address,
     Customer,
@@ -28,6 +19,15 @@ from app.applications.apparel.modules.customers.models import (
     Tag,
     customer_tags,
 )
+from app.core.contact_norm import (
+    ContactNormalizationError,
+    classify_stored_phone,
+    email_candidates,
+    normalize_email,
+    normalize_phone,
+    phone_candidates,
+)
+from app.core.sql import LIKE_ESCAPE, like_pattern
 from app.modules.errors import ConflictError, NotFoundError, ValidationError
 
 from ._common import (

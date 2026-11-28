@@ -18,9 +18,9 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.catalog.models import Product, ProductVariant
 from app.applications.apparel.modules.inventory.models import InventoryCostLayer, InventoryLot
+from app.core.errors import ValidationError
 from app.platform.settings.capabilities import shop_capabilities
 
 

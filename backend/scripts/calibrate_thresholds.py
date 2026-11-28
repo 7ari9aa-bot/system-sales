@@ -28,7 +28,6 @@ from pathlib import Path
 
 from _bootstrap import load_settings, session_factory
 
-from app.core.errors import ExternalProviderError
 from app.applications.apparel.modules.ai.agents.customer.evaluation.metrics import (
     CaseResult,
     confident_wrong_rate,
@@ -38,6 +37,7 @@ from app.applications.apparel.modules.ai.agents.customer.evaluation.metrics impo
 )
 from app.applications.apparel.modules.ai.agents.customer.vision.reranker import rerank_candidates
 from app.applications.apparel.modules.ai.agents.customer.vision.retrieval import retrieve_candidates
+from app.core.errors import ExternalProviderError
 
 MIME_BY_SUFFIX = {
     ".jpg": "image/jpeg",

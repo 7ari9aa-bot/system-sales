@@ -52,7 +52,10 @@ async def test_handoff_enabled_gate_returns_disabled():
 
 async def test_analytics_agent_disabled_returns_unsupported():
     """When analytics_agent.enabled is False, run_sales_analysis returns UNSUPPORTED_ANALYSIS."""
-    from app.applications.apparel.modules.ai.agents.sales_intelligence.agent import AnalysisResult, run_sales_analysis
+    from app.applications.apparel.modules.ai.agents.sales_intelligence.agent import (
+        AnalysisResult,
+        run_sales_analysis,
+    )
     from app.applications.apparel.modules.analytics.contracts import Outcome
 
     class FakeSettingsService:
@@ -101,7 +104,9 @@ def test_auto_close_shifts_job_registered():
 
 def test_handover_to_human_args_schema():
     """HandoverToHumanArgs accepts the four allowed reasons."""
-    from app.applications.apparel.modules.ai.agents.customer.tools.support import HandoverToHumanArgs
+    from app.applications.apparel.modules.ai.agents.customer.tools.support import (
+        HandoverToHumanArgs,
+    )
 
     for reason in ("complex_problem", "missing_data", "customer_request", "complaint"):
         args = HandoverToHumanArgs(reason=reason, summary="test summary")

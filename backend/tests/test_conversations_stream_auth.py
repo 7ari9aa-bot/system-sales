@@ -32,8 +32,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.requests import Request
 
-from app.core.errors import DomainError, PermissionDeniedError, build_error_body
-from app.core.security import create_access_token, hash_password
 from app.applications.apparel.modules.conversations.router import (
     router as conversations_router,
 )
@@ -42,6 +40,8 @@ from app.applications.apparel.modules.conversations.router import (
     stream_conversations,
 )
 from app.applications.apparel.modules.conversations.service import ConversationService
+from app.core.errors import DomainError, PermissionDeniedError, build_error_body
+from app.core.security import create_access_token, hash_password
 from app.platform.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
 from app.platform.identity.models import Tenant, User
 

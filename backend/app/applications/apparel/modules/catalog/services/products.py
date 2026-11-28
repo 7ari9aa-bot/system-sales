@@ -8,13 +8,13 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.sql import like_pattern
 from app.applications.apparel.modules.catalog.limits import MATERIAL_MAX_LENGTH, SEASON_MAX_LENGTH
 from app.applications.apparel.modules.catalog.models import Product, ProductVariant
 from app.applications.apparel.modules.catalog.services._common import (
     _PRODUCT_STATUSES,
     _positive_decimal,
 )
+from app.core.sql import like_pattern
 from app.modules.errors import ConflictError, NotFoundError, ValidationError
 
 
@@ -235,8 +235,8 @@ class ProductServiceMixin:
         and anything other than this tenant's is a refusal. A ``Currency`` field
         is the difference between a price and a wrong invoice.
         """
-        from app.core.tenancy import resolve_tenant_currency
         from app.applications.apparel.modules.catalog.services import CatalogService
+        from app.core.tenancy import resolve_tenant_currency
 
         tenant_currency = await resolve_tenant_currency(session, tenant_id)
         code = (currency or tenant_currency).upper()

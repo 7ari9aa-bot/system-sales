@@ -64,7 +64,9 @@ def test_thousands_separator_is_the_same_number():
 
 
 def test_window_length_rides_the_fact():
-    from app.applications.apparel.modules.ai.agents.sales_intelligence.tools import _fact_payload as payload_of
+    from app.applications.apparel.modules.ai.agents.sales_intelligence.tools import (
+        _fact_payload as payload_of,
+    )
 
     end = datetime(2026, 10, 16, tzinfo=UTC)
     fact = SimpleNamespace(

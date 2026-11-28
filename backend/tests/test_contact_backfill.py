@@ -32,6 +32,9 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.applications.apparel.modules.customers.models import Customer
+from app.applications.apparel.modules.customers.router import router
+from app.applications.apparel.modules.customers.service import CustomerService
 from app.core.contact_norm import (
     STATE_BLANK,
     STATE_CANONICAL,
@@ -43,9 +46,6 @@ from app.core.contact_norm import (
     find_canonical_collisions,
     legacy_fabrication,
 )
-from app.applications.apparel.modules.customers.models import Customer
-from app.applications.apparel.modules.customers.router import router
-from app.applications.apparel.modules.customers.service import CustomerService
 
 EGYPT = "+201001234567"
 IRAQI_MOBILE = "+9647701234567"

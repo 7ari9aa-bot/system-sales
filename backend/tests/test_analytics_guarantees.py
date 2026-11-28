@@ -22,8 +22,15 @@ from app.applications.apparel.modules.analytics.contracts import (
 )
 from app.applications.apparel.modules.analytics.coverage import missing_coverage
 from app.applications.apparel.modules.analytics.maturity import maturity_status
-from app.applications.apparel.modules.analytics.numbers import NumberPolicy, free_numerals, render_answer
-from app.applications.apparel.modules.analytics.validators import validate_finding, validate_response
+from app.applications.apparel.modules.analytics.numbers import (
+    NumberPolicy,
+    free_numerals,
+    render_answer,
+)
+from app.applications.apparel.modules.analytics.validators import (
+    validate_finding,
+    validate_response,
+)
 
 # ------------------------------------------------------------- maturity ---
 

@@ -29,7 +29,6 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.errors import ConflictError, NotFoundError, ValidationError
 from app.applications.apparel.modules.purchasing.catalog_lookup import existing_variant_ids
 from app.applications.apparel.modules.purchasing.models import (
     GOODS_RECEIPT_CONDITIONS,
@@ -44,6 +43,7 @@ from app.applications.apparel.modules.purchasing.models import (
     VariantCost,
     VariantCostHistory,
 )
+from app.modules.errors import ConflictError, NotFoundError, ValidationError
 from app.platform.settings.service import SettingsService
 
 

@@ -62,9 +62,9 @@ def test_profile_wire_refuses_unknown_default_method() -> None:
 
 
 def test_stale_session_is_refused_fresh_one_is_not() -> None:
-    from app.modules.errors import ConflictError
     from app.applications.apparel.modules.pos.models import PosSession
     from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.errors import ConflictError
 
     fresh = PosSession(register_id=uuid.uuid4(), opened_at=datetime.now(UTC))
     PosService._ensure_session_current(fresh)
@@ -132,8 +132,8 @@ async def _customer(db, tenant_ctx):
 
 
 async def test_one_open_drawer_per_user(db, tenant_ctx):
-    from app.modules.errors import ConflictError
     from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.errors import ConflictError
 
     register_a = await _register(db, tenant_ctx)
     register_b = await _register(db, tenant_ctx)
@@ -195,9 +195,9 @@ async def test_per_method_floats_are_written_and_cash_mirrors(db, tenant_ctx):
 
 
 async def test_float_method_outside_profile_is_refused(db, tenant_ctx):
-    from app.modules.errors import ValidationError
     from app.applications.apparel.modules.pos.profiles import PosProfileService
     from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.errors import ValidationError
 
     warehouse = await _warehouse(db, tenant_ctx)
     profile = await PosProfileService.create(
@@ -220,8 +220,8 @@ async def test_float_method_outside_profile_is_refused(db, tenant_ctx):
 
 
 async def test_stale_session_refuses_to_sell(db, tenant_ctx):
-    from app.modules.errors import ConflictError
     from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.errors import ConflictError
 
     register = await _register(db, tenant_ctx)
     pos_session = await PosService.open_session(db, tenant_ctx.tenant_id, register.id)
@@ -277,9 +277,9 @@ async def test_close_preview_shows_the_days_figures_and_closing_balance(db, tena
 
 
 async def test_profile_cannot_be_disabled_with_open_session(db, tenant_ctx):
-    from app.modules.errors import ConflictError
     from app.applications.apparel.modules.pos.profiles import PosProfileService
     from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.errors import ConflictError
 
     warehouse = await _warehouse(db, tenant_ctx)
     profile = await PosProfileService.create(
@@ -319,8 +319,8 @@ async def test_closing_a_shift_clears_its_parked_carts_and_only_its_own(db, tena
     After the close nobody could resume it, so the close deletes it in the same transaction.
     Another drawer's carts are not touched.
     """
-    from app.modules.errors import NotFoundError
     from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.errors import NotFoundError
 
     register = await _register(db, tenant_ctx)
     other_register = await _register(db, tenant_ctx)

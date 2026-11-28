@@ -17,7 +17,11 @@ import httpx
 import pytest
 
 from app.applications.apparel.modules.einvoice.models import EInvoiceDevice
-from app.applications.apparel.modules.einvoice.ports import EInvoiceContext, InvoiceLineItem, PartyInfo
+from app.applications.apparel.modules.einvoice.ports import (
+    EInvoiceContext,
+    InvoiceLineItem,
+    PartyInfo,
+)
 from app.applications.apparel.modules.einvoice.providers.eta.mock_authority import MockAuthority
 from app.applications.apparel.modules.einvoice.providers.eta.notifications import stored_status
 from app.applications.apparel.modules.einvoice.providers.eta.provider import (

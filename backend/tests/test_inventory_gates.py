@@ -26,14 +26,14 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.applications.apparel.modules.inventory.models import InventoryMovement
+from app.applications.apparel.modules.inventory.router import router as inventory_router
 from app.main import create_app
 from app.platform.identity.deps import (
     AuthedUser,
     TenantContext,
     get_tenant_ctx,
 )
-from app.applications.apparel.modules.inventory.models import InventoryMovement
-from app.applications.apparel.modules.inventory.router import router as inventory_router
 
 
 def _permission_codes(routes, path: str, method: str) -> set[str]:

@@ -13,8 +13,8 @@ import uuid
 import pytest
 from fakeredis.aioredis import FakeRedis
 
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.customers import meta_oauth as mo
+from app.core.errors import ValidationError
 
 TENANT = uuid.uuid4()
 USER = str(uuid.uuid4())

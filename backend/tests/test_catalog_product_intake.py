@@ -14,11 +14,11 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
+from app.applications.apparel.modules.catalog.service import CatalogService
+from app.applications.apparel.modules.catalog.services.variants import ConflictError
 from app.core.idempotency import IdempotencyMiddleware
 from app.core.middleware import RateLimitMiddleware
 from app.main import create_app
-from app.applications.apparel.modules.catalog.service import CatalogService
-from app.applications.apparel.modules.catalog.services.variants import ConflictError
 from app.platform.identity.deps import get_db, get_tenant_ctx
 from tests._pos_helpers import _warehouse, ctx_for
 
@@ -144,7 +144,10 @@ async def test_a_variant_that_fails_takes_the_whole_product_down_with_it(db, ten
     endpoint raises. The test session is already inside the test's transaction, so the rollback
     is proven here with the equivalent savepoint around the endpoint call itself.
     """
-    from app.applications.apparel.modules.catalog.routers.products import ProductIntakeRequest, intake_product
+    from app.applications.apparel.modules.catalog.routers.products import (
+        ProductIntakeRequest,
+        intake_product,
+    )
 
     owner = await ctx_for(db, tenant_ctx, "owner")
     slug = f"t-{uuid.uuid4().hex[:10]}"

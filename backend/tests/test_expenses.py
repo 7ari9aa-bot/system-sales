@@ -9,11 +9,15 @@ import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 
-from app.main import create_app
-from app.modules.errors import ConflictError, NotFoundError, ValidationError
-from app.applications.apparel.modules.expenses.service import ExpenseService, NumberingService, exact_money
+from app.applications.apparel.modules.expenses.service import (
+    ExpenseService,
+    NumberingService,
+    exact_money,
+)
 from app.applications.apparel.modules.pos.models import PosCashMovement
 from app.applications.apparel.modules.pos.service import PosService
+from app.main import create_app
+from app.modules.errors import ConflictError, NotFoundError, ValidationError
 
 
 def test_expense_routes_are_mounted_and_guarded_against_double_submit() -> None:

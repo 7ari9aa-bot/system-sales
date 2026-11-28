@@ -440,8 +440,8 @@ async def _create_customer(
     arriving from a channel: contacts canonicalised, a live duplicate refused. A row the check let
     through can still lose a race to a customer created a second ago; that is this row's error.
     """
-    from app.core.contact_norm import ContactNormalizationError
     from app.applications.apparel.modules.customers.service import CustomerService
+    from app.core.contact_norm import ContactNormalizationError
 
     try:
         customer = await CustomerService.create_from_import(
@@ -477,8 +477,8 @@ async def _attach_image(
     """
     import hashlib
 
-    from app.core.storage import FetchedMedia, get_storage
     from app.applications.apparel.modules.catalog.service import CatalogService
+    from app.core.storage import FetchedMedia, get_storage
 
     storage = get_storage()
     if not storage.configured:

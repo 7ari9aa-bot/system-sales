@@ -12,7 +12,9 @@ ever reached. ``deposits`` owns ``/orders/deposit-policies`` beside ``orders``'
 is ever reordered.
 """
 
-from app.applications.apparel.modules.orders.routers import deposits as _deposits  # noqa: F401  (must precede orders)
+from app.applications.apparel.modules.orders.routers import (
+    deposits as _deposits,  # noqa: F401  (must precede orders)
+)
 from app.applications.apparel.modules.orders.routers import orders as _orders  # noqa: F401
 from app.applications.apparel.modules.orders.routers import payments as _payments  # noqa: F401
 from app.applications.apparel.modules.orders.routers import shipments as _shipments  # noqa: F401

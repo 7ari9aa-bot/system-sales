@@ -29,7 +29,6 @@ from types import SimpleNamespace
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from app.main import create_app
 from app.applications.apparel.modules.conversations.gateway import meta_page_events
 from app.applications.apparel.modules.conversations.gateway.meta_page_events import (
     FACEBOOK,
@@ -41,6 +40,7 @@ from app.applications.apparel.modules.conversations.gateway.meta_page_events imp
     verify_page_request,
 )
 from app.applications.apparel.modules.conversations.routers import webhooks as webhook_routes
+from app.main import create_app
 
 PAGE_SECRET = "page-app-secret"
 VERIFY_TOKEN = "page-verify-token"

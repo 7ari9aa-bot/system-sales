@@ -16,9 +16,14 @@ from unittest.mock import MagicMock
 import pytest
 from sqlalchemy import select
 
-from app.applications.apparel.modules.conversations.gateway.base import OutboundMessage, ProviderCredentials
+from app.applications.apparel.modules.conversations.gateway.base import (
+    OutboundMessage,
+    ProviderCredentials,
+)
 from app.applications.apparel.modules.conversations.gateway.instagram import InstagramProviderError
-from app.applications.apparel.modules.conversations.gateway.instagram_limits import classify_instagram_error
+from app.applications.apparel.modules.conversations.gateway.instagram_limits import (
+    classify_instagram_error,
+)
 from app.applications.apparel.modules.conversations.service import ConversationService
 from app.applications.apparel.modules.customers.models import Customer
 from app.platform.platform.models import Integration

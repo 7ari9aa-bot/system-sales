@@ -16,8 +16,8 @@ import uuid
 
 from sqlalchemy import select
 
-from app.core.errors import NotFoundError
 from app.applications.apparel.modules.ai.chat import service as chat_service
+from app.core.errors import NotFoundError
 from app.platform.voice.domain.models import VoiceSessionRow
 
 DEFAULT_TITLE = "محادثة صوتية"

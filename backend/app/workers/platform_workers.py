@@ -226,9 +226,9 @@ async def retry_failed_webhook_events(
     to processed. Returns the number of rows handled (processed or re-marked
     failed/dead).
     """
-    from app.core.config import get_settings
     from app.applications.apparel.modules.conversations.gateway.ingest import IngestService
     from app.applications.apparel.modules.conversations.gateway.registry import get_adapter
+    from app.core.config import get_settings
 
     stmt = (
         select(WebhookEvent)

@@ -13,8 +13,8 @@ from __future__ import annotations
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
-from app.core.errors import NotFoundError
 from app.applications.apparel.modules.catalog.external.csv_import import CSVImportService
+from app.core.errors import NotFoundError
 from app.platform.imports import service as import_service
 from app.platform.settings.service import SettingsService
 

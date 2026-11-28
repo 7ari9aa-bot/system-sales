@@ -59,11 +59,11 @@ from fastapi import FastAPI, HTTPException, Query
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ValidationError
-from app.main import create_app
 from app.applications.apparel.modules.analytics import router as analytics_router
 from app.applications.apparel.modules.analytics import service as analytics_service
 from app.applications.apparel.modules.analytics.timekit import ResolvedTimezone
+from app.core.errors import ValidationError
+from app.main import create_app
 from app.platform.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
 from tests.test_analytics_correctness import _collected
 

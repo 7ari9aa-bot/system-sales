@@ -6,9 +6,9 @@ import pytest
 import sqlalchemy as sa
 
 import app.core.model_registry  # noqa: F401  (loads every table so foreign keys resolve)
+from app.applications.apparel.modules.catalog.service import CatalogService
 from app.core.errors import ValidationError
 from app.core.storage import FetchedMedia, StoredMedia
-from app.applications.apparel.modules.catalog.service import CatalogService
 from app.platform.imports import apply as apply_mod
 from app.platform.imports import normalize as n
 from app.platform.imports.apply import IMAGE_BATCH_LIMIT, SHEET_ORDER, ApplyError

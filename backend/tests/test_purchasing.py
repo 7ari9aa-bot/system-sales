@@ -10,9 +10,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from app.main import create_app
 from app.applications.apparel.modules.catalog.service import CatalogService
-from app.modules.errors import ConflictError, NotFoundError, ValidationError
 from app.applications.apparel.modules.inventory.service import InventoryService
 from app.applications.apparel.modules.orders.errors import InsufficientStockError
 from app.applications.apparel.modules.purchasing.service import (
@@ -24,6 +22,8 @@ from app.applications.apparel.modules.purchasing.service import (
     moving_average,
     positive_int,
 )
+from app.main import create_app
+from app.modules.errors import ConflictError, NotFoundError, ValidationError
 
 D = Decimal
 

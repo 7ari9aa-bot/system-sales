@@ -21,9 +21,9 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
+from app.applications.apparel.modules.catalog.models import ProductVariant as Variant
 from app.core.audit import write_audit_row
 from app.core.errors import ConflictError, PayloadTooLargeError, ValidationError
-from app.applications.apparel.modules.catalog.models import ProductVariant as Variant
 from app.platform.identity.deps import TenantContext, require_permission
 from app.platform.imports import service
 from app.platform.imports.models import ImportSession
@@ -142,8 +142,8 @@ async def upload_image_zip(ctx: Ctx, request: Request, filename: str = "images.z
     import io
     import zipfile
 
-    from app.core.storage import FetchedMedia, get_storage
     from app.applications.apparel.modules.catalog.service import CatalogService
+    from app.core.storage import FetchedMedia, get_storage
     from app.platform.imports.image_zip import (
         MAX_ENTRIES,
         MAX_IMAGES_PER_SKU,

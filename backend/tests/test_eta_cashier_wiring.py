@@ -428,8 +428,12 @@ class TestReturnOnASaleFromBeforeTheShopJoined:
         import httpx
 
         from app.applications.apparel.modules.einvoice.providers.eta.delivery import deliver_device
-        from app.applications.apparel.modules.einvoice.providers.eta.mock_authority import MockAuthority
-        from app.applications.apparel.modules.einvoice.providers.eta.provider import EtaEInvoiceProvider
+        from app.applications.apparel.modules.einvoice.providers.eta.mock_authority import (
+            MockAuthority,
+        )
+        from app.applications.apparel.modules.einvoice.providers.eta.provider import (
+            EtaEInvoiceProvider,
+        )
 
         tid = tenant_ctx.tenant_id
         register, shift, variant, ctx = await _shop(db, tid, enabled=False)
@@ -483,7 +487,10 @@ class TestReferenceLessReturnAgainstTheOfficialPage:
         from datetime import UTC, datetime
 
         from app.applications.apparel.modules.einvoice.providers.eta import builder
-        from app.applications.apparel.modules.einvoice.providers.eta.codes import ReceiptType, ReturnReason
+        from app.applications.apparel.modules.einvoice.providers.eta.codes import (
+            ReceiptType,
+            ReturnReason,
+        )
         from tests.test_eta_ereceipt_core import _receipt
 
         base = _receipt(
@@ -498,7 +505,9 @@ class TestReferenceLessReturnAgainstTheOfficialPage:
 
     def _errors(self, doc):
         """Only the rules this class is about (CF332-CF335); the rest of the document is not."""
-        from app.applications.apparel.modules.einvoice.providers.eta.mock_authority import MockAuthority
+        from app.applications.apparel.modules.einvoice.providers.eta.mock_authority import (
+            MockAuthority,
+        )
 
         found = MockAuthority()._validate(doc, {})
         return {e["code"] for e in found if e["code"] in {"CF332", "CF333", "CF334", "CF335"}}

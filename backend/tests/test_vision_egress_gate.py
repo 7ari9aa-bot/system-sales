@@ -29,7 +29,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 import app.applications.apparel.modules.ai.hooks as hooks_mod
 from app.applications.apparel.modules.ai.agents.customer import turn as turn_module
-from app.applications.apparel.modules.ai.agents.customer.turn import TurnInput, TurnOutcome, run_customer_turn
+from app.applications.apparel.modules.ai.agents.customer.turn import (
+    TurnInput,
+    TurnOutcome,
+    run_customer_turn,
+)
 from app.applications.apparel.modules.ai.hooks import maybe_auto_reply
 from app.applications.apparel.modules.ai.models import Agent
 from app.applications.apparel.modules.ai.runtime import AgentRunner, AgentRunResult

@@ -15,7 +15,11 @@ import inspect
 
 import pytest
 
-from app.applications.apparel.modules.ai.core.registry import AgentCapability, AgentDefinition, AgentRegistry
+from app.applications.apparel.modules.ai.core.registry import (
+    AgentCapability,
+    AgentDefinition,
+    AgentRegistry,
+)
 
 THIRD_KIND = "inventory_ops"
 # A tool the CUSTOMER agent owns — the third kind must NOT be able to use it.

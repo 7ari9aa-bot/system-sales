@@ -895,8 +895,8 @@ async def main() -> None:
         await conn.close()
 
     try:
-        from app.core.db import get_sessionmaker
         from app.applications.apparel.modules.ai.core.provisioning import backfill_all_tenants
+        from app.core.db import get_sessionmaker
 
         async with get_sessionmaker()() as sa_session:
             async with sa_session.begin():

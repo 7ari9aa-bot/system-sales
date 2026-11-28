@@ -29,7 +29,10 @@ import app.applications.apparel.modules.ai.agents.customer.definition  # noqa: F
 from app.applications.apparel.modules.ai import hooks
 from app.applications.apparel.modules.ai.agents.customer.definition import CUSTOMER_SYSTEM_PROMPT
 from app.applications.apparel.modules.ai.core.registry import AgentRegistry
-from app.applications.apparel.modules.ai.handover import OPEN_HANDOVER_STATUSES, request_human_takeover
+from app.applications.apparel.modules.ai.handover import (
+    OPEN_HANDOVER_STATUSES,
+    request_human_takeover,
+)
 
 BACKEND_ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -196,7 +199,9 @@ def test_the_runtime_fallback_prompt_matches_the_canonical_reply_only_prompt():
     serves. It drifted once into teaching the agent to sell (the exact state
     the reply-only wave closed) — pin it to the canonical definition text so
     the two can never diverge again."""
-    from app.applications.apparel.modules.ai.agents.customer.definition import CUSTOMER_SYSTEM_PROMPT
+    from app.applications.apparel.modules.ai.agents.customer.definition import (
+        CUSTOMER_SYSTEM_PROMPT,
+    )
     from app.applications.apparel.modules.ai.runtime import DEFAULT_SYSTEM_PROMPT
 
     assert DEFAULT_SYSTEM_PROMPT == CUSTOMER_SYSTEM_PROMPT

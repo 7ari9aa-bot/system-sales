@@ -11,12 +11,12 @@ import sqlalchemy as sa
 from openpyxl import Workbook
 
 import app.core.model_registry  # noqa: F401  (loads every table so foreign keys resolve)
+from app.applications.apparel.modules.catalog.service import CatalogService
+from app.applications.apparel.modules.inventory.models import Warehouse
 from app.core.db import bind_tenant
 from app.core.errors import ConflictError, NotFoundError, ValidationError
-from app.applications.apparel.modules.catalog.service import CatalogService
 from app.platform.identity.models import Tenant
 from app.platform.imports import service
-from app.applications.apparel.modules.inventory.models import Warehouse
 
 
 def _xlsx(sheets: dict[str, list[list[object]]]) -> bytes:

@@ -14,13 +14,13 @@ from decimal import Decimal
 
 import pytest
 
-from app.core.errors import ValidationError
-from app.core.profit_report import ProfitReportService
 from app.applications.apparel.modules.catalog.apparel.matrix import COLOR_AXIS, SIZE_AXIS
 from app.applications.apparel.modules.catalog.service import CatalogService
 from app.applications.apparel.modules.inventory.models import InventoryMovement, Warehouse
 from app.applications.apparel.modules.orders.models import Order, OrderItem
 from app.applications.apparel.modules.pos.models import PosReceipt, PosReturnLine  # noqa: F401
+from app.core.errors import ValidationError
+from app.core.profit_report import ProfitReportService
 
 pytestmark = pytest.mark.asyncio
 
@@ -533,7 +533,10 @@ async def test_stock_value_at_cost_comes_from_the_live_cost_layers(db, tenant_ct
 
 
 async def test_stock_already_sold_out_of_a_layer_is_not_valued(db, tenant_ctx) -> None:
-    from app.applications.apparel.modules.inventory.service import InventoryService, ValuationService
+    from app.applications.apparel.modules.inventory.service import (
+        InventoryService,
+        ValuationService,
+    )
 
     tid = tenant_ctx.tenant_id
     wh = await _wh(db, tid)
@@ -880,7 +883,10 @@ async def test_a_return_larger_than_the_sale_in_the_period_gives_no_margin(db, t
 
 
 async def test_a_layer_sold_out_to_zero_is_not_valued(db, tenant_ctx) -> None:
-    from app.applications.apparel.modules.inventory.service import InventoryService, ValuationService
+    from app.applications.apparel.modules.inventory.service import (
+        InventoryService,
+        ValuationService,
+    )
 
     tid = tenant_ctx.tenant_id
     wh = await _wh(db, tid)

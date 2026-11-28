@@ -14,18 +14,24 @@ from unittest.mock import MagicMock
 import pytest
 import sqlalchemy as sa
 
-from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.applications.apparel.modules.conversations.gateway.base import OutboundMessage
 from app.applications.apparel.modules.conversations.gateway.ingest import IngestService
-from app.applications.apparel.modules.conversations.gateway.whatsapp import REACTION_REMOVED, WhatsAppAdapter
+from app.applications.apparel.modules.conversations.gateway.whatsapp import (
+    REACTION_REMOVED,
+    WhatsAppAdapter,
+)
 from app.applications.apparel.modules.conversations.models import Message
-from app.applications.apparel.modules.conversations.routers._deps import ReactionRequest, SendMessageRequest
+from app.applications.apparel.modules.conversations.routers._deps import (
+    ReactionRequest,
+    SendMessageRequest,
+)
 from app.applications.apparel.modules.conversations.routers.inbox import (
     _present_messages,
     react_to_message,
     send_message,
 )
 from app.applications.apparel.modules.conversations.service import ConversationService
+from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.workers.message_worker import MessageWorker, PermanentError
 from tests._pos_helpers import ctx_for
 

@@ -17,9 +17,9 @@ from pathlib import Path
 import httpx
 import pytest
 
-from app.core.errors import ExternalProviderError, ValidationError
 from app.applications.apparel.modules.conversations.gateway import facebook_pages as fp
 from app.applications.apparel.modules.conversations.gateway import facebook_video as fv
+from app.core.errors import ExternalProviderError, ValidationError
 
 FIX = Path(__file__).parent / "fixtures"
 CREDS = {"api_key": "page-token", "account_id": "111"}

@@ -42,11 +42,11 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.db import TENANT_GUC, bind_tenant
-from app.main import create_app
 from app.applications.apparel.modules.customers.models import Customer
 from app.applications.apparel.modules.customers.router import router as customers_router
 from app.applications.apparel.modules.customers.service import CustomerService
+from app.core.db import TENANT_GUC, bind_tenant
+from app.main import create_app
 from app.modules.errors import NotFoundError
 from app.platform.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
 from app.platform.identity.models import Tenant

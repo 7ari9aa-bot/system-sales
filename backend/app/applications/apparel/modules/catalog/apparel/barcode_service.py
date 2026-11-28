@@ -14,9 +14,9 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.sequences import next_sequence
 from app.applications.apparel.modules.catalog.apparel.barcode import internal_ean13, is_internal
 from app.applications.apparel.modules.catalog.models import ProductIdentifier, ProductVariant
+from app.core.sequences import next_sequence
 from app.modules.errors import ConflictError, NotFoundError, ValidationError
 
 COUNTER_KIND = "BC"

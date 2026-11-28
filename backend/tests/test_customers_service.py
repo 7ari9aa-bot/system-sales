@@ -175,11 +175,14 @@ async def test_identity_merge_full_flow(db, tenant_ctx):
     """§27-28: merge remaps children, tombstones loser, writes event+audit."""
     from sqlalchemy import select
 
-    from app.core.events.writer import add_outbox_event
     from app.applications.apparel.modules.conversations.models import Conversation
     from app.applications.apparel.modules.conversations.service import ConversationService
     from app.applications.apparel.modules.customers.models import Customer, IdentityMergeEvent
-    from app.applications.apparel.modules.customers.service import CustomerService, IdentityMergeService
+    from app.applications.apparel.modules.customers.service import (
+        CustomerService,
+        IdentityMergeService,
+    )
+    from app.core.events.writer import add_outbox_event
     from app.platform.platform.models import AuditLog
 
     # two customers, each with an identity + a conversation each
@@ -266,8 +269,8 @@ async def test_identity_merge_full_flow(db, tenant_ctx):
 async def test_a_tombstoned_phone_never_adopts_a_new_channel_identity(db: AsyncSession, tenant_ctx):
     """§143: contact resolution skips dead rows, so an erased customer's phone
     cannot quietly become the handle for a new live record."""
-    from app.core.errors import ConflictError
     from app.applications.apparel.modules.customers.models import Customer
+    from app.core.errors import ConflictError
 
     tenant_id = tenant_ctx.tenant_id
     phone = "+201000000009"

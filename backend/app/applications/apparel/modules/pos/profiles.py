@@ -18,8 +18,13 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.applications.apparel.modules.pos.models import (
+    PosProfile,
+    PosProfileUser,
+    PosRegister,
+    PosSession,
+)
 from app.modules.errors import ConflictError, NotFoundError, ValidationError
-from app.applications.apparel.modules.pos.models import PosProfile, PosProfileUser, PosRegister, PosSession
 
 #: The closed payment vocabulary — must match ``orders/service._PAYMENT_METHODS``.
 PAYMENT_METHODS = ("cash", "card", "wallet", "bank_transfer")

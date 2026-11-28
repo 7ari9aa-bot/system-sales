@@ -13,7 +13,10 @@ import uuid
 from app.applications.apparel.modules.ai.agents.customer import turn as turn_module
 from app.applications.apparel.modules.ai.agents.customer.state import apply_patch
 from app.applications.apparel.modules.ai.agents.customer.turn import TurnInput, run_customer_turn
-from app.applications.apparel.modules.ai.agents.customer.vision.schemas import Confidence, MatchResult
+from app.applications.apparel.modules.ai.agents.customer.vision.schemas import (
+    Confidence,
+    MatchResult,
+)
 from app.applications.apparel.modules.ai.runtime import AgentRunResult
 
 PRODUCT_A = str(uuid.uuid4())
@@ -429,7 +432,9 @@ async def test_deadline_exceeded_is_surfaced(db, tenant_ctx):
 
 
 def test_unsourced_numerals_allows_zero_and_the_customers_own_numbers() -> None:
-    from app.applications.apparel.modules.ai.agents.customer.grounding import check_unsourced_numerals
+    from app.applications.apparel.modules.ai.agents.customer.grounding import (
+        check_unsourced_numerals,
+    )
 
     assert check_unsourced_numerals("ملقتش حاجة، 0 نتيجة.", "عندكم بنطلون؟") is None
     assert check_unsourced_numerals("تمام، 2 تيشرت", "عايز 2 تيشرت") is None

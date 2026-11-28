@@ -14,8 +14,8 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import NotFoundError
 from app.applications.apparel.modules.ai.models import Agent
+from app.core.errors import NotFoundError
 
 
 async def resolve_agent_by_kind(

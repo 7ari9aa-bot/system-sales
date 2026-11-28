@@ -100,9 +100,9 @@ async def _customer(db, tenant_ctx):
 
 async def test_profile_scopes_scan_and_browse(db, tenant_ctx):
     from app.applications.apparel.modules.catalog.service import CatalogService
-    from app.modules.errors import ValidationError
     from app.applications.apparel.modules.pos.profiles import PosProfileService
     from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.errors import ValidationError
 
     warehouse = await _warehouse(db, tenant_ctx)
     inside = await CatalogService.create_category(db, tenant_ctx.tenant_id, name="داخل النطاق")
@@ -200,11 +200,11 @@ async def test_receipts_carry_derived_return_state(db, tenant_ctx):
 async def test_receipt_email_queues_an_event_and_refuses_when_unconfigured(
     db, tenant_ctx, monkeypatch
 ):
+    from app.applications.apparel.modules.pos.service import PosService
     from app.core.config import Settings
     from app.core.events.schemas import DOMAIN_EVENT_TYPES
     from app.modules.errors import ValidationError
     from app.platform.platform.models import OutboxEvent
-    from app.applications.apparel.modules.pos.service import PosService
 
     register = await _register(db, tenant_ctx)
     pos_session = await PosService.open_session(db, tenant_ctx.tenant_id, register.id)

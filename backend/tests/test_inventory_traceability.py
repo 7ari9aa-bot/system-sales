@@ -10,8 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 import app.applications.apparel.modules.purchasing.models  # noqa: F401
 from app.applications.apparel.modules.catalog.service import CatalogService
-from app.modules.errors import ConflictError, ValidationError
 from app.applications.apparel.modules.inventory.service import TraceabilityService
+from app.modules.errors import ConflictError, ValidationError
 
 # ═══════════════════════════════════════════════════════════════════════════
 # 6.3 Tracking Policy and Mandatory Expiry Enforcement

@@ -9,10 +9,14 @@ from sqlalchemy import func, select
 
 from app.applications.apparel.modules.catalog.apparel.matrix import COLOR_AXIS, SIZE_AXIS
 from app.applications.apparel.modules.catalog.apparel.service import ApparelMatrixService as M
-from app.applications.apparel.modules.catalog.models import ProductOption, ProductVariant, ProductVariantOptionValue
+from app.applications.apparel.modules.catalog.models import (
+    ProductOption,
+    ProductVariant,
+    ProductVariantOptionValue,
+)
 from app.applications.apparel.modules.catalog.service import CatalogService
-from app.modules.errors import ConflictError, NotFoundError, ValidationError
 from app.applications.apparel.modules.inventory.service import InventoryService
+from app.modules.errors import ConflictError, NotFoundError, ValidationError
 from tests.test_pos_returns import _warehouse
 
 pytestmark = pytest.mark.asyncio

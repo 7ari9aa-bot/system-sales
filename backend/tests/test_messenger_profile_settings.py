@@ -11,8 +11,10 @@ import json
 import httpx
 import pytest
 
+from app.applications.apparel.modules.conversations.gateway.messenger_profile import (
+    MessengerProfile,
+)
 from app.core.errors import ValidationError
-from app.applications.apparel.modules.conversations.gateway.messenger_profile import MessengerProfile
 
 TOKEN = "page-token"
 

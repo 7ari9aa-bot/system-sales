@@ -34,7 +34,6 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ValidationError
 from app.applications.apparel.modules.pricing.models import (
     DISCOUNT_KINDS,
     DISCOUNT_SCOPES,
@@ -42,6 +41,7 @@ from app.applications.apparel.modules.pricing.models import (
     PriceList,
     PriceListItem,
 )
+from app.core.errors import ValidationError
 
 # The settings this module reads. Kept literal so the settings guard sees them.
 _KEYS = (
@@ -361,8 +361,8 @@ class PricingService:
         ``product_prices``. The previous query had no currency filter, which meant a tenant that
         ever changed currency could be quoted from a ladder it can no longer sell.
         """
-        from app.core.tenancy import resolve_tenant_currency
         from app.applications.apparel.modules.catalog.services import CatalogService
+        from app.core.tenancy import resolve_tenant_currency
 
         currency = await resolve_tenant_currency(self.session, self.tenant_id)
         ladders = await CatalogService.price_tiers_for_many(

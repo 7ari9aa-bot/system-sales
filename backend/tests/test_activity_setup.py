@@ -12,6 +12,7 @@ import uuid
 import pytest
 from sqlalchemy import select
 
+from app.applications.apparel.modules.catalog.models import Category
 from app.core.activity_setup import (
     DONE,
     NOT_STARTED,
@@ -24,7 +25,6 @@ from app.core.activity_setup import (
     skip_setup,
 )
 from app.core.errors import ValidationError
-from app.applications.apparel.modules.catalog.models import Category
 from app.platform.settings.presets import PRESETS
 from app.platform.settings.service import SettingsService
 

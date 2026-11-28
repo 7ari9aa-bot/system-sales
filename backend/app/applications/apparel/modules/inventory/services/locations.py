@@ -19,13 +19,13 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.errors import ConflictError, NotFoundError, ValidationError
 from app.applications.apparel.modules.inventory.models import (
     InventoryLocationBalance,
     InventoryLocationMovement,
     WarehouseLocation,
 )
 from app.applications.apparel.modules.inventory.services.balances import BalanceServiceMixin
+from app.modules.errors import ConflictError, NotFoundError, ValidationError
 
 _VALID_LOCATION_KINDS = frozenset(
     {

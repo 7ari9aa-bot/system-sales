@@ -13,7 +13,9 @@ from types import SimpleNamespace
 import pytest
 
 from app.applications.apparel.modules.conversations.gateway import ingest as ingest_mod
-from app.applications.apparel.modules.conversations.gateway.whatsapp import whatsapp_adapter as adapter
+from app.applications.apparel.modules.conversations.gateway.whatsapp import (
+    whatsapp_adapter as adapter,
+)
 from app.platform.platform.diagnostics import channel_problems
 
 

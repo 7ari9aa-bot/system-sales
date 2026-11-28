@@ -13,8 +13,10 @@ import uuid
 import httpx
 import pytest
 
-from app.core.errors import ExternalProviderError
-from app.applications.apparel.modules.conversations.gateway.base import OutboundMessage, ProviderCredentials
+from app.applications.apparel.modules.conversations.gateway.base import (
+    OutboundMessage,
+    ProviderCredentials,
+)
 from app.applications.apparel.modules.conversations.gateway.telegram import telegram_adapter
 from app.applications.apparel.modules.conversations.gateway.telegram_media import (
     MAX_BYTES,
@@ -24,6 +26,7 @@ from app.applications.apparel.modules.conversations.gateway.telegram_media impor
     file_field,
     send_method,
 )
+from app.core.errors import ExternalProviderError
 
 MB = 1024 * 1024
 LINK = "https://files.example/signed/abc?sig=1"

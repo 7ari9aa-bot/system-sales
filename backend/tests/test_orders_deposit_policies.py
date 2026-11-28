@@ -35,14 +35,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.db import bind_tenant
-from app.core.idempotency import IdempotencyMiddleware
-from app.core.middleware import RateLimitMiddleware
-from app.main import create_app
 from app.applications.apparel.modules.customers.service import CustomerService
-from app.modules.errors import NotFoundError, ValidationError
-from app.platform.identity.deps import AuthedUser, TenantContext, get_db, get_tenant_ctx
-from app.platform.identity.models import Tenant
 from app.applications.apparel.modules.orders.deposit import (
     BASE_GRAND_TOTAL,
     BASE_ITEMS_AFTER_DISCOUNTS,
@@ -53,6 +46,13 @@ from app.applications.apparel.modules.orders.deposit import (
 from app.applications.apparel.modules.orders.deposit_service import DepositService
 from app.applications.apparel.modules.orders.models import DepositPolicy, Order
 from app.applications.apparel.modules.orders.router import router as orders_router
+from app.core.db import bind_tenant
+from app.core.idempotency import IdempotencyMiddleware
+from app.core.middleware import RateLimitMiddleware
+from app.main import create_app
+from app.modules.errors import NotFoundError, ValidationError
+from app.platform.identity.deps import AuthedUser, TenantContext, get_db, get_tenant_ctx
+from app.platform.identity.models import Tenant
 
 API = "/api/v1/orders"
 

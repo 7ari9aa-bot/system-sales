@@ -14,7 +14,11 @@ import sqlalchemy as sa
 
 import app.core.model_registry  # noqa: F401
 from app.applications.apparel.modules.catalog.service import CatalogService
-from app.applications.apparel.modules.pos.eta_adapter import build_context, eta_settings, payment_method_for
+from app.applications.apparel.modules.pos.eta_adapter import (
+    build_context,
+    eta_settings,
+    payment_method_for,
+)
 from app.applications.apparel.modules.pos.models import PosReceipt
 from app.applications.apparel.modules.pos.service import PosService
 from app.platform.settings.service import SettingsService

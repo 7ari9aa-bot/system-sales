@@ -15,7 +15,10 @@ import pytest
 
 from app.applications.apparel.modules.ai.agents.sales_intelligence import tools as si
 from app.applications.apparel.modules.ai.agents.sales_intelligence.permissions import asking_with
-from app.applications.apparel.modules.ai.agents.sales_intelligence.tools import _si_data_status, _si_metric
+from app.applications.apparel.modules.ai.agents.sales_intelligence.tools import (
+    _si_data_status,
+    _si_metric,
+)
 from tests.test_si_why_tool import _orders
 
 pytestmark = pytest.mark.usefixtures("db")

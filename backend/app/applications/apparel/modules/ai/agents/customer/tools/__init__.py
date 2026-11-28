@@ -55,7 +55,10 @@ from app.applications.apparel.modules.ai.agents.customer.tools.orders import (
     GetMyOrdersArgs,
     _get_my_orders,
 )
-from app.applications.apparel.modules.ai.agents.customer.tools.specs import CUSTOMER_TOOL_SPECS, register_customer_tools
+from app.applications.apparel.modules.ai.agents.customer.tools.specs import (
+    CUSTOMER_TOOL_SPECS,
+    register_customer_tools,
+)
 from app.applications.apparel.modules.ai.agents.customer.tools.store import (
     GetStoreInfoArgs,
     SearchKnowledgeArgs,

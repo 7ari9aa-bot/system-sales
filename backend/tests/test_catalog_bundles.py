@@ -12,14 +12,14 @@ import uuid
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import InsufficientStockError
 from app.applications.apparel.modules.catalog.service import CatalogService
-from app.modules.errors import ConflictError, ValidationError
 from app.applications.apparel.modules.inventory.models import Warehouse
 from app.applications.apparel.modules.inventory.service import (
     InventoryBundleService,
     InventoryService,
 )
+from app.core.errors import InsufficientStockError
+from app.modules.errors import ConflictError, ValidationError
 
 
 async def _warehouse(db: AsyncSession, tenant_id: uuid.UUID) -> Warehouse:

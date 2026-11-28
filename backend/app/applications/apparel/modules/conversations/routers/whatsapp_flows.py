@@ -21,10 +21,15 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from app.core.errors import ConflictError, ExternalProviderError, ValidationError
-from app.applications.apparel.modules.conversations.gateway.whatsapp_flows import WhatsAppFlowsClient
-from app.applications.apparel.modules.conversations.routers._deps import TenantContext, require_permission
+from app.applications.apparel.modules.conversations.gateway.whatsapp_flows import (
+    WhatsAppFlowsClient,
+)
+from app.applications.apparel.modules.conversations.routers._deps import (
+    TenantContext,
+    require_permission,
+)
 from app.applications.apparel.modules.conversations.routers.inbox import _channel_config
+from app.core.errors import ConflictError, ExternalProviderError, ValidationError
 
 router = APIRouter(prefix="/whatsapp/flows", tags=["whatsapp-flows"])
 
