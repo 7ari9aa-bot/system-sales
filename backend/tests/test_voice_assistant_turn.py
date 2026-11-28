@@ -141,7 +141,9 @@ def wired(monkeypatch):
     monkeypatch.setattr(assistant_turn.transcript_sync, "complete_turn", fake_complete_turn)
     monkeypatch.setattr(assistant_turn, "_session_manager", lambda session: _Manager(seen))
     monkeypatch.setattr(assistant_turn, "bind_tenant", fake_bind)
-    monkeypatch.setattr("app.applications.apparel.modules.ai.chat.turns.run_chat_turn", fake_run_chat_turn)
+    monkeypatch.setattr(
+        "app.applications.apparel.modules.ai.chat.turns.run_chat_turn", fake_run_chat_turn
+    )
     return seen
 
 
