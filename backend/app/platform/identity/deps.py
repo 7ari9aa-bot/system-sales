@@ -341,6 +341,31 @@ async def _role_permissions(session: AsyncSession, role_id: uuid.UUID) -> set[st
     return {code for (code,) in rows}
 
 
+async def _workspace_role_permissions(
+    session: AsyncSession, *, user_id: uuid.UUID, workspace_id: uuid.UUID
+) -> set[str]:
+    """The codes the user's role grants in THIS workspace.
+
+    Tenant membership is not workspace membership (§151): belonging to the
+    account opened every business inside it with the tenant role's codes, so a
+    staff member hired for one shop carried the same permissions in the
+    distribution company. The membership row carries the role for the business,
+    and its codes are unioned in — additive, so a tenant role never loses what it
+    already had and the legacy role bridge keeps working.
+    """
+    role_id = (
+        await session.execute(
+            sa.select(WorkspaceMembership.role_id).where(
+                WorkspaceMembership.user_id == user_id,
+                WorkspaceMembership.workspace_id == workspace_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if not role_id:
+        return set()
+    return await _role_permissions(session, role_id)
+
+
 async def get_tenant_ctx(
     request: Request,
     session: DbSession,
@@ -476,6 +501,13 @@ async def build_tenant_context(
         location_id=location_hdr,
     )
     await bind_scope(session, scope_workspace_id, scope_location_id)
+    # §151 — the workspace's own role joins the tenant role here, after the scope
+    # is resolved: before this, permissions came from TenantUser.role_id alone and
+    # WorkspaceMembership.role_id was never read on the request path at all.
+    if scope_workspace_id is not None:
+        perms |= await _workspace_role_permissions(
+            session, user_id=user.id, workspace_id=scope_workspace_id
+        )
     # §151 Q4: publish the resolved scope for the request task — mixin rows and
     # outbox envelopes stamp from it. A contextvars .set() here is visible to
     # the endpoint (same task) and invisible to other requests (per-task copy).
