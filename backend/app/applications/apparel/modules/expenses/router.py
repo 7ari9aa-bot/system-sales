@@ -15,9 +15,21 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from app.applications.apparel.modules.expenses.service import ExpenseService
-from app.platform.identity.deps import TenantContext, require_permission
+from app.platform.applications.dependencies import workspace_gate
+from app.platform.identity.deps import TenantContext, get_tenant_ctx, require_permission
 
-router = APIRouter(prefix="/expenses", tags=["expenses"])
+
+# The module is part of the shop, so it carries the shop's licence gate like the
+# other core routers (route_gate.py). It is declared here because this router is
+# not in ROUTER_PERMISSIONS: its route contexts already name their own codes.
+async def _apparel_gate(ctx: TenantContext = Depends(get_tenant_ctx)):
+    """Licence and installation for the shop this module belongs to."""
+    return await workspace_gate("apparel", ctx)
+
+
+_APPAREL_LICENCE = Depends(_apparel_gate)
+
+router = APIRouter(prefix="/expenses", tags=["expenses"], dependencies=[_APPAREL_LICENCE])
 
 ReadCtx = Annotated[TenantContext, Depends(require_permission("orders:read"))]
 PostCtx = Annotated[TenantContext, Depends(require_permission("orders:write"))]

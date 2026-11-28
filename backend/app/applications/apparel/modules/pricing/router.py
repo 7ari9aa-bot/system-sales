@@ -10,10 +10,22 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, field_validator
 
-from app.platform.identity.deps import TenantContext, require_permission
 from app.applications.apparel.modules.pricing.service import PricingService
+from app.platform.applications.dependencies import workspace_gate
+from app.platform.identity.deps import TenantContext, get_tenant_ctx, require_permission
 
-router = APIRouter(prefix="/pricing", tags=["pricing"])
+
+# The module is part of the shop, so it carries the shop's licence gate like the
+# other core routers (route_gate.py). It is declared here because this router is
+# not in ROUTER_PERMISSIONS: its route contexts already name their own codes.
+async def _apparel_gate(ctx: TenantContext = Depends(get_tenant_ctx)):
+    """Licence and installation for the shop this module belongs to."""
+    return await workspace_gate("apparel", ctx)
+
+
+_APPAREL_LICENCE = Depends(_apparel_gate)
+
+router = APIRouter(prefix="/pricing", tags=["pricing"], dependencies=[_APPAREL_LICENCE])
 
 # Prices are a catalogue concern: the codes the roles already carry are the product ones, so
 # pricing needs no permission of its own.
