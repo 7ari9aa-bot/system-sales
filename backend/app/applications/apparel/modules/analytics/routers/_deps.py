@@ -8,6 +8,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from app.applications.apparel.guard import require_addon
 from app.core.errors import ValidationError
 from app.applications.apparel.modules.analytics import service as analytics_service
 from app.applications.apparel.modules.analytics.timekit import ResolvedTimezone
@@ -19,7 +20,15 @@ from app.platform.platform.metrics import (
     MetricRegistry as MetricRegistry,  # noqa: F401  — re-exported for metrics.py
 )
 
-router = APIRouter(prefix="/analytics", tags=["analytics"])
+# Analytics is an addon: the whole /analytics surface carries its code, declared
+# once here because every analytics sub-module hangs its routes on this router.
+_AI_INTELLIGENCE = Depends(require_addon("apparel.ai_intelligence.view"))
+
+router = APIRouter(
+    prefix="/analytics",
+    tags=["analytics"],
+    dependencies=[_AI_INTELLIGENCE],
+)
 
 MAX_WINDOW_DAYS = 365
 MAX_LOW_STOCK_THRESHOLD = 10_000

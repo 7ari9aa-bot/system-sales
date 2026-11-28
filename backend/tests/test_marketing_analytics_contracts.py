@@ -206,7 +206,7 @@ def _app(session: FakeSession, *, permissions: set[str] | None = None) -> FastAP
             user=AuthedUser(id=uuid.uuid4(), tenant_id=TENANT, role_code="owner"),
             tenant_id=TENANT,
             role_code="owner",
-            permission_codes=set(permissions or set()),
+            permission_codes=set(permissions or set()) | {"apparel.ai_intelligence.view"},
         )
 
     app.dependency_overrides[get_tenant_ctx] = _ctx
