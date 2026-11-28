@@ -196,6 +196,132 @@ class StoreMetricProfile:
         )
 
 
+# ── The apparel metrics ─────────────────────────────────────────────────────
+# A clothing shop is not measured by revenue alone: the questions an owner asks
+# are which size sold out, which colour came back, and what a season is worth
+# after markdown. These are declared on the same registry so they compile like
+# every other metric and carry a formula instead of living in a report script.
+#
+# Honest sources: units sold live on order_items, stock on inventory_balances,
+# movement on inventory_movements, variant attributes (size, colour, season) on
+# product_variants. Where a figure needs a join the source names both tables.
+_APPAREL_DIMENSIONS = ["product", "variant", "size", "colour", "season", "brand", "channel"]
+
+for _definition in (
+    MetricDefinition(
+        name="units_sold",
+        description="Units sold in the period, before returns are netted out.",
+        semantic_type="count",
+        value_definition="sum of order_items.quantity on non-cancelled orders",
+        attribution_event="order created",
+        attribution_timestamp=_PLACED_TS,
+        lifecycle_filter=_PLACED_LIFECYCLE,
+        maturity_policy=MaturityPolicy(kind="immediate"),
+        dimensions_allowed=_APPAREL_DIMENSIONS,
+        source="orders+order_items+product_variants",
+        version=METRIC_REGISTRY_VERSION,
+    ),
+    MetricDefinition(
+        name="sell_through",
+        description=(
+            "Units sold divided by units received for the same variant in the "
+            "period: the share of what was bought that actually left the shelf."
+        ),
+        semantic_type="ratio",
+        value_definition="units_sold / units_received (inventory_movements receipts)",
+        attribution_event="inventory received and units sold",
+        attribution_timestamp="inventory_movements.created_at",
+        lifecycle_filter=["movement_kind=receipt"],
+        maturity_policy=MaturityPolicy(kind="long_tail", settle_days=30),
+        dimensions_allowed=_APPAREL_DIMENSIONS,
+        source="inventory_movements+order_items+product_variants",
+        version=METRIC_REGISTRY_VERSION,
+    ),
+    MetricDefinition(
+        name="sell_through_by_size",
+        description="Sell-through split by size, so a broken size curve is visible per model.",
+        semantic_type="ratio",
+        value_definition="units_sold(size) / units_received(size)",
+        attribution_event="inventory received and units sold",
+        attribution_timestamp="inventory_movements.created_at",
+        lifecycle_filter=["movement_kind=receipt"],
+        maturity_policy=MaturityPolicy(kind="long_tail", settle_days=30),
+        dimensions_allowed=["product", "size", "season", "brand"],
+        source="inventory_movements+order_items+product_variants",
+        version=METRIC_REGISTRY_VERSION,
+    ),
+    MetricDefinition(
+        name="sell_through_by_colour",
+        description="Sell-through split by colour, for the colours that linger.",
+        semantic_type="ratio",
+        value_definition="units_sold(colour) / units_received(colour)",
+        attribution_event="inventory received and units sold",
+        attribution_timestamp="inventory_movements.created_at",
+        lifecycle_filter=["movement_kind=receipt"],
+        maturity_policy=MaturityPolicy(kind="long_tail", settle_days=30),
+        dimensions_allowed=["product", "colour", "season", "brand"],
+        source="inventory_movements+order_items+product_variants",
+        version=METRIC_REGISTRY_VERSION,
+    ),
+    MetricDefinition(
+        name="size_stockout_rate",
+        description=(
+            "Share of variant-size rows whose sellable quantity hit zero while the "
+            "rest of the model still had stock: the size that blocks the sale."
+        ),
+        semantic_type="ratio",
+        value_definition="variants with available=0 / variants in the model",
+        attribution_event="inventory balance observed",
+        attribution_timestamp="inventory_balances.updated_at",
+        lifecycle_filter=["available = on_hand - quarantined - reserved"],
+        maturity_policy=MaturityPolicy(kind="immediate"),
+        dimensions_allowed=["product", "size", "season", "brand"],
+        source="inventory_balances+product_variants",
+        version=METRIC_REGISTRY_VERSION,
+    ),
+    MetricDefinition(
+        name="return_rate_by_variant",
+        description="Returned units over sold units, split by size and colour and by reason.",
+        semantic_type="ratio",
+        value_definition="refunded/returned units / units_sold",
+        attribution_event="return completed",
+        attribution_timestamp="refunds.processed_at",
+        lifecycle_filter=["return processed"],
+        maturity_policy=MaturityPolicy(kind="carrier_curve", settle_days=7),
+        dimensions_allowed=["product", "variant", "size", "colour", "season", "reason"],
+        source="refunds+order_items+product_variants",
+        version=METRIC_REGISTRY_VERSION,
+    ),
+    MetricDefinition(
+        name="variant_gross_margin",
+        description="Money margin per variant after discount and cost of goods, not revenue.",
+        semantic_type="money",
+        value_definition="sum(net line total) - sum(unit cost x quantity)",
+        attribution_event="shipment delivered",
+        attribution_timestamp="shipments.delivered_at",
+        lifecycle_filter=["shipment_status=delivered"],
+        maturity_policy=MaturityPolicy(kind="carrier_curve", settle_days=7),
+        dimensions_allowed=_APPAREL_DIMENSIONS,
+        source="orders+order_items+product_variants+inventory_cost_layers",
+        version=METRIC_REGISTRY_VERSION,
+    ),
+    MetricDefinition(
+        name="season_aging",
+        description="Unsold units older than the season window, split by season and size.",
+        semantic_type="count",
+        value_definition="sum of on_hand for receipts older than the season window",
+        attribution_event="inventory received",
+        attribution_timestamp="inventory_movements.created_at",
+        lifecycle_filter=["movement_kind=receipt", "on_hand > 0"],
+        maturity_policy=MaturityPolicy(kind="long_tail", settle_days=30),
+        dimensions_allowed=["product", "size", "colour", "season", "brand"],
+        source="inventory_movements+inventory_balances+product_variants",
+        version=METRIC_REGISTRY_VERSION,
+    ),
+):
+    _register(_definition)
+
+
 def freshness_policies() -> dict[str, FreshnessPolicy]:
     return {name: d.freshness_policy for name, d in _registry.items()}
 
