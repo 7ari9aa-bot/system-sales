@@ -12,7 +12,6 @@ from types import SimpleNamespace
 import pytest
 
 from app.applications.apparel.guard import (
-    UNCONFIGURED,
     apparel_access,
     decide_apparel_access,
     is_write,
