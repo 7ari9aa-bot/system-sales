@@ -1,26 +1,26 @@
-import AllocationsSection from "@/pages/supply-chain/AllocationsSection";
-import LocationsSection from "@/pages/supply-chain/LocationsSection";
-import ReceiptsSection from "@/pages/supply-chain/ReceiptsSection";
-import ReplenishmentSection from "@/pages/supply-chain/ReplenishmentSection";
-import TraceabilitySection from "@/pages/supply-chain/TraceabilitySection";
-import TransfersSection from "@/pages/supply-chain/TransfersSection";
-import ValuationSection from "@/pages/supply-chain/ValuationSection";
+import AllocationsSection from "@/applications/apparel/pages/supply-chain/AllocationsSection";
+import LocationsSection from "@/applications/apparel/pages/supply-chain/LocationsSection";
+import ReceiptsSection from "@/applications/apparel/pages/supply-chain/ReceiptsSection";
+import ReplenishmentSection from "@/applications/apparel/pages/supply-chain/ReplenishmentSection";
+import TraceabilitySection from "@/applications/apparel/pages/supply-chain/TraceabilitySection";
+import TransfersSection from "@/applications/apparel/pages/supply-chain/TransfersSection";
+import ValuationSection from "@/applications/apparel/pages/supply-chain/ValuationSection";
 import { Boxes, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { useSupplyChain } from "@/pages/supply-chain/useSupplyChain";
-import ReceiptDialog from "@/pages/supply-chain/dialogs/ReceiptDialog";
-import TransferDialog from "@/pages/supply-chain/dialogs/TransferDialog";
-import QcDialog from "@/pages/supply-chain/dialogs/QcDialog";
-import LocationDialog from "@/pages/supply-chain/dialogs/LocationDialog";
-import RelocateDialog from "@/pages/supply-chain/dialogs/RelocateDialog";
-import LandedCostDialog from "@/pages/supply-chain/dialogs/LandedCostDialog";
-import TrackingPolicyDialog from "@/pages/supply-chain/dialogs/TrackingPolicyDialog";
-import LotDialog from "@/pages/supply-chain/dialogs/LotDialog";
-import SerialDialog from "@/pages/supply-chain/dialogs/SerialDialog";
-import AllocationDialog from "@/pages/supply-chain/dialogs/AllocationDialog";
+import { useSupplyChain } from "@/applications/apparel/pages/supply-chain/useSupplyChain";
+import ReceiptDialog from "@/applications/apparel/pages/supply-chain/dialogs/ReceiptDialog";
+import TransferDialog from "@/applications/apparel/pages/supply-chain/dialogs/TransferDialog";
+import QcDialog from "@/applications/apparel/pages/supply-chain/dialogs/QcDialog";
+import LocationDialog from "@/applications/apparel/pages/supply-chain/dialogs/LocationDialog";
+import RelocateDialog from "@/applications/apparel/pages/supply-chain/dialogs/RelocateDialog";
+import LandedCostDialog from "@/applications/apparel/pages/supply-chain/dialogs/LandedCostDialog";
+import TrackingPolicyDialog from "@/applications/apparel/pages/supply-chain/dialogs/TrackingPolicyDialog";
+import LotDialog from "@/applications/apparel/pages/supply-chain/dialogs/LotDialog";
+import SerialDialog from "@/applications/apparel/pages/supply-chain/dialogs/SerialDialog";
+import AllocationDialog from "@/applications/apparel/pages/supply-chain/dialogs/AllocationDialog";
 
 export default function InventoryPage() {
   const {

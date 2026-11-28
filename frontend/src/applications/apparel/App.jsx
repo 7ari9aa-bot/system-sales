@@ -28,7 +28,7 @@ const Page17 = lazy(() => import("./routes/_authed/sales.index.jsx"));
 const Page19 = lazy(() => import("./routes/_authed/shifts.jsx"));
 const Page20 = lazy(() => import("./routes/_authed/supplier-returns.jsx"));
 const Page21 = lazy(() => import("./routes/_authed/suppliers.jsx"));
-const PageSupplyChain = lazy(() => import("@/pages/Inventory"));
+const PageSupplyChain = lazy(() => import("@/applications/apparel/pages/Inventory"));
 
 // شاشات العمل (بيع / مرتجع / استبدال): ارتفاعها ارتفاع الشاشة والصفحة لا تتمرّر، الجداول فقط تتمرّر داخليًا.
 const WORK_SURFACE = /^\/cashier\/(pos|returns|exchanges)\/?$/;
