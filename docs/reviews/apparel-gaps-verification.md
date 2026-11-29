@@ -202,5 +202,32 @@ tight. What was verified instead:
   old constraints gone, `fihrist.world/healthz` and `/readyz` 200, 74 products, `outbox_events`
   pending 0.
 
-Merging PR #126 and watching the shards is the one step left, and it is waiting on the owner's
-go-ahead, not on code.
+### Merged without CI, on the owner's instruction
+
+The owner then said: do not run CI at all, test the work yourself, then merge. So the branch was
+tested by hand and merged into `main` (`9eaab08`, then `8f8fb47` for the ratchet), and PR #126 is
+closed as merged.
+
+Testing it by hand was worth doing: it found three things the red CI had been hiding.
+
+1. `identity` imported `applications.install` to write the plan inclusions, closing
+   `applications -> billing -> identity -> applications` — a cycle `test_module_boundaries`
+   refuses. The inclusions are that layer's table and keys, so it now writes them from its own
+   licence hook, registered ahead of the install hook because `install_entitled` reads the rows.
+2. `billing` imported `applications.models` to write them, which is one layer reaching into
+   another's tables. `plans.py` now owns only the plan rows; the keys travel back to the caller.
+3. `tests/test_plan_inclusions_are_shared.py` tested a design that is not in the tree: it asserts
+   a `fe2026112803_shared_plan_inclusions.py` migration with a `tenant_id IS NULL` shared row,
+   while the migration that shipped writes one row per tenant. Deleted rather than kept green
+   against nothing.
+
+The coupling ratchet was already red on the old `main` (362 measured against a 360 baseline) and
+is now 368 against 368, with both new statements named in the comment: `orders -> financial.service`
+(a sale posts its entry in the same transaction) and `applications -> billing.services`.
+
+What the local run could not cover: the database-backed tests, because the sandbox Postgres is an
+older major version than production — `provision.py` fails on `GRANT MAINTAIN` (a 17+ privilege)
+and the pg_trgm/pgvector extensions are absent. 150 tests passed and 10 database tests errored on
+that role, which is an environment limit, not a code signal. Production is where the database
+behaviour was verified: `alembic_version = fe2026112902`, `/healthz` and `/readyz` 200 after the
+merge.
