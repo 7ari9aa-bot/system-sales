@@ -38,6 +38,19 @@ from pydantic import BaseModel, Field
 # ---------------------------------------------------------------- request bodies
 
 
+class CustomerCreate(BaseModel):
+    """A customer typed in at the counter, before the first sale.
+
+    The same intake rules as a CSV row and the webhook: the phone is canonicalised and resolved
+    against live customers, so a manual entry can never clone somebody the app already knows.
+    """
+
+    name: str = Field(min_length=1, max_length=200)
+    phone: str | None = None
+    email: str | None = None
+    tags: str | None = None
+
+
 class CustomerUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     phone: str | None = Field(default=None, max_length=31)

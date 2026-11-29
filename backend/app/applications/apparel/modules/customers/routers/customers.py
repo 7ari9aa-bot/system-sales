@@ -11,6 +11,7 @@ from app.applications.apparel.modules.customers import schemas
 from app.applications.apparel.modules.customers.schemas import (
     ArchiveBody,
     ContactIssueResolution,
+    CustomerCreate,
     CustomerUpdate,
     MergeBody,
     NoteBody,
@@ -212,6 +213,26 @@ async def get_customer_360(
         limit=limit,
         timeline_limit=timeline_limit,
     )
+
+
+@router.post("/customers", response_model=schemas.CustomerSummary, status_code=201)
+async def create_customer(body: CustomerCreate, ctx: WriteCtx):
+    """Register a customer before the first sale.
+
+    A store that opens today has an empty customer book, and an order refuses to exist without a
+    customer, so without this route the counter could not sell at all. It goes through
+    ``create_from_import`` on purpose: one intake rule for the counter, the CSV and the webhook.
+    """
+    customer = await CustomerService.create_from_import(
+        ctx.session,
+        ctx.tenant_id,
+        name=body.name,
+        phone=body.phone,
+        email=body.email,
+        source="manual",
+        tags=body.tags,
+    )
+    return _customer_summary(customer, permission_codes=ctx.permission_codes)
 
 
 @router.patch("/customers/{customer_id}", response_model=schemas.CustomerSummary)
