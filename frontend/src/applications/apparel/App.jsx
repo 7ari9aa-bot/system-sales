@@ -15,6 +15,12 @@ const Page4 = lazy(() => import("./routes/_authed/inventory.index.jsx"));
 const Page5 = lazy(() => import("./routes/_authed/inventory.movements.jsx"));
 const Page6 = lazy(() => import("./routes/_authed/inventory.stocktake.jsx"));
 const PageImport = lazy(() => import("./routes/_authed/inventory.import.jsx"));
+const PageLocations = lazy(() => import("./routes/_authed/inventory.locations.jsx"));
+const PageTransfers = lazy(() => import("./routes/_authed/inventory.transfers.jsx"));
+const PageReceiving = lazy(() => import("./routes/_authed/purchases.receiving.jsx"));
+const PageSupplierPayments = lazy(() => import("./routes/_authed/suppliers.payments.jsx"));
+const PageCustomerFile = lazy(() => import("./routes/_authed/customers.$customerId.jsx"));
+const PageMarketing = lazy(() => import("./routes/_authed/marketing.jsx"));
 const Page7 = lazy(() => import("./routes/_authed/labels.jsx"));
 const Page8 = lazy(() => import("./routes/_authed/pos.jsx"));
 const Page9 = lazy(() => import("./routes/_authed/products.$productId.edit.jsx"));
@@ -70,6 +76,12 @@ export default function CashierApp() {
         <Route path="inventory/movements" element={<Page5 />} />
         <Route path="inventory/stocktake" element={<Page6 />} />
         <Route path="inventory/import" element={<PageImport />} />
+        <Route path="inventory/locations" element={<PageLocations />} />
+        <Route path="inventory/transfers" element={<PageTransfers />} />
+        <Route path="purchases/receiving" element={<PageReceiving />} />
+        <Route path="suppliers/payments" element={<PageSupplierPayments />} />
+        <Route path="customers/:customerId" element={<PageCustomerFile />} />
+        <Route path="marketing" element={<PageMarketing />} />
         <Route path="labels" element={<Page7 />} />
         <Route path="pos" element={<Page8 />} />
         <Route path="products/:productId/edit" element={<Page9 />} />

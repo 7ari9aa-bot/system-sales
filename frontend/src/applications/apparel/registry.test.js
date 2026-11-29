@@ -79,6 +79,8 @@ describe("سجل تطبيق الملابس", () => {
   it("يشير إلى مسارات موجودة فعلاً في App.jsx", () => {
     const missing = apparelScreens
       .map((screen) => screen.currentPath)
+      // شاشة جديدة مالهاش مسار قديم: مفيش حاجة نتحقق منها، مش مخالفة.
+      .filter(Boolean)
       .filter((path) => {
         const first = path.split("/")[1];
         return !(

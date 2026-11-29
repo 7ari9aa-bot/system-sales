@@ -25,7 +25,8 @@ describe("the application's own screens", () => {
     expect(canonicalApparelPath("/apparel/products/new")).toBe("/apparel/products/new");
     expect(canonicalApparelPath("/apparel/dashboard")).toBe("/apparel/dashboard");
     // شاشات مش بتاعة التطبيق: تفضل على مسارها الحقيقي بدل وعد بمسار بيقع على wildcard.
-    expect(canonicalApparelPath("/apparel/marketing")).toBeNull();
+    // الحملات بقت شاشة بتملكها التطبيق بعد ما اتبنت على /marketing/campaigns.
+    expect(canonicalApparelPath("/apparel/marketing")).toBe("/apparel/marketing");
     expect(canonicalApparelPath("/apparel/inbox")).toBeNull();
     expect(canonicalApparelPath("/apparel/assistant")).toBeNull();
     expect(canonicalApparelPath("/products")).toBeNull();

@@ -65,6 +65,18 @@ ROUTES: tuple[ApparelRoute, ...] = (
         permission="apparel.inventory.view",
     ),
     ApparelRoute(
+        "/apparel/inventory/locations",
+        "inventory",
+        "المخازن والأرفف",
+        permission="apparel.inventory.view",
+    ),
+    ApparelRoute(
+        "/apparel/inventory/transfers",
+        "inventory",
+        "التحويلات بين المخازن",
+        permission="apparel.inventory.view",
+    ),
+    ApparelRoute(
         "/apparel/purchases",
         "purchasing",
         "المشتريات",
@@ -75,6 +87,18 @@ ROUTES: tuple[ApparelRoute, ...] = (
         "/apparel/suppliers",
         "purchasing",
         "الموردون",
+        permission="apparel.purchases.view",
+    ),
+    ApparelRoute(
+        "/apparel/purchases/receiving",
+        "purchasing",
+        "استلام البضاعة",
+        permission="apparel.purchases.view",
+    ),
+    ApparelRoute(
+        "/apparel/suppliers/payments",
+        "purchasing",
+        "دفعات الموردين",
         permission="apparel.purchases.view",
     ),
     ApparelRoute("/apparel/sales", "sales", "المبيعات", "/orders", permission="apparel.sales.view"),

@@ -181,6 +181,21 @@ export default function InventoryPage() {
               <AlertTriangle className="h-4 w-4" />
               محتاج طلب ({alerts.length})
             </header>
+
+      <div className="mb-3 flex flex-wrap gap-2">
+        <button
+          onClick={() => navigate("/apparel/inventory/locations")}
+          className="rounded-lg border border-[#EBE7DF] bg-white px-3 py-2 text-[12px] font-medium text-[#3B3A36]"
+        >
+          المخازن والأرفف
+        </button>
+        <button
+          onClick={() => navigate("/apparel/inventory/transfers")}
+          className="rounded-lg border border-[#EBE7DF] bg-white px-3 py-2 text-[12px] font-medium text-[#3B3A36]"
+        >
+          التحويلات بين المخازن
+        </button>
+      </div>
             <ul className="divide-y divide-[#F1EDE5]">
               {alerts.slice(0, 8).map((alert) => {
                 const meta = nameOf(alert.variant_id);
