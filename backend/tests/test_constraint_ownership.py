@@ -64,6 +64,31 @@ def test_the_migration_backfills_before_it_drops_anything():
         assert table in source
 
 
+def test_the_scope_columns_the_model_declares_are_all_migrated():
+    """WorkspaceScopeMixin declares workspace_id AND location_id.
+
+    fe2026112907 added only the first, so the ORM selected a column the table did not have and
+    every read and write of the shop's lists answered 500 on production. This test reads the mixin
+    and refuses any table that adopts it without a migration for each of its columns.
+    """
+    mixin = (BACKEND / "app/core/model_kit.py").read_text(encoding="utf-8")
+    block = mixin[mixin.index("class WorkspaceScopeMixin") :]
+    block = block[: block.index("class ", 10)] if "class " in block[10:] else block
+    columns = set(re.findall(r"^(\s+)(\w+): Mapped", block, re.MULTILINE))
+    declared = {name for _indent, name in columns}
+    assert {"workspace_id", "location_id"} <= declared, declared
+    migrations = "\n".join(
+        f.read_text(encoding="utf-8")
+        for f in sorted((BACKEND / "migrations/versions").glob("*.py"))
+    )
+    for table in ("shop_size_sets", "shop_colours"):
+        for column in sorted(declared):
+            statement = f'ALTER TABLE apparel."{table}" ADD COLUMN IF NOT EXISTS {column}'
+            assert statement in migrations, (
+                f"{table}.{column} is declared by the mixin but never migrated"
+            )
+
+
 def test_every_decision_is_written_down():
     doc = DOC.read_text(encoding="utf-8")
     for subject in (
