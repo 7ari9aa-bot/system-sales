@@ -164,10 +164,11 @@ async def seed_tenant_defaults(
     from app.platform.billing.service import BillingService
 
     if include_subscription:
-        # One call owns the whole commercial side of a signup: the free plan that never
-        # ends, the fourteen days of Pro on top, and the inclusions each of them carries.
-        # It creates the plans if they are missing, so an environment where `provision.py`
-        # never ran no longer produces a shop that refuses to open.
+        # Billing owns the commercial side of a signup: the free plan that never ends, the
+        # fourteen days of Pro on top, and the plan rows themselves if `provision.py` never
+        # ran - so a signup can no longer land in a store that refuses to open. What each
+        # plan includes is the applications layer's to write, and it does that from its own
+        # licence hook: identity must not import it (the boundary test forbids the cycle).
         created["billing"] = await BillingService.provision_signup(session, tenant_id)
         created["subscription"] = bool(created["billing"].get("provisioned"))
 

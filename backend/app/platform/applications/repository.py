@@ -18,7 +18,6 @@ from app.platform.applications.models import (
     SubscriptionItem,
     WorkspaceAppInstallation,
 )
-from app.platform.billing.models import Subscription
 
 #: States that still grant what was sold.
 LIVE = ("trialing", "active", "past_due")
@@ -32,6 +31,10 @@ async def entitled(
     An item with no workspace covers the account; one with a workspace covers
     only that business, which is how two shops end up with different products.
     """
+    # Imported here, not at module scope: applications -> billing -> identity -> platform is
+    # a cycle the boundary test refuses, and a lazy import is the cheapest place to break it.
+    from app.platform.billing.models import Subscription
+
     # A trial ends by its own date, not by a job that has to run: the free subscription a
     # signup gets has no period end and never lapses, while the Pro one it gets on top
     # stops counting the moment `current_period_end` passes. Without this an expired trial
@@ -123,6 +126,8 @@ async def _has_live_subscription(session: AsyncSession, *, tenant_id: uuid.UUID)
     application is refused exactly as before - that is the case the refusal exists
     for.
     """
+    from app.platform.billing.models import Subscription
+
     return (
         await session.execute(
             select(Subscription.id)

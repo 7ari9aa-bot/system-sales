@@ -23,7 +23,6 @@ from dataclasses import dataclass, field
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.platform.applications.models import PlanApplicationInclusion
 from app.platform.billing.models import Plan
 
 
@@ -91,32 +90,27 @@ async def _ensure_plan(session: AsyncSession, spec: PlanSpec) -> Plan:
     return plan
 
 
-async def _ensure_inclusions(session: AsyncSession, tenant_id, plan: Plan, keys: tuple[str, ...]):
-    existing = set(
-        (
-            await session.execute(
-                sa.select(PlanApplicationInclusion.application_key).where(
-                    PlanApplicationInclusion.tenant_id == tenant_id,
-                    PlanApplicationInclusion.plan_id == plan.id,
-                )
-            )
-        )
-        .scalars()
-        .all()
-    )
-    for key in keys:
-        if key in existing:
-            continue
-        session.add(
-            PlanApplicationInclusion(tenant_id=tenant_id, plan_id=plan.id, application_key=key)
-        )
-    await session.flush()
+async def ensure_plan(session: AsyncSession, spec: PlanSpec) -> Plan:
+    """The plan row, created on demand.
 
-
-async def ensure_catalog(session: AsyncSession, tenant_id) -> tuple[Plan, Plan]:
-    """Both plans exist and are included for this tenant; returns (free, trial)."""
-    free = await _ensure_plan(session, FREE_PLAN)
-    trial = await _ensure_plan(session, TRIAL_PLAN)
-    await _ensure_inclusions(session, tenant_id, free, FREE_PLAN.inclusions)
-    await _ensure_inclusions(session, tenant_id, trial, TRIAL_PLAN.inclusions)
-    return free, trial
+    Idempotent by code, so a second signup in the same environment reuses the row. The
+    inclusions are not written here: they belong to the applications layer, which owns the
+    table they live in and the vocabulary of keys. A module that imports another module's
+    tables couples the two for good (spec §137), and the boundary test says so.
+    """
+    plan = (
+        await session.execute(sa.select(Plan).where(Plan.code == spec.code))
+    ).scalar_one_or_none()
+    if plan is None:
+        plan = Plan(
+            code=spec.code,
+            name=spec.name,
+            price=spec.price,
+            currency=spec.currency,
+            interval=spec.interval,
+            features=dict(spec.features),
+            is_active=True,
+        )
+        session.add(plan)
+        await session.flush()
+    return plan

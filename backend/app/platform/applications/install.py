@@ -16,6 +16,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
+import sqlalchemy as sa
 from sqlalchemy import select
 from sqlalchemy import text as sa_text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -125,7 +126,90 @@ async def _install_after_licence_granted(session, *, tenant_id) -> None:
         await install_entitled(session, tenant_id=tenant_id, workspace_id=workspace_id)
 
 
+async def _write_plan_inclusions(session, *, tenant_id) -> None:
+    """Give the tenant the rows its subscription says it bought, before anything installs.
+
+    Registered ahead of the install hook on purpose: `install_entitled` reads `entitled()`,
+    which reads these rows, so writing them after would install nothing. A licence that is
+    granted without them is the dead-store bug this hook exists to prevent.
+    """
+    from app.platform.applications.models import PlanApplicationInclusion
+    from app.platform.billing.models import Plan, Subscription
+    from app.platform.billing.services.plans import FREE_PLAN, TRIAL_PLAN
+
+    specs = {FREE_PLAN.code: FREE_PLAN, TRIAL_PLAN.code: TRIAL_PLAN}
+    rows = (
+        await session.execute(
+            sa.select(Plan.code, Subscription.plan_id)
+            .join(Plan, Plan.id == Subscription.plan_id)
+            .where(
+                Subscription.tenant_id == tenant_id,
+                Subscription.status.in_(["trialing", "active", "past_due"]),
+            )
+        )
+    ).all()
+    for code, plan_id in rows:
+        spec = specs.get(code)
+        if spec is None:
+            continue
+        existing = set(
+            (
+                await session.execute(
+                    sa.select(PlanApplicationInclusion.application_key).where(
+                        PlanApplicationInclusion.tenant_id == tenant_id,
+                        PlanApplicationInclusion.plan_id == plan_id,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for key in spec.inclusions:
+            if key in existing:
+                continue
+            session.add(
+                PlanApplicationInclusion(tenant_id=tenant_id, plan_id=plan_id, application_key=key)
+            )
+    await session.flush()
+
+
+register_licence_granted_hook(_write_plan_inclusions)
 register_licence_granted_hook(_install_after_licence_granted)
+
+
+async def ensure_plan_inclusions(
+    session, *, tenant_id, plan_id, keys: list[str] | tuple[str, ...]
+) -> int:
+    """Write the plan's inclusion rows for one tenant, if they are not there yet.
+
+    This lives here, not in billing, because `plan_application_inclusions` is this layer's
+    table and `apparel.purchasing` is this layer's vocabulary. Billing only knows a plan has
+    inclusions; what they are called is not its business.
+    """
+    from app.platform.applications.models import PlanApplicationInclusion
+
+    existing = set(
+        (
+            await session.execute(
+                sa.select(PlanApplicationInclusion.application_key).where(
+                    PlanApplicationInclusion.tenant_id == tenant_id,
+                    PlanApplicationInclusion.plan_id == plan_id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    written = 0
+    for key in keys:
+        if key in existing:
+            continue
+        session.add(
+            PlanApplicationInclusion(tenant_id=tenant_id, plan_id=plan_id, application_key=key)
+        )
+        written += 1
+    await session.flush()
+    return written
 
 
 async def install_entitled_many(

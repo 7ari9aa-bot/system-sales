@@ -16,6 +16,8 @@ import pathlib
 
 BACKEND = pathlib.Path(__file__).resolve().parents[1]
 MIGRATION = BACKEND / "migrations" / "versions" / "fe2026112803_plan_inclusions_for_every_shop.py"
+PLANS = BACKEND / "app" / "platform" / "billing" / "services" / "plans.py"
+INSTALL = BACKEND / "app" / "platform" / "applications" / "install.py"
 BOOTSTRAP = BACKEND / "app" / "platform" / "identity" / "bootstrap.py"
 REGISTRY = BACKEND / "app" / "platform" / "applications" / "manifests.py"
 SPLIT = BACKEND / "migrations" / "versions" / "fe2026112802_apparel_schema_split_rest.py"
@@ -67,12 +69,29 @@ class TestANewSignupIsCovered:
         assert _load(MIGRATION, "i").down_revision == _load(SPLIT, "s").revision
 
     def test_registration_writes_the_rows_itself(self) -> None:
+        """التسجيل بيكتب الصفوف بنفسه — بس مش بـSQL جوّه bootstrap.
+
+        الصفوف ملك طبقة applications، فبتتكتب من hook على الترخيص جوه install.py، وقبل
+        الـinstall hook بالترتيب لأن install_entitled بيقرأ entitled() اللي بيقرأ الصفوف
+        دي. التسجيل نفسه بيسيب الاشتراك لبilling والـinclusions لصاحبها.
+        """
+        install = INSTALL.read_text(encoding="utf-8")
+        assert "def _write_plan_inclusions" in install
+        assert install.index(
+            "register_licence_granted_hook(_write_plan_inclusions)"
+        ) < install.index("register_licence_granted_hook(_install_after_licence_granted)"), (
+            "الـinclusions لازم تتكتب قبل الـinstall"
+        )
+
         source = BOOTSTRAP.read_text(encoding="utf-8")
-        assert "plan_application_inclusions" in source
-        # الصفوف بتتكتب لنفس التينانت الجديد، وبمفاتيح الـcore.
+        assert "provision_signup" in source, "التسجيل لازم يدّي التينانت اشتراكه"
+        assert "app.platform.applications" not in source, (
+            "identity مايستوردش applications؛ الدورة ممنوعة بـtest_module_boundaries"
+        )
+        # والمفاتيح بتتحدد في مكان واحد: تعريف الخطة في billing.
+        plans = PLANS.read_text(encoding="utf-8")
         for key in ("apparel", "apparel.customers", "apparel.purchasing"):
-            assert f"('{key}')" in source
-        assert "ON CONFLICT (tenant_id, plan_id, application_key) DO NOTHING" in source
+            assert f'"{key}"' in plans
 
     def test_a_rename_cannot_double_a_row(self) -> None:
         source = MIGRATION.read_text(encoding="utf-8")

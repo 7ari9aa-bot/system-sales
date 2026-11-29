@@ -81,12 +81,18 @@ class BillingService:
         Idempotent: a tenant that already has a subscription is left alone, which makes
         this safe to call from a retried registration.
         """
-        from app.platform.billing.services.plans import TRIAL_DAYS, ensure_catalog
+        from app.platform.billing.services.plans import (
+            FREE_PLAN,
+            TRIAL_DAYS,
+            TRIAL_PLAN,
+            ensure_plan,
+        )
 
         if await BillingService.has_any_subscription(session, tenant_id):
             return {"provisioned": False, "reason": "already_subscribed"}
 
-        free_plan, trial_plan = await ensure_catalog(session, tenant_id)
+        free_plan = await ensure_plan(session, FREE_PLAN)
+        trial_plan = await ensure_plan(session, TRIAL_PLAN)
         now = datetime.now(UTC)
         created: list[str] = []
         for plan, status, period_end in (
@@ -116,7 +122,17 @@ class BillingService:
                 )
             created.append(status)
         await session.flush()
-        return {"provisioned": True, "subscriptions": created, "trial_days": TRIAL_DAYS}
+        # The inclusions are the caller's to write: they are the applications layer's table,
+        # and billing naming its keys here would be billing importing a sector vocabulary.
+        return {
+            "provisioned": True,
+            "subscriptions": created,
+            "trial_days": TRIAL_DAYS,
+            "inclusions": [
+                {"plan_id": free_plan.id, "keys": list(FREE_PLAN.inclusions)},
+                {"plan_id": trial_plan.id, "keys": list(TRIAL_PLAN.inclusions)},
+            ],
+        }
 
     @staticmethod
     async def get_subscription(session: AsyncSession, tenant_id: uuid.UUID) -> Subscription | None:

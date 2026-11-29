@@ -35,9 +35,9 @@ def test_applications_answers_the_seam_and_stays_out_of_identity() -> None:
 
 
 def test_registration_installs_only_after_the_inclusions_are_rows() -> None:
-    source = BOOTSTRAP.read_text(encoding="utf-8")
-    inclusions = source.index("plan_application_inclusions")
-    granted = source.index("licence_granted(session")
+    source = INSTALL.read_text(encoding="utf-8")
+    inclusions = source.index("register_licence_granted_hook(_write_plan_inclusions)")
+    granted = source.index("register_licence_granted_hook(_install_after_licence_granted)")
     assert inclusions < granted, "the install must run after the inclusions are written"
 
 
