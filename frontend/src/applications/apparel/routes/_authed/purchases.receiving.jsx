@@ -1,8 +1,8 @@
 /**
  * استلام البضاعة — what is still on its way from a supplier, and the receipts already recorded.
  *
- * Two endpoints, both real: `GET /purchasing/purchase-orders` for the open orders and
- * `GET /purchasing/purchase-orders/{id}/receipts` for what came in against each one. The goods
+ * Two endpoints, both real: `GET /purchase-orders` for the open orders and
+ * `GET /purchase-orders/{id}/receipts` for what came in against each one. The goods
  * receipt has no list endpoint of its own (recorded as a backend gap), so a receipt is always
  * shown against the order it belongs to instead of invented on its own.
  */
@@ -31,7 +31,7 @@ export default function PurchasesReceivingPage() {
     setLoading(true);
     setFailed(false);
     try {
-      const data = await api("/purchasing/purchase-orders?limit=100");
+      const data = await api("/purchase-orders?limit=100");
       setOrders(Array.isArray(data) ? data : (data?.items ?? []));
     } catch {
       setFailed(true);
@@ -51,7 +51,7 @@ export default function PurchasesReceivingPage() {
     }
     setOpen(order.id);
     if (receipts[order.id]) return;
-    const rows = await api(`/purchasing/purchase-orders/${order.id}/receipts`).catch(() => null);
+    const rows = await api(`/purchase-orders/${order.id}/receipts`).catch(() => null);
     setReceipts((prev) => ({ ...prev, [order.id]: Array.isArray(rows) ? rows : null }));
   };
 

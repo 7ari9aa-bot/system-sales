@@ -4,6 +4,7 @@ import {
 } from 'lucide-react'
 import { c, DetailHero, SectionIntro, FeatureGrid } from '@/components/fihrist/Shared'
 import { SECTOR_APPS, SECTOR_ORDER } from '@/lib/sector-apps'
+import { fetchSectorPlans, planNote, planTiersFromCatalog } from '@/lib/sectorPlans'
 import { APPS } from '@/lib/apps-content'
 import { localizePath } from '@/lib/locale-paths'
 import { useCountry } from '@/lib/CountryContext'
@@ -14,6 +15,23 @@ const L = (value, locale) => (value && typeof value === 'object' ? value[locale]
 const ICONS = { apparel: Shirt, restaurants: UtensilsCrossed, pharmacies: Pill }
 
 const SIGNUP_HREF = (slug) => `/register?app=${encodeURIComponent(slug)}`
+
+/**
+ * The plans come from the server, not from this file: `null` until it answers, and nothing
+ * drawn while it has not. A page that guessed the tiers is the bug this hook removes.
+ */
+function useSectorPlans(slug, live) {
+  const [catalog, setCatalog] = React.useState(null)
+  React.useEffect(() => {
+    if (!live) return undefined
+    const controller = new AbortController()
+    fetchSectorPlans(slug, { signal: controller.signal })
+      .then((data) => setCatalog(data))
+      .catch(() => setCatalog(null))
+    return () => controller.abort()
+  }, [slug, live])
+  return catalog
+}
 
 function StatusBadge({ app, locale }) {
   return app.status === 'live'
@@ -93,6 +111,8 @@ export default function SectorAppPage({ slug, locale }) {
   if (!app) return null
   const Icon = ICONS[slug] || Store
   const live = app.status === 'live'
+  const catalog = useSectorPlans(slug, live)
+  const tiers = planTiersFromCatalog(catalog, locale)
   const others = SECTOR_ORDER.filter((key) => key !== slug).map((key) => {
     const entry = SECTOR_APPS[key]
     return {
@@ -162,24 +182,23 @@ export default function SectorAppPage({ slug, locale }) {
         </section>
       )}
 
-      {live && app.plans && (
+      {live && tiers.length > 0 && (
         <section className="section">
           <div className="container">
             <SectionIntro
               kicker={L(c('الخطط', 'Plans'), locale)}
               title={L(c('تبدأ مجاناً وتكمّل لما تكبر', 'Start free, grow when you need to'), locale)}
-              body={L(app.plans.note, locale)}
+              body={planNote(catalog, locale)}
             />
             <div className="plan-grid">
-              {app.plans.tiers.map((tier) => (
+              {tiers.map((tier) => (
                 <article className="plan-card" key={tier.code}>
                   <header>
-                    <h3>{L(tier.name, locale)}</h3>
-                    <strong>{L(tier.price, locale)}</strong>
+                    <h3>{tier.name}</h3>
+                    <strong>{tier.price}</strong>
                   </header>
-                  <p>{L(tier.body, locale)}</p>
                   <ul>
-                    {(L(tier.items, locale) || []).map((line) => (<li key={line}><Check size={14} /> {line}</li>))}
+                    {tier.items.map((line) => (<li key={line}><Check size={14} /> {line}</li>))}
                   </ul>
                 </article>
               ))}

@@ -82,40 +82,6 @@ export const SECTOR_APPS = {
       },
     ],
     modules: ['retail-core', 'retail-purchasing', 'retail-warehouse', 'inventory-advanced', 'customer-engagement', 'ai-support', 'business-intelligence'],
-    plans: {
-      note: {
-        ar: 'الأسعار التفصيلية بتتظبط قبل الإطلاق. اللي تحت هو اللي الحساب بيبدأ بيه فعلاً دلوقتي.',
-        en: 'Detailed pricing is being set before launch. What follows is what an account actually starts with today.',
-      },
-      tiers: [
-        {
-          code: 'starter',
-          name: { ar: 'المجاني', en: 'Free' },
-          price: { ar: 'بدون مقابل', en: 'No charge' },
-          body: {
-            ar: 'دائم، مش تجربة: المتجر وعملاؤه. 3 مستخدمين، وكيل واحد، فرع واحد.',
-            en: 'Permanent, not a trial: the store and its customers. Three users, one agent, one branch.',
-          },
-          items: {
-            ar: ['الكتالوج والمقاسات والكاشير', 'المخزون والأرصدة والمرتجعات', 'العملاء والمحادثات والمتابعة', '3 مستخدمين وفرع واحد'],
-            en: ['Catalog, sizes and the till', 'Stock, balances and returns', 'Customers, conversations and follow-up', 'Three users and one branch'],
-          },
-        },
-        {
-          code: 'pro',
-          name: { ar: 'برو', en: 'Pro' },
-          price: { ar: '14 يوم تجربة', en: '14-day trial' },
-          body: {
-            ar: 'كل اللي في المجاني، وبيضيف المشتريات والموردين والمخزن والتحويلات والمخزون المتقدم. لحد 15 مستخدم و5 فروع.',
-            en: 'Everything in Free, plus purchasing and suppliers, the warehouse and transfers, and advanced inventory. Up to fifteen users and five branches.',
-          },
-          items: {
-            ar: ['كل حاجة في المجاني', 'المشتريات والموردين', 'المخزن والتحويلات بين الفروع', 'المخزون المتقدم وحدود التنبيه'],
-            en: ['Everything in Free', 'Purchasing and suppliers', 'The warehouse and transfers between branches', 'Advanced inventory and alert thresholds'],
-          },
-        },
-      ],
-    },
     faq: [
       {
         q: { ar: 'أقدر أبدأ وأنا مش عارف أدير النظام؟', en: 'Can I start without knowing the system?' },

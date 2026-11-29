@@ -1,5 +1,5 @@
 /**
- * دفعات الموردين — the money already paid to suppliers, from `GET /purchasing/supplier-payments`.
+ * دفعات الموردين — the money already paid to suppliers, from `GET /supplier-payments`.
  *
  * A supplier payment settles what the shop owes; the ledger entry is posted by the backend when
  * the payment is recorded, so this page is a register, not a second place to book money.
@@ -25,7 +25,7 @@ export default function SupplierPaymentsPage() {
     setLoading(true);
     setFailed(false);
     try {
-      const data = await api("/purchasing/supplier-payments?limit=100");
+      const data = await api("/supplier-payments?limit=100");
       setRows(Array.isArray(data) ? data : (data?.items ?? []));
     } catch {
       setFailed(true);

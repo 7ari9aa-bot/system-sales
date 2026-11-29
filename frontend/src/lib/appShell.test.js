@@ -57,16 +57,17 @@ describe("shellNavGroups", () => {
   });
 
   it("keeps the address the page really lives on when the application does not draw it", () => {
-    // صندوق الرسائل والحملات مش شاشات تطبيق الملابس، فبيفضلوا على مساراتهم الحقيقية.
+    // صندوق الرسائل مش شاشة بتملكها التطبيق فيفضل على مساره الحقيقي، والحملات بقت شاشة
+    // بيملكها التطبيق بعد ما اتبنت على /marketing/campaigns فبتفضل على /apparel/marketing.
     const groups = shellNavGroups(SHELL);
     const integrations = groups.find((group) => group.key === "apparel.customers");
-    expect(integrations.items.map((item) => item.to)).toEqual(["/inbox"]);
+    expect(integrations.items.map((item) => item.to)).toEqual(["/inbox", "/apparel/marketing"]);
   });
 
   it("leaves out a screen that does not exist yet", () => {
     const groups = shellNavGroups(SHELL);
     const inbox = groups.find((group) => group.key === "apparel.customers");
-    expect(inbox.items.map((item) => item.to)).toEqual(["/inbox"]);
+    expect(inbox.items.map((item) => item.to)).toEqual(["/inbox", "/apparel/marketing"]);
   });
 
   it("returns nothing rather than guessing when the shell is empty", () => {
