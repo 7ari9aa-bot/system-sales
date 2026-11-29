@@ -94,10 +94,12 @@ retry; workflow failures are recorded and retried by the worker runtime.
 ## Stack
 
 Frontend: Vite SPA (React 18 + TS) · Core: FastAPI + Python · DB: PostgreSQL (Supabase,
-pgvector) · Cache/Queue/Streams: Redis (Railway) · Workers: Python runtime ·
+pgvector) · Cache/Queue/Streams: Redis (Northflank addon `sales-redis`) · Workers: Python runtime ·
 Storage: S3-compatible · Vectors: pgvector · AI: gateway + model router ·
 Automation: FastAPI + worker runtime · Realtime: WebSocket/SSE · Observability: OpenTelemetry ·
-Deployment: containers (Railway) + horizontal scaling.
+Deployment: containers on Northflank (`system-sales` API on port 8000, `system-workers`) + horizontal scaling.
+Migrations are NOT run by the platform on deploy: `alembic upgrade head` is a manual
+release step and must run before traffic reaches a new image.
 
 ## Construction principle
 

@@ -6,7 +6,7 @@ still binds (`decision`), or a snapshot of a moment that has passed (`history`).
 
 > **Never put a credential in this folder.** The repository is public.
 > `backend/tests/test_no_committed_secrets.py` fails CI if one is committed.
-> Tokens and keys live in Railway variables / the secret store only.
+> Tokens and keys live in Northflank service variables / the secret store only.
 
 ## 1. Read first
 

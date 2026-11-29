@@ -178,7 +178,7 @@
 | 1. القرار المعماري | مطبق كإعلان | لا Business Core جديد. القديم (`retail.core` في `manifests.py`) ما زال قائماً بالكود ويحتاج قرار D1 |
 | 2. شكل المنصة | جزئي | `app/applications/` موجود، والمنصة ما زالت تعرف أسماء تطبيقات عبر السجل فقط |
 | 3. Platform Infrastructure | موجود فعلاً | identity، billing، applications، privacy، operations، notifications، realtime، voice |
-| 4. مكونات التطبيق | مطبق | manifest يعلن 10 وحدات، وكل وحدة بقت تحت `app/applications/apparel/modules/` بملفاتها |
+| 4. مكونات التطبيق | مطبق | manifest يعلن 11 وحدة، وكل وحدة بقت تحت `app/applications/apparel/modules/` بملفاتها |
 | 5. الحسابات ومساحات العمل | موجود فعلاً | `tenants`، `workspaces`، `workspace_memberships` |
 | 6. قاعدة البيانات | منفذ على الإنتاج | مخطط `apparel` فيه 85 جدول تداول و`platform` فيه 9 جداول، و`public` نزل من 260 لـ175 جدول؛ مسار الرجوع `migrations/sql/rollback_apparel_schema.sql` |
 | 7. Backend Architecture | مطبق | بوابة `require_apparel` مربوطة بـ6 موجّهات (catalog, inventory, purchasing, pos, orders, customers) بوضع shadow و`APPAREL_GATE_MODE=enforce` للمنع |

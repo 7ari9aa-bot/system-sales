@@ -109,7 +109,7 @@ nothing.
 Decision: **build the desktop event plane on SSE**, because §20's actual requirements —
 reconnect, backoff, heartbeat, cursor, gap detection, resync — are transport-agnostic and
 SSE carries them with the auth we already have. A WebSocket gateway stays a separate ADR
-with a cost line (new backend surface, Railway connection handling, worker fan-out), and
+with a cost line (new backend surface, Northflank connection handling, worker fan-out), and
 is not a prerequisite for any desktop phase.
 
 Hard dependency the other way: the desktop's `sync_cursors` design (§22) cannot be honest

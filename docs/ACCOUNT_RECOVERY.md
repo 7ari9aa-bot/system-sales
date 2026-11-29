@@ -12,7 +12,7 @@ Requests return the same response for existing and unknown accounts.
    DMARC policy for the domain and wait until Resend reports the domain as
    verified. Use a sender on that verified domain in `EMAIL_FROM`.
 3. Create a Resend API key limited to sending email. Store it as a server-only
-   Railway variable named `RESEND_API_KEY`; never use a `VITE_` or `NEXT_PUBLIC_`
+   Northflank service variable named `RESEND_API_KEY`; never use a `VITE_` or `NEXT_PUBLIC_`
    variable.
 4. Set the following in both the API and worker services:
 
