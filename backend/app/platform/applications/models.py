@@ -25,12 +25,8 @@ class PlanApplicationInclusion(TimestampMixin, Base):
     __table_args__ = (UniqueConstraint("plan_id", "application_key", name="uq_plan_app_inclusion"),)
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    #: NULL means the PLAN includes it for everyone; a value names one shop's grant.
-    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("tenants.id", ondelete="CASCADE"),
-        index=True,
-        nullable=True,
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), index=True
     )
     plan_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("plans.id", ondelete="CASCADE"), index=True

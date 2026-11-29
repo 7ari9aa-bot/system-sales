@@ -177,6 +177,31 @@ async def seed_tenant_defaults(
             )
             created["subscription"] = True
 
+    # --- what that subscription includes -----------------------------------
+    #
+    # A trial subscription on its own entitles nothing: `entitled()` reads the
+    # plan's inclusion rows, and `fe2026112708` only wrote them for the tenants
+    # that existed when it ran. A shop that signed up afterwards got a trial, no
+    # inclusions, no installation, and every gated route refused with
+    # `workspace_not_configured` - a paying customer with a store that would not
+    # open. The two rows below are the ones a clothing shop cannot function
+    # without (the shop itself, and its customers); the paid add-ons still have to
+    # be bought, so they are not written here.
+    await session.execute(
+        sa_text(
+            "INSERT INTO plan_application_inclusions "
+            "(id, tenant_id, plan_id, application_key, created_at, updated_at) "
+            "SELECT gen_random_uuid(), s.tenant_id, s.plan_id, k.application_key, now(), now() "
+            "FROM subscriptions s "
+            "CROSS JOIN (VALUES ('apparel'), ('apparel.customers')) AS k(application_key) "
+            "WHERE s.tenant_id = :tenant_id "
+            "AND s.status IN ('trialing', 'active', 'past_due') "
+            "AND s.plan_id IS NOT NULL "
+            "ON CONFLICT (tenant_id, plan_id, application_key) DO NOTHING"
+        ),
+        {"tenant_id": tenant_id},
+    )
+
     # --- AI budget policy (§42) --------------------------------------------
     #
     # Without an explicit policy the gateway falls back to a deployment default,

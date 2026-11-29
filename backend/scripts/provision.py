@@ -838,29 +838,6 @@ async def seed(conn: asyncpg.Connection) -> None:
         else:
             plan_id = row["id"]
 
-        # What the plan INCLUDES. Without a row here `entitled()` answers the empty
-        # set for every subscription, `install_entitled` installs nothing, and a shop
-        # that just paid gets a workspace where every gated route refuses with
-        # `workspace_not_configured` - which is what happened until
-        # fe2026112803 made these rows shared (tenant_id NULL = every tenant on the plan).
-        #
-        # The two keys below are the shop itself and its customers: a clothing shop
-        # with no customer list is not a product. The paid add-ons (purchasing,
-        # warehouse, advanced inventory, the agents, the intelligence) are NOT
-        # seeded, so they still have to be sold. Editing a plan's contents is one
-        # row per application, not a code change.
-        for application_key in ("apparel", "apparel.customers"):
-            await conn.execute(
-                """
-                INSERT INTO plan_application_inclusions
-                    (id, tenant_id, plan_id, application_key)
-                VALUES (gen_random_uuid(), NULL, $1, $2)
-                ON CONFLICT (plan_id, application_key) DO NOTHING
-                """,
-                plan_id,
-                application_key,
-            )
-
         # Seed country-specific plan prices for the primary markets
         market_prices = [
             ("EG", "EGP", price),
