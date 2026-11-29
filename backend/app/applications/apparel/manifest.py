@@ -35,6 +35,10 @@ class ApparelModule:
     backend_modules: tuple[str, ...]
     settings_domains: tuple[str, ...] = ()
     events: tuple[str, ...] = ()
+    #: The commercial application that sells this module. The shell hides a
+    #: module the workspace did not buy, so the menu can never promise a screen
+    #: the gate will refuse. ``apparel`` is the sector application itself.
+    application: str = "apparel"
 
 
 MODULES: tuple[ApparelModule, ...] = (
@@ -61,6 +65,7 @@ MODULES: tuple[ApparelModule, ...] = (
         backend_modules=("purchasing",),
         settings_domains=("purchasing",),
         events=("PurchaseReceived", "SupplierReturned"),
+        application="apparel.purchasing",
     ),
     ApparelModule(
         key="pos",
@@ -96,6 +101,7 @@ MODULES: tuple[ApparelModule, ...] = (
         title_en="Customers",
         backend_modules=("customers", "customer_accounts", "segments"),
         events=("CustomerCreated", "CustomerMerged"),
+        application="apparel.customers",
     ),
     ApparelModule(
         key="expenses",
@@ -119,6 +125,7 @@ MODULES: tuple[ApparelModule, ...] = (
         backend_modules=("conversations", "marketing"),
         settings_domains=("notifications",),
         events=("ChannelConnected", "CampaignSent"),
+        application="apparel.customers",
     ),
     ApparelModule(
         key="ai",
@@ -127,6 +134,7 @@ MODULES: tuple[ApparelModule, ...] = (
         backend_modules=("ai",),
         settings_domains=("customer_agent", "analytics_agent"),
         events=("AgentEscalated",),
+        application="apparel.ai_support",
     ),
 )
 

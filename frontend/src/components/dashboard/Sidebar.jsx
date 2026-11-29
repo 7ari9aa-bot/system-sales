@@ -15,8 +15,19 @@ import {
   Camera,
   ChevronDown,
   Loader2,
+  Package,
+  Boxes,
+  Truck,
+  ShoppingCart,
+  Receipt,
+  RotateCcw,
+  Wallet,
+  LineChart,
+  MessagesSquare,
+  Bot,
 } from "lucide-react";
 import { toCashierNav } from "@/applications/apparel/components/layout/navItems";
+import { shellNavGroups, useAppShell } from "@/lib/appShell";
 import { useI18n, useT } from "@/lib/i18n";
 import { useTheme } from "@/lib/themeContext";
 import { cn } from "@/lib/utils";
@@ -35,6 +46,22 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+
+// أيقونة كل وحدة بتيجي من مفتاحها في المانيفست، مش من مسارها،
+// فإضافة شاشة جديدة ما بتحتاجش تعديل في السايدبار.
+const MODULE_ICONS = {
+  catalog: Package,
+  inventory: Boxes,
+  purchasing: Truck,
+  pos: ShoppingCart,
+  sales: Receipt,
+  returns: RotateCcw,
+  customers: Users,
+  expenses: Wallet,
+  reporting: LineChart,
+  integrations: MessagesSquare,
+  ai: Bot,
+};
 
 export default function Sidebar({ open, onClose, collapsed = false, onToggleCollapse }) {
   const { pathname } = useLocation();
@@ -60,6 +87,8 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
   }, [navigate]);
 
   // شارات حقيقية: غير المقروء من read model السيرفر، والمخزون من النطاقين
+  const { shell } = useAppShell();
+  const shellGroups = shellNavGroups(shell);
   const live = useSalesStats();
   const unread = live?.unread ?? null;
   const stockIssues = live?.lowStock == null || live?.outOfStock == null
@@ -83,20 +112,39 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
 
   const NAV = [
     { section: t("nav.workspace"), items: [{ to: "/dashboard", label: t("nav.home"), icon: LayoutDashboard, end: true }] },
-    {
-      section: t("nav.engage"),
-      items: [
-        { to: "/inbox", also: ["/instagram", "/facebook"], label: t("nav.inbox"), icon: Inbox, badge: unread },
-        { to: "/customers", label: t("nav.customers"), icon: Users },
-      ],
-    },
-    ...toCashierNav().map((group) => ({
-      section: t(group.titleKey, group.title),
-      items: group.items.map((item) => ({
-        ...item,
-        badge: item.to === "/cashier/inventory" ? stockIssues : item.badge,
-      })),
-    })),
+    // لما السيرفر يقول الفروع، صندوق الرسائل والعملاء بيجوا من الوحدات نفسها
+    ...(shellGroups.length
+      ? []
+      : [
+          {
+            section: t("nav.engage"),
+            items: [
+              { to: "/inbox", also: ["/instagram", "/facebook"], label: t("nav.inbox"), icon: Inbox, badge: unread },
+              { to: "/customers", label: t("nav.customers"), icon: Users },
+            ],
+          },
+        ]),
+    ...(shellGroups.length
+      ? shellGroups.map((group) => ({
+          section: group.title,
+          items: group.items.map((item) => ({
+            ...item,
+            icon: MODULE_ICONS[item.module] || Package,
+            badge:
+              item.to === "/inventory"
+                ? stockIssues
+                : item.to === "/inbox"
+                  ? unread
+                  : undefined,
+          })),
+        }))
+      : toCashierNav().map((group) => ({
+          section: t(group.titleKey, group.title),
+          items: group.items.map((item) => ({
+            ...item,
+            badge: item.to === "/cashier/inventory" ? stockIssues : item.badge,
+          })),
+        }))),
     {
       section: t("nav.grow"),
       items: [
