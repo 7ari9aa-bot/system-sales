@@ -14,6 +14,32 @@ from app.applications.apparel.permissions import NAMESPACE
 from app.applications.apparel.routes import PREFIX
 from app.applications.apparel.settings_ownership import owned_settings_domains
 from app.core import sector_registry
+from app.core.workspace_hooks import register_workspace_created_hook
+
+
+async def _bootstrap_store_defaults(session, *, tenant_id, workspace_id) -> None:
+    """A shop that just opened has a warehouse, so its first delivery can be received.
+
+    Signing up installed the application but left the store with no warehouse, and every stock
+    movement, POS register and sale needs one: the merchant could not receive stock or write a
+    single invoice until somebody found the setup button. The bootstrap is the same race-safe
+    "first active warehouse, creating 'Main'" the setup screen calls, so running it twice (or
+    beside the screen) converges on one row instead of two.
+    """
+    from sqlalchemy import select
+
+    from app.applications.apparel.modules.inventory.services import InventoryService
+    from app.platform.applications.models import WorkspaceAppInstallation
+
+    installed = await session.scalar(
+        select(WorkspaceAppInstallation.application_key).where(
+            WorkspaceAppInstallation.workspace_id == workspace_id,
+            WorkspaceAppInstallation.application_key == APP_MANIFEST.key,
+        )
+    )
+    if installed is None:
+        return
+    await InventoryService.get_default_warehouse(session, tenant_id)
 
 
 def register() -> None:
@@ -33,3 +59,5 @@ def register() -> None:
     events.register()
     # Consumers for the events this release actually acts on (§17).
     consumers.register()
+    # A new store is born able to receive stock and sell (§15 provisioning).
+    register_workspace_created_hook(_bootstrap_store_defaults)
