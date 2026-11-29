@@ -37,6 +37,7 @@ DEFAULT_CHART_OF_ACCOUNTS = [
     ("5010", "Cost of Goods Sold", "EXPENSE"),
     ("5020", "Discounts & Allowances", "EXPENSE"),
     ("5030", "Payment Gateway & Processing Fees", "EXPENSE"),
+    ("5040", "Operating & Store Expenses", "EXPENSE"),
 ]
 
 
@@ -68,7 +69,7 @@ class FinancialService:
 
     @staticmethod
     async def seed_default_chart_of_accounts(
-        session: AsyncSession, tenant_id: uuid.UUID, currency: str = "SAR"
+        session: AsyncSession, tenant_id: uuid.UUID, currency: str | None = None
     ) -> list[ChartOfAccount]:
         """Seeds standard accounting codes if not already present."""
         created_accounts: list[ChartOfAccount] = []
@@ -107,11 +108,21 @@ class FinancialService:
         code: str,
         name: str,
         account_type: str,
-        currency: str = "SAR",
+        currency: str | None = None,
     ) -> ChartOfAccount:
-        """Create a single account in the chart of accounts."""
+        """Create a single account in the chart of accounts.
+
+        ``currency`` is optional: an account with no currency named belongs to the store and takes
+        the store's own, so no shop is silently given a riyal ledger.
+        """
         if account_type not in ACCOUNT_TYPES:
             raise ValidationError(f"account_type must be one of {sorted(ACCOUNT_TYPES)}")
+        if currency is None:
+            # The route resolves the store's currency; a caller that skipped it gets the platform
+            # default rather than a currency borrowed from another country.
+            from app.core.tenancy import DEFAULT_CURRENCY
+
+            currency = DEFAULT_CURRENCY
 
         existing = await session.scalar(
             select(ChartOfAccount).where(
@@ -159,7 +170,7 @@ class FinancialService:
         *,
         reference_type: str,
         reference_id: uuid.UUID | None = None,
-        currency: str = "SAR",
+        currency: str | None = None,
         entries: list[EntryCreate],
         decision_id: uuid.UUID | None = None,
         effect_id: uuid.UUID | None = None,
@@ -370,6 +381,124 @@ class FinancialService:
         )
 
     @staticmethod
+    async def post_expense(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        *,
+        expense_id: uuid.UUID,
+        amount: Decimal,
+        currency: str | None = None,
+        reversal: bool = False,
+    ) -> FinancialTransaction | None:
+        """Money spent running the store, on the ledger the same day it is recorded.
+
+        An expense used to live only in ``expenses`` and in the drawer: the profit on the books
+        was the profit before rent, salaries and electricity, which is not profit. The entry is
+        the plain double entry — expense up, cash down — and voiding one posts the mirror image
+        under its own reference, so a corrected expense leaves a trail instead of an edit.
+
+        Returns ``None`` when this expense (or its reversal) is already in the ledger.
+        """
+        reference_type = "expense_void" if reversal else "expense"
+        if await FinancialService.already_posted(
+            session, tenant_id, reference_type=reference_type, reference_id=expense_id
+        ):
+            return None
+        tenant_currency = currency or await resolve_tenant_currency(session, tenant_id)
+        await FinancialService.seed_default_chart_of_accounts(
+            session, tenant_id, currency=tenant_currency
+        )
+        if reversal:
+            entries = [
+                EntryCreate(
+                    account_code="1010",
+                    entry_type="DEBIT",
+                    amount=amount,
+                    memo=f"Cash back from voided expense {expense_id}",
+                ),
+                EntryCreate(
+                    account_code="5040",
+                    entry_type="CREDIT",
+                    amount=amount,
+                    memo=f"Voided expense {expense_id} reversed",
+                ),
+            ]
+            description = f"Expense {expense_id} voided"
+        else:
+            entries = [
+                EntryCreate(
+                    account_code="5040",
+                    entry_type="DEBIT",
+                    amount=amount,
+                    memo=f"Expense {expense_id}",
+                ),
+                EntryCreate(
+                    account_code="1010",
+                    entry_type="CREDIT",
+                    amount=amount,
+                    memo=f"Cash paid for expense {expense_id}",
+                ),
+            ]
+            description = f"Expense {expense_id} recorded"
+        return await FinancialService.post_transaction(
+            session,
+            tenant_id,
+            reference_type=reference_type,
+            reference_id=expense_id,
+            currency=tenant_currency,
+            entries=entries,
+            description=description,
+        )
+
+    @staticmethod
+    async def post_supplier_payment(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        *,
+        payment_id: uuid.UUID,
+        supplier_id: uuid.UUID,
+        amount: Decimal,
+        currency: str | None = None,
+    ) -> FinancialTransaction | None:
+        """Paying a supplier settles a payable; it is not a new cost.
+
+        The cost entered the books when the goods were received (inventory against payables). The
+        payment is the cash leaving and the payable shrinking — booking it as an expense instead
+        would count the same money twice. Returns ``None`` when already posted.
+        """
+        if await FinancialService.already_posted(
+            session, tenant_id, reference_type="supplier_payment", reference_id=payment_id
+        ):
+            return None
+        tenant_currency = currency or await resolve_tenant_currency(session, tenant_id)
+        await FinancialService.seed_default_chart_of_accounts(
+            session, tenant_id, currency=tenant_currency
+        )
+        entries = [
+            EntryCreate(
+                account_code="2010",
+                entry_type="DEBIT",
+                amount=amount,
+                memo=f"Payable to supplier {supplier_id} settled by payment {payment_id}",
+            ),
+            EntryCreate(
+                account_code="1010",
+                entry_type="CREDIT",
+                amount=amount,
+                memo=f"Cash paid to supplier {supplier_id} (payment {payment_id})",
+            ),
+        ]
+        return await FinancialService.post_transaction(
+            session,
+            tenant_id,
+            reference_type="supplier_payment",
+            reference_id=payment_id,
+            currency=tenant_currency,
+            entries=entries,
+            description=f"Supplier payment {payment_id}",
+        )
+
+    @staticmethod
     async def post_refund(
         session: AsyncSession,
         tenant_id: uuid.UUID,
@@ -434,7 +563,7 @@ class FinancialService:
 
     @staticmethod
     async def get_trial_balance(
-        session: AsyncSession, tenant_id: uuid.UUID, currency: str = "SAR"
+        session: AsyncSession, tenant_id: uuid.UUID, currency: str | None = None
     ) -> TrialBalanceOut:
         """Generate a complete Trial Balance aggregating debits and credits per account."""
         accounts = (

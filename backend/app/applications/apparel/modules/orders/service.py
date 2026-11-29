@@ -1477,6 +1477,21 @@ class OrderService:
         return results
 
     @staticmethod
+    def _refunded_tax_share(order: Order, refund_amount: Decimal) -> Decimal:
+        """The tax inside a refunded amount, at the order's own rate.
+
+        ``grand_total`` is subtotal − discount + shipping + tax, so the tax share of any part of it
+        is proportional. A refund larger than the order (impossible through the API, which caps it
+        at the captured payment) is clamped so the tax can never exceed what was charged.
+        """
+        grand = Decimal(str(order.grand_total or 0))
+        tax = Decimal(str(order.tax_total or 0))
+        if grand <= 0 or tax <= 0:
+            return Decimal("0.0000")
+        share = min((Decimal(str(refund_amount)) * tax) / grand, tax)
+        return share.quantize(Decimal("0.0001"))
+
+    @staticmethod
     async def register_refund(
         session: AsyncSession,
         tenant_id: UUID,
@@ -1557,10 +1572,11 @@ class OrderService:
             )
 
         # §finance: the refund reverses revenue and puts the cash back out, in the
-        # same transaction that records it. Tax refunded is not split out here because
-        # nothing on the refund row says how much of it was tax; booking the whole
-        # amount against revenue is wrong by the tax component and conservative in the
-        # direction that never overstates profit.
+        # same transaction that records it. The tax share of the refund is the order's own tax
+        # rate applied to the money going back: without it the whole refund landed on revenue
+        # (overstating the loss by the tax) and the VAT payable stayed inflated by tax the store
+        # had already returned to the customer. A partial refund carries its proportional share,
+        # because the payment being refunded was taxed at that same rate.
         from app.applications.apparel.modules.financial.service import (
             FinancialService as _Financial,
         )
@@ -1575,6 +1591,7 @@ class OrderService:
                 refund_id=refund.id,
                 order_id=order.id,
                 total_refund=_to_money(refund_amount, "refund amount"),
+                tax_refunded=OrderService._refunded_tax_share(order, refund_amount),
                 currency=order.currency,
             )
 

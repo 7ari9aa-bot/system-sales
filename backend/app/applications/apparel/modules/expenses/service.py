@@ -208,6 +208,17 @@ class ExpenseService:
             )
             await session.flush()
 
+        # The drawer says where the cash went; the LEDGER says what the money was FOR. Without
+        # this row an expense existed only in the till arithmetic, so every profit figure the
+        # store read was before rent, wages and electricity.
+        from app.applications.apparel.modules.financial.service import (
+            FinancialService as _Financial,
+        )
+
+        await _Financial.post_expense(
+            session, tenant_id, expense_id=expense.id, amount=value
+        )
+
         return expense
 
     @staticmethod
@@ -250,6 +261,19 @@ class ExpenseService:
         expense.status = "voided"
         expense.voided_at = datetime.now(UTC)
         expense.void_reason = reason
+        # The ledger keeps both facts: the expense that was booked and the correction that
+        # cancels it. Editing the original row would erase what the books already reported.
+        from app.applications.apparel.modules.financial.service import (
+            FinancialService as _Financial,
+        )
+
+        await _Financial.post_expense(
+            session,
+            tenant_id,
+            expense_id=expense.id,
+            amount=Decimal(str(expense.amount)),
+            reversal=True,
+        )
         # Voiding does not delete history: the money goes back on the ledger as its own row, so a
         # corrected expense leaves a trail instead of an edited one.
         if expense.session_id is not None and expense.payment_method == "cash":

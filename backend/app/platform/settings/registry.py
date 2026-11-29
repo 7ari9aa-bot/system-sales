@@ -2078,6 +2078,29 @@ _reg(
 )
 _reg(
     SettingDef(
+        key="analytics_agent.primary_sales_metric",
+        domain="analytics_agent",
+        type=SettingType.ENUM,
+        default="orders_placed",
+        scopes=(Scope.TENANT,),
+        # The store's own answer to "what is a sale?" — the five ways the analytics registry can
+        # actually measure it. It lives here, in the settings store, because it is a per-store
+        # fact with a real writer; it used to be an in-memory default nobody could change.
+        allowed_values=(
+            "orders_placed",
+            "delivered_revenue",
+            "collected_revenue",
+            "net_revenue",
+            "shipped_orders",
+        ),
+        label_ar="المقياس الأساسي للمبيعات",
+        label_en="Primary Sales Metric",
+        description_ar="إزاي بتحسب المبيعات في تقاريرك: الأوردرات اللي اتسجلت، أو المُسلَّم، أو المحصَّل، أو الصافي.",
+        description_en="How your reports count sales: orders placed, delivered, collected or net.",
+    )
+)
+_reg(
+    SettingDef(
         key="analytics_agent.include_branches",
         domain="analytics_agent",
         type=SettingType.LIST,

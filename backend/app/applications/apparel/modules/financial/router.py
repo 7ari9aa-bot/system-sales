@@ -107,14 +107,23 @@ async def list_accounts(ctx: FinanceReadCtx):
 
 @router.post("/accounts", response_model=schemas.AccountOut, status_code=201)
 async def create_account(ctx: WriteCtx, body: schemas.AccountCreate):
-    """Create a new general ledger account in the chart of accounts."""
+    """Create a new general ledger account in the chart of accounts.
+
+    A body that names no currency gets the STORE's currency here, where a real session is in
+    hand — the service itself stays free of a tenancy read so it can be unit-tested with a stub.
+    """
+    currency = body.currency
+    if currency is None:
+        from app.core.tenancy import resolve_tenant_currency
+
+        currency = await resolve_tenant_currency(ctx.session, ctx.tenant_id)
     acc = await FinancialService.create_account(
         ctx.session,
         ctx.tenant_id,
         code=body.code,
         name=body.name,
         account_type=body.account_type,
-        currency=body.currency,
+        currency=currency,
     )
     return _account_dict(acc)
 
