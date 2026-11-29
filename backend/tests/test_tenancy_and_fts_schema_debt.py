@@ -946,8 +946,7 @@ async def test_every_tenant_scoped_model_table_has_a_policy(db) -> None:
                 # sector application's tables into `apparel`, and a policy travels
                 # with its table. Asking only about `public` would report every
                 # moved table as unprotected while the database enforces it.
-                "SELECT tablename FROM pg_policies "
-                "WHERE policyname = 'tenant_isolation'"
+                "SELECT tablename FROM pg_policies WHERE policyname = 'tenant_isolation'"
             )
         )
     ).all()
