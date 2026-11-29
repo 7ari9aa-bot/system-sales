@@ -47,3 +47,40 @@ def test_the_install_pass_covers_every_workspace_of_the_tenant() -> None:
     block = source[start : start + 1200]
     assert "for workspace_id in workspace_ids" in block
     assert "install_entitled(session" in block
+
+
+def test_a_shop_with_no_workspace_yet_is_judged_by_its_licence() -> None:
+    """الطلب اللي مفيش ورك سبيس وراه: الحكم بالترخيص، مش بصفوف تثبيت مش موجودة.
+
+    صفوف التثبيت ملك الورك سبيس. محل لسه مسجّل والورك سبيس بتاعه لسه ما اتولدش
+    (شاشة الإعداد هي اللي بتعمله) مالوش صفوف، فلو البوابة حكمت بالتثبيت هترفض الشاشات
+    اللي التسجيل محتاجها بالظبط. خطة المحل بتحمل التطبيق، وده الحكم الصح.
+    """
+    from app.platform.applications.access import AccessFacts
+    from app.platform.applications.dependencies import evaluate
+
+    facts = AccessFacts(
+        application_key="apparel.customers",
+        entitled_applications=frozenset({"apparel", "apparel.customers"}),
+        installation_states={},
+        has_live_subscription=True,
+    )
+    allowed = evaluate(facts, "apparel.customers", workspace_configured=False, has_workspace=False)
+    assert allowed.allowed
+    assert allowed.reason == "entitled_without_workspace"
+
+    # ورك سبيس موجود ومفيهوش تثبيت: الرفض زي ما هو، لأن ده تطبيق اتقفل أو اتشال.
+    refused = evaluate(facts, "apparel.customers", workspace_configured=False, has_workspace=True)
+    assert not refused.allowed
+    assert refused.reason == "workspace_not_configured"
+
+    # ومحل مشتركش في التطبيق: مفيش استثناء.
+    not_entitled = AccessFacts(
+        application_key="apparel.warehouse",
+        entitled_applications=frozenset({"apparel"}),
+        installation_states={},
+        has_live_subscription=True,
+    )
+    assert not evaluate(
+        not_entitled, "apparel.warehouse", workspace_configured=False, has_workspace=False
+    ).allowed
