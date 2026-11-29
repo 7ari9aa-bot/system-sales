@@ -56,6 +56,9 @@ DEFAULT_APPLICATION = "apparel"
 async def _facts(ctx: TenantCtxDep) -> tuple[dict[str, Any], uuid.UUID | None]:
     """What the gate needs, read once, for the workspace on this request."""
     workspace_id = getattr(ctx, "workspace_id", None)
+    if workspace_id is None:
+        # Same rule as the list above: one branch opens without a header, several need one.
+        workspace_id = await default_workspace(ctx.session, tenant_id=ctx.tenant_id)
     states = await installed(ctx.session, workspace_id=workspace_id) if workspace_id else {}
     return (
         {
@@ -103,6 +106,8 @@ async def install_applications(ctx: TenantCtxDep) -> dict[str, Any]:
     live subscription already covers, so it cannot grant anything unpaid.
     """
     workspace_id = getattr(ctx, "workspace_id", None)
+    if workspace_id is None:
+        workspace_id = await default_workspace(ctx.session, tenant_id=ctx.tenant_id)
     if not workspace_id:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
