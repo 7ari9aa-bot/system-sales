@@ -48,10 +48,19 @@ describe("shellNavGroups", () => {
     expect(groups[1].title).toBe("المشتريات والموردون");
   });
 
-  it("routes a menu item to the path the running frontend serves", () => {
+  it("opens a screen on the application's own path when the application draws it", () => {
     const groups = shellNavGroups(SHELL);
-    expect(groups[0].items[0]).toMatchObject({ to: "/products", label: "المنتجات" });
-    expect(groups[1].items[0].to).toBe("/supply-chain");
+    // الشاشة اللي التطبيق بيرسمها بتفتح على /apparel، مش على مسارها القديم.
+    expect(groups[0].items[0]).toMatchObject({ to: "/apparel/products", label: "المنتجات" });
+    expect(groups[0].items[1].to).toBe("/apparel/products/new");
+    expect(groups[1].items[0].to).toBe("/apparel/purchases");
+  });
+
+  it("keeps the address the page really lives on when the application does not draw it", () => {
+    // صندوق الرسائل والحملات مش شاشات تطبيق الملابس، فبيفضلوا على مساراتهم الحقيقية.
+    const groups = shellNavGroups(SHELL);
+    const integrations = groups.find((group) => group.key === "apparel.customers");
+    expect(integrations.items.map((item) => item.to)).toEqual(["/inbox"]);
   });
 
   it("leaves out a screen that does not exist yet", () => {
@@ -80,7 +89,7 @@ describe("shellModuleCards", () => {
     expect(cards[0]).toMatchObject({
       key: "catalog",
       title: "المنتجات والتصنيفات",
-      to: "/products",
+      to: "/apparel/products",
       screens: 2,
     });
     expect(cards.map((card) => card.key)).toEqual(["catalog", "purchasing", "integrations"]);

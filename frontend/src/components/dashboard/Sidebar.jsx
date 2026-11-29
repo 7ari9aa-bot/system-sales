@@ -63,7 +63,7 @@ const MODULE_ICONS = {
   ai: Bot,
 };
 
-export default function Sidebar({ open, onClose, collapsed = false, onToggleCollapse }) {
+export default function Sidebar({ open, onClose, collapsed = false, onToggleCollapse, apparelOnly = false }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const t = useT();
@@ -110,7 +110,29 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
     }
   }
 
-  const NAV = [
+  // داخل تطبيق الملابس: القائمة هي اللي السيرفر قالها للمحل بس، ومفيش أي بند
+  // مكتوب بالإيد (المساعد، التحليلات، الموقع) ولا رجوع لداشبورد المنصة.
+  const NAV = apparelOnly
+    ? [
+        ...(shellGroups.length
+          ? shellGroups.map((group) => ({
+              section: group.title,
+              items: group.items.map((item) => ({
+                ...item,
+                icon: MODULE_ICONS[item.module] || Package,
+                badge: item.to === "/apparel/inventory" || item.to === "/inventory" ? stockIssues : undefined,
+              })),
+            }))
+          : toCashierNav().map((group) => ({
+              section: t(group.titleKey, group.title),
+              items: group.items.map((item) => ({ ...item })),
+            }))),
+        {
+          section: t("nav.settings"),
+          items: [{ to: "/settings", label: t("nav.settings"), icon: Settings }],
+        },
+      ]
+    : [
     { section: t("nav.workspace"), items: [{ to: "/dashboard", label: t("nav.home"), icon: LayoutDashboard, end: true }] },
     // لما السيرفر يقول الفروع، صندوق الرسائل والعملاء بيجوا من الوحدات نفسها
     ...(shellGroups.length
@@ -156,7 +178,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
         { to: "/website", label: t("nav.website"), icon: Globe },
       ],
     },
-  ];
+    ];
 
   return (
     <>

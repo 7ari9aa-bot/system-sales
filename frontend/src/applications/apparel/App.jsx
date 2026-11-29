@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
+import ApparelShell from "./components/ApparelShell";
 import { Toaster } from "@/applications/apparel/components/ui/sonner";
 import PageSkeleton from "@/applications/apparel/components/ui-kit/PageSkeleton";
 import "./cashier.css";
@@ -28,22 +29,28 @@ const Page17 = lazy(() => import("./routes/_authed/sales.index.jsx"));
 const Page19 = lazy(() => import("./routes/_authed/shifts.jsx"));
 const Page20 = lazy(() => import("./routes/_authed/supplier-returns.jsx"));
 const Page21 = lazy(() => import("./routes/_authed/suppliers.jsx"));
+const PageDashboard = lazy(() => import("@/pages/Home"));
+const PageCustomers = lazy(() => import("@/pages/Customers"));
+const PageSettings = lazy(() => import("./routes/_authed/settings.jsx"));
 
 // شاشات العمل (بيع / مرتجع / استبدال): ارتفاعها ارتفاع الشاشة والصفحة لا تتمرّر، الجداول فقط تتمرّر داخليًا.
-const WORK_SURFACE = /^\/cashier\/(pos|returns|exchanges)\/?$/;
+// نفس القاعدة على المسار القانوني /apparel وعلى مسار التوافق /cashier.
+const WORK_SURFACE = /^\/(apparel|cashier)\/(pos|returns|exchanges)\/?$/;
 
 function CashierLayout() {
   const { pathname } = useLocation();
   const fixed = WORK_SURFACE.test(pathname);
-  // الهيكل (السايدبار والتنقل) جاي من DashboardLayout في النظام الرئيسي؛ هنا بس الثيم المعزول.
+  // التطبيق بغلافه هو: سايدبار من إجابة السيرفر، وهيدر خاص بالمحل، مش غلاف داشبورد المنصة.
   return (
-    <div className={fixed ? "cashier-root cashier-fixed" : "cashier-root"} dir="rtl">
-      <Suspense fallback={<PageSkeleton />}>
-        <Outlet />
-      </Suspense>
-      {/* Every toast() in the cashier (sale done, stock warnings, errors) needs this host; the main app mounts a different toaster. */}
-      <Toaster position="top-center" dir="rtl" />
-    </div>
+    <ApparelShell>
+      <div className={fixed ? "cashier-root cashier-fixed" : "cashier-root"} dir="rtl">
+        <Suspense fallback={<PageSkeleton />}>
+          <Outlet />
+        </Suspense>
+        {/* Every toast() in the cashier (sale done, stock warnings, errors) needs this host; the main app mounts a different toaster. */}
+        <Toaster position="top-center" dir="rtl" />
+      </div>
+    </ApparelShell>
   );
 }
 
@@ -52,7 +59,9 @@ export default function CashierApp() {
   return (
     <Routes>
       <Route element={<CashierLayout />}>
-        <Route index element={<Navigate to="pos" replace />} />
+        <Route index element={<Navigate to="dashboard" replace />} />
+        <Route path="dashboard" element={<PageDashboard />} />
+        <Route path="customers" element={<PageCustomers />} />
         <Route path="activity-log" element={<Page0 />} />
         <Route path="exchanges" element={<Page1 />} />
         <Route path="exchanges/log" element={<Page2 />} />
@@ -72,13 +81,13 @@ export default function CashierApp() {
         <Route path="returns/log" element={<Page15 />} />
         <Route path="sales/:invoiceId" element={<Page16 />} />
         <Route path="sales" element={<Page17 />} />
-        {/* إعدادات الكاشير انتقلت لقسم الإعدادات الرئيسي (قسم إعدادات واحد). */}
-        <Route path="settings" element={<Navigate to="/settings/pos" replace />} />
+        {/* إعدادات المحل بتفتح جوه التطبيق: كل قسم من إجابة السيرفر، مش تحويل لقسم الكاشير. */}
+        <Route path="settings" element={<PageSettings />} />
         <Route path="shifts" element={<Page19 />} />
         {/* A module per URL: the old single-page tab strip is now a set of real pages. */}
         <Route path="supplier-returns" element={<Page20 />} />
         <Route path="suppliers" element={<Page21 />} />
-        <Route path="*" element={<Navigate to={appPath("/pos")} replace />} />
+        <Route path="*" element={<Navigate to={appPath("/dashboard")} replace />} />
       </Route>
     </Routes>
   );
