@@ -528,6 +528,34 @@ async def test_bounded_history_caps_at_limit_without_summary():
     assert history == [{"role": m.role, "content": m.content} for m in reversed(rows)]
 
 
+async def test_bounded_history_summary_branch_keeps_the_newest_page():
+    # Regression: the summary branch used ORDER BY sequence_no ASC with LIMIT, so
+    # once the post-summary window grew past HISTORY_MESSAGE_LIMIT the model was
+    # handed the OLDEST page and lost the turn immediately before the question.
+    # The fake session cannot enforce SQL LIMIT, so the ordering is asserted on the
+    # compiled statement and the chronological rebuild on the page it returns.
+    total_after_summary = HISTORY_MESSAGE_LIMIT + 6
+    newest_first = [
+        SimpleNamespace(role="user" if i % 2 == 0 else "assistant", content=f"t{i}")
+        for i in range(total_after_summary, total_after_summary - HISTORY_MESSAGE_LIMIT, -1)
+    ]
+    session = _FakeSession([_FakeResult(rows=newest_first)])
+    thread = _Thread(summary_through_seq=2, context_summary="ملخص محسوب")
+    history = await _bounded_history(session, _Ctx(), thread, through_seq=2 + total_after_summary)
+
+    (stmt,) = session.statements
+    compiled = str(stmt.compile(compile_kwargs={"literal_binds": True}))
+    assert "sequence_no DESC" in compiled
+    assert f"LIMIT {HISTORY_MESSAGE_LIMIT}" in compiled
+
+    assert history[0]["content"].startswith("[Prior conversation summary]")
+    kept = [m["content"] for m in history[1:]]
+    first_kept = total_after_summary - HISTORY_MESSAGE_LIMIT + 1
+    assert kept == [f"t{i}" for i in range(first_kept, total_after_summary + 1)]
+    assert kept[-1] == f"t{total_after_summary}"  # the newest turn survives
+    assert f"t{total_after_summary - HISTORY_MESSAGE_LIMIT}" not in kept  # the oldest is dropped
+
+
 async def test_maybe_compact_rebuilds_summary_deterministically():
     assistant_rows = [
         SimpleNamespace(
