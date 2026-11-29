@@ -49,7 +49,11 @@ class TestTheKeysMatchTheRegistry:
 
     def test_the_shop_and_its_customers_are_the_core(self) -> None:
         module = _load(MIGRATION, "inclusions")
-        assert module.CORE == ("apparel", "apparel.customers")
+        assert module.CORE[0] == "apparel"
+        assert "apparel.customers" in module.CORE
+        # التطبيقات اللي مسار المنتج نفسه بيستخدمها (مورد، مخزن، جرد متقدم)
+        for key in ("apparel.purchasing", "apparel.warehouse", "apparel.inventory_advanced"):
+            assert key in module.CORE
 
     def test_paid_addons_are_not_given_away(self) -> None:
         module = _load(MIGRATION, "inclusions")
@@ -66,7 +70,8 @@ class TestANewSignupIsCovered:
         source = BOOTSTRAP.read_text(encoding="utf-8")
         assert "plan_application_inclusions" in source
         # الصفوف بتتكتب لنفس التينانت الجديد، وبمفاتيح الـcore.
-        assert "('apparel'), ('apparel.customers')" in source
+        for key in ("apparel", "apparel.customers", "apparel.purchasing"):
+            assert f"('{key}')" in source
         assert "ON CONFLICT (tenant_id, plan_id, application_key) DO NOTHING" in source
 
     def test_a_rename_cannot_double_a_row(self) -> None:

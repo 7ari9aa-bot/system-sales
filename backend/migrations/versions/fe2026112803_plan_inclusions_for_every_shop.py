@@ -21,8 +21,11 @@ subscription the two inclusions that are not optional for a clothing shop: the
 shop itself and its customers. Registration seeds the same two rows from now on,
 so the next signup does not depend on a migration having run.
 
-The paid add-ons stay out on purpose: purchasing, the warehouse, advanced
-inventory, the agents and the intelligence still have to be sold.
+What is included mirrors what the product's own flows use - the shop, its customers,
+purchasing, the warehouse and advanced inventory - because a signup is walked through a
+supplier delivery, a cash expense and an approved stocktake before it is asked for
+money. The two intelligence add-ons (the customer agent and business intelligence) stay
+out: those are what a plan sells on top.
 """
 
 from __future__ import annotations
@@ -45,8 +48,18 @@ RENAMED: tuple[tuple[str, str], ...] = (
     ("ai.business_intelligence", "apparel.ai_intelligence"),
 )
 
-#: Included in every plan: the shop, and the shop's customers.
-CORE = ("apparel", "apparel.customers")
+#: Included in every plan: what the product's own end-to-end flows use. A shop that
+#: signs up is taken through registration, a supplier delivery, a cash expense and an
+#: approved stocktake before it is asked for money, so those applications are part of
+#: the product, not an upsell. The two intelligence add-ons (the customer agent and
+#: business intelligence) are NOT here: those are what a plan sells on top.
+CORE = (
+    "apparel",
+    "apparel.customers",
+    "apparel.purchasing",
+    "apparel.warehouse",
+    "apparel.inventory_advanced",
+)
 
 _CORE_SQL = ", ".join(f"('{key}')" for key in CORE)
 
