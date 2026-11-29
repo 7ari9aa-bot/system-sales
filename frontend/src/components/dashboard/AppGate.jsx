@@ -1,5 +1,5 @@
 import React from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { ArrowLeft, Lock } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { gateFor } from "@/lib/appGate";
@@ -16,9 +16,12 @@ import { useAppShell } from "@/lib/appShell";
 export default function AppGate({ children }) {
   const { lang } = useI18n();
   const { shell } = useAppShell();
+  const { pathname } = useLocation();
   const gate = gateFor(shell, lang);
 
-  if (!gate) return children;
+  // /install is the way out of a "not installed" refusal. Walling it off would leave the
+  // owner with the same dead end the gate used to be.
+  if (!gate || pathname.startsWith("/install")) return children;
 
   const cta = gate.cta;
   const ctaLabel = cta?.label;

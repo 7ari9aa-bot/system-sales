@@ -22,6 +22,7 @@ const ForgotPassword = lazy(() => import('@/pages/ForgotPassword'));
 const ResetPassword = lazy(() => import('@/pages/ResetPassword'));
 const VerifyEmail = lazy(() => import('@/pages/VerifyEmail'));
 const AcceptInvitation = lazy(() => import('@/pages/AcceptInvitation'));
+const InstallApplication = lazy(() => import("@/pages/InstallApplication"));
 const Home = lazy(() => import('@/pages/Home'));
 const Inbox = lazy(() => import('@/pages/Inbox'));
 const InstagramLayout = lazy(() => import('@/pages/instagram/InstagramLayout'));
@@ -127,6 +128,7 @@ const DashboardRoutes = () => (
         {/* الكاشير داخل نفس الداشبورد والسايدبار الرئيسي. */}
         {!CASHIER_PREVIEW && <Route path="/apparel/*" element={<CashierApp />} />}
         {!CASHIER_PREVIEW && <Route path="/cashier/*" element={<CashierApp />} />}
+        <Route path="/install" element={<InstallApplication />} />
         <Route path="/dashboard" element={<Home />} />
         <Route path="/inbox" element={<Inbox />} />
         {/* Instagram: one real page per section, so links, back and refresh keep your place. */}

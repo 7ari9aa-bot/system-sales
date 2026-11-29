@@ -53,7 +53,7 @@ describe("gateFor", () => {
   it("answers in English when the interface is English", () => {
     const gate = gateFor({ allowed: false, reason: "not_installed" }, "en");
     expect(gate.title).toContain("not installed");
-    expect(gate.cta.to).toBe("/settings/workspace");
+    expect(gate.cta.to).toBe("/install");
   });
 
   it("keeps the application title so the owner knows which one is refused", () => {

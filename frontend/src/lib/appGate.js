@@ -87,13 +87,13 @@ const COPY = {
   not_installed: {
     ar: {
       title: "التطبيق لسه ما اتركبش على المتجر",
-      body: "التطبيق مفعّل في خطتك، بس محتاج يتسطّب على المتجر الأول عشان شاشاته تفتح.",
-      cta: { label: "إعداد المتجر", to: "/settings/workspace" },
+      body: "خطتك بتغطي التطبيق، وناقص إنه يتسجّل على المتجر. دي خطوة واحدة بزر واحد.",
+      cta: { label: "ركّب التطبيق على المتجر", to: "/install" },
     },
     en: {
       title: "The application is not installed on this store",
-      body: "It is part of your plan, but it still has to be installed on the store before its screens open.",
-      cta: { label: "Workspace settings", to: "/settings/workspace" },
+      body: "Your plan covers the application; what is missing is recording it on the store. That is one step, one button.",
+      cta: { label: "Install it on the store", to: "/install" },
     },
   },
   dependency: {
