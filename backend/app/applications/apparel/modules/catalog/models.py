@@ -385,7 +385,7 @@ class ProductBundleLine(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixi
     )
 
 
-class ShopSizeSet(TenantMixin, TimestampMixin, IdMixin, Base):
+class ShopSizeSet(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):
     """One named size set the shop offers (men's, babies', shoes), its sizes in rack order.
 
     A shop that saved none is shown the built-in sets, so a row here means the owner chose. The
@@ -398,10 +398,23 @@ class ShopSizeSet(TenantMixin, TimestampMixin, IdMixin, Base):
     sizes: Mapped[list] = mapped_column(JSONB, server_default="[]")
     position: Mapped[int] = mapped_column(Integer, server_default="0")
 
-    __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_shop_size_sets_tenant_name"),)
+    # The shop's size sets are its own, not the account's: two stores under one owner may both
+    # carry "Men's" and neither is a duplicate of the other. NULLS NOT DISTINCT keeps a row that
+    # belongs to no single store (workspace_id IS NULL) unique against itself, which Postgres
+    # otherwise stops doing because every NULL compares as distinct.
+    __table_args__ = (
+        Index(
+            "uq_shop_size_sets_tenant_workspace_name",
+            "tenant_id",
+            "workspace_id",
+            "name",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+        ),
+    )
 
 
-class ShopColour(TenantMixin, TimestampMixin, IdMixin, Base):
+class ShopColour(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):
     """One colour the shop sells, with an optional swatch, in the order the owner gave."""
 
     __tablename__ = "shop_colours"
@@ -410,4 +423,15 @@ class ShopColour(TenantMixin, TimestampMixin, IdMixin, Base):
     hex: Mapped[str | None] = mapped_column(String(7), nullable=True)
     position: Mapped[int] = mapped_column(Integer, server_default="0")
 
-    __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_shop_colours_tenant_name"),)
+    # Colours are the store's vocabulary too ("بيج" is the same colour in both branches of one
+    # owner, and a second store may name its own). Same NULLS NOT DISTINCT reasoning as above.
+    __table_args__ = (
+        Index(
+            "uq_shop_colours_tenant_workspace_name",
+            "tenant_id",
+            "workspace_id",
+            "name",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+        ),
+    )

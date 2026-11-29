@@ -40,6 +40,7 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
@@ -81,7 +82,17 @@ class PriceList(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base)
     notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
     __table_args__ = (
-        UniqueConstraint("tenant_id", "code", name="uq_price_lists_tenant_code"),
+        # A price list is a commercial decision of ONE store: two stores under one owner each
+        # keep their own "retail" list, and neither is a duplicate. NULLS NOT DISTINCT so the
+        # legacy tenant-wide row (workspace_id IS NULL) still cannot collide with itself.
+        Index(
+            "uq_price_lists_tenant_workspace_code",
+            "tenant_id",
+            "workspace_id",
+            "code",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+        ),
         CheckConstraint("status IN ('active', 'archived')", name="ck_price_lists_status"),
         CheckConstraint(
             "valid_to IS NULL OR valid_from IS NULL OR valid_to >= valid_from",
@@ -137,7 +148,15 @@ class DiscountRule(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Ba
     ends_on: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     __table_args__ = (
-        UniqueConstraint("tenant_id", "code", name="uq_discount_rules_tenant_code"),
+        # Offers are priced by the store that runs them, so the code is unique per store.
+        Index(
+            "uq_discount_rules_tenant_workspace_code",
+            "tenant_id",
+            "workspace_id",
+            "code",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+        ),
         CheckConstraint("kind IN ('percent', 'amount')", name="ck_discount_rules_kind"),
         CheckConstraint(
             "scope IN ('order', 'category', 'variant')", name="ck_discount_rules_scope"

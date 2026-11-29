@@ -156,25 +156,30 @@ class SaveColoursRequest(BaseModel):
 @router.get("/apparel/options")
 async def get_shop_options(ctx: TenantCtxDep):
     """The size sets and colours this shop offers: its own, or the built-in lists if it has none."""
-    return await ShopOptionsService.get(ctx.session, ctx.tenant_id)
+    return await ShopOptionsService.get(ctx.session, ctx.tenant_id, ctx.workspace_id)
 
 
 @router.put("/apparel/options/size-sets")
 async def save_shop_size_sets(body: SaveSizeSetsRequest, ctx: WriteCtx):
-    await ShopOptionsService.save_size_sets(ctx.session, ctx.tenant_id, body.size_sets)
-    return await ShopOptionsService.get(ctx.session, ctx.tenant_id)
+    await ShopOptionsService.save_size_sets(
+        ctx.session, ctx.tenant_id, body.size_sets, ctx.workspace_id
+    )
+    return await ShopOptionsService.get(ctx.session, ctx.tenant_id, ctx.workspace_id)
 
 
 @router.put("/apparel/options/colours")
 async def save_shop_colours(body: SaveColoursRequest, ctx: WriteCtx):
     await ShopOptionsService.save_colours(
-        ctx.session, ctx.tenant_id, [c.model_dump() for c in body.colours]
+        ctx.session,
+        ctx.tenant_id,
+        [c.model_dump() for c in body.colours],
+        ctx.workspace_id,
     )
-    return await ShopOptionsService.get(ctx.session, ctx.tenant_id)
+    return await ShopOptionsService.get(ctx.session, ctx.tenant_id, ctx.workspace_id)
 
 
 @router.delete("/apparel/options")
 async def reset_shop_options(ctx: WriteCtx):
     """Forget the shop's own lists and go back to the built-in ones."""
-    await ShopOptionsService.reset(ctx.session, ctx.tenant_id)
-    return await ShopOptionsService.get(ctx.session, ctx.tenant_id)
+    await ShopOptionsService.reset(ctx.session, ctx.tenant_id, ctx.workspace_id)
+    return await ShopOptionsService.get(ctx.session, ctx.tenant_id, ctx.workspace_id)
