@@ -44,8 +44,18 @@ def _routes(manifest: Any) -> tuple[Any, ...]:
     return tuple(getattr(module, "ROUTES", ()))
 
 
+def _screen_allowed(permission: str | None, codes: frozenset[str] | set[str] | None) -> bool:
+    """Whether the caller may open a screen. No declared code, or no codes at all, means yes."""
+    if permission is None or codes is None:
+        return True
+    return permission in codes
+
+
 def build_shell(
-    application_key: str, *, allowed_applications: frozenset[str] | set[str]
+    application_key: str,
+    *,
+    allowed_applications: frozenset[str] | set[str],
+    permission_codes: frozenset[str] | set[str] | None = None,
 ) -> dict[str, Any]:
     """Modules and screens of ``application_key``, minus what was not bought."""
     manifest = _sector_manifest(application_key)
@@ -82,6 +92,12 @@ def build_shell(
                         # The code the server already enforces on this screen's API, so the
                         # menu can hide what would only answer 403.
                         "permission": getattr(route, "permission", None),
+                        # One decision, made where the code is enforced: the screen is open
+                        # when the caller holds its code. `None` codes mean "not known here",
+                        # and an unknown grant never closes a screen.
+                        "allowed": _screen_allowed(
+                            getattr(route, "permission", None), permission_codes
+                        ),
                     }
                     for route in routes
                     if route.module == module.key

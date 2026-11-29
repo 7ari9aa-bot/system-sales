@@ -94,9 +94,10 @@ export function shellNavGroups(shell) {
         label: route.title_ar,
         module: module.key,
         application: key,
-        // الشاشة بتعلن صلاحيتها اللي السيرفر بيفرضها، فالسايدبار يفلتر بيها بدل ما يعرض
-        // بند كل طلباته هترجع 403.
+        // الشاشة بتعلن صلاحيتها، والسيرفر بيقول كمان هل المستخدم ده بيملكها. القرار واحد
+        // ومحسوب حيث الكود بيتفرض، فمفيش قاموسين صلاحيات لازم يتطابقوا.
         permission: route.permission || null,
+        allowed: route.allowed !== false,
       });
     }
   }

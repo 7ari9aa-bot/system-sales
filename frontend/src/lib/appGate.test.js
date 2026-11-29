@@ -71,31 +71,30 @@ describe("screenGate", () => {
       {
         key: "expenses",
         routes: [
-          { path: "/apparel/expenses", legacy_path: "/expenses", permission: "apparel.expenses.view" },
-          { path: "/apparel/pos", legacy_path: "/pos", permission: "apparel.pos.access" },
+          { path: "/apparel/expenses", legacy_path: "/expenses", permission: "apparel.expenses.view", allowed: false },
+          { path: "/apparel/pos", legacy_path: "/pos", permission: "apparel.pos.access", allowed: true },
         ],
       },
     ],
   };
 
-  it("says why a screen is closed when the role does not include it", () => {
-    const gate = screenGate(SHELL, "/apparel/expenses", new Set(["apparel.pos.access"]), "ar");
+  it("says why a screen is closed when the server refused it for this member", () => {
+    const gate = screenGate(SHELL, "/apparel/expenses", "ar");
     expect(gate).toMatchObject({ screen: "/apparel/expenses", permission: "apparel.expenses.view" });
     expect(gate.cta.to).toBe("/settings/team/members");
     expect(gate.title).toContain("صلاحيتك");
   });
 
-  it("opens the screen the caller holds, and the legacy address of it", () => {
-    const held = new Set(["apparel.expenses.view", "apparel.pos.access"]);
-    expect(screenGate(SHELL, "/apparel/expenses", held)).toBeNull();
-    expect(screenGate(SHELL, "/expenses", held)).toBeNull();
+  it("opens the screen the server allowed, and its legacy address too", () => {
+    expect(screenGate(SHELL, "/apparel/pos", "ar")).toBeNull();
+    expect(screenGate(SHELL, "/pos", "ar")).toBeNull();
   });
 
   it("says nothing when the answer is unknown or the screen declares no permission", () => {
-    // مجهول مش منع: صلاحيات لسه ماوصلتش، أو شاشة بلا صلاحية معلنة.
-    expect(screenGate(SHELL, "/apparel/expenses", null)).toBeNull();
-    expect(screenGate(null, "/apparel/expenses", new Set())).toBeNull();
-    expect(screenGate({ modules: [{ routes: [{ path: "/x" }] }] }, "/x", new Set())).toBeNull();
-    expect(screenGate(SHELL, "/nowhere", new Set())).toBeNull();
+    // مجهول مش منع: الـshell لسه ماوصلش، أو شاشة بلا صلاحية معلنة أو بلا قرار من السيرفر.
+    expect(screenGate(null, "/apparel/expenses")).toBeNull();
+    expect(screenGate({ modules: [{ routes: [{ path: "/x" }] }] }, "/x")).toBeNull();
+    expect(screenGate({ modules: [{ routes: [{ path: "/y", permission: "p" }] }] }, "/y")).toBeNull();
+    expect(screenGate(SHELL, "/nowhere")).toBeNull();
   });
 });

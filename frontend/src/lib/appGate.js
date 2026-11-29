@@ -194,14 +194,13 @@ export function gateFor(shell, lang = "ar") {
  * `null` when there is nothing to say — an unknown screen, a screen with no permission, a caller
  * whose codes have not arrived, or a screen the caller holds. Unknown is never denial.
  */
-export function screenGate(shell, pathname, codes, lang = "ar") {
-  if (!shell || !Array.isArray(shell.modules) || !codes) return null;
+export function screenGate(shell, pathname, lang = "ar") {
+  if (!shell || !Array.isArray(shell.modules)) return null;
   const route = shell.modules
     .flatMap((module) => module.routes || [])
     .find((candidate) => candidate.path === pathname || candidate.legacy_path === pathname);
-  if (!route || !route.permission) return null;
-  const held = codes instanceof Set ? codes : new Set(codes);
-  if (held.has(route.permission)) return null;
+  // السيرفر بيقول لكل شاشة هل المستخدم بيدخلها؛ لو قال آه أو ماقالش، مفيش كلام نقوله.
+  if (!route || !route.permission || route.allowed !== false) return null;
 
   return {
     screen: route.path,

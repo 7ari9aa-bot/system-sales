@@ -84,7 +84,12 @@ async def application_shell(ctx: TenantCtxDep) -> dict[str, Any]:
     allowed = frozenset(row["key"] for row in rows if row["allowed"])
     chosen = _chosen_application(ctx)
     reason = next((row["reason"] for row in rows if row["key"] == chosen), "unknown_application")
-    shell = build_shell(chosen, allowed_applications=allowed)
+    shell = build_shell(
+        chosen,
+        allowed_applications=allowed,
+        # The caller's own grants, so the menu and the screen agree with the 403 the API gives.
+        permission_codes=frozenset(getattr(ctx, "permission_codes", None) or ()),
+    )
     return {
         "workspace_id": str(workspace_id) if workspace_id else None,
         "application": chosen,
