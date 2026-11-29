@@ -26,18 +26,18 @@ async def _bootstrap_store_defaults(session, *, tenant_id, workspace_id) -> None
     "first active warehouse, creating 'Main'" the setup screen calls, so running it twice (or
     beside the screen) converges on one row instead of two.
     """
-    from sqlalchemy import select
+    from sqlalchemy import text
 
     from app.applications.apparel.modules.inventory.services import InventoryService
-    from app.platform.applications.models import WorkspaceAppInstallation
 
-    installed = await session.scalar(
-        select(WorkspaceAppInstallation.application_key).where(
-            WorkspaceAppInstallation.workspace_id == workspace_id,
-            WorkspaceAppInstallation.application_key == APP_MANIFEST.key,
-        )
+    # Ask the tenant, not the installation rows: this hook may run before or after the
+    # applications layer writes them, and the shop's chosen application is a fact of the
+    # account from the moment it exists.
+    application_key = await session.scalar(
+        text("SELECT application_key FROM tenants WHERE id = :tenant_id"),
+        {"tenant_id": tenant_id},
     )
-    if installed is None:
+    if application_key != APP_MANIFEST.key:
         return
     await InventoryService.get_default_warehouse(session, tenant_id)
 
