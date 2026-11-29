@@ -231,3 +231,46 @@ and the pg_trgm/pgvector extensions are absent. 150 tests passed and 10 database
 that role, which is an environment limit, not a code signal. Production is where the database
 behaviour was verified: `alembic_version = fe2026112902`, `/healthz` and `/readyz` 200 after the
 merge.
+
+---
+
+## End-to-end signup, run against production (2026-11-29)
+
+The open item was "a real signup on the live site". It was run four times on `fihrist.world`, and
+each run found something the local suites could not, because every one of these failures only
+appears when the line executes:
+
+1. **Every signup rolled back (85c7670).** `applications/install.py` imported `Tenant` from
+   `billing.models`, where it never lived. The licence hook raised inside
+   `seed_tenant_defaults`, so registration returned 500: no subscription, no inclusions, no store.
+   The sector key is now read through SQL, which also keeps `applications` from importing
+   `identity`. The same commit fixed a second dead import in
+   `conversations/gateway/ingest.py`, which read `settings` from `app.core.config` (it exposes
+   `get_settings()`); that line ran exactly when a staff reply came back from Meta as an echo.
+   `tests/test_imports_resolve.py` now holds all 5286 `from app.… import …` lines in the tree to a
+   name that exists or a submodule that imports.
+2. **The store had no workspace (f97b3d8).** Tenant, user, plan, trial and inclusions were all
+   written, and zero workspace rows: the licence installs per *workspace*, so `install_entitled`
+   had nothing to install into and every gated route answered 403 `workspace_not_configured`.
+   `seed_tenant_defaults` now creates the tenant's first workspace when it has none, before the
+   licence is read, and stays idempotent for backfills.
+3. **The owner could not open it (25746f9).** §151 keeps tenant and workspace membership apart,
+   and `X-Workspace-Id` is refused without a membership row. Signup now writes that membership
+   (owner role, `is_default`).
+4. **The menu still said "not installed" (7952ad8).** The one-branch fallback — a request naming
+   no workspace is answered for the account's only workspace — had landed on `/applications`
+   only, not on `/applications/shell`. Both now resolve it the same way, and the shell returns the
+   workspace id so the client stores it and every later call is scoped
+   (`rememberWorkspace` in `frontend/src/lib/appShell.js`; a branch the owner picked is never
+   overwritten).
+
+Final verified state on production, with a fresh account on the free plan plus the 14-day trial:
+`register` 202, `login` 200, `/applications/shell` 200 with `allowed: true`,
+`reason: allowed`, the workspace id, ten modules (catalog, inventory, purchasing, pos, sales,
+returns, customers, expenses, reporting, integrations) and nine settings sections;
+`/api/v1/products` and `/api/v1/inventory/balances` answer 200 for the new account instead of
+refusing. The three test tenants were then deleted; production is back to 46 tenants, 1 workspace
+and 30 users.
+
+Still open on this track: restaurants and pharmacies have no backend, so their pages stay "coming
+soon"; and the trial's module set is only as good as the plan rows, which the owner deferred.
