@@ -359,6 +359,9 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         "business.store_type",  # core/activity_setup.py::record_signup_choices
         "business.product_focus",  # core/activity_setup.py::record_signup_choices
         "business.type",  # core/shop_type.py::choose_vertical (derived from vertical)
+        # The one number the store's dashboard leads with, chosen by the owner (accounting closure).
+        # apparel/analytics/service.py::load_store_metric_profile
+        "analytics_agent.primary_sales_metric",
         "reports.managers_see_profit",  # core/profit_report.py::_ProfitGate
         "business.terms_accepted_at",  # identity/services/auth.py::_record_signup_choices (record)
         "business.trade_name",  # pos/receipt_settings.py + pos/eta_adapter.py::_seller
@@ -688,6 +691,11 @@ _reg(
 # that existed before the wizard has no row, so it reads "done" and is never sent to it. Only a
 # signup writes "not_started", and the setup flow moves it to "done" or "skipped"
 # (core/activity_setup.py is the only reader, and it is listed in ENFORCED_KEYS).
+#
+# WORKSPACE scope since fe2026112909: the setup belongs to the store it configures, so an owner who
+# runs two stores can be asked about the second one while the first is already set up. The tenant
+# row stays as the account's own answer, which is what a store with no row of its own inherits - so
+# nothing a shop already answered changes.
 SETUP_STATES: tuple[str, ...] = ("done", "not_started", "skipped")
 _reg(
     SettingDef(
@@ -695,7 +703,7 @@ _reg(
         domain="business",
         type=SettingType.ENUM,
         default="done",
-        scopes=(Scope.TENANT,),
+        scopes=(Scope.TENANT, Scope.WORKSPACE),
         allowed_values=SETUP_STATES,
         label_ar="حالة إعداد النشاط",
         label_en="Activity setup state",

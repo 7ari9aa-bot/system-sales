@@ -36,6 +36,7 @@ from app.core.tenancy import register_signup_choices_hook
 from app.modules.errors import ValidationError
 from app.platform.identity.deps import TenantContext, TenantCtxDep, require_permission
 from app.platform.settings.presets import PRESETS
+from app.platform.settings.scope_graph import UnknownScopeError
 from app.platform.settings.service import SettingsService
 
 STATE_KEY = "business.setup_state"
@@ -64,14 +65,47 @@ def _settings(session: AsyncSession, tenant_id: UUID) -> SettingsService:
     return SettingsService(session, tenant_id)
 
 
-async def read_state(session: AsyncSession, tenant_id: UUID) -> str:
-    """``done`` for any shop that never had a row; otherwise what the setup flow last wrote."""
-    return str((await _settings(session, tenant_id).resolve(STATE_KEY)).value)
+async def read_state(
+    session: AsyncSession, tenant_id: UUID, workspace_id: UUID | None = None
+) -> str:
+    """``done`` for any shop that never had a row; otherwise what the setup flow last wrote.
+
+    ``workspace_id`` reads the store's own answer first and falls back to the account's, the same
+    way capabilities are read (platform/settings/capabilities.py). A store that went away between
+    the request being admitted and this read falls back too: a state read must not fail a sale.
+    """
+    service = _settings(session, tenant_id)
+    if workspace_id is not None:
+        try:
+            return str(
+                (await service.resolve(STATE_KEY, scope="workspace", scope_id=workspace_id)).value
+            )
+        except UnknownScopeError:
+            pass
+    return str((await service.resolve(STATE_KEY)).value)
 
 
-async def mark_not_started(session: AsyncSession, tenant_id: UUID) -> None:
+async def _write_state(
+    session: AsyncSession,
+    tenant_id: UUID,
+    value: str,
+    *,
+    user_id: UUID | None,
+    workspace_id: UUID | None = None,
+) -> None:
+    """Write the state where it belongs: the store when we know which one, else the account."""
+    service = _settings(session, tenant_id)
+    if workspace_id is None:
+        await service.set(STATE_KEY, value, user_id=user_id)
+        return
+    await service.set(STATE_KEY, value, scope="workspace", scope_id=workspace_id, user_id=user_id)
+
+
+async def mark_not_started(
+    session: AsyncSession, tenant_id: UUID, workspace_id: UUID | None = None
+) -> None:
     """Called once, at signup, so the new owner is offered the setup on first login."""
-    await _settings(session, tenant_id).set(STATE_KEY, NOT_STARTED, user_id=None)
+    await _write_state(session, tenant_id, NOT_STARTED, user_id=None, workspace_id=workspace_id)
 
 
 async def _lock(session: AsyncSession, tenant_id: UUID) -> None:
@@ -90,6 +124,7 @@ async def complete_setup(
     apply_preset: bool,
     user_id: UUID | None,
     permissions: frozenset[str] | set[str] | None = None,
+    workspace_id: UUID | None = None,
 ) -> dict[str, Any]:
     """Choose the vertical (and, if asked, its preset) and mark the setup done. Idempotent."""
     if vertical not in CHOOSABLE_VERTICALS:
@@ -97,7 +132,7 @@ async def complete_setup(
 
     async with session.begin_nested():
         await _lock(session, tenant_id)
-        state = await read_state(session, tenant_id)
+        state = await read_state(session, tenant_id, workspace_id)
         if state != NOT_STARTED:
             # Already set up or skipped: change nothing, report what is.
             return {"state": state, "changed": False, "vertical": None, "preset_applied": None}
@@ -110,7 +145,7 @@ async def complete_setup(
                 preset_name, user_id=user_id, permissions=permissions, only_missing=True
             )
             applied = len(rows)
-        await _settings(session, tenant_id).set(STATE_KEY, DONE, user_id=user_id)
+        await _write_state(session, tenant_id, DONE, user_id=user_id, workspace_id=workspace_id)
     return {
         "state": DONE,
         "changed": True,
@@ -122,20 +157,28 @@ async def complete_setup(
 
 
 async def skip_setup(
-    session: AsyncSession, tenant_id: UUID, *, user_id: UUID | None
+    session: AsyncSession,
+    tenant_id: UUID,
+    *,
+    user_id: UUID | None,
+    workspace_id: UUID | None = None,
 ) -> dict[str, Any]:
     """Leave the shop as it is and stop asking. Idempotent; never touches settings or categories."""
     async with session.begin_nested():
         await _lock(session, tenant_id)
-        state = await read_state(session, tenant_id)
+        state = await read_state(session, tenant_id, workspace_id)
         if state != NOT_STARTED:
             return {"state": state, "changed": False}
-        await _settings(session, tenant_id).set(STATE_KEY, SKIPPED, user_id=user_id)
+        await _write_state(session, tenant_id, SKIPPED, user_id=user_id, workspace_id=workspace_id)
     return {"state": SKIPPED, "changed": True}
 
 
 async def reopen_setup(
-    session: AsyncSession, tenant_id: UUID, *, user_id: UUID | None
+    session: AsyncSession,
+    tenant_id: UUID,
+    *,
+    user_id: UUID | None,
+    workspace_id: UUID | None = None,
 ) -> dict[str, Any]:
     """Ask the owner again. Only a shop that answered or skipped can be reopened.
 
@@ -146,10 +189,12 @@ async def reopen_setup(
     """
     async with session.begin_nested():
         await _lock(session, tenant_id)
-        state = await read_state(session, tenant_id)
+        state = await read_state(session, tenant_id, workspace_id)
         if state == NOT_STARTED:
             return {"state": state, "changed": False}
-        await _settings(session, tenant_id).set(STATE_KEY, NOT_STARTED, user_id=user_id)
+        await _write_state(
+            session, tenant_id, NOT_STARTED, user_id=user_id, workspace_id=workspace_id
+        )
     return {"state": NOT_STARTED, "changed": True}
 
 
@@ -202,7 +247,7 @@ class CompleteSetupBody(BaseModel):
 @router.get("/activity-setup")
 async def get_activity_setup(ctx: TenantCtxDep) -> dict[str, Any]:
     """The state, what may be chosen, and whether THIS caller should be shown the setup."""
-    state = await read_state(ctx.session, ctx.tenant_id)
+    state = await read_state(ctx.session, ctx.tenant_id, ctx.workspace_id)
     may_write = "settings:write" in ctx.permission_codes
     return {
         "state": state,
@@ -222,6 +267,7 @@ async def complete_activity_setup(body: CompleteSetupBody, ctx: SetupWriteCtx) -
         apply_preset=body.apply_preset,
         user_id=ctx.user.id,
         permissions=ctx.permission_codes,
+        workspace_id=ctx.workspace_id,
     )
     if result.get("changed"):
         for hook in _setup_hooks:
@@ -231,9 +277,13 @@ async def complete_activity_setup(body: CompleteSetupBody, ctx: SetupWriteCtx) -
 
 @router.post("/activity-setup/reopen")
 async def reopen_activity_setup(ctx: SetupWriteCtx) -> dict[str, Any]:
-    return await reopen_setup(ctx.session, ctx.tenant_id, user_id=ctx.user.id)
+    return await reopen_setup(
+        ctx.session, ctx.tenant_id, user_id=ctx.user.id, workspace_id=ctx.workspace_id
+    )
 
 
 @router.post("/activity-setup/skip")
 async def skip_activity_setup(ctx: SetupWriteCtx) -> dict[str, Any]:
-    return await skip_setup(ctx.session, ctx.tenant_id, user_id=ctx.user.id)
+    return await skip_setup(
+        ctx.session, ctx.tenant_id, user_id=ctx.user.id, workspace_id=ctx.workspace_id
+    )

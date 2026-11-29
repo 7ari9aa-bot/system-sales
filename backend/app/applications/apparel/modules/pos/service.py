@@ -401,7 +401,7 @@ class PosService(PosReceiptReads):
         from app.core.activity_setup import NOT_STARTED, SKIPPED, read_state
         from app.platform.settings.service import SettingsService
 
-        setup_state = await read_state(session, tenant_id)
+        setup_state = await read_state(session, tenant_id, pos_session.workspace_id)
         vertical = str(await SettingsService(session, tenant_id).value("business.vertical") or "")
         incomplete = vertical == "apparel" and setup_state in {NOT_STARTED, SKIPPED}
         return {
