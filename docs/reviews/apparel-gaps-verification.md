@@ -145,3 +145,17 @@
 
 1. **التسجيل الجديد**: التينانت الجديد يُنشأ بلا `Subscription`، فيكون `entitled()` فارغاً و`install_entitled` لا يثبّت شيئاً وكل راوتر محمي يرد `workspace_not_configured`. يحتاج قرار: أي خطة وكم يوم تجربة.
 2. **PITR المدفوع في Supabase**: `walg_enabled=true` لكن `backups=[]` و`pitr_enabled=false`، أي لا نسخة قابلة للاستعادة الآن.
+
+## Closure log — 2026-11-29 (owner decisions applied)
+
+| Item | Verdict | Evidence |
+|---|---|---|
+| Schema split, remaining units | **Closed, live** | `fe2026112802` moved 56 tables out of `public` (175 → 119; `apparel` 85 → 141). Applied to production in one transaction; `alembic_version = fe2026112902`. |
+| Inclusion keys | **Closed, live** | `fe2026112803` renamed `retail.*`/`customer.engagement`/`ai.*` to the `apparel.*` keys the manifest declares. |
+| ETA notification lookup | **Closed, live** | `fe2026112901` re-points the function at the table's new schema. |
+| Workspace-scoped uniqueness | **Closed, live** | `fe2026112902`: five unique keys moved to `(tenant_id, workspace_id, key)` with `NULLS NOT DISTINCT`; the five old constraints are gone (`pg_constraint` count 0), the five indexes exist in `apparel`. |
+| New signup gets a dead store | **Closed** | `BillingService.provision_signup` (2047c54): free plan with no end date plus 14 days of Pro; plans are created on demand instead of depending on `provision.py`. `entitled()` stops counting a subscription past `current_period_end`, so the downgrade is a date, not a job. |
+| Backups | **Rejected by owner (temporary)** | "متتعملش نسخ احتياطي دلوقتي" — PITR stays off, `backups=[]`. The risk is recorded, not argued: there is no restorable copy today. |
+| ClamAV / media scanning | **Rejected by owner (temporary)** | "سيبها دلوقتي مؤقتاً" — `MEDIA_SCANNER_HOST` still points at a service that does not exist; customer images stay `scan_status=pending` and vision stays refused. |
+
+Post-apply verification: `fihrist.world/healthz` and `/readyz` 200, 74 products, `outbox_events` pending 0.
