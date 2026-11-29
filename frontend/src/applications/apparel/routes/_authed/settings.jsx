@@ -1,6 +1,8 @@
 import { Link } from "react-router-dom";
 import { ChevronLeft, Loader2, Settings2 } from "lucide-react";
 import { useAppShell } from "@/lib/appShell";
+import { useT } from "@/lib/i18n";
+import { apparelSettingsRows } from "@/applications/apparel/settingsSections";
 
 /**
  * The shop's settings, inside the shop.
@@ -15,7 +17,10 @@ import { useAppShell } from "@/lib/appShell";
  */
 export default function ApparelSettings() {
   const { shell, error } = useAppShell();
-  const sections = Array.isArray(shell?.settings_sections) ? shell.settings_sections : null;
+  const t = useT();
+  // Slugs from the server joined with the one section table: label and page come from there,
+  // so a row can never point at a section the Settings Center does not draw.
+  const sections = apparelSettingsRows(shell?.settings_sections);
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 py-2">
@@ -50,11 +55,11 @@ export default function ApparelSettings() {
         <div className="overflow-hidden rounded-xl border border-border bg-card">
           {sections.map((section) => (
             <Link
-              key={section.path || section.key || section.title_ar}
-              to={`/settings/${section.path || ""}`}
+              key={section.slug}
+              to={section.to}
               className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 text-[13.5px] last:border-0 hover:bg-surface"
             >
-              <span className="min-w-0 truncate">{section.title_ar || section.title || section.key}</span>
+              <span className="min-w-0 truncate">{t(section.labelKey)}</span>
               <ChevronLeft className="h-4 w-4 shrink-0 text-muted-foreground" />
             </Link>
           ))}
