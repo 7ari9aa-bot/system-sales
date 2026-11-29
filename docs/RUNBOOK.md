@@ -272,3 +272,5 @@ a dead reranker can never yield HIGH, and only sellable, in-stock products
 verify. Calibration is a config change (`VisionThresholds`), not a code one.
 
 <!-- deployment test 2026-11-29T05:05:28Z -->
+
+<!-- cd probe 2026-11-29T05:38:39Z -->
