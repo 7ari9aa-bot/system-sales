@@ -23,6 +23,7 @@ from app.applications.apparel.modules.financial.schemas import (
     TrialBalanceOut,
 )
 from app.core.errors import ConflictError, NotFoundError, ValidationError
+from app.core.tenancy import resolve_tenant_currency
 
 DEFAULT_CHART_OF_ACCOUNTS = [
     ("1010", "Cash & Bank", "ASSET"),
@@ -210,6 +211,83 @@ class FinancialService:
         return tx
 
     @staticmethod
+    async def already_posted(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        *,
+        reference_type: str,
+        reference_id: uuid.UUID,
+    ) -> bool:
+        """Has this business fact already reached the ledger?
+
+        ``post_transaction`` writes what it is given; it does not remember what it has
+        written. The callers below run inside a caller's transaction that may be
+        retried (a consumer replay, a webhook delivered twice, a request the client
+        resent), so without this check a retried order or refund would post a second
+        entry and the books would show revenue the shop never made. The reference is
+        the business fact's own identity — the order, the payment, the refund — not a
+        batch id.
+        """
+        return bool(
+            await session.scalar(
+                select(FinancialTransaction.transaction_id).where(
+                    FinancialTransaction.tenant_id == tenant_id,
+                    FinancialTransaction.reference_type == reference_type,
+                    FinancialTransaction.reference_id == reference_id,
+                )
+            )
+        )
+
+    @staticmethod
+    async def post_payment_received(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        *,
+        payment_id: uuid.UUID,
+        order_id: uuid.UUID,
+        amount: Decimal,
+        currency: str | None = None,
+    ) -> FinancialTransaction | None:
+        """Cash arrives against an order that was already recognised as a receivable.
+
+        Revenue is booked once, when the order is placed (``post_order_sale`` with
+        ``is_paid=False``); the money arriving is a different fact and belongs to a
+        different entry, or the same sale would be counted twice. Returns ``None``
+        when this payment is already in the ledger.
+        """
+        if await FinancialService.already_posted(
+            session, tenant_id, reference_type="order_payment", reference_id=payment_id
+        ):
+            return None
+        tenant_currency = currency or await resolve_tenant_currency(session, tenant_id)
+        await FinancialService.seed_default_chart_of_accounts(
+            session, tenant_id, currency=tenant_currency
+        )
+        entries = [
+            EntryCreate(
+                account_code="1010",
+                entry_type="DEBIT",
+                amount=amount,
+                memo=f"Payment {payment_id} received for order {order_id}",
+            ),
+            EntryCreate(
+                account_code="1200",
+                entry_type="CREDIT",
+                amount=amount,
+                memo=f"Receivable {order_id} settled by payment {payment_id}",
+            ),
+        ]
+        return await FinancialService.post_transaction(
+            session,
+            tenant_id,
+            reference_type="order_payment",
+            reference_id=payment_id,
+            currency=tenant_currency,
+            entries=entries,
+            description=f"Cash received for order {order_id}",
+        )
+
+    @staticmethod
     async def post_order_sale(
         session: AsyncSession,
         tenant_id: uuid.UUID,
@@ -219,13 +297,19 @@ class FinancialService:
         tax: Decimal = Decimal("0.0000"),
         shipping: Decimal = Decimal("0.0000"),
         total: Decimal,
-        currency: str = "SAR",
+        currency: str | None = None,
         is_paid: bool = True,
         decision_id: uuid.UUID | None = None,
         effect_id: uuid.UUID | None = None,
     ) -> FinancialTransaction:
-        """Post the standard journal entry for an order placement / sale."""
-        # Ensure default accounts exist
+        """Post the standard journal entry for an order placement / sale.
+
+        ``subtotal`` is NET of discounts: the caller passes what the shop actually
+        earned on goods, because the entry debits the order total and credits
+        ``subtotal + shipping + tax`` — pass the gross subtotal on a discounted order
+        and the transaction is unbalanced, which is the validator doing its job.
+        """
+        currency = currency or await resolve_tenant_currency(session, tenant_id)
         await FinancialService.seed_default_chart_of_accounts(session, tenant_id, currency=currency)
 
         entries: list[EntryCreate] = []
@@ -294,11 +378,12 @@ class FinancialService:
         order_id: uuid.UUID,
         total_refund: Decimal,
         tax_refunded: Decimal = Decimal("0.0000"),
-        currency: str = "SAR",
+        currency: str | None = None,
         decision_id: uuid.UUID | None = None,
         effect_id: uuid.UUID | None = None,
     ) -> FinancialTransaction:
         """Post journal entry for a customer refund."""
+        currency = currency or await resolve_tenant_currency(session, tenant_id)
         await FinancialService.seed_default_chart_of_accounts(session, tenant_id, currency=currency)
 
         entries: list[EntryCreate] = []

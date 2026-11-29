@@ -825,6 +825,34 @@ class OrderService:
             aggregate_version=order.version,
         )
 
+        # §finance: the sale reaches the ledger in the SAME transaction that creates
+        # the order. Revenue is recognised here — not when the money arrives — because
+        # the shop has already given up the goods and holds a receivable; the cash
+        # entry is a separate fact and posts separately (§ post_payment_received).
+        # `subtotal` is passed NET of discount: the entry debits the order total and
+        # credits subtotal + shipping + tax, so the gross subtotal on a discounted
+        # order would leave the transaction unbalanced.
+        from app.applications.apparel.modules.financial.service import (
+            FinancialService as _Financial,
+        )
+        from app.applications.apparel.modules.orders.money import to_money as _to_money
+
+        if not await _Financial.already_posted(
+            session, tenant_id, reference_type="order", reference_id=order.id
+        ):
+            await _Financial.post_order_sale(
+                session,
+                tenant_id,
+                order_id=order.id,
+                subtotal=_to_money(order.subtotal, "subtotal")
+                - _to_money(order.discount_total, "discount_total"),
+                tax=_to_money(order.tax_total, "tax_total"),
+                shipping=_to_money(order.shipping_total, "shipping_total"),
+                total=_to_money(order.grand_total, "grand_total"),
+                currency=order.currency,
+                is_paid=False,
+            )
+
         # §settings: notifications.order_received — notify owners when a new
         # order arrives, if the setting is enabled.
         notify_order = await SettingsService(session, tenant_id).value(
@@ -1195,6 +1223,24 @@ class OrderService:
             order.process_state = "paid"
             await session.flush()
 
+        # §finance: the money arriving is its own fact. Revenue was recognised when
+        # the order was placed; this entry moves it out of receivables and into cash,
+        # and the payment row's id is what makes a retry a no-op instead of a second
+        # entry (a client that resends, a webhook delivered twice).
+        from app.applications.apparel.modules.financial.service import (
+            FinancialService as _Financial,
+        )
+        from app.applications.apparel.modules.orders.money import to_money as _to_money
+
+        await _Financial.post_payment_received(
+            session,
+            tenant_id,
+            payment_id=payment.id,
+            order_id=order.id,
+            amount=_to_money(captured, "captured amount"),
+            currency=order.currency,
+        )
+
         if order.status == "pending":
             await OrderService._transition(
                 session, tenant_id, order, "confirmed", note=f"paid via {method}"
@@ -1508,6 +1554,28 @@ class OrderService:
         if payment.status == "refunded" and order.status == "completed":
             await OrderService._transition(
                 session, tenant_id, order, "refunded", note="fully refunded"
+            )
+
+        # §finance: the refund reverses revenue and puts the cash back out, in the
+        # same transaction that records it. Tax refunded is not split out here because
+        # nothing on the refund row says how much of it was tax; booking the whole
+        # amount against revenue is wrong by the tax component and conservative in the
+        # direction that never overstates profit.
+        from app.applications.apparel.modules.financial.service import (
+            FinancialService as _Financial,
+        )
+        from app.applications.apparel.modules.orders.money import to_money as _to_money
+
+        if not await _Financial.already_posted(
+            session, tenant_id, reference_type="refund", reference_id=refund.id
+        ):
+            await _Financial.post_refund(
+                session,
+                tenant_id,
+                refund_id=refund.id,
+                order_id=order.id,
+                total_refund=_to_money(refund_amount, "refund amount"),
+                currency=order.currency,
             )
 
         # Money went back, so the same derived write lowers the customer's
