@@ -42,7 +42,12 @@ MOVED = (
         "uq_shop_size_sets_tenant_workspace_name",
         "name",
     ),
-    ("shop_colours", "uq_shop_colours_tenant_name", "uq_shop_colours_tenant_workspace_name", "name"),
+    (
+        "shop_colours",
+        "uq_shop_colours_tenant_name",
+        "uq_shop_colours_tenant_workspace_name",
+        "name",
+    ),
     ("price_lists", "uq_price_lists_tenant_code", "uq_price_lists_tenant_workspace_code", "code"),
     (
         "discount_rules",
@@ -66,7 +71,8 @@ def upgrade() -> None:
                 "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE"
             )
         op.execute(
-            f'CREATE INDEX IF NOT EXISTS ix_{table}_workspace_id ON apparel."{table}" (workspace_id)'
+            f"CREATE INDEX IF NOT EXISTS ix_{table}_workspace_id "
+            f'ON apparel."{table}" (workspace_id)'
         )
 
     # 2. the rows that exist were written for the account's first store
@@ -88,7 +94,7 @@ def upgrade() -> None:
     for table, old, new, column in MOVED:
         op.execute(f'ALTER TABLE apparel."{table}" DROP CONSTRAINT IF EXISTS {old}')
         op.execute(
-            f'CREATE UNIQUE INDEX IF NOT EXISTS {new} '
+            f"CREATE UNIQUE INDEX IF NOT EXISTS {new} "
             f'ON apparel."{table}" (tenant_id, workspace_id, {column}) NULLS NOT DISTINCT'
         )
 
