@@ -201,7 +201,7 @@ export default function Register() {
           <div className="relative flex justify-center text-xs"><span className="bg-card px-2 text-muted-foreground">{tx(c("أو", "or"), locale)}</span></div>
         </div>
         <a
-          href={googleAuthorizeUrl(safeReturnTo())}
+          href={googleAuthorizeUrl(safeReturnTo(), undefined, { app: applicationKey, intent: "signup" })}
           className="flex items-center justify-center gap-2 w-full rounded-md border border-border bg-background px-4 py-2 text-sm font-medium transition-colors hover:bg-accent"
         >
           <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" className="shrink-0">

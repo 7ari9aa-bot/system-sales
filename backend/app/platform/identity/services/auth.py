@@ -59,6 +59,20 @@ def _get_state_policies():
     return _STATE_POLICIES
 
 
+class GoogleSignupRequired(Exception):
+    """Google proved an address we have never seen: this is a signup, not a sign-in.
+
+    Carries what the provider actually knows (the proven address and the profile name) so the
+    callback can hand the person a ticket and send them to the one screen that asks for the shop.
+    Nothing is created here: an abandoned Google signup leaves no half store behind.
+    """
+
+    def __init__(self, *, email: str, full_name: str | None) -> None:
+        self.email = email
+        self.full_name = full_name
+        super().__init__("google signup needs the shop details")
+
+
 class GoogleMfaRequired(PermissionDeniedError):
     """Google sign-in refused because the account has MFA (use password + code)."""
 
@@ -130,26 +144,31 @@ class AuthService:
         verification email is sent.
         """
         from app.core.errors import ConflictError, ValidationError
-        from app.core.sectors import DEFAULT_SECTOR, SECTOR_APPLICATIONS
+        from app.core.sectors import SECTOR_APPLICATIONS
 
         # The sector decides what the account opens on, so an unknown or not-yet-open one is
         # refused BEFORE anything is created: a store that opens on an application the customer
         # did not pick is worse than a signup that says "not yet".
-        sector = SECTOR_APPLICATIONS.get(application_key or DEFAULT_SECTOR)
+        # The application is the answer that decides the dashboard, the settings and the
+        # features, so there is no default for it any more: a caller that cannot say which
+        # application the customer chose does not get to pick one on their behalf.
+        if not application_key:
+            raise ValidationError("application_required")
+        sector = SECTOR_APPLICATIONS.get(application_key)
         if sector is None:
             raise ValidationError("unknown application")
         if not sector.is_open:
             raise ValidationError("application_not_open")
 
+        # A person's name is theirs, not something to guess from their mailbox: "hamed.adel"
+        # is not "Hamed Adel" and "info" is nobody. The signup form asks for it, so a caller
+        # without it is refused instead of being given a name it did not choose.
         local_part = email.split("@", 1)[0]
-        # Display name ignores plus-addressing and trailing unique suffixes
-        # ("hamed.adel+a12@x.com", "hamed.adel-3f2a1b@x.com" -> "Hamed Adel").
-        segments = [seg for seg in re.split(r"[._-]+", local_part.split("+", 1)[0]) if seg]
-        if len(segments) > 1 and re.fullmatch(r"\d+|[0-9a-f]{6,}", segments[-1]):
-            segments = segments[:-1]
-        display_name = " ".join(segments).strip().title() or local_part
-        tenant_name = tenant_name or display_name
-        full_name = full_name or display_name
+        cleaned_name = (full_name or "").strip()
+        if len(cleaned_name) < 2:
+            raise ValidationError("name_required")
+        tenant_name = tenant_name or cleaned_name
+        full_name = cleaned_name
 
         existing_email = (
             await session.execute(select(User).where(User.email == email.strip().lower()))
@@ -419,17 +438,11 @@ class AuthService:
         ).scalar_one_or_none()
 
         if user is None:
-            user, tenant = await AuthService.register(
-                session,
-                tenant_name=None,
-                tenant_slug=None,
-                email=email,
-                password=None,
-                full_name=full_name,
-                visitor_id=visitor_id,
-                email_verified=True,
-            )
-            tenant_id: uuid.UUID | None = tenant.id
+            # Google replaces the email field, not the form. An address we have never seen is a
+            # signup that still owes us the shop, the phone, the market and the accepted terms, so
+            # the callback sends the person to the completion screen instead of opening a store
+            # nobody described. Nothing is written here.
+            raise GoogleSignupRequired(email=email, full_name=full_name)
         else:
             if not user.is_active:
                 await _record_security_event(
