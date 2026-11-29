@@ -1,291 +1,369 @@
-/**
- * المخزون — what the shop owns, and what it can sell today.
- *
- * This page used to be the supply-chain console: receipts, quality inspection, warehouse
- * transfers, replenishment, bin locations, FIFO valuation, lot tracing and channel
- * allocation, all behind a tab strip. None of that is apparel's business (docs/FUNDAMENTALS.md
- * §1 and the sector rule): a clothes shop counts pieces per size, it does not run a warehouse
- * network. Every number here is one the backend already answers — balances, low-stock alerts
- * and the ledger — and nothing is derived by hand.
- */
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { AlertTriangle, Boxes, ClipboardList, RefreshCw, Search, TrendingDown } from "lucide-react";
-import { api } from "@/lib/api";
+import AllocationsSection from "@/applications/apparel/pages/supply-chain/AllocationsSection";
+import LocationsSection from "@/applications/apparel/pages/supply-chain/LocationsSection";
+import ReceiptsSection from "@/applications/apparel/pages/supply-chain/ReceiptsSection";
+import ReplenishmentSection from "@/applications/apparel/pages/supply-chain/ReplenishmentSection";
+import TraceabilitySection from "@/applications/apparel/pages/supply-chain/TraceabilitySection";
+import TransfersSection from "@/applications/apparel/pages/supply-chain/TransfersSection";
+import ValuationSection from "@/applications/apparel/pages/supply-chain/ValuationSection";
+import { Boxes, RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-
-const REASON_LABEL = {
-  sale: "بيع",
-  return: "مرتجع",
-  purchase: "شراء",
-  adjustment: "تسوية",
-  transfer_in: "تحويل وارد",
-  transfer_out: "تحويل صادر",
-  stocktake: "جرد",
-  damage: "تالف",
-  expiry: "انتهاء صلاحية",
-  reserve: "حجز",
-  release: "فك حجز",
-  quarantine: "حجر",
-};
-
-function StatCard({ icon: Icon, label, value, tone = "ink", hint }) {
-  const tones = {
-    ink: "text-[#3B3A36]",
-    orange: "text-[#E8761A]",
-    red: "text-[#C0392B]",
-    green: "text-[#2E7D4F]",
-  };
-  return (
-    <div className="rounded-xl border border-[#EBE7DF] bg-white p-4">
-      <div className="flex items-center gap-2 text-[11px] font-medium text-[#7A766C]">
-        <Icon className="h-4 w-4" />
-        {label}
-      </div>
-      <div className={cn("mt-1.5 text-xl font-bold", tones[tone])}>{value}</div>
-      {hint && <div className="mt-0.5 text-[11px] text-[#7A766C]">{hint}</div>}
-    </div>
-  );
-}
+import { toast } from "sonner";
+import { useSupplyChain } from "@/applications/apparel/pages/supply-chain/useSupplyChain";
+import ReceiptDialog from "@/applications/apparel/pages/supply-chain/dialogs/ReceiptDialog";
+import TransferDialog from "@/applications/apparel/pages/supply-chain/dialogs/TransferDialog";
+import QcDialog from "@/applications/apparel/pages/supply-chain/dialogs/QcDialog";
+import LocationDialog from "@/applications/apparel/pages/supply-chain/dialogs/LocationDialog";
+import RelocateDialog from "@/applications/apparel/pages/supply-chain/dialogs/RelocateDialog";
+import LandedCostDialog from "@/applications/apparel/pages/supply-chain/dialogs/LandedCostDialog";
+import TrackingPolicyDialog from "@/applications/apparel/pages/supply-chain/dialogs/TrackingPolicyDialog";
+import LotDialog from "@/applications/apparel/pages/supply-chain/dialogs/LotDialog";
+import SerialDialog from "@/applications/apparel/pages/supply-chain/dialogs/SerialDialog";
+import AllocationDialog from "@/applications/apparel/pages/supply-chain/dialogs/AllocationDialog";
 
 export default function InventoryPage() {
-  const navigate = useNavigate();
-  const [balances, setBalances] = useState([]);
-  const [alerts, setAlerts] = useState([]);
-  const [movements, setMovements] = useState([]);
-  const [variantNames, setVariantNames] = useState({});
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
-  const [search, setSearch] = useState("");
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setFailed(false);
-    try {
-      const [bal, low, mov, products] = await Promise.all([
-        api("/inventory/balances?limit=500").catch(() => null),
-        api("/inventory/reports/low-stock-alerts").catch(() => null),
-        api("/inventory/movements?limit=20").catch(() => null),
-        api("/products?limit=200").catch(() => null),
-      ]);
-      // A screen that silently shows zeros for a failed call is the lie this rule forbids.
-      if (bal === null && low === null) setFailed(true);
-      setBalances(Array.isArray(bal) ? bal : []);
-      setAlerts(Array.isArray(low) ? low : []);
-      setMovements(Array.isArray(mov) ? mov : []);
-
-      const names = {};
-      const products_ = Array.isArray(products) ? products : products?.items || [];
-      for (const product of products_) {
-        for (const variant of product.variants || []) {
-          names[variant.id] = {
-            title: product.title,
-            size: variant.size || variant.title || variant.sku,
-            sku: variant.sku,
-          };
-        }
-      }
-      setVariantNames(names);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  const totals = useMemo(
-    () =>
-      balances.reduce(
-        (acc, row) => ({
-          onHand: acc.onHand + (row.on_hand ?? 0),
-          reserved: acc.reserved + (row.reserved ?? 0),
-          quarantined: acc.quarantined + (row.quarantined ?? 0),
-          available: acc.available + (row.available ?? 0),
-        }),
-        { onHand: 0, reserved: 0, quarantined: 0, available: 0 },
-      ),
-    [balances],
-  );
-
-  const nameOf = (variantId) => variantNames[variantId] || null;
-
-  const rows = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    return balances
-      .map((row) => ({ ...row, meta: nameOf(row.variant_id) }))
-      .filter((row) => {
-        if (!term) return true;
-        const hay = `${row.meta?.title ?? ""} ${row.meta?.size ?? ""} ${row.meta?.sku ?? ""}`.toLowerCase();
-        return hay.includes(term);
-      })
-      .sort((a, b) => (a.meta?.title ?? "").localeCompare(b.meta?.title ?? "", "ar"));
-  }, [balances, search, variantNames]);
-
-  const isEmpty = !loading && !failed && balances.length === 0;
+  const {
+    activePoForReceipt,
+    activeTab,
+    allocDialogOpen,
+    allocFormChannel,
+    allocFormQty,
+    allocFormVarId,
+    allocFormWhId,
+    allocSaveLoading,
+    allocations,
+    deadStock,
+    filteredVariants,
+    formPolicyExpiry,
+    formPolicyMode,
+    fromWhId,
+    handleApproveSuggestion,
+    handleCancelReceipt,
+    handleCompleteQC,
+    handleConfirmCreateReceipt,
+    handleCreateAllocation,
+    handleCreateLandedCost,
+    handleCreateLocation,
+    handleCreateLot,
+    handleCreateTransfer,
+    handleDeleteAllocation,
+    handleDismissSuggestion,
+    handleGenerateSuggestions,
+    handleOpenQcDialog,
+    handleOpenReceiptDialog,
+    handlePostReceipt,
+    handleReceiveTransfer,
+    handleRegisterSerials,
+    handleRelocateStock,
+    handleSaveTrackingPolicy,
+    handleSelectPo,
+    handleShipTransfer,
+    isAr,
+    landedCostDialogOpen,
+    lcAmount,
+    lcNote,
+    loadTraceability,
+    loading,
+    locCode,
+    locKind,
+    locName,
+    locationDialogOpen,
+    locations,
+    lotCode,
+    lotDialogOpen,
+    lotExpiresAt,
+    lotUnitCost,
+    lots,
+    lowStockAlerts,
+    navigate,
+    policyDialogOpen,
+    purchaseOrders,
+    qcDialogOpen,
+    qcNote,
+    qcVerdict,
+    receiptDialogOpen,
+    receiptNotes,
+    relocFromLocId,
+    relocQty,
+    relocToLocId,
+    relocVariantId,
+    relocateDialogOpen,
+    searchQuery,
+    selectedPo,
+    selectedPoReceipts,
+    selectedWarehouseId,
+    serialDialogOpen,
+    serialWhId,
+    serials,
+    serialsText,
+    setAllocDialogOpen,
+    setAllocFormChannel,
+    setAllocFormQty,
+    setAllocFormVarId,
+    setAllocFormWhId,
+    setFormPolicyExpiry,
+    setFormPolicyMode,
+    setFromWhId,
+    setLandedCostDialogOpen,
+    setLcAmount,
+    setLcNote,
+    setLocCode,
+    setLocKind,
+    setLocName,
+    setLocationDialogOpen,
+    setLotCode,
+    setLotDialogOpen,
+    setLotExpiresAt,
+    setLotUnitCost,
+    setPolicyDialogOpen,
+    setQcDialogOpen,
+    setQcNote,
+    setQcVerdict,
+    setReceiptDialogOpen,
+    setReceiptNotes,
+    setRefreshIndex,
+    setRelocFromLocId,
+    setRelocQty,
+    setRelocToLocId,
+    setRelocVariantId,
+    setRelocateDialogOpen,
+    setSearchQuery,
+    setSelectedWarehouseId,
+    setSerialDialogOpen,
+    setSerialWhId,
+    setSerialsText,
+    setToWhId,
+    setTraceVariantId,
+    setTransferDialogOpen,
+    setTransferNotes,
+    setTransferQty,
+    setTransferVariantId,
+    shownTabs,
+    suggestions,
+    summary,
+    toWhId,
+    traceLoading,
+    traceVariantId,
+    trackingPolicy,
+    transferDialogOpen,
+    transferNotes,
+    transferQty,
+    transferVariantId,
+    transfers,
+    valuationData,
+    variants,
+    warehouses,
+  } = useSupplyChain();
 
   return (
-    <div className="min-h-screen bg-[#F7F5F0]">
+    <div className="flex min-h-screen flex-col bg-[#FBFAF7] text-[#3B3A36]" dir={isAr ? "rtl" : "ltr"}>
+      {/* Top Header */}
       <div className="border-b border-[#EBE7DF] bg-white px-6 py-5 sm:px-8">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-xl font-bold text-[#3B3A36]">المخزون</h1>
-            <p className="mt-0.5 text-xs text-[#7A766C]">
-              أرصدة الأصناف وحركتها وتحويل بين الفروع وجرد وتكلفة واستلام بفحص جودة
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => navigate("/cashier/inventory/movements")}
-              className="flex items-center gap-1.5 rounded-lg border border-[#EBE7DF] bg-white px-3 py-2 text-xs font-semibold text-[#3B3A36] hover:border-[#D6D1C7]"
-            >
-              <ClipboardList className="h-4 w-4" />
-              حركة الأصناف
-            </button>
-            <button
-              onClick={load}
-              className="flex items-center gap-1.5 rounded-lg border border-[#EBE7DF] bg-white px-3 py-2 text-xs font-semibold text-[#3B3A36] hover:border-[#D6D1C7]"
-            >
-              <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} />
-              تحديث
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div className="p-6 sm:p-8">
-        {failed && (
-          <div className="mb-4 flex items-center gap-2 rounded-xl border border-[#F0D6D2] bg-[#FDF3F2] px-4 py-3 text-xs font-semibold text-[#C0392B]">
-            <AlertTriangle className="h-4 w-4" />
-            تعذر تحميل أرصدة المخزون. الأرقام مش معروضة بدل ما تظهر صفر.
-          </div>
-        )}
-
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard icon={Boxes} label="الرصيد الفعلي" value={totals.onHand} />
-          <StatCard icon={TrendingDown} label="المتاح للبيع" value={totals.available} tone="green" />
-          <StatCard icon={ClipboardList} label="محجوز لأوردرات" value={totals.reserved} tone="orange" />
-          <StatCard
-            icon={AlertTriangle}
-            label="تحت حد الطلب"
-            value={alerts.length}
-            tone={alerts.length ? "red" : "ink"}
-            hint={totals.quarantined ? `${totals.quarantined} تحت الفحص` : undefined}
-          />
-        </div>
-
-        {alerts.length > 0 && (
-          <section className="mt-5 rounded-xl border border-[#F0D6D2] bg-white">
-            <header className="flex items-center gap-2 border-b border-[#EBE7DF] px-4 py-3 text-sm font-bold text-[#C0392B]">
-              <AlertTriangle className="h-4 w-4" />
-              محتاج طلب ({alerts.length})
-            </header>
-            <ul className="divide-y divide-[#F1EDE5]">
-              {alerts.slice(0, 8).map((alert) => {
-                const meta = nameOf(alert.variant_id);
-                return (
-                  <li key={`${alert.variant_id}-${alert.warehouse_id}`} className="flex items-center justify-between px-4 py-2.5 text-xs">
-                    <span className="font-semibold text-[#3B3A36]">
-                      {meta ? `${meta.title} — ${meta.size}` : alert.variant_id.slice(0, 8)}
-                    </span>
-                    <span className="text-[#7A766C]">
-                      متاح {alert.available} · الحد {alert.min_stock} · ينقص {alert.deficit}
-                      {alert.reorder_quantity ? ` · اطلب ${alert.reorder_quantity}` : ""}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        )}
-
-        <section className="mt-5 rounded-xl border border-[#EBE7DF] bg-white">
-          <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EBE7DF] px-4 py-3">
-            <h2 className="text-sm font-bold text-[#3B3A36]">الأرصدة</h2>
-            <label className="flex items-center gap-1.5 rounded-lg border border-[#EBE7DF] px-2 py-1.5">
-              <Search className="h-3.5 w-3.5 text-[#7A766C]" />
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="ابحث بالاسم أو المقاس أو SKU"
-                className="w-52 bg-transparent text-xs outline-none placeholder:text-[#A8A29A]"
-              />
-            </label>
-          </header>
-          {loading ? (
-            <div className="px-4 py-10 text-center text-xs text-[#7A766C]">بيحمّل…</div>
-          ) : isEmpty ? (
-            <div className="px-4 py-10 text-center text-xs text-[#7A766C]">
-              مفيش أرصدة مسجّلة. أول استلام بضاعة هو اللي يبدأ الرصيد.
+            <div className="flex items-center gap-2.5">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#E8761A]/10 text-[#E8761A]">
+                <Boxes className="h-5 w-5" />
+              </div>
+              <div>
+                <h1 className="font-heading text-2xl font-bold tracking-tight">
+                  {isAr ? "منظومة المخزون وسلاسل الإمداد المتقدمة" : "Advanced Supply Chain & Inventory Platform"}
+                </h1>
+                <p className="text-xs text-[#7A766C]">
+                  {isAr
+                    ? "أذونات الاستلام، فحص الجودة، دورة التحويلات D6، محرك التجديد، مواقع الرفوف، وتقييم FIFO والتتبع"
+                    : "Goods Receipts, QC, D6 Transfers, Replenishment, Warehouse Locations, FIFO Valuation & Traceability"}
+                </p>
+              </div>
             </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead className="bg-[#FAF8F5] text-[#7A766C]">
-                  <tr>
-                    <th className="px-4 py-2 text-right font-medium">الصنف</th>
-                    <th className="px-4 py-2 text-right font-medium">المقاس</th>
-                    <th className="px-4 py-2 text-left font-medium">فعلي</th>
-                    <th className="px-4 py-2 text-left font-medium">محجوز</th>
-                    <th className="px-4 py-2 text-left font-medium">تحت الفحص</th>
-                    <th className="px-4 py-2 text-left font-medium">متاح</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#F1EDE5]">
-                  {rows.map((row) => (
-                    <tr key={`${row.variant_id}-${row.warehouse_id}`}>
-                      <td className="px-4 py-2 font-semibold text-[#3B3A36]">
-                        {row.meta?.title ?? row.variant_id.slice(0, 8)}
-                      </td>
-                      <td className="px-4 py-2 text-[#7A766C]">{row.meta?.size ?? "—"}</td>
-                      <td className="px-4 py-2 text-left">{row.on_hand}</td>
-                      <td className="px-4 py-2 text-left text-[#E8761A]">{row.reserved || 0}</td>
-                      <td className="px-4 py-2 text-left text-[#C0392B]">{row.quarantined || 0}</td>
-                      <td
-                        className={cn(
-                          "px-4 py-2 text-left font-bold",
-                          (row.available ?? 0) > 0 ? "text-[#2E7D4F]" : "text-[#C0392B]",
-                        )}
-                      >
-                        {row.available}
-                      </td>
-                    </tr>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Warehouse Filter */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium text-[#7A766C]">{isAr ? "المستودع:" : "Warehouse:"}</span>
+              <Select value={selectedWarehouseId} onValueChange={setSelectedWarehouseId}>
+                <SelectTrigger className="h-9 w-44 rounded-lg border-[#D6D1C7] bg-[#FAF8F5] text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{isAr ? "جميع المستودعات والفروع" : "All Warehouses"}</SelectItem>
+                  {warehouses.map((w) => (
+                    <SelectItem key={w.id} value={w.id}>
+                      {w.name} ({w.code})
+                    </SelectItem>
                   ))}
-                </tbody>
-              </table>
+                </SelectContent>
+              </Select>
             </div>
-          )}
-        </section>
 
-        <section className="mt-5 rounded-xl border border-[#EBE7DF] bg-white">
-          <header className="border-b border-[#EBE7DF] px-4 py-3 text-sm font-bold text-[#3B3A36]">
-            آخر حركة على المخزون
-          </header>
-          {movements.length === 0 ? (
-            <div className="px-4 py-8 text-center text-xs text-[#7A766C]">مفيش حركة مسجّلة لسه.</div>
-          ) : (
-            <ul className="divide-y divide-[#F1EDE5]">
-              {movements.map((movement) => {
-                const meta = nameOf(movement.variant_id);
-                return (
-                  <li key={movement.id} className="flex items-center justify-between px-4 py-2.5 text-xs">
-                    <span className="font-semibold text-[#3B3A36]">
-                      {meta ? `${meta.title} — ${meta.size}` : movement.variant_id.slice(0, 8)}
-                    </span>
-                    <span className="text-[#7A766C]">
-                      {REASON_LABEL[movement.reason] || movement.reason} ·{" "}
-                      {movement.direction === "in" ? "وارد" : "صادر"} {movement.quantity} · الرصيد{" "}
-                      {movement.balance_after}
-                      {movement.actor_name ? ` · ${movement.actor_name}` : ""}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={loading}
+              onClick={() => {
+                setRefreshIndex((n) => n + 1);
+                toast.info(isAr ? "جارٍ تحديث البيانات…" : "Refreshing data…");
+              }}
+              className="h-9 rounded-lg border-[#D6D1C7] text-xs text-[#3B3A36]"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
+              {isAr ? "تحديث" : "Refresh"}
+            </Button>
+          </div>
+        </div>
+
+        {/* Global Stock Stats Cards */}
+        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+          <div className="rounded-xl border border-[#EBE7DF] bg-[#FAF8F5] p-3.5">
+            <span className="text-[11px] font-medium text-[#7A766C]">
+              {isAr ? "المتاح للبيع الفعلي" : "Sellable Stock"}
+            </span>
+            <div className="mt-1 text-lg font-bold text-[#1E7E34]">
+              {summary?.sellable ?? 0}
+            </div>
+          </div>
+          <div className="rounded-xl border border-[#EBE7DF] bg-[#FAF8F5] p-3.5">
+            <span className="text-[11px] font-medium text-[#7A766C]">
+              {isAr ? "المحجوز للطلبات" : "Reserved Orders"}
+            </span>
+            <div className="mt-1 text-lg font-bold text-[#E8761A]">
+              {summary?.allocated ?? 0}
+            </div>
+          </div>
+          <div className="rounded-xl border border-[#EBE7DF] bg-[#FAF8F5] p-3.5">
+            <span className="text-[11px] font-medium text-[#7A766C]">
+              {isAr ? "قيد فحص الجودة" : "Quality Inspection"}
+            </span>
+            <div className="mt-1 text-lg font-bold text-[#0066CC]">
+              {summary?.quality_check ?? 0}
+            </div>
+          </div>
+          <div className="rounded-xl border border-[#EBE7DF] bg-[#FAF8F5] p-3.5">
+            <span className="text-[11px] font-medium text-[#7A766C]">
+              {isAr ? "الحجر الصحي والمعزول" : "Quarantine Stock"}
+            </span>
+            <div className="mt-1 text-lg font-bold text-[#8E44AD]">
+              {summary?.quarantine ?? 0}
+            </div>
+          </div>
+          <div className="rounded-xl border border-[#EBE7DF] bg-[#FAF8F5] p-3.5">
+            <span className="text-[11px] font-medium text-[#7A766C]">
+              {isAr ? "التالف ومرفوض الجودة" : "Damaged / Rejected"}
+            </span>
+            <div className="mt-1 text-lg font-bold text-[#C0392B]">
+              {summary?.damaged ?? 0}
+            </div>
+          </div>
+          <div className="rounded-xl border border-[#EBE7DF] bg-[#FAF8F5] p-3.5">
+            <span className="text-[11px] font-medium text-[#7A766C]">
+              {isAr ? "الرصيد الفعلي الإجمالي" : "Physical On-Hand"}
+            </span>
+            <div className="mt-1 text-lg font-bold text-[#3B3A36]">
+              {summary?.on_hand ?? 0}
+            </div>
+          </div>
+        </div>
       </div>
+
+      {/* Workspace Tabs Navigation */}
+      <div className="border-b border-[#EBE7DF] bg-white px-6 sm:px-8">
+        <div className="flex gap-2 overflow-x-auto">
+          {shownTabs.map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => navigate(`/cashier/supply-chain/${tab.id}`)}
+                className={cn(
+                  "flex items-center gap-2 border-b-2 py-3.5 px-3 text-xs font-semibold transition-all whitespace-nowrap",
+                  active
+                    ? "border-[#E8761A] text-[#E8761A]"
+                    : "border-transparent text-[#7A766C] hover:border-[#D6D1C7] hover:text-[#3B3A36]",
+                )}
+              >
+                <Icon className="h-4 w-4" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Main Tab Content */}
+      <div className="flex-1 p-6 sm:p-8">
+        {/* TAB 1: GOODS RECEIPTS & QC */}
+        {activeTab === "receipts" && (
+        <ReceiptsSection {...{ handleCancelReceipt, handleOpenQcDialog, handleOpenReceiptDialog, handlePostReceipt, handleSelectPo, isAr, purchaseOrders, selectedPo, selectedPoReceipts }} />
+      )}
+
+
+        {/* TAB 2: STOCK TRANSFERS */}
+        {activeTab === "transfers" && (
+        <TransfersSection {...{ handleReceiveTransfer, handleShipTransfer, isAr, setTransferDialogOpen, transfers }} />
+      )}
+
+
+        {/* TAB 3: REPLENISHMENT */}
+        {activeTab === "replenishment" && (
+        <ReplenishmentSection {...{ handleApproveSuggestion, handleDismissSuggestion, handleGenerateSuggestions, isAr, lowStockAlerts, suggestions }} />
+      )}
+
+
+        {/* TAB 4: LOCATIONS & BINS */}
+        {activeTab === "locations" && (
+        <LocationsSection {...{ isAr, locations, setLocationDialogOpen, setRelocateDialogOpen }} />
+      )}
+
+
+        {/* TAB 5: VALUATION & LANDED COST */}
+        {activeTab === "valuation" && (
+        <ValuationSection {...{ deadStock, isAr, setLandedCostDialogOpen, valuationData }} />
+      )}
+
+
+        {/* TAB 6: TRACEABILITY (LOTS & SERIALS) */}
+        {activeTab === "traceability" && (
+        <TraceabilitySection {...{ filteredVariants, isAr, loadTraceability, lots, searchQuery, serials, setLotDialogOpen, setPolicyDialogOpen, setSearchQuery, setSerialDialogOpen, setTraceVariantId, traceLoading, traceVariantId, trackingPolicy, warehouses }} />
+      )}
+
+        {/* TAB 7: CHANNEL ALLOCATIONS */}
+        {activeTab === "allocations" && (
+        <AllocationsSection {...{ allocFormVarId, allocFormWhId, allocations, handleDeleteAllocation, isAr, selectedWarehouseId, setAllocDialogOpen, setAllocFormVarId, setAllocFormWhId, variants, warehouses }} />
+      )}
+
+      </div>
+
+      {/* DIALOG: CREATE GOODS RECEIPT */}
+      <ReceiptDialog {...{ activePoForReceipt, handleConfirmCreateReceipt, isAr, receiptDialogOpen, receiptNotes, setReceiptDialogOpen, setReceiptNotes }} />
+
+      {/* DIALOG: CREATE TRANSFER */}
+      <TransferDialog {...{ fromWhId, handleCreateTransfer, isAr, setFromWhId, setToWhId, setTransferDialogOpen, setTransferNotes, setTransferQty, setTransferVariantId, toWhId, transferDialogOpen, transferNotes, transferQty, transferVariantId, variants, warehouses }} />
+
+      {/* DIALOG: QC INSPECTION */}
+      <QcDialog {...{ handleCompleteQC, isAr, qcDialogOpen, qcNote, qcVerdict, setQcDialogOpen, setQcNote, setQcVerdict }} />
+
+      {/* DIALOG: CREATE LOCATION */}
+      <LocationDialog {...{ handleCreateLocation, isAr, locCode, locKind, locName, locationDialogOpen, setLocCode, setLocKind, setLocName, setLocationDialogOpen }} />
+
+      {/* DIALOG: RELOCATE STOCK */}
+      <RelocateDialog {...{ handleRelocateStock, isAr, locations, relocFromLocId, relocQty, relocToLocId, relocVariantId, relocateDialogOpen, setRelocFromLocId, setRelocQty, setRelocToLocId, setRelocVariantId, setRelocateDialogOpen, variants }} />
+
+      {/* DIALOG: CREATE LANDED COST */}
+      <LandedCostDialog {...{ handleCreateLandedCost, isAr, landedCostDialogOpen, lcAmount, lcNote, setLandedCostDialogOpen, setLcAmount, setLcNote }} />
+
+      {/* DIALOG: EDIT TRACKING POLICY */}
+      <TrackingPolicyDialog {...{ formPolicyExpiry, formPolicyMode, handleSaveTrackingPolicy, isAr, policyDialogOpen, setFormPolicyExpiry, setFormPolicyMode, setPolicyDialogOpen }} />
+
+      {/* DIALOG: CREATE LOT */}
+      <LotDialog {...{ handleCreateLot, isAr, lotCode, lotDialogOpen, lotExpiresAt, lotUnitCost, setLotCode, setLotDialogOpen, setLotExpiresAt, setLotUnitCost }} />
+
+      {/* DIALOG: REGISTER SERIALS */}
+      <SerialDialog {...{ handleRegisterSerials, isAr, serialDialogOpen, serialWhId, serialsText, setSerialDialogOpen, setSerialWhId, setSerialsText, warehouses }} />
+      {/* DIALOG: CREATE CHANNEL ALLOCATION */}
+      <AllocationDialog {...{ allocDialogOpen, allocFormChannel, allocFormQty, allocFormVarId, allocFormWhId, allocSaveLoading, handleCreateAllocation, isAr, setAllocDialogOpen, setAllocFormChannel, setAllocFormQty, setAllocFormVarId, setAllocFormWhId, variants, warehouses }} />
     </div>
   );
 }

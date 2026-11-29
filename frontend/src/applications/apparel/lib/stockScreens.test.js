@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL_SHOWN, activeOrFirst, apparelTabs, normaliseScreens, visibleTabs } from "./stockScreens";
+import { ALL_SHOWN, activeOrFirst, normaliseScreens, visibleTabs } from "./stockScreens";
 
 const TABS = ["receipts", "transfers", "replenishment", "locations", "valuation", "traceability", "allocations"].map((id) => ({ id }));
 const ids = (tabs) => tabs.map((t) => t.id);
@@ -48,17 +48,4 @@ describe("activeOrFirst", () => {
   it("stays on the tab when it is still shown", () => expect(activeOrFirst("locations", shown)).toBe("locations"));
   it("moves to the first shown tab when the current one was hidden", () => expect(activeOrFirst("transfers", shown)).toBe("receipts"));
   it("keeps the id when there are no tabs at all", () => expect(activeOrFirst("x", [])).toBe("x"));
-});
-
-describe("apparelTabs", () => {
-  it("drops the two workspaces a clothing shop is not in, and nothing else", () => {
-    const kept = ids(apparelTabs(TABS));
-    expect(kept).toEqual(["receipts", "transfers", "locations", "valuation", "traceability"]);
-    expect(kept).not.toContain("allocations");
-    expect(kept).not.toContain("replenishment");
-  });
-
-  it("still keeps the order and the rest of the strip", () => {
-    expect(ids(apparelTabs(TABS))).toEqual(ids(TABS).filter((id) => !["allocations", "replenishment"].includes(id)));
-  });
 });

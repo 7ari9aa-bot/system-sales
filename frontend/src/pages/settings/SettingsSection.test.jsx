@@ -207,6 +207,7 @@ function renderAt(path) {
           <Route path="/settings/customers/:page" element={<SettingsSection section="customers" />} />
           <Route path="/settings/ai/:page" element={<SettingsSection section="ai" />} />
           <Route path="/settings/analytics/:page" element={<SettingsSection section="analytics" />} />
+          <Route path="/settings/automation/:page" element={<SettingsSection section="automation" />} />
           <Route path="/settings/data/:page" element={<SettingsSection section="data" />} />
         </Routes>
       </MemoryRouter>
@@ -509,6 +510,7 @@ describe("SettingsSection inner navigation", () => {
   test.each([
     ["/settings/ai/agent-management", 9],
     ["/settings/analytics/reports", 3],
+    ["/settings/automation/workflows", 4],
     ["/settings/customers/customer-records", 8],
   ])("%s shows its section's %i pages as tabs", (path, expected) => {
     expect(tabCount(renderAt(path))).toBe(expected);

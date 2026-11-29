@@ -28,6 +28,7 @@ const Page17 = lazy(() => import("./routes/_authed/sales.index.jsx"));
 const Page19 = lazy(() => import("./routes/_authed/shifts.jsx"));
 const Page20 = lazy(() => import("./routes/_authed/supplier-returns.jsx"));
 const Page21 = lazy(() => import("./routes/_authed/suppliers.jsx"));
+const PageSupplyChain = lazy(() => import("@/applications/apparel/pages/Inventory"));
 
 // شاشات العمل (بيع / مرتجع / استبدال): ارتفاعها ارتفاع الشاشة والصفحة لا تتمرّر، الجداول فقط تتمرّر داخليًا.
 const WORK_SURFACE = /^\/cashier\/(pos|returns|exchanges)\/?$/;
@@ -76,6 +77,8 @@ export default function CashierApp() {
         <Route path="settings" element={<Navigate to="/settings/pos" replace />} />
         <Route path="shifts" element={<Page19 />} />
         {/* A module per URL: the old single-page tab strip is now a set of real pages. */}
+        <Route path="supply-chain" element={<Navigate to="supply-chain/receipts" replace />} />
+        <Route path="supply-chain/:section" element={<PageSupplyChain />} />
         <Route path="supplier-returns" element={<Page20 />} />
         <Route path="suppliers" element={<Page21 />} />
         <Route path="*" element={<Navigate to={appPath("/pos")} replace />} />

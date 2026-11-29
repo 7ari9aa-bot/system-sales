@@ -11,18 +11,11 @@ export const COUNTRIES = Object.freeze([
   { code: "SA", ar: "السعودية", en: "Saudi Arabia" },
 ]);
 
-export function registerPayload({ email, password, captchaToken, shopName, country, terms, fullName, phone, applicationKey }) {
+export function registerPayload({ email, password, captchaToken, shopName, country, terms }) {
   const body = { email, password };
   if (captchaToken) body.captcha_token = captchaToken;
   const name = typeof shopName === "string" ? shopName.trim() : "";
   if (name) body.shop_name = name;
-  // Who is signing up, and which application the account opens on. Sent only when present so a
-  // server that predates these fields still gets a body it accepts.
-  const person = typeof fullName === "string" ? fullName.trim() : "";
-  if (person) body.full_name = person;
-  const digits = typeof phone === "string" ? phone.replace(/[^0-9+]/g, "") : "";
-  if (digits) body.phone = digits;
-  if (typeof applicationKey === "string" && applicationKey) body.application_key = applicationKey;
   if (typeof country === "string" && COUNTRIES.some((c) => c.code === country)) body.country_code = country;
   if (terms === true) body.terms_accepted = true;
   return body;

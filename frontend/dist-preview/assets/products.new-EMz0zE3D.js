@@ -1,1 +1,0 @@
-import{t as e}from"./jsx-runtime-BsPR_7g3.js";import{t}from"./ProductEditor-BRqkKQ6t.js";var n=e();function r(){return(0,n.jsx)(t,{})}export{r as default};

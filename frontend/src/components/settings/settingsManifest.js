@@ -65,19 +65,6 @@ export const SETTINGS_GROUP_KEYS = [
  * `to` is the section's LANDING page — the first page that is real today, never a route that
  * only redirects. `pages` lists the pages the section owns (only the live ones: a page the map
  * marks pending has nothing to edit and must not be a tab).
- *
- * `surface` is the other half of that answer, and the one the shop owner reads first. A
- * section marked `"platform"` configures the platform that hosts the shop — its automation
- * engine, its data-retention policy, its security governance, its developer keys — not the
- * shop's trade. The sector application is the shop's own console, so those four are not in its
- * navigation; a clothing store has no business editing webhook rate limits between two sales.
- * They keep their routes, so nothing is lost and the platform console still serves them.
- *
- * `module` is the sector module that owns the section, when one does. The Center is the
- * settings half of the same application the menu is the navigation half of: a shop that did
- * not buy purchasing gets neither the purchasing menu row nor the purchasing settings page.
- * A section with no `module` belongs to the account (profile, team, security, billing), not to
- * a sector, so it is shown whatever was bought.
  */
 export const SETTINGS_SECTIONS = [
   {
@@ -141,7 +128,6 @@ export const SETTINGS_SECTIONS = [
   {
     id: "06",
     slug: "catalog",
-    module: "catalog",
     labelKey: "settings.nav.catalog",
     to: "/settings/catalog/product-settings",
     icon: Package,
@@ -157,7 +143,6 @@ export const SETTINGS_SECTIONS = [
   {
     id: "07",
     slug: "sales",
-    module: "sales",
     labelKey: "settings.nav.sales",
     to: "/settings/sales/sales-settings",
     icon: Receipt,
@@ -173,7 +158,6 @@ export const SETTINGS_SECTIONS = [
   {
     id: "08",
     slug: "pos",
-    module: "pos",
     labelKey: "settings.nav.pos",
     to: "/settings/pos/pos-settings",
     icon: ScanLine,
@@ -189,7 +173,6 @@ export const SETTINGS_SECTIONS = [
   {
     id: "09",
     slug: "inventory",
-    module: "inventory",
     labelKey: "settings.nav.inventory",
     to: "/settings/inventory/inventory-settings",
     icon: Boxes,
@@ -206,7 +189,6 @@ export const SETTINGS_SECTIONS = [
   {
     id: "10",
     slug: "purchasing",
-    module: "purchasing",
     labelKey: "settings.nav.purchasing",
     to: "/settings/purchasing/purchasing-settings",
     icon: Truck,
@@ -230,7 +212,6 @@ export const SETTINGS_SECTIONS = [
   {
     id: "11",
     slug: "customers",
-    module: "customers",
     labelKey: "settings.nav.customers",
     to: "/settings/customers/customer-data",
     icon: UserRound,
@@ -258,7 +239,6 @@ export const SETTINGS_SECTIONS = [
   {
     id: "12",
     slug: "channels",
-    module: "integrations",
     labelKey: "settings.nav.channels",
     to: "/settings/channels",
     icon: MessageSquare,
@@ -277,7 +257,6 @@ export const SETTINGS_SECTIONS = [
   {
     id: "13",
     slug: "ai",
-    module: "ai",
     labelKey: "settings.nav.ai",
     to: "/settings/ai",
     icon: Sparkles,
@@ -299,7 +278,6 @@ export const SETTINGS_SECTIONS = [
   {
     id: "14",
     slug: "analytics",
-    module: "reporting",
     labelKey: "settings.nav.analytics",
     to: "/settings/analytics/metrics-and-indicators",
     icon: BarChart3,
@@ -315,9 +293,23 @@ export const SETTINGS_SECTIONS = [
     },
   },
   {
+    id: "15",
+    slug: "automation",
+    labelKey: "settings.nav.automation",
+    to: "/settings/automation/workflows",
+    icon: Workflow,
+    // /settings/automation/workflows is the landing the router already redirects to.
+    pages: ["workflows", "rules", "triggers-and-events", "execution-attempts"],
+    // Record screens, not settings: the module that owns these rows is where they are
+    // read and changed. The tab stays as a short link so an old bookmark still lands
+    // somewhere true (the owner's rule: Settings configures, modules operate).
+    links: {
+      "execution-attempts": "/automation",
+    },
+  },
+  {
     id: "16",
     slug: "notifications",
-    module: "integrations",
     labelKey: "settings.nav.workspaceNotifications",
     to: "/settings/notifications/notification-channels",
     icon: Bell,
@@ -331,7 +323,6 @@ export const SETTINGS_SECTIONS = [
   },
   {
     id: "17",
-    surface: "platform",
     slug: "data",
     labelKey: "settings.nav.data",
     to: "/settings/data/data-privacy",
@@ -343,7 +334,6 @@ export const SETTINGS_SECTIONS = [
   },
   {
     id: "18",
-    surface: "platform",
     slug: "security",
     labelKey: "settings.nav.governance",
     to: "/settings/security/security-policies",
@@ -368,7 +358,6 @@ export const SETTINGS_SECTIONS = [
   },
   {
     id: "20",
-    surface: "platform",
     slug: "developers",
     labelKey: "settings.nav.developers",
     to: "/settings/developers/webhooks",
@@ -406,7 +395,7 @@ export const SETTINGS_NAV_GROUPS = [
   },
   {
     key: "settings.group.intelligence",
-    items: [byId("12"), byId("13"), byId("14"), byId("16"), byId("17")],
+    items: [byId("12"), byId("13"), byId("14"), byId("15"), byId("16"), byId("17")],
   },
   { key: "settings.group.advanced", items: [byId("18"), byId("19"), byId("20")] },
 ];

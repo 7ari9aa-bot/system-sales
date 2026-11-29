@@ -14,7 +14,7 @@ import { RegionalProvider } from '@/lib/regional';
 import { CountryProvider } from '@/lib/CountryContext';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import VisitorTracker from '@/components/VisitorTracker';
-import { ALL_LOCALIZED_ROUTES, APP_SHELL_PREFIXES } from '@/lib/public-seo-routes.mjs';
+import { ALL_LOCALIZED_ROUTES } from '@/lib/public-seo-routes.mjs';
 const Fihrist = lazy(() => import('@/pages/Fihrist'));
 const Login = lazy(() => import('@/pages/Login'));
 const Register = lazy(() => import('@/pages/Register'));
@@ -22,7 +22,6 @@ const ForgotPassword = lazy(() => import('@/pages/ForgotPassword'));
 const ResetPassword = lazy(() => import('@/pages/ResetPassword'));
 const VerifyEmail = lazy(() => import('@/pages/VerifyEmail'));
 const AcceptInvitation = lazy(() => import('@/pages/AcceptInvitation'));
-const InstallApplication = lazy(() => import("@/pages/InstallApplication"));
 const Home = lazy(() => import('@/pages/Home'));
 const Inbox = lazy(() => import('@/pages/Inbox'));
 const InstagramLayout = lazy(() => import('@/pages/instagram/InstagramLayout'));
@@ -128,7 +127,6 @@ const DashboardRoutes = () => (
         {/* الكاشير داخل نفس الداشبورد والسايدبار الرئيسي. */}
         {!CASHIER_PREVIEW && <Route path="/apparel/*" element={<CashierApp />} />}
         {!CASHIER_PREVIEW && <Route path="/cashier/*" element={<CashierApp />} />}
-        <Route path="/install" element={<InstallApplication />} />
         <Route path="/dashboard" element={<Home />} />
         <Route path="/inbox" element={<Inbox />} />
         {/* Instagram: one real page per section, so links, back and refresh keep your place. */}
@@ -168,26 +166,8 @@ const DashboardRoutes = () => (
         {/* رابط تعديل منتج قديم كان بيقع على 404 لأن الصفحة بقت تحت /cashier. */}
         <Route path="/products/:productId/edit" element={<LegacyProductEditRedirect />} />
         <Route path="/inventory" element={<Navigate to="/cashier/inventory" replace />} />
-        <Route path="/supply-chain" element={<Navigate to="/cashier/inventory" replace />} />
+        <Route path="/supply-chain" element={<Navigate to="/cashier/supply-chain" replace />} />
         <Route path="/pos" element={<Navigate to="/cashier/pos" replace />} />
-        {/* The till's other screens, by the names the menu used before the /cashier
-            prefix: a bookmarked /returns or /suppliers must land on the screen, not on
-            the host's 404. Same rule as /products and /pos above. */}
-        <Route path="/returns/*" element={<Navigate to="/cashier/returns" replace />} />
-        <Route path="/exchanges/*" element={<Navigate to="/cashier/exchanges" replace />} />
-        <Route path="/shifts" element={<Navigate to="/cashier/shifts" replace />} />
-        <Route path="/sales/:invoiceId" element={<LegacyInvoiceRedirect />} />
-        <Route path="/sales" element={<Navigate to="/cashier/sales" replace />} />
-        <Route path="/expenses" element={<Navigate to="/cashier/expenses" replace />} />
-        <Route path="/reports" element={<Navigate to="/cashier/reports" replace />} />
-        <Route path="/activity-log" element={<Navigate to="/cashier/activity-log" replace />} />
-        <Route path="/labels" element={<Navigate to="/cashier/labels" replace />} />
-        <Route path="/suppliers" element={<Navigate to="/cashier/suppliers" replace />} />
-        <Route path="/purchases" element={<Navigate to="/cashier/purchases" replace />} />
-        <Route path="/supplier-returns" element={<Navigate to="/cashier/supplier-returns" replace />} />
-        <Route path="/inventory/movements" element={<Navigate to="/cashier/inventory/movements" replace />} />
-        <Route path="/inventory/stocktake" element={<Navigate to="/cashier/inventory/stocktake" replace />} />
-        <Route path="/inventory/import" element={<Navigate to="/cashier/inventory/import" replace />} />
         {/* The manual sales workspace is gone; the cashier took its place. Old
             links (bookmarks, cached ?s=new|returns|exchanges) redirect there
             instead of landing on the 404 screen. */}
@@ -217,6 +197,7 @@ const DashboardRoutes = () => (
           <Route path="/settings/ai" element={<AI />} />
           <Route path="/settings/ai/:page" element={<SettingsSection section="ai" />} />
           <Route path="/settings/analytics/:page" element={<SettingsSection section="analytics" />} />
+          <Route path="/settings/automation/:page" element={<SettingsSection section="automation" />} />
           <Route path="/settings/usage" element={<Usage />} />
           {/* Section 08 owns /settings/pos. The old wrapper's slugs that now have a canonical
               home forward to it, so an old bookmark lands on the single place that edits the
@@ -299,13 +280,6 @@ const DashboardRoutes = () => (
   </Routes>
 );
 
-// An old /sales/<id> link still has the invoice in it: send it to the till's own
-// invoice screen instead of dropping the reader on the list.
-function LegacyInvoiceRedirect() {
-  const { invoiceId } = useParams();
-  return <Navigate to={`/cashier/sales/${invoiceId}`} replace />;
-}
-
 function LegacyProductEditRedirect() {
   const { productId } = useParams();
   return <Navigate to={`/cashier/products/${productId}/edit`} replace />;
@@ -342,10 +316,8 @@ function PathRouter() {
   const location = useLocation();
   const path = location.pathname;
   const under = (base) => path === base || path.startsWith(`${base}/`);
-  // The list is not written here any more. It is APP_SHELL_PREFIXES, the same one the host
-  // reads, because a second hand-written copy had drifted: `/apparel` was missing, so the
-  // canonical shop addresses were answered by the marketing router's not-found page.
-  if (APP_SHELL_PREFIXES.some((head) => under(`/${head}`))) {
+  if (['/dashboard', '/inbox', '/instagram', '/facebook', '/customers', '/products', '/inventory', '/supply-chain', '/pos', '/cashier', '/sales',
+    '/sales-assistant', '/marketing', '/ai', '/analytics', '/owner', '/usage', '/website', '/settings'].some(under)) {
     return <DashboardRoutes />;
   }
   // retired paths fall through to DashboardRoutes on purpose, so the
