@@ -94,6 +94,9 @@ export function shellNavGroups(shell) {
         label: route.title_ar,
         module: module.key,
         application: key,
+        // الشاشة بتعلن صلاحيتها اللي السيرفر بيفرضها، فالسايدبار يفلتر بيها بدل ما يعرض
+        // بند كل طلباته هترجع 403.
+        permission: route.permission || null,
       });
     }
   }

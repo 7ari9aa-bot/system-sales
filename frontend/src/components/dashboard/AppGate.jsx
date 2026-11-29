@@ -2,8 +2,9 @@ import React from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ArrowLeft, Lock } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { gateFor } from "@/lib/appGate";
+import { gateFor, screenGate } from "@/lib/appGate";
 import { useAppShell } from "@/lib/appShell";
+import { loadSettingsAccess } from "@/lib/settingsAccess";
 
 /**
  * The wall between a shop and screens its application cannot open.
@@ -17,7 +18,17 @@ export default function AppGate({ children }) {
   const { lang } = useI18n();
   const { shell } = useAppShell();
   const { pathname } = useLocation();
-  const gate = gateFor(shell, lang);
+  // صلاحيات المستخدم نفسه: شاشة جوه وحدة مملوكة بس دوره مش بيدخلها بتقول السبب في جملة،
+  // بدل جدول فاضي كل طلباته بترجع 403.
+  const [codes, setCodes] = React.useState(null);
+  React.useEffect(() => {
+    let alive = true;
+    loadSettingsAccess()
+      .then((access) => { if (alive) setCodes(access?.permissions || null); })
+      .catch(() => { if (alive) setCodes(null); });
+    return () => { alive = false; };
+  }, []);
+  const gate = gateFor(shell, lang) || screenGate(shell, pathname, codes, lang);
 
   // /install is the way out of a "not installed" refusal. Walling it off would leave the
   // owner with the same dead end the gate used to be.

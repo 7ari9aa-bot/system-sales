@@ -28,6 +28,8 @@ import {
 } from "lucide-react";
 import { toCashierNav } from "@/applications/apparel/components/layout/navItems";
 import { shellNavGroups, useAppShell } from "@/lib/appShell";
+import { canSeeScreen } from "@/applications/apparel/registry";
+import { loadSettingsAccess } from "@/lib/settingsAccess";
 import { useI18n, useT } from "@/lib/i18n";
 import { useTheme } from "@/lib/themeContext";
 import { cn } from "@/lib/utils";
@@ -88,7 +90,18 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
 
   // شارات حقيقية: غير المقروء من read model السيرفر، والمخزون من النطاقين
   const { shell } = useAppShell();
-  const shellGroups = shellNavGroups(shell);
+  // الصلاحيات اللي السيرفر بيديها للمستخدم ده: بند الشاشة بيظهر بس لو صلاحيته موجودة،
+  // وبند مالوش صلاحية معروفة بيفضل ظاهر (مجهول مش منع).
+  const [codes, setCodes] = React.useState(null);
+  React.useEffect(() => {
+    let alive = true;
+    loadSettingsAccess()
+      .then((access) => { if (alive) setCodes(access?.permissions || null); })
+      .catch(() => { if (alive) setCodes(null); });
+    return () => { alive = false; };
+  }, []);
+  const permitted = (items) => (codes ? items.filter((item) => canSeeScreen({ permission: item.permission }, codes)) : items);
+  const shellGroups = shellNavGroups(shell).map((group) => ({ ...group, items: permitted(group.items) })).filter((group) => group.items.length > 0);
   const live = useSalesStats();
   const unread = live?.unread ?? null;
   const stockIssues = live?.lowStock == null || live?.outOfStock == null

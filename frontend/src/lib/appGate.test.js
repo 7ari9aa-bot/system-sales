@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gateFor } from "@/lib/appGate";
+import { gateFor, screenGate } from "@/lib/appGate";
 
 describe("gateFor", () => {
   it("says nothing while the shell is unknown or allows the application", () => {
@@ -62,5 +62,40 @@ describe("gateFor", () => {
       "ar",
     );
     expect(gate.application).toBe("المشتريات والموردون");
+  });
+});
+
+describe("screenGate", () => {
+  const SHELL = {
+    modules: [
+      {
+        key: "expenses",
+        routes: [
+          { path: "/apparel/expenses", legacy_path: "/expenses", permission: "apparel.expenses.view" },
+          { path: "/apparel/pos", legacy_path: "/pos", permission: "apparel.pos.access" },
+        ],
+      },
+    ],
+  };
+
+  it("says why a screen is closed when the role does not include it", () => {
+    const gate = screenGate(SHELL, "/apparel/expenses", new Set(["apparel.pos.access"]), "ar");
+    expect(gate).toMatchObject({ screen: "/apparel/expenses", permission: "apparel.expenses.view" });
+    expect(gate.cta.to).toBe("/settings/team/members");
+    expect(gate.title).toContain("صلاحيتك");
+  });
+
+  it("opens the screen the caller holds, and the legacy address of it", () => {
+    const held = new Set(["apparel.expenses.view", "apparel.pos.access"]);
+    expect(screenGate(SHELL, "/apparel/expenses", held)).toBeNull();
+    expect(screenGate(SHELL, "/expenses", held)).toBeNull();
+  });
+
+  it("says nothing when the answer is unknown or the screen declares no permission", () => {
+    // مجهول مش منع: صلاحيات لسه ماوصلتش، أو شاشة بلا صلاحية معلنة.
+    expect(screenGate(SHELL, "/apparel/expenses", null)).toBeNull();
+    expect(screenGate(null, "/apparel/expenses", new Set())).toBeNull();
+    expect(screenGate({ modules: [{ routes: [{ path: "/x" }] }] }, "/x", new Set())).toBeNull();
+    expect(screenGate(SHELL, "/nowhere", new Set())).toBeNull();
   });
 });

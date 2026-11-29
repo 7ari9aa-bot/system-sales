@@ -32,7 +32,8 @@ const backendPermissions = readFileSync(
 const appJsx = readFileSync(resolve(repo, "frontend/src/App.jsx"), "utf8");
 
 function backendRoutePaths() {
-  return [...backendRoutes.matchAll(/ApparelRoute\("(\/apparel[^"]*)"/g)].map((m) => m[1]);
+  // الشاشات الطويلة بتتكسّر على أسطر، فالقراءة تسمح بمسافة أو سطر جديد بعد القوس.
+  return [...backendRoutes.matchAll(/ApparelRoute\(\s*"(\/apparel[^"]*)"/g)].map((m) => m[1]);
 }
 
 function backendPermissionCodes() {

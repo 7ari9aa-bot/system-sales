@@ -79,6 +79,9 @@ def build_shell(
                         "path": route.path,
                         "title_ar": route.title_ar,
                         "legacy_path": route.legacy_path,
+                        # The code the server already enforces on this screen's API, so the
+                        # menu can hide what would only answer 403.
+                        "permission": getattr(route, "permission", None),
                     }
                     for route in routes
                     if route.module == module.key
