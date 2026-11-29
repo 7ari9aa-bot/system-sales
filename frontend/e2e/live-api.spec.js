@@ -106,13 +106,23 @@ test("real registration, dashboard reads, customers, and logout work end to end"
       response.request().method() === "POST"
     );
   });
-  const dashboardResponsePromise = page.waitForResponse((response) => {
-    const url = new URL(response.url());
-    return (
-      url.pathname === "/api/v1/analytics/dashboard" &&
-      response.request().method() === "GET"
-    );
-  });
+  // The body is read the moment the response lands, not when the test gets round
+  // to it: the flow navigates on to Customers after the dashboard paints, and a
+  // response whose page has been navigated away from no longer has a readable
+  // body ("No resource with given identifier found"). That was a flake in this
+  // test, not a fact about the dashboard.
+  const dashboardResponsePromise = page
+    .waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        url.pathname === "/api/v1/analytics/dashboard" &&
+        response.request().method() === "GET"
+      );
+    })
+    .then(async (response) => ({
+      status: response.status(),
+      body: await response.json(),
+    }));
 
   await page
     .getByRole("button", { name: /إنشاء الحساب|create account/i })
@@ -130,8 +140,8 @@ test("real registration, dashboard reads, customers, and logout work end to end"
   await dismissActivitySetup(page);
 
   const dashboardResponse = await dashboardResponsePromise;
-  expect(dashboardResponse.status()).toBe(200);
-  const dashboard = await dashboardResponse.json();
+  expect(dashboardResponse.status).toBe(200);
+  const dashboard = dashboardResponse.body;
   expect(dashboard).toEqual(
     expect.objectContaining({
       orders: expect.any(Object),

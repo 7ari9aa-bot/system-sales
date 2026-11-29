@@ -36,24 +36,12 @@ export const APPAREL_MODULES = [
   {
     key: "apparel.purchasing",
     title: "الموردون والمشتريات",
-    function: "يشتري من المورد، ويستلم الأصناف بفحص جودة وكمية، ويحدد تكلفتها على الصنف.",
+    function: "يشتري من المورد بأمر شراء، ويستلم الأصناف على المخزون، ويحدد تكلفتها على الصنف.",
     capability: "apparel.purchasing",
     pages: [
       { to: "/suppliers", label: "الموردون" },
       { to: "/purchases", label: "المشتريات" },
-      { to: "/supply-chain/receipts", label: "أذونات الاستلام والجودة" },
-      { to: "/supply-chain/valuation", label: "التقييم والتكاليف" },
-    ],
-  },
-  {
-    key: "apparel.warehouse",
-    title: "المخزون المتقدم",
-    function: "ينقل الأصناف بين فروع المحل، ويتبع الدفعة، ويعرف فين الصنف واقف.",
-    capability: "apparel.warehouse",
-    pages: [
-      { to: "/supply-chain/transfers", label: "التحويلات بين الفروع" },
-      { to: "/supply-chain/locations", label: "المواقع والرفوف" },
-      { to: "/supply-chain/traceability", label: "التتبع والدفعات" },
+      { to: "/supplier-returns", label: "مرتجعات الموردين" },
     ],
   },
   {
@@ -72,12 +60,20 @@ export const APPAREL_MODULES = [
 // مش مخفية: ليها تعريفها في قطاعها، وبس بتظهر لما القطاع يطلبها.
 export const OUT_OF_SCOPE_FOR_APPAREL = [
   {
-    key: "retail.supply_chain_allocation",
-    title: "تخصيص القنوات والتجديد",
-    function: "يوزع الكميات على قنوات بيع ومستودعات متعددة، ويولّد أوامر تجديد تلقائية.",
+    key: "retail.supply_chain",
+    title: "سلاسل الإمداد والمستودعات",
+    function:
+      "يستلم بفحص جودة وأذونات، ويحوّل بين مستودعات، ويولّد أوامر تجديد، ويتبع مواقع الرفوف "
+      + "والدفعات، ويقيّم FIFO، ويوزّع الكميات على قنوات بيع. ده شغل موزّع متعدد القنوات، "
+      + "مش محل ملابس بيبيع في مكان واحد — عشان كده الشاشات دي مش موجودة في تطبيق الملابس.",
     pages: [
-      { to: "/supply-chain/allocations", label: "تخصيص القنوات" },
+      { to: "/supply-chain/receipts", label: "أذونات الاستلام والجودة" },
+      { to: "/supply-chain/transfers", label: "التحويلات بين المستودعات" },
       { to: "/supply-chain/replenishment", label: "محرك التجديد" },
+      { to: "/supply-chain/locations", label: "المواقع والرفوف" },
+      { to: "/supply-chain/valuation", label: "التقييم والتكاليف" },
+      { to: "/supply-chain/traceability", label: "التتبع والدفعات" },
+      { to: "/supply-chain/allocations", label: "تخصيص القنوات" },
     ],
   },
 ];

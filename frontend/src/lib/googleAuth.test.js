@@ -27,3 +27,15 @@ describe("googleErrorMessage", () => {
     expect(googleErrorMessage("", "ar")).toBe("");
   });
 });
+
+describe("the application survives the Google round trip", () => {
+  it("carries the chosen application and the signup intent", () => {
+    const url = googleAuthorizeUrl("/dashboard", null, { app: "apparel", intent: "signup" });
+    expect(url).toContain("app=apparel");
+    expect(url).toContain("intent=signup");
+  });
+
+  it("stays a bare link when nothing is carried", () => {
+    expect(googleAuthorizeUrl("/dashboard", null, {})).toBe("/api/v1/auth/google/authorize");
+  });
+});
