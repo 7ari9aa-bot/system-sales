@@ -175,10 +175,41 @@ async def seed_tenant_defaults(
         )
         created["subscription"] = bool(created["billing"].get("provisioned"))
 
-    # The workspace was created before the licence existed, so its install hook ran
-    # against an empty `entitled()`. Now that the plan and its inclusions are rows,
-    # let the applications layer install what was sold - idempotent, and the reason
-    # a fresh shop's screens answer instead of refusing.
+    # --- the store itself ---------------------------------------------------
+    #
+    # A tenant with no workspace is a shop with nowhere to keep its stock: the licence hook
+    # installs per WORKSPACE, so a signup that created none wrote no installation rows and
+    # every gated route answered 403 workspace_not_configured. Production proved it on
+    # 2026-11-29: a real signup wrote the tenant, the user, the plan, the trial and the
+    # inclusions, and no workspace at all - a store that could never open.
+    #
+    # Idempotent, because a backfill calls this on tenants that already have one, and
+    # `create_workspace` refuses a duplicate slug rather than failing the signup.
+    from app.platform.identity.services.hierarchy import HierarchyService
+
+    existing_workspace = (
+        await session.execute(
+            sa_text("SELECT id FROM workspaces WHERE tenant_id = :tenant_id LIMIT 1"),
+            {"tenant_id": tenant_id},
+        )
+    ).scalar_one_or_none()
+    if existing_workspace is None:
+        tenant_name, tenant_slug = (
+            await session.execute(
+                sa_text("SELECT name, slug FROM tenants WHERE id = :tenant_id"),
+                {"tenant_id": tenant_id},
+            )
+        ).one()
+        await HierarchyService.create_workspace(
+            session, tenant_id, name=tenant_name, slug=tenant_slug
+        )
+        created["workspace"] = True
+    else:
+        created["workspace"] = False
+
+    # The workspace now exists, so its install hook can read a licence: the plan and its
+    # inclusions are rows by this point. Idempotent, and the reason a fresh shop's screens
+    # answer instead of refusing.
     from app.core.workspace_hooks import licence_granted
 
     await licence_granted(session, tenant_id=tenant_id)

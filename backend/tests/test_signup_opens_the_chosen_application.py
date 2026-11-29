@@ -86,7 +86,11 @@ class TestProvisioningFollowsTheSector:
     def test_the_licence_hook_reads_the_sector_off_the_tenant(self) -> None:
         source = INSTALL.read_text(encoding="utf-8")
         assert "sector_for(application_key)" in source
-        assert "Tenant.application_key" in source
+        # Through SQL, not identity's models: applications may not import identity, and the
+        # old `from app.platform.billing.models import Tenant` raised inside the hook, which
+        # rolled back every signup on production.
+        assert "SELECT application_key FROM tenants WHERE id = :tenant_id" in source
+        assert "Tenant.application_key" not in source
 
 
 class TestTheWebsiteAndTheSignupAgree:
@@ -133,3 +137,32 @@ def test_every_sector_has_a_page(sector: str) -> None:
     routes = (FRONTEND / "src" / "lib" / "public-seo-routes.mjs").read_text(encoding="utf-8")
     assert "SECTOR_APP_SLUGS" in routes
     assert f"'{sector}'" in routes
+
+
+class TestTheStoreOpens:
+    """A signup must end with a place to sell from, not just a tenant row.
+
+    The licence hook installs per WORKSPACE, so a signup that writes no workspace writes no
+    installation rows and every gated route answers 403 workspace_not_configured. Production
+    proved it on 2026-11-29: tenant, user, plan, trial and inclusions were all there, and the
+    shop had nowhere to open. These read the tree because the real proof needs a database.
+    """
+
+    BOOTSTRAP = BACKEND / "app" / "platform" / "identity" / "bootstrap.py"
+
+    def test_the_seeding_creates_the_first_workspace(self) -> None:
+        source = self.BOOTSTRAP.read_text(encoding="utf-8")
+        assert "HierarchyService.create_workspace(" in source, (
+            "signup must create the tenant's first workspace, or the licence installs nowhere"
+        )
+        assert "SELECT id FROM workspaces WHERE tenant_id = :tenant_id LIMIT 1" in source, (
+            "and it must check first, so a backfill on an existing tenant adds nothing"
+        )
+
+    def test_the_workspace_comes_before_the_licence_is_read(self) -> None:
+        source = self.BOOTSTRAP.read_text(encoding="utf-8")
+        create_at = source.index("HierarchyService.create_workspace(")
+        licence_at = source.index("from app.core.workspace_hooks import licence_granted")
+        assert create_at < licence_at, (
+            "the workspace has to exist before the licence hook installs into it"
+        )
