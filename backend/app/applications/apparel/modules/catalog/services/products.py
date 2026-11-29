@@ -57,6 +57,31 @@ def _with_scope(statement, model):
     return statement if scope is None else statement.where(scope)
 
 
+def _apparel_attributes(**kwargs: object) -> dict[str, object]:
+    """§20: validate the structured apparel attributes, keeping only the ones passed."""
+    from app.applications.apparel.modules.catalog.apparel.attributes import (
+        FABRIC_TYPES,
+        FITS,
+        validate_care_codes,
+        validate_choice,
+        validate_collection,
+        validate_country_of_origin,
+        validate_fiber_composition,
+    )
+
+    validators = {
+        "fiber_composition": validate_fiber_composition,
+        "care_codes": validate_care_codes,
+        "fit": lambda value: validate_choice(value, allowed=FITS, field="fit"),
+        "fabric_type": lambda value: validate_choice(
+            value, allowed=FABRIC_TYPES, field="fabric_type"
+        ),
+        "collection": validate_collection,
+        "country_of_origin": validate_country_of_origin,
+    }
+    return {key: validators[key](value) for key, value in kwargs.items()}
+
+
 class ProductServiceMixin:
     """Product CRUD, queries, and external sync methods."""
 
@@ -90,6 +115,12 @@ class ProductServiceMixin:
         attributes: dict | None = None,
         season: str | None = None,
         material: str | None = None,
+        fiber_composition: list | None = None,
+        care_codes: list | None = None,
+        fit: str | None = None,
+        fabric_type: str | None = None,
+        collection: str | None = None,
+        country_of_origin: str | None = None,
     ) -> Product:
         """Create a product; the slug must be unique within the tenant."""
         duplicate = (
@@ -126,6 +157,14 @@ class ProductServiceMixin:
             attributes=merged_attrs,
             season=_clean_season(season),
             material=_clean_material(material),
+            **_apparel_attributes(
+                fiber_composition=fiber_composition,
+                care_codes=care_codes,
+                fit=fit,
+                fabric_type=fabric_type,
+                collection=collection,
+                country_of_origin=country_of_origin,
+            ),
         )
         try:
             async with session.begin_nested():
@@ -153,6 +192,12 @@ class ProductServiceMixin:
             "status",
             "season",
             "material",
+            "fiber_composition",
+            "care_codes",
+            "fit",
+            "fabric_type",
+            "collection",
+            "country_of_origin",
         }
         unknown = set(fields) - allowed
         if unknown:
@@ -183,6 +228,17 @@ class ProductServiceMixin:
             fields["season"] = _clean_season(fields["season"])
         if "material" in fields:
             fields["material"] = _clean_material(fields["material"])
+        apparel_keys = {
+            "fiber_composition",
+            "care_codes",
+            "fit",
+            "fabric_type",
+            "collection",
+            "country_of_origin",
+        }
+        if apparel_keys & set(fields):
+            # Only the attributes the caller touched are re-validated; the rest stay as stored.
+            fields.update(_apparel_attributes(**{k: fields[k] for k in apparel_keys & set(fields)}))
         for key, value in fields.items():
             setattr(product, key, value)
         await session.flush()
@@ -363,6 +419,10 @@ class ProductServiceMixin:
         offset: int = 0,
         season: str | None = None,
         material: str | None = None,
+        fit: str | None = None,
+        fabric_type: str | None = None,
+        collection: str | None = None,
+        country_of_origin: str | None = None,
     ) -> list[Product]:
         query = select(Product).where(Product.tenant_id == tenant_id)
         wanted = _clean_season(season)
@@ -373,6 +433,16 @@ class ProductServiceMixin:
         if wanted_material is not None:
             # Cotton, cotton and " COTTON " are one fabric.
             query = query.where(func.lower(Product.material) == wanted_material.lower())
+        # §20: the new structured attributes are filterable, which is the point of structuring them.
+        for column, raw in (
+            (Product.fit, fit),
+            (Product.fabric_type, fabric_type),
+            (Product.collection, collection),
+            (Product.country_of_origin, country_of_origin),
+        ):
+            wanted_value = _clean_material(raw) if raw is not None else None
+            if wanted_value is not None:
+                query = query.where(func.lower(column) == wanted_value.lower())
         rows = (
             (
                 await session.execute(

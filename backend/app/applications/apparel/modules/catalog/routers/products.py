@@ -31,9 +31,22 @@ async def list_products(
     offset: int = 0,
     season: str | None = None,
     material: str | None = None,
+    fit: str | None = None,
+    fabric_type: str | None = None,
+    collection: str | None = None,
+    country_of_origin: str | None = None,
 ):
     products = await CatalogService.list_products(
-        ctx.session, ctx.tenant_id, limit=limit, offset=offset, season=season, material=material
+        ctx.session,
+        ctx.tenant_id,
+        limit=limit,
+        offset=offset,
+        season=season,
+        material=material,
+        fit=fit,
+        fabric_type=fabric_type,
+        collection=collection,
+        country_of_origin=country_of_origin,
     )
     images_by_product = await CatalogService.list_images_for_products(
         ctx.session, ctx.tenant_id, [product.id for product in products]
@@ -306,6 +319,12 @@ async def create_product(ctx: WriteCtx, body: CreateProductRequest):
         description=body.description,
         season=body.season,
         material=body.material,
+        fiber_composition=body.fiber_composition,
+        care_codes=body.care_codes,
+        fit=body.fit,
+        fabric_type=body.fabric_type,
+        collection=body.collection,
+        country_of_origin=body.country_of_origin,
     )
     variant = None
     if body.price is not None:

@@ -97,6 +97,20 @@ class Product(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):
     # for the same reason as season: a shop names its materials. NULL means not recorded.
     material: Mapped[str | None] = mapped_column(String(60), nullable=True)
 
+    # §20: the apparel attributes the owner actually needs, structured instead of loose JSONB.
+    # apparel/attributes.py validates every one of them before the row is written: fibers must add
+    # up to 100, care codes and fit come from closed vocabularies, and the country is ISO alpha-2.
+    fiber_composition: Mapped[list] = mapped_column(JSONB, server_default="[]")
+    care_codes: Mapped[list] = mapped_column(JSONB, server_default="[]")
+    # allowed: FITS in apparel/attributes.py
+    fit: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # allowed: FABRIC_TYPES in apparel/attributes.py
+    fabric_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # The owner's own name for the drop (Ramadan 26, Back to School), like season.
+    collection: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    # ISO 3166-1 alpha-2, uppercased. Printed on the customs card, grouped in reports.
+    country_of_origin: Mapped[str | None] = mapped_column(String(2), nullable=True)
+
     # §45 full text — DATABASE-DERIVED, never assign. `simple` is pinned because
     # a GENERATED column needs an IMMUTABLE expression and the 1-argument
     # to_tsvector is only STABLE; it is also the only configuration that treats

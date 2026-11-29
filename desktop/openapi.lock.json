@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 725,
-    "sha256": "46df7cb01a7ffaacbcca0465f40e51b96455fa9ec463e9d1b778869943b73a77",
+    "sha256": "b9c9f572032647c4bd72442aa5552b67d8c3a4e9bbf679d5d98b1d8d747cea2d",
     "typed_operations": 408
   },
   "spec": {
@@ -191,11 +191,17 @@
               "type": "string"
             },
             "currency": {
-              "default": "SAR",
-              "maxLength": 3,
-              "minLength": 3,
-              "title": "Currency",
-              "type": "string"
+              "anyOf": [
+                {
+                  "maxLength": 3,
+                  "minLength": 3,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Currency"
             },
             "name": {
               "maxLength": 128,
@@ -5246,6 +5252,42 @@
         },
         "CreateProductRequest": {
           "properties": {
+            "care_codes": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Care Codes"
+            },
+            "collection": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Collection"
+            },
+            "country_of_origin": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Country Of Origin"
+            },
             "description": {
               "anyOf": [
                 {
@@ -5256,6 +5298,43 @@
                 }
               ],
               "title": "Description"
+            },
+            "fabric_type": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fabric Type"
+            },
+            "fiber_composition": {
+              "anyOf": [
+                {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fiber Composition"
+            },
+            "fit": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fit"
             },
             "material": {
               "anyOf": [
@@ -25921,11 +26000,17 @@
         "TransactionCreate": {
           "properties": {
             "currency": {
-              "default": "SAR",
-              "maxLength": 3,
-              "minLength": 3,
-              "title": "Currency",
-              "type": "string"
+              "anyOf": [
+                {
+                  "maxLength": 3,
+                  "minLength": 3,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Currency"
             },
             "decision_id": {
               "anyOf": [
@@ -26596,6 +26681,20 @@
               ],
               "title": "Brand Id"
             },
+            "care_codes": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Care Codes"
+            },
             "category_id": {
               "anyOf": [
                 {
@@ -26608,6 +26707,28 @@
               ],
               "title": "Category Id"
             },
+            "collection": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Collection"
+            },
+            "country_of_origin": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Country Of Origin"
+            },
             "description": {
               "anyOf": [
                 {
@@ -26618,6 +26739,43 @@
                 }
               ],
               "title": "Description"
+            },
+            "fabric_type": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fabric Type"
+            },
+            "fiber_composition": {
+              "anyOf": [
+                {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fiber Composition"
+            },
+            "fit": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fit"
             },
             "material": {
               "anyOf": [
@@ -86393,6 +86551,70 @@
                   }
                 ],
                 "title": "Material"
+              }
+            },
+            {
+              "in": "query",
+              "name": "fit",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Fit"
+              }
+            },
+            {
+              "in": "query",
+              "name": "fabric_type",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Fabric Type"
+              }
+            },
+            {
+              "in": "query",
+              "name": "collection",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Collection"
+              }
+            },
+            {
+              "in": "query",
+              "name": "country_of_origin",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Country Of Origin"
               }
             },
             {

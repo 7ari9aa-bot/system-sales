@@ -7,8 +7,19 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
+from app.applications.apparel.modules.catalog.apparel.attributes import (
+    FABRIC_TYPES as _FABRIC_TYPES,
+)
+from app.applications.apparel.modules.catalog.apparel.attributes import FITS as _FITS
+from app.applications.apparel.modules.catalog.apparel.attributes import (
+    validate_care_codes,
+    validate_choice,
+    validate_collection,
+    validate_country_of_origin,
+    validate_fiber_composition,
+)
 from app.applications.apparel.modules.catalog.limits import MATERIAL_MAX_LENGTH, SEASON_MAX_LENGTH
 from app.applications.apparel.modules.inventory.models import (
     Warehouse as Warehouse,  # noqa: F401  — re-exported for taxonomy.py
@@ -19,6 +30,19 @@ from app.platform.identity.deps import TenantContext, require_permission
 from app.platform.identity.deps import (
     TenantCtxDep as TenantCtxDep,  # noqa: F401  — re-exported for the routers
 )
+
+#: §20: one validator per structured apparel attribute, so the API refuses a bad value at the edge
+#: with the field name the owner typed, and the same functions guard the service path.
+_APPAREL_VALIDATORS = {
+    "fiber_composition": validate_fiber_composition,
+    "care_codes": validate_care_codes,
+    "fit": lambda value: validate_choice(value, allowed=_FITS, field="fit"),
+    "fabric_type": lambda value: validate_choice(
+        value, allowed=_FABRIC_TYPES, field="fabric_type"
+    ),
+    "collection": validate_collection,
+    "country_of_origin": validate_country_of_origin,
+}
 
 WriteCtx = Annotated[TenantContext, Depends(require_permission("products:write"))]
 CustomerWriteCtx = Annotated[TenantContext, Depends(require_permission("customers:write"))]
@@ -63,6 +87,12 @@ def _product_out(product, variants, images=(), *, tenant_id=None) -> dict:
         "category_id": str(product.category_id) if product.category_id else None,
         "season": product.season,
         "material": product.material,
+        "fiber_composition": product.fiber_composition or [],
+        "care_codes": product.care_codes or [],
+        "fit": product.fit,
+        "fabric_type": product.fabric_type,
+        "collection": product.collection,
+        "country_of_origin": product.country_of_origin,
         "attributes": product.attributes or {},
         "variants": [_variant_out(v) for v in variants],
         "images": [_image_out(image, tenant_id=tenant_id) for image in images],
@@ -75,8 +105,26 @@ class CreateProductRequest(BaseModel):
     description: str | None = None
     season: str | None = Field(default=None, max_length=SEASON_MAX_LENGTH)
     material: str | None = Field(default=None, max_length=MATERIAL_MAX_LENGTH)
+    fiber_composition: list[dict] | None = None
+    care_codes: list[str] | None = None
+    fit: str | None = None
+    fabric_type: str | None = None
+    collection: str | None = None
+    country_of_origin: str | None = None
     price: Decimal | None = None  # convenience: creates the default variant
     sku: str | None = None
+
+    @field_validator(
+        "fiber_composition",
+        "care_codes",
+        "fit",
+        "fabric_type",
+        "collection",
+        "country_of_origin",
+    )
+    @classmethod
+    def _apparel_attribute(cls, value, info):
+        return _APPAREL_VALIDATORS[info.field_name](value)
 
 
 class UpdateProductRequest(BaseModel):
@@ -87,8 +135,26 @@ class UpdateProductRequest(BaseModel):
     category_id: UUID | None = None
     season: str | None = Field(default=None, max_length=SEASON_MAX_LENGTH)
     material: str | None = Field(default=None, max_length=MATERIAL_MAX_LENGTH)
+    fiber_composition: list[dict] | None = None
+    care_codes: list[str] | None = None
+    fit: str | None = None
+    fabric_type: str | None = None
+    collection: str | None = None
+    country_of_origin: str | None = None
     attributes: dict | None = None
     status: str | None = Field(default=None, pattern="^(draft|active|archived)$")
+
+    @field_validator(
+        "fiber_composition",
+        "care_codes",
+        "fit",
+        "fabric_type",
+        "collection",
+        "country_of_origin",
+    )
+    @classmethod
+    def _apparel_attribute(cls, value, info):
+        return _APPAREL_VALIDATORS[info.field_name](value)
 
 
 class AddVariantRequest(BaseModel):
