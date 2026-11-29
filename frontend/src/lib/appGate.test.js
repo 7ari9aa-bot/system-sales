@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gateFor, screenGate } from "@/lib/appGate";
+import { gateFor } from "@/lib/appGate";
 
 describe("gateFor", () => {
   it("says nothing while the shell is unknown or allows the application", () => {
@@ -62,39 +62,5 @@ describe("gateFor", () => {
       "ar",
     );
     expect(gate.application).toBe("المشتريات والموردون");
-  });
-});
-
-describe("screenGate", () => {
-  const SHELL = {
-    modules: [
-      {
-        key: "expenses",
-        routes: [
-          { path: "/apparel/expenses", legacy_path: "/expenses", permission: "apparel.expenses.view", allowed: false },
-          { path: "/apparel/pos", legacy_path: "/pos", permission: "apparel.pos.access", allowed: true },
-        ],
-      },
-    ],
-  };
-
-  it("says why a screen is closed when the server refused it for this member", () => {
-    const gate = screenGate(SHELL, "/apparel/expenses", "ar");
-    expect(gate).toMatchObject({ screen: "/apparel/expenses", permission: "apparel.expenses.view" });
-    expect(gate.cta.to).toBe("/settings/team/members");
-    expect(gate.title).toContain("صلاحيتك");
-  });
-
-  it("opens the screen the server allowed, and its legacy address too", () => {
-    expect(screenGate(SHELL, "/apparel/pos", "ar")).toBeNull();
-    expect(screenGate(SHELL, "/pos", "ar")).toBeNull();
-  });
-
-  it("says nothing when the answer is unknown or the screen declares no permission", () => {
-    // مجهول مش منع: الـshell لسه ماوصلش، أو شاشة بلا صلاحية معلنة أو بلا قرار من السيرفر.
-    expect(screenGate(null, "/apparel/expenses")).toBeNull();
-    expect(screenGate({ modules: [{ routes: [{ path: "/x" }] }] }, "/x")).toBeNull();
-    expect(screenGate({ modules: [{ routes: [{ path: "/y", permission: "p" }] }] }, "/y")).toBeNull();
-    expect(screenGate(SHELL, "/nowhere")).toBeNull();
   });
 });

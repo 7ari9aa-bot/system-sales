@@ -2,7 +2,7 @@ import React from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ArrowLeft, Lock } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { gateFor, screenGate } from "@/lib/appGate";
+import { gateFor } from "@/lib/appGate";
 import { useAppShell } from "@/lib/appShell";
 
 /**
@@ -17,9 +17,7 @@ export default function AppGate({ children }) {
   const { lang } = useI18n();
   const { shell } = useAppShell();
   const { pathname } = useLocation();
-  // شاشة جوه وحدة مملوكة بس دور المستخدم مش بيدخلها: جملة سبب واحدة بدل جدول فاضي.
-  // القرار جاي من السيرفر مع الـshell، مش محسوب هنا بقاموس تاني.
-  const gate = gateFor(shell, lang) || screenGate(shell, pathname, lang);
+  const gate = gateFor(shell, lang);
 
   // /install is the way out of a "not installed" refusal. Walling it off would leave the
   // owner with the same dead end the gate used to be.

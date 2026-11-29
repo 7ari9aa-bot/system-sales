@@ -10,7 +10,6 @@ import {
   MessageSquare,
   Package,
   Receipt,
-  RotateCcw,
   ScanLine,
   ShieldCheck,
   SlidersHorizontal,
@@ -379,39 +378,6 @@ export const SETTINGS_SECTIONS = [
     roles: DEVELOPER_ROLES,
     pages: ["webhooks", "connected-apps", "rate-limits", "api-logs", "developer-environment"],
   },
-  {
-    id: "21",
-    // How an expense is booked is a shop rule, and it is the one place the owner can see what
-    // the expense register does with the money after it is typed.
-    slug: "expenses",
-    module: "expenses",
-    labelKey: "settings.nav.expenses",
-    to: "/settings/expenses/expense-settings",
-    icon: Wallet,
-    pages: ["expense-settings"],
-  },
-  {
-    id: "22",
-    // Returns had no home of their own: the window lived on the store policies page and the
-    // restocking rule lived nowhere. A customer-facing promise deserves its own page.
-    slug: "returns",
-    module: "returns",
-    labelKey: "settings.nav.returns",
-    to: "/settings/returns/return-policy",
-    icon: RotateCcw,
-    pages: ["return-policy"],
-  },
-  {
-    id: "23",
-    // The chart of accounts is the shop's numbering, not the platform's: these six codes decide
-    // where every posting lands, so they are edited together on one page.
-    slug: "financial",
-    module: "reporting",
-    labelKey: "settings.nav.financial",
-    to: "/settings/financial/chart-of-accounts",
-    icon: Receipt,
-    pages: ["chart-of-accounts", "posting-policy"],
-  },
 ];
 
 /**
@@ -436,17 +402,7 @@ export const SETTINGS_NAV_GROUPS = [
   { key: "settings.group.business", items: [byId("04"), byId("05")] },
   {
     key: "settings.group.commerce",
-    items: [
-      byId("06"),
-      byId("07"),
-      byId("08"),
-      byId("09"),
-      byId("10"),
-      byId("11"),
-      byId("21"),
-      byId("22"),
-      byId("23"),
-    ],
+    items: [byId("06"), byId("07"), byId("08"), byId("09"), byId("10"), byId("11")],
   },
   {
     key: "settings.group.intelligence",

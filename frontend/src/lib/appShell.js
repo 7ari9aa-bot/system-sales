@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { apiCached, getWorkspaceScope, peekCache, setWorkspaceScope } from "@/lib/api";
-import { canonicalApparelPath } from "@/applications/apparel/screens";
 
 /**
  * The shell the server says this account may see.
@@ -65,10 +64,6 @@ export function useAppShell() {
  * and a bought extension (purchasing, warehouses) gets its own heading instead
  * of being mixed in. Routes with no screen yet (a wildcard) are skipped.
  *
- * A route moves to the application's canonical `/apparel` address when this application really
- * draws that screen; one it does not own (the assistant, the inbox, campaigns) keeps the address
- * the page actually lives on, so the menu never promises a path that lands on a wildcard.
- *
  * Pure on purpose: the grouping is what tests can hold still.
  */
 export function shellNavGroups(shell) {
@@ -87,17 +82,13 @@ export function shellNavGroups(shell) {
     }
     const group = groups.get(key);
     for (const route of module.routes || []) {
-      const to = canonicalApparelPath(route.path) || route.legacy_path || route.path;
+      const to = route.legacy_path || route.path;
       if (!to || to.includes("*")) continue;
       group.items.push({
         to,
         label: route.title_ar,
         module: module.key,
         application: key,
-        // الشاشة بتعلن صلاحيتها، والسيرفر بيقول كمان هل المستخدم ده بيملكها. القرار واحد
-        // ومحسوب حيث الكود بيتفرض، فمفيش قاموسين صلاحيات لازم يتطابقوا.
-        permission: route.permission || null,
-        allowed: route.allowed !== false,
       });
     }
   }
@@ -121,8 +112,7 @@ export function shellModuleCards(shell, lang = "ar") {
   const cards = [];
   for (const module of modules) {
     const screens = (module.routes || []).filter(
-      (route) => (canonicalApparelPath(route.path) || route.legacy_path || route.path) &&
-        !String(canonicalApparelPath(route.path) || route.legacy_path || route.path).includes("*"),
+      (route) => (route.legacy_path || route.path) && !String(route.legacy_path || route.path).includes("*"),
     );
     const first = screens[0];
     if (!first) continue;
@@ -131,7 +121,7 @@ export function shellModuleCards(shell, lang = "ar") {
       title: (lang === "en" ? module.title_en : module.title_ar) || module.title_ar || module.key,
       application: module.application || null,
       screens: screens.length,
-      to: canonicalApparelPath(first.path) || first.legacy_path || first.path,
+      to: first.legacy_path || first.path,
     });
   }
   return cards;

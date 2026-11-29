@@ -18,7 +18,6 @@ import { ALL_LOCALIZED_ROUTES, APP_SHELL_PREFIXES } from '@/lib/public-seo-route
 const Fihrist = lazy(() => import('@/pages/Fihrist'));
 const Login = lazy(() => import('@/pages/Login'));
 const Register = lazy(() => import('@/pages/Register'));
-const RegisterComplete = lazy(() => import('@/pages/RegisterComplete'));
 const ForgotPassword = lazy(() => import('@/pages/ForgotPassword'));
 const ResetPassword = lazy(() => import('@/pages/ResetPassword'));
 const VerifyEmail = lazy(() => import('@/pages/VerifyEmail'));
@@ -106,7 +105,6 @@ const AuthRoutes = () => (
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
-      <Route path="/register/complete" element={<RegisterComplete />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/verify-email" element={<VerifyEmail />} />
@@ -119,17 +117,17 @@ const AuthRoutes = () => (
 const DashboardRoutes = () => (
   <Routes>
     {CASHIER_PREVIEW && (
-      <>
+      <Route element={<DashboardLayout />}>
         {/* /apparel هو المسار القانوني للتطبيق، و/cashier مسار توافق محفوظ. */}
         <Route path="/apparel/*" element={<CashierApp />} />
         <Route path="/cashier/*" element={<CashierApp />} />
-      </>
+      </Route>
     )}
     <Route element={<ProtectedRoute />}>
-      {/* تطبيق الملابس بغلافه هو: سايدبار المحل من إجابة السيرفر، مش داشبورد المنصة. */}
-      {!CASHIER_PREVIEW && <Route path="/apparel/*" element={<CashierApp />} />}
-      {!CASHIER_PREVIEW && <Route path="/cashier/*" element={<CashierApp />} />}
       <Route element={<DashboardLayout />}>
+        {/* الكاشير داخل نفس الداشبورد والسايدبار الرئيسي. */}
+        {!CASHIER_PREVIEW && <Route path="/apparel/*" element={<CashierApp />} />}
+        {!CASHIER_PREVIEW && <Route path="/cashier/*" element={<CashierApp />} />}
         <Route path="/install" element={<InstallApplication />} />
         <Route path="/dashboard" element={<Home />} />
         <Route path="/inbox" element={<Inbox />} />
@@ -236,12 +234,6 @@ const DashboardRoutes = () => (
           <Route path="/settings/pos/:page" element={<SettingsSection section="pos" />} />
           <Route path="/settings/purchasing" element={<Navigate to="/settings/purchasing/suppliers" replace />} />
           <Route path="/settings/purchasing/:page" element={<SettingsSection section="purchasing" />} />
-          <Route path="/settings/expenses" element={<Navigate to="/settings/expenses/expense-settings" replace />} />
-          <Route path="/settings/expenses/:page" element={<SettingsSection section="expenses" />} />
-          <Route path="/settings/returns" element={<Navigate to="/settings/returns/return-policy" replace />} />
-          <Route path="/settings/returns/:page" element={<SettingsSection section="returns" />} />
-          <Route path="/settings/financial" element={<Navigate to="/settings/financial/chart-of-accounts" replace />} />
-          <Route path="/settings/financial/:page" element={<SettingsSection section="financial" />} />
           {/* customer-records only hands over to /customers, and a section must not open on a card
               that says "this lives elsewhere": the bare address lands on the first page the
               Center actually configures, which is what the sidebar link points at too. */}

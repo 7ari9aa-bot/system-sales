@@ -183,36 +183,3 @@ export function gateFor(shell, lang = "ar") {
     cta: copy.cta,
   };
 }
-
-/**
- * The screen's own permission, and the sentence when the caller does not hold it.
- *
- * A module the shop bought can still contain a screen a cashier may not open (the accounts, the
- * purchase orders). The menu hides it, so this is the other half: someone who types the address
- * gets one sentence and one way forward instead of a table that answers 403 row after row.
- *
- * `null` when there is nothing to say — an unknown screen, a screen with no permission, a caller
- * whose codes have not arrived, or a screen the caller holds. Unknown is never denial.
- */
-export function screenGate(shell, pathname, lang = "ar") {
-  if (!shell || !Array.isArray(shell.modules)) return null;
-  const route = shell.modules
-    .flatMap((module) => module.routes || [])
-    .find((candidate) => candidate.path === pathname || candidate.legacy_path === pathname);
-  // السيرفر بيقول لكل شاشة هل المستخدم بيدخلها؛ لو قال آه أو ماقالش، مفيش كلام نقوله.
-  if (!route || !route.permission || route.allowed !== false) return null;
-
-  return {
-    screen: route.path,
-    permission: route.permission,
-    title: lang === "en" ? "You do not have access to this screen" : "الشاشة دي مش ضمن صلاحيتك",
-    body:
-      lang === "en"
-        ? "Your role in this store does not include it. Ask the owner to widen your access if you need it."
-        : "دورك في المتجر ده مش بيدخلها. لو محتاجها، اطلب من صاحب المتجر يوسّع صلاحيتك.",
-    cta: {
-      label: lang === "en" ? "Team and access" : "الفريق والصلاحيات",
-      to: "/settings/team/members",
-    },
-  };
-}

@@ -48,26 +48,16 @@ describe("shellNavGroups", () => {
     expect(groups[1].title).toBe("المشتريات والموردون");
   });
 
-  it("opens a screen on the application's own path when the application draws it", () => {
+  it("routes a menu item to the path the running frontend serves", () => {
     const groups = shellNavGroups(SHELL);
-    // الشاشة اللي التطبيق بيرسمها بتفتح على /apparel، مش على مسارها القديم.
-    expect(groups[0].items[0]).toMatchObject({ to: "/apparel/products", label: "المنتجات" });
-    expect(groups[0].items[1].to).toBe("/apparel/products/new");
-    expect(groups[1].items[0].to).toBe("/apparel/purchases");
-  });
-
-  it("keeps the address the page really lives on when the application does not draw it", () => {
-    // صندوق الرسائل مش شاشة بتملكها التطبيق فيفضل على مساره الحقيقي، والحملات بقت شاشة
-    // بيملكها التطبيق بعد ما اتبنت على /marketing/campaigns فبتفضل على /apparel/marketing.
-    const groups = shellNavGroups(SHELL);
-    const integrations = groups.find((group) => group.key === "apparel.customers");
-    expect(integrations.items.map((item) => item.to)).toEqual(["/inbox", "/apparel/marketing"]);
+    expect(groups[0].items[0]).toMatchObject({ to: "/products", label: "المنتجات" });
+    expect(groups[1].items[0].to).toBe("/supply-chain");
   });
 
   it("leaves out a screen that does not exist yet", () => {
     const groups = shellNavGroups(SHELL);
     const inbox = groups.find((group) => group.key === "apparel.customers");
-    expect(inbox.items.map((item) => item.to)).toEqual(["/inbox", "/apparel/marketing"]);
+    expect(inbox.items.map((item) => item.to)).toEqual(["/inbox"]);
   });
 
   it("returns nothing rather than guessing when the shell is empty", () => {
@@ -90,7 +80,7 @@ describe("shellModuleCards", () => {
     expect(cards[0]).toMatchObject({
       key: "catalog",
       title: "المنتجات والتصنيفات",
-      to: "/apparel/products",
+      to: "/products",
       screens: 2,
     });
     expect(cards.map((card) => card.key)).toEqual(["catalog", "purchasing", "integrations"]);
