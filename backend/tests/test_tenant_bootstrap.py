@@ -166,9 +166,6 @@ async def test_registering_a_tenant_that_already_has_defaults_is_safe(db: AsyncS
         "subscription": False,
         "budget_policy": False,
         "metric_definitions": False,
-        # The install pass runs on every seeding call: idempotent by design, and
-        # reported so a caller can tell "nothing to install" from "never ran".
-        "licence_installed": True,
     }
 
     calendars = (

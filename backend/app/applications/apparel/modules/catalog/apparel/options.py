@@ -85,53 +85,29 @@ class ShopOptionsService:
     """Read, replace and reset the shop's size sets and colours."""
 
     @staticmethod
-    def _scope(model, tenant_id: UUID, workspace_id: UUID | None):
-        """Rows of one store; the account-wide rows when no store is given.
-
-        A size set or colour belongs to the store that sells it, so reads and writes narrow to
-        the workspace. A row written before that split carries no workspace, and a store with no
-        rows of its own falls back to those instead of to the built-in lists - so a list an owner
-        already saved does not vanish the day the column arrives.
-        """
-        condition = (
-            model.workspace_id == workspace_id
-            if workspace_id is not None
-            else model.workspace_id.is_(None)
+    async def get(session: AsyncSession, tenant_id: UUID) -> dict[str, Any]:
+        sets = (
+            (
+                await session.execute(
+                    select(ShopSizeSet)
+                    .where(ShopSizeSet.tenant_id == tenant_id)
+                    .order_by(ShopSizeSet.position, ShopSizeSet.name)
+                )
+            )
+            .scalars()
+            .all()
         )
-        return (model.tenant_id == tenant_id) & condition
-
-    @staticmethod
-    async def get(
-        session: AsyncSession, tenant_id: UUID, workspace_id: UUID | None = None
-    ) -> dict[str, Any]:
-        async def _read(model, fallback_allowed: bool):
-            rows = (
-                (
-                    await session.execute(
-                        select(model)
-                        .where(ShopOptionsService._scope(model, tenant_id, workspace_id))
-                        .order_by(model.position, model.name)
-                    )
+        colours = (
+            (
+                await session.execute(
+                    select(ShopColour)
+                    .where(ShopColour.tenant_id == tenant_id)
+                    .order_by(ShopColour.position, ShopColour.name)
                 )
-                .scalars()
-                .all()
             )
-            if rows or not fallback_allowed or workspace_id is None:
-                return rows
-            return (
-                (
-                    await session.execute(
-                        select(model)
-                        .where(ShopOptionsService._scope(model, tenant_id, None))
-                        .order_by(model.position, model.name)
-                    )
-                )
-                .scalars()
-                .all()
-            )
-
-        sets = await _read(ShopSizeSet, True)
-        colours = await _read(ShopColour, True)
+            .scalars()
+            .all()
+        )
         return {
             "customised": bool(sets or colours),
             "size_sets": (
@@ -146,10 +122,7 @@ class ShopOptionsService:
 
     @staticmethod
     async def save_size_sets(
-        session: AsyncSession,
-        tenant_id: UUID,
-        size_sets: dict[str, object],
-        workspace_id: UUID | None = None,
+        session: AsyncSession, tenant_id: UUID, size_sets: dict[str, object]
     ) -> None:
         """Replace the shop's size sets. All of it is checked before anything is touched."""
         if not isinstance(size_sets, dict) or not size_sets:
@@ -165,30 +138,15 @@ class ShopOptionsService:
             seen.add(_fold(name))
             cleaned.append((name, _clean_sizes(raw_sizes, name)))
         async with session.begin_nested():
-            await session.execute(
-                delete(ShopSizeSet).where(
-                    ShopOptionsService._scope(ShopSizeSet, tenant_id, workspace_id)
-                )
-            )
+            await session.execute(delete(ShopSizeSet).where(ShopSizeSet.tenant_id == tenant_id))
             for position, (name, sizes) in enumerate(cleaned):
                 session.add(
-                    ShopSizeSet(
-                        tenant_id=tenant_id,
-                        workspace_id=workspace_id,
-                        name=name,
-                        sizes=sizes,
-                        position=position,
-                    )
+                    ShopSizeSet(tenant_id=tenant_id, name=name, sizes=sizes, position=position)
                 )
             await session.flush()
 
     @staticmethod
-    async def save_colours(
-        session: AsyncSession,
-        tenant_id: UUID,
-        colours: list[object],
-        workspace_id: UUID | None = None,
-    ) -> None:
+    async def save_colours(session: AsyncSession, tenant_id: UUID, colours: list[object]) -> None:
         """Replace the shop's colours. All of it is checked before anything is touched."""
         if not isinstance(colours, list) or not colours:
             raise ValidationError("at least one colour is required")
@@ -203,16 +161,11 @@ class ShopOptionsService:
                 seen.add(key)
                 cleaned.append(colour)
         async with session.begin_nested():
-            await session.execute(
-                delete(ShopColour).where(
-                    ShopOptionsService._scope(ShopColour, tenant_id, workspace_id)
-                )
-            )
+            await session.execute(delete(ShopColour).where(ShopColour.tenant_id == tenant_id))
             for position, colour in enumerate(cleaned):
                 session.add(
                     ShopColour(
                         tenant_id=tenant_id,
-                        workspace_id=workspace_id,
                         name=str(colour["name"]),
                         hex=colour["hex"],
                         position=position,
@@ -221,18 +174,8 @@ class ShopOptionsService:
             await session.flush()
 
     @staticmethod
-    async def reset(
-        session: AsyncSession, tenant_id: UUID, workspace_id: UUID | None = None
-    ) -> None:
+    async def reset(session: AsyncSession, tenant_id: UUID) -> None:
         """Forget the shop's own lists, so it is shown the built-in ones again."""
         async with session.begin_nested():
-            await session.execute(
-                delete(ShopSizeSet).where(
-                    ShopOptionsService._scope(ShopSizeSet, tenant_id, workspace_id)
-                )
-            )
-            await session.execute(
-                delete(ShopColour).where(
-                    ShopOptionsService._scope(ShopColour, tenant_id, workspace_id)
-                )
-            )
+            await session.execute(delete(ShopSizeSet).where(ShopSizeSet.tenant_id == tenant_id))
+            await session.execute(delete(ShopColour).where(ShopColour.tenant_id == tenant_id))

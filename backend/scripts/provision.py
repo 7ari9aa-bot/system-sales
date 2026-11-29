@@ -679,26 +679,6 @@ async def setup_app_role(conn: asyncpg.Connection, password: str) -> None:
     await conn.execute(
         'ALTER ROLE sales_app SET search_path = apparel, platform, "$user", public, extensions'
     )
-    # The DATABASE default matters as much as the role's: a session that connects as
-    # anything else (the migration role, an ops psql, the test suite's admin
-    # connection) resolves unqualified names through it. Without it, a table the
-    # split moved into `apparel` is invisible to those sessions and reads as
-    # "relation does not exist" - which is exactly how the SI prompt tests failed
-    # after the second split.
-    await conn.execute(
-        """
-        DO $$
-        BEGIN
-          EXECUTE format(
-            'ALTER DATABASE %I SET search_path TO apparel, platform, "$user", public, extensions',
-            current_database()
-          );
-        EXCEPTION WHEN insufficient_privilege THEN
-          RAISE NOTICE 'skipped: database search_path (not the owner)';
-        END
-        $$;
-        """
-    )
     grants = [
         "GRANT USAGE ON SCHEMA public TO sales_app",
         (

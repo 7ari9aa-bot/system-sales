@@ -29,21 +29,18 @@ describe("the cashier sidebar", () => {
     }
   });
 
-  it("offers no supply-chain console, because apparel does not run one", () => {
-    // سلاسل الإمداد خرجت من تطبيق الملابس (docs/FUNDAMENTALS.md §1): استلام وجودة وتحويلات
-    // ومحرك تجديد ومواقع رفوف وتقييم FIFO وتتبع دفعات وتخصيص قنوات — ولا واحدة منهم شغل
-    // محل ملابس. البند وأبناؤه السبعة اتشالوا، وصفحاتهم اتمسحت معاهم.
-    const items = allItems().map((item) => item.to);
-    expect(items.filter((to) => to.startsWith("/supply-chain"))).toEqual([]);
-    expect(items).toContain("/inventory");
-    expect(items).toContain("/inventory/movements");
+  it("has one entry per page, not one page holding several", () => {
+    // سلاسل الإمداد كانت صفحة واحدة بـ7 تبويبات: دلوقتي كل وحدة بندها.
+    const supplyChain = navGroups.flatMap((g) => g.items).find((i) => i.to === "/supply-chain");
+    expect(supplyChain?.children).toHaveLength(7);
+    expect(new Set(supplyChain.children.map((c) => c.to)).size).toBe(7);
   });
 
-  it("names the page you are on", () => {
+  it("names the page you are on, including the supply-chain modules", () => {
+    expect(pageTitle("/cashier/supply-chain/receipts")).toBe("أذونات الاستلام والجودة");
+    expect(pageTitle("/cashier/supply-chain/traceability")).toBe("التتبع والدفعات والسيريال");
     expect(pageTitle("/inventory/stocktake")).toBe("الجرد الفعلي");
     expect(pageTitle("/pos")).toBe("الكاشير");
-    // A bookmark to the removed console reads as inventory, not as a titled empty screen.
-    expect(pageTitle("/cashier/supply-chain/receipts")).toBe("المخزون");
   });
 
   it("keeps the flat list in step with the groups", () => {
@@ -54,11 +51,14 @@ describe("the cashier sidebar", () => {
     // العيب اللي اتصاد هنا: السايدبار كان بيعيد بناء البنود فيضيّع children.
     const nav = toCashierNav();
     const stock = nav.flatMap((g) => g.items).find((i) => i.to === "/cashier/inventory");
+    const chain = nav.flatMap((g) => g.items).find((i) => i.to === "/cashier/supply-chain");
     expect(stock.children.map((c) => c.to)).toEqual([
       "/cashier/inventory/movements",
       "/cashier/inventory/stocktake",
       "/cashier/inventory/import",
     ]);
+    expect(chain.children).toHaveLength(7);
+    expect(chain.children.every((c) => c.to.startsWith("/cashier/supply-chain/"))).toBe(true);
     expect(nav.flatMap((g) => g.items).every((i) => i.to.startsWith("/cashier/"))).toBe(true);
   });
 });

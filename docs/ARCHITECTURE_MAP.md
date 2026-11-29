@@ -16,7 +16,7 @@
 
 ‫الفرونت React SPA بـ Vite، ‏بينادي مباشرة على عقود ‏`/api/v1`‏ بنفس شكل الـ error envelope، ‏والفلوس بتنزل Decimal نصوص وممنوع floats.
 
-‫البنية الاجتماعية: ‏backend و frontend و infra و desktop و website-builder في نفس المستودع، ‏والنشر على Northflank للـ API (`system-sales`) والـ worker (`system-workers`) مع Supabase Postgres و Redis (`sales-redis`). Railway كان هدف النشر السابق ولا يُستخدم الآن.
+‫البنية الاجتماعية: ‏backend و frontend و infra و desktop و website-builder في نفس المستودع، ‏والنشر Railway للـ API والـ worker مع Supabase Postgres و Redis.
 
 ‫الحجم الحالي: ‏24 موديول دومين، ‏321 endpoint، ‏42 ملف core، ‏83 migration في سلسلة واحدة، ‏249 ملف اختبار.
 

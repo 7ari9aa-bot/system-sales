@@ -127,14 +127,7 @@ class PurchaseOrder(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, B
     )
 
     __table_args__ = (
-        Index(
-            "uq_purchase_orders_tenant_workspace_number",
-            "tenant_id",
-            "workspace_id",
-            "number",
-            unique=True,
-            postgresql_nulls_not_distinct=True,
-        ),
+        UniqueConstraint("tenant_id", "number", name="uq_purchase_orders_tenant_number"),
         CheckConstraint(
             "status IN ('draft','approved','sent','partially_received','received','cancelled')",
             name="ck_purchase_orders_status",

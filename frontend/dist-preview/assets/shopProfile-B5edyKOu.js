@@ -1,0 +1,1 @@
+function e(e,t={}){let n=e=>typeof e==`string`?e.trim():``;return{name:n(e?.name)||`المتجر`,branch:n(t.branch),phone:n(t.phone),taxId:n(t.taxId)}}export{e as t};

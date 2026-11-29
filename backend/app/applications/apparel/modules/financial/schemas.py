@@ -16,9 +16,7 @@ class AccountCreate(BaseModel):
     code: str = Field(min_length=1, max_length=32)
     name: str = Field(min_length=1, max_length=128)
     account_type: str = Field(pattern="^(ASSET|LIABILITY|EQUITY|REVENUE|EXPENSE)$")
-    # No default currency: an account belongs to a store, and the store's currency is the
-    # tenant's — a hardcoded SAR gave every Egyptian shop a riyal ledger.
-    currency: str | None = Field(default=None, min_length=3, max_length=3)
+    currency: str = Field(default="SAR", min_length=3, max_length=3)
 
 
 class AccountOut(BaseModel):
@@ -63,8 +61,7 @@ class TransactionCreate(BaseModel):
     reference_id: uuid.UUID | None = None
     decision_id: uuid.UUID | None = None
     effect_id: uuid.UUID | None = None
-    # Omitted means "the store's own currency", resolved by the service that posts the entry.
-    currency: str | None = Field(default=None, min_length=3, max_length=3)
+    currency: str = Field(default="SAR", min_length=3, max_length=3)
     description: str | None = None
     entries: list[EntryCreate] = Field(min_length=2)
 

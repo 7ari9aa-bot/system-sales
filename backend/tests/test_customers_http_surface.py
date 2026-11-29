@@ -77,7 +77,7 @@ LTV = Decimal("999999999999.99")
 #: router plus the 4 platform routes that live in the same file. A route added
 #: here changes the gap-register claim P8 is written against, so it must be an
 #: explicit edit rather than a silent drift.
-CUSTOMERS_ROUTE_COUNT = 16
+CUSTOMERS_ROUTE_COUNT = 15
 # 6 -> 7 (hardening package 2.1): added POST
 # /integrations/{integration_id}/disconnect — the §145 disconnected state
 # (active|restricted -> disconnected) had no route driving it, so a channel
@@ -121,7 +121,6 @@ GATED_READS: dict[str, str] = {
     "GET /integrations": "settings:read",
 }
 GATED_WRITES: dict[str, str] = {
-    "POST /customers": "customers:write",
     "POST /customers/merge": "customers:write",
     "POST /customers/{customer_id}/block": "customers:write",
     "POST /customers/{customer_id}/unblock": "customers:write",

@@ -61,28 +61,6 @@ class _MockFinancialSession:
     async def flush(self) -> None:
         pass
 
-    async def execute(self, stmt: Any = None, *args: Any, **kwargs: Any) -> Any:
-        """No settings overrides in this fake: the registry defaults answer every key.
-
-        The posting paths now resolve the shop's account codes through the settings service, so
-        the fake has to answer its queries the way an empty settings table would.
-        """
-
-        class _Empty:
-            def scalars(self) -> "_Empty":
-                return self
-
-            def all(self) -> list[Any]:
-                return []
-
-            def first(self) -> Any:
-                return None
-
-            def scalar_one_or_none(self) -> Any:
-                return None
-
-        return _Empty()
-
     async def scalar(self, stmt: Any) -> Any:
         try:
             params = stmt.compile().params
@@ -240,57 +218,3 @@ async def test_create_account_validation():
             name="Petty Cash Duplicate",
             account_type="ASSET",
         )
-
-
-class _AlreadyPostedSession(_MockFinancialSession):
-    """A session whose ledger already holds the fact being posted."""
-
-    async def scalar(self, stmt: Any) -> Any:
-        return uuid.UUID("22222222-2222-2222-2222-222222222222")
-
-
-@pytest.mark.asyncio
-async def test_post_payment_received_moves_the_receivable_into_cash():
-    """Revenue is booked at the sale; the money arriving is its own balanced entry."""
-    session = _MockFinancialSession()
-    payment_id = uuid.uuid4()
-    order_id = uuid.uuid4()
-
-    tx = await FinancialService.post_payment_received(
-        session,  # type: ignore[arg-type]
-        TENANT_ID,
-        payment_id=payment_id,
-        order_id=order_id,
-        amount=Decimal("253.00"),
-        currency="EGP",
-    )
-
-    assert tx is not None
-    assert tx.reference_type == "order_payment"
-    assert tx.reference_id == payment_id
-    assert tx.currency == "EGP"
-
-    entry_rows = [obj for obj in session.added if hasattr(obj, "entry_type")]
-    assert len(entry_rows) == 2  # cash in, receivable out — nothing else
-    assert {e.entry_type for e in entry_rows} == {"DEBIT", "CREDIT"}
-    debits = sum(e.amount for e in entry_rows if e.entry_type == "DEBIT")
-    credits = sum(e.amount for e in entry_rows if e.entry_type == "CREDIT")
-    assert debits == credits == Decimal("253.00")
-
-
-@pytest.mark.asyncio
-async def test_post_payment_received_is_a_no_op_when_the_payment_is_already_booked():
-    """A resent request or a redelivered webhook must not book the cash twice."""
-    session = _AlreadyPostedSession()
-
-    tx = await FinancialService.post_payment_received(
-        session,  # type: ignore[arg-type]
-        TENANT_ID,
-        payment_id=uuid.uuid4(),
-        order_id=uuid.uuid4(),
-        amount=Decimal("253.00"),
-        currency="EGP",
-    )
-
-    assert tx is None
-    assert [obj for obj in session.added if hasattr(obj, "entry_type")] == []

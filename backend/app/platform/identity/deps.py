@@ -245,10 +245,6 @@ class TenantContext:
     # price tier or an invoice line in another currency is a refusal rather
     # than a conversion — and no caller has to guess a literal.
     currency: str = DEFAULT_CURRENCY
-    #: The sector application this account chose at signup. It decides the
-    #: shell: which modules, screens and settings sections the interface shows.
-    #: None means the account predates the choice and gets the default sector.
-    application_key: str | None = None
     # §151 — resolved hierarchy scope for this request (None = tenant-wide).
     # Validated fail-closed by resolve_scope() before they are ever populated.
     workspace_id: uuid.UUID | None = None
@@ -460,14 +456,12 @@ async def build_tenant_context(
     # an edge the module-boundary ratchet counts.
     tenant_row = (
         await session.execute(
-            sa.select(Tenant.lifecycle_state, Tenant.currency, Tenant.application_key).where(
-                Tenant.id == tenant_id
-            )
+            sa.select(Tenant.lifecycle_state, Tenant.currency).where(Tenant.id == tenant_id)
         )
     ).first()
     if tenant_row is None:
         raise PermissionDeniedError("tenant not found")
-    lifecycle_state, tenant_currency, tenant_application = tenant_row
+    lifecycle_state, tenant_currency = tenant_row
     if not tenant_may_use_api(lifecycle_state) and not _tenant_recovery_path(path):
         raise PermissionDeniedError(
             f"workspace is {lifecycle_state} — only sign-in, billing, export "
@@ -525,7 +519,6 @@ async def build_tenant_context(
         role_code=role_code,
         permission_codes=perms,
         currency=tenant_currency,
-        application_key=tenant_application,
         workspace_id=scope_workspace_id,
         location_id=scope_location_id,
     )

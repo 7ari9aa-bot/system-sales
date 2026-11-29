@@ -1,6 +1,6 @@
 # Settings Registry Specification
 
-> Source of truth: `backend/app/platform/settings/registry.py` — 138 settings.
+> Source of truth: `backend/app/platform/settings/registry.py` — 134 settings.
 > This document is **generated** from the code by `backend/scripts/dev/gen_registry_spec.py`.
 > If the code and this table disagree, the code wins; run the script to regenerate.
 
@@ -23,7 +23,7 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 
 ---
 
-## Business & Shop Profile (26 settings)
+## Business & Shop Profile (23 settings)
 
 | Key | Type | Default | Scopes | Sens. | Apply | Min | Max | Enforced | Allowed | Segments |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -39,9 +39,6 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 | `business.address.postal_code` | string | `""` | TENANT, BRANCH | normal | validated | — | — | ✅ | — | all |
 | `business.type` | enum | `retail` | TENANT | normal | validated | — | — | ✅ | retail, fnb, services, wholesale | all |
 | `business.vertical` | enum | `general` | TENANT, WORKSPACE | normal | validated | — | — | ✅ | general, apparel, pharmacy, restaurant | all |
-| `business.store_type` | enum | `shop` | TENANT, WORKSPACE | normal | validated | — | — | ✅ | shop, multi_branch, online, showroom | all |
-| `business.branches_count` | number | 1 | TENANT, WORKSPACE | normal | validated | 1 | 50 | ✅ | — | all |
-| `business.product_focus` | enum | `mixed` | TENANT, WORKSPACE | normal | validated | — | — | ✅ | men, women, kids, mixed | all |
 | `business.setup_state` | enum | `done` | TENANT | normal | validated | — | — | ✅ | done, not_started, skipped | all |
 | `reports.managers_see_profit` | bool | true | TENANT | normal | validated | — | — | ✅ | — | all |
 | `business.terms_accepted_at` | string | `""` | TENANT | normal | validated | — | — | ✅ | — | all |
@@ -186,13 +183,12 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 | `customer_agent.show_prices` | bool | true | TENANT | normal | validated | — | — | ✅ | — | all |
 | `customer_agent.show_stock` | bool | true | TENANT | normal | validated | — | — | ✅ | — | all |
 
-## Analytics Agent (5 settings)
+## Analytics Agent (4 settings)
 
 | Key | Type | Default | Scopes | Sens. | Apply | Min | Max | Enforced | Allowed | Segments |
 |---|---|---|---|---|---|---|---|---|---|---|
 | `analytics_agent.enabled` | bool | false | TENANT | normal | validated | — | — | ✅ | — | all |
 | `analytics_agent.default_period` | enum | `30d` | TENANT | normal | validated | — | — | ✅ | 7d, 30d, 90d, ytd, all | all |
-| `analytics_agent.primary_sales_metric` | enum | `orders_placed` | TENANT | normal | validated | — | — | — | orders_placed, delivered_revenue, collected_revenue, net_revenue, shipped_orders | all |
 | `analytics_agent.include_branches` | list | `[]` | TENANT | normal | validated | — | — | ✅ | — | all |
 | `analytics_agent.min_confidence` | number | 0.7 | TENANT | normal | validated | 0.0 | 1.0 | ✅ | — | all |
 
@@ -250,11 +246,6 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 | `billing.auto_renew` | bool | true | TENANT | sensitive | approval_required | — | — | ✅ | — | all |
 | `billing.currency` | enum | `EGP` | TENANT | sensitive | approval_required | — | — | ✅ | EGP, USD, SAR, AED | all |
 | `billing.notify_before_renewal_days` | number | 7 | TENANT | sensitive | approval_required | 0 | 30 | ✅ | — | all |
-
-## Capability (0 settings)
-
-| Key | Type | Default | Scopes | Sens. | Apply | Min | Max | Enforced | Allowed | Segments |
-|---|---|---|---|---|---|---|---|---|---|---|
 
 ---
 

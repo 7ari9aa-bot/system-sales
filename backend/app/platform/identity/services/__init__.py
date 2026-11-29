@@ -15,11 +15,7 @@ from app.platform.identity.services._common import (
     _revoke_family_on_reuse,
 )
 from app.platform.identity.services.account_closure import AccountClosureService
-from app.platform.identity.services.auth import (
-    AuthService,
-    GoogleMfaRequired,
-    GoogleSignupRequired,
-)
+from app.platform.identity.services.auth import AuthService, GoogleMfaRequired
 from app.platform.identity.services.hierarchy import HierarchyService
 from app.platform.identity.services.lifecycle import (
     ALLOWED_TRANSITIONS,
@@ -50,7 +46,6 @@ __all__ = [
     "AccountClosureService",
     "AuthService",
     "GoogleMfaRequired",
-    "GoogleSignupRequired",
     "EmailAlreadyRegistered",
     "GRACE_PERIOD_DAYS",
     "HierarchyService",

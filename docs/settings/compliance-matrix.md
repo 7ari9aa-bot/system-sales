@@ -4,7 +4,7 @@
 > Do not edit by hand — run the script and commit the result.
 > An item is only ✅ when a real test file exists and is listed.
 
-Generated from: `backend/app/platform/settings/`
+Generated from: `backend/app/modules/settings/`
 
 ## P0 — Architecture Foundation
 

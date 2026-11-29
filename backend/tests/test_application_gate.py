@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from dataclasses import replace
 
 import pytest
 
@@ -151,49 +150,13 @@ async def test_install_route_only_touches_the_workspace_in_the_context(monkeypat
     assert result["installed"] == ["apparel"]
 
 
-async def test_install_route_refuses_a_context_without_a_workspace(monkeypatch) -> None:
+async def test_install_route_refuses_a_context_without_a_workspace() -> None:
     from fastapi import HTTPException
 
     from app.platform.applications import router as router_module
 
     ctx = _Ctx(states={}, entitled=set())
     ctx.workspace_id = None
-
-    async def no_default(session, *, tenant_id):
-        return None
-
-    # The route falls back to the account's default branch, because a single-branch shop never
-    # sends an X-Workspace-Id. This account has no branch at all, so the fallback finds nothing
-    # and the route must still refuse with 409 instead of installing into the void.
-    monkeypatch.setattr(router_module, "default_workspace", no_default)
     with pytest.raises(HTTPException) as raised:
         await router_module.install_applications(ctx)
     assert raised.value.status_code == 409
-
-
-def test_a_signup_that_was_never_sold_anything_is_let_through(facts_from_ctx) -> None:
-    """A workspace with no installations and no subscription is a new shop.
-
-    Refusing it deadlocked every signup: the setup screens that would install the
-    application are gated too, so the shop could never reach the screen that fixes
-    it. "Never sold anything" and "sold something else" are different facts, and
-    only the second one is a licence problem.
-    """
-    ctx = _Ctx(states={}, entitled=set())
-    ctx._facts = replace(ctx._facts, has_live_subscription=False)
-    facts_from_ctx(ctx)
-    result = _gate(ctx)
-    assert result.allowed is True
-    assert result.reason == "workspace_not_licensed_yet"
-
-
-def test_a_subscribed_workspace_with_no_installation_is_still_refused(
-    facts_from_ctx, monkeypatch
-) -> None:
-    """The same empty workspace, but something WAS sold: that is the licence refusal."""
-    ctx = _Ctx(states={}, entitled=set())
-    ctx._facts = replace(ctx._facts, has_live_subscription=True)
-    facts_from_ctx(ctx)
-    monkeypatch.setattr(dependencies.get_settings(), "application_gate_allow_unconfigured", False)
-    with pytest.raises(PermissionDeniedError, match="workspace_not_configured"):
-        _gate(ctx)

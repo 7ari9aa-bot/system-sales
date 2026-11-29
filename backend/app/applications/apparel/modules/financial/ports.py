@@ -197,8 +197,6 @@ class SandboxPaymentAdapter(PaymentPort):
             status="FAILED",
             provider_reference=provider_reference,
             amount=Decimal("0.0000"),
-            # An unknown payment has no amount and no currency of its own; the empty string means
-            # "not known", and callers that need one take it from the store.
-            currency="",
+            currency="SAR",
             raw_response={"error": "not_found"},
         )

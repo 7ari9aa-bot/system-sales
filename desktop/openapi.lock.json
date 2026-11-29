@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 727,
-    "sha256": "7354ba105266b9a0cc7f3efbbeb6495c4bfd064daebec99a4a9505c429735cbe",
-    "typed_operations": 409
+    "operations": 725,
+    "sha256": "46df7cb01a7ffaacbcca0465f40e51b96455fa9ec463e9d1b778869943b73a77",
+    "typed_operations": 408
   },
   "spec": {
     "components": {
@@ -10574,119 +10574,6 @@
           "title": "GoodsReceiptOut",
           "type": "object"
         },
-        "GoogleCompleteRequest": {
-          "description": "The rest of a signup Google could not fill in.\n\nGoogle proves the address; it knows nothing about the shop. The ticket the callback issued\nsays which address was proven and which application was chosen, and everything else comes from\nthis body — the same required answers the email form sends.",
-          "properties": {
-            "branches_count": {
-              "anyOf": [
-                {
-                  "maximum": 50.0,
-                  "minimum": 1.0,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Branches Count"
-            },
-            "country_code": {
-              "maxLength": 2,
-              "minLength": 2,
-              "title": "Country Code",
-              "type": "string"
-            },
-            "full_name": {
-              "anyOf": [
-                {
-                  "maxLength": 255,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Full Name"
-            },
-            "phone": {
-              "maxLength": 32,
-              "minLength": 6,
-              "title": "Phone",
-              "type": "string"
-            },
-            "product_focus": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "men",
-                    "women",
-                    "kids",
-                    "mixed"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Product Focus"
-            },
-            "shop_name": {
-              "maxLength": 255,
-              "minLength": 2,
-              "title": "Shop Name",
-              "type": "string"
-            },
-            "store_type": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "shop",
-                    "multi_branch",
-                    "online",
-                    "showroom"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Store Type"
-            },
-            "terms_accepted": {
-              "title": "Terms Accepted",
-              "type": "boolean"
-            },
-            "ticket": {
-              "maxLength": 4096,
-              "minLength": 20,
-              "title": "Ticket",
-              "type": "string"
-            },
-            "visitor_id": {
-              "anyOf": [
-                {
-                  "maxLength": 64,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Visitor Id"
-            }
-          },
-          "required": [
-            "ticket",
-            "phone",
-            "shop_name",
-            "country_code",
-            "terms_accepted"
-          ],
-          "title": "GoogleCompleteRequest",
-          "type": "object"
-        },
         "GrantUserRequest": {
           "properties": {
             "user_id": {
@@ -19040,25 +18927,6 @@
         "RegisterRequest": {
           "description": "email + password only is the minimal signup contract; the tenant\nname/slug and display name are derived server-side when omitted.",
           "properties": {
-            "application_key": {
-              "maxLength": 64,
-              "pattern": "^[a-z_]+$",
-              "title": "Application Key",
-              "type": "string"
-            },
-            "branches_count": {
-              "anyOf": [
-                {
-                  "maximum": 50.0,
-                  "minimum": 1.0,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Branches Count"
-            },
             "captcha_token": {
               "anyOf": [
                 {
@@ -19072,10 +18940,16 @@
               "title": "Captcha Token"
             },
             "country_code": {
-              "maxLength": 2,
-              "minLength": 2,
-              "title": "Country Code",
-              "type": "string"
+              "anyOf": [
+                {
+                  "maxLength": 2,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Country Code"
             },
             "email": {
               "format": "email",
@@ -19083,10 +18957,16 @@
               "type": "string"
             },
             "full_name": {
-              "maxLength": 255,
-              "minLength": 2,
-              "title": "Full Name",
-              "type": "string"
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Full Name"
             },
             "password": {
               "maxLength": 128,
@@ -19094,51 +18974,17 @@
               "title": "Password",
               "type": "string"
             },
-            "phone": {
-              "maxLength": 32,
-              "minLength": 6,
-              "title": "Phone",
-              "type": "string"
-            },
-            "product_focus": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "men",
-                    "women",
-                    "kids",
-                    "mixed"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Product Focus"
-            },
             "shop_name": {
-              "maxLength": 255,
-              "minLength": 2,
-              "title": "Shop Name",
-              "type": "string"
-            },
-            "store_type": {
               "anyOf": [
                 {
-                  "enum": [
-                    "shop",
-                    "multi_branch",
-                    "online",
-                    "showroom"
-                  ],
+                  "maxLength": 255,
                   "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "title": "Store Type"
+              "title": "Shop Name"
             },
             "tenant_name": {
               "anyOf": [
@@ -19166,8 +19012,15 @@
               "title": "Tenant Slug"
             },
             "terms_accepted": {
-              "title": "Terms Accepted",
-              "type": "boolean"
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Terms Accepted"
             },
             "visitor_id": {
               "anyOf": [
@@ -19184,13 +19037,7 @@
           },
           "required": [
             "email",
-            "password",
-            "full_name",
-            "shop_name",
-            "country_code",
-            "terms_accepted",
-            "phone",
-            "application_key"
+            "password"
           ],
           "title": "RegisterRequest",
           "type": "object"
@@ -38407,106 +38254,6 @@
           ]
         }
       },
-      "/api/v1/applications/shell": {
-        "get": {
-          "description": "The modules, screens and settings sections this workspace may see.\n\nThe chosen sector decides the shell: a pharmacy account gets a pharmacy\nmenu, not the shop's. Modules whose commercial application is not allowed\nare left out, so the interface never offers a screen the gate refuses.",
-          "operationId": "application_shell_api_v1_applications_shell_get",
-          "parameters": [
-            {
-              "in": "header",
-              "name": "x-tenant-id",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "X-Tenant-Id"
-              }
-            },
-            {
-              "in": "header",
-              "name": "x-workspace-id",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "X-Workspace-Id"
-              }
-            },
-            {
-              "in": "header",
-              "name": "x-location-id",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "X-Location-Id"
-              }
-            },
-            {
-              "in": "header",
-              "name": "authorization",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Authorization"
-              }
-            }
-          ],
-          "responses": {
-            "200": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "additionalProperties": true,
-                    "title": "Response Application Shell Api V1 Applications Shell Get",
-                    "type": "object"
-                  }
-                }
-              },
-              "description": "Successful Response"
-            },
-            "422": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/HTTPValidationError"
-                  }
-                }
-              },
-              "description": "Validation Error"
-            }
-          },
-          "summary": "Application Shell",
-          "tags": [
-            "applications"
-          ]
-        }
-      },
       "/api/v1/auth/google/authorize": {
         "get": {
           "description": "Redirect the browser to Google's consent screen.",
@@ -38529,26 +38276,6 @@
               "schema": {
                 "default": "",
                 "title": "Visitor Id",
-                "type": "string"
-              }
-            },
-            {
-              "in": "query",
-              "name": "app",
-              "required": false,
-              "schema": {
-                "default": "",
-                "title": "App",
-                "type": "string"
-              }
-            },
-            {
-              "in": "query",
-              "name": "intent",
-              "required": false,
-              "schema": {
-                "default": "",
-                "title": "Intent",
                 "type": "string"
               }
             }
@@ -38636,46 +38363,6 @@
             }
           },
           "summary": "Google Callback",
-          "tags": [
-            "auth"
-          ]
-        }
-      },
-      "/api/v1/auth/google/complete": {
-        "post": {
-          "description": "Finish a Google signup: the shop details the provider could not know.\n\nThe ticket proves the address; this body says what the shop is. It creates exactly what the\nemail form creates — same register call, same choices, same application — and then signs the\nperson in, because Google already proved they own the mailbox. A ticket that expired, or an\naddress that registered in another tab meanwhile, is answered in words the screen can show.",
-          "operationId": "google_complete_api_v1_auth_google_complete_post",
-          "requestBody": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GoogleCompleteRequest"
-                }
-              }
-            },
-            "required": true
-          },
-          "responses": {
-            "201": {
-              "content": {
-                "application/json": {
-                  "schema": {}
-                }
-              },
-              "description": "Successful Response"
-            },
-            "422": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/HTTPValidationError"
-                  }
-                }
-              },
-              "description": "Validation Error"
-            }
-          },
-          "summary": "Google Complete",
           "tags": [
             "auth"
           ]

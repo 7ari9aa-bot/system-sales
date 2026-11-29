@@ -92,7 +92,7 @@ async def test_staff_can_edit_invalidate_and_delete_a_memory(
 ) -> None:
     monkeypatch.setattr(ai_gateway, "get_settings", lambda: _ConfiguredSettings())
     _patch_fixed_embeddings(monkeypatch, value=0.02)
-    ctx = _ctx(db, tenant_ctx, {"settings:write", "apparel.ai_support.use"})
+    ctx = _ctx(db, tenant_ctx, {"settings:write"})
     transport = ASGITransport(app=_app(db, ctx))
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         # create: staff-entered, attributable to the acting user
@@ -164,7 +164,7 @@ async def test_invalidate_is_idempotent_and_scoped_to_the_tenant(
     tenant's memory id is a 404 — never a silent cross-tenant mutation."""
     monkeypatch.setattr(ai_gateway, "get_settings", lambda: _ConfiguredSettings())
     _patch_fixed_embeddings(monkeypatch, value=0.02)
-    ctx = _ctx(db, tenant_ctx, {"settings:write", "apparel.ai_support.use"})
+    ctx = _ctx(db, tenant_ctx, {"settings:write"})
     transport = ASGITransport(app=_app(db, ctx))
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         created = await client.post(

@@ -1,0 +1,1 @@
+import{t as e}from"./useQuery-7xPOMelW.js";import{n as t}from"./api-C4OS3AaW.js";var n={owner:`المالك`,manager:`مدير`,staff:`كاشير`};function r(){return e({queryKey:[`cashier`,`tenant-users`],queryFn:async()=>(await t(`/users`)??[]).map(e=>({id:e.id,name:e.full_name||e.email,email:e.email,role:e.role_code}))})}export{r as n,n as t};

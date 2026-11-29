@@ -87,64 +87,15 @@ _STATEMENTS: dict[str, tuple[str, str | None]] = {
         "AND r.processed_at >= :start AND r.processed_at < :end",
         None,
     ),
-    # Garments, not orders: one order of three shirts is three units, and a size
-    # break-out that counted orders would call them one. The join is on the order
-    # because the period belongs to the order, while the quantity belongs to the line.
-    "units_sold": (
-        "SELECT COALESCE(SUM(oi.quantity), 0) AS value, 0 AS money_value "
-        "FROM order_items oi "
-        "JOIN orders o ON o.id = oi.order_id AND o.tenant_id = oi.tenant_id "
-        "WHERE oi.tenant_id = :tenant_id AND o.deleted_at IS NULL "
-        "AND COALESCE(o.placed_at, o.created_at) >= :start "
-        "AND COALESCE(o.placed_at, o.created_at) < :end",
-        "o",
-    ),
-}
-
-
-#: Registered metrics that deliberately have no compiled statement yet, each with the
-#: reason. They are declared because a screen, an answer or an agent names them — a
-#: metric that silently cannot be computed is worse than one that is absent, because the
-#: reader cannot tell "zero" from "never measured". Anything not here and not composite
-#: must compile; ``tests/test_apparel_metric_sources.py`` enforces that.
-DEFERRED: dict[str, str] = {
-    "sell_through": (
-        "needs units received per variant (inventory_movements direction='in') over the "
-        "same window as units sold, and the received side has no per-line cost basis yet"
-    ),
-    "sell_through_by_size": "same as sell_through, with the size break-out on both sides",
-    "sell_through_by_colour": "same as sell_through, with the colour break-out on both sides",
-    "size_stockout_rate": (
-        "a snapshot, and the compiler only compiles period-bounded statements: a "
-        "stockout is true right now, not inside a window. Needs a snapshot path first"
-    ),
-    "season_aging": (
-        "needs the receipt date of the units still on hand (FIFO layers), which "
-        "inventory_cost_layers holds for costing but not yet as an age per variant"
-    ),
-    "return_rate_by_variant": (
-        "refunds carry no line items, so a returned unit cannot be attributed to a "
-        "variant or a size; the schema change comes before the metric"
-    ),
-    "variant_gross_margin": (
-        "variant_costs holds a cost, but a sale must be priced at the cost in force on "
-        "the day it happened; booking today's cost against an old sale is a wrong number "
-        "that looks right"
-    ),
 }
 
 
 def computable_metric_names() -> frozenset[str]:
-    """Registered metrics that compile to a statement; composites (aov, net_revenue) do not.
-
-    ``DEFERRED`` metrics are excluded by name, not by falling through: the set answers
-    "what can I actually compute", and a metric that is merely declared must not appear
-    in it.
-    """
+    """Registered metrics that compile to a statement; composites (aov, net_revenue) do not."""
     return frozenset(
         name
         for name, definition in all_metrics().items()
-        if definition.source != "composite" and name in _STATEMENTS and name not in DEFERRED
+        if definition.source != "composite" and name in _STATEMENTS
     )
 
 

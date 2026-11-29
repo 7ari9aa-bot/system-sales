@@ -26,12 +26,10 @@ export default function WorkspaceSwitchSection() {
   const t = useT();
   const navigate = useNavigate();
   const { user } = useAuth();
-  // Two ids, never one: a row's `id` is the ACCOUNT, its `workspace_id` is the branch the
-  // X-Workspace-Id header takes. The scope holds the branch, so comparing rows by account id
-  // both mislabels the current row and — worse — used to store the account id as the scope,
-  // which the server answers with 403 "workspace not available for this tenant".
-  const scopedWorkspaceId = getWorkspaceScope()?.workspaceId || null;
-  const currentAccountId = activeTenantId(user);
+  // The business being viewed is the scope the client sends, not the account:
+  // comparing against the tenant id marked every row "current" in a one-workspace
+  // account and none of them in a multi-workspace one.
+  const currentId = getWorkspaceScope()?.workspaceId || activeTenantId(user);
 
   const [rows, setRows] = React.useState(null);
   const [error, setError] = React.useState("");
@@ -95,13 +93,13 @@ export default function WorkspaceSwitchSection() {
   }
 
   async function enter(workspace) {
-    if (switching || !workspace.workspace_id) return;
+    if (switching || workspace.id === currentId) return;
     setSwitching(workspace.id);
     setError("");
     try {
-      // The branch inside the account, never the account itself: the server checks the
-      // membership row on the next request and answers 403 if the id is not a workspace.
-      setWorkspaceScope({ workspaceId: workspace.workspace_id, locationId: null });
+      // The scope the client sends, not a different account: the server checks
+      // the membership row on the next request and answers 403 if there is none.
+      setWorkspaceScope({ workspaceId: workspace.id, locationId: null });
       invalidateCache();
       navigate("/dashboard");
     } catch (failure) {
@@ -126,14 +124,8 @@ export default function WorkspaceSwitchSection() {
           </p>
         )}
         {(rows || []).map((workspace, index) => {
-          const isCurrent = scopedWorkspaceId
-            ? workspace.workspace_id === scopedWorkspaceId
-            : workspace.id === currentAccountId;
-          // No branch membership means no scope to send: listed, but not enterable.
-          const enterable =
-            workspace.is_active &&
-            workspace.lifecycle_state !== "suspended" &&
-            Boolean(workspace.workspace_id);
+          const isCurrent = workspace.id === currentId;
+          const enterable = workspace.is_active && workspace.lifecycle_state !== "suspended";
           return (
             <SettingRow
               key={workspace.id}

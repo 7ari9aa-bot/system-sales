@@ -171,15 +171,6 @@ class SettingDef:
     # Entitlement/feature this setting belongs to (§72). When set, the
     # entitlements service is consulted before the value is accepted.
     feature_requirement: str | None = None
-    # Which APPLICATION must be licensed before this key is served at all (§12).
-    # ``None`` means "whoever owns the domain", which is the right answer for almost
-    # every key: ownership is declared once per domain by the application that claims
-    # it, not repeated on three hundred definitions. Set it only when one key inside an
-    # owned domain belongs to a different application (the advanced-inventory keys are
-    # the reason this exists). ``tests/test_settings_ownership_declared.py`` walks the
-    # registry and refuses an override that disagrees with the domain's owner, and
-    # refuses any domain nobody claimed — an orphan key is a key no gate can check.
-    required_app: str | None = None
     # True when the key is stored and displayed but nothing reads it yet. A key that no
     # code path reads is a lie to the owner unless it is marked here; the guard test in
     # tests/test_settings_dead_keys.py fails on any unreserved key with no reader.
@@ -353,15 +344,7 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         "inventory.dead_stock_days",  # core/dead_stock_report.py::DeadStockReportService.report
         "business.vertical",  # core/shop_type.py::choose_vertical
         "business.setup_state",  # core/activity_setup.py::read_state
-        # The answers the signup form used to collect and drop, now written by the same hook that
-        # records the terms. Listed here because a module outside settings names them.
-        "business.branches_count",  # core/activity_setup.py::record_signup_choices
-        "business.store_type",  # core/activity_setup.py::record_signup_choices
-        "business.product_focus",  # core/activity_setup.py::record_signup_choices
         "business.type",  # core/shop_type.py::choose_vertical (derived from vertical)
-        # The one number the store's dashboard leads with, chosen by the owner (accounting closure).
-        # apparel/analytics/service.py::load_store_metric_profile
-        "analytics_agent.primary_sales_metric",
         "reports.managers_see_profit",  # core/profit_report.py::_ProfitGate
         "business.terms_accepted_at",  # identity/services/auth.py::_record_signup_choices (record)
         "business.trade_name",  # pos/receipt_settings.py + pos/eta_adapter.py::_seller
@@ -438,19 +421,6 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         "team.default_role",  # identity/services/tenant.py::TenantService.invite
         "notifications.email_enabled",  # notifications/service.py::dispatch + delivery worker
         "notifications.push_enabled",  # notifications/service.py::dispatch + delivery worker
-        # The expense book: whether an expense posts a ledger entry, and the cash ceiling.
-        "expenses.post_to_ledger",  # expenses/service.py::create
-        "expenses.max_cash_expense",  # expenses/service.py::create
-        # The shop's own chart of accounts: every posting path resolves these six codes
-        # (financial/service.py::_account_codes).
-        "financial.cash_account_code",  # financial/service.py::_account_codes
-        "financial.receivable_account_code",  # financial/service.py::_account_codes
-        "financial.payable_account_code",  # financial/service.py::_account_codes
-        "financial.sales_account_code",  # financial/service.py::_account_codes
-        "financial.expense_account_code",  # financial/service.py::_account_codes
-        "financial.tax_account_code",  # financial/service.py::_account_codes
-        # The return policy: what a return costs the customer.
-        "returns.restocking_fee_pct",  # pos/service.py::return_sale
     }
 )
 
@@ -643,72 +613,10 @@ _reg(
     )
 )
 
-# What the shop told us about itself at signup. Written once by the registration form
-# (core/activity_setup.py::record_signup_choices) and editable afterwards from the business profile.
-# They are the answers the signup used to collect and drop: how many branches the shop runs, what
-# kind of shop it is, and which customers it dresses. Nothing reads them to change behaviour yet
-# except the settings screen that shows them, which is why they are NOT in ENFORCED_KEYS.
-STORE_TYPES: tuple[str, ...] = ("shop", "multi_branch", "online", "showroom")
-_reg(
-    SettingDef(
-        key="business.store_type",
-        domain="business",
-        type=SettingType.ENUM,
-        default="shop",
-        scopes=(Scope.TENANT, Scope.WORKSPACE),
-        allowed_values=STORE_TYPES,
-        label_ar="نوع المحل",
-        label_en="Store type",
-        description_ar=(
-            "محل أرضي، أو أكثر من فرع، أو متجر إلكتروني، أو معرض بمخزن مركزي. "
-            "يحدد شكل التشغيل اللي بيبدأ بيه النظام."
-        ),
-        description_en=(
-            "A shop on the street, more than one branch, an online store, or a showroom "
-            "with a central warehouse. It sets the shape the system starts with."
-        ),
-    )
-)
-_reg(
-    SettingDef(
-        key="business.branches_count",
-        domain="business",
-        type=SettingType.NUMBER,
-        default=1,
-        scopes=(Scope.TENANT, Scope.WORKSPACE),
-        min_value=1,
-        max_value=50,
-        label_ar="عدد الفروع",
-        label_en="Number of branches",
-        description_ar="عدد الفروع اللي المحل بيفتحها فعلاً، مش عدد الأنشطة.",
-        description_en="How many branches the shop actually runs, not how many businesses it has.",
-    )
-)
-PRODUCT_FOCUS: tuple[str, ...] = ("men", "women", "kids", "mixed")
-_reg(
-    SettingDef(
-        key="business.product_focus",
-        domain="business",
-        type=SettingType.ENUM,
-        default="mixed",
-        scopes=(Scope.TENANT, Scope.WORKSPACE),
-        allowed_values=PRODUCT_FOCUS,
-        label_ar="اللي بتبيعه",
-        label_en="What you sell",
-        description_ar="رجالي، حريمي، أطفال، أو مختلط. بيمشي على تصنيفات البداية والتقارير.",
-        description_en="Men, women, kids or mixed. It drives the starting categories and reports.",
-    )
-)
-
 # Has the owner been through the first-run activity setup? The default is "done" on purpose: a shop
 # that existed before the wizard has no row, so it reads "done" and is never sent to it. Only a
 # signup writes "not_started", and the setup flow moves it to "done" or "skipped"
 # (core/activity_setup.py is the only reader, and it is listed in ENFORCED_KEYS).
-#
-# WORKSPACE scope since fe2026112909: the setup belongs to the store it configures, so an owner who
-# runs two stores can be asked about the second one while the first is already set up. The tenant
-# row stays as the account's own answer, which is what a store with no row of its own inherits - so
-# nothing a shop already answered changes.
 SETUP_STATES: tuple[str, ...] = ("done", "not_started", "skipped")
 _reg(
     SettingDef(
@@ -716,7 +624,7 @@ _reg(
         domain="business",
         type=SettingType.ENUM,
         default="done",
-        scopes=(Scope.TENANT, Scope.WORKSPACE),
+        scopes=(Scope.TENANT,),
         allowed_values=SETUP_STATES,
         label_ar="حالة إعداد النشاط",
         label_en="Activity setup state",
@@ -2099,32 +2007,6 @@ _reg(
 )
 _reg(
     SettingDef(
-        key="analytics_agent.primary_sales_metric",
-        domain="analytics_agent",
-        type=SettingType.ENUM,
-        default="orders_placed",
-        scopes=(Scope.TENANT,),
-        # The store's own answer to "what is a sale?" — the five ways the analytics registry can
-        # actually measure it. It lives here, in the settings store, because it is a per-store
-        # fact with a real writer; it used to be an in-memory default nobody could change.
-        allowed_values=(
-            "orders_placed",
-            "delivered_revenue",
-            "collected_revenue",
-            "net_revenue",
-            "shipped_orders",
-        ),
-        label_ar="المقياس الأساسي للمبيعات",
-        label_en="Primary Sales Metric",
-        description_ar=(
-            "إزاي بتحسب المبيعات في تقاريرك: الأوردرات اللي اتسجلت، "
-            "أو المُسلَّم، أو المحصَّل، أو الصافي."
-        ),
-        description_en="How your reports count sales: orders placed, delivered, collected or net.",
-    )
-)
-_reg(
-    SettingDef(
         key="analytics_agent.include_branches",
         domain="analytics_agent",
         type=SettingType.LIST,
@@ -2686,11 +2568,6 @@ _DOMAIN_HOME: dict[str, tuple[str, str]] = {
     "security": ("security", "security-policies"),
     "billing": ("billing", "current-plan"),
     "imports": ("data", "import"),
-    # The three groups the shop's settings centre was missing. Each is a real domain with real
-    # keys read by real code, so the page behind it edits something instead of drawing empty rows.
-    "expenses": ("expenses", "expense-settings"),
-    "financial": ("financial", "chart-of-accounts"),
-    "returns": ("returns", "return-policy"),
 }
 
 # The business domain spans six pages in the map, but its domain default is one page. These
@@ -2788,150 +2665,6 @@ def _with_home(d: SettingDef) -> SettingDef:
     return replace(d, page=page, section=section or d.section)
 
 
-# ===================== EXPENSES, FINANCIAL & RETURNS =======================
-# Three groups the settings centre had nowhere to show: how an expense is booked, which accounts
-# the ledger posts to, and what a return costs the customer. Every key below is read by the code
-# named in ENFORCED_KEYS — a switch nobody reads is a lie to the owner (docs/FUNDAMENTALS.md §1).
-
-_reg(
-    SettingDef(
-        key="expenses.post_to_ledger",
-        domain="expenses",
-        type=SettingType.BOOL,
-        default=True,
-        scopes=(Scope.TENANT,),
-        audit=True,
-        impact_level="high",
-        label_ar="ترحيل المصروفات إلى دفتر الحسابات",
-        label_en="Post expenses to the ledger",
-        description_ar=(
-            "عند التشغيل، كل مصروف بينزل قيد في دفتر الحسابات في نفس الترانزاكشن. "
-            "لو قفلتها، المصروف يتسجل في سجل المصروفات بس من غير قيد — استخدمها لو بتزامن "
-            "القيود من نظام محاسبي خارجي."
-        ),
-        description_en=(
-            "When on, every expense posts a balanced ledger entry in the same transaction. When "
-            "off, the expense is recorded in the expense register only — for a shop that posts "
-            "its entries from an outside accounting system."
-        ),
-    )
-)
-_reg(
-    SettingDef(
-        key="expenses.max_cash_expense",
-        domain="expenses",
-        type=SettingType.NUMBER,
-        default=0,
-        scopes=(Scope.TENANT,),
-        min_value=0,
-        max_value=10_000_000,
-        impact_level="high",
-        label_ar="أقصى مبلغ مصروف نقدي",
-        label_en="Largest cash expense",
-        description_ar=(
-            "أكبر مبلغ يخرج من درج الكاشير في مصروف واحد. صفر يعني بلا حد. "
-            "المبلغ الأعلى من كده لازم يتسجل كمصروف بنكي أو بطاقة."
-        ),
-        description_en=(
-            "The most cash one expense may take out of the till. Zero means no limit. A larger "
-            "amount must be recorded as a bank or card expense."
-        ),
-    )
-)
-
-# The chart of accounts is the shop's, not the platform's: the seeded codes are defaults, and a
-# shop that already keeps its own numbering points these six keys at its own accounts. Every
-# posting path reads them, so a changed code moves the money on every document that follows.
-for _code_key, _default, _label_ar, _label_en, _desc_ar, _desc_en in (
-    (
-        "cash_account_code",
-        "1010",
-        "حساب النقدية والبنك",
-        "Cash & bank account",
-        "الحساب المدين اللي بيستقبل التحصيل وبيتخصم منه المصروف ودفع المورد.",
-        "The account that receives collections and pays expenses and suppliers.",
-    ),
-    (
-        "receivable_account_code",
-        "1200",
-        "حساب العملاء (مدينون)",
-        "Accounts receivable",
-        "حساب اللي عليهم فلوس للمحل من مبيعات آجلة.",
-        "What customers owe the shop for credit sales.",
-    ),
-    (
-        "payable_account_code",
-        "2010",
-        "حساب الموردين (دائنون)",
-        "Accounts payable",
-        "حساب اللي المحل عليه فلوس للموردين؛ دفع المورد بيتخصم منه.",
-        "What the shop owes its suppliers; a supplier payment settles it.",
-    ),
-    (
-        "sales_account_code",
-        "4010",
-        "حساب إيراد المبيعات",
-        "Sales revenue",
-        "حساب الإيراد اللي البيع بيتسجل فيه، والمرتجع بيتخصم منه.",
-        "Where a sale's revenue is booked and a refund is deducted.",
-    ),
-    (
-        "expense_account_code",
-        "5040",
-        "حساب المصروفات التشغيلية",
-        "Operating expenses",
-        "حساب المصروفات اللي المصروف بيتسجل فيه.",
-        "Where an expense is booked.",
-    ),
-    (
-        "tax_account_code",
-        "2100",
-        "حساب ضريبة القيمة المضافة",
-        "VAT payable",
-        "حساب الضريبة المحصلة من العميل والمردودة في المرتجع.",
-        "The tax collected from the customer and returned on a refund.",
-    ),
-):
-    _reg(
-        SettingDef(
-            key=f"financial.{_code_key}",
-            domain="financial",
-            type=SettingType.STRING,
-            default=_default,
-            scopes=(Scope.TENANT,),
-            max_length=20,
-            audit=True,
-            impact_level="high",
-            label_ar=_label_ar,
-            label_en=_label_en,
-            description_ar=_desc_ar + " لازم يكون كود موجود في شجرة الحسابات.",
-            description_en=_desc_en + " It must be a code that exists in the chart of accounts.",
-        )
-    )
-
-_reg(
-    SettingDef(
-        key="returns.restocking_fee_pct",
-        domain="returns",
-        type=SettingType.NUMBER,
-        default=0,
-        scopes=(Scope.TENANT,),
-        min_value=0,
-        max_value=100,
-        impact_level="high",
-        label_ar="نسبة مصاريف إعادة التخزين في المرتجع",
-        label_en="Restocking fee on a return",
-        description_ar=(
-            "نسبة بتتخصم من مبلغ الاسترداد لما العميل يرجّع بضاعة سليمة. صفر يعني استرداد كامل. "
-            "الضريبة المردودة بتتحسب على المبلغ بعد الخصم."
-        ),
-        description_en=(
-            "A share deducted from the refund when a customer returns sellable goods. Zero means "
-            "a full refund. The returned tax follows the amount after the fee."
-        ),
-    )
-)
-
 _DEFINITIONS = [_with_home(d) for d in _DEFINITIONS]
 
 # Keys whose domain spans several pages, so the domain default above is not where they belong.
@@ -3005,21 +2738,11 @@ def list_definitions(
 
 
 def domains() -> list[str]:
-    """Every settings domain: the ones with keys, then the ones the map only places.
-
-    A domain is a name settings are filed under. ``capability`` has a declared home
-    (catalog/product-settings) but no keys of its own yet, so listing only the domains found on
-    definitions made the registry deny a domain it maps — and any application declaring it look
-    like it invented a name.
-    """
+    """Return the unique domain names, in registration order."""
     seen: set[str] = set()
     result: list[str] = []
     for d in _DEFINITIONS:
         if d.domain not in seen:
             seen.add(d.domain)
             result.append(d.domain)
-    for domain in _DOMAIN_HOME:
-        if domain not in seen:
-            seen.add(domain)
-            result.append(domain)
     return result

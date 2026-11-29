@@ -755,17 +755,7 @@ def test_register_request_drops_a_malformed_visitor_id_instead_of_refusing_signu
     """Attribution must never be able to break registration: a bad id is dropped."""
     from app.platform.identity.schemas import RegisterRequest
 
-    body = RegisterRequest(
-        email="a@example.com",
-        password="Probe-1234",
-        visitor_id=raw,
-        phone="01000000000",
-        shop_name="محل",
-        country_code="EG",
-        terms_accepted=True,
-        application_key="apparel",
-        full_name="صاحب المحل",
-    )
+    body = RegisterRequest(email="a@example.com", password="Probe-1234", visitor_id=raw)
     assert body.visitor_id is None
 
 
@@ -774,16 +764,6 @@ def test_register_request_keeps_a_wellformed_visitor_id(good):
     from app.platform.identity.schemas import RegisterRequest
 
     assert (
-        RegisterRequest(
-            email="a@example.com",
-            password="Probe-1234",
-            visitor_id=good,
-            phone="01000000000",
-            shop_name="محل",
-            country_code="EG",
-            terms_accepted=True,
-            application_key="apparel",
-            full_name="صاحب المحل",
-        ).visitor_id
+        RegisterRequest(email="a@example.com", password="Probe-1234", visitor_id=good).visitor_id
         == good
     )

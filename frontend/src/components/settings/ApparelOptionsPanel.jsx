@@ -2,11 +2,11 @@
  *
  * A shop that sells clothing does not want a hundred free-text attributes: it wants "Shirts:
  * S–XXL" and "Colours: white, navy, olive" defined once, and thousands of products pointing at
- * them. That is exactly what `GET/PUT /apparel/options` already stores, so this page
+ * them. That is exactly what `GET/PUT /catalog/apparel/options` already stores, so this page
  * edits it rather than inventing a parallel attribute model.
  *
  * Saving replaces the whole list; resetting goes back to the built-in defaults the shop started
- * with (`DELETE /apparel/options`), which is why the button says so before it acts.
+ * with (`DELETE /catalog/apparel/options`), which is why the button says so before it acts.
  */
 import React from "react";
 import { Check, Loader2, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
@@ -32,7 +32,7 @@ export default function ApparelOptionsPanel() {
   const [colours, setColours] = React.useState([]);
 
   const load = React.useCallback(async () => {
-    const res = await api("/apparel/options");
+    const res = await api("/catalog/apparel/options");
     setCustomised(Boolean(res?.customised));
     const sizeSets = res?.size_sets || {};
     setSets(
@@ -91,7 +91,7 @@ export default function ApparelOptionsPanel() {
     }
     return run(
       () =>
-        api("/apparel/options/size-sets", {
+        api("/catalog/apparel/options/size-sets", {
           method: "PUT",
           body: { size_sets: payload },
         }),
@@ -102,7 +102,7 @@ export default function ApparelOptionsPanel() {
   const saveColours = () =>
     run(
       () =>
-        api("/apparel/options/colours", {
+        api("/catalog/apparel/options/colours", {
           method: "PUT",
           body: {
             colours: colours
@@ -114,7 +114,7 @@ export default function ApparelOptionsPanel() {
     );
 
   const resetAll = () =>
-    run(() => api("/apparel/options", { method: "DELETE" }), t("settings.catalog.options.reset"));
+    run(() => api("/catalog/apparel/options", { method: "DELETE" }), t("settings.catalog.options.reset"));
 
   if (loading) {
     return (
