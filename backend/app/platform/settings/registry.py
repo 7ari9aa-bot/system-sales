@@ -2095,7 +2095,10 @@ _reg(
         ),
         label_ar="المقياس الأساسي للمبيعات",
         label_en="Primary Sales Metric",
-        description_ar="إزاي بتحسب المبيعات في تقاريرك: الأوردرات اللي اتسجلت، أو المُسلَّم، أو المحصَّل، أو الصافي.",
+        description_ar=(
+            "إزاي بتحسب المبيعات في تقاريرك: الأوردرات اللي اتسجلت، "
+            "أو المُسلَّم، أو المحصَّل، أو الصافي."
+        ),
         description_en="How your reports count sales: orders placed, delivered, collected or net.",
     )
 )
