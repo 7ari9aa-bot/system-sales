@@ -250,6 +250,15 @@ class AuthService:
                     "product_focus": product_focus,
                 },
             )
+        # The branches the form said the shop runs. Written after the workspace exists (bootstrap
+        # created it above) so the outlets have somewhere to live; Google sign-in never collected
+        # the answer, so it is left alone rather than guessed.
+        if branches_count:
+            from app.platform.identity.services.hierarchy import HierarchyService
+
+            await HierarchyService.ensure_signup_locations(
+                session, tenant.id, count=branches_count
+            )
         from app.core.tenancy import dispatch_tenant_created_hooks
 
         await dispatch_tenant_created_hooks(session, tenant.id)
