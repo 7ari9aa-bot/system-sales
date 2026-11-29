@@ -166,7 +166,7 @@ const DashboardRoutes = () => (
         {/* رابط تعديل منتج قديم كان بيقع على 404 لأن الصفحة بقت تحت /cashier. */}
         <Route path="/products/:productId/edit" element={<LegacyProductEditRedirect />} />
         <Route path="/inventory" element={<Navigate to="/cashier/inventory" replace />} />
-        <Route path="/supply-chain" element={<Navigate to="/cashier/supply-chain" replace />} />
+        <Route path="/supply-chain" element={<Navigate to="/cashier/inventory" replace />} />
         <Route path="/pos" element={<Navigate to="/cashier/pos" replace />} />
         {/* The manual sales workspace is gone; the cashier took its place. Old
             links (bookmarks, cached ?s=new|returns|exchanges) redirect there

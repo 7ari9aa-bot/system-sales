@@ -56,20 +56,6 @@ export const navGroups = [
           { to: "/inventory/import", label: "استيراد الأصناف", icon: RefreshCw },
         ],
       },
-      {
-        to: "/supply-chain",
-        label: "سلاسل الإمداد",
-        icon: Truck,
-        children: [
-          { to: "/supply-chain/receipts", label: "أذونات الاستلام والجودة", icon: ClipboardList },
-          { to: "/supply-chain/transfers", label: "التحويلات بين المستودعات", icon: RefreshCw },
-          { to: "/supply-chain/replenishment", label: "محرك التجديد", icon: Plus },
-          { to: "/supply-chain/locations", label: "المواقع والرفوف", icon: Boxes },
-          { to: "/supply-chain/valuation", label: "التقييم والتكاليف", icon: Wallet },
-          { to: "/supply-chain/traceability", label: "التتبع والدفعات", icon: ScanBarcode },
-          { to: "/supply-chain/allocations", label: "تخصيص القنوات", icon: Truck },
-        ],
-      },
     ],
   },
   {
@@ -127,8 +113,11 @@ export function pageTitle(pathname) {
   if (pathname.startsWith("/products/") && pathname.endsWith("/edit")) return "تعديل منتج";
   if (pathname === "/inventory/movements") return "حركة الأصناف";
   if (pathname === "/inventory/stocktake") return "الجرد الفعلي";
-  if (pathname === "/supply-chain" || pathname === "/cashier/supply-chain") return "سلاسل الإمداد والمستودعات";
-  // Each supply-chain module is its own page now, so the header names the module, not the section.
+  // Supply chain is not apparel: the console and its module pages are gone, so a stale
+  // bookmark lands on inventory instead of a titled empty page.
+  if (pathname.startsWith("/supply-chain") || pathname.startsWith("/cashier/supply-chain")) {
+    return "المخزون";
+  }
   const supplySection = pathname.replace(/^\/cashier/, "").match(/^\/supply-chain\/([a-z-]+)$/);
   if (supplySection) {
     const titles = {
