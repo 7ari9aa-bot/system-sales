@@ -6,7 +6,8 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/AuthContext";
 import { SETTINGS_NAV_GROUPS, sectionByPath } from "@/components/settings/settingsManifest";
 import { SettingsAccessProvider, useSettingsAccess } from "@/components/settings/SettingsAccessContext";
-import { visibleNavGroups } from "@/lib/settingsAccess";
+import { sectionIsInApplication, visibleNavGroups } from "@/lib/settingsAccess";
+import { useAppShell } from "@/lib/appShell";
 import Logo from "@/components/dashboard/Logo";
 import AccountAvatar from "@/components/dashboard/AccountAvatar";
 import {
@@ -51,9 +52,18 @@ function SettingsLayoutBody() {
   // `SettingsAccessProvider` from /roles/me. The role code is still what the tenant switcher
   // shows; it no longer decides the navigation.
   const { canSee, loading: accessLoading } = useSettingsAccess();
-  const visibleGroups = visibleNavGroups(SETTINGS_NAV_GROUPS, canSee);
+  // The sector decides what the shop's own settings pages are. `null` until the shell answers,
+  // and null filters nothing: a slow read must never empty the Center.
+  const { shell } = useAppShell();
+  const sectorModules = React.useMemo(
+    () => (shell?.modules ? new Set(shell.modules.map((module) => module.key)) : null),
+    [shell],
+  );
+  const visibleGroups = visibleNavGroups(SETTINGS_NAV_GROUPS, canSee, sectorModules);
   const section = sectionByPath(pathname);
-  const maySeeSection = section ? canSee(section) : true;
+  const maySeeSection = section
+    ? canSee(section) && sectionIsInApplication(section, sectorModules)
+    : true;
   const logoutLabel = lang === "ar" ? "تسجيل الخروج" : "Sign out";
 
   async function handleLogout() {

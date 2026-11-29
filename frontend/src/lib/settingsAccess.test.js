@@ -4,6 +4,7 @@ import {
   canWriteSettings,
   loadSettingsAccess,
   resetSettingsAccess,
+  sectionIsInApplication,
   visibleNavGroups,
   SETTINGS_READ,
   SETTINGS_WRITE,
@@ -153,6 +154,72 @@ describe("the sidebar under a grant", () => {
     const visible = visibleNavGroups(groups, (item) => canSeeSection(null, item));
     expect(visible.flatMap((group) => group.items)).toHaveLength(
       groups.flatMap((group) => group.items).length
+    );
+  });
+});
+
+describe("the sector decides the shop's settings pages", () => {
+  const groups = SETTINGS_NAV_GROUPS;
+
+  it("keeps the account's own sections whatever was bought", () => {
+    const core = new Set(["catalog", "inventory", "pos", "sales", "returns", "expenses", "reporting"]);
+    const routes = visibleNavGroups(groups, () => true, core).flatMap((group) =>
+      group.items.map((item) => item.to),
+    );
+    expect(routes.some((to) => to.startsWith("/settings/team"))).toBe(true);
+    expect(routes.some((to) => to.startsWith("/settings/security"))).toBe(true);
+    expect(routes.some((to) => to.startsWith("/settings/billing"))).toBe(true);
+  });
+
+  it("hides a module's section when the module is not in the shell", () => {
+    const core = new Set(["catalog", "inventory", "pos", "sales", "returns", "expenses", "reporting"]);
+    const routes = visibleNavGroups(groups, () => true, core).flatMap((group) =>
+      group.items.map((item) => item.to),
+    );
+    expect(routes.some((to) => to.startsWith("/settings/purchasing"))).toBe(false);
+    expect(routes.some((to) => to.startsWith("/settings/catalog"))).toBe(true);
+  });
+
+  it("shows the section again once the module is bought", () => {
+    const withPurchasing = new Set(["catalog", "purchasing"]);
+    const routes = visibleNavGroups(groups, () => true, withPurchasing).flatMap((group) =>
+      group.items.map((item) => item.to),
+    );
+    expect(routes.some((to) => to.startsWith("/settings/purchasing"))).toBe(true);
+  });
+
+  it("filters nothing while the shell is unknown", () => {
+    const all = groups.flatMap((group) => group.items).length;
+    const visible = visibleNavGroups(groups, () => true, null);
+    expect(visible.flatMap((group) => group.items)).toHaveLength(all);
+  });
+
+  it("never names a module the application does not have", () => {
+    const known = new Set([
+      "catalog",
+      "inventory",
+      "purchasing",
+      "pos",
+      "sales",
+      "returns",
+      "customers",
+      "expenses",
+      "reporting",
+      "integrations",
+      "ai",
+    ]);
+    for (const group of groups) {
+      for (const item of group.items) {
+        if (!item.module) continue;
+        expect(known.has(item.module)).toBe(true);
+      }
+    }
+  });
+
+  it("treats a section with no module as the account's", () => {
+    expect(sectionIsInApplication({ slug: "team" }, new Set(["catalog"]))).toBe(true);
+    expect(sectionIsInApplication({ slug: "purchasing", module: "purchasing" }, new Set(["catalog"]))).toBe(
+      false,
     );
   });
 });

@@ -65,6 +65,12 @@ export const SETTINGS_GROUP_KEYS = [
  * `to` is the section's LANDING page — the first page that is real today, never a route that
  * only redirects. `pages` lists the pages the section owns (only the live ones: a page the map
  * marks pending has nothing to edit and must not be a tab).
+ *
+ * `module` is the sector module that owns the section, when one does. The Center is the
+ * settings half of the same application the menu is the navigation half of: a shop that did
+ * not buy purchasing gets neither the purchasing menu row nor the purchasing settings page.
+ * A section with no `module` belongs to the account (profile, team, security, billing), not to
+ * a sector, so it is shown whatever was bought.
  */
 export const SETTINGS_SECTIONS = [
   {
@@ -128,6 +134,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "06",
     slug: "catalog",
+    module: "catalog",
     labelKey: "settings.nav.catalog",
     to: "/settings/catalog/product-settings",
     icon: Package,
@@ -143,6 +150,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "07",
     slug: "sales",
+    module: "sales",
     labelKey: "settings.nav.sales",
     to: "/settings/sales/sales-settings",
     icon: Receipt,
@@ -158,6 +166,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "08",
     slug: "pos",
+    module: "pos",
     labelKey: "settings.nav.pos",
     to: "/settings/pos/pos-settings",
     icon: ScanLine,
@@ -173,6 +182,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "09",
     slug: "inventory",
+    module: "inventory",
     labelKey: "settings.nav.inventory",
     to: "/settings/inventory/inventory-settings",
     icon: Boxes,
@@ -189,6 +199,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "10",
     slug: "purchasing",
+    module: "purchasing",
     labelKey: "settings.nav.purchasing",
     to: "/settings/purchasing/purchasing-settings",
     icon: Truck,
@@ -212,6 +223,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "11",
     slug: "customers",
+    module: "customers",
     labelKey: "settings.nav.customers",
     to: "/settings/customers/customer-data",
     icon: UserRound,
@@ -239,6 +251,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "12",
     slug: "channels",
+    module: "integrations",
     labelKey: "settings.nav.channels",
     to: "/settings/channels",
     icon: MessageSquare,
@@ -257,6 +270,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "13",
     slug: "ai",
+    module: "ai",
     labelKey: "settings.nav.ai",
     to: "/settings/ai",
     icon: Sparkles,
@@ -278,6 +292,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "14",
     slug: "analytics",
+    module: "reporting",
     labelKey: "settings.nav.analytics",
     to: "/settings/analytics/metrics-and-indicators",
     icon: BarChart3,
@@ -310,6 +325,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "16",
     slug: "notifications",
+    module: "integrations",
     labelKey: "settings.nav.workspaceNotifications",
     to: "/settings/notifications/notification-channels",
     icon: Bell,
