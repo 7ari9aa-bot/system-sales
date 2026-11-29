@@ -297,3 +297,37 @@ exactly that state — which is how the earlier release became a crash loop. Bei
 refuses, a fork still refuses, an uninitialized database still refuses; being ahead now logs a
 warning and serves, because an ahead schema is additive. So this release went out in two steps:
 the guard first, then the migration and the code that needs it.
+
+## 2026-11-29 — ملكية القيود الفريدة ونموذج الفروع: مقفول بدليل
+
+**البند:** حد الفروع وقيود التفرد الباقية (`workspace-location-model`).
+
+**حد الفروع على المواقع مش الأنشطة** — `HierarchyService._assert_branch_allowed` بيتحقق عند إنشاء
+Location، وإنشاء نشاط جديد مابقاش بيتقيّد بعدد الفروع، وإجابة التسجيل بتنشئ الفروع الفعلية بأسمائها.
+تحقق إنتاج: تسجيل بـ٣ فروع أنشأ ٣ فروع، وفرع رابع اترفض 400.
+
+**أربعة قيود اتنقلت من الحساب للمتجر** (`fe2026112907`): اسم مجموعة المقاسات، اسم اللون، كود قائمة
+الأسعار، كود قاعدة الخصم. كلها بقت `(tenant_id, workspace_id, name|code)` بـ`NULLS NOT DISTINCT`
+عشان الصف اللي `workspace_id IS NULL` يفضل فريد ضد نفسه. القرار الكامل وسببه مكتوب في
+`docs/reviews/constraint-ownership.md`، ومحمي بـ٦ اختبارات في `tests/test_constraint_ownership.py`
+بتقرأ الموديلز والميجريشن وترفض الشكل القديم.
+
+**اللي فشل واتصلح في نفس اليوم** — درس يستاهل التسجيل:
+1. `fe2026112907` كتب أسماء الجداول بدون schema، والجداول في `apparel`، فالميجريشن فشل عند الإقلاع
+   والتطبيق قام سليم على الختم القديم. الدرس: الفشل الصامت في الميجريشن مش بيوقف الخدمة، لازم يتأكد
+   من `alembic_version` بعد كل نشر.
+2. إضافة `WorkspaceScopeMixin` للموديل مش زي إضافة أعمدته للجدول: الميكسن بيعرّف `workspace_id`
+   و`location_id` مع بعض، والميجريشن ضاف الأول بس، فكل قراءة وكتابة لمقاسات وألوان المحل ردت 500
+   (`column shop_size_sets.location_id does not exist`). `fe2026112908` ضاف العمود الناقص وربطه
+   بـ`locations` بـ`ON DELETE SET NULL`، وحارس جديد بيقرأ الميكسن ويرفض أي جدول ياخده من غير
+   ميجريشن لكل عمود فيه.
+3. خطأ تسمية: `_scope` اتعمل `_scope_guard` والنداءات فضلت `_scope`، فالشاشة ردت 500.
+
+**تحقق إنتاج (2026-11-29):** متجرين تحت حساب واحد كل واحد حفظ نفس اسم اللون «اختبار القيد» ونفس
+كود قائمة الأسعار `retail-test` بنجاح، وتكرار نفس الاسم أو نفس الكود داخل متجر واحد اترفض بـ`23505`
+على `uq_shop_colours_tenant_workspace_name` و`uq_price_lists_tenant_workspace_code`. الـAPI:
+`PUT/GET /apparel/options` رجع 200 بألوان المتجر نفسه. بعد التنظيف الإنتاج رجع ٤٦ تينانت و٢٦
+workspace و٣٠ مستخدم، و`/healthz` و`/readyz` 200، والختم `fe2026112908`.
+
+**باقي من نفس العائلة (بند جديد):** `business.vertical` و`business.setup_state` لسه على الحساب،
+فمالك عنده متجرين لازم يكونوا نفس القطاع. ملكية الخدمات المشتركة ومزودوها مش ملك Apparel وده مقصود.
