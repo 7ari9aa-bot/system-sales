@@ -353,6 +353,11 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         "inventory.dead_stock_days",  # core/dead_stock_report.py::DeadStockReportService.report
         "business.vertical",  # core/shop_type.py::choose_vertical
         "business.setup_state",  # core/activity_setup.py::read_state
+        # The answers the signup form used to collect and drop, now written by the same hook that
+        # records the terms. Listed here because a module outside settings names them.
+        "business.branches_count",  # core/activity_setup.py::record_signup_choices
+        "business.store_type",  # core/activity_setup.py::record_signup_choices
+        "business.product_focus",  # core/activity_setup.py::record_signup_choices
         "business.type",  # core/shop_type.py::choose_vertical (derived from vertical)
         "reports.managers_see_profit",  # core/profit_report.py::_ProfitGate
         "business.terms_accepted_at",  # identity/services/auth.py::_record_signup_choices (record)
@@ -619,6 +624,63 @@ _reg(
             "Apparel, pharmacy, restaurant or general. It sets which capabilities "
             "start on; you can change each one."
         ),
+    )
+)
+
+# What the shop told us about itself at signup. Written once by the registration form
+# (core/activity_setup.py::record_signup_choices) and editable afterwards from the business profile.
+# They are the answers the signup used to collect and drop: how many branches the shop runs, what
+# kind of shop it is, and which customers it dresses. Nothing reads them to change behaviour yet
+# except the settings screen that shows them, which is why they are NOT in ENFORCED_KEYS.
+STORE_TYPES: tuple[str, ...] = ("shop", "multi_branch", "online", "showroom")
+_reg(
+    SettingDef(
+        key="business.store_type",
+        domain="business",
+        type=SettingType.ENUM,
+        default="shop",
+        scopes=(Scope.TENANT, Scope.WORKSPACE),
+        allowed_values=STORE_TYPES,
+        label_ar="نوع المحل",
+        label_en="Store type",
+        description_ar=(
+            "محل أرضي، أو أكثر من فرع، أو متجر إلكتروني، أو معرض بمخزن مركزي. "
+            "يحدد شكل التشغيل اللي بيبدأ بيه النظام."
+        ),
+        description_en=(
+            "A shop on the street, more than one branch, an online store, or a showroom "
+            "with a central warehouse. It sets the shape the system starts with."
+        ),
+    )
+)
+_reg(
+    SettingDef(
+        key="business.branches_count",
+        domain="business",
+        type=SettingType.NUMBER,
+        default=1,
+        scopes=(Scope.TENANT, Scope.WORKSPACE),
+        min_value=1,
+        max_value=50,
+        label_ar="عدد الفروع",
+        label_en="Number of branches",
+        description_ar="عدد الفروع اللي المحل بيفتحها فعلاً، مش عدد الأنشطة.",
+        description_en="How many branches the shop actually runs, not how many businesses it has.",
+    )
+)
+PRODUCT_FOCUS: tuple[str, ...] = ("men", "women", "kids", "mixed")
+_reg(
+    SettingDef(
+        key="business.product_focus",
+        domain="business",
+        type=SettingType.ENUM,
+        default="mixed",
+        scopes=(Scope.TENANT, Scope.WORKSPACE),
+        allowed_values=PRODUCT_FOCUS,
+        label_ar="اللي بتبيعه",
+        label_en="What you sell",
+        description_ar="رجالي، حريمي، أطفال، أو مختلط. بيمشي على تصنيفات البداية والتقارير.",
+        description_en="Men, women, kids or mixed. It drives the starting categories and reports.",
     )
 )
 

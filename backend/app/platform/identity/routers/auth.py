@@ -96,6 +96,9 @@ async def register(
             terms_accepted=body.terms_accepted,
             phone=body.phone,
             application_key=body.application_key,
+            branches_count=body.branches_count,
+            store_type=body.store_type,
+            product_focus=body.product_focus,
             offer_activity_setup=True,
         )
     except service.EmailAlreadyRegistered:

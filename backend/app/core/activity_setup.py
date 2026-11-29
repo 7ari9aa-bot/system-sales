@@ -168,6 +168,20 @@ async def record_signup_choices(
         await _settings(session, tenant_id).set(
             TERMS_KEY, datetime.now(UTC).isoformat(timespec="seconds"), user_id=user_id
         )
+    # The three answers that shape the store. Written only when the form sent them, so a client
+    # that never asked keeps the registry default instead of a guess dressed as an answer.
+    for key, field in _SHAPE_KEYS:
+        value = choices.get(field)
+        if value is not None:
+            await _settings(session, tenant_id).set(key, value, user_id=user_id)
+
+
+# (setting key, the signup field that carries it)
+_SHAPE_KEYS: tuple[tuple[str, str], ...] = (
+    ("business.branches_count", "branches_count"),
+    ("business.store_type", "store_type"),
+    ("business.product_focus", "product_focus"),
+)
 
 
 register_signup_choices_hook(record_signup_choices)

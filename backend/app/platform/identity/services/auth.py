@@ -116,6 +116,9 @@ class AuthService:
         terms_accepted: bool | None = None,
         phone: str | None = None,
         application_key: str | None = None,
+        branches_count: int | None = None,
+        store_type: str | None = None,
+        product_focus: str | None = None,
         offer_activity_setup: bool = False,
     ) -> tuple[User, Tenant]:
         """Create user + tenant + owner membership + seeded defaults.
@@ -220,7 +223,13 @@ class AuthService:
                 session,
                 tenant.id,
                 user.id,
-                {"offer_activity_setup": offer_activity_setup, "terms_accepted": terms_accepted},
+                {
+                    "offer_activity_setup": offer_activity_setup,
+                    "terms_accepted": terms_accepted,
+                    "branches_count": branches_count,
+                    "store_type": store_type,
+                    "product_focus": product_focus,
+                },
             )
         from app.core.tenancy import dispatch_tenant_created_hooks
 

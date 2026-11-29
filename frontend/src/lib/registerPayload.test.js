@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COUNTRIES, registerPayload } from "./registerPayload";
+import { COUNTRIES, PRODUCT_FOCUS, STORE_TYPES, registerPayload } from "./registerPayload";
 
 const base = { email: "a@b.dev", password: "pw-123456" };
 
@@ -42,5 +42,28 @@ describe("the new fields", () => {
   });
   it("the list is exactly the two live markets", () => {
     expect(COUNTRIES.map((c) => c.code)).toEqual(["EG", "SA"]);
+  });
+});
+
+describe("the three answers that shape the store", () => {
+  const base = { email: "a@b.com", password: "longenough", shopName: "محل", country: "EG", terms: true, fullName: "حامد", phone: "01000000000", applicationKey: "apparel" };
+
+  it("sends branches, store type and product focus when they are real", () => {
+    const body = registerPayload({ ...base, branchesCount: "3", storeType: "multi_branch", productFocus: "women" });
+    expect(body.branches_count).toBe(3);
+    expect(body.store_type).toBe("multi_branch");
+    expect(body.product_focus).toBe("women");
+  });
+
+  it("never sends a value the server does not accept", () => {
+    const body = registerPayload({ ...base, branchesCount: "0", storeType: "kiosk", productFocus: "pets" });
+    expect(body).not.toHaveProperty("branches_count");
+    expect(body).not.toHaveProperty("store_type");
+    expect(body).not.toHaveProperty("product_focus");
+  });
+
+  it("keeps the closed lists in step with the server", () => {
+    expect(STORE_TYPES).toEqual(["shop", "multi_branch", "online", "showroom"]);
+    expect(PRODUCT_FOCUS).toEqual(["men", "women", "kids", "mixed"]);
   });
 });

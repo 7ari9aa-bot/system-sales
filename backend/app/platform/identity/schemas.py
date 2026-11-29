@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
@@ -36,18 +37,57 @@ class RegisterRequest(BaseModel):
 
     captcha_token: str | None = Field(default=None, max_length=2048)
 
-    # The shop's own name, the market it trades in, and whether the owner accepted the terms. All
-    # optional: an email and a password alone still make an account, exactly as before.
-    shop_name: str | None = Field(default=None, max_length=255)
-    country_code: str | None = Field(default=None, max_length=2)
-    terms_accepted: bool | None = None
+    # Signup is a shop opening an account, not an email opening one: the form asks for the shop,
+    # the market, the owner's phone, the application and the terms, and the server refuses a
+    # payload missing any of them. They were optional here while the form was the only thing
+    # enforcing them, so an API caller could create a store with no name, no phone, no market and
+    # no accepted terms, and the chosen application could not be trusted either.
+    shop_name: str = Field(min_length=2, max_length=255)
+    country_code: str = Field(min_length=2, max_length=2)
+    terms_accepted: bool
+
+    # What the shop told us about itself, so the store it opens is shaped by the answers instead of
+    # by a default. Optional on the wire for one release so a tab opened before this deploy still
+    # finishes; the form always sends them, and the defaults are the honest ones (one branch,
+    # a shop on the street, mixed customers).
+    branches_count: int | None = Field(default=None, ge=1, le=50)
+    store_type: Literal["shop", "multi_branch", "online", "showroom"] | None = None
+    product_focus: Literal["men", "women", "kids", "mixed"] | None = None
+
+    @field_validator("terms_accepted")
+    @classmethod
+    def _terms_must_be_accepted(cls, value):
+        if value is not True:
+            raise ValueError("terms_accepted must be true to open a store")
+        return value
+
+    @field_validator("country_code", mode="before")
+    @classmethod
+    def _normalise_country(cls, value):
+        """Accept "eg", " EG " and store "EG" — a market is not a reason to refuse a signup."""
+        if value is None:
+            return None
+        text = str(value).strip().upper()
+        if len(text) != 2 or not text.isalpha():
+            raise ValueError("country_code must be a two-letter market code")
+        return text
+
+    @field_validator("shop_name", mode="before")
+    @classmethod
+    def _clean_shop_name(cls, value):
+        if value is None:
+            return None
+        text = " ".join(str(value).split())
+        if len(text) < 2:
+            raise ValueError("shop_name is required")
+        return text
 
     # The person the account belongs to, and the application it opens on. Both optional on the
     # wire so an older client keeps working; a client that sends them gets the sector it asked
     # for, and an unknown or not-yet-open sector is refused with a reason rather than silently
     # opening a store the customer did not choose.
-    phone: str | None = Field(default=None, max_length=32)
-    application_key: str | None = Field(default=None, max_length=64, pattern=r"^[a-z_]+$")
+    phone: str = Field(min_length=6, max_length=32)
+    application_key: str = Field(max_length=64, pattern=r"^[a-z_]+$")
 
     @field_validator("phone", mode="before")
     @classmethod

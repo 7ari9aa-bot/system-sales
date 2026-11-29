@@ -33,6 +33,11 @@ export default function Register() {
   });
   const [shopName, setShopName] = useState("");
   const [country, setCountry] = useState("EG");
+  // Three answers the store is built from: how many branches, what kind of shop, and who it
+  // dresses. Asked here once, then editable from the business profile.
+  const [branchesCount, setBranchesCount] = useState(1);
+  const [storeType, setStoreType] = useState("shop");
+  const [productFocus, setProductFocus] = useState("mixed");
   const [terms, setTerms] = useState(false);
   const [error, setError] = useState("");
   const { register, login } = useAuth();
@@ -61,7 +66,10 @@ export default function Register() {
     }
     setLoading(true);
     try {
-      await register(registerPayload({ email, password, captchaToken, shopName, country, terms, fullName, phone, applicationKey }));
+      await register(registerPayload({
+        email, password, captchaToken, shopName, country, terms, fullName, phone, applicationKey,
+        branchesCount, storeType, productFocus,
+      }));
       await login(email, password);
       window.location.href = safeReturnTo();
     } catch (err) {
@@ -155,6 +163,30 @@ export default function Register() {
           <select id="country" value={country} onChange={(e) => setCountry(e.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
             {COUNTRIES.map((k) => (<option key={k.code} value={k.code}>{locale === "en" ? k.en : k.ar}</option>))}
           </select>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="store-type" dir="auto">{tx(c("نوع المحل", "Store type"), locale)}</Label>
+          <select id="store-type" value={storeType} onChange={(e) => setStoreType(e.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" required>
+            <option value="shop">{tx(c("محل أرضي ببيع مباشر", "A shop on the street"), locale)}</option>
+            <option value="multi_branch">{tx(c("أكثر من فرع", "More than one branch"), locale)}</option>
+            <option value="online">{tx(c("متجر إلكتروني", "An online store"), locale)}</option>
+            <option value="showroom">{tx(c("معرض بمخزن مركزي", "A showroom with a central warehouse"), locale)}</option>
+          </select>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <div className="space-y-2">
+            <Label htmlFor="branches" dir="auto">{tx(c("عدد الفروع", "Branches"), locale)}</Label>
+            <Input id="branches" type="number" inputMode="numeric" min={1} max={50} value={branchesCount} onChange={(e) => setBranchesCount(e.target.value)} required />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="product-focus" dir="auto">{tx(c("اللي بتبيعه", "What you sell"), locale)}</Label>
+            <select id="product-focus" value={productFocus} onChange={(e) => setProductFocus(e.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" required>
+              <option value="men">{tx(c("رجالي", "Men"), locale)}</option>
+              <option value="women">{tx(c("حريمي", "Women"), locale)}</option>
+              <option value="kids">{tx(c("أطفال", "Kids"), locale)}</option>
+              <option value="mixed">{tx(c("مختلط", "Mixed"), locale)}</option>
+            </select>
+          </div>
         </div>
         <label className="flex items-start gap-2 text-sm" htmlFor="terms">
           <input id="terms" type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} className="mt-1" />
