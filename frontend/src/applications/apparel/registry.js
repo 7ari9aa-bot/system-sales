@@ -62,7 +62,6 @@ export const apparelSections = [
     items: [
       { path: "/apparel/expenses", currentPath: "/cashier/expenses", label: "المصروفات", module: "expenses", permission: "apparel.expenses.view" },
       { path: "/apparel/reports", currentPath: "/cashier/reports", label: "التقارير", module: "reporting", permission: "apparel.reports.view" },
-      { path: "/apparel/assistant", currentPath: "/sales-assistant", label: "المساعد الذكي", module: "ai", permission: "apparel.ai.manage" },
     ],
   },
   {
