@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shellNavGroups } from "@/lib/appShell";
+import { shellHasModule, shellModuleCards, shellNavGroups } from "@/lib/appShell";
 
 const SHELL = {
   application: "apparel",
@@ -70,5 +70,65 @@ describe("shellNavGroups", () => {
       modules: [{ key: "ai", application: "apparel.ai_support", routes: [] }],
     });
     expect(groups).toEqual([]);
+  });
+});
+
+describe("shellModuleCards", () => {
+  it("gives one card per module, pointing at its first real screen", () => {
+    const cards = shellModuleCards(SHELL);
+    expect(cards[0]).toMatchObject({
+      key: "catalog",
+      title: "المنتجات والتصنيفات",
+      to: "/products",
+      screens: 2,
+    });
+    expect(cards.map((card) => card.key)).toEqual(["catalog", "purchasing", "integrations"]);
+  });
+
+  it("never sends the owner to a wildcard route", () => {
+    const cards = shellModuleCards({
+      modules: [
+        {
+          key: "ai",
+          title_ar: "المساعد",
+          routes: [
+            { path: "/ai/*", title_ar: "المساعد" },
+            { path: "/ai/chat", title_ar: "المحادثة", legacy_path: "/sales-assistant" },
+          ],
+        },
+      ],
+    });
+    expect(cards).toHaveLength(1);
+    expect(cards[0].to).toBe("/sales-assistant");
+  });
+
+  it("skips a module whose every screen is a wildcard", () => {
+    const cards = shellModuleCards({
+      modules: [{ key: "ai", title_ar: "المساعد", routes: [{ path: "/ai/*" }] }],
+    });
+    expect(cards).toEqual([]);
+  });
+
+  it("answers in English when the interface is English", () => {
+    const cards = shellModuleCards(
+      { modules: [{ key: "catalog", title_ar: "المنتجات", title_en: "Catalog", routes: [{ path: "/p" }] }] },
+      "en",
+    );
+    expect(cards[0].title).toBe("Catalog");
+  });
+
+  it("draws nothing while the shell is unknown", () => {
+    expect(shellModuleCards(null)).toEqual([]);
+    expect(shellModuleCards({})).toEqual([]);
+  });
+});
+
+describe("shellHasModule", () => {
+  it("answers yes, no, and not-known-yet differently", () => {
+    expect(shellHasModule(SHELL, "catalog")).toBe(true);
+    expect(shellHasModule(SHELL, "inventory")).toBe(false);
+    // Unknown is not denial: the dashboard must not empty itself before the answer lands.
+    expect(shellHasModule(null, "inventory")).toBeNull();
+    expect(shellHasModule({}, "inventory")).toBeNull();
   });
 });

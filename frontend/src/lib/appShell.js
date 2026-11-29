@@ -75,3 +75,41 @@ export function shellNavGroups(shell) {
 
   return [...groups.values()].filter((group) => group.items.length > 0);
 }
+
+/**
+ * One card per module the sector gives this shop, in manifest order.
+ *
+ * The dashboard is the shop's front door, so it must answer the same question the menu does:
+ * what does THIS application contain? A card carries the module's own name, how many screens
+ * it has, and the first real screen to open — never a wildcard route, which would land the
+ * owner on a 404 dressed as a feature.
+ *
+ * Empty when the shell is unknown: the dashboard keeps its old shape until the answer lands.
+ */
+export function shellModuleCards(shell, lang = "ar") {
+  const modules = shell?.modules;
+  if (!Array.isArray(modules)) return [];
+  const cards = [];
+  for (const module of modules) {
+    const screens = (module.routes || []).filter(
+      (route) => (route.legacy_path || route.path) && !String(route.legacy_path || route.path).includes("*"),
+    );
+    const first = screens[0];
+    if (!first) continue;
+    cards.push({
+      key: module.key,
+      title: (lang === "en" ? module.title_en : module.title_ar) || module.title_ar || module.key,
+      application: module.application || null,
+      screens: screens.length,
+      to: first.legacy_path || first.path,
+    });
+  }
+  return cards;
+}
+
+/** Whether the sector includes a module. Unknown shell answers `null`, never `false`. */
+export function shellHasModule(shell, key) {
+  const modules = shell?.modules;
+  if (!Array.isArray(modules)) return null;
+  return modules.some((module) => module.key === key);
+}
