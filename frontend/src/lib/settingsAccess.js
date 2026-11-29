@@ -103,11 +103,34 @@ export function canWriteSettings(access) {
  * A pure function of (groups, canSee) so the rule can be tested without a browser, and so the
  * layout keeps no opinion of its own: it draws whatever this returns.
  */
-export function visibleNavGroups(groups, canSee) {
+export function visibleNavGroups(groups, canSee, modules = null) {
   return groups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => canSee(item) !== false),
+      items: group.items.filter(
+        (item) => canSee(item) !== false && sectionIsInApplication(item, modules),
+      ),
     }))
     .filter((group) => group.items.length > 0);
+}
+
+/**
+ * Whether the sector this account opened on includes the section.
+ *
+ * `modules` is the set of module keys `/applications/shell` returned, or `null` when that
+ * answer has not arrived. Unknown is not denial, exactly as with the grant above: a slow or
+ * failed shell read must not empty the Center, so only a known shell filters anything.
+ *
+ * A section with no `module` belongs to the account — profile, team, security, billing — and
+ * is never filtered by sector. Only the shop's own operations are.
+ */
+export function sectionIsInApplication(section, modules) {
+  if (!modules) return true;
+  // A platform section configures the platform, not the shop's trade (automation engine,
+  // data-retention policy, security governance, developer keys). The sector application is the
+  // shop's console, so it does not carry them; their routes still work for the platform console.
+  if (section?.surface === "platform") return false;
+  const owner = section?.module;
+  if (!owner) return true;
+  return modules.has(owner);
 }

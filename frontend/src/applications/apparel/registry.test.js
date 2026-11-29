@@ -32,7 +32,8 @@ const backendPermissions = readFileSync(
 const appJsx = readFileSync(resolve(repo, "frontend/src/App.jsx"), "utf8");
 
 function backendRoutePaths() {
-  return [...backendRoutes.matchAll(/ApparelRoute\("(\/apparel[^"]*)"/g)].map((m) => m[1]);
+  // الشاشات الطويلة بتتكسّر على أسطر، فالقراءة تسمح بمسافة أو سطر جديد بعد القوس.
+  return [...backendRoutes.matchAll(/ApparelRoute\(\s*"(\/apparel[^"]*)"/g)].map((m) => m[1]);
 }
 
 function backendPermissionCodes() {
@@ -78,6 +79,8 @@ describe("سجل تطبيق الملابس", () => {
   it("يشير إلى مسارات موجودة فعلاً في App.jsx", () => {
     const missing = apparelScreens
       .map((screen) => screen.currentPath)
+      // شاشة جديدة مالهاش مسار قديم: مفيش حاجة نتحقق منها، مش مخالفة.
+      .filter(Boolean)
       .filter((path) => {
         const first = path.split("/")[1];
         return !(

@@ -5,10 +5,14 @@ import { currentVisitorId } from "@/lib/visitorId";
 /** /api/v1/auth/google/authorize with where to land and which visitor this is.
  *  The visitor id is only attached when the tracker already created one (never
  *  invented here), mirroring email signup. */
-export function googleAuthorizeUrl(returnTo = "/dashboard", visitorId = currentVisitorId()) {
+export function googleAuthorizeUrl(returnTo = "/dashboard", visitorId = currentVisitorId(), options = {}) {
   const params = new URLSearchParams();
   if (returnTo && returnTo !== "/dashboard" && returnTo !== "/") params.set("returnTo", returnTo);
   if (visitorId) params.set("visitor_id", visitorId);
+  // Google replaces the email field, nothing else: the application the person was looking at
+  // travels with the round trip so the completion screen does not ask for it again.
+  if (options.app) params.set("app", options.app);
+  if (options.intent) params.set("intent", options.intent);
   const qs = params.toString();
   return `/api/v1/auth/google/authorize${qs ? `?${qs}` : ""}`;
 }

@@ -15,8 +15,20 @@ import {
   Camera,
   ChevronDown,
   Loader2,
+  Package,
+  Boxes,
+  Truck,
+  ShoppingCart,
+  Receipt,
+  RotateCcw,
+  Wallet,
+  LineChart,
+  MessagesSquare,
+  Bot,
 } from "lucide-react";
 import { toCashierNav } from "@/applications/apparel/components/layout/navItems";
+import { shellNavGroups, useAppShell } from "@/lib/appShell";
+
 import { useI18n, useT } from "@/lib/i18n";
 import { useTheme } from "@/lib/themeContext";
 import { cn } from "@/lib/utils";
@@ -36,7 +48,23 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-export default function Sidebar({ open, onClose, collapsed = false, onToggleCollapse }) {
+// أيقونة كل وحدة بتيجي من مفتاحها في المانيفست، مش من مسارها،
+// فإضافة شاشة جديدة ما بتحتاجش تعديل في السايدبار.
+const MODULE_ICONS = {
+  catalog: Package,
+  inventory: Boxes,
+  purchasing: Truck,
+  pos: ShoppingCart,
+  sales: Receipt,
+  returns: RotateCcw,
+  customers: Users,
+  expenses: Wallet,
+  reporting: LineChart,
+  integrations: MessagesSquare,
+  ai: Bot,
+};
+
+export default function Sidebar({ open, onClose, collapsed = false, onToggleCollapse, apparelOnly = false }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const t = useT();
@@ -60,6 +88,12 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
   }, [navigate]);
 
   // شارات حقيقية: غير المقروء من read model السيرفر، والمخزون من النطاقين
+  const { shell } = useAppShell();
+  // السيرفر هو اللي قرر لكل شاشة هل المستخدم ده بيدخلها (allowed)، فالبند بيظهر على كلامه:
+  // بند ممنوع مايظهرش، وبند مجهول (allowed مش موجود) يفضل ظاهر لأن المجهول مش منع.
+  const shellGroups = shellNavGroups(shell)
+    .map((group) => ({ ...group, items: group.items.filter((item) => item.allowed !== false) }))
+    .filter((group) => group.items.length > 0);
   const live = useSalesStats();
   const unread = live?.unread ?? null;
   const stockIssues = live?.lowStock == null || live?.outOfStock == null
@@ -81,22 +115,63 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
     }
   }
 
-  const NAV = [
+  // داخل تطبيق الملابس: القائمة هي اللي السيرفر قالها للمحل بس، ومفيش أي بند
+  // مكتوب بالإيد (المساعد، التحليلات، الموقع) ولا رجوع لداشبورد المنصة.
+  const NAV = apparelOnly
+    ? [
+        ...(shellGroups.length
+          ? shellGroups.map((group) => ({
+              section: group.title,
+              items: group.items.map((item) => ({
+                ...item,
+                icon: MODULE_ICONS[item.module] || Package,
+                badge: item.to === "/apparel/inventory" || item.to === "/inventory" ? stockIssues : undefined,
+              })),
+            }))
+          : toCashierNav().map((group) => ({
+              section: t(group.titleKey, group.title),
+              items: group.items.map((item) => ({ ...item })),
+            }))),
+        {
+          section: t("nav.settings"),
+          items: [{ to: "/settings", label: t("nav.settings"), icon: Settings }],
+        },
+      ]
+    : [
     { section: t("nav.workspace"), items: [{ to: "/dashboard", label: t("nav.home"), icon: LayoutDashboard, end: true }] },
-    {
-      section: t("nav.engage"),
-      items: [
-        { to: "/inbox", also: ["/instagram", "/facebook"], label: t("nav.inbox"), icon: Inbox, badge: unread },
-        { to: "/customers", label: t("nav.customers"), icon: Users },
-      ],
-    },
-    ...toCashierNav().map((group) => ({
-      section: t(group.titleKey, group.title),
-      items: group.items.map((item) => ({
-        ...item,
-        badge: item.to === "/cashier/inventory" ? stockIssues : item.badge,
-      })),
-    })),
+    // لما السيرفر يقول الفروع، صندوق الرسائل والعملاء بيجوا من الوحدات نفسها
+    ...(shellGroups.length
+      ? []
+      : [
+          {
+            section: t("nav.engage"),
+            items: [
+              { to: "/inbox", also: ["/instagram", "/facebook"], label: t("nav.inbox"), icon: Inbox, badge: unread },
+              { to: "/customers", label: t("nav.customers"), icon: Users },
+            ],
+          },
+        ]),
+    ...(shellGroups.length
+      ? shellGroups.map((group) => ({
+          section: group.title,
+          items: group.items.map((item) => ({
+            ...item,
+            icon: MODULE_ICONS[item.module] || Package,
+            badge:
+              item.to === "/inventory"
+                ? stockIssues
+                : item.to === "/inbox"
+                  ? unread
+                  : undefined,
+          })),
+        }))
+      : toCashierNav().map((group) => ({
+          section: t(group.titleKey, group.title),
+          items: group.items.map((item) => ({
+            ...item,
+            badge: item.to === "/cashier/inventory" ? stockIssues : item.badge,
+          })),
+        }))),
     {
       section: t("nav.grow"),
       items: [
@@ -108,7 +183,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
         { to: "/website", label: t("nav.website"), icon: Globe },
       ],
     },
-  ];
+    ];
 
   return (
     <>

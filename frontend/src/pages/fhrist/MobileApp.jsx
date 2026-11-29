@@ -122,7 +122,7 @@ export default function MobileApp({ locale }) {
         <div className="container detail-grid">
           <div>
             <span className="eyebrow">
-              <Laptop size={15} /> {tx(c('مركز تحميل التطبيقات | ديسكتوب وموبايل', 'App Download Center | Desktop & Mobile'), locale)}
+              <Laptop size={15} /> {tx(c('التنزيلات | برامج التشغيل للديسكتوب والموبايل', 'Downloads | Desktop & mobile installers'), locale)}
             </span>
             <h1>{tx(c('نظام كاشير ومبيعات متكامل لكل أجهزتك.', 'Full POS & Sales System for All Your Devices.'), locale)}</h1>
             <p className="hero-lede">

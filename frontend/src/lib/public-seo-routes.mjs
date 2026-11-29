@@ -27,8 +27,14 @@ const CORE_KEYS = [
   ['/download', 'download'],
 ];
 
-// Applications: one page per registered application, plus the index.
-export const APP_SLUGS = [
+// Sector applications: the business picks one, and it opens the account. `/apps` is their
+// index and `/apps/<sector>` one page each.
+export const SECTOR_APP_SLUGS = ['apparel', 'restaurants', 'pharmacies'];
+
+// Modules: the capabilities a sector application is built from. They used to live under
+// `/apps/<slug>`, which is why the old paths are still routed — a link in the wild must not
+// 404 just because the applications page now means something else.
+export const MODULE_SLUGS = [
   'retail-core',
   'retail-purchasing',
   'retail-warehouse',
@@ -86,7 +92,9 @@ export const HREFLANG_CODES = {
 export const PUBLIC_SEO_ROUTES = [
   ...CORE_KEYS.map(([path, key]) => ({ path, key })),
   ...SOLUTION_SLUGS.map((slug) => ({ path: `/solutions/${slug}`, key: `solution:${slug}` })),
-  ...APP_SLUGS.map((slug) => ({ path: `/apps/${slug}`, key: `app:${slug}` })),
+  ...MODULE_SLUGS.map((slug) => ({ path: `/modules/${slug}`, key: `module:${slug}` })),
+  ...SECTOR_APP_SLUGS.map((slug) => ({ path: `/apps/${slug}`, key: `sector:${slug}` })),
+  { path: '/modules', key: 'modules' },
   { path: '/solutions', key: 'solutions' },
   { path: '/blog', key: 'blog' },
   ...BLOG_SLUGS.map((slug) => ({ path: `/blog/${slug}`, key: `post:${slug}` })),
@@ -287,13 +295,43 @@ export function legacyPublicRedirects() {
   return redirects;
 }
 
-export const APP_PATH_PREFIXES = [
+/**
+ * The first segments that belong to the DASHBOARD tree (the shop, the till, settings,
+ * installing an application) rather than to the public marketing site.
+ *
+ * This is the one list. Two consumers read it and they used to disagree with the code
+ * around them: `vercel.mjs` sends these paths to index.html, and `PathRouter` in App.jsx
+ * decides whether a URL is a dashboard screen or a marketing page. PathRouter kept its own
+ * hardcoded copy and `/apparel` was not in it, so every canonical shop address
+ * (/apparel/expenses, /apparel/suppliers, ...) was answered by the marketing router's
+ * not-found page — the app and the routes were fine, the front door was pointing at the
+ * wrong building.
+ */
+export const APP_SHELL_PREFIXES = [
+  // Every first segment the application itself answers on. This list IS the host's
+  // SPA fallback: a path whose head is not here never reaches index.html, so the
+  // browser gets the static 404 page instead of the screen — which is how the till's
+  // pages came to answer 404 at the host while the routes inside the app were fine.
+  // `appPathPrefixes.test.js` reads App.jsx and refuses a route the list forgot.
+  //
   // The apparel application's canonical prefix. It was missing while /cashier was
   // present, so https://fihrist.world/apparel answered 404 at the host while the
   // legacy path served the app: a canonical URL that never reached the shell.
   'apparel',
   'dashboard', 'inbox', 'instagram', 'facebook', 'customers', 'products', 'inventory', 'pos', 'cashier', 'sales',
   'sales-assistant', 'marketing', 'ai', 'analytics', 'owner', 'usage', 'website', 'settings',
-  'orders', 'login', 'register', 'forgot-password', 'reset-password', 'verify-email',
+  'orders', 
+  // The till's screens, reachable by their own names as well as under /cashier.
+  'returns', 'exchanges', 'shifts', 'expenses', 'reports', 'activity-log', 'labels',
+  'suppliers', 'purchases', 'supplier-returns',
+  // Screens that are not a sector module: installing the application, and the old
+  // supply-chain address that now lands on inventory.
+  'install', 'supply-chain'
+];
+
+/** Every first segment the host sends to the app: the dashboard tree plus the auth screens. */
+export const APP_PATH_PREFIXES = [
+  ...APP_SHELL_PREFIXES,
+  'login', 'register', 'forgot-password', 'reset-password', 'verify-email',
   'accept-invitation',
 ];
