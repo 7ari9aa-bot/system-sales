@@ -60,7 +60,12 @@ def test_every_module_carries_the_screens_and_the_legacy_path() -> None:
     }
 
     purchases = by_key["purchasing"]["routes"]
-    assert [route["path"] for route in purchases] == ["/apparel/purchases", "/apparel/suppliers"]
+    assert sorted(route["path"] for route in purchases) == [
+        "/apparel/purchases",
+        "/apparel/purchases/receiving",
+        "/apparel/suppliers",
+        "/apparel/suppliers/payments",
+    ]
     assert purchases[0]["legacy_path"] == "/supply-chain"
 
 

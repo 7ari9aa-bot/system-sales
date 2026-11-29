@@ -151,13 +151,21 @@ async def test_install_route_only_touches_the_workspace_in_the_context(monkeypat
     assert result["installed"] == ["apparel"]
 
 
-async def test_install_route_refuses_a_context_without_a_workspace() -> None:
+async def test_install_route_refuses_a_context_without_a_workspace(monkeypatch) -> None:
     from fastapi import HTTPException
 
     from app.platform.applications import router as router_module
 
     ctx = _Ctx(states={}, entitled=set())
     ctx.workspace_id = None
+
+    async def no_default(session, *, tenant_id):
+        return None
+
+    # The route falls back to the account's default branch, because a single-branch shop never
+    # sends an X-Workspace-Id. This account has no branch at all, so the fallback finds nothing
+    # and the route must still refuse with 409 instead of installing into the void.
+    monkeypatch.setattr(router_module, "default_workspace", no_default)
     with pytest.raises(HTTPException) as raised:
         await router_module.install_applications(ctx)
     assert raised.value.status_code == 409
