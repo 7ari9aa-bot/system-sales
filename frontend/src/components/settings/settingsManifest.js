@@ -315,22 +315,6 @@ export const SETTINGS_SECTIONS = [
     },
   },
   {
-    id: "15",
-    surface: "platform",
-    slug: "automation",
-    labelKey: "settings.nav.automation",
-    to: "/settings/automation/workflows",
-    icon: Workflow,
-    // /settings/automation/workflows is the landing the router already redirects to.
-    pages: ["workflows", "rules", "triggers-and-events", "execution-attempts"],
-    // Record screens, not settings: the module that owns these rows is where they are
-    // read and changed. The tab stays as a short link so an old bookmark still lands
-    // somewhere true (the owner's rule: Settings configures, modules operate).
-    links: {
-      "execution-attempts": "/automation",
-    },
-  },
-  {
     id: "16",
     slug: "notifications",
     module: "integrations",
@@ -422,7 +406,7 @@ export const SETTINGS_NAV_GROUPS = [
   },
   {
     key: "settings.group.intelligence",
-    items: [byId("12"), byId("13"), byId("14"), byId("15"), byId("16"), byId("17")],
+    items: [byId("12"), byId("13"), byId("14"), byId("16"), byId("17")],
   },
   { key: "settings.group.advanced", items: [byId("18"), byId("19"), byId("20")] },
 ];

@@ -267,7 +267,6 @@ export const catalogApi = {
   setVariantPrice: (variantId, price) => patch(`/variants/${seg(variantId)}`, { price: toWire(price) }),
   setVariantActive: (variantId, isActive) => patch(`/variants/${seg(variantId)}`, { is_active: !!isActive }),
   archiveProduct: (id) => post(`/products/${seg(id)}/archive`, {}),
-  resolveBarcode: (value) => api(`/identifiers/barcode/${seg(value)}`),
 
   /** Stock IN/OUT/ADJUST as a ledger row. quantity is a positive integer; "adjust" SETS the balance to it. */
   moveStock: ({ variantId, warehouseId, direction, quantity, reason }) => {

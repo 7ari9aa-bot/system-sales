@@ -226,7 +226,7 @@ describe("the sector decides the shop's settings pages", () => {
   it("never offers a platform section inside a sector application", () => {
     // The automation engine, the data-retention policy, the security governance and the
     // developer keys configure the platform that hosts the shop, not the shop's trade.
-    for (const slug of ["automation", "data", "security", "developers"]) {
+    for (const slug of ["data", "security", "developers"]) {
       const section = sectionBySlug(slug);
       expect(section?.surface).toBe("platform");
       expect(sectionIsInApplication(section, new Set(["catalog", "sales"]))).toBe(false);
@@ -242,7 +242,7 @@ describe("the sector decides the shop's settings pages", () => {
     const canSee = () => true;
     const groups = visibleNavGroups(SETTINGS_NAV_GROUPS, canSee, new Set(["catalog"]));
     const shown = groups.flatMap((g) => g.items.map((i) => i.slug));
-    for (const slug of ["automation", "data", "security", "developers"]) {
+    for (const slug of ["data", "security", "developers"]) {
       expect(shown).not.toContain(slug);
     }
     for (const slug of ["workspace", "team", "store", "locations", "billing"]) {

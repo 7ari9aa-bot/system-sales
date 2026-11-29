@@ -15,6 +15,7 @@ still binds (`decision`), or a snapshot of a moment that has passed (`history`).
 | [../AGENTS.md](../AGENTS.md) | Start here: map of the repository, the rules, how to run it. Also read [../backend/AGENTS.md](../backend/AGENTS.md) for backend work. | live |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | The canonical architecture. | live |
 | [ARCHITECTURE_MAP.md](ARCHITECTURE_MAP.md) | Module-by-module map (Arabic/English). | live |
+| [FUNDAMENTALS.md](FUNDAMENTALS.md) | **The rules that cannot be broken** (the interface is built on what the backend serves, ownership, the chosen application decides). | live |
 | [AGENT_BRIEF.md](AGENT_BRIEF.md) | Rules for anyone (human or AI) changing the code. | live |
 | [RUNBOOK.md](RUNBOOK.md) | Operating the system in production. | live |
 

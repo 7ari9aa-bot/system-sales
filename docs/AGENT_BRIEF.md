@@ -12,6 +12,10 @@ worked here, including the mistakes.
 
 ---
 
+> **Binding rules live in [FUNDAMENTALS.md](FUNDAMENTALS.md).** Read it before your first
+> change: the interface is built on what the backend actually serves, and no screen, field or
+> button may exist without an endpoint behind it.
+
 ## 1. What this repo is
 
 This repository = **Sales OS / FIHRIST** — a multi-tenant conversational-commerce SaaS.
