@@ -631,7 +631,16 @@ class AccountClosureState(BaseModel):
 
 
 class WorkspaceMembershipOut(BaseModel):
-    """One workspace the person belongs to, as the switcher lists it."""
+    """One business the person belongs to, as the switcher lists it.
+
+    ``id`` is the ACCOUNT (tenant): the switcher compares it with the account the
+    session is in, and it is what a business is called everywhere in the product.
+    ``workspace_id`` is the hierarchy workspace inside that account — the value the
+    ``X-Workspace-Id`` header takes. They are not the same id and were being confused:
+    the switcher sent the account id as the header, the server looked for a workspace
+    with that id, found none and answered 403 "workspace not available for this
+    tenant", so a shop that switched businesses landed on a dead app.
+    """
 
     id: uuid.UUID
     name: str
@@ -639,6 +648,7 @@ class WorkspaceMembershipOut(BaseModel):
     role_code: str | None = None
     lifecycle_state: str
     is_active: bool
+    workspace_id: uuid.UUID | None = None
 
 
 class WorkspaceOverviewOut(BaseModel):
