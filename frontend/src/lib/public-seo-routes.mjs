@@ -296,6 +296,12 @@ export function legacyPublicRedirects() {
 }
 
 export const APP_PATH_PREFIXES = [
+  // Every first segment the application itself answers on. This list IS the host's
+  // SPA fallback: a path whose head is not here never reaches index.html, so the
+  // browser gets the static 404 page instead of the screen — which is how the till's
+  // pages came to answer 404 at the host while the routes inside the app were fine.
+  // `appPathPrefixes.test.js` reads App.jsx and refuses a route the list forgot.
+  //
   // The apparel application's canonical prefix. It was missing while /cashier was
   // present, so https://fihrist.world/apparel answered 404 at the host while the
   // legacy path served the app: a canonical URL that never reached the shell.
@@ -304,4 +310,10 @@ export const APP_PATH_PREFIXES = [
   'sales-assistant', 'marketing', 'ai', 'analytics', 'owner', 'usage', 'website', 'settings',
   'orders', 'login', 'register', 'forgot-password', 'reset-password', 'verify-email',
   'accept-invitation',
+  // The till's screens, reachable by their own names as well as under /cashier.
+  'returns', 'exchanges', 'shifts', 'expenses', 'reports', 'activity-log', 'labels',
+  'suppliers', 'purchases', 'supplier-returns',
+  // Screens that are not a sector module: installing the application, and the old
+  // supply-chain address that now lands on inventory.
+  'install', 'supply-chain',
 ];

@@ -170,6 +170,24 @@ const DashboardRoutes = () => (
         <Route path="/inventory" element={<Navigate to="/cashier/inventory" replace />} />
         <Route path="/supply-chain" element={<Navigate to="/cashier/inventory" replace />} />
         <Route path="/pos" element={<Navigate to="/cashier/pos" replace />} />
+        {/* The till's other screens, by the names the menu used before the /cashier
+            prefix: a bookmarked /returns or /suppliers must land on the screen, not on
+            the host's 404. Same rule as /products and /pos above. */}
+        <Route path="/returns/*" element={<Navigate to="/cashier/returns" replace />} />
+        <Route path="/exchanges/*" element={<Navigate to="/cashier/exchanges" replace />} />
+        <Route path="/shifts" element={<Navigate to="/cashier/shifts" replace />} />
+        <Route path="/sales/:invoiceId" element={<LegacyInvoiceRedirect />} />
+        <Route path="/sales" element={<Navigate to="/cashier/sales" replace />} />
+        <Route path="/expenses" element={<Navigate to="/cashier/expenses" replace />} />
+        <Route path="/reports" element={<Navigate to="/cashier/reports" replace />} />
+        <Route path="/activity-log" element={<Navigate to="/cashier/activity-log" replace />} />
+        <Route path="/labels" element={<Navigate to="/cashier/labels" replace />} />
+        <Route path="/suppliers" element={<Navigate to="/cashier/suppliers" replace />} />
+        <Route path="/purchases" element={<Navigate to="/cashier/purchases" replace />} />
+        <Route path="/supplier-returns" element={<Navigate to="/cashier/supplier-returns" replace />} />
+        <Route path="/inventory/movements" element={<Navigate to="/cashier/inventory/movements" replace />} />
+        <Route path="/inventory/stocktake" element={<Navigate to="/cashier/inventory/stocktake" replace />} />
+        <Route path="/inventory/import" element={<Navigate to="/cashier/inventory/import" replace />} />
         {/* The manual sales workspace is gone; the cashier took its place. Old
             links (bookmarks, cached ?s=new|returns|exchanges) redirect there
             instead of landing on the 404 screen. */}
@@ -280,6 +298,13 @@ const DashboardRoutes = () => (
     <Route path="*" element={<PageNotFound />} />
   </Routes>
 );
+
+// An old /sales/<id> link still has the invoice in it: send it to the till's own
+// invoice screen instead of dropping the reader on the list.
+function LegacyInvoiceRedirect() {
+  const { invoiceId } = useParams();
+  return <Navigate to={`/cashier/sales/${invoiceId}`} replace />;
+}
 
 function LegacyProductEditRedirect() {
   const { productId } = useParams();
