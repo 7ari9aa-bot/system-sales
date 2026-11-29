@@ -6,6 +6,7 @@ SQL here, judgement in access.py: two queries, no policy.
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,10 +32,20 @@ async def entitled(
     An item with no workspace covers the account; one with a workspace covers
     only that business, which is how two shops end up with different products.
     """
+    # A trial ends by its own date, not by a job that has to run: the free subscription a
+    # signup gets has no period end and never lapses, while the Pro one it gets on top
+    # stops counting the moment `current_period_end` passes. Without this an expired trial
+    # would keep granting Pro for as long as nobody swept it.
+    now = datetime.now(UTC)
     subs = (
         await session.execute(
             select(Subscription.id, Subscription.plan_id).where(
-                Subscription.tenant_id == tenant_id, Subscription.status.in_(LIVE)
+                Subscription.tenant_id == tenant_id,
+                Subscription.status.in_(LIVE),
+                or_(
+                    Subscription.current_period_end.is_(None),
+                    Subscription.current_period_end > now,
+                ),
             )
         )
     ).all()

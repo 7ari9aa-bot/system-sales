@@ -70,6 +70,55 @@ class BillingService:
         return subscription
 
     @staticmethod
+    async def provision_signup(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
+        """Give a brand-new tenant the free plan, and fourteen days of Pro on top.
+
+        Two rows, on purpose: the free one never ends, so the shop keeps selling when the
+        trial does, and the trial is a separate subscription whose ``current_period_end``
+        is what ends it. ``entitled()`` stops counting a subscription once that date has
+        passed, so no job has to run for the downgrade to happen.
+
+        Idempotent: a tenant that already has a subscription is left alone, which makes
+        this safe to call from a retried registration.
+        """
+        from app.platform.billing.services.plans import TRIAL_DAYS, ensure_catalog
+
+        if await BillingService.has_any_subscription(session, tenant_id):
+            return {"provisioned": False, "reason": "already_subscribed"}
+
+        free_plan, trial_plan = await ensure_catalog(session, tenant_id)
+        now = datetime.now(UTC)
+        created: list[str] = []
+        for plan, status, period_end in (
+            (free_plan, "active", None),
+            (trial_plan, "trialing", now + timedelta(days=TRIAL_DAYS)),
+        ):
+            subscription = Subscription(
+                tenant_id=tenant_id,
+                plan_id=plan.id,
+                status=status,
+                current_period_start=now,
+                current_period_end=period_end,
+            )
+            session.add(subscription)
+            await session.flush()
+            for feature, limit in (plan.features or {}).items():
+                if feature in ("channels", "custom", "trial_days"):
+                    continue
+                session.add(
+                    Entitlement(
+                        tenant_id=tenant_id,
+                        subscription_id=subscription.id,
+                        feature=feature,
+                        limit_value=int(limit) if isinstance(limit, int) else None,
+                        is_unlimited=limit is None,
+                    )
+                )
+            created.append(status)
+        await session.flush()
+        return {"provisioned": True, "subscriptions": created, "trial_days": TRIAL_DAYS}
+
+    @staticmethod
     async def get_subscription(session: AsyncSession, tenant_id: uuid.UUID) -> Subscription | None:
         return (
             await session.execute(
