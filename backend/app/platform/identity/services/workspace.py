@@ -49,7 +49,7 @@ class WorkspaceService:
                 func.row_number()
                 .over(
                     partition_by=Workspace.tenant_id,
-                    order_by=Workspace.created_date.asc(),
+                    order_by=Workspace.created_at.asc(),
                 )
                 .label("rank"),
             )
