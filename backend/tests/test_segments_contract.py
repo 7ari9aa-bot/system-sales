@@ -189,6 +189,15 @@ class _EmptyResult:
     def all(self) -> list:
         return []
 
+    def first(self):  # noqa: ANN201 - "no rows", in the shape the caller asks for
+        """`gather_facts` asks the licence question with `.first()`.
+
+        The stub answered `.scalars()` and `.all()` only, so the gate's own query
+        raised AttributeError and the route 500'd instead of reaching the segment
+        SQL this test is about.
+        """
+        return None
+
 
 class _RecordingSession:
     """Answers every query with "no rows" and records what it was asked.

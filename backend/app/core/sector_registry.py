@@ -66,14 +66,38 @@ def register(
             _CLAIMS[(kind, name)] = Claim(kind=kind, name=name, application=application)
 
 
+_ENSURED = False
+
+
+def ensure_registered() -> None:
+    """Register the shipped applications once, whoever asks first.
+
+    Registration runs at startup, but the registry is also read by guards that
+    answer questions in tests, scripts and workers that never boot the web app.
+    Answering "nobody owns this domain" because a startup hook did not run is a
+    false refusal: it reads as an unanswered ownership question when the answer is
+    written in the application's own manifest. So the first read seeds the registry,
+    and startup stays idempotent (``register`` overwrites the same claims).
+    """
+    global _ENSURED
+    if _ENSURED:
+        return
+    _ENSURED = True
+    from app.applications.registry import register_all
+
+    register_all()
+
+
 def owner(kind: str, name: str) -> str | None:
     """The application owning ``name``, or ``None`` when nobody claimed it."""
+    ensure_registered()
     claim = _CLAIMS.get((kind, name))
     return claim.application if claim else None
 
 
 def claims(kind: str) -> dict[str, str]:
     """Every claimed name of ``kind`` mapped to its application."""
+    ensure_registered()
     if kind not in KINDS:
         raise ValueError(f"unknown claim kind: {kind!r}")
     return {
