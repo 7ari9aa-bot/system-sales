@@ -171,6 +171,15 @@ class SettingDef:
     # Entitlement/feature this setting belongs to (§72). When set, the
     # entitlements service is consulted before the value is accepted.
     feature_requirement: str | None = None
+    # Which APPLICATION must be licensed before this key is served at all (§12).
+    # ``None`` means "whoever owns the domain", which is the right answer for almost
+    # every key: ownership is declared once per domain by the application that claims
+    # it, not repeated on three hundred definitions. Set it only when one key inside an
+    # owned domain belongs to a different application (the advanced-inventory keys are
+    # the reason this exists). ``tests/test_settings_ownership_declared.py`` walks the
+    # registry and refuses an override that disagrees with the domain's owner, and
+    # refuses any domain nobody claimed — an orphan key is a key no gate can check.
+    required_app: str | None = None
     # True when the key is stored and displayed but nothing reads it yet. A key that no
     # code path reads is a lie to the owner unless it is marked here; the guard test in
     # tests/test_settings_dead_keys.py fails on any unreserved key with no reader.
