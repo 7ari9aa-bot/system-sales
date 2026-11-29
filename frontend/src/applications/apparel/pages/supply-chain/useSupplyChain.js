@@ -5,7 +5,7 @@
  * بتعرض بس. نفس النداءات ونفس الحقول زي ما كانت، فالمكوّنات السبع ماحستش بفرق.
  */
 import { ArrowLeftRight, Barcode, ClipboardCheck, Layers, MapPin, Share2, TrendingUp } from "lucide-react";
-import { activeOrFirst, visibleTabs } from "@/applications/apparel/lib/stockScreens";
+import { activeOrFirst, apparelTabs, visibleTabs } from "@/applications/apparel/lib/stockScreens";
 import { api } from "@/lib/api";
 import { supplyChainApi } from "@/lib/supplyChainApi";
 import { toast } from "sonner";
@@ -38,7 +38,7 @@ export function useSupplyChain() {
     { id: "traceability", label: isAr ? "التتبع والدفعات والسيريال" : "Traceability & Serials", icon: Barcode },
     { id: "allocations", label: isAr ? "تخصيص القنوات" : "Channel Allocations", icon: Share2 },
   ];
-  const shownTabs = visibleTabs(allTabs, screens);
+  const shownTabs = visibleTabs(apparelTabs(allTabs), screens);
   // If the tab being viewed was just hidden, show the first one still shown.
   const activeTab = activeOrFirst(activeTabRaw, shownTabs);
   const [warehouses, setWarehouses] = useState([]);

@@ -168,12 +168,12 @@ export default function InventoryPage() {
               </div>
               <div>
                 <h1 className="font-heading text-2xl font-bold tracking-tight">
-                  {isAr ? "منظومة المخزون وسلاسل الإمداد المتقدمة" : "Advanced Supply Chain & Inventory Platform"}
+                  {isAr ? "المخزون" : "Inventory"}
                 </h1>
                 <p className="text-xs text-[#7A766C]">
                   {isAr
-                    ? "أذونات الاستلام، فحص الجودة، دورة التحويلات D6، محرك التجديد، مواقع الرفوف، وتقييم FIFO والتتبع"
-                    : "Goods Receipts, QC, D6 Transfers, Replenishment, Warehouse Locations, FIFO Valuation & Traceability"}
+                    ? "أرصدة الأصناف وحركتها، التحويل بين الفروع، الجرد، تكلفة الصنف، وأذونات الاستلام بفحص الجودة"
+                    : "Stock balances and movements, branch transfers, stocktakes, item cost, and goods receipts with QC"}
                 </p>
               </div>
             </div>

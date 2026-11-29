@@ -126,6 +126,10 @@ export function visibleNavGroups(groups, canSee, modules = null) {
  */
 export function sectionIsInApplication(section, modules) {
   if (!modules) return true;
+  // A platform section configures the platform, not the shop's trade (automation engine,
+  // data-retention policy, security governance, developer keys). The sector application is the
+  // shop's console, so it does not carry them; their routes still work for the platform console.
+  if (section?.surface === "platform") return false;
   const owner = section?.module;
   if (!owner) return true;
   return modules.has(owner);

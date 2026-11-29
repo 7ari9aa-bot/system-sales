@@ -222,4 +222,37 @@ describe("the sector decides the shop's settings pages", () => {
       false,
     );
   });
+
+  it("never offers a platform section inside a sector application", () => {
+    // The automation engine, the data-retention policy, the security governance and the
+    // developer keys configure the platform that hosts the shop, not the shop's trade.
+    for (const slug of ["automation", "data", "security", "developers"]) {
+      const section = sectionBySlug(slug);
+      expect(section?.surface).toBe("platform");
+      expect(sectionIsInApplication(section, new Set(["catalog", "sales"]))).toBe(false);
+    }
+    // The shop's own sections and the bill it pays are untouched.
+    for (const slug of ["store", "locations", "team", "billing"]) {
+      expect(sectionBySlug(slug)?.surface).toBeUndefined();
+      expect(sectionIsInApplication(sectionBySlug(slug), new Set(["catalog"]))).toBe(true);
+    }
+  });
+
+  it("keeps every platform section out of the shop's navigation, and the rest in", () => {
+    const canSee = () => true;
+    const groups = visibleNavGroups(SETTINGS_NAV_GROUPS, canSee, new Set(["catalog"]));
+    const shown = groups.flatMap((g) => g.items.map((i) => i.slug));
+    for (const slug of ["automation", "data", "security", "developers"]) {
+      expect(shown).not.toContain(slug);
+    }
+    for (const slug of ["workspace", "team", "store", "locations", "billing"]) {
+      expect(shown).toContain(slug);
+    }
+  });
+
+  it("filters nothing when the shell has not answered", () => {
+    const groups = visibleNavGroups(SETTINGS_NAV_GROUPS, () => true, null);
+    const shown = groups.flatMap((g) => g.items.map((i) => i.slug));
+    expect(shown).toContain("developers");
+  });
 });

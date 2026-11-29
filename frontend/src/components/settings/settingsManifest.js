@@ -66,6 +66,13 @@ export const SETTINGS_GROUP_KEYS = [
  * only redirects. `pages` lists the pages the section owns (only the live ones: a page the map
  * marks pending has nothing to edit and must not be a tab).
  *
+ * `surface` is the other half of that answer, and the one the shop owner reads first. A
+ * section marked `"platform"` configures the platform that hosts the shop — its automation
+ * engine, its data-retention policy, its security governance, its developer keys — not the
+ * shop's trade. The sector application is the shop's own console, so those four are not in its
+ * navigation; a clothing store has no business editing webhook rate limits between two sales.
+ * They keep their routes, so nothing is lost and the platform console still serves them.
+ *
  * `module` is the sector module that owns the section, when one does. The Center is the
  * settings half of the same application the menu is the navigation half of: a shop that did
  * not buy purchasing gets neither the purchasing menu row nor the purchasing settings page.
@@ -309,6 +316,7 @@ export const SETTINGS_SECTIONS = [
   },
   {
     id: "15",
+    surface: "platform",
     slug: "automation",
     labelKey: "settings.nav.automation",
     to: "/settings/automation/workflows",
@@ -339,6 +347,7 @@ export const SETTINGS_SECTIONS = [
   },
   {
     id: "17",
+    surface: "platform",
     slug: "data",
     labelKey: "settings.nav.data",
     to: "/settings/data/data-privacy",
@@ -350,6 +359,7 @@ export const SETTINGS_SECTIONS = [
   },
   {
     id: "18",
+    surface: "platform",
     slug: "security",
     labelKey: "settings.nav.governance",
     to: "/settings/security/security-policies",
@@ -374,6 +384,7 @@ export const SETTINGS_SECTIONS = [
   },
   {
     id: "20",
+    surface: "platform",
     slug: "developers",
     labelKey: "settings.nav.developers",
     to: "/settings/developers/webhooks",
