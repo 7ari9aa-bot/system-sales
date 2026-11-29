@@ -21,7 +21,6 @@ on ``(tenant_id, key)`` and therefore also on the wider tuple.
 
 from __future__ import annotations
 
-import sqlalchemy as sa
 from alembic import op
 
 revision = "fe2026112902"
@@ -54,18 +53,27 @@ KEYS: tuple[tuple[str, str, str, str], ...] = (
 )
 
 
-def _server_is_new_enough() -> bool:
-    version = op.get_bind().execute(sa.text("SHOW server_version_num")).scalar_one()
-    return int(version) >= 150000
+def _refuse_old_server() -> None:
+    """The check belongs in SQL, not in Python: `op.get_bind()` is None in offline mode
+    (`alembic upgrade --sql`), and a guard that disappears exactly when someone is
+    reviewing the script by hand is not a guard."""
+    op.execute(
+        """
+        DO $$
+        BEGIN
+            IF current_setting('server_version_num')::int < 150000 THEN
+                RAISE EXCEPTION
+                    'workspace-scoped uniqueness needs Postgres 15 for NULLS NOT DISTINCT; '
+                    'a NULL workspace_id must stay unique against itself and no older '
+                    'Postgres can express that in a unique index';
+            END IF;
+        END $$;
+        """
+    )
 
 
 def upgrade() -> None:
-    if not _server_is_new_enough():
-        raise RuntimeError(
-            "workspace-scoped uniqueness needs Postgres 15 for NULLS NOT DISTINCT; "
-            "a NULL workspace_id must stay unique against itself and no older "
-            "Postgres can express that in a unique index"
-        )
+    _refuse_old_server()
     for table, old_constraint, new_index, column in KEYS:
         op.execute(f'ALTER TABLE apparel."{table}" DROP CONSTRAINT IF EXISTS "{old_constraint}"')
         op.execute(f'DROP INDEX IF EXISTS apparel."{new_index}"')
