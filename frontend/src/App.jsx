@@ -14,7 +14,7 @@ import { RegionalProvider } from '@/lib/regional';
 import { CountryProvider } from '@/lib/CountryContext';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import VisitorTracker from '@/components/VisitorTracker';
-import { ALL_LOCALIZED_ROUTES } from '@/lib/public-seo-routes.mjs';
+import { ALL_LOCALIZED_ROUTES, APP_SHELL_PREFIXES } from '@/lib/public-seo-routes.mjs';
 const Fihrist = lazy(() => import('@/pages/Fihrist'));
 const Login = lazy(() => import('@/pages/Login'));
 const Register = lazy(() => import('@/pages/Register'));
@@ -342,8 +342,10 @@ function PathRouter() {
   const location = useLocation();
   const path = location.pathname;
   const under = (base) => path === base || path.startsWith(`${base}/`);
-  if (['/dashboard', '/inbox', '/instagram', '/facebook', '/customers', '/products', '/inventory', '/supply-chain', '/pos', '/cashier', '/sales',
-    '/sales-assistant', '/marketing', '/ai', '/analytics', '/owner', '/usage', '/website', '/settings'].some(under)) {
+  // The list is not written here any more. It is APP_SHELL_PREFIXES, the same one the host
+  // reads, because a second hand-written copy had drifted: `/apparel` was missing, so the
+  // canonical shop addresses were answered by the marketing router's not-found page.
+  if (APP_SHELL_PREFIXES.some((head) => under(`/${head}`))) {
     return <DashboardRoutes />;
   }
   // retired paths fall through to DashboardRoutes on purpose, so the

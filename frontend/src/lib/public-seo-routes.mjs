@@ -295,7 +295,19 @@ export function legacyPublicRedirects() {
   return redirects;
 }
 
-export const APP_PATH_PREFIXES = [
+/**
+ * The first segments that belong to the DASHBOARD tree (the shop, the till, settings,
+ * installing an application) rather than to the public marketing site.
+ *
+ * This is the one list. Two consumers read it and they used to disagree with the code
+ * around them: `vercel.mjs` sends these paths to index.html, and `PathRouter` in App.jsx
+ * decides whether a URL is a dashboard screen or a marketing page. PathRouter kept its own
+ * hardcoded copy and `/apparel` was not in it, so every canonical shop address
+ * (/apparel/expenses, /apparel/suppliers, ...) was answered by the marketing router's
+ * not-found page — the app and the routes were fine, the front door was pointing at the
+ * wrong building.
+ */
+export const APP_SHELL_PREFIXES = [
   // Every first segment the application itself answers on. This list IS the host's
   // SPA fallback: a path whose head is not here never reaches index.html, so the
   // browser gets the static 404 page instead of the screen — which is how the till's
@@ -308,12 +320,18 @@ export const APP_PATH_PREFIXES = [
   'apparel',
   'dashboard', 'inbox', 'instagram', 'facebook', 'customers', 'products', 'inventory', 'pos', 'cashier', 'sales',
   'sales-assistant', 'marketing', 'ai', 'analytics', 'owner', 'usage', 'website', 'settings',
-  'orders', 'login', 'register', 'forgot-password', 'reset-password', 'verify-email',
-  'accept-invitation',
+  'orders', 
   // The till's screens, reachable by their own names as well as under /cashier.
   'returns', 'exchanges', 'shifts', 'expenses', 'reports', 'activity-log', 'labels',
   'suppliers', 'purchases', 'supplier-returns',
   // Screens that are not a sector module: installing the application, and the old
   // supply-chain address that now lands on inventory.
-  'install', 'supply-chain',
+  'install', 'supply-chain'
+];
+
+/** Every first segment the host sends to the app: the dashboard tree plus the auth screens. */
+export const APP_PATH_PREFIXES = [
+  ...APP_SHELL_PREFIXES,
+  'login', 'register', 'forgot-password', 'reset-password', 'verify-email',
+  'accept-invitation',
 ];
