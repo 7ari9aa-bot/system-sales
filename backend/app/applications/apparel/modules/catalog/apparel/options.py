@@ -85,7 +85,7 @@ class ShopOptionsService:
     """Read, replace and reset the shop's size sets and colours."""
 
     @staticmethod
-    def _scope_guard(model, tenant_id: UUID, workspace_id: UUID | None):
+    def _scope(model, tenant_id: UUID, workspace_id: UUID | None):
         """Rows of one store; the account-wide rows when no store is given.
 
         A size set or colour belongs to the store that sells it, so reads and writes narrow to
