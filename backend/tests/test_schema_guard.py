@@ -35,9 +35,11 @@ class TestClassify:
         assert "fe2026100802" in reason and HEAD in reason
         assert "skewed" in reason
 
-    def test_database_ahead_of_code_is_also_skew(self) -> None:
-        reason = classify_schema_state(["zzz_newer"], HEAD)
-        assert reason is not None and "skewed" in reason
+    def test_database_ahead_of_code_serves(self) -> None:
+        # The migration is applied before the image that knows it, because that is the only safe
+        # order for a rolling deploy. Refusing made that window a crash loop; a schema one
+        # revision ahead is additive, so the older release keeps serving.
+        assert classify_schema_state(["zzz_newer"], HEAD) is None
 
     def test_missing_revisions_directory(self) -> None:
         reason = classify_schema_state([HEAD], None)
