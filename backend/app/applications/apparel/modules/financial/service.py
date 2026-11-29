@@ -423,6 +423,73 @@ class FinancialService:
         )
 
     @staticmethod
+    async def post_return_unpaid(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        *,
+        order_id: uuid.UUID,
+        total: Decimal,
+        subtotal: Decimal,
+        tax: Decimal = Decimal("0.0000"),
+        shipping: Decimal = Decimal("0.0000"),
+        currency: str | None = None,
+    ) -> FinancialTransaction:
+        """Reverse a sale whose money never arrived, when the goods come back.
+
+        The sale entry debits Accounts Receivable, because a sale that is not yet paid is a debt
+        the customer owes. When that order is returned before any money was collected, the debt
+        has to come off the books too: without this entry the shop kept the revenue of goods that
+        were back on the shelf, and carried a receivable nobody owes. The reversal credits the
+        RECEIVABLE, not cash — no cash ever moved, so none can go back. A paid order is not
+        reversed here: its money returns through the refund path, which posts the cash leg.
+        """
+        currency = currency or await resolve_tenant_currency(session, tenant_id)
+        codes = await FinancialService._account_codes(session, tenant_id)
+        await FinancialService.seed_default_chart_of_accounts(session, tenant_id, currency=currency)
+
+        entries: list[EntryCreate] = [
+            EntryCreate(
+                account_code=codes["sales"],
+                entry_type="DEBIT",
+                amount=subtotal,
+                memo=f"Order {order_id} returned, revenue reversed",
+            ),
+            EntryCreate(
+                account_code=codes["receivable"],
+                entry_type="CREDIT",
+                amount=total,
+                memo=f"Order {order_id} returned, receivable cancelled",
+            ),
+        ]
+        if tax > Decimal("0.0000"):
+            entries.append(
+                EntryCreate(
+                    account_code=codes["tax"],
+                    entry_type="DEBIT",
+                    amount=tax,
+                    memo=f"Order {order_id} returned, output tax reversed",
+                )
+            )
+        if shipping > Decimal("0.0000"):
+            entries.append(
+                EntryCreate(
+                    account_code="4020",
+                    entry_type="DEBIT",
+                    amount=shipping,
+                    memo=f"Order {order_id} returned, shipping reversed",
+                )
+            )
+        return await FinancialService.post_transaction(
+            session,
+            tenant_id,
+            reference_type="return",
+            reference_id=order_id,
+            currency=currency,
+            entries=entries,
+            description=f"Return of unpaid order {order_id}",
+        )
+
+    @staticmethod
     async def post_expense(
         session: AsyncSession,
         tenant_id: uuid.UUID,
