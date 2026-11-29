@@ -159,3 +159,48 @@
 | ClamAV / media scanning | **Rejected by owner (temporary)** | "سيبها دلوقتي مؤقتاً" — `MEDIA_SCANNER_HOST` still points at a service that does not exist; customer images stay `scan_status=pending` and vision stays refused. |
 
 Post-apply verification: `fihrist.world/healthz` and `/readyz` 200, 74 products, `outbox_events` pending 0.
+
+## Final verdicts — every gap in the report, one line each (2026-11-29)
+
+Branch `fix/ci-green-apparel-split`, PR #126. "Closed" means the code is on the branch and
+production carries the migration; it does **not** mean the CI run has been watched (see the
+deferral below).
+
+| # | Gap | Verdict | Evidence |
+|---|---|---|---|
+| 1 | CI red on main (ruff + `fe2026112801` role grant) | **Closed in code, run not watched** | ruff and `ruff format --check` clean over 1749 files; `pg_roles` guard plus `undefined_object` handling makes `alembic upgrade head` succeed on an empty DB; `provision.py` follows each table's schema and sets a `search_path` that includes `apparel` and `platform` |
+| 2 | Financial engine not wired | **Closed** | `e1b28a1`: sale posts on order creation, collection on settlement, returns reverse revenue and restore cash, `already_posted` guard stops double posting from repeated webhooks. `tests/test_financial_ledger.py` |
+| 3 | Hardcoded SAR | **Closed** | `e1b28a1`: currency comes from the tenant in `service.py`, `models.py` and the chart-of-accounts seeding |
+| 4 | Incomplete licence gates | **Closed** | `bbee297`: 20 apparel routers gated, 12 of them previously reached the database with no licence check; five exceptions carry their reason; AST test reads `main.py` and refuses an ungated router. `tests/test_apparel_gate_coverage.py` |
+| 5 | Settings ownership undeclared | **Closed** | `8ae53f6`: `SettingDefinition.required_app` derived from the domain owner, 11 domains declared in the manifest. `tests/test_settings_ownership_declared.py` (21) |
+| 6 | Unique keys scoped to the tenant | **Closed, live** | `d123659` + `fe2026112902`: five keys moved to `(tenant_id, workspace_id, key)` with `NULLS NOT DISTINCT`; old constraints gone, new indexes present in `apparel`. `tests/test_workspace_scoped_uniqueness.py` |
+| 7 | Branch limit on `workspaces`, not `locations` | **Open, owner-assigned** | Not touched in this pass. The limit is enforced in `platform/hierarchy.py`; moving it to `locations` changes what an existing plan sells, so it needs the pricing/plans session the owner deferred |
+| 8 | Sector setup tenant-scoped while capabilities are per workspace | **Open, owner-assigned** | `activity_setup.py` writes once per tenant; `shop_capabilities` reads per workspace. Fixing it means deciding whether a second shop inherits the first shop's activity answers — a product decision, not a code fix |
+| 9 | Historical memberships with no narrowing path | **Open, owner-assigned** | Needs a membership migration policy (who loses access, when). Left out of this pass deliberately |
+| 10 | Schema split incomplete | **Closed, live** | `fe2026112802`: 56 tables moved out of `public` (175 → 119; `apparel` 85 → 141). Verified on production after apply |
+| 11 | Apparel attributes not structured (composition, care, fit, collection, size guide) | **Open, owner-assigned** | A catalog modelling change, not a gap in existing behaviour. Needs the merchandising session |
+| 12 | Frontend: no App Context/Gate, sidebar ignores `/applications` | **Open, owner-assigned** | Frontend work; the API side now answers correctly, the UI still assumes a single app |
+| 13 | Pricing/Expenses/Taxation/E-Invoice not declared in `manifest.py` | **Open, owner-assigned** | The modules exist and are gated under `apparel`; declaring them as separate units changes what a plan can sell, so it belongs to the plans session |
+| 14 | Missing metrics (return reasons, turnover, branch comparison, `StoreMetricProfile` writer) | **Partly closed, rest deferred with reasons** | `9b6eace`: `units_sold` computes; seven sector metrics are in `compiler.DEFERRED` with the exact blocker each (no refund line items, no snapshot path, no cost-in-force-at-sale). `tests/test_apparel_metric_sources.py` (35) also caught `collected_revenue` naming a table that does not exist (`payments` → `order_payments`) |
+| 15 | `voice_out_tts_wired=False` | **Open, owner-assigned** | Provider wiring, needs the voice provider decision |
+| 16 | Shared services living inside the sector (OAuth/webhooks/provider sync) | **Open, owner-assigned** | Ownership boundary decision: service vs usage data, which the owner set as a rule but has not yet applied per module |
+| 17 | No restorable backup | **Rejected by owner (temporary)** | "متتعملش نسخ احتياطي دلوقتي". PITR off, `backups=[]`. The risk is recorded, not argued |
+| 18 | No ClamAV on Northflank | **Rejected by owner (temporary)** | "سيبها دلوقتي مؤقتاً". Customer images stay `scan_status=pending`, vision stays refused |
+| 19 | Northflank runs no migrations | **Closed as a documented release step** | `102e979` documents the manual step; the step was then performed: production is at `fe2026112902` |
+| 20 | Documentation drift | **Closed** | `102e979`: four docs switched from Railway to Northflank, unit count stated as 11, manual migration step documented. `tests/test_repo_hygiene.py` |
+
+### The CI criterion is deferred, not met
+
+The acceptance criterion "CI green on main" is **not satisfied** and is not claimed to be. The
+owner instructed on 2026-11-29 not to run shards and not to wait on CI, because the time is
+tight. What was verified instead:
+
+* local: 88 tests passed, 6 database tests skipped for lack of Postgres extensions locally
+  (they run in CI);
+* the application builds and all 20 gates connect;
+* production: `alembic_version = fe2026112902`, `public` 119 tables, `apparel` 141, the five
+  old constraints gone, `fihrist.world/healthz` and `/readyz` 200, 74 products, `outbox_events`
+  pending 0.
+
+Merging PR #126 and watching the shards is the one step left, and it is waiting on the owner's
+go-ahead, not on code.
