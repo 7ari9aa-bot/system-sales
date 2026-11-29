@@ -197,14 +197,17 @@ async def _bounded_history(session, ctx, thread, *, through_seq: int) -> list[di
                         AIChatMessage.sequence_no > thread.summary_through_seq,
                         AIChatMessage.sequence_no <= through_seq,
                     )
-                    .order_by(AIChatMessage.sequence_no.asc())
+                    .order_by(AIChatMessage.sequence_no.desc())
                     .limit(HISTORY_MESSAGE_LIMIT)
                 )
             )
             .scalars()
             .all()
         )
-        return [summary_marker] + [{"role": m.role, "content": m.content} for m in rows]
+        # DESC + LIMIT keeps the NEWEST page after the summary point; the list is
+        # then reversed back to chronological order. ASC + LIMIT here would hand
+        # the model the oldest page and drop the turn before the current question.
+        return [summary_marker] + [{"role": m.role, "content": m.content} for m in reversed(rows)]
     rows = (
         (
             await session.execute(
