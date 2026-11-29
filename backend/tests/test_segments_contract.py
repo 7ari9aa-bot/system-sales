@@ -492,9 +492,11 @@ async def test_segments_table_carries_force_rls_and_a_policy(db: AsyncSession) -
     flags = (
         await db.execute(
             sa.text(
+                # No namespace filter: `fe2026112802` moved `segments` into the
+                # `apparel` schema, and asking only about `public` turned a moved
+                # table into a missing one (`NoResultFound`), not a failure.
                 "SELECT relrowsecurity, relforcerowsecurity FROM pg_class "
-                "WHERE relname = 'segments' AND relnamespace = "
-                "(SELECT oid FROM pg_namespace WHERE nspname = 'public')"
+                "WHERE relname = 'segments' AND relkind = 'r'"
             )
         )
     ).one()
