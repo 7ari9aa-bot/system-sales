@@ -3400,6 +3400,20 @@ class PosService(PosReceiptReads):
         return capped
 
     @staticmethod
+    @staticmethod
+    def _apply_restocking_fee(total: Decimal, fee_pct: object) -> Decimal:
+        """The refund after ``returns.restocking_fee_pct``, to the piastre.
+
+        A fee is a policy the shop declares to its customers, so it is applied to the money it
+        gives back, not to the goods: the tax the shop already returned follows the amount after
+        the fee, which is why this runs before the settlement, not after it.
+        """
+        pct = Decimal(str(fee_pct or 0))
+        if pct <= 0:
+            return total
+        pct = min(pct, Decimal("100"))
+        return (total * (Decimal("100") - pct) / Decimal("100")).quantize(Decimal("0.01"))
+
     async def return_sale(
         session: AsyncSession,
         tenant_id: UUID,
@@ -3641,6 +3655,12 @@ class PosService(PosReceiptReads):
         )
         # The money half. ``settlement`` says what was actually given back, on which tender, and
         # what part of the return value the sale never collected (on account, or a deposit).
+        fee_pct = await PosService._setting(
+            session, tenant_id, "returns.restocking_fee_pct", pos_session
+        )
+        if fee_pct:
+            refund_total = PosService._apply_restocking_fee(refund_total, fee_pct)
+
         settlement = await PosService._settle_refund(
             session,
             tenant_id,

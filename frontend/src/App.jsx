@@ -236,6 +236,12 @@ const DashboardRoutes = () => (
           <Route path="/settings/pos/:page" element={<SettingsSection section="pos" />} />
           <Route path="/settings/purchasing" element={<Navigate to="/settings/purchasing/suppliers" replace />} />
           <Route path="/settings/purchasing/:page" element={<SettingsSection section="purchasing" />} />
+          <Route path="/settings/expenses" element={<Navigate to="/settings/expenses/expense-settings" replace />} />
+          <Route path="/settings/expenses/:page" element={<SettingsSection section="expenses" />} />
+          <Route path="/settings/returns" element={<Navigate to="/settings/returns/return-policy" replace />} />
+          <Route path="/settings/returns/:page" element={<SettingsSection section="returns" />} />
+          <Route path="/settings/financial" element={<Navigate to="/settings/financial/chart-of-accounts" replace />} />
+          <Route path="/settings/financial/:page" element={<SettingsSection section="financial" />} />
           {/* customer-records only hands over to /customers, and a section must not open on a card
               that says "this lives elsewhere": the bare address lands on the first page the
               Center actually configures, which is what the sidebar link points at too. */}

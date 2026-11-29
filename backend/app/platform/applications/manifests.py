@@ -99,7 +99,15 @@ REGISTRY: dict[str, ApplicationManifest] = {
                 "customers",
                 "reports",
             ),
-            settings_sections=("store", "catalog", "inventory", "pos"),
+            settings_sections=(
+                "store",
+                "catalog",
+                "inventory",
+                "pos",
+                "expenses",
+                "financial",
+                "returns",
+            ),
             navigation_group="industry",
             setup_flow="apparel_setup",
             notes_ar=(

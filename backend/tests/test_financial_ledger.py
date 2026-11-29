@@ -61,6 +61,28 @@ class _MockFinancialSession:
     async def flush(self) -> None:
         pass
 
+    async def execute(self, stmt: Any = None, *args: Any, **kwargs: Any) -> Any:
+        """No settings overrides in this fake: the registry defaults answer every key.
+
+        The posting paths now resolve the shop's account codes through the settings service, so
+        the fake has to answer its queries the way an empty settings table would.
+        """
+
+        class _Empty:
+            def scalars(self) -> "_Empty":
+                return self
+
+            def all(self) -> list[Any]:
+                return []
+
+            def first(self) -> Any:
+                return None
+
+            def scalar_one_or_none(self) -> Any:
+                return None
+
+        return _Empty()
+
     async def scalar(self, stmt: Any) -> Any:
         try:
             params = stmt.compile().params

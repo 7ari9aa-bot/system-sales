@@ -93,6 +93,7 @@ MODULES: tuple[ApparelModule, ...] = (
         title_ar="المرتجعات والاستبدال",
         title_en="Returns & Exchanges",
         backend_modules=("pos", "orders"),
+        settings_domains=("returns",),
         events=("ReturnCompleted", "ExchangeCompleted"),
     ),
     ApparelModule(
@@ -108,8 +109,8 @@ MODULES: tuple[ApparelModule, ...] = (
         title_ar="المصروفات",
         title_en="Expenses",
         backend_modules=("expenses",),
-        # No settings domain of its own: customer data is configured by the section that owns
-        # it, and "expenses" was a name no setting in the registry answers to.
+        # How an expense is booked is the shop's rule, so the domain is the module's own.
+        settings_domains=("expenses",),
         events=(),
     ),
     ApparelModule(
@@ -117,6 +118,8 @@ MODULES: tuple[ApparelModule, ...] = (
         title_ar="التقارير والتحليلات",
         title_en="Reporting & Analytics",
         backend_modules=("analytics", "financial"),
+        # The chart of accounts and the posting codes the ledger writes to.
+        settings_domains=("financial",),
         events=(),
     ),
     ApparelModule(

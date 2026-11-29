@@ -41,6 +41,19 @@ DEFAULT_CHART_OF_ACCOUNTS = [
 ]
 
 
+#: The codes the seeded chart uses. A shop that keeps its own numbering overrides them through
+#: the ``financial.*_account_code`` settings; these stay as the fallback, so a missing or blank
+#: setting never posts to an empty account.
+DEFAULT_CODES: dict[str, str] = {
+    "cash": "1010",
+    "receivable": "1200",
+    "payable": "2010",
+    "sales": "4010",
+    "expense": "5040",
+    "tax": "2100",
+}
+
+
 class FinancialService:
     """Core service for managing the general ledger and double-entry postings."""
 
@@ -164,6 +177,33 @@ class FinancialService:
         return account
 
     @staticmethod
+    async def _account_codes(session: AsyncSession, tenant_id) -> dict[str, str]:
+        """The shop's own account codes, with the seeded defaults behind them.
+
+        The chart of accounts is the shop's: the six ``financial.*_account_code`` settings name
+        where each kind of money movement lands. Reading them here — one place, one query — is
+        what makes those settings real instead of a screen the owner can edit to no effect.
+        """
+        from app.platform.settings.service import SettingsService
+
+        keys = {
+            "cash": "financial.cash_account_code",
+            "receivable": "financial.receivable_account_code",
+            "payable": "financial.payable_account_code",
+            "sales": "financial.sales_account_code",
+            "expense": "financial.expense_account_code",
+            "tax": "financial.tax_account_code",
+        }
+        values = await SettingsService(session, tenant_id).resolve_many(
+            list(keys.values()), with_history=False
+        )
+        return {
+            name: str(values[key].value or getattr(values[key], "default", "") or "").strip()
+            or DEFAULT_CODES[name]
+            for name, key in keys.items()
+        }
+
+    @staticmethod
     async def post_transaction(
         session: AsyncSession,
         tenant_id: uuid.UUID,
@@ -271,18 +311,19 @@ class FinancialService:
         ):
             return None
         tenant_currency = currency or await resolve_tenant_currency(session, tenant_id)
+        codes = await FinancialService._account_codes(session, tenant_id)
         await FinancialService.seed_default_chart_of_accounts(
             session, tenant_id, currency=tenant_currency
         )
         entries = [
             EntryCreate(
-                account_code="1010",
+                account_code=codes["cash"],
                 entry_type="DEBIT",
                 amount=amount,
                 memo=f"Payment {payment_id} received for order {order_id}",
             ),
             EntryCreate(
-                account_code="1200",
+                account_code=codes["receivable"],
                 entry_type="CREDIT",
                 amount=amount,
                 memo=f"Receivable {order_id} settled by payment {payment_id}",
@@ -321,12 +362,13 @@ class FinancialService:
         and the transaction is unbalanced, which is the validator doing its job.
         """
         currency = currency or await resolve_tenant_currency(session, tenant_id)
+        codes = await FinancialService._account_codes(session, tenant_id)
         await FinancialService.seed_default_chart_of_accounts(session, tenant_id, currency=currency)
 
         entries: list[EntryCreate] = []
 
         # Debit: Cash & Bank if paid, else Accounts Receivable
-        debit_account = "1010" if is_paid else "1200"
+        debit_account = codes["cash"] if is_paid else codes["receivable"]
         entries.append(
             EntryCreate(
                 account_code=debit_account,
@@ -339,7 +381,7 @@ class FinancialService:
         # Credit: Sales Revenue
         entries.append(
             EntryCreate(
-                account_code="4010",
+                account_code=codes["sales"],
                 entry_type="CREDIT",
                 amount=subtotal,
                 memo=f"Order {order_id} product revenue",
@@ -361,7 +403,7 @@ class FinancialService:
         if tax > Decimal("0.0000"):
             entries.append(
                 EntryCreate(
-                    account_code="2100",
+                    account_code=codes["tax"],
                     entry_type="CREDIT",
                     amount=tax,
                     memo=f"Order {order_id} sales tax payable",
@@ -405,19 +447,20 @@ class FinancialService:
         ):
             return None
         tenant_currency = currency or await resolve_tenant_currency(session, tenant_id)
+        codes = await FinancialService._account_codes(session, tenant_id)
         await FinancialService.seed_default_chart_of_accounts(
             session, tenant_id, currency=tenant_currency
         )
         if reversal:
             entries = [
                 EntryCreate(
-                    account_code="1010",
+                    account_code=codes["cash"],
                     entry_type="DEBIT",
                     amount=amount,
                     memo=f"Cash back from voided expense {expense_id}",
                 ),
                 EntryCreate(
-                    account_code="5040",
+                    account_code=codes["expense"],
                     entry_type="CREDIT",
                     amount=amount,
                     memo=f"Voided expense {expense_id} reversed",
@@ -427,13 +470,13 @@ class FinancialService:
         else:
             entries = [
                 EntryCreate(
-                    account_code="5040",
+                    account_code=codes["expense"],
                     entry_type="DEBIT",
                     amount=amount,
                     memo=f"Expense {expense_id}",
                 ),
                 EntryCreate(
-                    account_code="1010",
+                    account_code=codes["cash"],
                     entry_type="CREDIT",
                     amount=amount,
                     memo=f"Cash paid for expense {expense_id}",
@@ -471,18 +514,19 @@ class FinancialService:
         ):
             return None
         tenant_currency = currency or await resolve_tenant_currency(session, tenant_id)
+        codes = await FinancialService._account_codes(session, tenant_id)
         await FinancialService.seed_default_chart_of_accounts(
             session, tenant_id, currency=tenant_currency
         )
         entries = [
             EntryCreate(
-                account_code="2010",
+                account_code=codes["payable"],
                 entry_type="DEBIT",
                 amount=amount,
                 memo=f"Payable to supplier {supplier_id} settled by payment {payment_id}",
             ),
             EntryCreate(
-                account_code="1010",
+                account_code=codes["cash"],
                 entry_type="CREDIT",
                 amount=amount,
                 memo=f"Cash paid to supplier {supplier_id} (payment {payment_id})",
@@ -513,6 +557,7 @@ class FinancialService:
     ) -> FinancialTransaction:
         """Post journal entry for a customer refund."""
         currency = currency or await resolve_tenant_currency(session, tenant_id)
+        codes = await FinancialService._account_codes(session, tenant_id)
         await FinancialService.seed_default_chart_of_accounts(session, tenant_id, currency=currency)
 
         entries: list[EntryCreate] = []
@@ -521,7 +566,7 @@ class FinancialService:
         # Debit: Sales Returns / Discounts (or debit revenue)
         entries.append(
             EntryCreate(
-                account_code="4010",
+                account_code=codes["sales"],
                 entry_type="DEBIT",
                 amount=product_refund,
                 memo=f"Refund {refund_id} for order {order_id}",
@@ -532,7 +577,7 @@ class FinancialService:
         if tax_refunded > Decimal("0.0000"):
             entries.append(
                 EntryCreate(
-                    account_code="2100",
+                    account_code=codes["tax"],
                     entry_type="DEBIT",
                     amount=tax_refunded,
                     memo=f"Tax adjustment for refund {refund_id}",
@@ -542,7 +587,7 @@ class FinancialService:
         # Credit: Cash & Bank
         entries.append(
             EntryCreate(
-                account_code="1010",
+                account_code=codes["cash"],
                 entry_type="CREDIT",
                 amount=total_refund,
                 memo=f"Disbursement for refund {refund_id}",

@@ -438,6 +438,19 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         "team.default_role",  # identity/services/tenant.py::TenantService.invite
         "notifications.email_enabled",  # notifications/service.py::dispatch + delivery worker
         "notifications.push_enabled",  # notifications/service.py::dispatch + delivery worker
+        # The expense book: whether an expense posts a ledger entry, and the cash ceiling.
+        "expenses.post_to_ledger",  # expenses/service.py::create
+        "expenses.max_cash_expense",  # expenses/service.py::create
+        # The shop's own chart of accounts: every posting path resolves these six codes
+        # (financial/service.py::_account_codes).
+        "financial.cash_account_code",  # financial/service.py::_account_codes
+        "financial.receivable_account_code",  # financial/service.py::_account_codes
+        "financial.payable_account_code",  # financial/service.py::_account_codes
+        "financial.sales_account_code",  # financial/service.py::_account_codes
+        "financial.expense_account_code",  # financial/service.py::_account_codes
+        "financial.tax_account_code",  # financial/service.py::_account_codes
+        # The return policy: what a return costs the customer.
+        "returns.restocking_fee_pct",  # pos/service.py::return_sale
     }
 )
 
@@ -2673,6 +2686,11 @@ _DOMAIN_HOME: dict[str, tuple[str, str]] = {
     "security": ("security", "security-policies"),
     "billing": ("billing", "current-plan"),
     "imports": ("data", "import"),
+    # The three groups the shop's settings centre was missing. Each is a real domain with real
+    # keys read by real code, so the page behind it edits something instead of drawing empty rows.
+    "expenses": ("expenses", "expense-settings"),
+    "financial": ("financial", "chart-of-accounts"),
+    "returns": ("returns", "return-policy"),
 }
 
 # The business domain spans six pages in the map, but its domain default is one page. These
@@ -2769,6 +2787,150 @@ def _with_home(d: SettingDef) -> SettingDef:
     section, _, page = target.rpartition("/")
     return replace(d, page=page, section=section or d.section)
 
+
+# ===================== EXPENSES, FINANCIAL & RETURNS =======================
+# Three groups the settings centre had nowhere to show: how an expense is booked, which accounts
+# the ledger posts to, and what a return costs the customer. Every key below is read by the code
+# named in ENFORCED_KEYS — a switch nobody reads is a lie to the owner (docs/FUNDAMENTALS.md §1).
+
+_reg(
+    SettingDef(
+        key="expenses.post_to_ledger",
+        domain="expenses",
+        type=SettingType.BOOL,
+        default=True,
+        scopes=(Scope.TENANT,),
+        audit=True,
+        impact_level="high",
+        label_ar="ترحيل المصروفات إلى دفتر الحسابات",
+        label_en="Post expenses to the ledger",
+        description_ar=(
+            "عند التشغيل، كل مصروف بينزل قيد في دفتر الحسابات في نفس الترانزاكشن. "
+            "لو قفلتها، المصروف يتسجل في سجل المصروفات بس من غير قيد — استخدمها لو بتزامن "
+            "القيود من نظام محاسبي خارجي."
+        ),
+        description_en=(
+            "When on, every expense posts a balanced ledger entry in the same transaction. When "
+            "off, the expense is recorded in the expense register only — for a shop that posts "
+            "its entries from an outside accounting system."
+        ),
+    )
+)
+_reg(
+    SettingDef(
+        key="expenses.max_cash_expense",
+        domain="expenses",
+        type=SettingType.NUMBER,
+        default=0,
+        scopes=(Scope.TENANT,),
+        min_value=0,
+        max_value=10_000_000,
+        impact_level="high",
+        label_ar="أقصى مبلغ مصروف نقدي",
+        label_en="Largest cash expense",
+        description_ar=(
+            "أكبر مبلغ يخرج من درج الكاشير في مصروف واحد. صفر يعني بلا حد. "
+            "المبلغ الأعلى من كده لازم يتسجل كمصروف بنكي أو بطاقة."
+        ),
+        description_en=(
+            "The most cash one expense may take out of the till. Zero means no limit. A larger "
+            "amount must be recorded as a bank or card expense."
+        ),
+    )
+)
+
+# The chart of accounts is the shop's, not the platform's: the seeded codes are defaults, and a
+# shop that already keeps its own numbering points these six keys at its own accounts. Every
+# posting path reads them, so a changed code moves the money on every document that follows.
+for _code_key, _default, _label_ar, _label_en, _desc_ar, _desc_en in (
+    (
+        "cash_account_code",
+        "1010",
+        "حساب النقدية والبنك",
+        "Cash & bank account",
+        "الحساب المدين اللي بيستقبل التحصيل وبيتخصم منه المصروف ودفع المورد.",
+        "The account that receives collections and pays expenses and suppliers.",
+    ),
+    (
+        "receivable_account_code",
+        "1200",
+        "حساب العملاء (مدينون)",
+        "Accounts receivable",
+        "حساب اللي عليهم فلوس للمحل من مبيعات آجلة.",
+        "What customers owe the shop for credit sales.",
+    ),
+    (
+        "payable_account_code",
+        "2010",
+        "حساب الموردين (دائنون)",
+        "Accounts payable",
+        "حساب اللي المحل عليه فلوس للموردين؛ دفع المورد بيتخصم منه.",
+        "What the shop owes its suppliers; a supplier payment settles it.",
+    ),
+    (
+        "sales_account_code",
+        "4010",
+        "حساب إيراد المبيعات",
+        "Sales revenue",
+        "حساب الإيراد اللي البيع بيتسجل فيه، والمرتجع بيتخصم منه.",
+        "Where a sale's revenue is booked and a refund is deducted.",
+    ),
+    (
+        "expense_account_code",
+        "5040",
+        "حساب المصروفات التشغيلية",
+        "Operating expenses",
+        "حساب المصروفات اللي المصروف بيتسجل فيه.",
+        "Where an expense is booked.",
+    ),
+    (
+        "tax_account_code",
+        "2100",
+        "حساب ضريبة القيمة المضافة",
+        "VAT payable",
+        "حساب الضريبة المحصلة من العميل والمردودة في المرتجع.",
+        "The tax collected from the customer and returned on a refund.",
+    ),
+):
+    _reg(
+        SettingDef(
+            key=f"financial.{_code_key}",
+            domain="financial",
+            type=SettingType.STRING,
+            default=_default,
+            scopes=(Scope.TENANT,),
+            max_length=20,
+            audit=True,
+            impact_level="high",
+            label_ar=_label_ar,
+            label_en=_label_en,
+            description_ar=_desc_ar + " لازم يكون كود موجود في شجرة الحسابات.",
+            description_en=_desc_en + " It must be a code that exists in the chart of accounts.",
+        )
+    )
+
+_reg(
+    SettingDef(
+        key="returns.restocking_fee_pct",
+        domain="returns",
+        type=SettingType.NUMBER,
+        default=0,
+        scopes=(Scope.TENANT,),
+        min_value=0,
+        max_value=100,
+        impact_level="high",
+        label_ar="نسبة مصاريف إعادة التخزين في المرتجع",
+        label_en="Restocking fee on a return",
+        description_ar=(
+            "نسبة بتتخصم من مبلغ الاسترداد لما العميل يرجّع بضاعة سليمة. صفر يعني استرداد كامل. "
+            "الضريبة المردودة بتتحسب على المبلغ بعد الخصم."
+        ),
+        description_en=(
+            "A share deducted from the refund when a customer returns sellable goods. Zero means "
+            "a full refund. The returned tax follows the amount after the fee."
+        ),
+    )
+)
 
 _DEFINITIONS = [_with_home(d) for d in _DEFINITIONS]
 
