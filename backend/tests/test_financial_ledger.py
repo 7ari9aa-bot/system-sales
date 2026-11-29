@@ -71,6 +71,19 @@ class _MockFinancialSession:
             pass
         return None
 
+    async def execute(self, stmt: Any) -> Any:
+        """Answer the tenant-currency lookup: this shop trades in EGP.
+
+        The service resolves ``Tenant.currency`` instead of assuming one, so a stand-in session
+        has to answer that query the way a real one would.
+        """
+
+        class _Result:
+            def scalar_one_or_none(self) -> str:
+                return "EGP"
+
+        return _Result()
+
 
 @pytest.mark.asyncio
 async def test_post_order_sale_generates_balanced_entries():

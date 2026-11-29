@@ -193,10 +193,13 @@ class SandboxPaymentAdapter(PaymentPort):
                 raw_response=c.raw_response,
             )
 
+        # An unknown charge has no currency to report. Naming the Gulf riyal here would invent a
+        # currency for a shop that trades in another, so the field stays empty and the caller
+        # decides.
         return PaymentStatusResult(
             status="FAILED",
             provider_reference=provider_reference,
             amount=Decimal("0.0000"),
-            currency="SAR",
+            currency="",
             raw_response={"error": "not_found"},
         )

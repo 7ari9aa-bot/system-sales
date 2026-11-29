@@ -27,6 +27,7 @@ from app.applications.apparel.modules.expenses.models import (
     Expense,
     ExpenseCategory,
 )
+from app.applications.apparel.modules.financial import posting as FinancialPosting
 from app.core.sequences import next_sequence as core_next_sequence
 from app.modules.errors import ConflictError, NotFoundError, ValidationError
 
@@ -208,6 +209,17 @@ class ExpenseService:
             )
             await session.flush()
 
+        # The expense is a ledger fact: the cost is up and the money is gone. Recording it only in
+        # the expense list left profit and loss blind to everything the shop spent.
+        await FinancialPosting.post_expense(
+            session,
+            tenant_id,
+            expense_id=expense.id,
+            number=expense.number,
+            amount=value,
+            payment_method=payment_method,
+        )
+
         return expense
 
     @staticmethod
@@ -263,6 +275,15 @@ class ExpenseService:
                 notes=f"reversal of {expense.number}: {reason}"[:255],
                 actor_user_id=voided_by,
             )
+        # The ledger follows the void: its own reversing transaction, so a corrected expense leaves
+        # a trail instead of an edit. The poster refuses a second reversal.
+        await FinancialPosting.post_expense_void(
+            session,
+            tenant_id,
+            expense_id=expense.id,
+            number=expense.number,
+            amount=exact_money(expense.amount),
+        )
         await session.flush()
         return expense
 

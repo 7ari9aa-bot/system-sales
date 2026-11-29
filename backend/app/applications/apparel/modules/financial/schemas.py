@@ -16,7 +16,8 @@ class AccountCreate(BaseModel):
     code: str = Field(min_length=1, max_length=32)
     name: str = Field(min_length=1, max_length=128)
     account_type: str = Field(pattern="^(ASSET|LIABILITY|EQUITY|REVENUE|EXPENSE)$")
-    currency: str = Field(default="SAR", min_length=3, max_length=3)
+    #: Omitted means "the tenant's own currency" — never a hard-coded one.
+    currency: str | None = Field(default=None, min_length=3, max_length=3)
 
 
 class AccountOut(BaseModel):
@@ -61,7 +62,8 @@ class TransactionCreate(BaseModel):
     reference_id: uuid.UUID | None = None
     decision_id: uuid.UUID | None = None
     effect_id: uuid.UUID | None = None
-    currency: str = Field(default="SAR", min_length=3, max_length=3)
+    #: Omitted means "the tenant's own currency" — never a hard-coded one.
+    currency: str | None = Field(default=None, min_length=3, max_length=3)
     description: str | None = None
     entries: list[EntryCreate] = Field(min_length=2)
 

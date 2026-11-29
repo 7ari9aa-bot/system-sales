@@ -29,6 +29,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.applications.apparel.modules.financial import posting as FinancialPosting
 from app.applications.apparel.modules.purchasing.catalog_lookup import existing_variant_ids
 from app.applications.apparel.modules.purchasing.models import (
     GOODS_RECEIPT_CONDITIONS,
@@ -819,6 +820,16 @@ class SupplierPaymentService:
                 actor_user_id=created_by,
             )
             await session.flush()
+        # Paying a supplier settles a liability: accounts payable down, money out. Without this the
+        # balance sheet kept the debt after it was paid and the cash never moved.
+        await FinancialPosting.post_supplier_payment(
+            session,
+            tenant_id,
+            payment_id=payment.id,
+            supplier_id=supplier_id,
+            amount=value,
+            method=method,
+        )
         return payment
 
 

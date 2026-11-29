@@ -23,6 +23,7 @@ from app.applications.apparel.modules.financial.schemas import (
     TrialBalanceOut,
 )
 from app.core.errors import ConflictError, NotFoundError, ValidationError
+from app.core.tenancy import resolve_tenant_currency
 
 DEFAULT_CHART_OF_ACCOUNTS = [
     ("1010", "Cash & Bank", "ASSET"),
@@ -35,6 +36,7 @@ DEFAULT_CHART_OF_ACCOUNTS = [
     ("4020", "Shipping & Delivery Income", "REVENUE"),
     ("5010", "Cost of Goods Sold", "EXPENSE"),
     ("5020", "Discounts & Allowances", "EXPENSE"),
+    ("5100", "Operating Expenses", "EXPENSE"),
     ("5030", "Payment Gateway & Processing Fees", "EXPENSE"),
 ]
 
@@ -67,11 +69,16 @@ class FinancialService:
 
     @staticmethod
     async def seed_default_chart_of_accounts(
-        session: AsyncSession, tenant_id: uuid.UUID, currency: str = "SAR"
+        session: AsyncSession, tenant_id: uuid.UUID, currency: str | None = None
     ) -> list[ChartOfAccount]:
-        """Seeds standard accounting codes if not already present."""
+        """Seeds standard accounting codes if not already present.
+
+        ``currency`` defaults to the tenant's own (``resolve_tenant_currency``), never to a
+        hard-coded one: a shop that trades in EGP must not have its chart opened in SAR.
+        """
         created_accounts: list[ChartOfAccount] = []
         now = datetime.now(UTC)
+        currency = currency or await resolve_tenant_currency(session, tenant_id)
 
         for code, name, acc_type in DEFAULT_CHART_OF_ACCOUNTS:
             existing = await session.scalar(
@@ -106,7 +113,7 @@ class FinancialService:
         code: str,
         name: str,
         account_type: str,
-        currency: str = "SAR",
+        currency: str | None = None,
     ) -> ChartOfAccount:
         """Create a single account in the chart of accounts."""
         if account_type not in ACCOUNT_TYPES:
@@ -127,7 +134,9 @@ class FinancialService:
             code=code.strip(),
             name=name.strip(),
             account_type=account_type,
-            currency=currency.strip().upper(),
+            currency=(currency or await resolve_tenant_currency(session, tenant_id))
+            .strip()
+            .upper(),
             is_active=True,
             created_at=now,
             updated_at=now,
@@ -158,7 +167,7 @@ class FinancialService:
         *,
         reference_type: str,
         reference_id: uuid.UUID | None = None,
-        currency: str = "SAR",
+        currency: str | None = None,
         entries: list[EntryCreate],
         decision_id: uuid.UUID | None = None,
         effect_id: uuid.UUID | None = None,
@@ -177,7 +186,9 @@ class FinancialService:
             reference_id=reference_id,
             decision_id=decision_id,
             effect_id=effect_id,
-            currency=currency.strip().upper(),
+            currency=(currency or await resolve_tenant_currency(session, tenant_id))
+            .strip()
+            .upper(),
             status="POSTED",
             description=description,
             posted_at=now,
@@ -219,7 +230,7 @@ class FinancialService:
         tax: Decimal = Decimal("0.0000"),
         shipping: Decimal = Decimal("0.0000"),
         total: Decimal,
-        currency: str = "SAR",
+        currency: str | None = None,
         is_paid: bool = True,
         decision_id: uuid.UUID | None = None,
         effect_id: uuid.UUID | None = None,
@@ -294,7 +305,7 @@ class FinancialService:
         order_id: uuid.UUID,
         total_refund: Decimal,
         tax_refunded: Decimal = Decimal("0.0000"),
-        currency: str = "SAR",
+        currency: str | None = None,
         decision_id: uuid.UUID | None = None,
         effect_id: uuid.UUID | None = None,
     ) -> FinancialTransaction:
@@ -349,7 +360,7 @@ class FinancialService:
 
     @staticmethod
     async def get_trial_balance(
-        session: AsyncSession, tenant_id: uuid.UUID, currency: str = "SAR"
+        session: AsyncSession, tenant_id: uuid.UUID, currency: str | None = None
     ) -> TrialBalanceOut:
         """Generate a complete Trial Balance aggregating debits and credits per account."""
         accounts = (
@@ -418,7 +429,7 @@ class FinancialService:
 
         return TrialBalanceOut(
             tenant_id=tenant_id,
-            currency=currency,
+            currency=currency or await resolve_tenant_currency(session, tenant_id),
             generated_at=datetime.now(UTC),
             items=items,
             total_debits=grand_debits,

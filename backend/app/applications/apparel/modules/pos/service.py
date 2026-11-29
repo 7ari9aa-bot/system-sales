@@ -26,6 +26,7 @@ from sqlalchemy import text as sa_text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.applications.apparel.modules.financial import posting as FinancialPosting
 from app.applications.apparel.modules.orders.money import compute_totals, to_money
 from app.applications.apparel.modules.pos.models import (
     PosCashMovement,
@@ -1622,6 +1623,22 @@ class PosService(PosReceiptReads):
             on_account_amount = (
                 Decimal(str(entry.amount)) if entry is not None else on_account_amount
             )
+        # Revenue reaches the ledger in the SAME transaction as the sale. A sale confirmed at the
+        # counter but never posted would leave the trial balance disagreeing with the till, and
+        # nothing could say which one was right. Whatever the sale did not collect now (a deposit
+        # covers part of it, the rest is on account) is a receivable, not missing revenue.
+        paid_for_ledger = tender.paid if tender is not None else Decimal("0.00")
+        if account_sale:
+            paid_for_ledger += deposit_used
+        await FinancialPosting.post_sale(
+            session,
+            tenant_id,
+            order_id=order.id,
+            total=order.grand_total,
+            tax=order.tax_total,
+            shipping=order.shipping_total,
+            paid=paid_for_ledger,
+        )
         has_cash = tender is not None and tender.tendered_cash is not None
         receipt = await PosService._issue_receipt(
             session,
@@ -3423,11 +3440,10 @@ class PosService(PosReceiptReads):
            that every later return caps against. ``restock`` puts the returned quantities back on
            the register's shelf.
         2. the **money** — the return value is refunded across the tenders the sale actually
-           collected, per ``app.applications.apparel.modules.pos.refund``: cash first, then the rest
-           in the order they
-           were taken, each tender never giving back more than it holds. Every slice writes a
-           ``Refund`` row against that payment, and the cash part writes an ``out`` row on the
-           drawer ledger (``cash_refund``), so the close arithmetic sees it.
+           collected, per ``app.applications.apparel.modules.pos.refund``: cash first, then the
+           rest in the order they were taken, each tender never giving back more than it holds.
+           Every slice writes a ``Refund`` row against that payment, and the cash part writes an
+           ``out`` row on the drawer ledger (``cash_refund``), so the close arithmetic sees it.
 
         A till with ``pos.take_payments`` off moves no money at all: it records the return and
         reports the value as ``uncollected``, which is exactly what its sales did too.
@@ -3698,6 +3714,23 @@ class PosService(PosReceiptReads):
                 )
             )
         await session.flush()
+        # The money going back is a ledger fact like the sale it reverses: revenue and output tax
+        # down, cash out. Output tax comes back in proportion to the value returning, so a partial
+        # return reverses its own share of the VAT instead of all of it or none.
+        tax_refunded = Decimal("0.00")
+        sale_total = Decimal(str(order.grand_total))
+        if sale_total > 0:
+            tax_refunded = (
+                Decimal(str(order.tax_total)) * Decimal(str(refund_total)) / sale_total
+            ).quantize(Decimal("0.01"))
+        await FinancialPosting.post_refund(
+            session,
+            tenant_id,
+            refund_id=return_receipt.id,
+            order_id=order_id,
+            total_refund=refund_total,
+            tax_refunded=tax_refunded,
+        )
         await PosService._issue_eta_receipt(session, tenant_id, pos_session, return_receipt)
 
         await add_outbox_event(
@@ -4051,8 +4084,8 @@ class PosService(PosReceiptReads):
 
         ``None`` means "the shop's policy" — cash first, then the tenders in the order they were
         taken (``app.applications.apparel.modules.pos.refund``). An explicit list is the cashier
-        overriding that: give
-        the notes back even though the card was charged, when the terminal is down.
+        overriding that: give the notes back even though the card was charged, when the terminal
+        is down.
         """
         if refund is None:
             return None
@@ -4755,8 +4788,8 @@ class PosService(PosReceiptReads):
         * **replacement costs more** — the difference is COLLECTED on the new order through the
           till's tender rules (``payments``), and the cash part goes into the drawer.
         * **replacement costs less** — the difference is REFUNDED across the tenders the original
-          sale collected (``app.applications.apparel.modules.pos.refund``), and the cash part comes
-          out of the drawer.
+          sale collected (``app.applications.apparel.modules.pos.refund``), and the cash part
+          comes out of the drawer.
         * **the same** — nothing moves, and the result says so (``settlement: exchange_only``)
           instead of leaving the cashier to guess.
 
