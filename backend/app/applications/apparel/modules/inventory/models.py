@@ -68,7 +68,19 @@ class Warehouse(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base)
     address: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, server_default="true")
 
-    __table_args__ = (UniqueConstraint("tenant_id", "code", name="uq_warehouses_tenant_code"),)
+    __table_args__ = (
+        # Scoped to the workspace, not the account: two workspaces may each keep this value.
+        # A row with no workspace belongs to the account and must still be unique among
+        # itself, which a plain (tenant, workspace, value) constraint would not enforce —
+        # Postgres treats NULLs as distinct — so the index coalesces the NULL to the nil UUID.
+        Index(
+            "uq_warehouses_tenant_workspace_code",
+            "tenant_id",
+            text("COALESCE(workspace_id, '00000000-0000-0000-0000-000000000000')"),
+            "code",
+            unique=True,
+        ),
+    )
 
 
 class InventoryBalance(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):

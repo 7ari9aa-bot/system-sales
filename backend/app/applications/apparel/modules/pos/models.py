@@ -29,6 +29,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -86,7 +87,17 @@ class PosProfile(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base
     max_discount_pct: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
 
     __table_args__ = (
-        UniqueConstraint("tenant_id", "code", name="uq_pos_profiles_tenant_code"),
+        # Scoped to the workspace, not the account: two workspaces may each keep this value.
+        # A row with no workspace belongs to the account and must still be unique among
+        # itself, which a plain (tenant, workspace, value) constraint would not enforce —
+        # Postgres treats NULLs as distinct — so the index coalesces the NULL to the nil UUID.
+        Index(
+            "uq_pos_profiles_tenant_workspace_code",
+            "tenant_id",
+            text("COALESCE(workspace_id, '00000000-0000-0000-0000-000000000000')"),
+            "code",
+            unique=True,
+        ),
         CheckConstraint(
             "max_discount_pct IS NULL OR (max_discount_pct >= 0 AND max_discount_pct <= 100)",
             name="ck_pos_profiles_max_discount_pct",
@@ -132,7 +143,19 @@ class PosRegister(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Bas
     )
     is_active: Mapped[bool] = mapped_column(Boolean, server_default="true")
 
-    __table_args__ = (UniqueConstraint("tenant_id", "code", name="uq_pos_registers_tenant_code"),)
+    __table_args__ = (
+        # Scoped to the workspace, not the account: two workspaces may each keep this value.
+        # A row with no workspace belongs to the account and must still be unique among
+        # itself, which a plain (tenant, workspace, value) constraint would not enforce —
+        # Postgres treats NULLs as distinct — so the index coalesces the NULL to the nil UUID.
+        Index(
+            "uq_pos_registers_tenant_workspace_code",
+            "tenant_id",
+            text("COALESCE(workspace_id, '00000000-0000-0000-0000-000000000000')"),
+            "code",
+            unique=True,
+        ),
+    )
 
 
 class PosSession(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):

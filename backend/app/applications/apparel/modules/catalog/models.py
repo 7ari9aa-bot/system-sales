@@ -41,7 +41,19 @@ class Brand(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):
 
     name: Mapped[str] = mapped_column(String(255))
 
-    __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_brands_tenant_name"),)
+    __table_args__ = (
+        # Scoped to the workspace, not the account: two workspaces may each keep this value.
+        # A row with no workspace belongs to the account and must still be unique among
+        # itself, which a plain (tenant, workspace, value) constraint would not enforce —
+        # Postgres treats NULLs as distinct — so the index coalesces the NULL to the nil UUID.
+        Index(
+            "uq_brands_tenant_workspace_name",
+            "tenant_id",
+            text("COALESCE(workspace_id, '00000000-0000-0000-0000-000000000000')"),
+            "name",
+            unique=True,
+        ),
+    )
 
 
 class Category(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):
@@ -102,7 +114,17 @@ class Product(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):
     )
 
     __table_args__ = (
-        UniqueConstraint("tenant_id", "slug", name="uq_products_tenant_slug"),
+        # Scoped to the workspace, not the account: two workspaces may each keep this value.
+        # A row with no workspace belongs to the account and must still be unique among
+        # itself, which a plain (tenant, workspace, value) constraint would not enforce —
+        # Postgres treats NULLs as distinct — so the index coalesces the NULL to the nil UUID.
+        Index(
+            "uq_products_tenant_workspace_slug",
+            "tenant_id",
+            text("COALESCE(workspace_id, '00000000-0000-0000-0000-000000000000')"),
+            "slug",
+            unique=True,
+        ),
         Index("ix_products_tenant_status", "tenant_id", "status"),
         Index(
             "ix_products_tenant_season",
@@ -133,7 +155,17 @@ class ProductVariant(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, 
     is_active: Mapped[bool] = mapped_column(Boolean, server_default="true")
 
     __table_args__ = (
-        UniqueConstraint("tenant_id", "sku", name="uq_product_variants_tenant_sku"),
+        # Scoped to the workspace, not the account: two workspaces may each keep this value.
+        # A row with no workspace belongs to the account and must still be unique among
+        # itself, which a plain (tenant, workspace, value) constraint would not enforce —
+        # Postgres treats NULLs as distinct — so the index coalesces the NULL to the nil UUID.
+        Index(
+            "uq_product_variants_tenant_workspace_sku",
+            "tenant_id",
+            text("COALESCE(workspace_id, '00000000-0000-0000-0000-000000000000')"),
+            "sku",
+            unique=True,
+        ),
         Index("ix_product_variants_tenant_product", "tenant_id", "product_id"),
     )
 

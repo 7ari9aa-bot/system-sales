@@ -20,6 +20,15 @@ KNOWN: dict[str, str] = {
     "refund_amount": "المرتجعات",
     "net_revenue": "صافي المبيعات",
     "aov": "متوسط قيمة الأوردر",
+    # the apparel metrics: a shop owner talks about pieces, sizes and seasons, not columns
+    "units_sold": "عدد القطع المبيعة",
+    "sell_through": "نسبة اللي اتباع من المخزون",
+    "sell_through_by_size": "نسبة البيع لكل مقاس",
+    "sell_through_by_colour": "نسبة البيع لكل لون",
+    "size_stockout_rate": "المقاسات اللي خلصت",
+    "return_rate_by_variant": "نسبة مرتجعات كل موديل",
+    "variant_gross_margin": "هامش ربح الموديل",
+    "season_aging": "المخزون القديم بالموسم",
     # single words the model also copies next to the Arabic word
     "channels": "القنوات",
     "channel": "القناة",

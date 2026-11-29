@@ -40,10 +40,12 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -81,7 +83,17 @@ class PriceList(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base)
     notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
     __table_args__ = (
-        UniqueConstraint("tenant_id", "code", name="uq_price_lists_tenant_code"),
+        # Scoped to the workspace, not the account: two workspaces may each keep this value.
+        # A row with no workspace belongs to the account and must still be unique among
+        # itself, which a plain (tenant, workspace, value) constraint would not enforce —
+        # Postgres treats NULLs as distinct — so the index coalesces the NULL to the nil UUID.
+        Index(
+            "uq_price_lists_tenant_workspace_code",
+            "tenant_id",
+            text("COALESCE(workspace_id, '00000000-0000-0000-0000-000000000000')"),
+            "code",
+            unique=True,
+        ),
         CheckConstraint("status IN ('active', 'archived')", name="ck_price_lists_status"),
         CheckConstraint(
             "valid_to IS NULL OR valid_from IS NULL OR valid_to >= valid_from",
