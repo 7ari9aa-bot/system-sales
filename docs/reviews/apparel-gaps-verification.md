@@ -1,0 +1,147 @@
+# مراجعة تقرير فجوات قطاع الملابس مقابل الكود الفعلي
+
+**الريبو:** `7ari9aa-bot/system-sales` — الفرع `main` عند `071c0811` (2026-11-28 15:05Z)
+**تاريخ المراجعة:** 2026-11-29
+**طريقة الحكم:** كل بند اتقرأ في الكود نفسه (مسار + سطر)، مش من الوثائق. الحكم واحد من ثلاثة:
+`مغلق بالفعل` / `فجوة حقيقية` / `غير صحيح`.
+
+> الخلاصة: التقرير مكتوب على نسخة أقدم من الكود. موجة إصلاحات (§151 عزل النشاط، بوابات الترخيص،
+> مستهلكو الأحداث، مؤشرات الملابس، صفحة Supply Chain) قفلت **11 بنداً** بعد كتابته. الباقي فجوات
+> حقيقية، وأخطرها خمسة: المحرك المالي غير موصول، تغطية بوابات الترخيص ناقصة، ملكية الإعدادات غير
+> معلنة، القيود الفريدة على التينانت لا النشاط، وفصل الـschema ناقص.
+
+---
+
+## 1. جدول الأحكام
+
+| القسم | الحكم | الدليل من الكود |
+|---|---|---|
+| 1. قاعدة التصنيف | سليمة | مبدأ الملكية مطبّق فعلاً: `backend/app/core/sector_registry.py` (المنصة لا تعرف أسماء القطاعات) + `platform/applications/manifests.py` |
+| 2.1 خريطة الملكية المستهدفة | سليمة كهدف | لا يوجد ما يخالفها في الكود؛ الفجوة في التطبيق لا في الخريطة |
+| 2.2 ما يجب أن يكون خارج القطاع | فجوة حقيقية (جزئية) | `applications/apparel/modules/conversations/` يحتوي مزودي القنوات وOAuth، و`customers/` يحتوي Meta OAuth — خدمات تكامل مشتركة داخل شجرة القطاع |
+| 3. جرد الوحدات (17 مجلد / 10 في المانيفست) | **غير صحيح في العدد** | 17 مجلد صحيح (`ls backend/app/applications/apparel/modules`)، لكن `apparel/manifest.py` يعلن **11** وحدة: catalog, inventory, purchasing, pos, sales, returns, customers, expenses, reporting, integrations, ai. وبالإضافة لها `platform/applications/manifests.py` يعلن 7 تطبيقات: apparel + 6 إضافات (purchasing, warehouse, inventory_advanced, customers, ai_support, ai_intelligence) |
+| 4.1 Workspace ليس حاجزاً | **مغلق بالفعل** | `catalog/services/_common.py:33-49` `workspace_scope_filter` (يرجع `workspace_id IS NULL OR = current`) و`products.py:54-57` `_with_scope` مطبّق في `get_product:67` و`get_products_by_ids:498`. المثال المذكور في التقرير (get_product بلا workspace) مرفوض صراحة في docstring السطور 36-43 |
+| 4.2 دور العضوية لا يدخل الصلاحيات | **مغلق بالفعل** | `platform/identity/deps.py:344-367` `_workspace_role_permissions` + السطور 505-509 تضم أكواد دور النشاط إلى `perms` قبل بناء `TenantContext` |
+| 4.3 العضويات التاريخية واسعة | فجوة حقيقية (بنيوية) | `migrations/versions/fe2026112706_backfill_workspace_memberships.py` — عضوية لكل مستخدم على كل نشاط؛ مقبول كترحيل، لكن لا يوجد مسار تضييق لاحق |
+| 4.4 قيد الفروع على الكيان الخطأ | فجوة حقيقية | `platform/identity/services/hierarchy.py:103-131` يقرأ `organization.multi_branch` و`max_branches` ويقارنها بعدد **الـworkspaces** وليس الـlocations |
+| 4.5 إعداد القطاع على مستوى الحساب | فجوة حقيقية | `core/activity_setup.py:105-130` — `choose_vertical` و`_lock` و`business.setup_state` كلها بـ`tenant_id` فقط |
+| 4.6 قيود Unique على التينانت | فجوة حقيقية | `catalog/models.py:44,105,136,370,382` (`uq_brands_tenant_name`, `uq_products_tenant_slug`, `uq_product_variants_tenant_sku`, `uq_shop_size_sets_tenant_name`, `uq_shop_colours_tenant_name`)، `pos/models.py:89,135,300`، `purchasing/models.py:130` |
+| 5.1 السماح قبل إثبات الترخيص | **مغلق بالفعل** | `core/config.py:50` `apparel_gate_mode = "enforce"` (لا shadow). `platform/applications/dependencies.py:42-59` — `workspace_configured=False` صار **رفضاً** (`workspace_not_configured`) إلا بمفتاح تشغيلي صريح `application_gate_allow_unconfigured` |
+| 5.2 بيانات قرار الوصول ناقصة | فجوة حقيقية | `platform/applications/repository.py:87-101` `gather_facts` يملأ `entitled_applications` و`installation_states` فقط؛ لا `industry` ولا `enabled_capabilities` ولا حالة النشاط |
+| 5.3 التثبيت لا يحترم setup_flow | فجوة حقيقية | `platform/applications/install.py:56-68` يكتب `state="active"` و`is_active=True` لكل تطبيق مرخّص بلا `setup_flow` |
+| 5.4 بعض الإضافات بلا بوابة | فجوة حقيقية | `apparel/route_gate.py:20-28` + `main.py:511-518` يغطيان catalog/inventory/purchasing/pos/orders/customers فقط. `workspace_gate` مفاتيحه: `apparel` (5 راوترات)، `apparel.customers` (3)، `apparel.purchasing` (1). بلا بوابة تطبيق: `ai, analytics, conversations, customer_accounts, einvoice, financial, marketing, taxation` |
+| 5.5 المخزون المتقدم تحت البوابة الأساسية | فجوة حقيقية | `inventory/router.py` يستخدم `workspace_gate("apparel")` بينما المانيفست يعلن `apparel.warehouse` و`apparel.inventory_advanced` بـ`api_groups` منفصلة |
+| 5.6 أكواد apparel.* ليست لغة الصلاحيات | فجوة حقيقية (جزئية) | `route_gate.py` يستخدم أكواد `apparel.*` للعرض، لكن أغلب الـhandlers ما زالت على `orders:read` ونظائرها؛ الجسر التوافقي موجود ومقصود |
+| 5.7 supported_industries = ("*") | فجوة حقيقية | `platform/applications/manifests.py:39` الافتراضي `("*",)`، ومدخل `apparel` (سطر 83) لا يضبط `supported_industries`، فيُعتبر صالحاً لكل قطاع |
+| 6.1 أساس الكتالوج موجود | سليم | `catalog/models.py` Product/Variant/Options/Identifiers/Images/Prices/Bundles/Season/Material |
+| 6.2 خصائص الملابس غير منظمة | فجوة حقيقية | `catalog/models.py:80-86` — `attributes` JSONB + `season` + `material` نص حر؛ لا تركيب خامة ولا تعليمات عناية ولا Fit ولا Collection ولا دليل مقاسات ككيانات |
+| 7.1 المخزون غني | سليم | 85 جدولاً في schema `apparel` تشمل inventory_* وpos_* وpurchasing |
+| 7.2 balances لا يعرض quarantined | **مغلق بالفعل** | `inventory/router.py:75-90` يعيد `on_hand, reserved, quarantined, sellable, available` |
+| 7.2 Supply Chain يستورد صفحة عامة | **مغلق بالفعل** | `frontend/src/applications/apparel/App.jsx:31` يستورد `@/applications/apparel/pages/Inventory` (صفحة داخل التطبيق) |
+| 8. المشتريات: الدفع لا يدخل الدفتر | فجوة حقيقية | لا استدعاء لـ`FinancialService` من `purchasing` (انظر 13) |
+| 9.1 نواة POS | سليم | `pos/models.py` + `orders/models.py` |
+| 9.2 سجل الشاشات ≠ الصفحات | **غير صحيح في العدد** | `frontend/src/applications/apparel/registry.js` يعلن **16** شاشة (6 مجموعات)، و`routes/` فيها 25 ملفاً، ويوجد `registry.test.js` يقرأ السجل الخلفي ويرفض الاختلاف |
+| 10. Pricing خارج الملكية المعلنة | فجوة حقيقية (جزئية) | `pricing/router.py` يحمل `workspace_gate("apparel")`، وليس في `apparel/manifest.py` كوحدة، ولا في `manifests.py` كتطبيق |
+| 11. العملاء: بوابات غير متطابقة | فجوة حقيقية | `customers` تحصل على `apparel` (مركزي) بينما `inbox`/`segments` على `apparel.customers` |
+| 12. القنوات داخل القطاع | فجوة حقيقية | `conversations/` يحتوي webhooks وOAuth ومزامنة المزودين، ولا بوابة تطبيق على راوتره |
+| 13.1 المصروفات بلا تعريف في المانيفست | فجوة حقيقية | `expenses` له `workspace_gate("apparel")` وليس في `manifest.py` |
+| 13.2 المحرك المالي غير موصول | فجوة حقيقية (أخطر بند) | `financial/service.py:213 post_order_sale` و`289 post_refund` — المستدعي الوحيد في الريبو هو `tests/test_financial_ledger.py:80`. لا استدعاء من POS/Orders/Expenses/Purchasing |
+| 13.3 عملة SAR افتراضية | فجوة حقيقية | `financial/models.py:48,77` `server_default="SAR"` و`financial/service.py:70,109,161,222,297,352` |
+| 13.4 الربحية غير مضبوطة | فجوة حقيقية | نتيجة 13.2 |
+| 14.1 محرك التحليلات | سليم | `analytics/` (compiler, semantic, evidence, findings) |
+| 14.2/14.3 المؤشرات القطاعية | **مغلق بالفعل (معظمه)** | `analytics/semantic.py` يعلن 14 مؤشراً: orders_placed, delivered_revenue, shipped_orders, collected_revenue, refund_amount, net_revenue, aov, units_sold, sell_through, sell_through_by_size, sell_through_by_colour, size_stockout_rate, return_rate_by_variant, variant_gross_margin, season_aging. الناقص: أسباب المرتجعات، دوران المخزون، مقارنة الفروع حسب تشكيلة المقاسات |
+| 14.4 StoreMetricProfile بلا writer | فجوة حقيقية | `semantic.py:174` الكلاس موجود، `DEFAULT_PRIMARY_SALES_METRIC="orders_placed"`؛ لا سطح كتابة |
+| 14.5 التحليلات بلا بوابة | فجوة حقيقية | `analytics/router.py` بلا `workspace_gate` وبلا `require_apparel` |
+| 15.1/15.2 الوكيلان مفصولان | سليم | `ai/agents/customer/` (أدوات قراءة + تصعيد) و`ai/agents/sales_intelligence/` |
+| 15.3 voice_out_tts_wired=False | فجوة حقيقية | `ai/readiness.py:81` `configured["voice_out_tts_wired"] = False` |
+| 15.3 ترخيص AI غير مطبّق | فجوة حقيقية | `ai/router.py` بلا بوابة |
+| 16. Marketing محجوب | فجوة حقيقية | `frontend/src/App.jsx:177` `<Route path="/marketing/*" element={<Navigate to="/dashboard" replace />} />` |
+| 17. الضرائب والفواتير بلا بوابة/وحدة | فجوة حقيقية | `taxation` و`einvoice` بلا `workspace_gate`، وغير مذكورين في `manifest.py` |
+| 18. الإعدادات: required_app غير موجود | فجوة حقيقية | `platform/settings/registry.py` صفر مطابقة لـ`required_app`؛ `feature_requirement` في السطر 173 بديل ناقص |
+| 19. فصل الـschema ناقص | فجوة حقيقية | `migrations/versions/fe2026112801_apparel_schema_split.py` ينقل 85 جدولاً تجارياً فقط. في الإنتاج `public` ما زال يحمل: agents, ai_*, analysis_*, conversations, messages, campaigns, ads, expenses, financial_*, price_lists, discount_rules, einvoice_*, tax_classes, tax_rates |
+| 20. مستهلكان فقط للأحداث | **مغلق بالفعل** | `apparel/consumers.py:31-40` `CONSUMED_EVENTS` + `_SPECS` يغطي كل أحداث المانيفست (commit `bb8c3491`)، والاختبار يرفض حدثاً بلا مستهلك |
+| 21.1 Shell عام | فجوة حقيقية | `App.jsx` يركّب التطبيق داخل `DashboardLayout` |
+| 21.2 لا App Context/Gate | فجوة حقيقية | لا `ApplicationRouteGate` ولا `ApplicationContextProvider` في `App.jsx` |
+| 21.3 سجل الشاشات | **غير صحيح في العدد** | 16 شاشة في `registry.js` (لا 15) |
+| 21.4 صفحات خارج الحدود | فجوة حقيقية (جزئية) | Supply Chain أُغلق؛ Settings ما زال يعيد إلى `/settings/pos`، وMarketing محجوب |
+| 21.5 Sidebar لا يقرأ /applications | فجوة حقيقية | لا استدعاء لـ`/applications` في بناء التنقل |
+| 22. خدمات مشتركة داخل القطاع | فجوة حقيقية | كما في 2.2 و12 |
+| 23. جدول الوظائف | يحتاج تحديثاً | بنود كثيرة صارت "موجودة" فعلاً (مؤشرات المقاسات، Supply Chain، quarantined) |
+| 24. CI فاشل | فجوة حقيقية (مؤكدة اليوم) | آخر تشغيل `ci` على `071c0811` = failure: `ruff check` (E402/E501) في شارد 1، و`alembic upgrade head` في 9 شاردات + `live-api`. السبب الجذري: `fe2026112801:169` `GRANT ... TO sales_app` قبل إنشاء الدور، والـ`_best_effort` (سطر 157-167) يمسك `insufficient_privilege` فقط لا `undefined_object` |
+| 24. انحراف الوثائق | فجوة حقيقية | `README.md` و`ARCHITECTURE.md` يقولان Railway؛ `docs/industry-applications/README.md` يشير إلى `82fd171f` |
+| 25. ملخص الفجوات | يحتاج تصحيحاً | 11 بنداً انتقل إلى "مغلق" |
+
+---
+
+## 2. الفجوات الحقيقية مرتبة بالأولوية
+
+### P0 — يمنع أي شغل تقيل
+1. **CI أحمر على main.** سببان مؤكدان: ruff (E402/E501) وmigration `fe2026112801` (دور `sales_app` غير موجود على قاعدة جديدة). أي شغل جديد سيركب على أساس لا يُختبر.
+
+### P1 — صحة تجارية ومالية
+2. **المحرك المالي غير موصول** (`post_order_sale`/`post_refund` بلا مستدعٍ، لا قيد للمصروف ولا لدفعة المورد). النتيجة: لا ربحية مضبوطة ولا مطابقة دفتر.
+3. **عملة SAR افتراضية** في `financial/models.py` و`service.py` تخالف عملة التينانت الديناميكية.
+4. **تغطية بوابات الترخيص ناقصة**: `ai, analytics, conversations, customer_accounts, einvoice, financial, marketing, taxation` بلا بوابة، والمخزون المتقدم تحت `apparel` بدل إضافته.
+5. **ملكية الإعدادات غير معلنة**: لا `required_app` على تعريفات الإعداد.
+
+### P2 — عزل الأنشطة (Workspace)
+6. **قيود Unique على التينانت** لا النشاط (SKU, slug, brand, POS code, PO number, price list code, expense number).
+7. **قيد الفروع على workspaces** لا locations (`hierarchy.py:103-131`).
+8. **إعداد القطاع tenant-scoped** (`activity_setup.py`) بينما `shop_capabilities` يقرأ per workspace.
+9. **العضويات التاريخية** بلا مسار تضييق.
+
+### P3 — ملكية البيانات والواجهة
+10. **فصل schema ناقص**: 9 مجموعات وحدات ما زالت في `public`.
+11. **خصائص الملابس غير منظمة** (تركيب، عناية، Fit، Collection، دليل مقاسات).
+12. **الواجهة**: لا App Context/Gate، Sidebar لا يقرأ `/applications`، Settings خارج التطبيق، Marketing محجوب.
+13. **Pricing/Expenses/Taxation/E-Invoice** ليست وحدات معلنة في `manifest.py`.
+14. **مؤشرات ناقصة**: أسباب المرتجعات، دوران المخزون، مقارنة الفروع، و`StoreMetricProfile` بلا writer.
+15. **voice_out_tts_wired=False** (TTS غير موصول).
+16. **خدمات مشتركة داخل القطاع** (OAuth/webhooks/مزامنة المزودين في `conversations` و`customers`).
+
+### P4 — الإنتاج
+17. **لا نسخة احتياطية قابلة للاستعادة** (walg مفعّل، `backups=[]`، PITR مقفول).
+18. **ClamAV غير موجود** على Northflank و`MEDIA_SCANNER_HOST=clamav.railway.internal` → كل صور العملاء `pending` والـvision مرفوض.
+19. **Northflank لا يشغّل migrations** — تطبيقها خطوة إصدار يدوية.
+20. **انحراف الوثائق** عن Northflank وعن أرقام الوحدات.
+
+---
+
+## 3. ما لم يستطع التقرير إثباته (ويحتاج تحققاً حياً لا قراءة كود)
+- اتصال Meta/WhatsApp/Instagram/Telegram الحقيقي وحالة المفاتيح.
+- ETA/ZATCA/Peppol والشهادات والأرقام التسلسلية.
+- رحلة استيراد كبيرة (آلاف المنتجات) وأدائها.
+- جاهزية الصور (scanner + embedding + reranker) على قنوات حقيقية.
+- تسريب بيانات بين نشاطين على قاعدة إنتاج حقيقية (يحتاج اختبار عزل حي).
+
+هذه البنود في الهدف الحالي موزعة على `production_hardening` و`gate_coverage` و`workspace_isolation`، وكل بند يُغلق بدليل تشغيل لا بقراءة كود.
+
+## 4. سجل الإغلاق (2026-11-29)
+
+هذا القسم يُقرأ مع الجدول أعلاه: كل بند هنا أُغلق بدليل قابل للتشغيل، لا بقراءة كود.
+
+### أُغلق اليوم
+
+| البند | الحكم | الدليل |
+|---|---|---|
+| P0.1 جزئية: ruff + format | مغلق | `ruff check app tests scripts` و`ruff format --check` نظيفان على 1749 ملفاً |
+| P0.1 جزئية: `alembic upgrade head` على قاعدة فاضية | مغلق | حرس `pg_roles` في `fe2026112801` بدل `GRANT` أعمى، و`undefined_object` بدل `insufficient_privilege` في الـDO block |
+| P0.1 جزئية: `provision.py` بعد فصل schema | مغلق | صار يتبع schema كل جدول من الكتالوج، و`search_path` يشمل `apparel` و`platform` (بدونهما كل جداول المتجر غير مرئية لدور التشغيل) |
+| P3.10 جزئية: تبعات فصل schema على الدوال | مغلق | `fe2026112901`: `resolve_eta_notification_device` كان يقرأ `public.einvoice_devices` بعد انتقاله إلى `apparel` فيفشل عند كل نداء من مصلحة الضرائب. صار يحل الجدول من `pg_class` (يفضّل `apparel` ويرجع إلى `public`)، فلا يحتاج migration جديداً إن انتقل الجدول مرة أخرى |
+| P1.5 جزئية: ملكية الإعدادات تُسأل ولا تُجاب | مغلق | `sector_registry` صار يزرع نفسه عند أول قراءة من مانيفست التطبيق (`ensure_registered`)، بدل أن يعتمد على hook في `main.py`. قبلها كان أي حرس يُسأل خارج تشغيل الويب يجيب «لا مالك» لـ25 اختباراً — وهو رفض كاذب لأن الجواب مكتوب في `apparel/manifest.py` (11 نطاقاً: catalog, inventory, purchasing, pos, orders, pricing, einvoice, expenses, notifications, customer_agent, analytics_agent) |
+| P4.20 جزئية: انحراف مصفوفة الامتثال | مغلق | `docs/settings/compliance-matrix.md` كان يقول إنها مولّدة من `backend/app/modules/settings/` وقد انتقل إلى `backend/app/platform/settings/`؛ أُعيد توليدها |
+
+### أُغلق باختبار حقيقي (لا بقراءة كود)
+
+- **استعلام سياسات RLS**: كان يفلتر `schemaname = 'public'`، فبعد الفصل أبلغ عن 60+ جدولاً «بلا سياسة» وهي تحملها معها. صار يسأل عن السياسة نفسها.
+- **stub في `test_segments_contract`**: كان يجيب `.scalars()` و`.all()` فقط، فسؤال الترخيص (`.first()`) يرفع `AttributeError` ويحوّل الاختبار إلى 500 قبل أن يصل إلى SQL الذي يقيسه.
+- **حكم RLS على `segments`**: كان يقرأ `pg_class` بشرط `relnamespace = public`، وبعد انتقال الجدول إلى `apparel` صار `.one()` يرفع `NoResultFound` فيُقرأ كجدول مفقود لا كفشل في الحكم.
+
+### ما يزال مفتوحاً ومالكه في الهدف
+
+`finance_wiring`, `gate_coverage` (البند 5.4 و5.5 و5.7), `settings_ownership` (حقل `required_app` لكل تعريف إعداد — الجزء المتبقي), `workspace_isolation` (4.3 و4.4 و4.5 و4.6), `schema_split_rest` (P3.10 الباقي), `apparel_metrics` (P3.14), `docs_drift` (P4.20 الباقي), `production_hardening` (P4.17 و18 و19), ثم `report_closure`.
+
+### قراران يحتاجان المستخدم ولا يُحلّان بكود
+
+1. **التسجيل الجديد**: التينانت الجديد يُنشأ بلا `Subscription`، فيكون `entitled()` فارغاً و`install_entitled` لا يثبّت شيئاً وكل راوتر محمي يرد `workspace_not_configured`. يحتاج قرار: أي خطة وكم يوم تجربة.
+2. **PITR المدفوع في Supabase**: `walg_enabled=true` لكن `backups=[]` و`pitr_enabled=false`، أي لا نسخة قابلة للاستعادة الآن.
