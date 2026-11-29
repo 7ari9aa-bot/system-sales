@@ -17,10 +17,14 @@ import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import select
+from sqlalchemy import text as sa_text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.activity_setup import register_setup_completed_hook
-from app.core.workspace_hooks import register_workspace_created_hook
+from app.core.workspace_hooks import (
+    register_licence_granted_hook,
+    register_workspace_created_hook,
+)
 from app.platform.applications.manifests import get_manifest
 from app.platform.applications.models import WorkspaceAppInstallation
 from app.platform.applications.repository import entitled
@@ -94,6 +98,34 @@ async def _install_after_setup(ctx, result: dict) -> None:
 
 register_setup_completed_hook(_install_after_setup)
 register_workspace_created_hook(_install_after_workspace_created)
+
+
+async def _install_after_licence_granted(session, *, tenant_id) -> None:
+    """The plan was sold a moment after the workspace existed; install it now.
+
+    Registration seeds the workspace, then the trial subscription, then the plan's
+    inclusions - so the workspace-created hook above ran while `entitled()` was
+    still empty. Without this second pass a fresh shop keeps a subscription and no
+    installation rows, and every gated route answers `workspace_not_configured`.
+    Idempotent for the same reason the first pass is.
+    """
+    # Read through SQL rather than importing the identity layer's models:
+    # applications may not import identity, and test_module_boundaries says so.
+    workspace_ids = (
+        (
+            await session.execute(
+                sa_text("SELECT id FROM workspaces WHERE tenant_id = :tenant_id"),
+                {"tenant_id": tenant_id},
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for workspace_id in workspace_ids:
+        await install_entitled(session, tenant_id=tenant_id, workspace_id=workspace_id)
+
+
+register_licence_granted_hook(_install_after_licence_granted)
 
 
 async def install_entitled_many(

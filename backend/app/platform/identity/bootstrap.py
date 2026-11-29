@@ -201,6 +201,14 @@ async def seed_tenant_defaults(
         ),
         {"tenant_id": tenant_id},
     )
+    # The workspace was created before the licence existed, so its install hook ran
+    # against an empty `entitled()`. Now that the plan and its inclusions are rows,
+    # let the applications layer install what was sold - idempotent, and the reason
+    # a fresh shop's screens answer instead of refusing.
+    from app.core.workspace_hooks import licence_granted
+
+    await licence_granted(session, tenant_id=tenant_id)
+    created["licence_installed"] = True
 
     # --- AI budget policy (§42) --------------------------------------------
     #
