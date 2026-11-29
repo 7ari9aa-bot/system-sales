@@ -274,3 +274,26 @@ and 30 users.
 
 Still open on this track: restaurants and pharmacies have no backend, so their pages stay "coming
 soon"; and the trial's module set is only as good as the plan rows, which the owner deferred.
+
+---
+
+## Historical memberships, closed (2026-11-29, fe2026112904)
+
+The last open tenancy gap was the accounts that existed before signup wrote memberships: 26
+accounts, one workspace, one membership, and that one carried no role. Nothing failed while no
+client sent `X-Workspace-Id` — and then the shell started returning the workspace id so calls
+could be scoped, which meant the next page load would send the header and be refused on a shop
+that had worked for months. The rule was not relaxed; the history was filled in.
+
+`fe2026112904` gives each tenant that has a user the workspace it lacks (a tenant with no member
+is left alone rather than given a store nobody opens), writes the membership carrying the role
+the user already holds, marks the oldest workspace as default, and repairs role-less rows.
+Applied to production in a transaction: 26 workspaces, 26 memberships, every membership with a
+default, none role-less, and `alembic_version` at `fe2026112904`.
+
+The same release had to fix the order problem first (99965f1). Applying a migration before the
+image that knows it is the only safe order for a rolling deploy, and `schema_guard` refused
+exactly that state — which is how the earlier release became a crash loop. Being behind still
+refuses, a fork still refuses, an uninitialized database still refuses; being ahead now logs a
+warning and serves, because an ahead schema is additive. So this release went out in two steps:
+the guard first, then the migration and the code that needs it.
