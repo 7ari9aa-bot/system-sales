@@ -28,23 +28,6 @@ export function normaliseScreens(raw) {
   return out;
 }
 
-/**
- * The two stock workspaces that are not a clothing shop's business, whatever its switches say.
- *
- * `sectorModules.OUT_OF_SCOPE_FOR_APPAREL` already declares them: channel allocation splits one
- * quantity across online channels, and the replenishment engine generates purchase suggestions
- * for a multi-channel distributor. A shop that sells in one place was being offered both, under
- * a page titled "advanced supply chain platform", which is how a clothing store came to open its
- * inventory screen and find a distributor's console. Hiding the tab is not deleting the screen:
- * the route still answers, so a shop that later needs it gets it back by name.
- */
-export const OUT_OF_SCOPE_FOR_APPAREL = Object.freeze(["allocations", "replenishment"]);
-
-/** The workspaces a clothing shop is actually in, before the owner's own switches. */
-export function apparelTabs(tabs) {
-  return tabs.filter((tab) => !OUT_OF_SCOPE_FOR_APPAREL.includes(tab.id));
-}
-
 /** The tabs this shop shows, in their original order. */
 export function visibleTabs(tabs, screens) {
   const shown = normaliseScreens(screens);

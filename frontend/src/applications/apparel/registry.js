@@ -39,11 +39,7 @@ export const apparelSections = [
     titleAr: "المخزون والمشتريات",
     items: [
       { path: "/apparel/inventory", currentPath: "/cashier/inventory", label: "المخزون", module: "inventory", permission: "apparel.inventory.view" },
-      { path: "/apparel/inventory/locations", label: "المخازن والأرفف", module: "inventory", permission: "apparel.inventory.view" },
-      { path: "/apparel/inventory/transfers", label: "التحويلات بين المخازن", module: "inventory", permission: "apparel.inventory.view" },
       { path: "/apparel/purchases", currentPath: "/cashier/purchases", label: "المشتريات", module: "purchasing", permission: "apparel.purchases.view" },
-      { path: "/apparel/purchases/receiving", label: "استلام البضاعة", module: "purchasing", permission: "apparel.purchases.view" },
-      { path: "/apparel/suppliers/payments", label: "دفعات الموردين", module: "purchasing", permission: "apparel.purchases.view" },
       { path: "/apparel/suppliers", currentPath: "/cashier/suppliers", label: "الموردون", module: "purchasing", permission: "apparel.purchases.view" },
     ],
   },

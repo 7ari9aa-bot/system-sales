@@ -57,15 +57,6 @@ BRIDGE: dict[str, tuple[str, ...]] = {
     "apparel.integrations.view": ("conversations:read", "conversations:write"),
     "apparel.integrations.manage": ("conversations:write",),
     "apparel.ai.manage": ("ai:approve", "settings:write"),
-    # The two addon codes are asked for by whole routers (analytics, the customer
-    # agent), so a missing bridge entry does not weaken a route - it locks the OWNER
-    # out of a product they bought. Roles in the database still carry the legacy
-    # codes; the direction rule holds: viewing analytics needs a read code, using the
-    # assistant writes to a customer conversation so it needs the write one.
-    "apparel.warehouse.manage": ("inventory:write",),
-    "apparel.inventory_advanced.view": ("inventory:read", "inventory:write"),
-    "apparel.ai_support.use": ("conversations:write", "ai:approve"),
-    "apparel.ai_intelligence.view": ("analytics:read", "analytics:write"),
 }
 
 

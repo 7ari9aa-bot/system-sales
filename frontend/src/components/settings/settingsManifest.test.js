@@ -58,16 +58,12 @@ function isServed(to) {
 }
 
 describe("settings manifest", () => {
-  it("holds the map's five groups and the sections that have a backend", () => {
+  it("holds the map's five groups and twenty sections", () => {
     expect(SETTINGS_GROUP_KEYS).toHaveLength(5);
     expect(SETTINGS_NAV_GROUPS).toHaveLength(5);
-    // Nineteen, not twenty: section 15 was the automation engine, and no automation router was
-    // ever built. A screen with nothing behind it is not a section, it is a 404 with a menu row
-    // (docs/FUNDAMENTALS.md §1). The ids below keep their original numbering — 15 is a hole,
-    // not a renumbering, so no bookmark silently points at a different screen.
-    expect(SETTINGS_SECTIONS).toHaveLength(22);
+    expect(SETTINGS_SECTIONS).toHaveLength(20);
     expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual(
-      Array.from({ length: 23 }, (_, index) => String(index + 1).padStart(2, "0")).filter((id) => id !== "15")
+      Array.from({ length: 20 }, (_, index) => String(index + 1).padStart(2, "0"))
     );
   });
 

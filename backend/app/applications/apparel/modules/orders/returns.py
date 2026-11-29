@@ -23,19 +23,12 @@ evidence about stock, not an instruction about money.
 from __future__ import annotations
 
 import uuid
-from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.applications.apparel.modules.orders.models import (
-    Order,
-    OrderItem,
-    OrderPayment,
-    OrderStatusHistory,
-)
-from app.applications.apparel.modules.orders.money import COLLECTED_PAYMENT_STATUSES
+from app.applications.apparel.modules.orders.models import Order, OrderItem, OrderStatusHistory
 from app.applications.apparel.modules.orders.service import OrderService, _now, reservation_ttl
 from app.core.saga import Saga, SagaManager, SagaStatus, SagaStepHandler
 from app.modules.errors import ConflictError, ValidationError
@@ -221,7 +214,6 @@ class CloseReturnedOrder(SagaStepHandler):
             by_user_id=_actor(context),
             note=f"returned ({context.get('reason', 'customer_return')})",
         )
-        await _reverse_an_unpaid_sale(session, tenant_id, order, context)
         return {"closed_from": from_status, "saga_from": from_state}
 
     async def compensate(
@@ -257,43 +249,6 @@ class CloseReturnedOrder(SagaStepHandler):
             order.process_state = previous_state
         await session.flush()
         return {"restored": restored}
-
-
-async def _reverse_an_unpaid_sale(session, tenant_id, order, context) -> None:
-    """Goods back on the shelf and no money ever collected: take the sale off the books.
-
-    The sale entry was posted when the order was placed, debiting Accounts Receivable because
-    nothing had been paid yet. Returning such an order without a reversing entry left the shop
-    with revenue for goods it had back in stock and a receivable nobody owed — the ledger said
-    500 while the till said zero. A PAID order is not reversed here: its money returns through
-    the refund path, which posts the cash leg and must not be double-counted.
-    """
-    from app.applications.apparel.modules.financial.service import FinancialService
-    from app.applications.apparel.modules.orders.money import to_money
-
-    collected = await session.scalar(
-        select(func.coalesce(func.sum(OrderPayment.amount), 0)).where(
-            OrderPayment.order_id == order.id,
-            OrderPayment.status.in_(COLLECTED_PAYMENT_STATUSES),
-        )
-    )
-    if to_money(collected or 0, "collected") > Decimal("0.0000"):
-        return
-    if await FinancialService.already_posted(
-        session, tenant_id, reference_type="return", reference_id=order.id
-    ):
-        return
-    await FinancialService.post_return_unpaid(
-        session,
-        tenant_id,
-        order_id=order.id,
-        subtotal=to_money(order.subtotal, "subtotal")
-        - to_money(order.discount_total, "discount_total"),
-        tax=to_money(order.tax_total, "tax_total"),
-        shipping=to_money(order.shipping_total, "shipping_total"),
-        total=to_money(order.grand_total, "grand_total"),
-        currency=order.currency,
-    )
 
 
 def _actor(context: dict) -> uuid.UUID | None:

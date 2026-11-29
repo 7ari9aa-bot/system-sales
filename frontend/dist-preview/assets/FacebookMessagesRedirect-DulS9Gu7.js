@@ -1,1 +1,0 @@
-import{t as e}from"./jsx-runtime-BsPR_7g3.js";import{i as t}from"./chunk-OB3PAWPO-DzqKtL-E.js";var n=e(),r=`/inbox?channel=messenger`;function i(){return(0,n.jsx)(t,{to:r,replace:!0})}export{r as MESSENGER_INBOX,i as default};

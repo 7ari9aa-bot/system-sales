@@ -114,7 +114,7 @@ _register(
         lifecycle_filter=["payment captured"],
         maturity_policy=MaturityPolicy(kind="long_tail", settle_days=14),
         dimensions_allowed=["method"],
-        source="order_payments",
+        source="payments",
         version=METRIC_REGISTRY_VERSION,
     )
 )
@@ -327,27 +327,11 @@ def freshness_policies() -> dict[str, FreshnessPolicy]:
 
 
 async def load_store_metric_profile(session: object, tenant_id: object) -> StoreMetricProfile:
-    """The store's own measurement choice, read from the settings store.
+    """The tenant's metric profile; the default until a settings surface exists.
 
-    ``primary_sales_metric`` is a real setting (``analytics_agent.primary_sales_metric``) with a
-    real writer in the Settings Center, so the answer is the merchant's and not a constant. It
-    used to be an in-memory default with no writer at all, which meant every store was measured
-    as "orders placed" and no one could say otherwise.
-
-    A store that has not chosen yet, an unreadable value, or a settings read that fails all fall
-    back to the documented default — and the assumption is surfaced with the answer, so a
-    fallback is never mistaken for a decision.
+    There is no writer for ``primary_sales_metric`` and no settings table in the
+    schema — a query here against a fictional ``platform_settings`` used to fail
+    on every call, and the ``except Exception: pass`` around it swallowed the
+    abort, leaving the transaction poisoned for every statement that followed.
     """
-    from app.platform.settings.service import SettingsService
-
-    try:
-        resolved = await SettingsService(session, tenant_id).resolve_many(
-            ["analytics_agent.primary_sales_metric"], scope="tenant"
-        )
-        chosen = resolved.get("analytics_agent.primary_sales_metric")
-        value = getattr(chosen, "value", None)
-        if isinstance(value, str) and value in _registry:
-            return StoreMetricProfile(primary_sales_metric=value)
-    except Exception:  # noqa: BLE001 — a settings read must never break an analysis
-        return StoreMetricProfile()
     return StoreMetricProfile()

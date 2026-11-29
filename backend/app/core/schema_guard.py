@@ -60,40 +60,13 @@ def classify_schema_state(applied: list[str], head: str | None) -> str | None:
             "database schema is not initialized (no alembic_version row) — "
             "run `alembic upgrade head` (applied by the api service's pre-deploy)"
         )
-    if applied[0] == head:
-        return None
-    if _is_ancestor(applied[0], head):
+    if applied[0] != head:
         return (
             f"database schema is at {applied[0]} but this code expects {head} — "
             "the deploy is skewed (workers can boot ahead of the api's "
             "pre-deploy migrations); run `alembic upgrade head` before serving"
         )
-    # The database is AHEAD of this code: a migration was applied and the image that knows it
-    # has not landed yet. Refusing here made that window unbootable, which is how a release
-    # became a crash loop — and a rolling deploy cannot avoid the window, because applying the
-    # migration first is the only safe order. Extra columns and tables are additive, so the
-    # older code still serves; the release that follows is the one that needs them.
-    logger.warning(
-        "database schema is ahead of this release: at %s, this code knows %s; serving anyway",
-        applied[0],
-        head,
-    )
     return None
-
-
-def _is_ancestor(revision: str, head: str) -> bool:
-    """Whether ``revision`` is in the chain that leads to ``head``.
-
-    Read from the script directory rather than the database: the answer is a property of the
-    migrations in this tree, and a revision this tree does not contain is not an ancestor of it.
-    """
-    cfg = Config()
-    cfg.set_main_option("script_location", str(_MIGRATIONS_DIR))
-    script = ScriptDirectory.from_config(cfg)
-    try:
-        return any(step.revision == revision for step in script.iterate_revisions(head, "base"))
-    except Exception:  # pragma: no cover - an unknown revision id is not an ancestor
-        return False
 
 
 async def assert_schema_current(engine: AsyncEngine) -> None:

@@ -98,10 +98,39 @@ class HierarchyService:
         if dup is not None:
             raise ConflictError("a workspace with this slug already exists")
 
-        # A workspace is a BUSINESS inside the account, not a branch: the plan's branch limit
-        # counts Locations (the outlets inside a business), which is where it is enforced now.
-        # Counting workspaces here made "3 branches" mean "3 businesses" and refused a second
-        # shop on a one-branch plan, while the real outlets were unlimited.
+        # Gate branch creation on the organization settings (Phase 4).
+        # Read settings via raw SQL to avoid an identity → settings import cycle
+        # (settings/router.py already imports identity.deps). Defaults mirror the
+        # registry: multi_branch=False, max_branches=0 (unlimited).
+        from app.core.settings_read import resolve_settings
+
+        _resolved = await resolve_settings(
+            session,
+            tenant_id,
+            ["organization.multi_branch", "organization.max_branches"],
+        )
+
+        async def _setting_value(key: str, default):
+            return _resolved.get(key, default)
+
+        multi_branch = await _setting_value("organization.multi_branch", False)
+        existing_count = (
+            await session.execute(
+                sa.select(sa.func.count())
+                .select_from(Workspace)
+                .where(Workspace.tenant_id == tenant_id)
+            )
+        ).scalar_one()
+        if not multi_branch and existing_count >= 1:
+            raise ValidationError(
+                "multi-branch is not enabled for this tenant; "
+                "enable it in settings before adding more workspaces"
+            )
+        max_branches = await _setting_value("organization.max_branches", 0)
+        if max_branches and max_branches > 0 and existing_count >= max_branches:
+            raise ValidationError(
+                f"this tenant already has the maximum of {max_branches} workspaces"
+            )
 
         ws = Workspace(tenant_id=tenant_id, name=name, slug=slug)
         session.add(ws)
@@ -165,92 +194,6 @@ class HierarchyService:
         return list(rows)
 
     @staticmethod
-    async def _branch_settings(session, tenant_id: uuid.UUID) -> tuple[bool, int]:
-        """``(multi_branch, max_branches)`` as the store set them.
-
-        Read through the settings reader rather than the settings service: identity importing
-        settings' router would close a cycle, and the defaults mirror the registry
-        (multi_branch=False, max_branches=0 meaning unlimited).
-        """
-        from app.core.settings_read import resolve_settings
-
-        resolved = await resolve_settings(
-            session, tenant_id, ["organization.multi_branch", "organization.max_branches"]
-        )
-        return (
-            bool(resolved.get("organization.multi_branch", False)),
-            int(resolved.get("organization.max_branches", 0) or 0),
-        )
-
-    @staticmethod
-    async def _assert_branch_allowed(session, tenant_id: uuid.UUID) -> None:
-        """The plan's branch limit, counted on LOCATIONS.
-
-        A branch is an outlet (a Location): the shop that answered "one branch" at signup gets
-        one, and a second outlet is refused until multi-branch is on and the ceiling allows it.
-        Counting workspaces instead answered a different question — how many businesses the
-        account runs — and left the real outlets uncapped.
-        """
-        multi_branch, max_branches = await HierarchyService._branch_settings(session, tenant_id)
-        existing = (
-            await session.execute(
-                sa.select(sa.func.count())
-                .select_from(Location)
-                .where(Location.tenant_id == tenant_id, Location.is_active.is_(True))
-            )
-        ).scalar_one()
-        if not multi_branch and existing >= 1:
-            raise ValidationError(
-                "multi-branch is not enabled for this shop; enable it in settings "
-                "before adding another branch"
-            )
-        if max_branches > 0 and existing >= max_branches:
-            raise ValidationError(
-                f"this shop already has the maximum of {max_branches} branches"
-            )
-
-    @staticmethod
-    async def ensure_signup_locations(session, tenant_id: uuid.UUID, count: int | None) -> int:
-        """Give the shop the branches it said it runs at signup.
-
-        The answer was collected and stored as a setting and nothing else: a merchant who said
-        "3 branches" opened a shop with no branches at all, so every branch screen was empty and
-        the number in settings described nothing. This writes the outlets the answer describes,
-        in the account's first workspace, and is idempotent — it only tops up to the count, so a
-        shop that already named its outlets keeps them.
-
-        Returns how many were created.
-        """
-        wanted = max(1, min(int(count or 1), 50))
-        workspace_id = (
-            await session.execute(
-                sa.select(Workspace.id)
-                .where(Workspace.tenant_id == tenant_id)
-                .order_by(Workspace.created_at.asc())
-                .limit(1)
-            )
-        ).scalar_one_or_none()
-        if workspace_id is None:
-            return 0
-        existing = (
-            await session.execute(
-                sa.select(sa.func.count())
-                .select_from(Location)
-                .where(Location.tenant_id == tenant_id, Location.workspace_id == workspace_id)
-            )
-        ).scalar_one()
-        created = 0
-        for index in range(int(existing), wanted):
-            name = "الفرع الرئيسي" if index == 0 else f"فرع {index + 1}"
-            session.add(
-                Location(tenant_id=tenant_id, workspace_id=workspace_id, name=name, code=None)
-            )
-            created += 1
-        if created:
-            await session.flush()
-        return created
-
-    @staticmethod
     async def create_location(
         session,
         tenant_id: uuid.UUID,
@@ -260,7 +203,6 @@ class HierarchyService:
         code: str | None,
     ) -> Location:
         await HierarchyService._get_workspace(session, tenant_id, workspace_id)
-        await HierarchyService._assert_branch_allowed(session, tenant_id)
         if code is not None:
             dup = (
                 await session.execute(

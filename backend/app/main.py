@@ -509,27 +509,12 @@ def create_app() -> FastAPI:
     from app.applications.apparel.route_gate import gate_routers
 
     gate_routers(
-        (catalog_router, "catalog_router"),
-        (inventory_router, "inventory_router"),
-        (purchasing_router, "purchasing_router"),
-        (pos_router, "pos_router"),
-        (orders_router, "orders_router"),
-        (customers_router, "customers_router"),
-        # Eight routers that were reachable with no licence and no permission check.
-        (customer_accounts_router, "customer_accounts_router"),
-        (segments_router, "segments_router"),
-        (expenses_router, "expenses_router"),
-        (pricing_router, "pricing_router"),
-        (analytics_module_router, "analytics_module_router"),
-        (financial_router, "financial_router"),
-        (ai_router, "ai_router"),
-        (conversations_router, "conversations_router"),
-        (conversations_templates_router, "conversations_templates_router"),
-        (marketing_router, "marketing_router"),
-        (einvoice_router, "einvoice_router"),
-        (einvoice_merchant_router, "einvoice_merchant_router"),
-        (analytics_router, "analytics_router"),
-        (taxation_router, "taxation_router"),
+        (catalog_router, "catalog"),
+        (inventory_router, "inventory"),
+        (purchasing_router, "purchasing"),
+        (pos_router, "pos"),
+        (orders_router, "orders"),
+        (customers_router, "customers"),
     )
     for router in (
         identity_router,

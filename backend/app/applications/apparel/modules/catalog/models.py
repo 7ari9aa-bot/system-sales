@@ -41,21 +41,7 @@ class Brand(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):
 
     name: Mapped[str] = mapped_column(String(255))
 
-    __table_args__ = (
-        # The shop's brand names are unique per workspace, not per tenant: two shops
-        # under one owner may both carry "Nike" and neither is a duplicate of the
-        # other. NULLS NOT DISTINCT keeps the tenant-wide row (workspace_id IS NULL)
-        # unique against itself — without it Postgres treats every NULL as a distinct
-        # value and the constraint would stop constraining anything.
-        Index(
-            "uq_brands_tenant_workspace_name",
-            "tenant_id",
-            "workspace_id",
-            "name",
-            unique=True,
-            postgresql_nulls_not_distinct=True,
-        ),
-    )
+    __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_brands_tenant_name"),)
 
 
 class Category(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):
@@ -116,17 +102,7 @@ class Product(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):
     )
 
     __table_args__ = (
-        # Per workspace: the same handle in two branches is two products, not a
-        # collision. NULLS NOT DISTINCT so a tenant-wide product still cannot be
-        # duplicated (see the note on Brand above).
-        Index(
-            "uq_products_tenant_workspace_slug",
-            "tenant_id",
-            "workspace_id",
-            "slug",
-            unique=True,
-            postgresql_nulls_not_distinct=True,
-        ),
+        UniqueConstraint("tenant_id", "slug", name="uq_products_tenant_slug"),
         Index("ix_products_tenant_status", "tenant_id", "status"),
         Index(
             "ix_products_tenant_season",
@@ -157,14 +133,7 @@ class ProductVariant(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, 
     is_active: Mapped[bool] = mapped_column(Boolean, server_default="true")
 
     __table_args__ = (
-        Index(
-            "uq_product_variants_tenant_workspace_sku",
-            "tenant_id",
-            "workspace_id",
-            "sku",
-            unique=True,
-            postgresql_nulls_not_distinct=True,
-        ),
+        UniqueConstraint("tenant_id", "sku", name="uq_product_variants_tenant_sku"),
         Index("ix_product_variants_tenant_product", "tenant_id", "product_id"),
     )
 
@@ -385,7 +354,7 @@ class ProductBundleLine(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixi
     )
 
 
-class ShopSizeSet(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):
+class ShopSizeSet(TenantMixin, TimestampMixin, IdMixin, Base):
     """One named size set the shop offers (men's, babies', shoes), its sizes in rack order.
 
     A shop that saved none is shown the built-in sets, so a row here means the owner chose. The
@@ -398,23 +367,10 @@ class ShopSizeSet(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Bas
     sizes: Mapped[list] = mapped_column(JSONB, server_default="[]")
     position: Mapped[int] = mapped_column(Integer, server_default="0")
 
-    # The shop's size sets are its own, not the account's: two stores under one owner may both
-    # carry "Men's" and neither is a duplicate of the other. NULLS NOT DISTINCT keeps a row that
-    # belongs to no single store (workspace_id IS NULL) unique against itself, which Postgres
-    # otherwise stops doing because every NULL compares as distinct.
-    __table_args__ = (
-        Index(
-            "uq_shop_size_sets_tenant_workspace_name",
-            "tenant_id",
-            "workspace_id",
-            "name",
-            unique=True,
-            postgresql_nulls_not_distinct=True,
-        ),
-    )
+    __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_shop_size_sets_tenant_name"),)
 
 
-class ShopColour(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):
+class ShopColour(TenantMixin, TimestampMixin, IdMixin, Base):
     """One colour the shop sells, with an optional swatch, in the order the owner gave."""
 
     __tablename__ = "shop_colours"
@@ -423,15 +379,4 @@ class ShopColour(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base
     hex: Mapped[str | None] = mapped_column(String(7), nullable=True)
     position: Mapped[int] = mapped_column(Integer, server_default="0")
 
-    # Colours are the store's vocabulary too ("بيج" is the same colour in both branches of one
-    # owner, and a second store may name its own). Same NULLS NOT DISTINCT reasoning as above.
-    __table_args__ = (
-        Index(
-            "uq_shop_colours_tenant_workspace_name",
-            "tenant_id",
-            "workspace_id",
-            "name",
-            unique=True,
-            postgresql_nulls_not_distinct=True,
-        ),
-    )
+    __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_shop_colours_tenant_name"),)

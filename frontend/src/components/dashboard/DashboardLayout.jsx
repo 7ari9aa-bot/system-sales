@@ -3,7 +3,6 @@ import { Outlet, useLocation } from "react-router-dom";
 import { Menu } from "lucide-react";
 import AnnouncementBanner from "./AnnouncementBanner";
 import ActivitySetupGate from "@/applications/apparel/components/setup/ActivitySetupGate";
-import AppGate from "./AppGate";
 import Sidebar from "./Sidebar";
 import Header from "./Header";
 import { cn } from "@/lib/utils";
@@ -64,12 +63,7 @@ export default function DashboardLayout() {
           isCashierWorkSurface && "h-[calc(100dvh-48px)] overflow-hidden px-2 py-2 sm:px-3 lg:h-dvh",
           !isFullHeight && "px-4 py-5 sm:px-6 lg:px-8 lg:py-6"
         )}>
-          {/* Screens the chosen application cannot open get one sentence and a way
-              forward, not a page of empty tables. Renders nothing when the server
-              has no objection, including before the shell answers. */}
-          <AppGate>
-            <Outlet />
-          </AppGate>
+          <Outlet />
         </main>
       </div>
     </div>

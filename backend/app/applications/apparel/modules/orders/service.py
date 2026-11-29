@@ -825,34 +825,6 @@ class OrderService:
             aggregate_version=order.version,
         )
 
-        # §finance: the sale reaches the ledger in the SAME transaction that creates
-        # the order. Revenue is recognised here — not when the money arrives — because
-        # the shop has already given up the goods and holds a receivable; the cash
-        # entry is a separate fact and posts separately (§ post_payment_received).
-        # `subtotal` is passed NET of discount: the entry debits the order total and
-        # credits subtotal + shipping + tax, so the gross subtotal on a discounted
-        # order would leave the transaction unbalanced.
-        from app.applications.apparel.modules.financial.service import (
-            FinancialService as _Financial,
-        )
-        from app.applications.apparel.modules.orders.money import to_money as _to_money
-
-        if not await _Financial.already_posted(
-            session, tenant_id, reference_type="order", reference_id=order.id
-        ):
-            await _Financial.post_order_sale(
-                session,
-                tenant_id,
-                order_id=order.id,
-                subtotal=_to_money(order.subtotal, "subtotal")
-                - _to_money(order.discount_total, "discount_total"),
-                tax=_to_money(order.tax_total, "tax_total"),
-                shipping=_to_money(order.shipping_total, "shipping_total"),
-                total=_to_money(order.grand_total, "grand_total"),
-                currency=order.currency,
-                is_paid=False,
-            )
-
         # §settings: notifications.order_received — notify owners when a new
         # order arrives, if the setting is enabled.
         notify_order = await SettingsService(session, tenant_id).value(
@@ -1223,24 +1195,6 @@ class OrderService:
             order.process_state = "paid"
             await session.flush()
 
-        # §finance: the money arriving is its own fact. Revenue was recognised when
-        # the order was placed; this entry moves it out of receivables and into cash,
-        # and the payment row's id is what makes a retry a no-op instead of a second
-        # entry (a client that resends, a webhook delivered twice).
-        from app.applications.apparel.modules.financial.service import (
-            FinancialService as _Financial,
-        )
-        from app.applications.apparel.modules.orders.money import to_money as _to_money
-
-        await _Financial.post_payment_received(
-            session,
-            tenant_id,
-            payment_id=payment.id,
-            order_id=order.id,
-            amount=_to_money(captured, "captured amount"),
-            currency=order.currency,
-        )
-
         if order.status == "pending":
             await OrderService._transition(
                 session, tenant_id, order, "confirmed", note=f"paid via {method}"
@@ -1477,21 +1431,6 @@ class OrderService:
         return results
 
     @staticmethod
-    def _refunded_tax_share(order: Order, refund_amount: Decimal) -> Decimal:
-        """The tax inside a refunded amount, at the order's own rate.
-
-        ``grand_total`` is subtotal − discount + shipping + tax, so the tax share of any part of it
-        is proportional. A refund larger than the order (impossible through the API, which caps it
-        at the captured payment) is clamped so the tax can never exceed what was charged.
-        """
-        grand = Decimal(str(order.grand_total or 0))
-        tax = Decimal(str(order.tax_total or 0))
-        if grand <= 0 or tax <= 0:
-            return Decimal("0.0000")
-        share = min((Decimal(str(refund_amount)) * tax) / grand, tax)
-        return share.quantize(Decimal("0.0001"))
-
-    @staticmethod
     async def register_refund(
         session: AsyncSession,
         tenant_id: UUID,
@@ -1569,30 +1508,6 @@ class OrderService:
         if payment.status == "refunded" and order.status == "completed":
             await OrderService._transition(
                 session, tenant_id, order, "refunded", note="fully refunded"
-            )
-
-        # §finance: the refund reverses revenue and puts the cash back out, in the
-        # same transaction that records it. The tax share of the refund is the order's own tax
-        # rate applied to the money going back: without it the whole refund landed on revenue
-        # (overstating the loss by the tax) and the VAT payable stayed inflated by tax the store
-        # had already returned to the customer. A partial refund carries its proportional share,
-        # because the payment being refunded was taxed at that same rate.
-        from app.applications.apparel.modules.financial.service import (
-            FinancialService as _Financial,
-        )
-        from app.applications.apparel.modules.orders.money import to_money as _to_money
-
-        if not await _Financial.already_posted(
-            session, tenant_id, reference_type="refund", reference_id=refund.id
-        ):
-            await _Financial.post_refund(
-                session,
-                tenant_id,
-                refund_id=refund.id,
-                order_id=order.id,
-                total_refund=_to_money(refund_amount, "refund amount"),
-                tax_refunded=OrderService._refunded_tax_share(order, refund_amount),
-                currency=order.currency,
             )
 
         # Money went back, so the same derived write lowers the customer's

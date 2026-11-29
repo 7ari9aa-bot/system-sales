@@ -111,11 +111,7 @@ describe("reopening from settings", () => {
 
 describe("signup", () => {
   it("builds its body through registerPayload, so the old two-field signup is unchanged", () => {
-    // The form grew (name, phone, application) but the body is still built in ONE place, and
-    // registerPayload still sends only what was filled in.
-    expect(register).toMatch(/register\(registerPayload\(\{[^}]*email[^}]*password[^}]*\}\)\)/);
-    expect(register).toMatch(/fullName/);
-    expect(register).toMatch(/applicationKey/);
+    expect(register).toMatch(/register\(registerPayload\(\{ email, password, captchaToken, shopName, country, terms \}\)\)/);
   });
   it("the three new fields are optional: the submit is not held by them", () => {
     expect(register).not.toMatch(/disabled=\{[^}]*(shopName|terms)/);

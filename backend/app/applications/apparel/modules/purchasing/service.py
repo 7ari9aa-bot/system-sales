@@ -819,21 +819,6 @@ class SupplierPaymentService:
                 actor_user_id=created_by,
             )
             await session.flush()
-
-        # Paying a supplier shrinks the payable; it is not a new cost. The ledger already carries
-        # the goods received, so this row is cash out against payables and the supplier statement
-        # finally matches the books.
-        from app.applications.apparel.modules.financial.service import (
-            FinancialService as _Financial,
-        )
-
-        await _Financial.post_supplier_payment(
-            session,
-            tenant_id,
-            payment_id=payment.id,
-            supplier_id=supplier_id,
-            amount=value,
-        )
         return payment
 
 

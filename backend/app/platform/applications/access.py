@@ -44,9 +44,6 @@ class AccessFacts:
     entitled_applications: frozenset[str] = field(default_factory=frozenset)
     #: Applications installed in this workspace, with their installation state.
     installation_states: dict[str, str] = field(default_factory=dict)
-    #: Whether the account has ANY live subscription. False means nothing was ever sold
-    #: to it yet, which is a different thing from "sold, but not this application".
-    has_live_subscription: bool = True
     enabled_capabilities: frozenset[str] = field(default_factory=frozenset)
 
 
