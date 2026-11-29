@@ -12,10 +12,10 @@ from __future__ import annotations
 
 import pytest
 
-from app.applications.apparel.modules.ai.agents.sales_intelligence import tools as T
-from app.applications.apparel.modules.ai.agents.sales_intelligence.permissions import asking_with
-from app.applications.apparel.modules.ai.tools import get_tool
 from app.core.errors import ValidationError
+from app.modules.ai.agents.sales_intelligence import tools as T
+from app.modules.ai.agents.sales_intelligence.permissions import asking_with
+from app.modules.ai.tools import get_tool
 from tests.test_si_finance_tools import (
     _category,
     _delivered_sale,
@@ -201,7 +201,7 @@ async def test_one_shop_never_sees_another_shops_money_through_the_merged_tool(d
     import uuid
 
     from app.core.db import bind_tenant
-    from app.platform.identity.models import Tenant
+    from app.modules.identity.models import Tenant
 
     mine = tenant_ctx.tenant_id
     v = await _variant(db, mine, "Mine", cost=10)

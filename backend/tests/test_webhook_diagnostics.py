@@ -28,7 +28,7 @@ def issues(monkeypatch):
 @pytest.fixture(autouse=True)
 def _secret(monkeypatch):
     monkeypatch.setattr(
-        "app.applications.apparel.modules.conversations.gateway.whatsapp.get_settings",
+        "app.modules.conversations.gateway.whatsapp.get_settings",
         lambda: type("S", (), {"whatsapp_app_secret": SECRET})(),
     )
 
@@ -80,7 +80,7 @@ async def test_unparsable_body_is_named_and_still_a_422(client, issues):
 
 async def test_failed_verification_handshake_is_named_and_still_a_403(client, issues, monkeypatch):
     monkeypatch.setattr(
-        "app.applications.apparel.modules.conversations.gateway.whatsapp.WhatsAppAdapter.verify_request",
+        "app.modules.conversations.gateway.whatsapp.WhatsAppAdapter.verify_request",
         lambda self, params: None,
         raising=False,
     )
@@ -106,7 +106,7 @@ async def test_a_recording_failure_cannot_change_the_answer(client, monkeypatch)
     async def boom(*a, **k):
         raise RuntimeError("trail unavailable")
 
-    monkeypatch.setattr("app.platform.platform.security_events.record_security_event", boom)
+    monkeypatch.setattr("app.modules.platform.security_events.record_security_event", boom)
     monkeypatch.setattr("app.core.redis.get_redis_or_none", lambda: None)
     md._fallback.clear()
     response = await client.post(

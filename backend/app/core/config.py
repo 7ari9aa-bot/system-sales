@@ -38,23 +38,6 @@ class Settings(BaseSettings):
     # the CI job env. A deploy that forgets the variable now fails closed rather
     # than running unvalidated.
     environment: str = "production"
-
-    # How the apparel gate behaves on the trading routes:
-    #   "off"     - not consulted (the pre-gate behaviour)
-    #   "shadow"  - consulted and logged, never blocks. Opt-in only: it is a
-    #               diagnostic mode, not a safe default, because a gate that
-    #               only logs reads as enforcement in review and is not.
-    #   "enforce" - a denial is a 403 before any handler touches the database.
-    # Default, because a licence gate that does not gate is the gap it exists
-    # to close.
-    apparel_gate_mode: str = "enforce"
-
-    # A workspace with no installation row is REFUSED, not waved through: that
-    # transitional pass is how a workspace ran the app without ever holding a
-    # licence. Flipping this to true is an explicit, temporary rollout decision
-    # for a named deployment, never the shipped default.
-    apparel_allow_unconfigured: bool = False
-    application_gate_allow_unconfigured: bool = False
     # DEBUG defaults to the QUIET direction (it used to default True, so a
     # deploy that never set it ran verbose in production). Local development
     # sets DEBUG=true explicitly — see .env.example. Outside local/test a
@@ -134,16 +117,6 @@ class Settings(BaseSettings):
     gpt_live_url: str = "wss://ai-gateway.vercel.sh/v1/live/sessions"
     gpt_live_model: str = "openai/gpt-live-1.1"
     gpt_live_voice: str = "marin"
-
-    # How long a voice session may sit untouched before the sweeper treats it as abandoned.
-    # There is no heartbeat on a call: the only evidence a session is alive is that something
-    # touched its row (a state move, a completed turn), so these budgets ARE the safety margin for
-    # a real call that happens to be quiet. They are settings because the right value is a property
-    # of how a shop uses its phone line, not of the code: a support line with long holds needs a
-    # longer silence budget than a shop that answers and hangs up. Raising them only makes the
-    # sweeper later to end a dead row; it never ends a live one sooner.
-    voice_sweep_stale_after_minutes: int = 30
-    voice_sweep_configuring_grace_minutes: int = 5
     access_token_ttl_seconds: int = 60 * 30
     refresh_token_ttl_seconds: int = 60 * 60 * 24 * 14
     # HttpOnly cookie auth (the XSS-hardening wave). None means AUTO:
@@ -413,7 +386,7 @@ class Settings(BaseSettings):
 
     # Fihrist Sites (the standalone sites platform) is managed from the owner
     # console's "Websites" section. The backend reads/changes ONLY allow-listed
-    # tables through app.platform.platform.services.sites_platform.
+    # tables through app.modules.platform.services.sites_platform.
     # Both empty = the section is switched off.
     sites_platform_supabase_url: str = ""  # https://<ref>.supabase.co
     # Service-role key: opens every merchant's data. The most sensitive secret.

@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.errors import ValidationError
-from app.platform.settings.service import SettingsService
+from app.modules.settings.service import SettingsService
 
 pytestmark = pytest.mark.asyncio
 
@@ -23,7 +23,7 @@ pytestmark = pytest.mark.asyncio
 
 async def _product(db: AsyncSession, tenant_ctx) -> uuid.UUID:
     """Create a minimal product and return its id."""
-    from app.applications.apparel.modules.catalog.models import Product
+    from app.modules.catalog.models import Product
 
     product = Product(
         tenant_id=tenant_ctx.tenant_id,
@@ -37,7 +37,7 @@ async def _product(db: AsyncSession, tenant_ctx) -> uuid.UUID:
 
 
 async def _add_variant(db: AsyncSession, tenant_id: uuid.UUID, product_id: uuid.UUID):
-    from app.applications.apparel.modules.catalog.service import CatalogService
+    from app.modules.catalog.service import CatalogService
 
     return await CatalogService.add_variant(
         db,
@@ -90,7 +90,7 @@ async def test_raising_the_limit_allows_more(db, tenant_ctx):
 
 
 async def _create_workspace(db: AsyncSession, tenant_id: uuid.UUID):
-    from app.platform.identity.services.hierarchy import HierarchyService
+    from app.modules.identity.services.hierarchy import HierarchyService
 
     return await HierarchyService.create_workspace(
         db, tenant_id, name=f"WS-{uuid.uuid4().hex[:6]}", slug=f"ws-{uuid.uuid4().hex[:6]}"

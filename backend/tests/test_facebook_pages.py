@@ -6,8 +6,8 @@ from urllib.parse import parse_qs
 import httpx
 import pytest
 
-from app.applications.apparel.modules.conversations.gateway import facebook_pages as fp
 from app.core.errors import ExternalProviderError
+from app.modules.conversations.gateway import facebook_pages as fp
 
 CREDS = {"api_key": "tok", "account_id": "111"}
 

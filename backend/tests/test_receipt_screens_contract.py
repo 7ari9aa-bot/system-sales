@@ -14,15 +14,13 @@ from pathlib import Path
 
 import pytest
 
-from app.applications.apparel.modules.pos.receipt_settings import _KEYS as RECEIPT_KEYS
-from app.applications.apparel.modules.pos.receipt_settings import receipt_settings
-from app.platform.settings.registry import ENFORCED_KEYS, REGISTRY, Scope
-from app.platform.settings.service import SettingsService
+from app.modules.pos.receipt_settings import _KEYS as RECEIPT_KEYS
+from app.modules.pos.receipt_settings import receipt_settings
+from app.modules.settings.registry import ENFORCED_KEYS, REGISTRY, Scope
+from app.modules.settings.service import SettingsService
 from tests._pos_helpers import till
 
-SCREENS = (
-    Path(__file__).resolve().parents[2] / "frontend/src/applications/apparel/components/settings"
-)
+SCREENS = Path(__file__).resolve().parents[2] / "frontend/src/cashier/components/settings"
 
 
 def _keys_in(screen: str, name: str) -> list[str]:

@@ -34,12 +34,6 @@ export default function WorkspaceSwitchSection() {
   const [rows, setRows] = React.useState(null);
   const [error, setError] = React.useState("");
   const [switching, setSwitching] = React.useState("");
-  // What this business actually has, asked of the server: only it knows what was
-  // paid for and how far each setup got, so the screen never guesses from a list.
-  const [apps, setApps] = React.useState(null);
-  const [appsError, setAppsError] = React.useState("");
-  const [installing, setInstalling] = React.useState(false);
-  const [installed, setInstalled] = React.useState(null);
 
   React.useEffect(() => {
     let alive = true;
@@ -54,43 +48,6 @@ export default function WorkspaceSwitchSection() {
       alive = false;
     };
   }, []);
-
-  const loadApps = React.useCallback(() => {
-    return api("/applications")
-      .then((data) => {
-        setApps(data?.applications || []);
-        return data;
-      })
-      .catch((failure) => {
-        setAppsError(failure?.message || "failed");
-        return null;
-      });
-  }, []);
-
-  React.useEffect(() => {
-    loadApps();
-  }, [loadApps]);
-
-  /** Record what this business is licensed for, then read the verdict again.
-   *  A business that finished setup before the installations table existed has
-   *  no rows, so the gate has to let it through as "not configured yet" - this
-   *  button closes that window for this business, and only for it: the server
-   *  takes the workspace from the session, not from this request. */
-  async function recordApplications() {
-    if (installing) return;
-    setInstalling(true);
-    setAppsError("");
-    setInstalled(null);
-    try {
-      const result = await api("/applications/install", { method: "POST", body: {} });
-      setInstalled(result?.installed || []);
-      await loadApps();
-    } catch (failure) {
-      setAppsError(failure?.message || t("workspace.apps.install.failed"));
-    } finally {
-      setInstalling(false);
-    }
-  }
 
   async function enter(workspace) {
     if (switching || workspace.id === currentId) return;
@@ -162,75 +119,6 @@ export default function WorkspaceSwitchSection() {
           );
         })}
       </SettingCard>
-      <div className="mt-4">
-        <SettingCard title={t("workspace.apps.title")} desc={t("workspace.apps.desc")}>
-          {appsError && (
-            <div role="alert" className="mb-2 rounded-lg bg-destructive/10 px-3 py-2 text-[12px] text-destructive">
-              {appsError}
-            </div>
-          )}
-          {apps === null && !appsError && (
-            <p className="inline-flex items-center gap-2 py-2 text-[12.5px] text-muted-foreground">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              {t("workspace.apps.loading")}
-            </p>
-          )}
-          {apps !== null && apps.length === 0 && (
-            <p className="py-2 text-[12.5px] text-muted-foreground">{t("workspace.apps.empty")}</p>
-          )}
-          {(apps || []).map((application, index) => {
-            const reason = String(application.reason || "");
-            const base = reason.split(":")[0];
-            return (
-              <SettingRow
-                key={application.key}
-                label={application.title_ar || application.title_en || application.key}
-                desc={t(`workspace.apps.reason.${base}`) === `workspace.apps.reason.${base}`
-                  ? reason
-                  : t(`workspace.apps.reason.${base}`)}
-                last={index === (apps || []).length - 1}
-              >
-                {application.allowed ? (
-                  <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-emerald-600">
-                    <Check className="h-4 w-4" />
-                    {t("workspace.apps.reason.allowed")}
-                  </span>
-                ) : (
-                  <span className="text-[12px] text-muted-foreground">{application.key}</span>
-                )}
-              </SettingRow>
-            );
-          })}
-          {installed !== null && (
-            <p className="mt-2 text-[12px] text-emerald-600" data-testid="applications-installed">
-              {t("workspace.apps.installed")}
-              {installed.length ? installed.join("، ") : "—"}
-            </p>
-          )}
-          <div className="mt-3 border-t pt-3">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={installing}
-              onClick={recordApplications}
-              data-testid="applications-install"
-            >
-              {installing ? (
-                <>
-                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                  {t("workspace.apps.installing")}
-                </>
-              ) : (
-                t("workspace.apps.install")
-              )}
-            </Button>
-            <p className="mt-1.5 text-[11.5px] leading-relaxed text-muted-foreground">
-              {t("workspace.apps.install.hint")}
-            </p>
-          </div>
-        </SettingCard>
-      </div>
       <p className="mt-4 text-[11.5px] leading-relaxed text-muted-foreground">{t("workspace.switch.note")}</p>
     </SettingsShell>
   );

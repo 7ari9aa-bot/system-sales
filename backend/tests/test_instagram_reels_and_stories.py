@@ -10,9 +10,9 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from app.applications.apparel.modules.conversations.gateway.instagram import InstagramAdapter
-from app.applications.apparel.modules.conversations.social_service import SocialService
 from app.core.errors import ValidationError
+from app.modules.conversations.gateway.instagram import InstagramAdapter
+from app.modules.conversations.social_service import SocialService
 
 CREDS = {"api_key": "tok", "account_id": "ig-1"}
 

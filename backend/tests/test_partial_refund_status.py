@@ -40,12 +40,12 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.applications.apparel.modules.catalog.service import CatalogService
-from app.applications.apparel.modules.customers.service import CustomerService
-from app.applications.apparel.modules.inventory.service import InventoryService
-from app.applications.apparel.modules.orders import money as orders_money
-from app.applications.apparel.modules.orders.models import Order
-from app.applications.apparel.modules.orders.service import TRANSITIONS, OrderService
+from app.modules.catalog.service import CatalogService
+from app.modules.customers.service import CustomerService
+from app.modules.inventory.service import InventoryService
+from app.modules.orders import money as orders_money
+from app.modules.orders.models import Order
+from app.modules.orders.service import TRANSITIONS, OrderService
 from tests.test_order_idempotency import SessionStore, _build_app
 
 # ------------------------------------------------- DB-free: the derivation ----
@@ -135,7 +135,7 @@ def test_no_order_status_was_invented_for_a_refund() -> None:
 def test_a_refunded_order_still_counts_as_an_order() -> None:
     """The registry's own words, pinned against the analytics filter it drives:
     net subtracts the money, the order's existence is untouched."""
-    from app.platform.platform.metrics import MetricRegistry
+    from app.modules.platform.metrics import MetricRegistry
 
     assert MetricRegistry.get("orders_count").filters["status_excluded"] == [
         "draft",
@@ -276,7 +276,7 @@ async def test_a_rejected_refund_gives_nothing_back(db: AsyncSession, tenant_ctx
         "refund_state"
     ] == "partial"
 
-    from app.applications.apparel.modules.orders.models import Refund
+    from app.modules.orders.models import Refund
 
     row = await db.execute(
         Refund.__table__.update().where(Refund.payment_id == payment.id).values(status="rejected")

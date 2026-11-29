@@ -31,13 +31,6 @@ from fastapi.responses import JSONResponse
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.applications.apparel.modules.catalog.service import CatalogService
-from app.applications.apparel.modules.customers.service import CustomerService
-from app.applications.apparel.modules.inventory.models import InventoryBalance, Warehouse
-from app.applications.apparel.modules.inventory.service import InventoryService
-from app.applications.apparel.modules.orders.models import Order
-from app.applications.apparel.modules.orders.router import router as orders_router
-from app.applications.apparel.modules.orders.service import OrderService
 from app.core.errors import DomainError, build_error_body
 from app.core.idempotency import (
     CONFLICT,
@@ -47,8 +40,15 @@ from app.core.idempotency import (
     IdempotencyMiddleware,
     IdempotencyService,
 )
-from app.platform.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
-from app.platform.platform.models import OutboxEvent
+from app.modules.catalog.service import CatalogService
+from app.modules.customers.service import CustomerService
+from app.modules.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
+from app.modules.inventory.models import InventoryBalance, Warehouse
+from app.modules.inventory.service import InventoryService
+from app.modules.orders.models import Order
+from app.modules.orders.router import router as orders_router
+from app.modules.orders.service import OrderService
+from app.modules.platform.models import OutboxEvent
 
 ORDERS_PATH = "/api/v1/orders"
 KEY_HEADER = "Idempotency-Key"

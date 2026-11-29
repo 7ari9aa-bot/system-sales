@@ -5,12 +5,12 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import select
 
-from app.applications.apparel.modules.conversations.models import Conversation
-from app.applications.apparel.modules.conversations.routers import inbox as route_mod
-from app.applications.apparel.modules.conversations.routers.inbox import refresh_customer_profile
-from app.applications.apparel.modules.customers.models import CustomerIdentity
-from app.applications.apparel.modules.customers.services.customer import CustomerService
 from app.core.errors import NotFoundError
+from app.modules.conversations.models import Conversation
+from app.modules.conversations.routers import inbox as route_mod
+from app.modules.conversations.routers.inbox import refresh_customer_profile
+from app.modules.customers.models import CustomerIdentity
+from app.modules.customers.services.customer import CustomerService
 from tests._pos_helpers import ctx_for
 
 PROFILE = {
@@ -35,7 +35,7 @@ class _IG:
 
 @pytest.fixture
 def ig(monkeypatch):
-    from app.applications.apparel.modules.conversations import customer_profile as cp
+    from app.modules.conversations import customer_profile as cp
 
     fake = _IG()
     monkeypatch.setattr(cp, "instagram_adapter", fake)
@@ -121,7 +121,7 @@ def test_the_route_is_gated_on_conversations_read() -> None:
 
 async def test_that_gate_refuses_a_user_without_the_permission(db, tenant_ctx) -> None:
     from app.core.errors import PermissionDeniedError
-    from app.platform.identity.deps import require_permission
+    from app.modules.identity.deps import require_permission
 
     ctx = await ctx_for(db, tenant_ctx, "owner")
     ctx.permission_codes = set()

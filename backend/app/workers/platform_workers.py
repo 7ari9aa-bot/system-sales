@@ -28,8 +28,8 @@ from app.core.db import SessionLocal, bind_tenant
 from app.core.errors import ValidationError
 from app.core.events.bus import Event
 from app.core.events.schemas import EventEnvelope, deserialize_event
-from app.platform.platform.models import Notification, WebhookEvent
-from app.platform.platform.service import NotificationDispatcher, WebhookDispatcher
+from app.modules.platform.models import Notification, WebhookEvent
+from app.modules.platform.service import NotificationDispatcher, WebhookDispatcher
 from app.workers.base import StreamWorker, defer_unless_tenant_allows
 
 logger = logging.getLogger(__name__)
@@ -226,9 +226,9 @@ async def retry_failed_webhook_events(
     to processed. Returns the number of rows handled (processed or re-marked
     failed/dead).
     """
-    from app.applications.apparel.modules.conversations.gateway.ingest import IngestService
-    from app.applications.apparel.modules.conversations.gateway.registry import get_adapter
     from app.core.config import get_settings
+    from app.modules.conversations.gateway.ingest import IngestService
+    from app.modules.conversations.gateway.registry import get_adapter
 
     stmt = (
         select(WebhookEvent)
@@ -295,8 +295,8 @@ async def ingest_queued_webhook_event(
     Returns 1 if the row was handled (processed or quarantined), 0 if it was
     already terminal (no-op).
     """
-    from app.applications.apparel.modules.conversations.gateway.ingest import IngestService
-    from app.applications.apparel.modules.conversations.gateway.registry import get_adapter
+    from app.modules.conversations.gateway.ingest import IngestService
+    from app.modules.conversations.gateway.registry import get_adapter
 
     # isolation twice: explicit tenant filter + the bound GUC on FORCE-RLS.
     row = (

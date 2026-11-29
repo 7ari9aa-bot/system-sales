@@ -5,15 +5,12 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from app.applications.apparel.modules.conversations.gateway.base import (
-    OutboundMessage,
-    ProviderCredentials,
-)
-from app.applications.apparel.modules.conversations.gateway.instagram import (
-    InstagramAdapter,
-    InstagramProviderError,
-)
-from app.applications.apparel.modules.conversations.gateway.instagram_limits import (
+from app.core.circuit_breaker import reset_breakers
+from app.core.errors import ExternalProviderError
+from app.core.instagram_version import INSTAGRAM_API_VERSION
+from app.modules.conversations.gateway.base import OutboundMessage, ProviderCredentials
+from app.modules.conversations.gateway.instagram import InstagramAdapter, InstagramProviderError
+from app.modules.conversations.gateway.instagram_limits import (
     LIMIT,
     MAX_TEXT_BYTES,
     PERMISSION,
@@ -29,9 +26,6 @@ from app.applications.apparel.modules.conversations.gateway.instagram_limits imp
     classify_instagram_error,
     text_bytes,
 )
-from app.core.circuit_breaker import reset_breakers
-from app.core.errors import ExternalProviderError
-from app.core.instagram_version import INSTAGRAM_API_VERSION
 
 A = InstagramAdapter()
 CREDS = ProviderCredentials(config={"api_key": "tok", "account_id": "ig1"})
@@ -66,7 +60,7 @@ def test_every_instagram_call_uses_the_one_pinned_version() -> None:
 
 
 def test_the_connection_spec_verifies_on_the_same_version() -> None:
-    from app.platform.platform.channel_specs.instagram import INSTAGRAM_GRAPH_BASE
+    from app.modules.platform.channel_specs.instagram import INSTAGRAM_GRAPH_BASE
 
     assert INSTAGRAM_GRAPH_BASE.endswith(f"/{INSTAGRAM_API_VERSION}")
 

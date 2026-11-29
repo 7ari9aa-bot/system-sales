@@ -31,22 +31,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from _bootstrap import load_settings, session_factory  # noqa: E402
 
-from app.applications.apparel.modules.analytics.evaluation.golden import (
-    evaluate_scenario,  # noqa: E402
-)
-from app.applications.apparel.modules.analytics.evaluation.synthetic import (  # noqa: E402
+from app.core.db import bind_tenant  # noqa: E402
+from app.modules.analytics.evaluation.golden import evaluate_scenario  # noqa: E402
+from app.modules.analytics.evaluation.synthetic import (  # noqa: E402
     Scenario,
     SyntheticStore,
     generate_store,
 )
-from app.applications.apparel.modules.customers.models import Customer  # noqa: E402
-from app.applications.apparel.modules.orders.models import (  # noqa: E402
-    Order,
-    OrderPayment,
-    Refund,
-    Shipment,
-)
-from app.core.db import bind_tenant  # noqa: E402
+from app.modules.customers.models import Customer  # noqa: E402
+from app.modules.orders.models import Order, OrderPayment, Refund, Shipment  # noqa: E402
 
 
 async def seed_store(
@@ -126,7 +119,7 @@ async def main() -> int:
     factory = session_factory()
     # Tenant + owner through the REAL register flow: RLS policies verify
     # membership, so a bare Tenant row cannot seed its own store.
-    from app.platform.identity.service import AuthService
+    from app.modules.identity.service import AuthService
 
     async def _fresh_tenant(session) -> uuid.UUID:
         _user, tenant = await AuthService.register(

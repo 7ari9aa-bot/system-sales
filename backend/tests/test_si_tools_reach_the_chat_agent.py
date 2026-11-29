@@ -14,12 +14,12 @@ import uuid
 import pytest
 from sqlalchemy import select
 
-from app.applications.apparel.modules.ai.agents.sales_intelligence.agent import run_sales_analysis
-from app.applications.apparel.modules.ai.agents.sales_intelligence.tools import SI_TOOLS
-from app.applications.apparel.modules.ai.gateway import AIGateway
-from app.applications.apparel.modules.ai.models import Agent, AgentTool
-from app.applications.apparel.modules.ai.providers import ChatCompletionResult
-from app.platform.settings.service import SettingsService
+from app.modules.ai.agents.sales_intelligence.agent import run_sales_analysis
+from app.modules.ai.agents.sales_intelligence.tools import SI_TOOLS
+from app.modules.ai.gateway import AIGateway
+from app.modules.ai.models import Agent, AgentTool
+from app.modules.ai.providers import ChatCompletionResult
+from app.modules.settings.service import SettingsService
 
 
 @pytest.fixture(autouse=True)
@@ -151,11 +151,11 @@ async def test_an_employee_without_finance_access_is_never_shown_the_money_tools
     """Attaching the rows must not widen what a person may see: the permission still hides them."""
     shown = await _offered(db, tenant_ctx, monkeypatch, set())
 
-    # every one of them is offered: the permission is checked by each read, when it runs
-    assert shown == {"si_metric", "si_shop", "si_finance", "si_cashier"}
+    # all three are offered to everyone: the permission is checked by each read, when it runs
+    assert shown == {"si_metric", "si_shop", "si_finance"}
 
 
 async def test_an_asker_with_the_permission_is_shown_the_tool(db, tenant_ctx, monkeypatch):
     shown = await _offered(db, tenant_ctx, monkeypatch, {"finance:read", "orders:read"})
 
-    assert shown == {"si_finance", "si_shop", "si_metric", "si_cashier"}
+    assert shown == {"si_finance", "si_shop", "si_metric"}

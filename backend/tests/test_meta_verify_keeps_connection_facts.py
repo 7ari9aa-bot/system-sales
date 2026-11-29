@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import uuid
 
-from app.applications.apparel.modules.customers.meta_scopes import FACEBOOK_PAGE_SCOPES
-from app.applications.apparel.modules.customers.routers.integrations import _integration_output
-from app.platform.platform.integration_verifier import VerifiedChannel
-from app.platform.platform.models import Integration
-from app.platform.platform.service import IntegrationCredentialsService
+from app.modules.customers.meta_scopes import FACEBOOK_PAGE_SCOPES
+from app.modules.customers.routers.integrations import _integration_output
+from app.modules.platform.integration_verifier import VerifiedChannel
+from app.modules.platform.models import Integration
+from app.modules.platform.service import IntegrationCredentialsService
 from tests.test_customers_http_surface import TENANT, _call
 
 GRANTED = list(FACEBOOK_PAGE_SCOPES)
@@ -48,8 +48,7 @@ async def _verify(monkeypatch, row: Integration):
 
     monkeypatch.setattr(IntegrationCredentialsService, "decrypt", staticmethod(decrypt))
     monkeypatch.setattr(
-        "app.applications.apparel.modules.customers.routers.integrations.verify_channel_credentials",
-        verify,
+        "app.modules.customers.routers.integrations.verify_channel_credentials", verify
     )
     response, _session = await _call(
         "POST",

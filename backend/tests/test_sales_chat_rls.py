@@ -17,8 +17,8 @@ import uuid
 import pytest
 import sqlalchemy as sa
 
-from app.applications.apparel.modules.ai.models import Agent, AIChatMessage, AIChatThread
 from app.core.db import bind_tenant
+from app.modules.ai.models import Agent, AIChatMessage, AIChatThread
 
 pytestmark = [pytest.mark.usefixtures("db")]
 
@@ -48,7 +48,7 @@ async def test_thread_policy_hides_other_tenant_rows_as_app_role(db, tenant_ctx)
     await db.flush()
 
     # A second REAL tenant (the FK lesson again — no synthetic uuid tenants).
-    from app.platform.identity.models import Tenant  # noqa: PLC0415 — test-local import
+    from app.modules.identity.models import Tenant  # noqa: PLC0415 — test-local import
 
     other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Tenant")
     db.add(other)

@@ -19,13 +19,13 @@ import pytest
 from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy import func, select
 
-from app.applications.apparel.modules.catalog.service import CatalogService
-from app.applications.apparel.modules.customers.services.customer import CustomerService
-from app.applications.apparel.modules.inventory.models import Warehouse
-from app.applications.apparel.modules.inventory.service import InventoryService
-from app.applications.apparel.modules.orders import website_orders as bridge
-from app.applications.apparel.modules.orders.models import Order, OrderItem
 from app.core.errors import DomainError
+from app.modules.catalog.service import CatalogService
+from app.modules.customers.services.customer import CustomerService
+from app.modules.inventory.models import Warehouse
+from app.modules.inventory.service import InventoryService
+from app.modules.orders import website_orders as bridge
+from app.modules.orders.models import Order, OrderItem
 
 
 async def _stocked_variant(db, tenant_id, *, price="100.00", on_hand=10):
@@ -260,7 +260,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine  # no
 
 from app.core.db import bind_tenant  # noqa: E402
 from app.core.security import hash_password  # noqa: E402
-from app.platform.identity.models import Role, Tenant, TenantUser, User  # noqa: E402
+from app.modules.identity.models import Role, Tenant, TenantUser, User  # noqa: E402
 
 _RACERS = 8
 

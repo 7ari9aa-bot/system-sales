@@ -10,7 +10,10 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError as BodyError
 
-from app.applications.apparel.modules.pos.router import (
+from app.core.errors import PermissionDeniedError
+from app.modules.errors import ConflictError
+from app.modules.identity.deps import require_permission
+from app.modules.pos.router import (
     OpenStocktakeRequest,
     StocktakeCountsRequest,
     approve_stocktake,
@@ -20,9 +23,6 @@ from app.applications.apparel.modules.pos.router import (
     open_stocktake,
     save_stocktake_counts,
 )
-from app.core.errors import PermissionDeniedError
-from app.modules.errors import ConflictError
-from app.platform.identity.deps import require_permission
 from tests.test_inventory_stock_view import _ctx, _gate_codes, _variant
 
 pytestmark = pytest.mark.asyncio

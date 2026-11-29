@@ -71,7 +71,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import SessionLocal, bind_tenant
 from app.core.events.bus import Event
-from app.platform.platform.models import Job
+from app.modules.platform.models import Job
 from app.workers.base import (
     DeferredError,
     StreamWorker,
@@ -164,7 +164,7 @@ async def _materialize_segments(session: AsyncSession, job: Job) -> dict:
     existing ``SegmentService`` (which also stamps ``last_count`` /
     ``last_evaluated_at``), and progress is reported per segment.
     """
-    from app.applications.apparel.modules.segments.service import Segment, SegmentService
+    from app.modules.segments.service import Segment, SegmentService
 
     segments = (
         (
@@ -201,22 +201,20 @@ async def _si_deep_analysis(session: AsyncSession, job: Job) -> dict:
     writes the summary into the shell + the job result. A failed run marks
     the shell FAILED — the merchant sees the honest outcome, never silence.
     """
-    from app.applications.apparel.modules.ai.agents.sales_intelligence.agent import (
-        run_sales_analysis,
-    )
-    from app.applications.apparel.modules.analytics.persistence import load_analysis
+    from app.modules.ai.agents.sales_intelligence.agent import run_sales_analysis
+    from app.modules.analytics.persistence import load_analysis
 
     shell = await load_analysis(session, job.tenant_id, uuid.UUID(job.correlation_id))
     if shell is None:
         raise ValueError(f"deep analysis shell missing: {job.correlation_id}")
     question = shell["question"]
 
-    from app.platform.billing.services.entitlements import EntitlementService
+    from app.modules.billing.services.entitlements import EntitlementService
 
     if not await EntitlementService.can(session, job.tenant_id, "CanUseAI"):
         from sqlalchemy import update as _update
 
-        from app.applications.apparel.modules.analytics.models import AnalysisEvidence
+        from app.modules.analytics.models import AnalysisEvidence
 
         await session.execute(
             _update(AnalysisEvidence)
@@ -225,7 +223,7 @@ async def _si_deep_analysis(session: AsyncSession, job: Job) -> dict:
         )
         return {"outcome": "FAILED", "error": "plan does not allow AI agents"}
 
-    from app.applications.apparel.modules.ai.core.resolver import resolve_agent_by_kind
+    from app.modules.ai.core.resolver import resolve_agent_by_kind
 
     try:
         agent = await resolve_agent_by_kind(session, job.tenant_id, "sales_intelligence")
@@ -240,7 +238,7 @@ async def _si_deep_analysis(session: AsyncSession, job: Job) -> dict:
         logger.exception("si.deep_analysis.failed job=%s", job.id)
         from sqlalchemy import update as _update
 
-        from app.applications.apparel.modules.analytics.models import AnalysisEvidence
+        from app.modules.analytics.models import AnalysisEvidence
 
         await session.execute(
             _update(AnalysisEvidence)
@@ -251,7 +249,7 @@ async def _si_deep_analysis(session: AsyncSession, job: Job) -> dict:
 
     from sqlalchemy import update as _update
 
-    from app.applications.apparel.modules.analytics.models import AnalysisEvidence
+    from app.modules.analytics.models import AnalysisEvidence
 
     await session.execute(
         _update(AnalysisEvidence)
@@ -429,7 +427,7 @@ class JobRunner(StreamWorker):
         from; enumerating tenants is the §125 pattern the retention worker uses.
         The fine-grained lifecycle gate is re-applied per tenant below.
         """
-        from app.platform.identity.models import Tenant
+        from app.modules.identity.models import Tenant
 
         async with SessionLocal() as session:
             rows = await session.execute(select(Tenant.id).where(Tenant.is_active))

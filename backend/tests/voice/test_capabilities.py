@@ -7,14 +7,13 @@ import uuid
 import pytest
 
 from app.core.errors import PermissionDeniedError
-from app.platform.voice.security.capabilities import (
+from app.modules.voice.security.capabilities import (
     ENTRY_SCOPE,
     AuthenticationLevel,
     ChannelType,
     PrincipalType,
     resolve_capability,
 )
-
 
 def test_entering_a_voice_session_needs_no_shop_read_scope():
     """«assistant:use» opens the call; reading data still needs a read scope.

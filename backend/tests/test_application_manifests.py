@@ -12,9 +12,9 @@ from dataclasses import replace
 
 import pytest
 
-from app.platform.applications.access import AccessFacts
-from app.platform.applications.dependencies import GateResult, evaluate, require_application
-from app.platform.applications.manifests import (
+from app.modules.applications.access import AccessFacts
+from app.modules.applications.dependencies import GateResult, evaluate, require_application
+from app.modules.applications.manifests import (
     REGISTRY,
     all_manifests,
     applications_for_industry,
@@ -41,23 +41,23 @@ def test_an_unknown_application_fails_closed() -> None:
 
 
 def test_dependencies_install_before_the_application_that_needs_them() -> None:
-    order = resolve_installation_order(["apparel.ai_support", "apparel.purchasing"])
-    assert order.index("apparel") == 0
-    assert order.index("apparel.customers") < order.index("apparel.ai_support")
-    assert order.index("apparel") < order.index("apparel.purchasing")
+    order = resolve_installation_order(["ai.customer_support", "retail.purchasing"])
+    assert order.index("retail.core") == 0
+    assert order.index("customer.engagement") < order.index("ai.customer_support")
+    assert order.index("retail.core") < order.index("retail.purchasing")
 
 
 def test_the_base_application_stands_alone() -> None:
-    assert get_manifest("apparel").dependencies == ()
+    assert get_manifest("retail.core").dependencies == ()
 
 
 def test_each_key_appears_once_however_many_depend_on_it() -> None:
-    order = resolve_installation_order(["apparel.purchasing", "apparel.warehouse", "apparel"])
-    assert order.count("apparel") == 1
+    order = resolve_installation_order(["retail.purchasing", "retail.warehouse", "retail.core"])
+    assert order.count("retail.core") == 1
 
 
 def test_a_dependency_cycle_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    base = get_manifest("apparel")
+    base = get_manifest("retail.core")
     monkeypatch.setitem(REGISTRY, "test.a", replace(base, key="test.a", dependencies=("test.b",)))
     monkeypatch.setitem(REGISTRY, "test.b", replace(base, key="test.b", dependencies=("test.a",)))
     with pytest.raises(ValueError, match="cycle"):
@@ -68,7 +68,7 @@ def test_a_missing_dependency_is_reported_by_validation(monkeypatch: pytest.Monk
     monkeypatch.setitem(
         REGISTRY,
         "test.orphan",
-        replace(get_manifest("apparel"), key="test.orphan", dependencies=("does.not.exist",)),
+        replace(get_manifest("retail.core"), key="test.orphan", dependencies=("does.not.exist",)),
     )
     problems = validate_registry()
     assert any("does.not.exist" in problem for problem in problems)
@@ -83,7 +83,7 @@ def test_industry_filter_keeps_every_app_sold_to_every_industry() -> None:
 def test_every_route_group_belongs_to_an_application() -> None:
     """A new commercial group must not appear without deciding what sells it."""
     from app.core.route_map.registry import GROUPS
-    from app.platform.applications.routing import GROUP_APPLICATIONS
+    from app.modules.applications.routing import GROUP_APPLICATIONS
 
     missing = sorted(set(GROUPS) - set(GROUP_APPLICATIONS))
     assert not missing, f"route groups with no application: {missing}"
@@ -92,14 +92,14 @@ def test_every_route_group_belongs_to_an_application() -> None:
 
 
 def test_every_mapped_application_exists_in_the_registry() -> None:
-    from app.platform.applications.routing import GROUP_APPLICATIONS
+    from app.modules.applications.routing import GROUP_APPLICATIONS
 
     unknown = sorted({app for app in GROUP_APPLICATIONS.values() if app not in REGISTRY})
     assert not unknown, f"groups mapped to applications that do not exist: {unknown}"
 
 
 def test_an_undecided_group_raises_instead_of_defaulting_to_open() -> None:
-    from app.platform.applications.routing import application_for_group
+    from app.modules.applications.routing import application_for_group
 
     with pytest.raises(KeyError, match="belongs to no application"):
         application_for_group("not-a-real-group")
@@ -109,12 +109,12 @@ def test_an_undecided_group_raises_instead_of_defaulting_to_open() -> None:
 
 
 def _facts(**overrides):
-    from app.platform.applications.access import AccessFacts
+    from app.modules.applications.access import AccessFacts
 
     base = {
-        "application_key": "apparel.purchasing",
-        "entitled_applications": frozenset({"apparel", "apparel.purchasing"}),
-        "installation_states": {"apparel": "active", "apparel.purchasing": "active"},
+        "application_key": "retail.purchasing",
+        "entitled_applications": frozenset({"retail.core", "retail.purchasing"}),
+        "installation_states": {"retail.core": "active", "retail.purchasing": "active"},
         "industry": "apparel",
     }
     base.update(overrides)
@@ -122,13 +122,13 @@ def _facts(**overrides):
 
 
 def test_a_fully_provisioned_application_is_allowed() -> None:
-    from app.platform.applications.access import decide_access
+    from app.modules.applications.access import decide_access
 
     assert decide_access(_facts()).allowed
 
 
 def test_an_unknown_application_is_denied_not_ignored() -> None:
-    from app.platform.applications.access import decide_access
+    from app.modules.applications.access import decide_access
 
     decision = decide_access(_facts(application_key="retail.purchasingg"))
     assert not decision.allowed
@@ -137,45 +137,45 @@ def test_an_unknown_application_is_denied_not_ignored() -> None:
 
 def test_paying_is_not_installing() -> None:
     """Entitled but never installed in this workspace: the screen must not exist."""
-    from app.platform.applications.access import decide_access
+    from app.modules.applications.access import decide_access
 
-    decision = decide_access(_facts(installation_states={"apparel": "active"}))
+    decision = decide_access(_facts(installation_states={"retail.core": "active"}))
     assert not decision.allowed
     assert decision.reason == "not_installed"
 
 
 def test_setup_required_is_not_active() -> None:
-    from app.platform.applications.access import decide_access
+    from app.modules.applications.access import decide_access
 
     decision = decide_access(
-        _facts(installation_states={"apparel": "active", "apparel.purchasing": "setup_required"})
+        _facts(installation_states={"retail.core": "active", "retail.purchasing": "setup_required"})
     )
     assert not decision.allowed
     assert decision.reason == "installation_setup_required"
 
 
 def test_an_inactive_dependency_closes_the_door() -> None:
-    from app.platform.applications.access import decide_access
+    from app.modules.applications.access import decide_access
 
     decision = decide_access(
-        _facts(installation_states={"apparel": "suspended", "apparel.purchasing": "active"})
+        _facts(installation_states={"retail.core": "suspended", "retail.purchasing": "active"})
     )
     assert not decision.allowed
-    assert decision.reason == "dependency_inactive:apparel"
+    assert decision.reason == "dependency_inactive:retail.core"
 
 
 def test_a_required_capability_that_is_off_blocks_the_application() -> None:
-    from app.platform.applications.access import decide_access
+    from app.modules.applications.access import decide_access
 
     facts = _facts(
-        application_key="apparel.inventory_advanced",
+        application_key="retail.inventory_advanced",
         entitled_applications=frozenset(
-            {"apparel", "apparel.warehouse", "apparel.inventory_advanced"}
+            {"retail.core", "retail.warehouse", "retail.inventory_advanced"}
         ),
         installation_states={
-            "apparel": "active",
-            "apparel.warehouse": "active",
-            "apparel.inventory_advanced": "active",
+            "retail.core": "active",
+            "retail.warehouse": "active",
+            "retail.inventory_advanced": "active",
         },
     )
     decision = decide_access(facts)
@@ -184,7 +184,7 @@ def test_a_required_capability_that_is_off_blocks_the_application() -> None:
 
 
 def test_no_workspace_access_denies_even_a_paid_application() -> None:
-    from app.platform.applications.access import decide_access
+    from app.modules.applications.access import decide_access
 
     decision = decide_access(_facts(user_has_workspace_access=False))
     assert not decision.allowed
@@ -196,27 +196,27 @@ def test_no_workspace_access_denies_even_a_paid_application() -> None:
 
 def test_a_licensed_and_active_application_is_allowed() -> None:
     facts = AccessFacts(
-        application_key="apparel",
-        entitled_applications=frozenset({"apparel"}),
-        installation_states={"apparel": "active"},
+        application_key="retail.core",
+        entitled_applications=frozenset({"retail.core"}),
+        installation_states={"retail.core": "active"},
     )
-    assert evaluate(facts, "apparel") == GateResult(True, "allowed")
+    assert evaluate(facts, "retail.core") == GateResult(True, "allowed")
 
 
 def test_paying_for_an_application_without_installing_it_is_not_enough() -> None:
     facts = AccessFacts(
-        application_key="apparel",
-        entitled_applications=frozenset({"apparel"}),
-        installation_states={"apparel": "setup_required"},
+        application_key="retail.core",
+        entitled_applications=frozenset({"retail.core"}),
+        installation_states={"retail.core": "setup_required"},
     )
-    verdict = evaluate(facts, "apparel")
+    verdict = evaluate(facts, "retail.core")
     assert not verdict.allowed
     assert verdict.reason == "installation_setup_required"
 
 
 def test_an_unlicensed_application_is_refused_by_name() -> None:
-    facts = AccessFacts(application_key="apparel.purchasing")
-    verdict = evaluate(facts, "apparel.purchasing")
+    facts = AccessFacts(application_key="retail.purchasing")
+    verdict = evaluate(facts, "retail.purchasing")
     assert not verdict.allowed
     assert verdict.reason == "not_entitled"
 
@@ -226,30 +226,16 @@ def test_an_unknown_application_raises_instead_of_opening() -> None:
         evaluate(AccessFacts(application_key="nope.nope"), "nope.nope")
 
 
-def test_an_unconfigured_workspace_is_refused_by_default() -> None:
-    """No installation row means no licence, so the answer is no.
-
-    The old rule passed it through as a transition case, which is how a
-    workspace could run the application without ever installing it.
-    """
+def test_an_unconfigured_workspace_is_the_documented_transition_case() -> None:
+    """Every account today has zero installations; closing them all at once is
+    a lockout, not enforcement. The reason says so out loud."""
     verdict = evaluate(
-        AccessFacts(application_key="apparel"), "apparel", workspace_configured=False
+        AccessFacts(application_key="retail.core"), "retail.core", workspace_configured=False
     )
-    assert verdict == GateResult(False, "workspace_not_configured")
-
-
-def test_the_unconfigured_pass_exists_only_when_an_operator_asks_for_it() -> None:
-    """The escape hatch is explicit, and it says in the reason that it was used."""
-    verdict = evaluate(
-        AccessFacts(application_key="apparel"),
-        "apparel",
-        workspace_configured=False,
-        allow_unconfigured=True,
-    )
-    assert verdict == GateResult(True, "workspace_not_configured_allowed")
+    assert verdict == GateResult(True, "workspace_not_configured")
 
 
 def test_the_dependency_fails_loudly_until_a_facts_provider_is_wired() -> None:
-    dependency = require_application("apparel")
+    dependency = require_application("retail.core")
     with pytest.raises(RuntimeError, match="no facts provider"):
         dependency()

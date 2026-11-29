@@ -28,15 +28,15 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import Integer, and_, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.applications.apparel.modules.catalog.apparel.matrix import color_column, size_column
-from app.applications.apparel.modules.catalog.models import Product, ProductVariant
-from app.applications.apparel.modules.expenses.models import Expense
-from app.applications.apparel.modules.inventory.models import InventoryCostLayer, InventoryMovement
-from app.applications.apparel.modules.orders.models import Order, OrderItem
-from app.applications.apparel.modules.pos.models import PosReturnLine
 from app.core.errors import PermissionDeniedError
+from app.modules.catalog.apparel.matrix import color_column, size_column
+from app.modules.catalog.models import Product, ProductVariant
 from app.modules.errors import ValidationError
-from app.platform.identity.deps import TenantContext, require_permission
+from app.modules.expenses.models import Expense
+from app.modules.identity.deps import TenantContext, require_permission
+from app.modules.inventory.models import InventoryCostLayer, InventoryMovement
+from app.modules.orders.models import Order, OrderItem
+from app.modules.pos.models import PosReturnLine
 
 _CENT = Decimal("0.01")
 _ZERO = Decimal("0")
@@ -447,7 +447,7 @@ class _ProfitGate:
         if "settings:write" in ctx.permission_codes:
             return ctx
         # Imported here, like dead_stock_report: a module-level import would add one more edge.
-        from app.platform.settings.service import SettingsService
+        from app.modules.settings.service import SettingsService
 
         allowed = (await SettingsService(ctx.session, ctx.tenant_id).resolve(PROFIT_SETTING)).value
         if allowed is not True:

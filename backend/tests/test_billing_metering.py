@@ -46,20 +46,20 @@ from sqlalchemy.ext.asyncio import (
 from app.core.db import bind_tenant
 from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.main import create_app
-from app.platform.billing.models import Invoice, UsageRecord
-from app.platform.billing.router import (
+from app.modules.billing.models import Invoice, UsageRecord
+from app.modules.billing.router import (
     ClosePeriodRequest,
     close_billing_period,
     get_billing_snapshot,
 )
-from app.platform.billing.service import (
+from app.modules.billing.service import (
     BillingSnapshotService,
     PeriodUsage,
     _as_decimal,
     _quantize_money,
 )
-from app.platform.identity.deps import TenantContext
-from app.platform.identity.models import Tenant
+from app.modules.identity.deps import TenantContext
+from app.modules.identity.models import Tenant
 
 PERIOD_START = date(2026, 8, 1)
 PERIOD_END = date(2026, 9, 1)
@@ -102,7 +102,7 @@ async def _record_ai_usage(
 ) -> None:
     """Insert an `ai_usage` row with raw SQL.
 
-    Raw SQL rather than `app.applications.apparel.modules.ai.models`: billing deliberately does not
+    Raw SQL rather than `app.modules.ai.models`: billing deliberately does not
     import that module (see `BillingSnapshotService.aggregate_period`), and the
     test should exercise the same access path the service uses.
     """

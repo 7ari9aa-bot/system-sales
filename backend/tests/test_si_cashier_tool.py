@@ -1,18 +1,11 @@
 """``si_cashier_summary``: what the till sold, returned and netted, and who is on shift.
 
-This is the SALES read: sales, returns, net, tax, per-cashier totals and shifts. The till itself
-records much more — a float per payment method (``pos_session_floats``), every drawer movement
-(``pos_cash_movements``), the counted cash and variance at close (``pos_sessions``), the
-per-payment-method reconciliation (``pos_session_reconciliations``) and mid-shift handovers
-(``pos_session_handovers``) — and this read returns none of it: ``si_cashier`` reads those, from
-the same ledgers. So the limitation line here has to place those figures with ``si_cashier``
-rather than say the till does not keep them; the model repeated the old wording to the owner as
-"your till does not record payment methods", which was false. Sales and returns use the same
-rules as the shift report: sales on ``kind == 'sale'`` receipts only (a return receipt points at
-the same order), returns on the return lines.
-
-Every test here runs against the app database (``DATABASE_URL_APP_ADMIN``) and skips without
-it, so a sandbox with no Postgres proves the module imports, not the numbers.
+The cashier is a sales LEDGER, not a cash settler: it records no payment method, no cash tendered
+to the shop's drawer count and no variance (the close stores counted/variance as NULL). So this
+tool reports sales, returns, net, tax, per-cashier totals and shifts, and says outright that it
+knows nothing about cash versus card or drawer differences. Sales and returns use the same rules
+as the shift report: sales on ``kind == 'sale'`` receipts only (a return receipt points at the
+same order), returns on the return lines.
 """
 
 from __future__ import annotations
@@ -23,13 +16,13 @@ from decimal import Decimal
 
 import pytest
 
-from app.applications.apparel.modules.ai.agents.sales_intelligence.tools import _si_cashier_summary
-from app.applications.apparel.modules.ai.tools import TOOLS
-from app.applications.apparel.modules.catalog.models import Product, ProductVariant
-from app.applications.apparel.modules.customers.models import Customer
-from app.applications.apparel.modules.inventory.models import Warehouse
-from app.applications.apparel.modules.orders.models import Order
-from app.applications.apparel.modules.pos.models import (
+from app.modules.ai.agents.sales_intelligence.tools import _si_cashier_summary
+from app.modules.ai.tools import TOOLS
+from app.modules.catalog.models import Product, ProductVariant
+from app.modules.customers.models import Customer
+from app.modules.inventory.models import Warehouse
+from app.modules.orders.models import Order
+from app.modules.pos.models import (
     PosHeldCart,
     PosProfile,
     PosReceipt,
@@ -49,7 +42,7 @@ def _d(x) -> Decimal:
 
 async def _user(db) -> uuid.UUID:
     """A real user: ``pos_sessions.cashier_user_id`` is a foreign key to users."""
-    from app.platform.identity.models import User
+    from app.modules.identity.models import User
 
     u = User(
         email=f"c-{uuid.uuid4().hex[:10]}@test.local",
@@ -213,7 +206,7 @@ async def test_a_sale_made_a_minute_ago_is_in_todays_numbers(db, tenant_ctx):
 
 
 async def test_a_one_day_window_does_not_reach_back_to_yesterday(db, tenant_ctx):
-    from app.applications.apparel.modules.ai.agents.sales_intelligence import tools as si
+    from app.modules.ai.agents.sales_intelligence import tools as si
 
     t = tenant_ctx.tenant_id
     sh = await _shift(db, t)
@@ -352,7 +345,7 @@ async def test_the_window_is_exactly_the_days_asked_for_counting_today(db, tenan
     Without the one-day shift the window is 31 days long."""
     from zoneinfo import ZoneInfo
 
-    from app.applications.apparel.modules.analytics.service import resolve_report_timezone
+    from app.modules.analytics.service import resolve_report_timezone
 
     t = tenant_ctx.tenant_id
     sh = await _shift(db, t)
@@ -401,24 +394,13 @@ async def test_busiest_hours_rank_the_busiest_first_whatever_the_clock_order(db,
 # ------------------------------ honesty and isolation ---------------------------------------
 
 
-async def test_it_says_the_drawer_and_the_split_are_read_elsewhere(db, tenant_ctx):
-    """The tool must not claim something it cannot read — in either direction.
-
-    It cannot read the drawer, so it must not report one; and the till DOES keep those ledgers, so
-    it must not tell the owner they do not exist. The limitation has to name ``si_cashier`` as the
-    read that answers them, using the real wording ("per-payment-method split", not the vaguer
-    "payment method" this assertion used to look for)."""
+async def test_it_never_claims_anything_about_payment_methods_or_the_drawer(db, tenant_ctx):
     t = tenant_ctx.tenant_id
     sh = await _shift(db, t)
     await _sale(db, t, sh, 100)
     r = await _si_cashier_summary(db, t, days=30)
     text = " ".join(r["limitations"]).lower()
-    assert "drawer" in text and "per-payment-method split" in text
-    # it points at the read that does answer them...
-    assert "si_cashier" in text
-    # ...and never says the till does not record them
-    assert "does not record" not in text and "no payment method" not in text
-    # and the summary itself carries no figure this read never computed
+    assert "payment method" in text and "drawer" in text
     for forbidden in ("cash_total", "card_total", "variance", "by_method", "counted"):
         assert forbidden not in r["summary"]
 
@@ -459,7 +441,7 @@ async def test_facts_carry_the_money_and_counts(db, tenant_ctx):
 
 async def test_one_shop_never_sees_another_shops_till(db, tenant_ctx):
     from app.core.db import bind_tenant
-    from app.platform.identity.models import Tenant
+    from app.modules.identity.models import Tenant
 
     mine = tenant_ctx.tenant_id
     sh = await _shift(db, mine)
@@ -477,12 +459,12 @@ async def test_one_shop_never_sees_another_shops_till(db, tenant_ctx):
 
 
 def test_registered_with_the_same_permission_the_till_reports_use():
-    import app.applications.apparel.modules.ai.agents.sales_intelligence.tools as si
-    from app.applications.apparel.modules.ai.core.registry import AgentRegistry
+    import app.modules.ai.agents.sales_intelligence.tools as si
     from app.core.risk import known_actions
+    from app.modules.ai.core.registry import AgentRegistry
 
     si.register_si_tools()
-    from app.applications.apparel.modules.ai.agents.sales_intelligence.tools import _SHOP_VIEWS
+    from app.modules.ai.agents.sales_intelligence.tools import _SHOP_VIEWS
 
     spec = TOOLS["si_shop"]
     # the permission is the READ's: the till is read with the same permission the till reports use
@@ -493,7 +475,7 @@ def test_registered_with_the_same_permission_the_till_reports_use():
 
 
 def test_every_cashier_query_is_tenant_scoped():
-    from app.applications.apparel.modules.ai.agents.sales_intelligence import tools as si
+    from app.modules.ai.agents.sales_intelligence import tools as si
 
     for name in ("_CASHIER_SALES_SQL", "_CASHIER_RETURNS_SQL", "_CASHIER_SHIFTS_SQL"):
         assert "tenant_id = :tenant_id" in getattr(si, name), name

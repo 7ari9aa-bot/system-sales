@@ -1,7 +1,6 @@
 """What the import screen reads, checked against the real routes and a real run.
 
-The screen (frontend/src/applications/apparel/api/importCenter.js) reads fixed keys from every
-answer. If one is
+The screen (frontend/src/cashier/api/importCenter.js) reads fixed keys from every answer. If one is
 renamed or moved here, the screen breaks without any Python test failing: this file is that alarm.
 """
 
@@ -9,8 +8,8 @@ from __future__ import annotations
 
 from sqlalchemy import select
 
-from app.applications.apparel.modules.inventory.models import Warehouse
-from app.platform.platform.models import Job
+from app.modules.inventory.models import Warehouse
+from app.modules.platform.models import Job
 from app.workers.import_runner import run_batch
 from tests.test_imports_http import BOTH, XLSX, _xlsx, api  # noqa: F401, F811  (api is a fixture)
 

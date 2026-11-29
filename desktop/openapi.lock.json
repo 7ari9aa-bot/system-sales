@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 725,
-    "sha256": "46df7cb01a7ffaacbcca0465f40e51b96455fa9ec463e9d1b778869943b73a77",
-    "typed_operations": 408
+    "operations": 723,
+    "sha256": "1b3b9616386f2309ca1cd316f4ed716cd90f3818ae966f8ce00fbfe0ddf1d99d",
+    "typed_operations": 406
   },
   "spec": {
     "components": {
@@ -216,7 +216,7 @@
           "properties": {
             "items": {
               "items": {
-                "$ref": "#/components/schemas/app__applications__apparel__modules__financial__schemas__AccountOut"
+                "$ref": "#/components/schemas/app__modules__financial__schemas__AccountOut"
               },
               "title": "Items",
               "type": "array"
@@ -412,6 +412,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 }
               ],
@@ -1677,6 +1678,7 @@
         "AnomalyResult": {
           "properties": {
             "baseline": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Baseline",
               "type": "string"
             },
@@ -1689,6 +1691,7 @@
               "type": "boolean"
             },
             "observed": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Observed",
               "type": "string"
             },
@@ -2553,6 +2556,7 @@
             "reserved_budget": {
               "anyOf": [
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 },
                 {
@@ -2638,6 +2642,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 }
               ],
@@ -2666,6 +2671,7 @@
               "title": "Actor Id"
             },
             "available_amount": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Available Amount",
               "type": "string"
             },
@@ -2704,6 +2710,7 @@
               "type": "string"
             },
             "reserved_amount": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Reserved Amount",
               "type": "string"
             },
@@ -2720,10 +2727,12 @@
               "title": "Reset At"
             },
             "spent_amount": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Spent Amount",
               "type": "string"
             },
             "total_limit": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Total Limit",
               "type": "string"
             },
@@ -3647,6 +3656,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 },
                 {
@@ -3768,6 +3778,7 @@
             "max_budget": {
               "anyOf": [
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 },
                 {
@@ -3861,6 +3872,7 @@
         "CashMovementOut": {
           "properties": {
             "amount": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Amount",
               "type": "string"
             },
@@ -3920,6 +3932,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)",
                   "type": "string"
                 }
               ],
@@ -4526,12 +4539,14 @@
         "Comparison": {
           "properties": {
             "delta": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Delta",
               "type": "string"
             },
             "delta_pct": {
               "anyOf": [
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 },
                 {
@@ -5178,6 +5193,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 },
                 {
@@ -5213,6 +5229,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 },
                 {
@@ -5228,6 +5245,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 },
                 {
@@ -5275,6 +5293,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 },
                 {
@@ -7584,6 +7603,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 }
               ],
@@ -7596,6 +7616,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 },
                 {
@@ -7611,6 +7632,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 },
                 {
@@ -7825,6 +7847,7 @@
               "type": "string"
             },
             "delta": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Delta",
               "type": "string"
             },
@@ -8117,6 +8140,7 @@
         "DriverResult": {
           "properties": {
             "aov_contribution": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Aov Contribution",
               "type": "string"
             },
@@ -8126,10 +8150,12 @@
               "type": "string"
             },
             "orders_contribution": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Orders Contribution",
               "type": "string"
             },
             "total_delta": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Total Delta",
               "type": "string"
             }
@@ -8566,6 +8592,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,10}|(?=[\\d.]{1,15}0*$)\\d{0,10}\\.\\d{0,4}0*$)",
                   "type": "string"
                 }
               ],
@@ -10353,6 +10380,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 }
               ],
@@ -11318,6 +11346,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 }
               ],
@@ -11355,6 +11384,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 },
                 {
@@ -12330,6 +12360,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 },
                 {
@@ -12410,6 +12441,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 }
               ],
@@ -12932,7 +12964,7 @@
           "properties": {
             "items": {
               "items": {
-                "$ref": "#/components/schemas/app__platform__identity__schemas__LocationOut"
+                "$ref": "#/components/schemas/app__modules__identity__schemas__LocationOut"
               },
               "title": "Items",
               "type": "array"
@@ -13072,6 +13104,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 },
                 {
@@ -14118,6 +14151,7 @@
               "type": "string"
             },
             "value": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Value",
               "type": "string"
             }
@@ -14448,6 +14482,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 },
                 {
@@ -14554,6 +14589,7 @@
             "reserved_budget": {
               "anyOf": [
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 },
                 {
@@ -14975,6 +15011,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)",
                   "type": "string"
                 }
               ],
@@ -15941,6 +15978,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 }
               ],
@@ -17063,6 +17101,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 }
               ],
@@ -17098,6 +17137,7 @@
               "type": "string"
             },
             "unit_price": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Unit Price",
               "type": "string"
             },
@@ -18260,6 +18300,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 }
               ],
@@ -18869,6 +18910,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 }
               ],
@@ -21884,6 +21926,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 }
               ],
@@ -22540,18 +22583,6 @@
                 }
               ],
               "title": "Client Key"
-            },
-            "thread_id": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Thread Id"
             }
           },
           "title": "StartSessionRequest",
@@ -23049,6 +23080,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 }
               ],
@@ -23804,6 +23836,7 @@
               "type": "string"
             },
             "rate": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Rate",
               "type": "string"
             }
@@ -26070,7 +26103,7 @@
             },
             "entries": {
               "items": {
-                "$ref": "#/components/schemas/app__applications__apparel__modules__financial__schemas__EntryOut"
+                "$ref": "#/components/schemas/app__modules__financial__schemas__EntryOut"
               },
               "title": "Entries",
               "type": "array"
@@ -26106,10 +26139,12 @@
               "type": "string"
             },
             "total_credits": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Total Credits",
               "type": "string"
             },
             "total_debits": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Total Debits",
               "type": "string"
             },
@@ -26448,14 +26483,17 @@
               "type": "string"
             },
             "net_balance": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Net Balance",
               "type": "string"
             },
             "total_credit": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Total Credit",
               "type": "string"
             },
             "total_debit": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Total Debit",
               "type": "string"
             }
@@ -26500,10 +26538,12 @@
               "type": "string"
             },
             "total_credits": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Total Credits",
               "type": "string"
             },
             "total_debits": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Total Debits",
               "type": "string"
             }
@@ -26816,6 +26856,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 },
                 {
@@ -26854,6 +26895,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 },
                 {
@@ -26932,6 +26974,7 @@
                   "type": "number"
                 },
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 }
               ],
@@ -27804,6 +27847,7 @@
               "type": "string"
             },
             "grand_total": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Grand Total",
               "type": "string"
             },
@@ -27821,6 +27865,7 @@
               "type": "string"
             },
             "subtotal": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Subtotal",
               "type": "string"
             }
@@ -28780,11 +28825,28 @@
           "title": "_Body",
           "type": "object"
         },
-        "app__applications__apparel__modules__customer_accounts__router__AccountOut": {
+        "app__modules__activity__router__SummaryOut": {
+          "properties": {
+            "counts": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "title": "Counts",
+              "type": "object"
+            }
+          },
+          "required": [
+            "counts"
+          ],
+          "title": "SummaryOut",
+          "type": "object"
+        },
+        "app__modules__customer_accounts__router__AccountOut": {
           "properties": {
             "available_credit": {
               "anyOf": [
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 },
                 {
@@ -28794,16 +28856,19 @@
               "title": "Available Credit"
             },
             "balance": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Balance",
               "type": "string"
             },
             "credit_held": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Credit Held",
               "type": "string"
             },
             "credit_limit": {
               "anyOf": [
                 {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                   "type": "string"
                 },
                 {
@@ -28829,6 +28894,7 @@
               "title": "Note"
             },
             "owes": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Owes",
               "type": "string"
             }
@@ -28845,13 +28911,15 @@
           "title": "AccountOut",
           "type": "object"
         },
-        "app__applications__apparel__modules__customer_accounts__router__EntryOut": {
+        "app__modules__customer_accounts__router__EntryOut": {
           "properties": {
             "amount": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Amount",
               "type": "string"
             },
             "balance_after": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Balance After",
               "type": "string"
             },
@@ -28922,7 +28990,7 @@
           "title": "EntryOut",
           "type": "object"
         },
-        "app__applications__apparel__modules__einvoice__router__SummaryOut": {
+        "app__modules__einvoice__router__SummaryOut": {
           "properties": {
             "accepted": {
               "title": "Accepted",
@@ -28980,7 +29048,7 @@
           "title": "SummaryOut",
           "type": "object"
         },
-        "app__applications__apparel__modules__financial__schemas__AccountOut": {
+        "app__modules__financial__schemas__AccountOut": {
           "properties": {
             "account_id": {
               "format": "uuid",
@@ -29031,7 +29099,7 @@
           "title": "AccountOut",
           "type": "object"
         },
-        "app__applications__apparel__modules__financial__schemas__EntryOut": {
+        "app__modules__financial__schemas__EntryOut": {
           "properties": {
             "account_code": {
               "anyOf": [
@@ -29050,6 +29118,7 @@
               "type": "string"
             },
             "amount": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
               "title": "Amount",
               "type": "string"
             },
@@ -29083,7 +29152,67 @@
           "title": "EntryOut",
           "type": "object"
         },
-        "app__applications__apparel__modules__inventory__router__LocationOut": {
+        "app__modules__identity__schemas__LocationOut": {
+          "properties": {
+            "code": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Code"
+            },
+            "hours": {
+              "anyOf": [
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hours"
+            },
+            "id": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            },
+            "is_active": {
+              "title": "Is Active",
+              "type": "boolean"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "tenant_id": {
+              "format": "uuid",
+              "title": "Tenant Id",
+              "type": "string"
+            },
+            "workspace_id": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "tenant_id",
+            "workspace_id",
+            "name",
+            "code",
+            "is_active"
+          ],
+          "title": "LocationOut",
+          "type": "object"
+        },
+        "app__modules__inventory__router__LocationOut": {
           "properties": {
             "capacity": {
               "anyOf": [
@@ -29157,7 +29286,7 @@
           "title": "LocationOut",
           "type": "object"
         },
-        "app__applications__apparel__modules__orders__routers__orders__ReturnRequest": {
+        "app__modules__orders__routers__orders__ReturnRequest": {
           "properties": {
             "reason": {
               "default": "customer_return",
@@ -29169,7 +29298,7 @@
           "title": "ReturnRequest",
           "type": "object"
         },
-        "app__applications__apparel__modules__pos__router__CloseSessionRequest": {
+        "app__modules__pos__router__CloseSessionRequest": {
           "additionalProperties": false,
           "description": "The close. ``counted_cash`` is required when the till takes payments and refused when not.\n\nA shop that takes card, wallet or transfer counts those too: ``counted_methods`` carries what\nwas actually in each terminal, and the close stores one reconciliation row per method. The\nserver refuses a missing method when the shop asked to settle methods at close.",
           "properties": {
@@ -29215,7 +29344,7 @@
           "title": "CloseSessionRequest",
           "type": "object"
         },
-        "app__applications__apparel__modules__pos__router__ReturnRequest": {
+        "app__modules__pos__router__ReturnRequest": {
           "description": "A line-level return of a POS sale (ERPNext's POS return document) AND its refund.\n\nThe money goes back across the tenders the sale actually collected: cash first, then the rest\nin the order they were taken. ``refund`` overrides that with explicit per-method amounts (give\nthe notes back even though the card was charged); ``refund_method`` refunds the whole return on\none method. Send neither to use the shop's policy.",
           "properties": {
             "lines": {
@@ -29290,83 +29419,7 @@
           "title": "ReturnRequest",
           "type": "object"
         },
-        "app__platform__activity__router__SummaryOut": {
-          "properties": {
-            "counts": {
-              "additionalProperties": {
-                "type": "integer"
-              },
-              "title": "Counts",
-              "type": "object"
-            }
-          },
-          "required": [
-            "counts"
-          ],
-          "title": "SummaryOut",
-          "type": "object"
-        },
-        "app__platform__identity__schemas__LocationOut": {
-          "properties": {
-            "code": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Code"
-            },
-            "hours": {
-              "anyOf": [
-                {
-                  "additionalProperties": true,
-                  "type": "object"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Hours"
-            },
-            "id": {
-              "format": "uuid",
-              "title": "Id",
-              "type": "string"
-            },
-            "is_active": {
-              "title": "Is Active",
-              "type": "boolean"
-            },
-            "name": {
-              "title": "Name",
-              "type": "string"
-            },
-            "tenant_id": {
-              "format": "uuid",
-              "title": "Tenant Id",
-              "type": "string"
-            },
-            "workspace_id": {
-              "format": "uuid",
-              "title": "Workspace Id",
-              "type": "string"
-            }
-          },
-          "required": [
-            "id",
-            "tenant_id",
-            "workspace_id",
-            "name",
-            "code",
-            "is_active"
-          ],
-          "title": "LocationOut",
-          "type": "object"
-        },
-        "app__platform__voice__routers__sessions__CloseSessionRequest": {
+        "app__modules__voice__routers__sessions__CloseSessionRequest": {
           "additionalProperties": false,
           "properties": {
             "reason": {
@@ -30105,7 +30158,7 @@
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/app__platform__activity__router__SummaryOut"
+                    "$ref": "#/components/schemas/app__modules__activity__router__SummaryOut"
                   }
                 }
               },
@@ -38054,206 +38107,6 @@
           ]
         }
       },
-      "/api/v1/applications": {
-        "get": {
-          "description": "Every application, with this workspace's verdict on it.",
-          "operationId": "list_applications_api_v1_applications_get",
-          "parameters": [
-            {
-              "in": "header",
-              "name": "x-tenant-id",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "X-Tenant-Id"
-              }
-            },
-            {
-              "in": "header",
-              "name": "x-workspace-id",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "X-Workspace-Id"
-              }
-            },
-            {
-              "in": "header",
-              "name": "x-location-id",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "X-Location-Id"
-              }
-            },
-            {
-              "in": "header",
-              "name": "authorization",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Authorization"
-              }
-            }
-          ],
-          "responses": {
-            "200": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "additionalProperties": true,
-                    "title": "Response List Applications Api V1 Applications Get",
-                    "type": "object"
-                  }
-                }
-              },
-              "description": "Successful Response"
-            },
-            "422": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/HTTPValidationError"
-                  }
-                }
-              },
-              "description": "Validation Error"
-            }
-          },
-          "summary": "List Applications",
-          "tags": [
-            "applications"
-          ]
-        }
-      },
-      "/api/v1/applications/install": {
-        "post": {
-          "description": "Record what this workspace is licensed for, so the gate has something to read.\n\nA workspace that finished setup before the installations table existed has no\nrows, and the gate has to let it through as \"not configured yet\". This closes\nthat window for the workspace making the request - and only for it: the id\ncomes from the resolved context, never from the request body, so nobody can\ninstall a product into somebody else's business. It installs only what the\nlive subscription already covers, so it cannot grant anything unpaid.",
-          "operationId": "install_applications_api_v1_applications_install_post",
-          "parameters": [
-            {
-              "in": "header",
-              "name": "x-tenant-id",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "X-Tenant-Id"
-              }
-            },
-            {
-              "in": "header",
-              "name": "x-workspace-id",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "X-Workspace-Id"
-              }
-            },
-            {
-              "in": "header",
-              "name": "x-location-id",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "X-Location-Id"
-              }
-            },
-            {
-              "in": "header",
-              "name": "authorization",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Authorization"
-              }
-            }
-          ],
-          "responses": {
-            "200": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "additionalProperties": true,
-                    "title": "Response Install Applications Api V1 Applications Install Post",
-                    "type": "object"
-                  }
-                }
-              },
-              "description": "Successful Response"
-            },
-            "422": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/HTTPValidationError"
-                  }
-                }
-              },
-              "description": "Validation Error"
-            }
-          },
-          "summary": "Install Applications",
-          "tags": [
-            "applications"
-          ]
-        }
-      },
       "/api/v1/auth/google/authorize": {
         "get": {
           "description": "Redirect the browser to Google's consent screen.",
@@ -43999,7 +43852,7 @@
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/app__applications__apparel__modules__customer_accounts__router__EntryOut"
+                    "$ref": "#/components/schemas/app__modules__customer_accounts__router__EntryOut"
                   }
                 }
               },
@@ -44106,7 +43959,7 @@
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/app__applications__apparel__modules__customer_accounts__router__AccountOut"
+                    "$ref": "#/components/schemas/app__modules__customer_accounts__router__AccountOut"
                   }
                 }
               },
@@ -44221,7 +44074,7 @@
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/app__applications__apparel__modules__customer_accounts__router__AccountOut"
+                    "$ref": "#/components/schemas/app__modules__customer_accounts__router__AccountOut"
                   }
                 }
               },
@@ -44338,7 +44191,7 @@
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/app__applications__apparel__modules__customer_accounts__router__EntryOut"
+                    "$ref": "#/components/schemas/app__modules__customer_accounts__router__EntryOut"
                   }
                 }
               },
@@ -44472,7 +44325,7 @@
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/app__applications__apparel__modules__customer_accounts__router__EntryOut"
+                    "$ref": "#/components/schemas/app__modules__customer_accounts__router__EntryOut"
                   }
                 }
               },
@@ -44606,7 +44459,7 @@
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/app__applications__apparel__modules__customer_accounts__router__EntryOut"
+                    "$ref": "#/components/schemas/app__modules__customer_accounts__router__EntryOut"
                   }
                 }
               },
@@ -44726,7 +44579,7 @@
                 "application/json": {
                   "schema": {
                     "items": {
-                      "$ref": "#/components/schemas/app__applications__apparel__modules__customer_accounts__router__EntryOut"
+                      "$ref": "#/components/schemas/app__modules__customer_accounts__router__EntryOut"
                     },
                     "title": "Response Statement Api V1 Customer Accounts  Customer Id  Statement Get",
                     "type": "array"
@@ -48632,7 +48485,7 @@
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/app__applications__apparel__modules__einvoice__router__SummaryOut"
+                    "$ref": "#/components/schemas/app__modules__einvoice__router__SummaryOut"
                   }
                 }
               },
@@ -53514,7 +53367,7 @@
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/app__applications__apparel__modules__financial__schemas__AccountOut"
+                    "$ref": "#/components/schemas/app__modules__financial__schemas__AccountOut"
                   }
                 }
               },
@@ -53965,7 +53818,7 @@
                 "application/json": {
                   "schema": {
                     "items": {
-                      "$ref": "#/components/schemas/app__applications__apparel__modules__financial__schemas__EntryOut"
+                      "$ref": "#/components/schemas/app__modules__financial__schemas__EntryOut"
                     },
                     "title": "Response List Transaction Entries Api V1 Financial Transactions  Transaction Id  Entries Get",
                     "type": "array"
@@ -54504,7 +54357,7 @@
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/app__platform__identity__schemas__LocationOut"
+                    "$ref": "#/components/schemas/app__modules__identity__schemas__LocationOut"
                   }
                 }
               },
@@ -55492,7 +55345,7 @@
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/app__platform__identity__schemas__LocationOut"
+                    "$ref": "#/components/schemas/app__modules__identity__schemas__LocationOut"
                   }
                 }
               },
@@ -59055,7 +58908,6 @@
       },
       "/api/v1/inventory/balances": {
         "get": {
-          "description": "Balances with the sellable quantity already worked out.\n\n`quarantined` is a subset of `on_hand` held for inspection, so the shelf is\nonly sellable minus that hold and minus what is reserved. The model defines\navailability as `on_hand - quarantined - reserved`; a response that omitted\nthe quarantine left every reader to guess it, so the arithmetic is returned\ninstead of being re-derived per client.",
           "operationId": "list_balances_api_v1_inventory_balances_get",
           "parameters": [
             {
@@ -64920,7 +64772,7 @@
                 "application/json": {
                   "schema": {
                     "items": {
-                      "$ref": "#/components/schemas/app__applications__apparel__modules__inventory__router__LocationOut"
+                      "$ref": "#/components/schemas/app__modules__inventory__router__LocationOut"
                     },
                     "title": "Response List Warehouse Locations Api V1 Inventory Warehouses  Warehouse Id  Locations Get",
                     "type": "array"
@@ -65038,7 +64890,7 @@
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/app__applications__apparel__modules__inventory__router__LocationOut"
+                    "$ref": "#/components/schemas/app__modules__inventory__router__LocationOut"
                   }
                 }
               },
@@ -71023,7 +70875,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/app__applications__apparel__modules__orders__routers__orders__ReturnRequest"
+                  "$ref": "#/components/schemas/app__modules__orders__routers__orders__ReturnRequest"
                 }
               }
             },
@@ -81542,7 +81394,7 @@
                 "schema": {
                   "anyOf": [
                     {
-                      "$ref": "#/components/schemas/app__applications__apparel__modules__pos__router__CloseSessionRequest"
+                      "$ref": "#/components/schemas/app__modules__pos__router__CloseSessionRequest"
                     },
                     {
                       "type": "null"
@@ -82902,7 +82754,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/app__applications__apparel__modules__pos__router__ReturnRequest"
+                  "$ref": "#/components/schemas/app__modules__pos__router__ReturnRequest"
                 }
               }
             },
@@ -104667,7 +104519,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/app__platform__voice__routers__sessions__CloseSessionRequest"
+                  "$ref": "#/components/schemas/app__modules__voice__routers__sessions__CloseSessionRequest"
                 }
               }
             },
@@ -106052,7 +105904,7 @@
       },
       "/api/v1/webhooks/meta/data-deletion": {
         "post": {
-          "description": "Meta's data-deletion callback: verify `signed_request`, open a deletion request.\n\nMeta needs `{url, confirmation_code}` back. The merchant executes the request from the\nprivacy screen; see `app.platform.privacy.meta_deletion` for why it is not automatic.",
+          "description": "Meta's data-deletion callback: verify `signed_request`, open a deletion request.\n\nMeta needs `{url, confirmation_code}` back. The merchant executes the request from the\nprivacy screen; see `app.modules.privacy.meta_deletion` for why it is not automatic.",
           "operationId": "meta_data_deletion_api_v1_webhooks_meta_data_deletion_post",
           "responses": {
             "200": {

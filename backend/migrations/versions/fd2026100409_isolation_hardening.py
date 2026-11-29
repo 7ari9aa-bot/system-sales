@@ -161,34 +161,16 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     # Restore the pre-hardening grants and the OR-NULL policies verbatim.
-    # نفس حارس الـupgrade: قاعدة CI من غير الدور لازم تقدر تنزل لتحت كمان، وإلا التراجع
-    # بيسقط بـrole "sales_app" does not exist ويسيب قاعدة نص-مرجّعة.
     op.execute(
-        """
-        DO $$
-        BEGIN
-          IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sales_app') THEN
-            GRANT TRUNCATE, REFERENCES, TRIGGER, MAINTAIN
-              ON ALL TABLES IN SCHEMA public TO sales_app;
-            ALTER DEFAULT PRIVILEGES IN SCHEMA public
-              GRANT TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON TABLES TO sales_app;
-          END IF;
-        END $$;
-        """
+        "GRANT TRUNCATE, REFERENCES, TRIGGER, MAINTAIN "
+        "ON ALL TABLES IN SCHEMA public TO sales_app"
+    )
+    op.execute(
+        "ALTER DEFAULT PRIVILEGES IN SCHEMA public "
+        "GRANT TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON TABLES TO sales_app"
     )
     for table in _LEDGER_TABLES:
-        # Same pg_roles guard as the grants above: without it a database whose runtime role has
-        # not been provisioned yet cannot reach head at all.
-        op.execute(
-            f"""
-            DO $$
-            BEGIN
-              IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sales_app') THEN
-                GRANT UPDATE, DELETE ON public.{table} TO sales_app;
-              END IF;
-            END $$;
-            """
-        )
+        op.execute(f"GRANT UPDATE, DELETE ON public.{table} TO sales_app")
     op.execute("DROP POLICY IF EXISTS location_access ON public.user_location_access")
     op.execute(
         f"""CREATE POLICY location_access ON public.user_location_access

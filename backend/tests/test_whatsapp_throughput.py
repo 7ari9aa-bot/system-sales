@@ -16,9 +16,9 @@ from __future__ import annotations
 
 import pytest
 
-from app.applications.apparel.modules.conversations.gateway import whatsapp_throughput as throughput
 from app.core.errors import ExternalProviderError
 from app.core.ratelimit import RateLimitResult
+from app.modules.conversations.gateway import whatsapp_throughput as throughput
 
 pytestmark = pytest.mark.asyncio
 

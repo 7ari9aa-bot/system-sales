@@ -16,15 +16,11 @@ import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
-from app.applications.apparel.modules.ai.agents.sales_intelligence.agent import AnalysisResult
-from app.applications.apparel.modules.ai.models import AIChatThread
-from app.applications.apparel.modules.analytics.contracts import (
-    DataQuality,
-    DataQualityStatus,
-    Outcome,
-)
 from app.main import create_app
-from app.platform.identity.deps import AuthedUser, get_tenant_ctx
+from app.modules.ai.agents.sales_intelligence.agent import AnalysisResult
+from app.modules.ai.models import AIChatThread
+from app.modules.analytics.contracts import DataQuality, DataQualityStatus, Outcome
+from app.modules.identity.deps import AuthedUser, get_tenant_ctx
 
 _SESSIONS: list = []
 TENANT = uuid.uuid4()
@@ -120,7 +116,7 @@ def _app(session: _FakeSession, *, role_code: str = "member") -> FastAPI:
 
 
 def TenantContextLike(session, role_code):  # noqa: N802 — mirrors the analytics test's shape
-    from app.platform.identity.deps import TenantContext
+    from app.modules.identity.deps import TenantContext
 
     return TenantContext(
         session=session,
@@ -145,7 +141,7 @@ def _stub_ai_entitlement(monkeypatch):
         return True
 
     monkeypatch.setattr(
-        "app.platform.billing.services.entitlements.EntitlementService.can",
+        "app.modules.billing.services.entitlements.EntitlementService.can",
         _can,
     )
 
@@ -164,10 +160,9 @@ def _turn_session_is_the_scripted_session(monkeypatch):
     async def _session(tenant_id):
         yield _SESSIONS[-1]
 
-    monkeypatch.setattr("app.applications.apparel.modules.ai.routers.sales.turn_session", _session)
+    monkeypatch.setattr("app.modules.ai.routers.sales.turn_session", _session)
     monkeypatch.setattr(
-        "app.applications.apparel.modules.ai.routers.sales.bind_tenant",
-        lambda session, tenant_id: _noop(),
+        "app.modules.ai.routers.sales.bind_tenant", lambda session, tenant_id: _noop()
     )
     return holder
 
@@ -201,10 +196,7 @@ def _patch_analysis(monkeypatch, *, explode=False, result=None):
         calls["count"] += 1
         return result or _analysis_result()
 
-    monkeypatch.setattr(
-        "app.applications.apparel.modules.ai.agents.sales_intelligence.agent.run_sales_analysis",
-        fake,
-    )
+    monkeypatch.setattr("app.modules.ai.agents.sales_intelligence.agent.run_sales_analysis", fake)
     return calls
 
 

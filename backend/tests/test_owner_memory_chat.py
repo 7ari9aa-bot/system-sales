@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import pytest
 
-from app.applications.apparel.modules.ai.owner_memory import OwnerMemoryService
-from app.applications.apparel.modules.ai.owner_memory_chat import run_memory_command
-from app.applications.apparel.modules.ai.owner_memory_command import MemoryCommand
+from app.modules.ai.owner_memory import OwnerMemoryService
+from app.modules.ai.owner_memory_chat import run_memory_command
+from app.modules.ai.owner_memory_command import MemoryCommand
 
 
 def _svc(db, ctx) -> OwnerMemoryService:
@@ -54,7 +54,7 @@ async def test_a_note_that_is_too_long_is_refused_not_cut(db, tenant_ctx):
 
 
 async def test_a_full_memory_tells_the_owner_to_clear_some(db, tenant_ctx):
-    from app.applications.apparel.modules.ai.owner_memory import MAX_ACTIVE_MEMORIES
+    from app.modules.ai.owner_memory import MAX_ACTIVE_MEMORIES
 
     svc = _svc(db, tenant_ctx)
     for i in range(MAX_ACTIVE_MEMORIES):
@@ -106,7 +106,7 @@ async def test_list_while_off_says_it_is_off_but_still_shows_what_is_kept(db, te
 async def test_list_never_shows_another_users_notes(db, tenant_ctx):
     import uuid
 
-    from app.platform.identity.models import User
+    from app.modules.identity.models import User
 
     other = User(email=f"o-{uuid.uuid4().hex[:8]}@t.local", password_hash="x", full_name="Other")
     db.add(other)
@@ -136,7 +136,7 @@ async def test_forget_all_with_nothing_saved_does_not_claim_to_have_erased(db, t
 async def test_forget_all_does_not_touch_a_colleagues_notes(db, tenant_ctx):
     import uuid
 
-    from app.platform.identity.models import User
+    from app.modules.identity.models import User
 
     other = User(email=f"o-{uuid.uuid4().hex[:8]}@t.local", password_hash="x", full_name="Other")
     db.add(other)

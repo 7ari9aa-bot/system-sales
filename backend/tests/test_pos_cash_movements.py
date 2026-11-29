@@ -7,10 +7,10 @@ from decimal import Decimal
 
 import pytest
 
-from app.applications.apparel.modules.pos.service import PosService
 from app.main import create_app
 from app.modules.errors import ConflictError, PermissionDeniedError, ValidationError
-from app.platform.identity.models import Role, TenantUser, User
+from app.modules.identity.models import Role, TenantUser, User
+from app.modules.pos.service import PosService
 from tests._pos_helpers import till
 
 
@@ -217,9 +217,9 @@ async def test_the_handover_route_carries_the_counted_drawer(db, tenant_ctx) -> 
     """
     from sqlalchemy import select
 
-    from app.applications.apparel.modules.pos.models import PosSessionHandover
-    from app.applications.apparel.modules.pos.router import HandoverRequest, handover_session
-    from app.platform.settings.service import SettingsService
+    from app.modules.pos.models import PosSessionHandover
+    from app.modules.pos.router import HandoverRequest, handover_session
+    from app.modules.settings.service import SettingsService
 
     shift, _, _ = await till(db, tenant_ctx)
     # A till that takes payments has a drawer, and a drawer changes hands counted.
@@ -255,8 +255,8 @@ async def test_the_handover_route_carries_the_counted_drawer(db, tenant_ctx) -> 
 
 @pytest.mark.asyncio
 async def test_the_handover_route_refuses_an_uncounted_drawer(db, tenant_ctx) -> None:
-    from app.applications.apparel.modules.pos.router import HandoverRequest, handover_session
-    from app.platform.settings.service import SettingsService
+    from app.modules.pos.router import HandoverRequest, handover_session
+    from app.modules.settings.service import SettingsService
 
     shift, _, _ = await till(db, tenant_ctx)
     # A till that takes payments has a drawer, and a drawer changes hands counted.

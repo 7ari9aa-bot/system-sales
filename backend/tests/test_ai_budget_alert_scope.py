@@ -16,11 +16,11 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-import app.applications.apparel.modules.ai.budget as budget_module
 import app.core.model_registry  # noqa: F401  (loads every model so foreign keys resolve alone)
-from app.applications.apparel.modules.ai.budget import reserve_budget
-from app.applications.apparel.modules.ai.models import Agent, BudgetPolicy
-from app.platform.notifications.models import Notification
+import app.modules.ai.budget as budget_module
+from app.modules.ai.budget import reserve_budget
+from app.modules.ai.models import Agent, BudgetPolicy
+from app.modules.notifications.models import Notification
 
 
 def _spend(value: Decimal):

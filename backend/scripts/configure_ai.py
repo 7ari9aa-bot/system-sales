@@ -22,12 +22,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import sqlalchemy as sa
 from _bootstrap import load_settings, session_factory
 
-from app.applications.apparel.modules.ai.knowledge import ingest_knowledge
-from app.applications.apparel.modules.ai.models import Agent, AgentTool, ModelConfig
-from app.applications.apparel.modules.ai.secret_backfill import set_model_config_secret
 from app.core.db import bind_tenant
 from app.core.model_registry import Base  # noqa: F401 — full metadata for FKs
-from app.platform.identity.models import Tenant
+from app.modules.ai.knowledge import ingest_knowledge
+from app.modules.ai.models import Agent, AgentTool, ModelConfig
+from app.modules.ai.secret_backfill import set_model_config_secret
+from app.modules.identity.models import Tenant
 
 GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/openai"
 CHAT_MODEL = "gemini-3.5-flash"

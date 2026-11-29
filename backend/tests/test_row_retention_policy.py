@@ -54,10 +54,10 @@ import sqlalchemy as sa
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.applications.apparel.modules.analytics import retention
 from app.core.db import bind_tenant
 from app.main import create_app
-from app.platform.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
+from app.modules.analytics import retention
+from app.modules.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
 from app.workers import retention_worker
 
 MESSAGES = "messages"
@@ -597,7 +597,7 @@ async def test_a_row_store_can_be_chosen_through_the_same_put(
     )
     monkeypatch.setattr(retention, "choose_policy", recorder)
     audit = _Recorder()
-    monkeypatch.setattr("app.applications.apparel.modules.analytics.router.write_audit_row", audit)
+    monkeypatch.setattr("app.modules.analytics.router.write_audit_row", audit)
 
     session = _RecordingPositionSession()
     response = await _request(
@@ -687,8 +687,8 @@ def test_the_module_still_owns_no_cross_module_import() -> None:
 async def _seed_message(
     db: AsyncSession, tenant_id, *, body: str, age_days: int, status: str = "received"
 ) -> uuid.UUID:
-    from app.applications.apparel.modules.conversations.models import Conversation, Message
-    from app.applications.apparel.modules.customers.models import Customer
+    from app.modules.conversations.models import Conversation, Message
+    from app.modules.customers.models import Customer
 
     customer = Customer(tenant_id=tenant_id, name=f"R-{uuid.uuid4().hex[:8]}")
     db.add(customer)
@@ -715,7 +715,7 @@ async def _seed_message(
 async def _seed_ingress_event(
     db: AsyncSession, tenant_id, *, age_days: int, processing_status: str
 ) -> uuid.UUID:
-    from app.platform.platform.models import WebhookEvent
+    from app.modules.platform.models import WebhookEvent
 
     event = WebhookEvent(
         tenant_id=tenant_id,
@@ -845,7 +845,7 @@ async def test_another_tenants_rows_are_never_touched(db: AsyncSession, tenant_c
     """The tenant predicate is explicit, and RLS is the backstop — both must hold
     for a store whose tenant column is resolved at ingress rather than by FK.
     """
-    from app.platform.identity.models import Tenant
+    from app.modules.identity.models import Tenant
 
     other = Tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other")
     db.add(other)

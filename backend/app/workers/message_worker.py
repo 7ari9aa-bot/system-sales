@@ -43,32 +43,28 @@ from sqlalchemy import update as sa_update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.applications.apparel.modules.ai.gateway import (
-    AIBudgetFallbackRequested,
-    reserve_budget,
-    settle_reservation,
-)
-from app.applications.apparel.modules.ai.usage import PLATFORM_BUCKET, record_usage
-from app.applications.apparel.modules.conversations.gateway.base import (
-    ChannelAdapter,
-    OutboundMessage,
-    ProviderCredentials,
-)
-from app.applications.apparel.modules.conversations.gateway.registry import get_adapter
-from app.applications.apparel.modules.conversations.models import Attachment, Conversation, Message
-from app.applications.apparel.modules.conversations.policy import MessagingPolicyService
-from app.applications.apparel.modules.conversations.voice import (
-    STTProvider,
-    VoiceService,
-    stt_cost_estimate,
-)
-from app.applications.apparel.modules.customers.models import CustomerIdentity
 from app.core.db import SessionLocal, bind_tenant
 from app.core.errors import RateLimitExceededError, ValidationError
 from app.core.events.bus import Event
 from app.core.events.schemas import EventEnvelope, deserialize_event
 from app.core.lease import ConversationBusy
-from app.platform.platform.models import DeliveryAttempt, Integration, ProcessedEvent
+from app.modules.ai.gateway import (
+    AIBudgetFallbackRequested,
+    reserve_budget,
+    settle_reservation,
+)
+from app.modules.ai.usage import PLATFORM_BUCKET, record_usage
+from app.modules.conversations.gateway.base import (
+    ChannelAdapter,
+    OutboundMessage,
+    ProviderCredentials,
+)
+from app.modules.conversations.gateway.registry import get_adapter
+from app.modules.conversations.models import Attachment, Conversation, Message
+from app.modules.conversations.policy import MessagingPolicyService
+from app.modules.conversations.voice import STTProvider, VoiceService, stt_cost_estimate
+from app.modules.customers.models import CustomerIdentity
+from app.modules.platform.models import DeliveryAttempt, Integration, ProcessedEvent
 from app.workers.base import (
     DeferredError,
     PermanentError,
@@ -313,7 +309,7 @@ class MessageWorker(StreamWorker):
                         # the retry budget is spent; say so on the row itself.
                         from sqlalchemy import update as sa_update
 
-                        from app.applications.apparel.modules.conversations.models import Message
+                        from app.modules.conversations.models import Message
 
                         await session.execute(
                             sa_update(Message)
@@ -325,7 +321,7 @@ class MessageWorker(StreamWorker):
                             )
                             .values(status="failed", error=note[:500])
                         )
-                    from app.applications.apparel.modules.ai.handover import request_human_takeover
+                    from app.modules.ai.handover import request_human_takeover
 
                     await request_human_takeover(
                         session,
@@ -354,7 +350,7 @@ class MessageWorker(StreamWorker):
         turn_message_id = _event_message_id(envelope)
         claimed = False
         try:
-            from app.applications.apparel.modules.ai.hooks import maybe_auto_reply
+            from app.modules.ai.hooks import maybe_auto_reply
 
             # Phase 1: Atomic durable processing claim (§127)
             # Checks for finished or active processing; reclaims stale in_progress claims (>5m);
@@ -751,7 +747,7 @@ class MessageWorker(StreamWorker):
         # per integration per event.
         credentials_config: dict = {}
         if integration is not None:
-            from app.platform.platform.service import IntegrationCredentialsService
+            from app.modules.platform.service import IntegrationCredentialsService
 
             credentials_config = dict(integration.config or {})
             decrypted = await IntegrationCredentialsService.decrypt(session, integration)
@@ -782,9 +778,7 @@ class MessageWorker(StreamWorker):
             # A file an agent uploaded: the row holds our object key (a signed
             # link would expire), so a fresh link is made now for the provider
             # to download from, and its kind and name are passed along.
-            from app.applications.apparel.modules.conversations.outbound_media_service import (
-                OutboundMediaService,
-            )
+            from app.modules.conversations.outbound_media_service import OutboundMediaService
 
             try:
                 media_url = OutboundMediaService.link_for_provider(media_url[len("s3://") :])
@@ -878,7 +872,7 @@ class MessageWorker(StreamWorker):
             # ProcessedEvent marker, so no double metering.
             from decimal import Decimal
 
-            from app.platform.billing.service import BillingService
+            from app.modules.billing.service import BillingService
 
             await BillingService.record_usage(
                 session, tenant_id, feature="messages_outbound", quantity=Decimal("1")
@@ -920,7 +914,7 @@ class MessageWorker(StreamWorker):
 
         from sqlalchemy import text as sa_text
 
-        from app.platform.notifications.service import NotificationService
+        from app.modules.notifications.service import NotificationService
 
         try:
             owner_ids = (

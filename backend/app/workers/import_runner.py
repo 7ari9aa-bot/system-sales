@@ -24,11 +24,11 @@ from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ConflictError, DomainError, ValidationError
-from app.platform.imports.apply import BATCH_LIMIT, REFERENCE_TYPE, ApplyError, Ports, apply_batch
-from app.platform.imports.fields import SHEET_VARIANTS
-from app.platform.imports.models import ImportSession
-from app.platform.imports.verdicts import values_of
-from app.platform.platform.models import Job
+from app.modules.imports.apply import BATCH_LIMIT, REFERENCE_TYPE, ApplyError, Ports, apply_batch
+from app.modules.imports.fields import SHEET_VARIANTS
+from app.modules.imports.models import ImportSession
+from app.modules.imports.verdicts import values_of
+from app.modules.platform.models import Job
 from app.workers.job_runner import register_job_handler
 
 logger = logging.getLogger(__name__)
@@ -108,7 +108,7 @@ async def _prepare_batch(session: AsyncSession, tenant_id: uuid.UUID, rows: list
 
     # The per-product variant cap, read once instead of per row: the limit is the shop's setting
     # and the count only moves by the rows this batch writes.
-    from app.platform.settings.service import SettingsService
+    from app.modules.settings.service import SettingsService
 
     shop = SettingsService(session, tenant_id)
     maps["max_variants"] = await shop.value("catalog.max_variants_per_product")
@@ -148,7 +148,7 @@ async def _load_taxonomy(
     Paged to the end: the 200-row default is a page size for a picker, not the truth about how
     many categories a shop owns, and matching against a truncated list is what forked them.
     """
-    from app.applications.apparel.modules.catalog.service import CatalogService
+    from app.modules.catalog.service import CatalogService
 
     maps: dict[str, dict[str, uuid.UUID]] = {"category": {}, "brand": {}}
     listers = (
@@ -208,7 +208,7 @@ async def _taxonomy_id(
 async def _upsert_product(
     session: AsyncSession, tenant_id: uuid.UUID, ref: str, values: dict, action: str
 ) -> uuid.UUID:
-    from app.applications.apparel.modules.catalog.service import CatalogService
+    from app.modules.catalog.service import CatalogService
 
     try:
         product_id = (
@@ -270,7 +270,7 @@ async def _upsert_product(
 async def _upsert_variant(
     session: AsyncSession, tenant_id: uuid.UUID, ref: str, values: dict, action: str
 ) -> uuid.UUID:
-    from app.applications.apparel.modules.catalog.service import CatalogService
+    from app.modules.catalog.service import CatalogService
 
     options = {
         name: str(values[key])
@@ -329,7 +329,7 @@ async def _upsert_variant(
             variant = await CatalogService.update_variant(session, tenant_id, variant_id, **fields)
         level = values.get("reorder_level")
         if level is not None:
-            from app.applications.apparel.modules.inventory.stock_view import StockLevelService
+            from app.modules.inventory.stock_view import StockLevelService
 
             await StockLevelService.set_reorder_level(session, tenant_id, variant.id, int(level))
         barcode = values.get("barcode")
@@ -360,7 +360,7 @@ async def _record_opening_stock(
     quantity: Decimal,
     session_id: uuid.UUID,
 ) -> uuid.UUID | None:
-    from app.applications.apparel.modules.inventory.service import InventoryService
+    from app.modules.inventory.service import InventoryService
 
     variant_id = (
         await session.execute(_VARIANT_BY_SKU, {"t": tenant_id, "sku": sku})
@@ -440,8 +440,8 @@ async def _create_customer(
     arriving from a channel: contacts canonicalised, a live duplicate refused. A row the check let
     through can still lose a race to a customer created a second ago; that is this row's error.
     """
-    from app.applications.apparel.modules.customers.service import CustomerService
     from app.core.contact_norm import ContactNormalizationError
+    from app.modules.customers.service import CustomerService
 
     try:
         customer = await CustomerService.create_from_import(
@@ -477,8 +477,8 @@ async def _attach_image(
     """
     import hashlib
 
-    from app.applications.apparel.modules.catalog.service import CatalogService
     from app.core.storage import FetchedMedia, get_storage
+    from app.modules.catalog.service import CatalogService
 
     storage = get_storage()
     if not storage.configured:
@@ -534,7 +534,7 @@ async def _attach_item_code(
     session: AsyncSession, tenant_id: uuid.UUID, sku: str, code_type: str, code: str
 ) -> uuid.UUID:
     """Register the tax item code on the variant, through the catalog (it owns uniqueness)."""
-    from app.applications.apparel.modules.catalog.service import CatalogService
+    from app.modules.catalog.service import CatalogService
 
     variant_id = (
         await session.execute(_VARIANT_BY_SKU, {"t": tenant_id, "sku": sku})
@@ -565,7 +565,7 @@ async def enqueue_import(
     session: AsyncSession, tenant_id: uuid.UUID, session_id: uuid.UUID, user_id: uuid.UUID | None
 ) -> Job:
     """Queue the first ``import.run`` job for a session (the route hands this to ``start``)."""
-    from app.platform.platform.services.jobs import JobService
+    from app.modules.platform.services.jobs import JobService
 
     return await JobService.create(
         session,
@@ -578,7 +578,7 @@ async def enqueue_import(
 
 async def run_batch(session: AsyncSession, job: Job, *, limit: int = BATCH_LIMIT) -> dict:
     """One batch for the session this job points at; queue the next job if rows remain."""
-    from app.platform.platform.services.jobs import JobService
+    from app.modules.platform.services.jobs import JobService
 
     try:
         session_id = uuid.UUID(str(job.correlation_id))

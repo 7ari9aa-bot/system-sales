@@ -25,8 +25,6 @@ from datetime import UTC, datetime
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.applications.apparel.modules.conversations.policy import OutboundBlockedError
-from app.applications.apparel.modules.conversations.service import ConversationService
 from app.core.consent import (
     CONSENT_PURPOSES,
     CONSENT_REQUIRED_PURPOSES,
@@ -36,6 +34,8 @@ from app.core.consent import (
     validate_purpose,
 )
 from app.core.errors import ValidationError
+from app.modules.conversations.policy import OutboundBlockedError
+from app.modules.conversations.service import ConversationService
 
 MARKETING = "50% off everything this weekend — shop now!"
 TRANSACTIONAL = "Your order #1042 has shipped."
@@ -224,7 +224,7 @@ async def test_the_consent_lookup_is_tenant_scoped_in_sql():
 
 
 async def _customer_and_conversation(db: AsyncSession, tenant_id, *, channel="webchat"):
-    from app.applications.apparel.modules.customers.service import CustomerService
+    from app.modules.customers.service import CustomerService
 
     customer = await CustomerService.get_or_create_by_identity(
         db,
@@ -248,7 +248,7 @@ async def _grant(
     purpose="marketing",
     status="granted",
 ) -> object:
-    from app.platform.privacy.models import Consent
+    from app.modules.privacy.models import Consent
 
     consent = Consent(
         tenant_id=tenant_id,
@@ -277,7 +277,7 @@ async def test_a_promotional_send_without_consent_is_refused(db, tenant_ctx):
 async def test_the_refused_promotional_message_is_not_persisted(db, tenant_ctx):
     from sqlalchemy import func, select
 
-    from app.applications.apparel.modules.conversations.models import Message
+    from app.modules.conversations.models import Message
 
     _, conversation = await _customer_and_conversation(db, tenant_ctx.tenant_id)
 
@@ -339,7 +339,7 @@ async def test_a_transactional_send_is_not_blocked_by_missing_marketing_consent(
 
 async def test_consent_for_one_tenant_does_not_authorise_another(db, tenant_ctx):
     from app.core.db import bind_tenant
-    from app.platform.identity.models import Tenant
+    from app.modules.identity.models import Tenant
 
     # Tenant A: consent granted, promotional send allowed.
     customer_a, conversation_a = await _customer_and_conversation(db, tenant_ctx.tenant_id)

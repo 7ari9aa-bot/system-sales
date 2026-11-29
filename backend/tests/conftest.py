@@ -29,15 +29,6 @@ from collections.abc import AsyncIterator
 # still point it at "staging" deliberately. Must run before `get_settings()` is
 # first called, because it is lru_cached.
 os.environ.setdefault("ENVIRONMENT", "local")
-# A workspace a fixture creates was never signed up, so it has no
-# WorkspaceAppInstallation rows. The gate refuses an unconfigured workspace in
-# production (that is the point: a workspace cannot run an application it never
-# installed), and it offers exactly one escape hatch for a staged rollout. The
-# suite is that rollout: every fixture workspace is unconfigured by construction.
-# The tests that are ABOUT the refusal turn the hatch back off themselves
-# (tests/test_application_gate.py), so the production behaviour stays pinned.
-os.environ.setdefault("APPLICATION_GATE_ALLOW_UNCONFIGURED", "true")
-
 # Keep token primitives realistic in tests without reusing a deployment key.
 os.environ.setdefault("JWT_SECRET", "pytest-only-hmac-key-longer-than-thirty-two-bytes")
 
@@ -74,14 +65,14 @@ from sqlalchemy.ext.asyncio import (
 
 # Ensure @register_event decorators in module event files run in every worker.
 # With pytest-xdist, a worker that only imports app.core.events.schemas never
-# imports app.platform.settings, so "settings.changed" would be missing from
+# imports app.modules.settings, so "settings.changed" would be missing from
 # the runtime EVENT_TYPES registry — the test_every_literal_event_type_is_registered
 # guard catches it, but only if the import happens before collection.
-import app.platform.settings.events  # noqa: F401
+import app.modules.settings.events  # noqa: F401
 from app.core.config import get_settings
 from app.core.db import bind_tenant
 from app.core.security import hash_password
-from app.platform.identity.models import Role, Tenant, TenantUser, User
+from app.modules.identity.models import Role, Tenant, TenantUser, User
 
 
 @pytest.fixture(scope="session")

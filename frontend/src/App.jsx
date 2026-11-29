@@ -37,7 +37,8 @@ const FacebookActivityPage = lazy(() => import('@/pages/facebook/FacebookActivit
 const FacebookInsightsPage = lazy(() => import('@/pages/facebook/FacebookInsightsPage'));
 const FacebookReelsPage = lazy(() => import('@/pages/facebook/FacebookReelsPage'));
 const Customers = lazy(() => import('@/pages/Customers'));
-const CashierApp = lazy(() => import('@/applications/apparel/App'));
+const Inventory = lazy(() => import('@/pages/Inventory'));
+const CashierApp = lazy(() => import('@/cashier/CashierApp'));
 
 // وضع معاينة الكاشير: يفتح مسار /cashier/* فقط بدون تسجيل دخول، لمعاينة الواجهة (بيانات تجريبية) على Vercel Preview.
 // vite.config.js يمنع البناء تماماً لو اتفعّل مع بيئة الإنتاج، فلا يمكن أن يصل لمستخدمين حقيقيين.
@@ -117,15 +118,12 @@ const DashboardRoutes = () => (
   <Routes>
     {CASHIER_PREVIEW && (
       <Route element={<DashboardLayout />}>
-        {/* /apparel هو المسار القانوني للتطبيق، و/cashier مسار توافق محفوظ. */}
-        <Route path="/apparel/*" element={<CashierApp />} />
         <Route path="/cashier/*" element={<CashierApp />} />
       </Route>
     )}
     <Route element={<ProtectedRoute />}>
       <Route element={<DashboardLayout />}>
         {/* الكاشير داخل نفس الداشبورد والسايدبار الرئيسي. */}
-        {!CASHIER_PREVIEW && <Route path="/apparel/*" element={<CashierApp />} />}
         {!CASHIER_PREVIEW && <Route path="/cashier/*" element={<CashierApp />} />}
         <Route path="/dashboard" element={<Home />} />
         <Route path="/inbox" element={<Inbox />} />

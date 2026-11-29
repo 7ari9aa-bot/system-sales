@@ -15,8 +15,8 @@ from httpx import ASGITransport, AsyncClient
 from app.core.idempotency import IdempotencyMiddleware
 from app.core.middleware import RateLimitMiddleware
 from app.main import create_app
-from app.platform.identity.deps import get_db, get_tenant_ctx
-from app.platform.settings.service import SettingsService
+from app.modules.identity.deps import get_db, get_tenant_ctx
+from app.modules.settings.service import SettingsService
 from tests._pos_helpers import ctx_for
 from tests.test_pos_take_payments import _shop
 
@@ -96,7 +96,7 @@ async def test_a_staff_member_who_sells_can_read_it(db, tenant_ctx) -> None:
 
 async def test_starting_the_day_returns_the_same_rules(db, tenant_ctx) -> None:
     """The screen reads the rules from whichever call opened the day, not only from a later read."""
-    from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.pos.service import PosService
     from tests._pos_helpers import till
 
     shift, _variant, _customer = await till(db, tenant_ctx)
@@ -122,15 +122,12 @@ async def _sell_http(ctx, register_id, variant, body_extra, customer_id=None):
 async def test_the_payloads_the_cashier_screen_builds_are_what_the_server_accepts(
     db, tenant_ctx
 ) -> None:
-    """Same shapes ``buildTender`` (frontend/src/applications/apparel/api/tenderPlan.js) produces: a
-    split card +
+    """Same shapes ``buildTender`` (frontend/src/cashier/api/tenderPlan.js) produces: a split card +
     cash sale with a reference and change, a part-paid sale on account, and a refusal the screen
     would have caught first."""
     from decimal import Decimal
 
-    from app.applications.apparel.modules.customer_accounts.service import (
-        CustomerAccountService as Accounts,
-    )
+    from app.modules.customer_accounts.service import CustomerAccountService as Accounts
 
     register, variant, customer = await _shop(db, tenant_ctx, methods=("cash", "card"))
     svc = SettingsService(db, tenant_ctx.tenant_id)

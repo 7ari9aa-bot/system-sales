@@ -12,13 +12,8 @@ from types import SimpleNamespace
 
 import sqlalchemy as sa
 
-from app.applications.apparel.modules.ai.chat.turns import run_chat_turn
-from app.applications.apparel.modules.ai.models import (
-    Agent,
-    AIChatMessage,
-    AIChatThread,
-    OwnerMemory,
-)
+from app.modules.ai.chat.turns import run_chat_turn
+from app.modules.ai.models import Agent, AIChatMessage, AIChatThread, OwnerMemory
 
 
 async def _thread_with_question(db, tenant_ctx, text: str):
@@ -79,8 +74,7 @@ def _no_model(monkeypatch):
         raise AssertionError("the model must not be called for a memory command")
 
     monkeypatch.setattr(
-        "app.applications.apparel.modules.ai.agents.sales_intelligence.agent.run_sales_analysis",
-        should_not_run,
+        "app.modules.ai.agents.sales_intelligence.agent.run_sales_analysis", should_not_run
     )
     return called
 
@@ -159,7 +153,7 @@ async def test_forget_all_through_the_real_turn_removes_the_words_from_the_table
 async def test_one_user_saving_never_shows_up_for_a_colleague_in_the_same_shop(
     db, tenant_ctx, monkeypatch
 ):
-    from app.platform.identity.models import User
+    from app.modules.identity.models import User
 
     _no_model(monkeypatch)
     t = await _thread_with_question(db, tenant_ctx, "افتكر إن سر نجاحي الصبر")
@@ -188,8 +182,7 @@ async def test_an_ordinary_question_through_the_real_turn_still_reaches_the_mode
         return _analysis_result(saved_evidence_id=None, run_id=None, analysis_id=None)
 
     monkeypatch.setattr(
-        "app.applications.apparel.modules.ai.agents.sales_intelligence.agent.run_sales_analysis",
-        fake_analysis,
+        "app.modules.ai.agents.sales_intelligence.agent.run_sales_analysis", fake_analysis
     )
     thread = await _thread_with_question(db, tenant_ctx, "تفتكر إيه اللي اتباع؟")
     await run_chat_turn(db, _ctx(tenant_ctx), thread)

@@ -32,18 +32,18 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import Request
 
-from app.applications.apparel.modules.catalog.service import CatalogService
-from app.applications.apparel.modules.customers.service import CustomerService
-from app.applications.apparel.modules.inventory.models import Warehouse
-from app.applications.apparel.modules.inventory.service import InventoryService
-from app.applications.apparel.modules.orders import money as order_money
-from app.applications.apparel.modules.orders.models import Order, OrderItem
-from app.applications.apparel.modules.orders.service import OrderService
 from app.core.events.schemas import deserialize
+from app.modules.catalog.service import CatalogService
+from app.modules.customers.service import CustomerService
 from app.modules.errors import ConflictError, ValidationError
-from app.platform.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
-from app.platform.identity.models import Tenant
-from app.platform.identity.service import TenantSettingsService
+from app.modules.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
+from app.modules.identity.models import Tenant
+from app.modules.identity.service import TenantSettingsService
+from app.modules.inventory.models import Warehouse
+from app.modules.inventory.service import InventoryService
+from app.modules.orders import money as order_money
+from app.modules.orders.models import Order, OrderItem
+from app.modules.orders.service import OrderService
 
 BACKEND_ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -375,7 +375,7 @@ async def test_a_tier_in_another_currency_never_prices_this_tenants_order(
     now refuses (§47) — this is the legacy row that already exists in a database
     written before that rule, and checkout must still ignore it.
     """
-    from app.applications.apparel.modules.catalog.models import ProductPrice
+    from app.modules.catalog.models import ProductPrice
 
     customer = await _buyer(db, tenant_ctx.tenant_id)
     variant, warehouse = await _stocked_variant(db, tenant_ctx.tenant_id, price="100.00")
@@ -540,7 +540,7 @@ async def test_a_three_decimal_currency_is_refused_because_the_columns_hold_two(
 
 
 async def test_the_currency_change_leaves_an_audit_row(db: AsyncSession, tenant_ctx) -> None:
-    from app.platform.platform.models import AuditLog
+    from app.modules.platform.models import AuditLog
 
     await TenantSettingsService.set_currency(
         db, tenant_ctx.tenant_id, "SAR", actor_user_id=tenant_ctx.user.id

@@ -14,11 +14,11 @@ from __future__ import annotations
 import pytest
 
 import app.core.model_registry  # noqa: F401
-from app.platform.imports import normalize as n
-from app.platform.imports.apply import SHEET_ORDER
-from app.platform.imports.fields import SHEET_FIELDS, SHEET_ITEM_CODES
-from app.platform.imports.mapping import suggest_mapping
-from app.platform.imports.validation import validate_item_codes
+from app.modules.imports import normalize as n
+from app.modules.imports.apply import SHEET_ORDER
+from app.modules.imports.fields import SHEET_FIELDS, SHEET_ITEM_CODES
+from app.modules.imports.mapping import suggest_mapping
+from app.modules.imports.validation import validate_item_codes
 
 MAP = {"SKU": "sku", "Type": "code_type", "Code": "code"}
 
@@ -188,7 +188,7 @@ def test_the_header_names_a_merchant_would_use_are_matched_in_both_languages():
 
 import sqlalchemy as sa  # noqa: E402
 
-from app.platform.imports import lookup  # noqa: E402
+from app.modules.imports import lookup  # noqa: E402
 from app.workers.import_runner import run_batch  # noqa: E402
 from tests.test_imports_images import _shop_with_sku  # noqa: E402
 from tests.test_imports_run import _job, _session  # noqa: E402
@@ -238,7 +238,7 @@ async def test_a_code_row_lands_on_the_right_variant_as_the_lowercase_catalog_ty
 async def test_a_code_another_variant_took_in_the_meantime_fails_only_its_row(db, tenant_ctx):
     t = tenant_ctx.tenant_id
     _, variant = await _shop_with_sku(db, t)
-    from app.applications.apparel.modules.catalog.service import CatalogService
+    from app.modules.catalog.service import CatalogService
 
     await CatalogService.add_identifier(db, t, variant.id, "egs", "EG-TAKEN")
     s = await _session(db, t)
@@ -275,7 +275,7 @@ async def test_a_skip_row_writes_nothing(db, tenant_ctx):
 async def test_the_lookup_reports_who_holds_a_code_and_what_a_sku_already_carries(db, tenant_ctx):
     t = tenant_ctx.tenant_id
     _, variant = await _shop_with_sku(db, t)
-    from app.applications.apparel.modules.catalog.service import CatalogService
+    from app.modules.catalog.service import CatalogService
 
     await CatalogService.add_identifier(db, t, variant.id, "egs", "EG-7")
 
@@ -292,7 +292,7 @@ async def test_the_whole_file_round_trip_preview_then_a_second_code_for_a_type_i
     """The validator fed by the REAL lookups, the way the service wires it."""
     t = tenant_ctx.tenant_id
     _, variant = await _shop_with_sku(db, t)
-    from app.applications.apparel.modules.catalog.service import CatalogService
+    from app.modules.catalog.service import CatalogService
 
     await CatalogService.add_identifier(db, t, variant.id, "egs", "EG-OLD")
     rows = [

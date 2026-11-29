@@ -21,10 +21,10 @@ import httpx
 import pytest
 from sqlalchemy import select, text
 
-from app.applications.apparel.modules.conversations import whatsapp_sync
-from app.applications.apparel.modules.conversations.models import WhatsAppSyncRun
 from app.core.db import bind_tenant
-from app.platform.platform.models import Integration
+from app.modules.conversations import whatsapp_sync
+from app.modules.conversations.models import WhatsAppSyncRun
+from app.modules.platform.models import Integration
 
 NUMBER = "456"
 EPOCH = "2026-11-24T00:00:00+00:00"

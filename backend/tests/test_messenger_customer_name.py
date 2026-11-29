@@ -12,9 +12,9 @@ import uuid
 import httpx
 import pytest
 
-from app.applications.apparel.modules.conversations.gateway.base import InboundMessage
-from app.applications.apparel.modules.conversations.gateway.ingest import IngestService
-from app.applications.apparel.modules.conversations.gateway.messenger import messenger_adapter
+from app.modules.conversations.gateway.base import InboundMessage
+from app.modules.conversations.gateway.ingest import IngestService
+from app.modules.conversations.gateway.messenger import messenger_adapter
 
 TENANT = uuid.uuid4()
 
@@ -139,7 +139,7 @@ def wiring(monkeypatch):
 
     monkeypatch.setattr("app.core.redis.get_redis_or_none", lambda: redis)
     monkeypatch.setattr(
-        "app.platform.platform.services.channel_access.channel_credentials_config", credentials
+        "app.modules.platform.services.channel_access.channel_credentials_config", credentials
     )
     return redis
 
@@ -221,7 +221,7 @@ async def test_a_disconnected_channel_means_no_lookup(monkeypatch) -> None:
 
     monkeypatch.setattr("app.core.redis.get_redis_or_none", lambda: _Redis())
     monkeypatch.setattr(
-        "app.platform.platform.services.channel_access.channel_credentials_config", none
+        "app.modules.platform.services.channel_access.channel_credentials_config", none
     )
     adapter = _Adapter({"U1": {"name": "Sara"}})
     messages = [_msg("U1")]
@@ -236,7 +236,7 @@ async def test_no_redis_still_works(monkeypatch) -> None:
 
     monkeypatch.setattr("app.core.redis.get_redis_or_none", lambda: None)
     monkeypatch.setattr(
-        "app.platform.platform.services.channel_access.channel_credentials_config", credentials
+        "app.modules.platform.services.channel_access.channel_credentials_config", credentials
     )
     adapter = _Adapter({"U1": {"name": "Sara"}})
     messages = [_msg("U1")]
@@ -245,8 +245,8 @@ async def test_no_redis_still_works(monkeypatch) -> None:
 
 
 def test_only_messenger_can_look_a_person_up() -> None:
-    from app.applications.apparel.modules.conversations.gateway.instagram import instagram_adapter
-    from app.applications.apparel.modules.conversations.gateway.whatsapp import whatsapp_adapter
+    from app.modules.conversations.gateway.instagram import instagram_adapter
+    from app.modules.conversations.gateway.whatsapp import whatsapp_adapter
 
     assert callable(getattr(messenger_adapter, "fetch_profile", None))
     assert not hasattr(whatsapp_adapter, "fetch_profile")

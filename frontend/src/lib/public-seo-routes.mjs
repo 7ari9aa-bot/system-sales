@@ -17,7 +17,6 @@ const CORE_KEYS = [
   ['/assistant', 'assistant'],
   ['/automation', 'automation'],
   ['/pricing', 'pricing'],
-  ['/apps', 'apps'],
   ['/security', 'security'],
   ['/privacy', 'privacy'],
   ['/terms', 'terms'],
@@ -25,17 +24,6 @@ const CORE_KEYS = [
   ['/contact-sales', 'contact-sales'],
   ['/support', 'support'],
   ['/download', 'download'],
-];
-
-// Applications: one page per registered application, plus the index.
-export const APP_SLUGS = [
-  'retail-core',
-  'retail-purchasing',
-  'retail-warehouse',
-  'inventory-advanced',
-  'customer-engagement',
-  'ai-support',
-  'business-intelligence',
 ];
 
 // Keyword landing pages
@@ -86,7 +74,6 @@ export const HREFLANG_CODES = {
 export const PUBLIC_SEO_ROUTES = [
   ...CORE_KEYS.map(([path, key]) => ({ path, key })),
   ...SOLUTION_SLUGS.map((slug) => ({ path: `/solutions/${slug}`, key: `solution:${slug}` })),
-  ...APP_SLUGS.map((slug) => ({ path: `/apps/${slug}`, key: `app:${slug}` })),
   { path: '/solutions', key: 'solutions' },
   { path: '/blog', key: 'blog' },
   ...BLOG_SLUGS.map((slug) => ({ path: `/blog/${slug}`, key: `post:${slug}` })),
@@ -288,10 +275,6 @@ export function legacyPublicRedirects() {
 }
 
 export const APP_PATH_PREFIXES = [
-  // The apparel application's canonical prefix. It was missing while /cashier was
-  // present, so https://fihrist.world/apparel answered 404 at the host while the
-  // legacy path served the app: a canonical URL that never reached the shell.
-  'apparel',
   'dashboard', 'inbox', 'instagram', 'facebook', 'customers', 'products', 'inventory', 'pos', 'cashier', 'sales',
   'sales-assistant', 'marketing', 'ai', 'analytics', 'owner', 'usage', 'website', 'settings',
   'orders', 'login', 'register', 'forgot-password', 'reset-password', 'verify-email',

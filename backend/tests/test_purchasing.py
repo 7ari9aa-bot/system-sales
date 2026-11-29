@@ -10,10 +10,12 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from app.applications.apparel.modules.catalog.service import CatalogService
-from app.applications.apparel.modules.inventory.service import InventoryService
-from app.applications.apparel.modules.orders.errors import InsufficientStockError
-from app.applications.apparel.modules.purchasing.service import (
+from app.main import create_app
+from app.modules.catalog.service import CatalogService
+from app.modules.errors import ConflictError, NotFoundError, ValidationError
+from app.modules.inventory.service import InventoryService
+from app.modules.orders.errors import InsufficientStockError
+from app.modules.purchasing.service import (
     CostService,
     PurchaseService,
     SupplierPaymentService,
@@ -22,8 +24,6 @@ from app.applications.apparel.modules.purchasing.service import (
     moving_average,
     positive_int,
 )
-from app.main import create_app
-from app.modules.errors import ConflictError, NotFoundError, ValidationError
 
 D = Decimal
 
@@ -101,7 +101,7 @@ async def _variant(db, tenant_ctx, price="100.00"):
 
 
 async def _shift(db, tenant_ctx, opening="500.00"):
-    from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.pos.service import PosService
 
     wh = await InventoryService.get_default_warehouse(db, tenant_ctx.tenant_id)
     reg = await PosService.create_register(
@@ -111,7 +111,7 @@ async def _shift(db, tenant_ctx, opening="500.00"):
 
 
 async def _cash_totals(db, tenant_ctx, shift):
-    from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.pos.service import PosService
 
     return await PosService._cash_totals(db, tenant_ctx.tenant_id, shift.id)
 
@@ -248,8 +248,8 @@ async def test_a_draft_moves_nothing_until_it_is_received(db, tenant_ctx) -> Non
     # PO and the row is never a draft: this test is about the draft stage, so it asks for the
     # approval gate instead of assuming the default. Without it the test read "approved" and
     # failed on the status word, not on the invariant it exists to pin.
-    from app.platform.settings.registry import Scope
-    from app.platform.settings.service import SettingsService
+    from app.modules.settings.registry import Scope
+    from app.modules.settings.service import SettingsService
 
     await SettingsService(db, tenant_ctx.tenant_id).set(
         "purchasing.approval_required", True, scope=Scope.TENANT

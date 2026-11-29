@@ -15,12 +15,12 @@ import pytest
 import sqlalchemy as sa
 
 import app.core.model_registry  # noqa: F401  (loads every table so foreign keys resolve)
-from app.applications.apparel.modules.inventory.models import Warehouse
-from app.platform.imports import apply as apply_mod
-from app.platform.imports.apply import apply_batch
-from app.platform.imports.fields import SHEET_PRODUCTS, SHEET_STOCK, SHEET_VARIANTS
-from app.platform.imports.models import ImportRow, ImportSession
-from app.platform.imports.verdicts import encode_values, values_of
+from app.modules.imports import apply as apply_mod
+from app.modules.imports.apply import apply_batch
+from app.modules.imports.fields import SHEET_PRODUCTS, SHEET_STOCK, SHEET_VARIANTS
+from app.modules.imports.models import ImportRow, ImportSession
+from app.modules.imports.verdicts import encode_values, values_of
+from app.modules.inventory.models import Warehouse
 from app.workers.import_runner import PORTS
 
 pytestmark = pytest.mark.asyncio
@@ -128,7 +128,7 @@ async def test_the_files_category_and_brand_become_the_shops_own(db, tenant_ctx)
 
 async def test_an_existing_category_is_reused_not_forked(db, tenant_ctx):
     t = tenant_ctx.tenant_id
-    from app.applications.apparel.modules.catalog.service import CatalogService
+    from app.modules.catalog.service import CatalogService
 
     existing = await CatalogService.create_category(db, t, name="بناطيل")
     await db.flush()

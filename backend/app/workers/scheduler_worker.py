@@ -31,7 +31,7 @@ from sqlalchemy import select, text
 
 from app.core.db import SessionLocal, bind_tenant
 from app.core.events.bus import Event
-from app.platform.platform.models import ScheduledJob
+from app.modules.platform.models import ScheduledJob
 from app.workers.base import StreamWorker
 
 logger = logging.getLogger(__name__)
@@ -113,7 +113,7 @@ RECURRING_JOBS: dict[str, tuple[timedelta, dict]] = {
 
 
 async def _deliver_password_reset_email() -> int:
-    from app.platform.identity.email_delivery import PasswordResetEmailDelivery
+    from app.modules.identity.email_delivery import PasswordResetEmailDelivery
 
     return await PasswordResetEmailDelivery.run_once()
 
@@ -122,13 +122,13 @@ async def _deliver_email_verification_email() -> int:
     # Same pre-GUC possession pattern as the reset sweep: the delivery worker
     # claims leased verification-token rows by token hash, so it binds no
     # tenant/user GUC and must run as a global sweeper.
-    from app.platform.identity.email_delivery import EmailVerificationEmailDelivery
+    from app.modules.identity.email_delivery import EmailVerificationEmailDelivery
 
     return await EmailVerificationEmailDelivery.run_once()
 
 
 async def _lock_expired_trials() -> int:
-    from app.platform.billing.services.trial_expiry import lock_expired_trials
+    from app.modules.billing.services.trial_expiry import lock_expired_trials
 
     return await lock_expired_trials()
 
@@ -143,7 +143,7 @@ async def _purge_expired_offboarding_tenants() -> int:
 # that table is tenant-scoped and recurring-job seeding only sees active
 # tenants. Each function owns its own durable claim/transaction semantics.
 async def _sweep_vision_product_indexing() -> int:
-    from app.applications.apparel.modules.ai.agents.customer.vision.indexer import (
+    from app.modules.ai.agents.customer.vision.indexer import (
         sweep_unindexed_product_images,
     )
 
@@ -166,12 +166,6 @@ async def _sync_whatsapp_template_status() -> int:
     from app.workers.whatsapp_template_sync import sweep_template_status
 
     return await sweep_template_status()
-
-
-async def _sweep_voice_sessions() -> int:
-    from app.workers.voice_session_sweeper import sweep_stale_voice_sessions
-
-    return await sweep_stale_voice_sessions()
 
 
 GLOBAL_SWEEPERS: dict[str, tuple[timedelta, Callable[[], object]]] = {
@@ -197,13 +191,6 @@ GLOBAL_SWEEPERS: dict[str, tuple[timedelta, Callable[[], object]]] = {
     # opens an empty inbox and a missed delivery leaves a hole. This sweep reads each connected
     # Page's own conversations on an interval and fills both, capped per store.
     "messenger.backfill_reconcile": (timedelta(minutes=30), _reconcile_messenger_backfill),
-    # A voice session is ended by the socket that carried it. When the socket
-    # never gets to run its own finally — a replaced worker, a closed tab, a
-    # provider that never answered — the row says CONFIGURING or ACTIVE forever:
-    # 30 sessions on the owner's database, every one of them CONFIGURING, none
-    # ever ended. Every 5 minutes, so a call abandoned mid-conversation is
-    # written down while somebody might still ask about it.
-    "voice.session_sweep": (timedelta(minutes=5), _sweep_voice_sessions),
 }
 
 
@@ -213,7 +200,7 @@ def register_job_handler(job_type: str, fn: Callable) -> None:
 
 
 async def _handle_reconcile_messages(session, tenant_id, payload: dict) -> dict:
-    from app.applications.apparel.modules.conversations.service import ConversationService
+    from app.modules.conversations.service import ConversationService
 
     minutes = int(payload.get("threshold_minutes", 15))
     reconciled = await ConversationService.reconcile_unknown_messages(
@@ -226,7 +213,7 @@ register_job_handler("reconcile_unknown_messages", _handle_reconcile_messages)
 
 
 async def _handle_reconcile_payments(session, tenant_id, payload: dict) -> dict:
-    from app.applications.apparel.modules.orders.service import OrderService
+    from app.modules.orders.service import OrderService
 
     minutes = int(payload.get("threshold_minutes", 15))
     reconciled = await OrderService.reconcile_stuck_payments(
@@ -239,9 +226,7 @@ register_job_handler("reconcile_payments", _handle_reconcile_payments)
 
 
 async def _handle_reconcile_inventory(session, tenant_id, payload: dict) -> dict:
-    from app.applications.apparel.modules.inventory.reconciliation import (
-        InventoryReconciliationService,
-    )
+    from app.modules.inventory.reconciliation import InventoryReconciliationService
 
     return await InventoryReconciliationService.reconcile_tenant(session, tenant_id)
 
@@ -250,7 +235,7 @@ register_job_handler("reconcile_inventory", _handle_reconcile_inventory)
 
 
 async def _handle_expire_reservations(session, tenant_id, payload: dict) -> dict:
-    from app.applications.apparel.modules.inventory.service import InventoryReservationService
+    from app.modules.inventory.service import InventoryReservationService
 
     expired = await InventoryReservationService.expire_stale(session, tenant_id)
     return {"count": expired}
@@ -265,7 +250,7 @@ async def _handle_expire_approvals(session, tenant_id, payload: dict) -> dict:
     Nothing called expire_stale() before, so an undecided approval stayed
     PENDING forever and its parked run never resolved either way.
     """
-    from app.applications.apparel.modules.ai.approvals import ApprovalService
+    from app.modules.ai.approvals import ApprovalService
 
     expired = await ApprovalService.expire_stale(session, tenant_id)
     return {"count": expired}
@@ -281,7 +266,7 @@ async def _handle_expire_budget_reservations(session, tenant_id, payload: dict) 
     a tenant that makes no further AI call keeps its crashed-run budget parked
     forever. The rowcount is the parked-budget leak metric.
     """
-    from app.applications.apparel.modules.ai.budget import expire_stale_reservations
+    from app.modules.ai.budget import expire_stale_reservations
 
     expired = await expire_stale_reservations(session, tenant_id)
     logger.info("scheduler.budget_reservations_expired tenant=%s count=%d", tenant_id, expired)
@@ -307,7 +292,7 @@ async def _handle_webhook_delivery_sweep(session, tenant_id, payload: dict) -> d
 
     from app.core.config import get_settings
     from app.core.events.writer import add_outbox_event
-    from app.platform.platform.models import WebhookDelivery
+    from app.modules.platform.models import WebhookDelivery
 
     now = datetime.now(UTC)
     grace = now - timedelta(minutes=5)
@@ -363,7 +348,7 @@ async def _operator_emails(session, tenant_id=None) -> list[str]:
     """Active platform admins — the recipients of platform-level alerts."""
     from sqlalchemy import select as sa_select
 
-    from app.platform.identity.models import User
+    from app.modules.identity.models import User
 
     rows = (
         (
@@ -403,7 +388,7 @@ async def _push_operator_emails(session, alerts: list) -> int:
     from datetime import datetime as _dt
 
     from app.core.config import get_settings
-    from app.platform.identity.email_delivery import (
+    from app.modules.identity.email_delivery import (
         EmailDeliveryError,
         ResendEmailSender,
     )
@@ -475,7 +460,7 @@ async def _tenant_owner_ids(session, tenant_id) -> list:
     """Users holding the owner role in the tenant (the people to wake)."""
     from sqlalchemy import select as sa_select
 
-    from app.platform.identity.models import Role, TenantUser
+    from app.modules.identity.models import Role, TenantUser
 
     rows = (
         await session.execute(
@@ -497,7 +482,7 @@ async def _handle_platform_monitors(session, tenant_id, payload: dict) -> dict:
     import json as _json
 
     from app.core.redis import get_redis
-    from app.platform.platform.services import monitors
+    from app.modules.platform.services import monitors
 
     redis = get_redis()
     lock_key = "platform:monitors:run-lock"
@@ -543,7 +528,7 @@ async def _handle_platform_monitors(session, tenant_id, payload: dict) -> dict:
         if tenant_fresh:
             # The glue: monitors evaluates, notifications records — the two
             # modules never import each other (boundary discipline).
-            from app.platform.notifications.service import NotificationService
+            from app.modules.notifications.service import NotificationService
 
             owner_ids = await _tenant_owner_ids(session, tenant_id)
             await NotificationService.record_monitor_alerts(
@@ -569,7 +554,7 @@ register_job_handler("platform_monitors", _handle_platform_monitors)
 
 async def _handle_sla_sweep(session, tenant_id, payload: dict) -> dict:
     """§46: mark first-response SLAs whose deadline has passed as breached."""
-    from app.platform.operations.sla import SlaService
+    from app.modules.operations.sla import SlaService
 
     return await SlaService.sweep(session, tenant_id)
 
@@ -620,7 +605,7 @@ async def _handle_retention_purge(session, tenant_id, payload: dict) -> dict:
     thing separating this from the `archive_old_rows` that was deleted for
     having no policy behind it.
     """
-    from app.applications.apparel.modules.analytics.retention import purge_expired_partitions
+    from app.modules.analytics.retention import purge_expired_partitions
 
     return await purge_expired_partitions(session, tenant_id)
 
@@ -637,8 +622,8 @@ async def _handle_segments_recompute(session, tenant_id, payload: dict) -> dict:
     A still-pending job is not doubled: the sweep re-fires every 6 hours and
     a stalled runner must not turn it into a queue pile-up.
     """
-    from app.platform.platform.models import Job
-    from app.platform.platform.service import JobService
+    from app.modules.platform.models import Job
+    from app.modules.platform.service import JobService
 
     pending = (
         await session.execute(
@@ -668,7 +653,7 @@ async def _handle_media_rescan(session, tenant_id, payload: dict) -> dict:
     it. This is the revisit. A no-scanner tenant is a cheap no-op, not an
     error — the sweep must not retry-loop against a decision not to scan.
     """
-    from app.applications.apparel.modules.conversations.media import MediaService
+    from app.modules.conversations.media import MediaService
 
     scanned = await MediaService.rescan_pending_images(session, tenant_id)
     return {"scanned": scanned}
@@ -694,8 +679,8 @@ async def _handle_journey_resume(session, tenant_id, payload: dict) -> dict:
     """
     from uuid import UUID
 
-    from app.applications.apparel.modules.marketing.journey import JourneyExecutionService
     from app.core.errors import ValidationError
+    from app.modules.marketing.journey import JourneyExecutionService
 
     run_id = payload.get("run_id")
     if not run_id:
@@ -725,7 +710,7 @@ async def ensure_recurring_jobs() -> None:
     from sqlalchemy import select as sa_select
     from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-    from app.platform.identity.models import Tenant
+    from app.modules.identity.models import Tenant
 
     # `tenants` itself carries no RLS, so the enumeration needs no context.
     async with SessionLocal() as session:
@@ -844,7 +829,7 @@ class SchedulerWorker(StreamWorker):
         view while logging a healthy loop. `tenants` has no RLS, so the
         enumeration itself needs no context. Same shape as retention_worker.
         """
-        from app.platform.identity.models import Tenant
+        from app.modules.identity.models import Tenant
 
         async with SessionLocal() as session:
             tenant_ids = (
@@ -958,10 +943,7 @@ class SchedulerWorker(StreamWorker):
 
 async def _handle_eta_deliver(session, tenant_id, payload: dict) -> dict:
     """Send what is due for every ETA till of this store (see ``deliver_tenant``)."""
-    from app.applications.apparel.modules.einvoice.providers.eta.delivery import (
-        deliver_tenant,
-        notify_owners,
-    )
+    from app.modules.einvoice.providers.eta.delivery import deliver_tenant, notify_owners
 
     result = await deliver_tenant(session, tenant_id)
     await notify_owners(
@@ -982,7 +964,7 @@ async def _handle_secret_rotation_sweep(session, tenant_id, payload: dict) -> di
     per overdue key (deduped per day so a persistent overdue reminds once).
     """
     from app.core.api_key_rotation import due_secret_references
-    from app.platform.notifications.service import NotificationService
+    from app.modules.notifications.service import NotificationService
 
     due = await due_secret_references(session, tenant_id)
     if not due:
@@ -1034,11 +1016,9 @@ async def _handle_low_stock_alerts(session, tenant_id, payload: dict) -> dict:
     per owner (deduped per variant+warehouse per day so a persistent shortage
     reminds once, not every sweep).
     """
-    from app.applications.apparel.modules.inventory.services.reporting import (
-        InventoryReportingService,
-    )
-    from app.platform.notifications.service import NotificationService
-    from app.platform.settings.service import SettingsService
+    from app.modules.inventory.services.reporting import InventoryReportingService
+    from app.modules.notifications.service import NotificationService
+    from app.modules.settings.service import SettingsService
 
     enabled = await SettingsService(session, tenant_id).value("notifications.low_stock_alert")
     if not enabled:
@@ -1082,7 +1062,7 @@ async def _handle_auto_close_shifts(session, tenant_id, payload: dict) -> dict:
     and closes them (record-only close, no counted cash). Gated by the tenant's
     ``branch.auto_close_shift`` setting; ``branch.shift_end_time`` sets the cutoff.
     """
-    from app.platform.settings.service import SettingsService
+    from app.modules.settings.service import SettingsService
 
     auto_close = await SettingsService(session, tenant_id).value("branch.auto_close_shift")
     if not auto_close:
@@ -1093,7 +1073,7 @@ async def _handle_auto_close_shifts(session, tenant_id, payload: dict) -> dict:
 
     from sqlalchemy import select
 
-    from app.applications.apparel.modules.pos.models import PosSession
+    from app.modules.pos.models import PosSession
 
     now = datetime.now(UTC)
     # Build today's cutoff timestamp from shift_end_time (HH:MM).
@@ -1123,7 +1103,7 @@ async def _handle_auto_close_shifts(session, tenant_id, payload: dict) -> dict:
     if not open_sessions:
         return {"closed": 0}
 
-    from app.applications.apparel.modules.pos.service import PosService
+    from app.modules.pos.service import PosService
 
     closed = 0
     for sid in open_sessions:
@@ -1149,7 +1129,7 @@ async def _handle_audit_retention_sweep(session, tenant_id, payload: dict) -> di
     touches this tenant's rows even without an explicit tenant_id filter (the
     filter is kept for clarity and for tests that run without RLS).
     """
-    from app.platform.settings.service import SettingsService
+    from app.modules.settings.service import SettingsService
 
     days = await SettingsService(session, tenant_id).value("security.audit_retention_days")
     if not days or int(days) <= 0:
@@ -1157,7 +1137,7 @@ async def _handle_audit_retention_sweep(session, tenant_id, payload: dict) -> di
 
     from sqlalchemy import delete
 
-    from app.platform.platform.models import AuditLog
+    from app.modules.platform.models import AuditLog
 
     cutoff = datetime.now(UTC) - timedelta(days=int(days))
     result = await session.execute(

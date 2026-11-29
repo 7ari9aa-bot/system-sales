@@ -244,7 +244,7 @@ def test_no_new_migration_leaves_an_unnamed_constraint_behind() -> None:
 # ------------------------------------------------------- (a) workflow_versions
 def test_workflow_version_model_declares_a_cascading_tenant_id() -> None:
     """The column must exist on the ORM side or no INSERT can ever set it."""
-    from app.platform.automation.models import WorkflowVersion
+    from app.modules.automation.models import WorkflowVersion
 
     column = WorkflowVersion.__table__.c.get("tenant_id")
     assert column is not None, "workflow_versions model has no tenant_id"
@@ -263,7 +263,7 @@ def test_workflow_version_uniqueness_is_a_named_constraint() -> None:
     pg_constraint, can be a FK target, and is what `downgrade()` can drop by a
     name that actually resolves.
     """
-    from app.platform.automation.models import WorkflowVersion
+    from app.modules.automation.models import WorkflowVersion
 
     constraints = [
         c
@@ -460,21 +460,11 @@ def test_gin_index_sits_on_every_search_column(table_name: str) -> None:
 @pytest.mark.parametrize(
     ("table_name", "import_path", "attr", "columns"),
     [
-        (
-            "customers",
-            "app.applications.apparel.modules.customers.models",
-            "Customer",
-            ["name", "email", "phone"],
-        ),
-        (
-            "products",
-            "app.applications.apparel.modules.catalog.models",
-            "Product",
-            ["title", "description"],
-        ),
+        ("customers", "app.modules.customers.models", "Customer", ["name", "email", "phone"]),
+        ("products", "app.modules.catalog.models", "Product", ["title", "description"]),
         (
             "knowledge_items",
-            "app.applications.apparel.modules.ai.models",
+            "app.modules.ai.models",
             "KnowledgeItem",
             ["title", "content"],
         ),
@@ -661,8 +651,8 @@ def test_segments_table_exists_and_is_registered_despite_the_empty_revision() ->
     thing that WAS wrong: a revision named `segments_table` that creates no
     segments table.
     """
-    from app.applications.apparel.modules.segments.service import Segment
     from app.core.model_registry import Base
+    from app.modules.segments.service import Segment
 
     assert "segments" in Base.metadata.tables
     assert Segment.__tablename__ == "segments"
@@ -854,8 +844,8 @@ async def test_workflow_versions_isolates_across_tenants(db) -> None:
     from sqlalchemy import text
 
     from app.core.db import bind_tenant
-    from app.platform.automation.models import Workflow, WorkflowVersion
-    from app.platform.identity.models import Tenant
+    from app.modules.automation.models import Workflow, WorkflowVersion
+    from app.modules.identity.models import Tenant
 
     stranger = Tenant(slug=f"wf-{uuid.uuid4().hex[:8]}", name="Workflow Stranger")
     reader = Tenant(slug=f"wf-read-{uuid.uuid4().hex[:8]}", name="Workflow Reader")

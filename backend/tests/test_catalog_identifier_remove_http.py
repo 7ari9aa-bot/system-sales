@@ -8,7 +8,7 @@ from httpx import ASGITransport, AsyncClient
 from app.core.idempotency import IdempotencyMiddleware
 from app.core.middleware import RateLimitMiddleware
 from app.main import create_app
-from app.platform.identity.deps import get_db, get_tenant_ctx
+from app.modules.identity.deps import get_db, get_tenant_ctx
 from tests._pos_helpers import ctx_for, till
 
 pytestmark = pytest.mark.asyncio
@@ -80,7 +80,7 @@ async def test_a_cashier_cannot_delete_a_scan_code(db, tenant_ctx):
 
 
 async def test_the_wrong_variant_in_the_url_deletes_nothing(db, tenant_ctx):
-    from app.applications.apparel.modules.catalog.services import CatalogService
+    from app.modules.catalog.services import CatalogService
 
     _shift, variant, _ = await till(db, tenant_ctx)
     owner = await ctx_for(db, tenant_ctx, "owner")

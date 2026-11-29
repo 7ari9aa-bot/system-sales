@@ -4,7 +4,7 @@
 no `User.is_active`, no `TenantUser` membership and no `Tenant.lifecycle_state`
 check. A deactivated user or a removed member kept a live feed of message bodies
 for the whole token lifetime. `_stream_auth` now mirrors
-`app.platform.realtime.router._sse_auth`.
+`app.modules.realtime.router._sse_auth`.
 
 `POST /conversations/{id}/messages` was the only mutation in the module that did
 not require `conversations:write` — `assign`, `close` and every template route
@@ -32,18 +32,18 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.requests import Request
 
-from app.applications.apparel.modules.conversations.router import (
+from app.core.errors import DomainError, PermissionDeniedError, build_error_body
+from app.core.security import create_access_token, hash_password
+from app.modules.conversations.router import (
     router as conversations_router,
 )
-from app.applications.apparel.modules.conversations.router import (
+from app.modules.conversations.router import (
     send_message,
     stream_conversations,
 )
-from app.applications.apparel.modules.conversations.service import ConversationService
-from app.core.errors import DomainError, PermissionDeniedError, build_error_body
-from app.core.security import create_access_token, hash_password
-from app.platform.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
-from app.platform.identity.models import Tenant, User
+from app.modules.conversations.service import ConversationService
+from app.modules.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
+from app.modules.identity.models import Tenant, User
 
 
 def _request(*, authorization: str | None = None) -> Request:
@@ -240,14 +240,8 @@ def _stub_message_services(monkeypatch) -> None:
     async def _all_channels(_ctx):
         return None
 
-    monkeypatch.setattr(
-        "app.applications.apparel.modules.conversations.routers.inbox._allowed_channels",
-        _all_channels,
-    )
-    monkeypatch.setattr(
-        "app.applications.apparel.modules.conversations.routers.inbox._sendable_channels",
-        _all_channels,
-    )
+    monkeypatch.setattr("app.modules.conversations.routers.inbox._allowed_channels", _all_channels)
+    monkeypatch.setattr("app.modules.conversations.routers.inbox._sendable_channels", _all_channels)
 
 
 def test_send_message_declares_the_write_permission_gate() -> None:

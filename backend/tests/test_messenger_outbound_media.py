@@ -12,18 +12,15 @@ import uuid
 import httpx
 import pytest
 
-from app.applications.apparel.modules.conversations.gateway.base import (
-    OutboundMessage,
-    ProviderCredentials,
-)
-from app.applications.apparel.modules.conversations.gateway.messenger import messenger_adapter
-from app.applications.apparel.modules.conversations.gateway.messenger_media import (
+from app.core.errors import ExternalProviderError
+from app.modules.conversations.gateway.base import OutboundMessage, ProviderCredentials
+from app.modules.conversations.gateway.messenger import messenger_adapter
+from app.modules.conversations.gateway.messenger_media import (
     MAX_BYTES,
     MessengerLimitError,
     attachment_type,
     check_attachment,
 )
-from app.core.errors import ExternalProviderError
 
 MB = 1024 * 1024
 LINK = "https://files.example/signed/abc?sig=1"

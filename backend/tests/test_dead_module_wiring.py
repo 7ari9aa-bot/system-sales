@@ -6,13 +6,12 @@ DB-backed endpoint tests skip locally (no ``DATABASE_URL_APP_ADMIN``), so a
 "the route returns a dr row" assertion would be a green-in-CI-only claim. These
 tests therefore pin the caller in a way that RUNS locally:
 
-* ``app.platform.platform.router`` is the sole runtime caller of
-  ``app.platform.platform.dr`` (the §103 health indicator). We assert the import
+* ``app.modules.platform.router`` is the sole runtime caller of
+  ``app.modules.platform.dr`` (the §103 health indicator). We assert the import
   edge statically AND drive ``_dr_subsystem`` directly over a fake session with
   a stubbed ``DRService``, so the status mapping is proven without a database.
-* ``app.applications.apparel.modules.conversations.gateway.registry`` is the sole caller of
-  ``app.applications.apparel.modules.conversations.gateway.email``. We assert
-  ``get_adapter("email")``
+* ``app.modules.conversations.gateway.registry`` is the sole caller of
+  ``app.modules.conversations.gateway.email``. We assert ``get_adapter("email")``
   actually returns the registered ``EmailAdapter`` and that it parses an
   inbound payload — the whole point of the adapter — with no network.
 
@@ -27,17 +26,8 @@ import pathlib
 import pytest
 
 BACKEND_ROOT = pathlib.Path(__file__).resolve().parents[1]
-PLATFORM_ROUTER = BACKEND_ROOT / "app" / "platform" / "platform" / "router.py"
-GATEWAY_REGISTRY = (
-    BACKEND_ROOT
-    / "app"
-    / "applications"
-    / "apparel"
-    / "modules"
-    / "conversations"
-    / "gateway"
-    / "registry.py"
-)
+PLATFORM_ROUTER = BACKEND_ROOT / "app" / "modules" / "platform" / "router.py"
+GATEWAY_REGISTRY = BACKEND_ROOT / "app" / "modules" / "conversations" / "gateway" / "registry.py"
 
 
 def _imported_names(path: pathlib.Path) -> set[str]:
@@ -58,16 +48,16 @@ def _imported_names(path: pathlib.Path) -> set[str]:
 def test_platform_router_imports_the_dr_service() -> None:
     """The §103 health route is what binds DRService into the app."""
     imported = _imported_names(PLATFORM_ROUTER)
-    assert "app.platform.platform.dr" in imported, (
-        "platform.router must import app.platform.platform.dr — it is dr.py's "
+    assert "app.modules.platform.dr" in imported, (
+        "platform.router must import app.modules.platform.dr — it is dr.py's "
         "only caller; the health indicator is its whole reason to exist"
     )
-    assert "app.platform.platform.dr.DRService" in imported
+    assert "app.modules.platform.dr.DRService" in imported
 
 
 async def test_dr_subsystem_maps_health_states(monkeypatch: pytest.MonkeyPatch) -> None:
     """_dr_subsystem turns a DRService.check_dr_health result into a row."""
-    from app.platform.platform import router as platform_router
+    from app.modules.platform import router as platform_router
 
     class _FakeService:
         def __init__(self, result: dict | None, raises: bool = False) -> None:
@@ -105,16 +95,16 @@ async def test_dr_subsystem_maps_health_states(monkeypatch: pytest.MonkeyPatch) 
 def test_gateway_registry_imports_and_registers_email() -> None:
     """The adapter registry is what makes the email channel resolvable."""
     imported = _imported_names(GATEWAY_REGISTRY)
-    assert "app.applications.apparel.modules.conversations.gateway.email" in imported, (
+    assert "app.modules.conversations.gateway.email" in imported, (
         "gateway.registry must import the email adapter — it is email.py's "
         "only caller; an unregistered channel is a silent inbound drop"
     )
-    assert "app.applications.apparel.modules.conversations.gateway.email.email_adapter" in imported
+    assert "app.modules.conversations.gateway.email.email_adapter" in imported
 
 
 def test_get_adapter_resolves_email_channel() -> None:
-    from app.applications.apparel.modules.conversations.gateway.email import EmailAdapter
-    from app.applications.apparel.modules.conversations.gateway.registry import get_adapter
+    from app.modules.conversations.gateway.email import EmailAdapter
+    from app.modules.conversations.gateway.registry import get_adapter
 
     adapter = get_adapter("email")
     assert isinstance(adapter, EmailAdapter)
@@ -124,7 +114,7 @@ def test_get_adapter_resolves_email_channel() -> None:
 
 async def test_email_adapter_parses_inbound_sendgrid_webhook() -> None:
     """The registered adapter normalizes a real SendGrid payload end to end."""
-    from app.applications.apparel.modules.conversations.gateway.registry import get_adapter
+    from app.modules.conversations.gateway.registry import get_adapter
 
     adapter = get_adapter("email")
     assert adapter is not None

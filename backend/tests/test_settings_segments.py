@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.platform.settings.registry import (
+from app.modules.settings.registry import (
     SEGMENTS,
     SettingDef,
     SettingType,

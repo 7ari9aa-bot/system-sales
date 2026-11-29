@@ -11,13 +11,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from app.applications.apparel.modules.conversations.policy import (
+from app.core.errors import DomainError
+from app.modules.conversations.policy import (
     CHANNEL_POLICIES,
     MessagingPolicyService,
     OutboundBlockedError,
     policy_for,
 )
-from app.core.errors import DomainError
 
 NOW = datetime(2026, 9, 19, 12, 0, tzinfo=UTC)
 
