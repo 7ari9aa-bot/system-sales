@@ -250,6 +250,11 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 | `billing.currency` | enum | `EGP` | TENANT | sensitive | approval_required | — | — | ✅ | EGP, USD, SAR, AED | all |
 | `billing.notify_before_renewal_days` | number | 7 | TENANT | sensitive | approval_required | 0 | 30 | ✅ | — | all |
 
+## Capability (0 settings)
+
+| Key | Type | Default | Scopes | Sens. | Apply | Min | Max | Enforced | Allowed | Segments |
+|---|---|---|---|---|---|---|---|---|---|---|
+
 ---
 
 ## Scope inheritance chain

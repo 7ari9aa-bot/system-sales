@@ -108,7 +108,8 @@ MODULES: tuple[ApparelModule, ...] = (
         title_ar="المصروفات",
         title_en="Expenses",
         backend_modules=("expenses",),
-        settings_domains=("expenses",),
+        # No settings domain of its own: customer data is configured by the section that owns
+        # it, and "expenses" was a name no setting in the registry answers to.
         events=(),
     ),
     ApparelModule(

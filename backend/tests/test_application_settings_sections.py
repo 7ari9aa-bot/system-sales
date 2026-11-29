@@ -55,3 +55,25 @@ def test_every_application_section_has_a_frontend_page():
 def test_no_application_declares_a_section_twice():
     for application, sections in _declared_sections().items():
         assert len(sections) == len(set(sections)), f"{application} repeats a settings section"
+
+
+def test_every_module_domain_is_a_real_settings_domain():
+    """A module may only claim a settings domain the registry actually has.
+
+    The customers module claimed "expenses" — a name no SettingDef answers to — so the shell told
+    the shop it owned a settings group that does not exist. The registry is the only source of
+    domains; a module points into it, it does not invent names.
+    """
+    from app.applications.apparel.manifest import MODULES
+    from app.platform.settings.registry import domains
+
+    known = set(domains())
+    assert "catalog" in known, "registry not read — wrong import?"
+
+    phantom = {
+        module.key: [domain for domain in module.settings_domains if domain not in known]
+        for module in MODULES
+    }
+    phantom = {key: value for key, value in phantom.items() if value}
+
+    assert not phantom, f"modules claim settings domains the registry does not have: {phantom}"

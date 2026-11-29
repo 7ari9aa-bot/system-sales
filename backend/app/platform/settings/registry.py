@@ -2809,11 +2809,21 @@ def list_definitions(
 
 
 def domains() -> list[str]:
-    """Return the unique domain names, in registration order."""
+    """Every settings domain: the ones with keys, then the ones the map only places.
+
+    A domain is a name settings are filed under. ``capability`` has a declared home
+    (catalog/product-settings) but no keys of its own yet, so listing only the domains found on
+    definitions made the registry deny a domain it maps — and any application declaring it look
+    like it invented a name.
+    """
     seen: set[str] = set()
     result: list[str] = []
     for d in _DEFINITIONS:
         if d.domain not in seen:
             seen.add(d.domain)
             result.append(d.domain)
+    for domain in _DOMAIN_HOME:
+        if domain not in seen:
+            seen.add(domain)
+            result.append(domain)
     return result
