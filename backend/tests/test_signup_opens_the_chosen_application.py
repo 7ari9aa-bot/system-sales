@@ -61,7 +61,10 @@ class TestTheChoiceIsCheckedBeforeAnythingIsCreated:
     def test_the_service_stores_the_sector_it_validated(self) -> None:
         source = AUTH_SERVICE.read_text(encoding="utf-8")
         assert "application_key=sector.key" in source
-        assert "seed_tenant_defaults(session, tenant.id, application_key=sector.key)" in source
+        assert "seed_tenant_defaults(" in source
+        assert "owner_user_id=user.id" in source, (
+            "the owner must be seeded as a member of the first workspace, not only of the tenant"
+        )
 
     def test_the_phone_is_normalised_at_the_wire(self) -> None:
         source = SCHEMAS.read_text(encoding="utf-8")

@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { shellHasModule, shellModuleCards, shellNavGroups } from "@/lib/appShell";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { getWorkspaceScope, setWorkspaceScope } from "@/lib/api";
+import { shellHasModule, shellModuleCards, shellNavGroups, rememberWorkspace } from "@/lib/appShell";
 
 const SHELL = {
   application: "apparel",
@@ -130,5 +131,43 @@ describe("shellHasModule", () => {
     // Unknown is not denial: the dashboard must not empty itself before the answer lands.
     expect(shellHasModule(null, "inventory")).toBeNull();
     expect(shellHasModule({}, "inventory")).toBeNull();
+  });
+});
+
+describe("rememberWorkspace", () => {
+  // The scope lives in localStorage, so these tests bring their own storage: this file runs
+  // without a DOM and the point here is the rule, not the browser.
+  const store = new Map();
+  beforeAll(() => {
+    globalThis.window = {
+      localStorage: {
+        getItem: (k) => (store.has(k) ? store.get(k) : null),
+        setItem: (k, v) => store.set(k, String(v)),
+        removeItem: (k) => store.delete(k),
+        clear: () => store.clear(),
+      },
+    };
+  });
+  afterAll(() => {
+    delete globalThis.window;
+  });
+  beforeEach(() => store.clear());
+
+  it("stores the shop the server answered for", () => {
+    rememberWorkspace({ workspace_id: "ws-1" });
+    expect(getWorkspaceScope().workspaceId).toBe("ws-1");
+  });
+
+  it("never overwrites a branch the owner picked", () => {
+    setWorkspaceScope({ workspaceId: "chosen" });
+    rememberWorkspace({ workspace_id: "other" });
+    expect(getWorkspaceScope().workspaceId).toBe("chosen");
+  });
+
+  it("does nothing when the answer names no shop", () => {
+    rememberWorkspace({ workspace_id: null });
+    rememberWorkspace({});
+    rememberWorkspace(null);
+    expect(getWorkspaceScope().workspaceId).toBe(null);
   });
 });

@@ -8,7 +8,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.applications.access import AccessFacts
@@ -96,6 +96,27 @@ async def installed(session: AsyncSession, *, workspace_id: uuid.UUID) -> dict[s
         )
     ).all()
     return {normalize_key(key): state for key, state in rows}
+
+
+async def default_workspace(session: AsyncSession, *, tenant_id: uuid.UUID) -> uuid.UUID | None:
+    """The tenant's only workspace, or None when it has none or several.
+
+    A single-branch shop should never be asked to choose a workspace before its own menu
+    appears: there is nothing to choose between. A tenant with several is left to the
+    ``X-Workspace-Id`` header, because guessing which branch someone meant is exactly the
+    silent widening §151 forbids. Read through SQL: applications may not import identity.
+    """
+    rows = (
+        (
+            await session.execute(
+                text("SELECT id FROM workspaces WHERE tenant_id = :tenant_id LIMIT 2"),
+                {"tenant_id": tenant_id},
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return rows[0] if len(rows) == 1 else None
 
 
 async def gather_facts(

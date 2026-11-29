@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException, status
 
 from app.platform.applications.access import describe
 from app.platform.applications.install import install_entitled
-from app.platform.applications.repository import entitled, installed
+from app.platform.applications.repository import default_workspace, entitled, installed
 from app.platform.applications.shell import build_shell
 from app.platform.identity.deps import TenantCtxDep
 
@@ -26,6 +26,11 @@ router = APIRouter(prefix="/applications", tags=["applications"])
 async def list_applications(ctx: TenantCtxDep) -> dict[str, Any]:
     """Every application, with this workspace's verdict on it."""
     workspace_id = getattr(ctx, "workspace_id", None)
+    if workspace_id is None:
+        # A shop with one branch has nothing to choose, so its own menu opens without a
+        # header. Several branches still need `X-Workspace-Id`: picking one for the user
+        # would be the silent widening §151 forbids.
+        workspace_id = await default_workspace(ctx.session, tenant_id=ctx.tenant_id)
     states = await installed(ctx.session, workspace_id=workspace_id) if workspace_id else {}
     facts = {
         "entitled_applications": await entitled(

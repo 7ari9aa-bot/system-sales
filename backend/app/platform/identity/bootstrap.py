@@ -63,6 +63,7 @@ async def seed_tenant_defaults(
     *,
     include_subscription: bool = True,
     application_key: str | None = None,
+    owner_user_id: uuid.UUID | None = None,
 ) -> dict:
     """Create the default rows a tenant needs to be operational.
 
@@ -206,6 +207,24 @@ async def seed_tenant_defaults(
         created["workspace"] = True
     else:
         created["workspace"] = False
+
+    # The owner has to be a MEMBER of that workspace, not only of the tenant. §151 keeps the
+    # two apart on purpose, and `X-Workspace-Id` is refused without a membership row - so a
+    # signup that skipped this left the owner unable to open the shop they had just created.
+    if owner_user_id is not None:
+        inserted_member = await session.execute(
+            sa_text(
+                "INSERT INTO workspace_memberships "
+                "(workspace_id, user_id, tenant_id, role_id, is_default) "
+                "SELECT w.id, :user_id, :tenant_id, r.id, TRUE "
+                "FROM workspaces w JOIN roles r ON r.code = 'owner' "
+                "WHERE w.tenant_id = :tenant_id "
+                "AND NOT EXISTS (SELECT 1 FROM workspace_memberships m "
+                "  WHERE m.workspace_id = w.id AND m.user_id = :user_id)"
+            ),
+            {"user_id": str(owner_user_id), "tenant_id": str(tenant_id)},
+        )
+        created["workspace_membership"] = bool(inserted_member.rowcount)
 
     # The workspace now exists, so its install hook can read a licence: the plan and its
     # inclusions are rows by this point. Idempotent, and the reason a fresh shop's screens

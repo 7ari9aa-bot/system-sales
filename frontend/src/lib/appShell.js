@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { apiCached, peekCache } from "@/lib/api";
+import { apiCached, getWorkspaceScope, peekCache, setWorkspaceScope } from "@/lib/api";
 
 /**
  * The shell the server says this account may see.
@@ -15,6 +15,24 @@ import { apiCached, peekCache } from "@/lib/api";
  */
 const SHELL_PATH = "/applications/shell";
 
+/**
+ * Keep the shop the server answered for.
+ *
+ * A request that carries no `X-Workspace-Id` is answered for the account's only branch, and
+ * the id comes back in the shell. Storing it means every later call (stock, orders, settings)
+ * is scoped to the shop that was just opened instead of landing unscoped and reading empty —
+ * which is exactly how a fresh signup saw an installed application as "not installed". A
+ * stored choice is never overwritten: a two-branch owner who switched stays switched.
+ */
+export function rememberWorkspace(shell) {
+  const workspaceId = shell?.workspace_id;
+  if (!workspaceId) return;
+  const current = getWorkspaceScope();
+  if (current.workspaceId === workspaceId) return;
+  if (current.workspaceId) return;
+  setWorkspaceScope({ workspaceId, locationId: current.locationId });
+}
+
 export function useAppShell() {
   const [shell, setShell] = useState(() => peekCache(SHELL_PATH) || null);
   const [error, setError] = useState("");
@@ -23,7 +41,9 @@ export function useAppShell() {
     let alive = true;
     apiCached(SHELL_PATH)
       .then((data) => {
-        if (alive && data) setShell(data);
+        if (!alive || !data) return;
+        rememberWorkspace(data);
+        setShell(data);
       })
       .catch((err) => {
         if (alive) setError(err?.message || "shell unavailable");

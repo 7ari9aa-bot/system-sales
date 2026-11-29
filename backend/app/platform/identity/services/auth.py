@@ -210,7 +210,9 @@ class AuthService:
         await session.flush()
         from app.platform.identity.bootstrap import seed_tenant_defaults
 
-        await seed_tenant_defaults(session, tenant.id, application_key=sector.key)
+        await seed_tenant_defaults(
+            session, tenant.id, application_key=sector.key, owner_user_id=user.id
+        )
         if offer_activity_setup or terms_accepted is True:
             from app.core.tenancy import dispatch_signup_choices_hooks
 
