@@ -124,13 +124,6 @@ ROUTES: tuple[ApparelRoute, ...] = (
         "/marketing/*",
         permission="apparel.integrations.manage",
     ),
-    ApparelRoute(
-        "/apparel/assistant",
-        "ai",
-        "المساعد الذكي",
-        "/assistant",
-        permission="apparel.ai.manage",
-    ),
     ApparelRoute("/apparel/reports", "reporting", "التقارير", permission="apparel.reports.view"),
     ApparelRoute("/apparel/settings", SHELL, "إعدادات المتجر"),
 )

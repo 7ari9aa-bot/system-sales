@@ -117,13 +117,20 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
 
   // داخل تطبيق الملابس: القائمة هي اللي السيرفر قالها للمحل بس، ومفيش أي بند
   // مكتوب بالإيد (المساعد، التحليلات، الموقع) ولا رجوع لداشبورد المنصة.
+  // داخل تطبيق الملابس كل بند لازم يفتح على مساره القانوني /apparel/... — لو السيرفر بعت
+  // legacy_path زي /assistant البند كان بيطلع برة التطبيق على صفحة الموقع التسويقي.
+  const canonical = (to) => (to.startsWith("/apparel") ? to : `/apparel${to}`);
+
   const NAV = apparelOnly
     ? [
+        // الرئيسية أول بند دايمًا: ملخص سريع لكل حاجة، ومش جاية من الوحدات لأنها غلاف مش وحدة.
+        { section: t("nav.workspace"), items: [{ to: "/apparel/dashboard", label: t("nav.home"), icon: LayoutDashboard, end: true }] },
         ...(shellGroups.length
           ? shellGroups.map((group) => ({
               section: group.title,
               items: group.items.map((item) => ({
                 ...item,
+                to: canonical(item.to),
                 icon: MODULE_ICONS[item.module] || Package,
                 badge: item.to === "/apparel/inventory" || item.to === "/inventory" ? stockIssues : undefined,
               })),
@@ -132,10 +139,6 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
               section: t(group.titleKey, group.title),
               items: group.items.map((item) => ({ ...item })),
             }))),
-        {
-          section: t("nav.settings"),
-          items: [{ to: "/settings", label: t("nav.settings"), icon: Settings }],
-        },
       ]
     : [
     { section: t("nav.workspace"), items: [{ to: "/dashboard", label: t("nav.home"), icon: LayoutDashboard, end: true }] },
