@@ -62,6 +62,7 @@ async def seed_tenant_defaults(
     tenant_id: uuid.UUID,
     *,
     include_subscription: bool = True,
+    application_key: str | None = None,
 ) -> dict:
     """Create the default rows a tenant needs to be operational.
 
@@ -169,7 +170,9 @@ async def seed_tenant_defaults(
         # ran - so a signup can no longer land in a store that refuses to open. What each
         # plan includes is the applications layer's to write, and it does that from its own
         # licence hook: identity must not import it (the boundary test forbids the cycle).
-        created["billing"] = await BillingService.provision_signup(session, tenant_id)
+        created["billing"] = await BillingService.provision_signup(
+            session, tenant_id, application_key=application_key
+        )
         created["subscription"] = bool(created["billing"].get("provisioned"))
 
     # The workspace was created before the licence existed, so its install hook ran

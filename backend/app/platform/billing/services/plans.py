@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.sectors import DEFAULT_SECTOR, sector_for
 from app.platform.billing.models import Plan
 
 
@@ -37,18 +38,29 @@ class PlanSpec:
     currency: str = "EGP"
 
 
-#: What a clothing shop cannot function without: the shop itself, and its customers.
-FREE_INCLUSIONS: tuple[str, ...] = ("apparel", "apparel.customers")
+#: What a clothing shop cannot function without: the shop itself, and its customers. The
+#: per-sector truth lives in `app.core.sectors` — one list that identity, billing and the
+#: applications package can all read without importing each other. These two names stay as
+#: the apparel defaults so nothing that predates the sector choice has to change.
+FREE_INCLUSIONS: tuple[str, ...] = sector_for(DEFAULT_SECTOR).free
 
 #: What the fourteen days turn on. Nothing here is deleted when they end — the inclusion
 #: rows belong to the Pro plan, so the free subscription simply stops being the one that
 #: is read.
 TRIAL_INCLUSIONS: tuple[str, ...] = (
     *FREE_INCLUSIONS,
-    "apparel.purchasing",
-    "apparel.warehouse",
-    "apparel.inventory_advanced",
+    *sector_for(DEFAULT_SECTOR).trial,
 )
+
+
+def inclusions_for(application_key: str | None) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """The (free, trial) inclusion keys of the application this account opened on.
+
+    A sector with no inclusions is a sector that is not open for signup; identity refuses
+    it before it gets here, so the empty tuple is a boundary, not a plan.
+    """
+    sector = sector_for(application_key)
+    return sector.free, (*sector.free, *sector.trial)
 
 #: The permanent free tier. Limits are placeholders chosen to be useful rather than
 #: generous: one shop, three people, one agent.

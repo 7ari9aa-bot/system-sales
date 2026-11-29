@@ -114,6 +114,8 @@ class AuthService:
         email_verified: bool = False,
         country_code: str | None = None,
         terms_accepted: bool | None = None,
+        phone: str | None = None,
+        application_key: str | None = None,
         offer_activity_setup: bool = False,
     ) -> tuple[User, Tenant]:
         """Create user + tenant + owner membership + seeded defaults.
@@ -124,7 +126,17 @@ class AuthService:
         entered through the provider or after a password reset) and no
         verification email is sent.
         """
-        from app.core.errors import ConflictError
+        from app.core.errors import ConflictError, ValidationError
+        from app.core.sectors import DEFAULT_SECTOR, SECTOR_APPLICATIONS
+
+        # The sector decides what the account opens on, so an unknown or not-yet-open one is
+        # refused BEFORE anything is created: a store that opens on an application the customer
+        # did not pick is worse than a signup that says "not yet".
+        sector = SECTOR_APPLICATIONS.get(application_key or DEFAULT_SECTOR)
+        if sector is None:
+            raise ValidationError("unknown application")
+        if not sector.is_open:
+            raise ValidationError("application_not_open")
 
         local_part = email.split("@", 1)[0]
         # Display name ignores plus-addressing and trailing unique suffixes
@@ -171,7 +183,12 @@ class AuthService:
                 raise ConflictError("tenant slug already taken")
 
         owner_role = (await session.execute(select(Role).where(Role.code == "owner"))).scalar_one()
-        tenant = Tenant(slug=tenant_slug, name=tenant_name, signup_visitor_id=visitor_id)
+        tenant = Tenant(
+            slug=tenant_slug,
+            name=tenant_name,
+            signup_visitor_id=visitor_id,
+            application_key=sector.key,
+        )
         if country_code is not None:
             tenant.country_code = country_code
         user = User(
@@ -179,6 +196,7 @@ class AuthService:
             password_hash=await hash_password_async(password) if password else "",
             full_name=full_name,
             email_verified=email_verified,
+            phone=phone,
         )
         session.add_all([tenant, user])
         await session.flush()
@@ -192,7 +210,7 @@ class AuthService:
         await session.flush()
         from app.platform.identity.bootstrap import seed_tenant_defaults
 
-        await seed_tenant_defaults(session, tenant.id)
+        await seed_tenant_defaults(session, tenant.id, application_key=sector.key)
         if offer_activity_setup or terms_accepted is True:
             from app.core.tenancy import dispatch_signup_choices_hooks
 

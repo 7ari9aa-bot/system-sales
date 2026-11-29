@@ -1203,3 +1203,35 @@ html[lang="en"] .app :where(h1,h2,h3,h4,p,li,small,b,strong,label,option,.kicker
    Inside the Facebook app a paragraph is 15px on a 20px line, as on facebook.com; a leading class on
    the element can still change it where the layer-less rule above would otherwise win. */
 :where([data-testid="facebook-app"]) p{line-height:var(--tw-leading,1.3333)}
+
+/* ---- sector applications (/apps): a card per kind of business, and one page each ---- */
+.sector-card{position:relative;gap:10px}
+.sector-card-soon{opacity:.92}
+.sector-card-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}
+.sector-card-top .icon-tile{margin-bottom:0}
+.sector-card h3{font-size:22px;margin:8px 0 0}
+.sector-card p{font-size:13px;color:var(--muted);margin:0;line-height:1.8}
+.sector-card-link{display:flex;align-items:center;gap:7px;color:var(--teal);font-size:12px;font-weight:700;margin-top:auto;padding-top:22px}
+.sector-badge{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:11px;font-weight:700;color:var(--muted);background:rgba(255,255,255,.5);white-space:nowrap}
+.sector-badge-live{border-color:rgba(53,105,79,.35);color:var(--gold);background:rgba(53,105,79,.08)}
+.sector-head{display:flex;align-items:center;gap:14px;margin-bottom:26px;flex-wrap:wrap}
+.sector-head h2{font-size:clamp(26px,3vw,38px);letter-spacing:-.03em;margin:0}
+.sector-highlights{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding:0;margin:0}
+.sector-highlights li{display:flex;align-items:flex-start;gap:9px;border:1px solid var(--line);border-radius:7px;padding:18px 20px;font-size:14px;line-height:1.7;background:rgba(255,255,255,.4)}
+.sector-highlights li svg{color:var(--teal);flex:none;margin-top:3px}
+.plan-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+.plan-card{border:1px solid var(--line);border-radius:8px;padding:28px;background:rgba(255,255,255,.5);display:flex;flex-direction:column;gap:12px}
+.plan-card header{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.plan-card h3{font-size:22px;margin:0}
+.plan-card strong{color:var(--teal);font-size:14px}
+.plan-card p{font-size:13px;color:var(--muted);margin:0;line-height:1.8}
+.plan-card ul{list-style:none;padding:0;margin:0;display:grid;gap:9px}
+.plan-card li{display:flex;align-items:flex-start;gap:8px;font-size:13px;line-height:1.7}
+.plan-card li svg{color:var(--teal);flex:none;margin-top:3px}
+.sector-cta{display:flex;align-items:center;gap:20px;flex-wrap:wrap;border:1px solid var(--line);border-radius:9px;padding:28px 30px;background:rgba(255,255,255,.55)}
+.sector-cta>svg{color:var(--teal);flex:none}
+.sector-cta div{flex:1;min-width:240px}
+.sector-cta h3{margin:0 0 6px;font-size:22px}
+.sector-cta p{margin:0;font-size:13px;color:var(--muted);line-height:1.8}
+@media(max-width:950px){.sector-highlights{grid-template-columns:1fr 1fr}}
+@media(max-width:720px){.sector-highlights,.plan-grid{grid-template-columns:1fr}.sector-cta{padding:22px}}

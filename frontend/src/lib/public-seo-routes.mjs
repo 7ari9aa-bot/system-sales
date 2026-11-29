@@ -27,8 +27,14 @@ const CORE_KEYS = [
   ['/download', 'download'],
 ];
 
-// Applications: one page per registered application, plus the index.
-export const APP_SLUGS = [
+// Sector applications: the business picks one, and it opens the account. `/apps` is their
+// index and `/apps/<sector>` one page each.
+export const SECTOR_APP_SLUGS = ['apparel', 'restaurants', 'pharmacies'];
+
+// Modules: the capabilities a sector application is built from. They used to live under
+// `/apps/<slug>`, which is why the old paths are still routed — a link in the wild must not
+// 404 just because the applications page now means something else.
+export const MODULE_SLUGS = [
   'retail-core',
   'retail-purchasing',
   'retail-warehouse',
@@ -86,7 +92,9 @@ export const HREFLANG_CODES = {
 export const PUBLIC_SEO_ROUTES = [
   ...CORE_KEYS.map(([path, key]) => ({ path, key })),
   ...SOLUTION_SLUGS.map((slug) => ({ path: `/solutions/${slug}`, key: `solution:${slug}` })),
-  ...APP_SLUGS.map((slug) => ({ path: `/apps/${slug}`, key: `app:${slug}` })),
+  ...MODULE_SLUGS.map((slug) => ({ path: `/modules/${slug}`, key: `module:${slug}` })),
+  ...SECTOR_APP_SLUGS.map((slug) => ({ path: `/apps/${slug}`, key: `sector:${slug}` })),
+  { path: '/modules', key: 'modules' },
   { path: '/solutions', key: 'solutions' },
   { path: '/blog', key: 'blog' },
   ...BLOG_SLUGS.map((slug) => ({ path: `/blog/${slug}`, key: `post:${slug}` })),

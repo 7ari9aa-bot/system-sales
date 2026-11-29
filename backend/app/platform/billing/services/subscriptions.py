@@ -70,7 +70,9 @@ class BillingService:
         return subscription
 
     @staticmethod
-    async def provision_signup(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
+    async def provision_signup(
+        session: AsyncSession, tenant_id: uuid.UUID, *, application_key: str | None = None
+    ) -> dict:
         """Give a brand-new tenant the free plan, and fourteen days of Pro on top.
 
         Two rows, on purpose: the free one never ends, so the shop keeps selling when the
@@ -86,6 +88,7 @@ class BillingService:
             TRIAL_DAYS,
             TRIAL_PLAN,
             ensure_plan,
+            inclusions_for,
         )
 
         if await BillingService.has_any_subscription(session, tenant_id):
@@ -123,14 +126,17 @@ class BillingService:
             created.append(status)
         await session.flush()
         # The inclusions are the caller's to write: they are the applications layer's table,
-        # and billing naming its keys here would be billing importing a sector vocabulary.
+        # and billing naming its keys here would be billing importing a sector vocabulary. What
+        # billing does know is which keys the sector the account opened on carries.
+        free_keys, trial_keys = inclusions_for(application_key)
         return {
             "provisioned": True,
             "subscriptions": created,
             "trial_days": TRIAL_DAYS,
+            "application_key": application_key,
             "inclusions": [
-                {"plan_id": free_plan.id, "keys": list(FREE_PLAN.inclusions)},
-                {"plan_id": trial_plan.id, "keys": list(TRIAL_PLAN.inclusions)},
+                {"plan_id": free_plan.id, "keys": list(free_keys)},
+                {"plan_id": trial_plan.id, "keys": list(trial_keys)},
             ],
         }
 

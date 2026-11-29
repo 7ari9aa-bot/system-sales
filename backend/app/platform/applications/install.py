@@ -132,15 +132,25 @@ async def _write_plan_inclusions(session, *, tenant_id) -> None:
     Registered ahead of the install hook on purpose: `install_entitled` reads `entitled()`,
     which reads these rows, so writing them after would install nothing. A licence that is
     granted without them is the dead-store bug this hook exists to prevent.
-    """
-    from app.platform.applications.models import PlanApplicationInclusion
-    from app.platform.billing.models import Plan, Subscription
-    from app.platform.billing.services.plans import FREE_PLAN, TRIAL_PLAN
 
-    specs = {FREE_PLAN.code: FREE_PLAN, TRIAL_PLAN.code: TRIAL_PLAN}
+    The keys come from the sector the account opened on (`app.core.sectors`), so a clothing
+    store gets its shop and its customers and nothing else. A sector with no keys yet is a
+    sector that is not open for signup; identity refuses it before this runs.
+    """
+    from app.core.sectors import sector_for
+    from app.platform.applications.models import PlanApplicationInclusion
+    from app.platform.billing.models import Plan, Subscription, Tenant
+
+    application_key = (
+        await session.execute(sa.select(Tenant.application_key).where(Tenant.id == tenant_id))
+    ).scalar_one_or_none()
+    specs = {
+        "active": sector_for(application_key).free,
+        "trialing": (*sector_for(application_key).free, *sector_for(application_key).trial),
+    }
     rows = (
         await session.execute(
-            sa.select(Plan.code, Subscription.plan_id)
+            sa.select(Subscription.plan_id, Subscription.status)
             .join(Plan, Plan.id == Subscription.plan_id)
             .where(
                 Subscription.tenant_id == tenant_id,
@@ -148,9 +158,9 @@ async def _write_plan_inclusions(session, *, tenant_id) -> None:
             )
         )
     ).all()
-    for code, plan_id in rows:
-        spec = specs.get(code)
-        if spec is None:
+    for plan_id, status in rows:
+        keys = specs.get("trialing" if status == "trialing" else "active", ())
+        if not keys:
             continue
         existing = set(
             (
@@ -164,7 +174,7 @@ async def _write_plan_inclusions(session, *, tenant_id) -> None:
             .scalars()
             .all()
         )
-        for key in spec.inclusions:
+        for key in keys:
             if key in existing:
                 continue
             session.add(

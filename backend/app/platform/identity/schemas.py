@@ -42,6 +42,26 @@ class RegisterRequest(BaseModel):
     country_code: str | None = Field(default=None, max_length=2)
     terms_accepted: bool | None = None
 
+    # The person the account belongs to, and the application it opens on. Both optional on the
+    # wire so an older client keeps working; a client that sends them gets the sector it asked
+    # for, and an unknown or not-yet-open sector is refused with a reason rather than silently
+    # opening a store the customer did not choose.
+    phone: str | None = Field(default=None, max_length=32)
+    application_key: str | None = Field(default=None, max_length=64, pattern=r"^[a-z_]+$")
+
+    @field_validator("phone", mode="before")
+    @classmethod
+    def _normalise_phone(cls, value):
+        """Keep digits and a leading +, drop the spaces and dashes people type."""
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError("phone must be a string")
+        cleaned = re.sub(r"[^0-9+]", "", value.strip())
+        if cleaned and not re.fullmatch(r"\+?[0-9]{7,20}", cleaned):
+            raise ValueError("phone must be 7 to 20 digits, optionally starting with +")
+        return cleaned or None
+
     @field_validator("shop_name", mode="before")
     @classmethod
     def _blank_shop_name_is_none(cls, value):

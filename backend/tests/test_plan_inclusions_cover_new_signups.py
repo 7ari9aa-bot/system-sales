@@ -88,10 +88,12 @@ class TestANewSignupIsCovered:
         assert "app.platform.applications" not in source, (
             "identity مايستوردش applications؛ الدورة ممنوعة بـtest_module_boundaries"
         )
-        # والمفاتيح بتتحدد في مكان واحد: تعريف الخطة في billing.
-        plans = PLANS.read_text(encoding="utf-8")
+        # والمفاتيح بتتحدد في مكان واحد: كتالوج القطاعات في core، والخطط بتقرأ منه.
+        sectors = (BACKEND / "app" / "core" / "sectors.py").read_text(encoding="utf-8")
         for key in ("apparel", "apparel.customers", "apparel.purchasing"):
-            assert f'"{key}"' in plans
+            assert f'"{key}"' in sectors
+        plans = PLANS.read_text(encoding="utf-8")
+        assert "sector_for(DEFAULT_SECTOR)" in plans, "الخطط لازم تقرأ القطاع مش تكتب مفاتيحه"
 
     def test_a_rename_cannot_double_a_row(self) -> None:
         source = MIGRATION.read_text(encoding="utf-8")
