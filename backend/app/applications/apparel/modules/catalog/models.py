@@ -41,7 +41,21 @@ class Brand(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):
 
     name: Mapped[str] = mapped_column(String(255))
 
-    __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_brands_tenant_name"),)
+    __table_args__ = (
+        # The shop's brand names are unique per workspace, not per tenant: two shops
+        # under one owner may both carry "Nike" and neither is a duplicate of the
+        # other. NULLS NOT DISTINCT keeps the tenant-wide row (workspace_id IS NULL)
+        # unique against itself — without it Postgres treats every NULL as a distinct
+        # value and the constraint would stop constraining anything.
+        Index(
+            "uq_brands_tenant_workspace_name",
+            "tenant_id",
+            "workspace_id",
+            "name",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+        ),
+    )
 
 
 class Category(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):
@@ -102,7 +116,17 @@ class Product(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):
     )
 
     __table_args__ = (
-        UniqueConstraint("tenant_id", "slug", name="uq_products_tenant_slug"),
+        # Per workspace: the same handle in two branches is two products, not a
+        # collision. NULLS NOT DISTINCT so a tenant-wide product still cannot be
+        # duplicated (see the note on Brand above).
+        Index(
+            "uq_products_tenant_workspace_slug",
+            "tenant_id",
+            "workspace_id",
+            "slug",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+        ),
         Index("ix_products_tenant_status", "tenant_id", "status"),
         Index(
             "ix_products_tenant_season",
@@ -133,7 +157,14 @@ class ProductVariant(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, 
     is_active: Mapped[bool] = mapped_column(Boolean, server_default="true")
 
     __table_args__ = (
-        UniqueConstraint("tenant_id", "sku", name="uq_product_variants_tenant_sku"),
+        Index(
+            "uq_product_variants_tenant_workspace_sku",
+            "tenant_id",
+            "workspace_id",
+            "sku",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+        ),
         Index("ix_product_variants_tenant_product", "tenant_id", "product_id"),
     )
 
