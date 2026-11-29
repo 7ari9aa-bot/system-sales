@@ -1132,14 +1132,18 @@ class IngestService:
             # customer a second time.
             parse_echoes = getattr(adapter, "parse_echoes", None)
             if callable(parse_echoes):
-                from app.core.config import settings
+                # `settings` is not a name in app.core.config (it exposes `get_settings()`),
+                # so this import raised the moment a staff reply came back from Meta as an
+                # echo — the exact case the block exists for. tests/test_imports_resolve.py
+                # now catches this shape before it ships.
+                from app.core.config import get_settings
 
                 accepted += await IngestService.apply_echoes(
                     session,
                     tenant_id,
                     channel,
                     parse_echoes(payload),
-                    own_app_id=settings.meta_app_id or None,
+                    own_app_id=get_settings().meta_app_id or None,
                 )
             # The Page's OWN feed: a post edited, shared, hidden, published or reacted to. The
             # comment parser above ignores everything that is not a comment, so these changes used

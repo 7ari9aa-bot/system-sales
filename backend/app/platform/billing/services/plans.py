@@ -62,6 +62,7 @@ def inclusions_for(application_key: str | None) -> tuple[tuple[str, ...], tuple[
     sector = sector_for(application_key)
     return sector.free, (*sector.free, *sector.trial)
 
+
 #: The permanent free tier. Limits are placeholders chosen to be useful rather than
 #: generous: one shop, three people, one agent.
 FREE_PLAN = PlanSpec(

@@ -139,10 +139,18 @@ async def _write_plan_inclusions(session, *, tenant_id) -> None:
     """
     from app.core.sectors import sector_for
     from app.platform.applications.models import PlanApplicationInclusion
-    from app.platform.billing.models import Plan, Subscription, Tenant
+    from app.platform.billing.models import Plan, Subscription
 
+    # Read through SQL, like the workspace ids above: applications may not import identity,
+    # and `Tenant` never lived in billing. This line used to name it there, so the import
+    # raised inside the licence hook and every signup rolled back — every new customer got a
+    # dead store instead of a subscription. tests/test_imports_resolve.py now holds every
+    # `from app.… import …` in the tree to a name that exists.
     application_key = (
-        await session.execute(sa.select(Tenant.application_key).where(Tenant.id == tenant_id))
+        await session.execute(
+            sa_text("SELECT application_key FROM tenants WHERE id = :tenant_id"),
+            {"tenant_id": tenant_id},
+        )
     ).scalar_one_or_none()
     specs = {
         "active": sector_for(application_key).free,
