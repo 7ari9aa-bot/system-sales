@@ -53,6 +53,10 @@ def test_every_module_carries_the_screens_and_the_legacy_path() -> None:
         "path": "/apparel/products",
         "title_ar": "المنتجات",
         "legacy_path": "/products",
+        # The screen's own code, and the server's decision about this caller: no codes were
+        # passed, so the answer is "open" rather than a guess.
+        "permission": "apparel.products.view",
+        "allowed": True,
     }
 
     purchases = by_key["purchasing"]["routes"]

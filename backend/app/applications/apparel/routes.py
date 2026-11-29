@@ -111,6 +111,7 @@ ROUTES: tuple[ApparelRoute, ...] = (
     ApparelRoute("/apparel/settings", SHELL, "إعدادات المتجر"),
 )
 
+
 def route_paths() -> tuple[str, ...]:
     return tuple(route.path for route in ROUTES)
 

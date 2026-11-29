@@ -44,11 +44,22 @@ def _routes(manifest: Any) -> tuple[Any, ...]:
     return tuple(getattr(module, "ROUTES", ()))
 
 
-def _screen_allowed(permission: str | None, codes: frozenset[str] | set[str] | None) -> bool:
-    """Whether the caller may open a screen. No declared code, or no codes at all, means yes."""
+def _screen_allowed(
+    application_key: str,
+    permission: str | None,
+    codes: frozenset[str] | set[str] | None,
+) -> bool:
+    """Whether the caller may open a screen. No declared code, or no codes at all, means yes.
+
+    The rule belongs to the application, which may bridge platform-era codes to its own; it
+    registers that answer in ``sector_registry``. Comparing strings here would refuse a member the
+    guard would let through, which is how a menu goes empty while the API keeps answering.
+    """
     if permission is None or codes is None:
         return True
-    return permission in codes
+    from app.core import sector_registry
+
+    return sector_registry.satisfies(application_key, permission, codes)
 
 
 def build_shell(
@@ -96,7 +107,7 @@ def build_shell(
                         # when the caller holds its code. `None` codes mean "not known here",
                         # and an unknown grant never closes a screen.
                         "allowed": _screen_allowed(
-                            getattr(route, "permission", None), permission_codes
+                            application_key, getattr(route, "permission", None), permission_codes
                         ),
                     }
                     for route in routes
