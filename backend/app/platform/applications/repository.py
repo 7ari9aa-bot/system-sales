@@ -99,4 +99,23 @@ async def gather_facts(
             session, tenant_id=tenant_id, workspace_id=workspace_id
         ),
         installation_states=states,
+        has_live_subscription=await _has_live_subscription(session, tenant_id=tenant_id),
     )
+
+
+async def _has_live_subscription(session: AsyncSession, *, tenant_id: uuid.UUID) -> bool:
+    """Whether anything was ever sold to this account.
+
+    An account with no live subscription is a signup that has not been sold to yet:
+    the gate must not read that as "this workspace lost its licence" and refuse the
+    screens the signup itself needs. A shop that HAS a subscription and lacks the
+    application is refused exactly as before - that is the case the refusal exists
+    for.
+    """
+    return (
+        await session.execute(
+            select(Subscription.id)
+            .where(Subscription.tenant_id == tenant_id, Subscription.status.in_(LIVE))
+            .limit(1)
+        )
+    ).first() is not None

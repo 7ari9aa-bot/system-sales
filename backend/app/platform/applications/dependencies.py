@@ -51,6 +51,11 @@ def evaluate(
     escape hatch for a staged rollout, and the reason says which one happened.
     """
     if not workspace_configured:
+        if not facts.has_live_subscription:
+            # Nothing was ever sold to this account: it is a signup, not a workspace
+            # that lost its licence. Refusing here deadlocked every new shop, because
+            # the setup screen that would install the application is itself gated.
+            return GateResult(True, "workspace_not_licensed_yet")
         if allow_unconfigured:
             return GateResult(True, "workspace_not_configured_allowed")
         return GateResult(False, "workspace_not_configured")
