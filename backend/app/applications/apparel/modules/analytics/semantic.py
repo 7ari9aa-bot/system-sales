@@ -114,7 +114,7 @@ _register(
         lifecycle_filter=["payment captured"],
         maturity_policy=MaturityPolicy(kind="long_tail", settle_days=14),
         dimensions_allowed=["method"],
-        source="payments",
+        source="order_payments",
         version=METRIC_REGISTRY_VERSION,
     )
 )
