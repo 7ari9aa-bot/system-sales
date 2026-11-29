@@ -18,10 +18,10 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.platform.identity.models import Role, Tenant, TenantUser
+from app.platform.identity.models import Role, Tenant, TenantUser, Workspace, WorkspaceMembership
 
 #: The roles that administer a workspace on its own. "Owner" is the single account
 #: holder; "admin" is a delegated administrator. Both are shown on the ownership
@@ -38,6 +38,31 @@ class WorkspaceService:
         switcher lists, so it must not depend on the workspace they are currently in.
         A deleted workspace is not offered: switching into it would land on a wall.
         """
+        # The workspace inside each account, so the client has the id the
+        # X-Workspace-Id header takes. A business with several branches reports the one
+        # this person is a member of (oldest first), and a business whose branches they
+        # are not a member of reports none rather than a branch they cannot enter.
+        branch = (
+            select(
+                Workspace.tenant_id.label("tenant_id"),
+                Workspace.id.label("workspace_id"),
+                func.row_number()
+                .over(
+                    partition_by=Workspace.tenant_id,
+                    order_by=Workspace.created_at.asc(),
+                )
+                .label("rank"),
+            )
+            .select_from(Workspace)
+            .join(
+                WorkspaceMembership,
+                and_(
+                    WorkspaceMembership.workspace_id == Workspace.id,
+                    WorkspaceMembership.user_id == user_id,
+                ),
+            )
+            .subquery()
+        )
         rows = (
             await session.execute(
                 select(
@@ -47,10 +72,15 @@ class WorkspaceService:
                     Tenant.lifecycle_state,
                     Tenant.is_active,
                     Role.code,
+                    branch.c.workspace_id,
                 )
                 .select_from(TenantUser)
                 .join(Tenant, Tenant.id == TenantUser.tenant_id)
                 .outerjoin(Role, Role.id == TenantUser.role_id)
+                .outerjoin(
+                    branch,
+                    and_(branch.c.tenant_id == Tenant.id, branch.c.rank == 1),
+                )
                 .where(
                     TenantUser.user_id == user_id,
                     Tenant.lifecycle_state != "deleted",
@@ -66,6 +96,7 @@ class WorkspaceService:
                 "role_code": row.code,
                 "lifecycle_state": row.lifecycle_state,
                 "is_active": row.is_active,
+                "workspace_id": row.workspace_id,
             }
             for row in rows
         ]

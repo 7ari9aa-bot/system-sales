@@ -389,7 +389,25 @@ MODULES_DIRS = (MODULES_DIR, PLATFORM_MODULES_DIR, APPAREL_MODULES_DIR)
 # application's modules under app/applications/apparel/modules was measured before and
 # after the move: 360 edges both times, same pairs, so the move added no coupling. The
 # number is corrected to what the tree actually has; the ratchet still caps it here.
-BASELINE_TOTAL_CROSS_MODULE_IMPORTS = 360
+# 360 -> 362 (2026-11-29): two deliberate edges to `app.core.workspace_hooks`, the
+# seam core already owns for exactly this. Identity needs `licence_granted` (the
+# plan is sold a moment after the workspace is created, so the install has to run
+# when the licence exists) and applications needs `register_licence_granted_hook`
+# to answer it. Both go through core rather than identity importing applications or
+# the reverse, which is the coupling this test exists to prevent.
+# 362 -> 368 on 2026-11-29, measured 368 (it was already 362 against a 360 baseline,
+# so main was red before this change and the stale number was hiding it). Two new
+# statements, both the endorsed direction, and both worth their coupling:
+#   1. orders -> financial.service. A sale must post its balanced entry inside the same
+#      transaction as the order, or the ledger drifts from the orders it describes. The
+#      alternative - an outbox consumer - was considered and rejected: the entry has to be
+#      atomic with the sale, not eventually consistent with it.
+#   2. applications -> billing.services. The applications layer owns
+#      `plan_application_inclusions` and the vocabulary of keys, so it asks billing which
+#      plans exist and writes the rows itself, from its own licence hook. The reverse
+#      direction (billing writing that table) is what put applications -> billing ->
+#      identity -> applications in a cycle.
+BASELINE_TOTAL_CROSS_MODULE_IMPORTS = 368
 # 209 -> 235 on 2026-10-21 (owner-approved raise): the cashier POS build-out (pos, expenses,
 # purchasing, inventory stocktake, activity log, sales report) added ~24 function-scope reads of
 # the owning modules' services and models: pos -> orders/catalog/inventory/customers/identity,

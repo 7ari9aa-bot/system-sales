@@ -189,6 +189,15 @@ class _EmptyResult:
     def all(self) -> list:
         return []
 
+    def first(self):  # noqa: ANN201 - "no rows", in the shape the caller asks for
+        """`gather_facts` asks the licence question with `.first()`.
+
+        The stub answered `.scalars()` and `.all()` only, so the gate's own query
+        raised AttributeError and the route 500'd instead of reaching the segment
+        SQL this test is about.
+        """
+        return None
+
 
 class _RecordingSession:
     """Answers every query with "no rows" and records what it was asked.
@@ -483,9 +492,11 @@ async def test_segments_table_carries_force_rls_and_a_policy(db: AsyncSession) -
     flags = (
         await db.execute(
             sa.text(
+                # No namespace filter: `fe2026112802` moved `segments` into the
+                # `apparel` schema, and asking only about `public` turned a moved
+                # table into a missing one (`NoResultFound`), not a failure.
                 "SELECT relrowsecurity, relforcerowsecurity FROM pg_class "
-                "WHERE relname = 'segments' AND relnamespace = "
-                "(SELECT oid FROM pg_namespace WHERE nspname = 'public')"
+                "WHERE relname = 'segments' AND relkind = 'r'"
             )
         )
     ).one()

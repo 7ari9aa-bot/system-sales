@@ -17,6 +17,7 @@ from app.applications.apparel.modules.financial.models import (
     FinancialTransaction,
 )
 from app.applications.apparel.modules.financial.service import FinancialService
+from app.core.tenancy import resolve_tenant_currency
 from app.platform.identity.deps import TenantContext, require_permission
 
 router = APIRouter(prefix="/financial", tags=["financial"])
@@ -107,22 +108,37 @@ async def list_accounts(ctx: FinanceReadCtx):
 
 @router.post("/accounts", response_model=schemas.AccountOut, status_code=201)
 async def create_account(ctx: WriteCtx, body: schemas.AccountCreate):
-    """Create a new general ledger account in the chart of accounts."""
+    """Create a new general ledger account in the chart of accounts.
+
+    A body that names no currency gets the STORE's currency here, where a real session is in
+    hand — the service itself stays free of a tenancy read so it can be unit-tested with a stub.
+    """
+    currency = body.currency
+    if currency is None:
+        currency = await resolve_tenant_currency(ctx.session, ctx.tenant_id)
     acc = await FinancialService.create_account(
         ctx.session,
         ctx.tenant_id,
         code=body.code,
         name=body.name,
         account_type=body.account_type,
-        currency=body.currency,
+        currency=currency,
     )
     return _account_dict(acc)
 
 
 @router.post("/accounts/seed-default", response_model=schemas.AccountListOut)
 async def seed_default_accounts(ctx: WriteCtx):
-    """Seed standard accounts if missing."""
-    await FinancialService.seed_default_chart_of_accounts(ctx.session, ctx.tenant_id)
+    """Seed standard accounts if missing.
+
+    The chart is the shop's own books, so it is opened in the shop's currency: seeding with a
+    default wrote SAR accounts for an Egyptian store and every posting then carried the wrong
+    currency into the ledger.
+    """
+    currency = await resolve_tenant_currency(ctx.session, ctx.tenant_id)
+    await FinancialService.seed_default_chart_of_accounts(
+        ctx.session, ctx.tenant_id, currency=currency
+    )
     return await list_accounts(ctx)
 
 
@@ -232,4 +248,5 @@ async def list_transaction_entries(
 @router.get("/trial-balance", response_model=schemas.TrialBalanceOut)
 async def get_trial_balance(ctx: FinanceReadCtx):
     """Retrieve full trial balance proving ledger debits equal credits."""
-    return await FinancialService.get_trial_balance(ctx.session, ctx.tenant_id)
+    currency = await resolve_tenant_currency(ctx.session, ctx.tenant_id)
+    return await FinancialService.get_trial_balance(ctx.session, ctx.tenant_id, currency)

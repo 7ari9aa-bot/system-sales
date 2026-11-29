@@ -942,8 +942,11 @@ async def test_every_tenant_scoped_model_table_has_a_policy(db) -> None:
     rows = (
         await db.execute(
             text(
-                "SELECT tablename FROM pg_policies "
-                "WHERE schemaname = 'public' AND policyname = 'tenant_isolation'"
+                # No schema filter: `fe2026112801`/`fe2026112802` moved the
+                # sector application's tables into `apparel`, and a policy travels
+                # with its table. Asking only about `public` would report every
+                # moved table as unprotected while the database enforces it.
+                "SELECT tablename FROM pg_policies WHERE policyname = 'tenant_isolation'"
             )
         )
     ).all()

@@ -187,10 +187,24 @@ def require_addon(permission_code: str) -> Callable[..., object]:
 
     from fastapi import Depends  # noqa: F401  (the dependency contract needs it)
 
-    from app.platform.identity.deps import require_permission
+    from app.platform.identity.deps import get_tenant_ctx
 
-    dependency = require_permission(permission_code)
+    async def dependency(ctx: TenantContext = Depends(get_tenant_ctx)) -> None:
+        held = getattr(ctx, "permission_codes", set()) or set()
+        # The apparel code itself, or a legacy code the bridge says means the same
+        # thing. Without the second half every role in the database - the owner's
+        # included - would be refused an addon the shop had already bought, because
+        # roles still carry `analytics:read` and not `apparel.ai_intelligence.view`.
+        if permission_code in held or satisfied_by_legacy(permission_code, held):
+            return None
+        raise PermissionDeniedError(f"missing permission: {permission_code}")
+
     dependency.__name__ = f"require_addon_{permission_code.replace('.', '_')}"
+    # The route surface is read back by `tests/test_apparel_*_addon_gate.py`, which
+    # finds the code on the dependency's callable. Without this attribute the gate
+    # works but looks absent, and a test that says "every route declares its addon"
+    # would be reading a lie.
+    dependency.code = permission_code  # type: ignore[attr-defined]
     return dependency
 
 

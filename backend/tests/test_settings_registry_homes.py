@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from app.platform.settings.registry import list_definitions
 
-# The twenty section ids of the map, in order. Adding a section is a deliberate change here.
+# The section ids of the map, in order (the three money groups joined it in Nov 2026). Adding a section is a deliberate change here.
 SECTIONS = (
     "account",
     "workspace",
@@ -24,6 +24,8 @@ SECTIONS = (
     "pos",
     "inventory",
     "purchasing",
+    "expenses",
+    "returns",
     "customers",
     "channels",
     "ai",
@@ -33,6 +35,7 @@ SECTIONS = (
     "data",
     "security",
     "billing",
+    "financial",
     "developers",
 )
 

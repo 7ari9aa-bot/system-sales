@@ -1,9 +1,14 @@
-"""Signup also asks for the shop name, the country and the terms, and none of it is required.
+"""Signup asks for the shop, and the answers are required.
 
-An email and a password alone still make an account exactly as before. When the form sends more,
-the shop gets its own name and market, the owner is offered the activity setup once, and the time
-the terms were accepted is recorded. A country we do not serve is refused (422), never replaced by
-a default. Google sign-in and every older caller are never sent to the setup.
+This file used to open with "none of it is required": an email and a password made an account, and
+the shop details were a bonus. The owner reversed that — a registration without the phone, the shop
+name, the market, the terms and the chosen application is refused, because the chosen application
+is what decides the shop's dashboard, settings and features. So the tests below build a complete
+form, and the three that pinned the old optional contract now pin the refusal instead.
+
+What still holds and is still tested: the shop name is trimmed, a market we do not serve is refused
+(422) and never defaulted, the terms timestamp is recorded when accepted, the activity setup is
+offered once, and the shop name becomes the account's name.
 """
 
 from __future__ import annotations
@@ -41,6 +46,21 @@ def _signup_hook_is_wired():
     create_app()
 
 
+#: Every field the owner made required, so a test that is about something else stays about that.
+FORM = {
+    "phone": "01000000000",
+    "shop_name": "محل نور",
+    "country_code": "EG",
+    "terms_accepted": True,
+    "application_key": "apparel",
+    "full_name": "صاحب المحل",
+}
+
+
+def _form(**overrides) -> dict:
+    return {**FORM, **overrides}
+
+
 def _email() -> str:
     return f"shop-{uuid.uuid4().hex[:8]}@test.local"
 
@@ -52,8 +72,7 @@ async def _register(db, **kw):
         tenant_slug=None,
         email=_email(),
         password="strong-password-1",
-        full_name=None,
-        **kw,
+        **{**_form(), **kw},
     )
 
 
@@ -64,31 +83,48 @@ async def _terms(db, tid):
 # ── the form's fields ─────────────────────────────────────────────────────────────────────────
 
 
-def test_an_email_and_a_password_alone_are_still_a_valid_signup() -> None:
-    body = RegisterRequest(email="a@example.dev", password="strong-password-1")
-    assert body.shop_name is None and body.country_code is None and body.terms_accepted is None
+@pytest.mark.parametrize(
+    "missing",
+    ["phone", "shop_name", "country_code", "terms_accepted", "application_key", "full_name"],
+)
+def test_a_form_missing_any_required_answer_is_refused(missing) -> None:
+    """The owner's rule: no shop is created from a form that does not name the shop."""
+    body = _form()
+    body.pop(missing)
+    with pytest.raises(PydanticError):
+        RegisterRequest(email="a@example.dev", password="strong-password-1", **body)
 
 
 def test_the_shop_name_is_trimmed_and_a_blank_one_is_none() -> None:
     ok = RegisterRequest(
-        email="a@example.dev", password="strong-password-1", shop_name="  محل نور "
+        email="a@example.dev", password="strong-password-1", **_form(shop_name="  محل نور ")
     )
-    blank = RegisterRequest(email="a@example.dev", password="strong-password-1", shop_name="   ")
-    assert ok.shop_name == "محل نور" and blank.shop_name is None
+    assert ok.shop_name == "محل نور"
+    # A blank shop name is not "no answer" any more: the shop has to have a name.
+    with pytest.raises(PydanticError):
+        RegisterRequest(
+            email="a@example.dev", password="strong-password-1", **_form(shop_name="   ")
+        )
 
 
 def test_a_shop_name_over_255_is_refused() -> None:
     with pytest.raises(PydanticError):
-        RegisterRequest(email="a@example.dev", password="strong-password-1", shop_name="x" * 256)
+        RegisterRequest(
+            email="a@example.dev", password="strong-password-1", **_form(shop_name="x" * 256)
+        )
 
 
-@pytest.mark.parametrize("raw,expected", [("eg", "EG"), ("EG", "EG"), (" sa", None), ("sa", "SA")])
+@pytest.mark.parametrize("raw,expected", [("eg", "EG"), ("EG", "EG"), (" sa", "SA"), ("sa", "SA")])
 def test_a_served_country_is_accepted_in_any_case(raw, expected) -> None:
     if expected is None:
         with pytest.raises(PydanticError):
-            RegisterRequest(email="a@example.dev", password="strong-password-1", country_code=raw)
+            RegisterRequest(
+                email="a@example.dev", password="strong-password-1", **_form(country_code=raw)
+            )
         return
-    body = RegisterRequest(email="a@example.dev", password="strong-password-1", country_code=raw)
+    body = RegisterRequest(
+        email="a@example.dev", password="strong-password-1", **_form(country_code=raw)
+    )
     assert body.country_code == expected
 
 
@@ -96,7 +132,9 @@ def test_a_served_country_is_accepted_in_any_case(raw, expected) -> None:
 def test_a_country_we_do_not_serve_yet_is_refused_not_defaulted(code) -> None:
     # AE and QA are on the waitlist: accepting them would promise a market that is not open.
     with pytest.raises(PydanticError):
-        RegisterRequest(email="a@example.dev", password="strong-password-1", country_code=code)
+        RegisterRequest(
+            email="a@example.dev", password="strong-password-1", **_form(country_code=code)
+        )
 
 
 # ── what the service stores ───────────────────────────────────────────────────────────────────
@@ -173,6 +211,9 @@ async def test_the_route_hands_the_form_to_signup_and_offers_the_setup(monkeypat
                 "shop_name": "محل نور",
                 "country_code": "sa",
                 "terms_accepted": True,
+                "phone": "01000000000",
+                "full_name": "صاحب المحل",
+                "application_key": "apparel",
             },
         )
     assert r.status_code == 202, r.text
@@ -199,6 +240,11 @@ async def test_an_explicit_tenant_name_wins_over_the_shop_name(monkeypatch) -> N
                 "password": "strong-password-1",
                 "tenant_name": "الاسم الصريح",
                 "shop_name": "اسم المحل",
+                "country_code": "EG",
+                "terms_accepted": True,
+                "phone": "01000000000",
+                "full_name": "صاحب المحل",
+                "application_key": "apparel",
             },
         )
     assert seen["tenant_name"] == "الاسم الصريح"
@@ -219,41 +265,56 @@ async def test_the_route_refuses_a_country_we_do_not_serve_before_any_account_wo
     async with _client() as c:
         r = await c.post(
             "/api/v1/auth/register",
-            json={"email": "o@example.dev", "password": "strong-password-1", "country_code": "US"},
+            json={
+                "email": "o@example.dev",
+                "password": "strong-password-1",
+                "country_code": "US",
+                "shop_name": "محل",
+                "terms_accepted": True,
+                "phone": "01000000000",
+                "full_name": "صاحب المحل",
+                "application_key": "apparel",
+            },
         )
     assert r.status_code == 422
     assert touched == []
 
 
-async def test_an_old_client_with_only_email_and_password_still_gets_the_neutral_202(
+async def test_an_old_client_with_only_email_and_password_is_refused_before_any_work(
     monkeypatch,
 ) -> None:
+    """An email and a password are no longer a signup: the shop has to be named."""
     from tests.test_turnstile import _client, _cloudflare, _ok
 
-    seen: dict = {}
+    touched: list[str] = []
 
-    async def spy(session, **kw):
-        seen.update(kw)
+    async def tripwire(*a, **kw):
+        touched.append("register")
 
-    monkeypatch.setattr(AuthService, "register", spy)
+    monkeypatch.setattr(AuthService, "register", tripwire)
     _cloudflare(monkeypatch, _ok)
     async with _client() as c:
         r = await c.post(
             "/api/v1/auth/register",
             json={"email": "o@example.dev", "password": "strong-password-1"},
         )
-    assert r.status_code == 202
-    assert seen["country_code"] is None and seen["terms_accepted"] is None
-    assert seen["tenant_name"] is None
+    assert r.status_code == 422
+    assert touched == []
 
 
-def test_google_signup_never_offers_the_setup() -> None:
-    # Only the form route passes offer_activity_setup=True; the Google caller must not.
+def test_the_google_caller_never_offers_the_setup_from_a_ticket_alone() -> None:
+    """Google proves the address; the shop's details come from the completion form.
+
+    The callback must not reach `register` with a shop invented from the profile: a new address
+    gets a signed ticket and the completion page asks for the shop, exactly like the email form.
+    """
     import pathlib
 
-    src = pathlib.Path("app/platform/identity/services/auth.py").read_text(encoding="utf-8")
-    google_call = src[src.index("user, tenant = await AuthService.register(") :][:600]
-    assert "offer_activity_setup" not in google_call
+    src = pathlib.Path("app/platform/identity/routers/google.py").read_text(encoding="utf-8")
+    callback = src[: src.index('"/auth/google/complete"')]
+    assert "AuthService.register(" not in callback
+    # And the completion step is the one that registers, from the ticket plus the form.
+    assert "AuthService.register(" in src[src.index('"/auth/google/complete"') :]
 
 
 def test_the_signup_choices_hook_is_wired_by_the_app() -> None:

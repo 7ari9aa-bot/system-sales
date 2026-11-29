@@ -231,3 +231,100 @@ async def get_public_market(
         ),
         legal_urls=dict(spec.legal_urls),
     )
+
+
+class ApplicationPlanModuleOut(BaseModel):
+    """One module a plan turns on, named the way the store's menu names it."""
+
+    key: str
+    title_ar: str
+    title_en: str
+    application: str
+
+
+class ApplicationPlanTierOut(BaseModel):
+    code: str
+    name: str
+    price: float
+    currency: str
+    interval: str
+    trial_days: int | None
+    limits: dict[str, Any]
+    modules: list[ApplicationPlanModuleOut]
+
+
+class ApplicationPlansOut(BaseModel):
+    application_key: str
+    #: Why the tiers are what they are, in one sentence the page prints as-is.
+    note_ar: str
+    note_en: str
+    tiers: list[ApplicationPlanTierOut]
+
+
+def _modules_for(
+    application_key: str, inclusions: tuple[str, ...]
+) -> list[ApplicationPlanModuleOut]:
+    """The manifest modules a set of inclusions turns on, in manifest order.
+
+    A module is on when the commercial application that sells it is in the inclusions, so the
+    page and the gate read the same list: there is no second table of "features" to drift.
+    """
+    from app.applications.apparel.manifest import MODULES as APPAREL_MODULES
+    from app.platform.applications.manifests import normalize_key
+
+    modules = APPAREL_MODULES if normalize_key(application_key) == "apparel" else ()
+    return [
+        ApplicationPlanModuleOut(
+            key=module.key,
+            title_ar=module.title_ar,
+            title_en=module.title_en,
+            application=module.application,
+        )
+        for module in modules
+        if module.application in inclusions
+    ]
+
+
+@router.get("/public/applications/{application_key}/plans", response_model=ApplicationPlansOut)
+async def application_plans(application_key: str) -> ApplicationPlansOut:
+    """The plans a shop opening on this application actually starts with.
+
+    Read from `billing.services.plans` — the same two specs `provision_signup` writes — and from
+    the application manifest, so the marketing page cannot promise a module the signup does not
+    turn on. Temporary pricing on purpose: the owner has not set the final catalog yet, so the
+    numbers here are the ones a real new account gets today, not a price list.
+    """
+    from app.core.sectors import SECTOR_APPLICATIONS
+    from app.platform.billing.services.plans import FREE_PLAN, TRIAL_DAYS, TRIAL_PLAN
+
+    sector = SECTOR_APPLICATIONS.get(application_key)
+    if sector is None or not sector.free:
+        raise HTTPException(status_code=404, detail="application_not_open")
+    sector_free, sector_trial = sector.free, (*sector.free, *sector.trial)
+
+    def tier(spec, inclusions: tuple[str, ...], trial_days: int | None):
+        return ApplicationPlanTierOut(
+            code=spec.code,
+            name=spec.name,
+            price=spec.price,
+            currency=spec.currency,
+            interval=spec.interval,
+            trial_days=trial_days,
+            limits={k: v for k, v in spec.features.items() if k != "trial_days"},
+            modules=_modules_for(application_key, inclusions),
+        )
+
+    return ApplicationPlansOut(
+        application_key=application_key,
+        note_ar=(
+            "الأسعار النهائية بتتظبط قبل الإطلاق. اللي تحت هو اللي الحساب بيبدأ بيه فعلاً النهاردة."
+        ),
+        note_en=(
+            "Final pricing is being set before launch. What follows is what a new account "
+            "actually starts with today."
+        ),
+        tiers=[
+            tier(FREE_PLAN, sector_free, None),
+            tier(TRIAL_PLAN, sector_trial, TRIAL_DAYS),
+        ],
+    )

@@ -208,7 +208,32 @@ class ExpenseService:
             )
             await session.flush()
 
+        # The drawer says where the cash went; the LEDGER says what the money was FOR. Without
+        # this row an expense existed only in the till arithmetic, so every profit figure the
+        # store read was before rent, wages and electricity.
+        from app.applications.apparel.modules.financial.service import (
+            FinancialService as _Financial,
+        )
+
+        if await ExpenseService._posts_to_ledger(session, tenant_id):
+            await _Financial.post_expense(session, tenant_id, expense_id=expense.id, amount=value)
+
         return expense
+
+    @staticmethod
+    async def _posts_to_ledger(session: AsyncSession, tenant_id: UUID) -> bool:
+        """``expenses.post_to_ledger``: does this shop want expenses in the ledger?"""
+        from app.platform.settings.service import SettingsService
+
+        return bool(await SettingsService(session, tenant_id).value("expenses.post_to_ledger"))
+
+    @staticmethod
+    async def _cash_limit(session: AsyncSession, tenant_id: UUID) -> Decimal:
+        """``expenses.max_cash_expense``: the most cash one expense may take from the till."""
+        from app.platform.settings.service import SettingsService
+
+        raw = await SettingsService(session, tenant_id).value("expenses.max_cash_expense")
+        return Decimal(str(raw or 0))
 
     @staticmethod
     async def get(session: AsyncSession, tenant_id: UUID, expense_id: UUID) -> Expense:
@@ -250,6 +275,19 @@ class ExpenseService:
         expense.status = "voided"
         expense.voided_at = datetime.now(UTC)
         expense.void_reason = reason
+        # The ledger keeps both facts: the expense that was booked and the correction that
+        # cancels it. Editing the original row would erase what the books already reported.
+        from app.applications.apparel.modules.financial.service import (
+            FinancialService as _Financial,
+        )
+
+        await _Financial.post_expense(
+            session,
+            tenant_id,
+            expense_id=expense.id,
+            amount=Decimal(str(expense.amount)),
+            reversal=True,
+        )
         # Voiding does not delete history: the money goes back on the ledger as its own row, so a
         # corrected expense leaves a trail instead of an edited one.
         if expense.session_id is not None and expense.payment_method == "cash":

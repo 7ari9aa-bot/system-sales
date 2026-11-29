@@ -86,7 +86,14 @@ class PosProfile(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base
     max_discount_pct: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
 
     __table_args__ = (
-        UniqueConstraint("tenant_id", "code", name="uq_pos_profiles_tenant_code"),
+        Index(
+            "uq_pos_profiles_tenant_workspace_code",
+            "tenant_id",
+            "workspace_id",
+            "code",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+        ),
         CheckConstraint(
             "max_discount_pct IS NULL OR (max_discount_pct >= 0 AND max_discount_pct <= 100)",
             name="ck_pos_profiles_max_discount_pct",

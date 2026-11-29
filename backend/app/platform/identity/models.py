@@ -91,6 +91,14 @@ class Tenant(TimestampMixin, Base):
     # Market / country ISO code (EG, SA, AE, QA). Server default 'EG' ensures 100% backward
     # compatibility with zero downtime for all existing tenants.
     country_code: Mapped[str] = mapped_column(String(2), default="EG", server_default="EG")
+    # The sector application this account opened on (`app.core.sectors`). It is what decides
+    # the dashboard, the settings and the features the account starts with, so it is written
+    # once at signup and read by provisioning. Every account that predates the choice is a
+    # clothing store — the platform's only live sector — and the column default says so, so a
+    # read never has to guess.
+    application_key: Mapped[str] = mapped_column(
+        String(64), default="apparel", server_default="apparel"
+    )
 
 
 class User(TimestampMixin, Base):
@@ -104,6 +112,10 @@ class User(TimestampMixin, Base):
 
     password_hash: Mapped[str] = mapped_column(String(255))
     full_name: Mapped[str] = mapped_column(String(255))
+    # The number support calls when a store cannot sell. Stored as the person typed it minus
+    # spacing and punctuation, so two spellings of one number cannot look like two people.
+    # NULL for provider signups that never asked, and never a login credential.
+    phone: Mapped[str | None] = mapped_column(String(32))
     is_active: Mapped[bool] = mapped_column(Boolean, server_default="true")
     # Account pre-hijack guard (external audit): an account whose email was
     # never proven is a landmine — an attacker can register a victim's address

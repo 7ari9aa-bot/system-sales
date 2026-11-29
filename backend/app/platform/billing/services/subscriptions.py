@@ -70,6 +70,77 @@ class BillingService:
         return subscription
 
     @staticmethod
+    async def provision_signup(
+        session: AsyncSession, tenant_id: uuid.UUID, *, application_key: str | None = None
+    ) -> dict:
+        """Give a brand-new tenant the free plan, and fourteen days of Pro on top.
+
+        Two rows, on purpose: the free one never ends, so the shop keeps selling when the
+        trial does, and the trial is a separate subscription whose ``current_period_end``
+        is what ends it. ``entitled()`` stops counting a subscription once that date has
+        passed, so no job has to run for the downgrade to happen.
+
+        Idempotent: a tenant that already has a subscription is left alone, which makes
+        this safe to call from a retried registration.
+        """
+        from app.platform.billing.services.plans import (
+            FREE_PLAN,
+            TRIAL_DAYS,
+            TRIAL_PLAN,
+            ensure_plan,
+            inclusions_for,
+        )
+
+        if await BillingService.has_any_subscription(session, tenant_id):
+            return {"provisioned": False, "reason": "already_subscribed"}
+
+        free_plan = await ensure_plan(session, FREE_PLAN)
+        trial_plan = await ensure_plan(session, TRIAL_PLAN)
+        now = datetime.now(UTC)
+        created: list[str] = []
+        for plan, status, period_end in (
+            (free_plan, "active", None),
+            (trial_plan, "trialing", now + timedelta(days=TRIAL_DAYS)),
+        ):
+            subscription = Subscription(
+                tenant_id=tenant_id,
+                plan_id=plan.id,
+                status=status,
+                current_period_start=now,
+                current_period_end=period_end,
+            )
+            session.add(subscription)
+            await session.flush()
+            for feature, limit in (plan.features or {}).items():
+                if feature in ("channels", "custom", "trial_days"):
+                    continue
+                session.add(
+                    Entitlement(
+                        tenant_id=tenant_id,
+                        subscription_id=subscription.id,
+                        feature=feature,
+                        limit_value=int(limit) if isinstance(limit, int) else None,
+                        is_unlimited=limit is None,
+                    )
+                )
+            created.append(status)
+        await session.flush()
+        # The inclusions are the caller's to write: they are the applications layer's table,
+        # and billing naming its keys here would be billing importing a sector vocabulary. What
+        # billing does know is which keys the sector the account opened on carries.
+        free_keys, trial_keys = inclusions_for(application_key)
+        return {
+            "provisioned": True,
+            "subscriptions": created,
+            "trial_days": TRIAL_DAYS,
+            "application_key": application_key,
+            "inclusions": [
+                {"plan_id": free_plan.id, "keys": list(free_keys)},
+                {"plan_id": trial_plan.id, "keys": list(trial_keys)},
+            ],
+        }
+
+    @staticmethod
     async def get_subscription(session: AsyncSession, tenant_id: uuid.UUID) -> Subscription | None:
         return (
             await session.execute(

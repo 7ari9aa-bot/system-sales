@@ -66,12 +66,17 @@ async def test_blank_identity_fields_are_absent_not_empty_strings(stub) -> None:
 def test_every_business_key_in_the_registry_is_requested_by_the_receipt() -> None:
     text = Path(reg.__file__).read_text(encoding="utf-8")
     keys = set(re.findall(r'key="(business\.[a-z0-9_.]+)"', text))
-    # vertical/setup_state/terms_accepted_at/type are not print identity: they drive capabilities.
+    # Not print identity, each with its reason: vertical/setup_state/type/terms_accepted_at drive
+    # capabilities and the setup flow, and the three the signup form collects (store_type,
+    # branches_count, product_focus) describe the shop's shape, not what goes on a receipt.
     ignored = {
         "business.vertical",
         "business.setup_state",
         "business.terms_accepted_at",
         "business.type",
+        "business.store_type",
+        "business.branches_count",
+        "business.product_focus",
     }
     missing = keys - ignored - set(rs._KEYS)
     assert missing == set(), f"receipt never asks for {sorted(missing)}"

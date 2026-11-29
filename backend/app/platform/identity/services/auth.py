@@ -59,6 +59,20 @@ def _get_state_policies():
     return _STATE_POLICIES
 
 
+class GoogleSignupRequired(Exception):
+    """Google proved an address we have never seen: this is a signup, not a sign-in.
+
+    Carries what the provider actually knows (the proven address and the profile name) so the
+    callback can hand the person a ticket and send them to the one screen that asks for the shop.
+    Nothing is created here: an abandoned Google signup leaves no half store behind.
+    """
+
+    def __init__(self, *, email: str, full_name: str | None) -> None:
+        self.email = email
+        self.full_name = full_name
+        super().__init__("google signup needs the shop details")
+
+
 class GoogleMfaRequired(PermissionDeniedError):
     """Google sign-in refused because the account has MFA (use password + code)."""
 
@@ -114,6 +128,11 @@ class AuthService:
         email_verified: bool = False,
         country_code: str | None = None,
         terms_accepted: bool | None = None,
+        phone: str | None = None,
+        application_key: str | None = None,
+        branches_count: int | None = None,
+        store_type: str | None = None,
+        product_focus: str | None = None,
         offer_activity_setup: bool = False,
     ) -> tuple[User, Tenant]:
         """Create user + tenant + owner membership + seeded defaults.
@@ -124,17 +143,32 @@ class AuthService:
         entered through the provider or after a password reset) and no
         verification email is sent.
         """
-        from app.core.errors import ConflictError
+        from app.core.errors import ConflictError, ValidationError
+        from app.core.sectors import SECTOR_APPLICATIONS
 
+        # The sector decides what the account opens on, so an unknown or not-yet-open one is
+        # refused BEFORE anything is created: a store that opens on an application the customer
+        # did not pick is worse than a signup that says "not yet".
+        # The application is the answer that decides the dashboard, the settings and the
+        # features, so there is no default for it any more: a caller that cannot say which
+        # application the customer chose does not get to pick one on their behalf.
+        if not application_key:
+            raise ValidationError("application_required")
+        sector = SECTOR_APPLICATIONS.get(application_key)
+        if sector is None:
+            raise ValidationError("unknown application")
+        if not sector.is_open:
+            raise ValidationError("application_not_open")
+
+        # A person's name is theirs, not something to guess from their mailbox: "hamed.adel"
+        # is not "Hamed Adel" and "info" is nobody. The signup form asks for it, so a caller
+        # without it is refused instead of being given a name it did not choose.
         local_part = email.split("@", 1)[0]
-        # Display name ignores plus-addressing and trailing unique suffixes
-        # ("hamed.adel+a12@x.com", "hamed.adel-3f2a1b@x.com" -> "Hamed Adel").
-        segments = [seg for seg in re.split(r"[._-]+", local_part.split("+", 1)[0]) if seg]
-        if len(segments) > 1 and re.fullmatch(r"\d+|[0-9a-f]{6,}", segments[-1]):
-            segments = segments[:-1]
-        display_name = " ".join(segments).strip().title() or local_part
-        tenant_name = tenant_name or display_name
-        full_name = full_name or display_name
+        cleaned_name = (full_name or "").strip()
+        if len(cleaned_name) < 2:
+            raise ValidationError("name_required")
+        tenant_name = tenant_name or cleaned_name
+        full_name = cleaned_name
 
         existing_email = (
             await session.execute(select(User).where(User.email == email.strip().lower()))
@@ -171,7 +205,12 @@ class AuthService:
                 raise ConflictError("tenant slug already taken")
 
         owner_role = (await session.execute(select(Role).where(Role.code == "owner"))).scalar_one()
-        tenant = Tenant(slug=tenant_slug, name=tenant_name, signup_visitor_id=visitor_id)
+        tenant = Tenant(
+            slug=tenant_slug,
+            name=tenant_name,
+            signup_visitor_id=visitor_id,
+            application_key=sector.key,
+        )
         if country_code is not None:
             tenant.country_code = country_code
         user = User(
@@ -179,6 +218,7 @@ class AuthService:
             password_hash=await hash_password_async(password) if password else "",
             full_name=full_name,
             email_verified=email_verified,
+            phone=phone,
         )
         session.add_all([tenant, user])
         await session.flush()
@@ -192,7 +232,9 @@ class AuthService:
         await session.flush()
         from app.platform.identity.bootstrap import seed_tenant_defaults
 
-        await seed_tenant_defaults(session, tenant.id)
+        await seed_tenant_defaults(
+            session, tenant.id, application_key=sector.key, owner_user_id=user.id
+        )
         if offer_activity_setup or terms_accepted is True:
             from app.core.tenancy import dispatch_signup_choices_hooks
 
@@ -200,7 +242,22 @@ class AuthService:
                 session,
                 tenant.id,
                 user.id,
-                {"offer_activity_setup": offer_activity_setup, "terms_accepted": terms_accepted},
+                {
+                    "offer_activity_setup": offer_activity_setup,
+                    "terms_accepted": terms_accepted,
+                    "branches_count": branches_count,
+                    "store_type": store_type,
+                    "product_focus": product_focus,
+                },
+            )
+        # The branches the form said the shop runs. Written after the workspace exists (bootstrap
+        # created it above) so the outlets have somewhere to live; Google sign-in never collected
+        # the answer, so it is left alone rather than guessed.
+        if branches_count:
+            from app.platform.identity.services.hierarchy import HierarchyService
+
+            await HierarchyService.ensure_signup_locations(
+                session, tenant.id, count=branches_count
             )
         from app.core.tenancy import dispatch_tenant_created_hooks
 
@@ -390,17 +447,11 @@ class AuthService:
         ).scalar_one_or_none()
 
         if user is None:
-            user, tenant = await AuthService.register(
-                session,
-                tenant_name=None,
-                tenant_slug=None,
-                email=email,
-                password=None,
-                full_name=full_name,
-                visitor_id=visitor_id,
-                email_verified=True,
-            )
-            tenant_id: uuid.UUID | None = tenant.id
+            # Google replaces the email field, not the form. An address we have never seen is a
+            # signup that still owes us the shop, the phone, the market and the accepted terms, so
+            # the callback sends the person to the completion screen instead of opening a store
+            # nobody described. Nothing is written here.
+            raise GoogleSignupRequired(email=email, full_name=full_name)
         else:
             if not user.is_active:
                 await _record_security_event(

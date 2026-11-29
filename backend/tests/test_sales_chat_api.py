@@ -108,6 +108,22 @@ def _thread(**kw) -> AIChatThread:
     )
 
 
+@pytest.fixture(autouse=True)
+def _open_the_gate(monkeypatch):
+    """These tests measure the chat thread, not the licence gate.
+
+    Every apparel router now declares a local gate that asks ``evaluate`` for a verdict, and a
+    hand-built session carries no installations, so the gate answered 403 and these tests were
+    measuring the gate instead of the thing they name. The verdict is opened here; the gate's own
+    behaviour is covered by tests/test_application_gate.py.
+    """
+    from app.platform.applications import dependencies
+
+    monkeypatch.setattr(
+        dependencies, "evaluate", lambda *args, **kwargs: dependencies.GateResult(True, "test")
+    )
+
+
 def _app(session: _FakeSession, *, role_code: str = "member") -> FastAPI:
     app = create_app()
 
@@ -115,8 +131,28 @@ def _app(session: _FakeSession, *, role_code: str = "member") -> FastAPI:
         return TenantContextLike(session, role_code)
 
     app.dependency_overrides[get_tenant_ctx] = _ctx
+
     _SESSIONS.append(session)
     return app
+
+
+#: Everything the chat surface asks for before it will answer: the addon capability that guards
+#: the AI routes, plus the legacy codes the bridge accepts in its place. These tests are about
+#: thread ownership, replay and tenancy, not about who may call what, and a hand-built context
+#: used to hold only ``analytics:read`` - so every request answered 403 and the tests were
+#: measuring the guards instead of the thread. The guards have their own suites.
+_CHAT_PERMISSIONS = {
+    "analytics:read",
+    "apparel.ai_support.use",
+    "apparel.ai_intelligence.view",
+    "ai:read",
+    "ai:write",
+    "ai:approve",
+    "conversations:read",
+    "conversations:write",
+    "settings:read",
+    "settings:write",
+}
 
 
 def TenantContextLike(session, role_code):  # noqa: N802 — mirrors the analytics test's shape
@@ -127,7 +163,7 @@ def TenantContextLike(session, role_code):  # noqa: N802 — mirrors the analyti
         user=AuthedUser(id=USER, tenant_id=TENANT, role_code=role_code),
         tenant_id=TENANT,
         role_code=role_code,
-        permission_codes={"analytics:read"},
+        permission_codes=_CHAT_PERMISSIONS,
     )
 
 

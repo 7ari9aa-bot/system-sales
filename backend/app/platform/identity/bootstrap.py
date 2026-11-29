@@ -62,6 +62,8 @@ async def seed_tenant_defaults(
     tenant_id: uuid.UUID,
     *,
     include_subscription: bool = True,
+    application_key: str | None = None,
+    owner_user_id: uuid.UUID | None = None,
 ) -> dict:
     """Create the default rows a tenant needs to be operational.
 
@@ -163,19 +165,74 @@ async def seed_tenant_defaults(
     # plans/subscriptions columns it does not own.
     from app.platform.billing.service import BillingService
 
-    already_subscribed = await BillingService.has_any_subscription(session, tenant_id)
-    if include_subscription and not already_subscribed:
-        if not await BillingService.plan_exists(session, DEFAULT_PLAN_CODE):
-            logger.warning(
-                "tenant.seed_skipped_subscription tenant=%s reason=plan_missing code=%s",
-                tenant_id,
-                DEFAULT_PLAN_CODE,
+    if include_subscription:
+        # Billing owns the commercial side of a signup: the free plan that never ends, the
+        # fourteen days of Pro on top, and the plan rows themselves if `provision.py` never
+        # ran - so a signup can no longer land in a store that refuses to open. What each
+        # plan includes is the applications layer's to write, and it does that from its own
+        # licence hook: identity must not import it (the boundary test forbids the cycle).
+        created["billing"] = await BillingService.provision_signup(
+            session, tenant_id, application_key=application_key
+        )
+        created["subscription"] = bool(created["billing"].get("provisioned"))
+
+    # --- the store itself ---------------------------------------------------
+    #
+    # A tenant with no workspace is a shop with nowhere to keep its stock: the licence hook
+    # installs per WORKSPACE, so a signup that created none wrote no installation rows and
+    # every gated route answered 403 workspace_not_configured. Production proved it on
+    # 2026-11-29: a real signup wrote the tenant, the user, the plan, the trial and the
+    # inclusions, and no workspace at all - a store that could never open.
+    #
+    # Idempotent, because a backfill calls this on tenants that already have one, and
+    # `create_workspace` refuses a duplicate slug rather than failing the signup.
+    from app.platform.identity.services.hierarchy import HierarchyService
+
+    existing_workspace = (
+        await session.execute(
+            sa_text("SELECT id FROM workspaces WHERE tenant_id = :tenant_id LIMIT 1"),
+            {"tenant_id": tenant_id},
+        )
+    ).scalar_one_or_none()
+    if existing_workspace is None:
+        tenant_name, tenant_slug = (
+            await session.execute(
+                sa_text("SELECT name, slug FROM tenants WHERE id = :tenant_id"),
+                {"tenant_id": tenant_id},
             )
-        else:
-            await BillingService.start_trial(
-                session, tenant_id, plan_code=DEFAULT_PLAN_CODE, days=DEFAULT_TRIAL_DAYS
-            )
-            created["subscription"] = True
+        ).one()
+        await HierarchyService.create_workspace(
+            session, tenant_id, name=tenant_name, slug=tenant_slug
+        )
+        created["workspace"] = True
+    else:
+        created["workspace"] = False
+
+    # The owner has to be a MEMBER of that workspace, not only of the tenant. §151 keeps the
+    # two apart on purpose, and `X-Workspace-Id` is refused without a membership row - so a
+    # signup that skipped this left the owner unable to open the shop they had just created.
+    if owner_user_id is not None:
+        inserted_member = await session.execute(
+            sa_text(
+                "INSERT INTO workspace_memberships "
+                "(workspace_id, user_id, tenant_id, role_id, is_default) "
+                "SELECT w.id, :user_id, :tenant_id, r.id, TRUE "
+                "FROM workspaces w JOIN roles r ON r.code = 'owner' "
+                "WHERE w.tenant_id = :tenant_id "
+                "AND NOT EXISTS (SELECT 1 FROM workspace_memberships m "
+                "  WHERE m.workspace_id = w.id AND m.user_id = :user_id)"
+            ),
+            {"user_id": str(owner_user_id), "tenant_id": str(tenant_id)},
+        )
+        created["workspace_membership"] = bool(inserted_member.rowcount)
+
+    # The workspace now exists, so its install hook can read a licence: the plan and its
+    # inclusions are rows by this point. Idempotent, and the reason a fresh shop's screens
+    # answer instead of refusing.
+    from app.core.workspace_hooks import licence_granted
+
+    await licence_granted(session, tenant_id=tenant_id)
+    created["licence_installed"] = True
 
     # --- AI budget policy (§42) --------------------------------------------
     #

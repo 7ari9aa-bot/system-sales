@@ -41,6 +41,7 @@ def evaluate(
     *,
     workspace_configured: bool = True,
     allow_unconfigured: bool = False,
+    has_workspace: bool = True,
 ) -> GateResult:
     """Decide one application for one workspace.
 
@@ -51,6 +52,18 @@ def evaluate(
     escape hatch for a staged rollout, and the reason says which one happened.
     """
     if not workspace_configured:
+        if not has_workspace and application_key in facts.entitled_applications:
+            # A request with no workspace at all (a shop that signed up and whose
+            # workspace the onboarding screen has not created yet) has no installation
+            # rows to find - they belong to workspaces. Judging it by installations
+            # would refuse the very screens the signup needs, while the plan already
+            # covers the application. The tenant's licence is the fact here.
+            return GateResult(True, "entitled_without_workspace")
+        if not facts.has_live_subscription:
+            # Nothing was ever sold to this account: it is a signup, not a workspace
+            # that lost its licence. Refusing here deadlocked every new shop, because
+            # the setup screen that would install the application is itself gated.
+            return GateResult(True, "workspace_not_licensed_yet")
         if allow_unconfigured:
             return GateResult(True, "workspace_not_configured_allowed")
         return GateResult(False, "workspace_not_configured")
@@ -118,6 +131,7 @@ async def workspace_gate(
             allow_unconfigured=getattr(
                 get_settings(), "application_gate_allow_unconfigured", False
             ),
+            has_workspace=False,
         )
     if product_permission is not None:
         prefix = f"{product_permission}:"
@@ -147,7 +161,11 @@ async def workspace_gate(
             },
         )
         result = evaluate(
-            facts, application_key, workspace_configured=False, allow_unconfigured=allowed
+            facts,
+            application_key,
+            workspace_configured=False,
+            allow_unconfigured=allowed,
+            has_workspace=getattr(ctx, "workspace_id", None) is not None,
         )
         if not result.allowed:
             raise PermissionDeniedError(result.reason)

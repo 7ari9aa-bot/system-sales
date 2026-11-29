@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
@@ -21,7 +22,7 @@ class RegisterRequest(BaseModel):
     password: str = Field(min_length=8, max_length=128)
     tenant_name: str | None = Field(default=None, max_length=255)
     tenant_slug: str | None = Field(default=None, max_length=63, pattern=r"^[a-z0-9-]+$")
-    full_name: str | None = Field(default=None, max_length=255)
+    full_name: str = Field(min_length=2, max_length=255)
     # The anonymous id the website tracker keeps in localStorage. Optional, and
     # a malformed value is DROPPED, never a reason to refuse a signup: attribution
     # must not be able to break registration.
@@ -36,11 +37,70 @@ class RegisterRequest(BaseModel):
 
     captcha_token: str | None = Field(default=None, max_length=2048)
 
-    # The shop's own name, the market it trades in, and whether the owner accepted the terms. All
-    # optional: an email and a password alone still make an account, exactly as before.
-    shop_name: str | None = Field(default=None, max_length=255)
-    country_code: str | None = Field(default=None, max_length=2)
-    terms_accepted: bool | None = None
+    # Signup is a shop opening an account, not an email opening one: the form asks for the shop,
+    # the market, the owner's phone, the application and the terms, and the server refuses a
+    # payload missing any of them. They were optional here while the form was the only thing
+    # enforcing them, so an API caller could create a store with no name, no phone, no market and
+    # no accepted terms, and the chosen application could not be trusted either.
+    shop_name: str = Field(min_length=2, max_length=255)
+    country_code: str = Field(min_length=2, max_length=2)
+    terms_accepted: bool
+
+    # What the shop told us about itself, so the store it opens is shaped by the answers instead of
+    # by a default. Optional on the wire for one release so a tab opened before this deploy still
+    # finishes; the form always sends them, and the defaults are the honest ones (one branch,
+    # a shop on the street, mixed customers).
+    branches_count: int | None = Field(default=None, ge=1, le=50)
+    store_type: Literal["shop", "multi_branch", "online", "showroom"] | None = None
+    product_focus: Literal["men", "women", "kids", "mixed"] | None = None
+
+    @field_validator("terms_accepted")
+    @classmethod
+    def _terms_must_be_accepted(cls, value):
+        if value is not True:
+            raise ValueError("terms_accepted must be true to open a store")
+        return value
+
+    @field_validator("country_code", mode="before")
+    @classmethod
+    def _normalise_country(cls, value):
+        """Accept "eg", " EG " and store "EG" — a market is not a reason to refuse a signup."""
+        if value is None:
+            return None
+        text = str(value).strip().upper()
+        if len(text) != 2 or not text.isalpha():
+            raise ValueError("country_code must be a two-letter market code")
+        return text
+
+    @field_validator("shop_name", mode="before")
+    @classmethod
+    def _clean_shop_name(cls, value):
+        if value is None:
+            return None
+        text = " ".join(str(value).split())
+        if len(text) < 2:
+            raise ValueError("shop_name is required")
+        return text
+
+    # The person the account belongs to, and the application it opens on. Both optional on the
+    # wire so an older client keeps working; a client that sends them gets the sector it asked
+    # for, and an unknown or not-yet-open sector is refused with a reason rather than silently
+    # opening a store the customer did not choose.
+    phone: str = Field(min_length=6, max_length=32)
+    application_key: str = Field(max_length=64, pattern=r"^[a-z_]+$")
+
+    @field_validator("phone", mode="before")
+    @classmethod
+    def _normalise_phone(cls, value):
+        """Keep digits and a leading +, drop the spaces and dashes people type."""
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError("phone must be a string")
+        cleaned = re.sub(r"[^0-9+]", "", value.strip())
+        if cleaned and not re.fullmatch(r"\+?[0-9]{7,20}", cleaned):
+            raise ValueError("phone must be 7 to 20 digits, optionally starting with +")
+        return cleaned or None
 
     @field_validator("shop_name", mode="before")
     @classmethod
@@ -74,6 +134,61 @@ class LoginRequest(BaseModel):
 class PasswordResetRequest(BaseModel):
     email: EmailStr
     captcha_token: str | None = Field(default=None, max_length=2048)
+
+
+class GoogleCompleteRequest(BaseModel):
+    """The rest of a signup Google could not fill in.
+
+    Google proves the address; it knows nothing about the shop. The ticket the callback issued
+    says which address was proven and which application was chosen, and everything else comes from
+    this body — the same required answers the email form sends.
+    """
+
+    ticket: str = Field(min_length=20, max_length=4096)
+    phone: str = Field(min_length=6, max_length=32)
+    shop_name: str = Field(min_length=2, max_length=255)
+    country_code: str = Field(min_length=2, max_length=2)
+    terms_accepted: bool
+    full_name: str | None = Field(default=None, max_length=255)
+    branches_count: int | None = Field(default=None, ge=1, le=50)
+    store_type: Literal["shop", "multi_branch", "online", "showroom"] | None = None
+    product_focus: Literal["men", "women", "kids", "mixed"] | None = None
+    visitor_id: str | None = Field(default=None, max_length=64)
+
+    @field_validator("terms_accepted")
+    @classmethod
+    def _terms_must_be_accepted(cls, value):
+        if value is not True:
+            raise ValueError("terms_accepted must be true to open a store")
+        return value
+
+    @field_validator("country_code", mode="before")
+    @classmethod
+    def _normalise_country(cls, value):
+        if value is None:
+            return None
+        text = str(value).strip().upper()
+        if len(text) != 2 or not text.isalpha():
+            raise ValueError("country_code must be a two-letter market code")
+        return text
+
+    @field_validator("shop_name", mode="before")
+    @classmethod
+    def _clean_shop_name(cls, value):
+        if value is None:
+            return None
+        text = " ".join(str(value).split())
+        if len(text) < 2:
+            raise ValueError("shop_name is required")
+        return text
+
+    @field_validator("phone", mode="before")
+    @classmethod
+    def _normalise_phone(cls, value):
+        if value is None:
+            return None
+        digits = "".join(ch for ch in str(value) if ch.isdigit() or ch == "+")
+        return digits or None
 
 
 class VerifyEmailRequest(BaseModel):
@@ -516,7 +631,16 @@ class AccountClosureState(BaseModel):
 
 
 class WorkspaceMembershipOut(BaseModel):
-    """One workspace the person belongs to, as the switcher lists it."""
+    """One business the person belongs to, as the switcher lists it.
+
+    ``id`` is the ACCOUNT (tenant): the switcher compares it with the account the
+    session is in, and it is what a business is called everywhere in the product.
+    ``workspace_id`` is the hierarchy workspace inside that account — the value the
+    ``X-Workspace-Id`` header takes. They are not the same id and were being confused:
+    the switcher sent the account id as the header, the server looked for a workspace
+    with that id, found none and answered 403 "workspace not available for this
+    tenant", so a shop that switched businesses landed on a dead app.
+    """
 
     id: uuid.UUID
     name: str
@@ -524,6 +648,7 @@ class WorkspaceMembershipOut(BaseModel):
     role_code: str | None = None
     lifecycle_state: str
     is_active: bool
+    workspace_id: uuid.UUID | None = None
 
 
 class WorkspaceOverviewOut(BaseModel):

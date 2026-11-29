@@ -65,6 +65,13 @@ _ALLOWED_PUBLIC_ROUTES: frozenset[str] = frozenset(
         # instead of showing a country picker. See platform/routers/telemetry.py.
         "GET /api/v1/public/geo",
         "POST /api/v1/auth/register",
+        # Google signup completion: the person has no tenant yet — that is the point of the
+        # route, which CREATES the tenant, its workspace and membership from a server-signed
+        # 30-minute ticket naming the address Google just proved. There is no tenant context to
+        # bind because none exists; the ticket is the credential and the handler refuses any
+        # ticket it did not sign (400 google_ticket_expired). Covered by
+        # tests/test_signup_contract.py.
+        "POST /api/v1/auth/google/complete",
         "POST /api/v1/auth/login",
         "POST /api/v1/auth/refresh",
         "POST /api/v1/auth/logout",
