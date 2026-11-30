@@ -1,0 +1,1 @@
+"""Apparel Industry Application Package."""

@@ -499,3 +499,21 @@ export function apiCached(path, { ttlMs = DEFAULT_TTL_MS } = {}) {
   // The caller receives fresh server data whenever the cached response expires.
   return promise;
 }
+
+export const apiClient = {
+  get: (path, { params } = {}) => {
+    let url = path;
+    if (params) {
+      const query = new URLSearchParams();
+      Object.entries(params).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== "") query.append(k, v);
+      });
+      const qs = query.toString();
+      if (qs) url += (url.includes("?") ? "&" : "?") + qs;
+    }
+    return api(url).then((data) => ({ data }));
+  },
+  post: (path, body) => api(path, { method: "POST", body }).then((data) => ({ data })),
+  put: (path, body) => api(path, { method: "PUT", body }).then((data) => ({ data })),
+  delete: (path) => api(path, { method: "DELETE" }).then((data) => ({ data })),
+};

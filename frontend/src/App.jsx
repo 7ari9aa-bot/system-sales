@@ -39,6 +39,11 @@ const FacebookReelsPage = lazy(() => import('@/pages/facebook/FacebookReelsPage'
 const Customers = lazy(() => import('@/pages/Customers'));
 const Inventory = lazy(() => import('@/pages/Inventory'));
 const CashierApp = lazy(() => import('@/cashier/CashierApp'));
+const ApparelPosApp = lazy(() => import('@/apparel/pos'));
+const ApparelCatalogApp = lazy(() => import('@/apparel/catalog'));
+const ApparelInventoryApp = lazy(() => import('@/apparel/inventory'));
+const ApparelOrdersApp = lazy(() => import('@/apparel/orders'));
+const ApparelPurchasingApp = lazy(() => import('@/apparel/purchasing'));
 
 // وضع معاينة الكاشير: يفتح مسار /cashier/* فقط بدون تسجيل دخول، لمعاينة الواجهة (بيانات تجريبية) على Vercel Preview.
 // vite.config.js يمنع البناء تماماً لو اتفعّل مع بيئة الإنتاج، فلا يمكن أن يصل لمستخدمين حقيقيين.
@@ -119,12 +124,22 @@ const DashboardRoutes = () => (
     {CASHIER_PREVIEW && (
       <Route element={<DashboardLayout />}>
         <Route path="/cashier/*" element={<CashierApp />} />
+        <Route path="/apparel/pos/*" element={<ApparelPosApp />} />
+        <Route path="/apparel/catalog/*" element={<ApparelCatalogApp />} />
+        <Route path="/apparel/inventory/*" element={<ApparelInventoryApp />} />
+        <Route path="/apparel/orders/*" element={<ApparelOrdersApp />} />
+        <Route path="/apparel/purchasing/*" element={<ApparelPurchasingApp />} />
       </Route>
     )}
     <Route element={<ProtectedRoute />}>
       <Route element={<DashboardLayout />}>
         {/* الكاشير داخل نفس الداشبورد والسايدبار الرئيسي. */}
         {!CASHIER_PREVIEW && <Route path="/cashier/*" element={<CashierApp />} />}
+        <Route path="/apparel/pos/*" element={<ApparelPosApp />} />
+        <Route path="/apparel/catalog/*" element={<ApparelCatalogApp />} />
+        <Route path="/apparel/inventory/*" element={<ApparelInventoryApp />} />
+        <Route path="/apparel/orders/*" element={<ApparelOrdersApp />} />
+        <Route path="/apparel/purchasing/*" element={<ApparelPurchasingApp />} />
         <Route path="/dashboard" element={<Home />} />
         <Route path="/inbox" element={<Inbox />} />
         {/* Instagram: one real page per section, so links, back and refresh keep your place. */}
