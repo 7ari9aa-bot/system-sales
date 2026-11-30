@@ -41,6 +41,7 @@ export default function ProductForm({
   uploadProgress = {},
   failedPhotos = 0,
   onRetryFailed,
+  onSwitchToBatch,
 }) {
   const isEdit = !!product;
   // أساس الـSKU من السيرفر (استعلام واحد). العدّ في المتصفح بقى خطة رجوع بس لنشر قديم بلا الـendpoint.
@@ -255,29 +256,15 @@ export default function ProductForm({
         sku={product?.sku}
         canPrint={rows.length > 0}
         onPrintLabels={() => onPrintLabels?.(rows)}
+        onSwitchToBatch={!isEdit ? onSwitchToBatch : undefined}
       />
 
       <div className={WRAP}>
-        {/* الكارت الأول الموحّد: صور الموديل على اليمين وبيانات الموديل على اليسار + إرشاد الذكاء الاصطناعي */}
-        <div className={`${CARD} ${CARD_PAD} flex animate-up flex-col gap-6 [animation-delay:.15s]`}>
-          {/* تنبيه وشرح أهمية الصور للذكاء الاصطناعي */}
-          <div className="flex items-start gap-3 rounded-2xl border border-amber-500/25 bg-amber-500/5 p-4 text-xs text-amber-950 dark:text-amber-100">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600">
-              <Sparkles className="h-4 w-4" />
-            </div>
-            <div className="space-y-1">
-              <p className="font-bold text-[14px] text-amber-900 dark:text-amber-200">
-                لماذا تعد صور الموديلات ضرورية للنظام؟
-              </p>
-              <p className="text-[12.5px] leading-relaxed text-muted-foreground">
-                يستخدم الذكاء الاصطناعي (AI) صور الموديلات للتعرّف البصري عليها ومطابقتها فوراً عندما يرسل العميل صورة قطعة في محادثات واتساب أو إنستجرام، ليخبر العميل بتوفر مقاساته وألوانه وأسعاره بدقة وسرعة دون انتظار الرد اليدوي.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
+        {/* الكارت الأول الموحّد: صور الموديل على اليمين وبيانات الموديل على اليسار */}
+        <div className={`${CARD} ${CARD_PAD} flex animate-up flex-col gap-4 [animation-delay:.15s]`}>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             {/* في الواجهة العربية RTL: العمود الأول يظهر على اليمين وهو مخصص لصور الموديل كجزء مدمج من الكارت */}
-            <div className="lg:col-span-4 order-1">
+            <div className="lg:col-span-4 xl:col-span-3 order-1">
               <ProductImageCard
                 embedded
                 showSaveButtons={false}
@@ -299,8 +286,8 @@ export default function ProductForm({
               />
             </div>
 
-            {/* العمود الثاني يظهر على اليسار وهو لبيانات الموديل */}
-            <div className="lg:col-span-8 order-2">
+            {/* العمود الثاني يظهر على اليسار وهو لبيانات الموديل باستغلال كامل عرض الشاشة */}
+            <div className="lg:col-span-8 xl:col-span-9 order-2">
               <ProductBasicsSection
                 form={form}
                 onPatch={patch}

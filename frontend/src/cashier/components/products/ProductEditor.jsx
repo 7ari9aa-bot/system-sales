@@ -2,6 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import ProductForm from "@/cashier/components/products/ProductForm";
+import BatchProductIntake from "@/cashier/components/products/BatchProductIntake";
 import { nextProductSeed } from "@/cashier/components/products/productSeed";
 import BarcodeLabelsDialog from "@/cashier/components/products/BarcodeLabelsDialog";
 import { GLOW, PAGE } from "@/cashier/components/products/formStyles";
@@ -12,6 +13,7 @@ import { createSaveGuard } from "@/cashier/lib/saveOnce";
 // شاشة إضافة / تعديل منتج (تُستخدم من مسار الإضافة ومسار التعديل).
 export default function ProductEditor({ product }) {
   const navigate = useNavigate();
+  const [mode, setMode] = useState("single");
   const [labels, setLabels] = useState(null);
   const [formKey, setFormKey] = useState(0);
   // بيانات المحل اللي بتتكرر (موسم/فئة/ماركة/خامة) بتفضل في النموذج بعد الحفظ، فإدخال الموديل اللي بعده
@@ -92,27 +94,32 @@ export default function ProductEditor({ product }) {
     <div className={PAGE}>
       <div className={GLOW} />
 
-      <ProductForm
-        key={formKey}
-        product={product}
-        seed={seed}
-        onCancel={handleCancel}
-        onPrintLabels={(rows) => setLabels({ rows, name: product?.name ?? "منتج جديد" })}
-        onSubmit={handleSubmit}
-        isSaving={isSaving}
-        uploadProgress={uploadProgress}
-        failedPhotos={failedPhotos.length}
-        onRetryFailed={async () => {
-          const id = product?.id;
-          if (!id) return;
-          setUploadProgress({});
-          const { failed } = await retryFailedImages(id, failedPhotos, {
-            onProgress: (index, state) => setUploadProgress((prev) => ({ ...prev, [index]: state })),
-          });
-          setFailedPhotos(failed);
-          if (failed.length === 0) toast.success("كل الصور اترفعت");
-        }}
-      />
+      {!isEdit && mode === "batch" ? (
+        <BatchProductIntake onSwitchToSingle={() => setMode("single")} />
+      ) : (
+        <ProductForm
+          key={formKey}
+          product={product}
+          seed={seed}
+          onCancel={handleCancel}
+          onPrintLabels={(rows) => setLabels({ rows, name: product?.name ?? "منتج جديد" })}
+          onSubmit={handleSubmit}
+          isSaving={isSaving}
+          uploadProgress={uploadProgress}
+          failedPhotos={failedPhotos.length}
+          onSwitchToBatch={() => setMode("batch")}
+          onRetryFailed={async () => {
+            const id = product?.id;
+            if (!id) return;
+            setUploadProgress({});
+            const { failed } = await retryFailedImages(id, failedPhotos, {
+              onProgress: (index, state) => setUploadProgress((prev) => ({ ...prev, [index]: state })),
+            });
+            setFailedPhotos(failed);
+            if (failed.length === 0) toast.success("كل الصور اترفعت");
+          }}
+        />
+      )}
 
       <BarcodeLabelsDialog open={!!labels} onOpenChange={(o) => !o && setLabels(null)} rows={labels?.rows ?? []} productName={labels?.name ?? ""} />
     </div>
