@@ -133,6 +133,9 @@ IDEMPOTENT_PATHS: tuple[str, ...] = (
     "/api/v1/purchase-orders",
     "/api/v1/supplier-payments",
     "/api/v1/supplier-returns",
+    # Single and batch product creation / intake: a network retry must replay the product ID
+    # and generated barcodes rather than creating duplicate products or extra opening stock.
+    "/api/v1/products",
     "/api/v1/billing",  # start-trial, usage metering (money)
     "/api/v1/marketing/campaigns",  # campaign send / broadcast
     "/api/v1/marketing/touchpoints",  # outbound touchpoint

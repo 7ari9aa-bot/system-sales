@@ -20,9 +20,9 @@ const seg = (v) => encodeURIComponent(String(v));
 // The kinds of stored code a till can scan (the same four the backend resolves a scan against).
 const SCANNABLE_CODE_TYPES = ["ean", "gtin", "upc", "barcode"];
 const text = (v) => String(v ?? "").trim();
-const post = (path, body) => api(path, { method: "POST", body });
-const patch = (path, body) => api(path, { method: "PATCH", body });
-const put = (path, body) => api(path, { method: "PUT", body });
+const post = (path, body, opts = {}) => api(path, { method: "POST", body, ...opts });
+const patch = (path, body, opts = {}) => api(path, { method: "PATCH", body, ...opts });
+const put = (path, body, opts = {}) => api(path, { method: "PUT", body, ...opts });
 
 /** URL-safe, unique slug. Arabic titles have no ASCII letters, so we fall back to a token. */
 export function makeSlug(title, token = Date.now().toString(36)) {
@@ -248,7 +248,7 @@ export const catalogApi = {
    * endpoint answers 404, and only then does the older step-by-step chain run (kept intact below,
    * so a rollback of the backend can never break the form).
    */
-  async createProduct(input, { warehouseId, slugToken } = {}) {
+  async createProduct(input, { warehouseId, slugToken, idempotencyKey } = {}) {
     const errors = validateProduct(input);
     if (errors.length) throw new RangeError(errors.join(" • "));
     // Caught here rather than by the server: an opening balance needs a warehouse to land in.
@@ -257,7 +257,7 @@ export const catalogApi = {
     }
 
     try {
-      return await createProductInOneRequest(input, { warehouseId, slugToken });
+      return await createProductInOneRequest(input, { warehouseId, slugToken, idempotencyKey });
     } catch (e) {
       if (!isMissingIntakeEndpoint(e)) throw e;
       return createProductStepByStep(input, { warehouseId, slugToken });
@@ -321,7 +321,7 @@ function unitCost(value) {
   return n.toFixed(4);
 }
 
-async function createProductInOneRequest(input, { warehouseId, slugToken }) {
+async function createProductInOneRequest(input, { warehouseId, slugToken, idempotencyKey } = {}) {
   const season = String(input.season ?? "").trim();
   const fabric = materialText(input.material);
   const body = {
@@ -336,6 +336,7 @@ async function createProductInOneRequest(input, { warehouseId, slugToken }) {
       ...(input.fit ? { fit: input.fit } : {}),
       ...(input.sizeChart ? { size_chart: input.sizeChart } : {}),
       ...(input.targetGender ? { gender: input.targetGender } : {}),
+      ...(input.attributes || {}),
     },
     status: "active",
     warehouse_id: warehouseId || null,
@@ -352,7 +353,8 @@ async function createProductInOneRequest(input, { warehouseId, slugToken }) {
       unit_cost: unitCost(v.unitCost ?? input.unitCost),
     })),
   };
-  const saved = await post("/products/intake", body);
+  const headers = idempotencyKey ? { "Idempotency-Key": String(idempotencyKey) } : undefined;
+  const saved = await post("/products/intake", body, headers ? { headers } : undefined);
   return {
     product: { ...saved, status: saved?.status ?? "active" },
     variants: saved?.variants ?? [],
