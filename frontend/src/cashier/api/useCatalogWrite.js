@@ -40,7 +40,11 @@ export async function saveProductWithDistribution(input, warehouseId, { idempote
     stock: plan.primaryStock[v.id ?? v.sku] ?? Number(v.stock ?? 0),
   }));
   const key = idempotencyKey || input?.idempotencyKey;
-  const created = await catalogApi.createProduct({ ...input, variants }, { warehouseId, idempotencyKey: key });
+  // slugToken ثابت لكل محاولة: لو الطلب اتبعت بنفس الـidempotency key لازم الـbody يكون متطابق
+  // بايت ببايت، والـslug جزء من الـbody. لو مفيش slugToken ثابت، makeSlug بتستخدم Date.now()
+  // وكل إعادة محاولة بتولّد slug مختلف فالباك بيرفض المفتاح.
+  const slugToken = input?.slugToken || key || input?.id;
+  const created = await catalogApi.createProduct({ ...input, variants }, { warehouseId, slugToken, idempotencyKey: key });
 
   const bySku = new Map((created?.variants ?? []).map((v) => [String(v.sku ?? "").trim(), v.id]));
   const failed = [];

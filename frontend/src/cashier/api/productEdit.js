@@ -39,10 +39,13 @@ export function productToForm(
     // The stored code's own id, so correcting it can replace that row instead of piling a second one on.
     barcodeId: identifierIdsByVariant[v.id] ?? "",
     isActive: v.is_active !== false,
+    unitCost: v.unit_cost != null ? String(v.unit_cost) : "",
     // حد التنبيه بيتحمّل مع التركيبة: من غيره الشاشة كانت بتفتح على صفر وتحفظ صفر.
     reorderLevel: String(reorderByVariant[v.id] ?? 0),
   }));
   const uniq = (xs) => [...new Set(xs.filter(Boolean))];
+  const firstCost = variants.find((v) => v.unitCost !== "")?.unitCost;
+  const cost = firstCost ?? (product.unit_cost != null ? String(product.unit_cost) : (product.unitCost ?? ""));
   return {
     id: product.id,
     name: product.title ?? "",
@@ -51,6 +54,9 @@ export function productToForm(
     brandId: product.brand_id ?? "",
     season: product.season ?? "",
     material: materialText(product.material),
+    targetGender: product.attributes?.gender ?? product.targetGender ?? product.gender ?? "",
+    unitCost: cost,
+    attributes: product.attributes || {},
     sku: variants[0]?.sku ?? "",
     colors: uniq(variants.map((v) => v.color)),
     sizes: uniq(variants.map((v) => v.size)),
@@ -72,6 +78,15 @@ export function planProductEdit(before, after) {
   if (text(after.season) !== text(before.season)) product.season = text(after.season) || null;
   // الخامة بتتقارن وتتبعت بعد التشذيب: الفاضي بيتبعت null (يمسح الخامة)، والنص "null" مش خامة.
   if (materialText(after.material) !== materialText(before.material)) product.material = materialText(after.material) || null;
+  // الفئة المستهدفة (الجنس) بتتحفظ في attributes.gender
+  const nextGender = text(after.targetGender);
+  const prevGender = text(before.targetGender);
+  if (nextGender !== prevGender) {
+    product.attributes = {
+      ...(before.attributes || {}),
+      gender: nextGender || null,
+    };
+  }
 
   const byId = new Map(before.variants.map((v) => [v.id, v]));
   const variantPatches = [];

@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import ProductForm from "./ProductForm";
+import ProductForm, { isFormDirty } from "./ProductForm";
 
 vi.mock("@/cashier/api/useCatalogWrite", () => ({
   useWarehouses: () => ({ data: [{ id: "w-1", name: "المخزن الرئيسي", is_active: true }] }),
@@ -56,5 +56,24 @@ describe("ProductForm unified single and multi-model intake", () => {
   it("does not render duplicate separate mode buttons in the form", () => {
     const html = draw();
     expect(html).not.toContain("توريد دفعة موديلات سريعة (إدخال متعدد)");
+  });
+
+  describe("isFormDirty validation", () => {
+    it("returns false for pristine empty models", () => {
+      expect(isFormDirty({}, [{ name: "", sellPrice: "", rows: [], colors: [], sizes: [], totalQuantity: "" }])).toBe(false);
+    });
+
+    it("returns true when model has a name", () => {
+      expect(isFormDirty({}, [{ name: "فستان ورد", sellPrice: "", rows: [] }])).toBe(true);
+    });
+
+    it("returns true when model has a sell price", () => {
+      expect(isFormDirty({}, [{ name: "", sellPrice: "150", rows: [] }])).toBe(true);
+    });
+
+    it("returns true when model has variants or colors", () => {
+      expect(isFormDirty({}, [{ name: "", sellPrice: "", colors: ["أحمر"], rows: [] }])).toBe(true);
+      expect(isFormDirty({}, [{ name: "", sellPrice: "", rows: [{ id: "r1" }] }])).toBe(true);
+    });
   });
 });

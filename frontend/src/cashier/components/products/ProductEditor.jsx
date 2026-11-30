@@ -100,6 +100,7 @@ export default function ProductEditor({ product }) {
             // تنبيهات فشل توزيع المخزون
             const split = created?.distribution;
             if (split?.failed?.length) {
+              values.onModelStatusChange?.(m.id, { failedDistribution: split.failed });
               toast.warning(`الموديل (${m.name}) اتحفظ لكن تعذّر توزيع رصيد المخازن: ${split.failed.map((f) => `${f.warehouseName}: ${f.message}`).join("، ")}`);
             }
 

@@ -62,6 +62,25 @@ describe("planProductEdit sends only what changed", () => {
     const plan = planProductEdit(b, { ...structuredClone(b), name: "اسم جديد" });
     expect(plan.product).toEqual({ title: "اسم جديد" });
   });
+  it("reads targetGender and unitCost from backend shape", () => {
+    const b = productToForm({
+      ...backend,
+      attributes: { gender: "نسائي" },
+      variants: [{ ...backend.variants[0], unit_cost: "120.50" }],
+    });
+    expect(b.targetGender).toBe("نسائي");
+    expect(b.unitCost).toBe("120.50");
+  });
+  it("changing targetGender patches attributes.gender", () => {
+    const b = productToForm({ ...backend, attributes: { gender: "رجالي" } });
+    const after = { ...structuredClone(b), targetGender: "أولادي" };
+    expect(planProductEdit(b, after).product).toEqual({ attributes: { gender: "أولادي" } });
+  });
+  it("clearing targetGender sets attributes.gender to null", () => {
+    const b = productToForm({ ...backend, attributes: { gender: "رجالي" } });
+    const after = { ...structuredClone(b), targetGender: "  " };
+    expect(planProductEdit(b, after).product).toEqual({ attributes: { gender: null } });
+  });
   it("a price change patches only that variant", () => {
     const after = structuredClone(before);
     after.variants[1].sellPrice = "500";

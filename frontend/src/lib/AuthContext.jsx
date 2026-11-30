@@ -9,7 +9,11 @@ import { setShopCurrency } from "@/cashier/lib/format";
  *  بيتحمل مرة واحدة: لو فيه توكنات بيجيب /auth/me، ولو فشلت بيمسح
  *  الجلسة. مفيش Base44 ولا Google — المصادقة من الـbackend فقط. */
 
-const AuthContext = createContext(null);
+export const AuthContext = createContext(null);
+
+export function useOptionalAuth() {
+  return useContext(AuthContext);
+}
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
