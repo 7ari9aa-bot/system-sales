@@ -85,7 +85,7 @@ def check_northflank(max_wait_seconds: int = 240):
             build_st = st.get("build", {}).get("status")
             deploy_st = st.get("deployment", {}).get("status")
             print(f"  - Service {name}: build={build_st}, deployment={deploy_st}")
-            if build_st in ("BUILDING", "QUEUED", "PENDING", "CLONING", "STARTING"):
+            if build_st in ("BUILDING", "QUEUED", "PENDING", "CLONING", "STARTING", "UPLOADING", "PUSHING", "INITIALIZING"):
                 any_building = True
                 all_ok = False
             elif build_st not in ("SUCCESS", "COMPLETED", "RUNNING"):
