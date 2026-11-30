@@ -48,7 +48,19 @@ def _secure(table: str, indexes: list[tuple[str, str]]) -> None:
     op.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
     op.execute(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")
     op.execute(POLICY.format(table=table))
-    op.execute(f"GRANT SELECT, INSERT, UPDATE, DELETE ON {table} TO sales_app")
+    # Guarded: CI runs `alembic upgrade head` before scripts/provision.py creates
+    # sales_app, so a hard GRANT here aborts the migration on every shard and on
+    # live-api. Same guard the other migrations use.
+    op.execute(
+        f"""
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sales_app') THEN
+                GRANT SELECT, INSERT, UPDATE, DELETE ON {table} TO sales_app;
+            END IF;
+        END $$;
+        """
+    )
     for name, column in indexes:
         op.execute(f"CREATE INDEX {name} ON {table} ({column})")
 
