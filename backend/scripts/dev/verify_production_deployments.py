@@ -60,22 +60,36 @@ def check_supabase():
     print("  -> Supabase: OK (All services healthy)")
 
 
-def check_northflank():
+def check_northflank(max_wait_seconds: int = 240):
     print("\n[2/3] Checking Northflank...")
     url = f"https://api.northflank.com/v1/projects/{NORTHFLANK_PROJECT_ID}/services"
-    status, data = _api_get(url, NORTHFLANK_TOKEN)
-    if status != 200:
-        raise RuntimeError(f"Northflank returned status {status}: {data}")
-    services = data.get("data", {}).get("services", [])
-    for s in services:
-        name = s.get("name")
-        st = s.get("status", {})
-        build_st = st.get("build", {}).get("status")
-        deploy_st = st.get("deployment", {}).get("status")
-        print(f"  - Service {name}: build={build_st}, deployment={deploy_st}")
-        if build_st not in ("SUCCESS", "COMPLETED", "RUNNING"):
-            raise RuntimeError(f"Northflank service {name} build failed: {build_st}")
-    print("  -> Northflank: OK (Services running / build success)")
+    start = time.time()
+    while time.time() - start < max_wait_seconds:
+        status, data = _api_get(url, NORTHFLANK_TOKEN)
+        if status != 200:
+            raise RuntimeError(f"Northflank returned status {status}: {data}")
+        services = data.get("data", {}).get("services", [])
+        all_ok = True
+        any_building = False
+        for s in services:
+            name = s.get("name")
+            st = s.get("status", {})
+            build_st = st.get("build", {}).get("status")
+            deploy_st = st.get("deployment", {}).get("status")
+            print(f"  - Service {name}: build={build_st}, deployment={deploy_st}")
+            if build_st in ("BUILDING", "QUEUED", "PENDING"):
+                any_building = True
+                all_ok = False
+            elif build_st not in ("SUCCESS", "COMPLETED", "RUNNING"):
+                raise RuntimeError(f"Northflank service {name} build failed: {build_st}")
+        if any_building:
+            print("    Northflank build in progress... waiting 10s...")
+            time.sleep(10)
+            continue
+        if all_ok:
+            print("  -> Northflank: OK (All services built and deployed)")
+            return
+    raise TimeoutError("Timed out waiting for Northflank build/deployment.")
 
 
 def check_vercel(expected_commit: str | None = None, max_wait_seconds: int = 240):
