@@ -37,9 +37,7 @@ _APPAREL_VALIDATORS = {
     "fiber_composition": validate_fiber_composition,
     "care_codes": validate_care_codes,
     "fit": lambda value: validate_choice(value, allowed=_FITS, field="fit"),
-    "fabric_type": lambda value: validate_choice(
-        value, allowed=_FABRIC_TYPES, field="fabric_type"
-    ),
+    "fabric_type": lambda value: validate_choice(value, allowed=_FABRIC_TYPES, field="fabric_type"),
     "collection": validate_collection,
     "country_of_origin": validate_country_of_origin,
 }

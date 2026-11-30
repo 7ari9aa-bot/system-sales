@@ -236,7 +236,10 @@ async def test_a_fact_with_nothing_to_post_writes_nothing(monkeypatch):
     monkeypatch.setattr(posting.FinancialService, "post_transaction", _explode)
 
     result = await posting.post_refund(
-        _StubSession(None), uuid.uuid4(), refund_id=uuid.uuid4(), order_id=uuid.uuid4(),
+        _StubSession(None),
+        uuid.uuid4(),
+        refund_id=uuid.uuid4(),
+        order_id=uuid.uuid4(),
         total_refund="0",
     )
 
@@ -251,10 +254,7 @@ def test_the_financial_module_names_no_currency_of_its_own():
     offenders = [
         path.name
         for path in FINANCIAL.glob("*.py")
-        if any(
-            literal in path.read_text(encoding="utf-8")
-            for literal in ('"SAR"', "'SAR'")
-        )
+        if any(literal in path.read_text(encoding="utf-8") for literal in ('"SAR"', "'SAR'"))
     ]
     assert offenders == []
 

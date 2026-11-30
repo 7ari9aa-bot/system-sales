@@ -246,9 +246,7 @@ async def post_sale(
         tenant_id,
         reference_type=ORDER,
         reference_id=order_id,
-        entries=sale_entries(
-            order_id=order_id, total=total, tax=tax, shipping=shipping, paid=paid
-        ),
+        entries=sale_entries(order_id=order_id, total=total, tax=tax, shipping=shipping, paid=paid),
         description=f"Revenue recognition for sale {order_id}",
     )
 
