@@ -331,6 +331,11 @@ async function createProductInOneRequest(input, { warehouseId, slugToken }) {
     brand_id: input.brandId || null,
     season: season || null,
     material: fabric || null,
+    attributes: {
+      ...(input.fit ? { fit: input.fit } : {}),
+      ...(input.sizeChart ? { size_chart: input.sizeChart } : {}),
+      ...(input.targetGender ? { gender: input.targetGender } : {}),
+    },
     status: "active",
     warehouse_id: warehouseId || null,
     variants: input.variants.map((v) => ({

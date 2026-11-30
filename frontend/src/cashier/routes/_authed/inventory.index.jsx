@@ -1,11 +1,12 @@
 import { Link } from "react-router-dom";
 import { useState } from "react";
-import { ClipboardList, Download, History, Percent, Printer, Upload } from "lucide-react";
+import { ClipboardList, Download, History, LayoutGrid, Percent, Printer, TableProperties, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/cashier/components/ui/button";
 import StockFilters from "@/cashier/components/inventory/StockFilters";
 import InventoryProductGrid from "@/cashier/components/inventory/InventoryProductGrid";
 import InventoryGridSkeleton from "@/cashier/components/inventory/InventoryGridSkeleton";
+import SizeMatrixTable from "@/cashier/components/inventory/SizeMatrixTable";
 import ProductDetailsDialog from "@/cashier/components/inventory/ProductDetailsDialog";
 import VariantMovementsDialog from "@/cashier/components/inventory/VariantMovementsDialog";
 import SeasonMarkdownDialog from "@/cashier/components/inventory/SeasonMarkdownDialog";
@@ -42,6 +43,7 @@ export default function InventoryPage() {
   const [movementsOf, setMovementsOf] = useState(null);
   const [detailsOf, setDetailsOf] = useState(null);
   const [markdownOpen, setMarkdownOpen] = useState(false);
+  const [viewMode, setViewMode] = useState("matrix");
 
   // Search and status are filtered ON THE SERVER, so they reach every variant and the status can
   // never disagree with the backend rule. The totals below come from the summary endpoint, which
@@ -135,14 +137,38 @@ export default function InventoryPage() {
         />
       </div>
 
-      <StockFilters
-        values={filters}
-        onChange={setFilters}
-        categories={categories.data ?? []}
-        brands={brands.data ?? []}
-        seasons={seasons.data ?? []}
-        materials={materials.data ?? []}
-      />
+      <div className="flex items-center justify-between gap-3">
+        <StockFilters
+          values={filters}
+          onChange={setFilters}
+          categories={categories.data ?? []}
+          brands={brands.data ?? []}
+          seasons={seasons.data ?? []}
+          materials={materials.data ?? []}
+        />
+        <div className="hidden md:flex items-center gap-1 rounded-xl border border-border bg-white p-1 shrink-0 self-start mt-1">
+          <Button
+            type="button"
+            variant={viewMode === "matrix" ? "default" : "ghost"}
+            size="sm"
+            className="h-8 gap-1.5 text-xs font-semibold"
+            onClick={() => setViewMode("matrix")}
+          >
+            <TableProperties className="h-3.5 w-3.5" />
+            <span>مصفوفة المقاسات</span>
+          </Button>
+          <Button
+            type="button"
+            variant={viewMode === "grid" ? "default" : "ghost"}
+            size="sm"
+            className="h-8 gap-1.5 text-xs font-semibold"
+            onClick={() => setViewMode("grid")}
+          >
+            <LayoutGrid className="h-3.5 w-3.5" />
+            <span>بطاقات الأصناف</span>
+          </Button>
+        </div>
+      </div>
 
       {stock.isError ? (
         <div role="alert" className="rounded-2xl border border-[#E3DED4] bg-white p-6 text-center text-[13px]">
@@ -154,6 +180,8 @@ export default function InventoryPage() {
         </div>
       ) : stock.isPending ? (
         <InventoryGridSkeleton />
+      ) : viewMode === "matrix" ? (
+        <SizeMatrixTable rows={rows} onOpenModel={setDetailsOf} />
       ) : (
         <InventoryProductGrid rows={rows} onOpen={setDetailsOf} onShowLow={() => setFilters((f) => ({ ...f, status: "low" }))} />
       )}

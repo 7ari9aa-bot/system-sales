@@ -415,11 +415,17 @@ async def _get_product_details(
         await _availability_map(session, tenant_id, [v.id for v in active]) if show_stock else {}
     )
     prices = await _unit_prices(session, tenant_id, variant_rows) if show_prices else {}
+    attrs = product.attributes or {}
     return {
         "product_id": str(product.id),
         "title": product.title,
         "description": product.description,
-        "attributes": product.attributes or {},
+        "season": product.season,
+        "material": product.material,
+        "fit": attrs.get("fit"),
+        "size_chart": attrs.get("size_chart"),
+        "care_instructions": attrs.get("care_instructions"),
+        "attributes": attrs,
         "variants": [
             {
                 "variant_id": str(variant.id),

@@ -20,11 +20,6 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.apparel.catalog.router import router as apparel_catalog_router
-from app.apparel.inventory.router import router as apparel_inventory_router
-from app.apparel.orders.router import router as apparel_orders_router
-from app.apparel.pos.router import router as apparel_pos_router
-from app.apparel.purchasing.router import router as apparel_purchasing_router
 from app.core.activity_setup import router as activity_setup_router
 from app.core.config import get_settings
 from app.core.context import actor_kind_contextvar, credentials_audit_contextvar
@@ -561,11 +556,6 @@ def create_app() -> FastAPI:
         dead_stock_router,
         season_markdown_router,
         voice_sessions_router,
-        apparel_pos_router,
-        apparel_catalog_router,
-        apparel_inventory_router,
-        apparel_orders_router,
-        apparel_purchasing_router,
     ):
         api_v1.include_router(router)
     app.include_router(api_v1)

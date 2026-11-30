@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Save, Trash2 } from "lucide-react";
+import { Layers, Plus, Save, Trash2 } from "lucide-react";
 import { Button } from "@/cashier/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/cashier/components/ui/dialog";
 import { Input } from "@/cashier/components/ui/input";
@@ -9,6 +9,7 @@ import { searchCatalog } from "@/cashier/api/catalogAdapter";
 import { addLine, buildPurchaseOrder, linesTotal, parseCost, piecesOf } from "@/cashier/api/purchasingAdapter";
 import { shopToday } from "@/cashier/lib/period";
 import { fmtInt, fmtMoney } from "@/cashier/lib/format";
+import SizeCurveModal from "./SizeCurveModal";
 
 const blank = () => ({ supplierId: "", date: shopToday(), lines: [], note: "", receiveNow: true });
 
@@ -21,6 +22,7 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
   const [qty, setQty] = useState("1");
   const [unitCost, setUnitCost] = useState("");
   const [localError, setLocalError] = useState("");
+  const [curveOpen, setCurveOpen] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -58,6 +60,23 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
     setPicked(null);
     setQty("1");
     setUnitCost("");
+  }
+
+  function handleAddCurveLines(newLines) {
+    let current = form.lines;
+    for (const line of newLines) {
+      const r = addLine(current, {
+        variantId: line.variantId,
+        label: line.label,
+        qty: String(line.qty),
+        unitCost: String(line.unitCost),
+      });
+      if (r.ok) {
+        current = r.lines;
+      }
+    }
+    set("lines", current);
+    setLocalError("");
   }
 
   function submit() {
@@ -102,7 +121,19 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
         </div>
 
         <div className="rounded-xl border border-border p-3">
-          <p className="mb-2 text-xs font-bold text-muted-foreground">إضافة بند</p>
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-xs font-bold text-muted-foreground">إضافة بند</p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="text-xs h-7 gap-1.5 border-primary/30 text-primary hover:bg-primary/5 font-semibold"
+              onClick={() => setCurveOpen(true)}
+            >
+              <Layers className="h-3.5 w-3.5" />
+              <span>إدخال سيريا / دستة مقاسات</span>
+            </Button>
+          </div>
           <div className="grid gap-2 sm:grid-cols-[1fr_90px_120px_auto]">
             <div className="relative">
               <Input
@@ -183,6 +214,13 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
             </Button>
           </div>
         </div>
+
+        <SizeCurveModal
+          open={curveOpen}
+          onOpenChange={setCurveOpen}
+          catalog={catalog}
+          onAddLines={handleAddCurveLines}
+        />
       </DialogContent>
     </Dialog>
   );

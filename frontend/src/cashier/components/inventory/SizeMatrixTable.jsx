@@ -1,0 +1,264 @@
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { AlertCircle, CheckCircle2, ChevronRight, Layers, Package, PackageX, Printer, Search, Shirt } from "lucide-react";
+import { Button } from "@/cashier/components/ui/button";
+import { Input } from "@/cashier/components/ui/input";
+import { Badge } from "@/cashier/components/ui/badge";
+import { sizeRank } from "@/cashier/lib/variantPicker";
+import { fmtInt } from "@/cashier/lib/format";
+
+/**
+ * مصفوفة المقاسات والنواقص لتجار الملابس.
+ * تتيح فحص الموديلات بنظرة واحدة، وتحديد المقاسات المكسورة (Broken Curves) التي نفدت من الرف.
+ */
+export default function SizeMatrixTable({ rows = [], onOpenModel }) {
+  const [filterBrokenOnly, setFilterBrokenOnly] = useState(false);
+  const [search, setSearch] = useState("");
+
+  // تجميع الصفوف حسب الموديل
+  const modelMatrix = useMemo(() => {
+    const map = new Map();
+
+    for (const v of rows) {
+      const modelKey = String(v.productId || v.productName);
+      if (!map.has(modelKey)) {
+        map.set(modelKey, {
+          id: modelKey,
+          name: v.productName || "موديل بلا اسم",
+          season: v.season || "—",
+          material: v.material || "—",
+          colors: new Set(),
+          variantsBySize: new Map(),
+          totalStock: 0,
+          outCount: 0,
+          lowCount: 0,
+          totalVariants: 0,
+        });
+      }
+
+      const item = map.get(modelKey);
+      if (v.color) item.colors.add(v.color);
+      const sizeName = String(v.size || "مقاس واحد").trim();
+      const currentSizeList = item.variantsBySize.get(sizeName) || [];
+      currentSizeList.push(v);
+      item.variantsBySize.set(sizeName, currentSizeList);
+
+      const st = Number(v.stock) || 0;
+      item.totalStock += st;
+      item.totalVariants += 1;
+      if (st <= 0) item.outCount += 1;
+      else if (v.threshold && st <= Number(v.threshold)) item.lowCount += 1;
+    }
+
+    return [...map.values()].map((m) => {
+      // تصنيف حالة السيريا
+      let curveStatus = "balanced"; // سيريا متوازنة
+      if (m.totalStock <= 0) {
+        curveStatus = "empty"; // نفد بالكامل
+      } else if (m.outCount > 0) {
+        curveStatus = "broken"; // مقاسات مكسورة
+      } else if (m.lowCount > 0) {
+        curveStatus = "low"; // مقاسات قاربت على النفاد
+      }
+
+      // ترتيب المقاسات
+      const sortedSizes = [...m.variantsBySize.keys()].sort((a, b) => {
+        const [ra, rb] = [sizeRank(a), sizeRank(b)];
+        return ra[0] - rb[0] || ra[1] - rb[1] || a.localeCompare(b, "ar");
+      });
+
+      return {
+        ...m,
+        curveStatus,
+        sortedSizes,
+        colorsList: [...m.colors],
+      };
+    });
+  }, [rows]);
+
+  // التصفية والبحث
+  const filtered = useMemo(() => {
+    return modelMatrix.filter((m) => {
+      if (filterBrokenOnly && m.curveStatus !== "broken") return false;
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        const matchName = m.name.toLowerCase().includes(q);
+        const matchMat = m.material.toLowerCase().includes(q);
+        const matchSeason = m.season.toLowerCase().includes(q);
+        if (!matchName && !matchMat && !matchSeason) return false;
+      }
+      return true;
+    });
+  }, [modelMatrix, filterBrokenOnly, search]);
+
+  const brokenTotal = useMemo(() => {
+    return modelMatrix.filter((m) => m.curveStatus === "broken").length;
+  }, [modelMatrix]);
+
+  return (
+    <div className="space-y-3">
+      {/* شريط أدوات مصفوفة المقاسات */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-white p-3 shadow-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant={filterBrokenOnly ? "default" : "outline"}
+            size="sm"
+            className="text-xs h-8 gap-1.5 font-semibold"
+            onClick={() => setFilterBrokenOnly(!filterBrokenOnly)}
+          >
+            <AlertCircle className="h-3.5 w-3.5" />
+            <span>عرض المقاسات المكسورة فقط ({brokenTotal})</span>
+          </Button>
+
+          {filterBrokenOnly && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-xs h-8 text-muted-foreground"
+              onClick={() => setFilterBrokenOnly(false)}
+            >
+              عرض كل الموديلات
+            </Button>
+          )}
+        </div>
+
+        <div className="relative w-full sm:w-64">
+          <Search className="pointer-events-none absolute inset-y-0 end-2.5 my-auto h-3.5 w-3.5 text-muted-foreground" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="بحث بالموديل أو الخامة أو الموسم..."
+            className="h-8 text-xs pe-8"
+          />
+        </div>
+      </div>
+
+      {/* جدول مصفوفة المقاسات */}
+      <div className="overflow-x-auto rounded-xl border border-border bg-white shadow-xs">
+        <table className="w-full text-start text-xs">
+          <thead>
+            <tr className="border-b border-border bg-muted/40 text-muted-foreground">
+              <th className="px-4 py-3 text-start font-semibold">الموديل والمواصفات</th>
+              <th className="px-3 py-3 text-start font-semibold">حالة السيريا</th>
+              <th className="px-4 py-3 text-start font-semibold">مصفوفة المقاسات والأرصدة الحالية</th>
+              <th className="px-3 py-3 text-center font-semibold">إجمالي القطع</th>
+              <th className="px-3 py-3 text-end font-semibold">إجراءات</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {filtered.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="py-8 text-center text-muted-foreground">
+                  {filterBrokenOnly
+                    ? "لا توجد موديلات ذات مقاسات مكسورة حالياً. جميع السيريات متوازنة!"
+                    : "لا توجد نتائج تطابق البحث."}
+                </td>
+              </tr>
+            ) : (
+              filtered.map((m) => (
+                <tr key={m.id} className="hover:bg-muted/30 transition-colors">
+                  {/* الموديل */}
+                  <td className="px-4 py-3 min-w-[200px]">
+                    <div className="font-semibold text-foreground text-[13px]">{m.name}</div>
+                    <div className="flex items-center gap-2 mt-1 text-[11px] text-muted-foreground">
+                      {m.season !== "—" && <span className="rounded bg-muted px-1.5 py-0.5">{m.season}</span>}
+                      {m.material !== "—" && <span>خامة: {m.material}</span>}
+                      {m.colorsList.length > 0 && (
+                        <span>({m.colorsList.length} لون)</span>
+                      )}
+                    </div>
+                  </td>
+
+                  {/* حالة السيريا */}
+                  <td className="px-3 py-3 whitespace-nowrap">
+                    {m.curveStatus === "broken" && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-semibold text-destructive">
+                        <AlertCircle className="h-3 w-3" />
+                        مقاسات مكسورة
+                      </span>
+                    )}
+                    {m.curveStatus === "balanced" && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                        <CheckCircle2 className="h-3 w-3" />
+                        سيريا متكاملة
+                      </span>
+                    )}
+                    {m.curveStatus === "low" && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-600">
+                        قارب على النفاد
+                      </span>
+                    )}
+                    {m.curveStatus === "empty" && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                        <PackageX className="h-3 w-3" />
+                        نفد بالكامل
+                      </span>
+                    )}
+                  </td>
+
+                  {/* مصفوفة المقاسات */}
+                  <td className="px-4 py-3 min-w-[280px]">
+                    <div className="flex flex-wrap gap-1.5">
+                      {m.sortedSizes.map((sz) => {
+                        const vars = m.variantsBySize.get(sz) || [];
+                        const sizeStock = vars.reduce((acc, x) => acc + (Number(x.stock) || 0), 0);
+                        const isOut = sizeStock <= 0;
+                        const isLow = !isOut && vars.some((x) => x.threshold && Number(x.stock) <= Number(x.threshold));
+
+                        let badgeStyle = "bg-emerald-500/10 text-emerald-700 border-emerald-500/20";
+                        if (isOut) {
+                          badgeStyle = "bg-destructive/10 text-destructive border-destructive/20 font-bold line-through";
+                        } else if (isLow) {
+                          badgeStyle = "bg-amber-500/10 text-amber-700 border-amber-500/20";
+                        }
+
+                        return (
+                          <div
+                            key={sz}
+                            title={`المقاس: ${sz} • الرصيد: ${sizeStock}`}
+                            className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[11.5px] tabular-nums ${badgeStyle}`}
+                          >
+                            <span className="font-bold">{sz}:</span>
+                            <span>{fmtInt(sizeStock)}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </td>
+
+                  {/* إجمالي القطع */}
+                  <td className="num px-3 py-3 text-center text-sm font-bold text-foreground">
+                    {fmtInt(m.totalStock)}
+                  </td>
+
+                  {/* إجراءات */}
+                  <td className="px-3 py-3 text-end whitespace-nowrap">
+                    <div className="flex items-center justify-end gap-1.5">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 text-xs text-primary font-semibold"
+                        onClick={() => onOpenModel?.(m.id)}
+                      >
+                        تفاصيل الموديل
+                      </Button>
+                      <Button asChild variant="outline" size="sm" className="h-7 text-xs">
+                        <Link to="/cashier/purchases">
+                          <Layers className="h-3 w-3 me-1" />
+                          توريد سيريا
+                        </Link>
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

@@ -75,6 +75,7 @@ class CreateProductRequest(BaseModel):
     description: str | None = None
     season: str | None = Field(default=None, max_length=SEASON_MAX_LENGTH)
     material: str | None = Field(default=None, max_length=MATERIAL_MAX_LENGTH)
+    attributes: dict | None = None
     price: Decimal | None = None  # convenience: creates the default variant
     sku: str | None = None
 

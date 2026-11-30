@@ -144,6 +144,7 @@ class ProductIntakeRequest(BaseModel):
     brand_id: UUID | None = None
     season: str | None = Field(default=None, max_length=SEASON_MAX_LENGTH)
     material: str | None = Field(default=None, max_length=MATERIAL_MAX_LENGTH)
+    attributes: dict | None = None
     # الحالة الافتراضية "active": المنتج اللي اتسجل لازم يظهر في الكاشير فورًا
     status: str = "active"
     warehouse_id: UUID | None = None
@@ -198,6 +199,7 @@ async def intake_product(body: ProductIntakeRequest, ctx: WriteCtx):
         title=body.title,
         slug=body.slug,
         description=body.description,
+        attributes=body.attributes,
         season=body.season,
         material=body.material,
     )
@@ -304,6 +306,7 @@ async def create_product(ctx: WriteCtx, body: CreateProductRequest):
         title=body.title,
         slug=body.slug,
         description=body.description,
+        attributes=body.attributes,
         season=body.season,
         material=body.material,
     )

@@ -102,17 +102,50 @@ export default function ProductBasicsSection({ form, onPatch, sizePreset, onSize
             </SelectContent>
           </Select>
         </FormField>
+
+        <FormField label="نوع القَصّة (Fit)">
+          <Input
+            value={form.fit ?? ""}
+            onChange={(e) => onPatch({ fit: e.target.value })}
+            placeholder="مثال: أوفر سايز (Oversized)، سليم فيت، ريجولار"
+            className={INPUT}
+          />
+        </FormField>
+
+        <FormField label="الفئة المستهدفة">
+          <Select value={form.targetGender || "all"} onValueChange={(val) => onPatch({ targetGender: val === "all" ? "" : val })}>
+            <SelectTrigger className={SELECT_TRIGGER}>
+              <SelectValue placeholder="اختر الفئة المستهدفة" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">للجنسين (Unisex)</SelectItem>
+              <SelectItem value="men">رجالي</SelectItem>
+              <SelectItem value="women">نسائي</SelectItem>
+              <SelectItem value="kids">أطفال</SelectItem>
+            </SelectContent>
+          </Select>
+        </FormField>
       </div>
 
-      <FormField label="الوصف">
-        <Textarea
-          value={form.description}
-          onChange={(e) => onPatch({ description: e.target.value })}
-          rows={3}
-          placeholder="طريقة الغسيل، ملاحظات الجودة، تفاصيل القصّة…"
-          className={TEXTAREA}
-        />
-      </FormField>
+      <div className={GRID2}>
+        <FormField label="دليل المقاس والتلبيس (للذكاء الاصطناعي والعميل)">
+          <Input
+            value={form.sizeChart ?? ""}
+            onChange={(e) => onPatch({ sizeChart: e.target.value })}
+            placeholder="مثال: مقاس L يناسب وزن 75-85 كجم وطول 175-180 سم"
+            className={INPUT}
+          />
+        </FormField>
+
+        <FormField label="الوصف والعناية بالقطعة">
+          <Input
+            value={form.description}
+            onChange={(e) => onPatch({ description: e.target.value })}
+            placeholder="طريقة الغسيل، تعليمات الكي، ملاحظات الخامة…"
+            className={INPUT}
+          />
+        </FormField>
+      </div>
     </div>
   );
 }
