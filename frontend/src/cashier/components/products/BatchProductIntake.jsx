@@ -36,14 +36,14 @@ import { uploadProductImages } from "@/cashier/api/productImage";
 import { resolveSizePreset, sizePresetChoices } from "@/cashier/lib/shopOptions";
 import { colorHex } from "@/cashier/lib/uiConstants";
 import { cn } from "@/cashier/lib/utils";
+import { useAuth } from "@/lib/AuthContext";
 import { CARD, CARD_PAD, INPUT, PRIMARY_BTN, SELECT_TRIGGER, SWATCH_DOT } from "@/cashier/components/products/formStyles";
 
 const MAX_MODELS_CAP = 1000;
-const DRAFT_KEY = "fihrist_batch_intake_draft_v1";
 
-function loadBatchDraft() {
+function loadBatchDraft(key) {
   try {
-    const raw = localStorage.getItem(DRAFT_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return null;
     return JSON.parse(raw);
   } catch {
@@ -61,8 +61,14 @@ function createEmptyModel(index, defaultBrandId = "", defaultSellPrice = "", def
     colors: [],
     // توزيع المقاسات: { [sizeName]: quantity }
     sizeStock: Object.fromEntries(defaultSizes.map((s) => [s, 0])),
+    // مصفوفة تفصيلية للكميات لكل تركيبة (لون × مقاس): { [color]: { [size]: quantity } }
+    colorMatrix: {},
     imageFile: null,
     imageUrl: null,
+    // حالة حفظ هذا الموديل بالذات لمنع التكرار عند إعادة المحاولة
+    status: "idle", // "idle" | "saving" | "done" | "error"
+    createdProductId: null,
+    errorMsg: null,
   };
 }
 
@@ -79,8 +85,10 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
   const activeWarehouses = warehouses.filter((w) => w.is_active !== false);
   const sizeChoices = sizePresetChoices(shopOptions.sizeSets);
 
-  // استرجاع المسودة إن وُجدت
-  const draft = useMemo(() => loadBatchDraft(), []);
+  // استرجاع المسودة المعزولة حسب حساب المتجر والمستخدم
+  const { user } = useAuth();
+  const draftKey = `fihrist_batch_intake_draft_${user?.tenant_id || "v1"}`;
+  const draft = useMemo(() => loadBatchDraft(draftKey), [draftKey]);
   const [hasDraft, setHasDraft] = useState(() => Boolean(draft && Array.isArray(draft.models) && draft.models.length > 0));
 
   // إعدادات الدفعة المشتركة
@@ -126,6 +134,10 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
           costPrice: m.costPrice,
           colors: m.colors,
           sizeStock: m.sizeStock,
+          colorMatrix: m.colorMatrix || {},
+          status: m.status || "idle",
+          createdProductId: m.createdProductId || null,
+          errorMsg: m.errorMsg || null,
           imageUrl: typeof m.imageUrl === "string" && m.imageUrl.startsWith("http") ? m.imageUrl : null,
         }));
         const payload = {
@@ -141,7 +153,7 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
           models: serializableModels,
           updatedAt: Date.now(),
         };
-        localStorage.setItem(DRAFT_KEY, JSON.stringify(payload));
+        localStorage.setItem(draftKey, JSON.stringify(payload));
         setHasDraft(true);
       } catch (e) {
         console.warn("Failed to autosave batch draft:", e);
@@ -149,6 +161,7 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
     }, 600);
     return () => clearTimeout(timer);
   }, [
+    draftKey,
     batchCategory,
     batchSupplier,
     batchSizePreset,
@@ -163,7 +176,7 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
   // مسح المسودة وبدء دفعة جديدة
   function handleClearDraft() {
     try {
-      localStorage.removeItem(DRAFT_KEY);
+      localStorage.removeItem(draftKey);
     } catch {}
     setHasDraft(false);
     setModels(Array.from({ length: 5 }, (_, i) => createEmptyModel(i, batchBrand, batchDefaultSell, batchDefaultCost, currentSizes)));
@@ -255,10 +268,37 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
     toast.success(`تم إنشاء نسخة مكررة من الموديل رقم ${index + 1}`);
   }
 
-  // تطبيق سيريا / دستة متساوية على كل المقاسات في موديل
+  // تعديل كمية خلية واحدة في مصفوفة (اللون × المقاس) لموديل
+  function updateCellQuantity(modelId, color, size, qty) {
+    const num = Math.max(0, parseInt(qty, 10) || 0);
+    setModels((prev) =>
+      prev.map((m) => {
+        if (m.id !== modelId) return m;
+        const nextMatrix = { ...(m.colorMatrix || {}) };
+        nextMatrix[color] = {
+          ...(nextMatrix[color] || m.sizeStock || {}),
+          [size]: num,
+        };
+        return { ...m, colorMatrix: nextMatrix };
+      })
+    );
+  }
+
+  // تطبيق سيريا / دستة متساوية على كل المقاسات والألوان في موديل
   function handleApplyPack(id, qtyPerSize) {
-    const nextStock = Object.fromEntries(currentSizes.map((s) => [s, Number(qtyPerSize) || 0]));
-    updateModel(id, { sizeStock: nextStock });
+    const num = Math.max(0, parseInt(qtyPerSize, 10) || 0);
+    const nextStock = Object.fromEntries(currentSizes.map((s) => [s, num]));
+    setModels((prev) =>
+      prev.map((m) => {
+        if (m.id !== id) return m;
+        const nextMatrix = {};
+        const colors = m.colors.length > 0 ? m.colors : ["أساسي"];
+        colors.forEach((c) => {
+          nextMatrix[c] = Object.fromEntries(currentSizes.map((s) => [s, num]));
+        });
+        return { ...m, sizeStock: nextStock, colorMatrix: nextMatrix };
+      })
+    );
   }
 
   // تغيير صورة موديل
@@ -272,13 +312,18 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
   const stats = useMemo(() => {
     let pieces = 0;
     let validModels = 0;
+    let savedModels = 0;
     for (const m of models) {
+      if (m.status === "done") savedModels += 1;
       if (m.name.trim().length >= 2) validModels += 1;
-      for (const s of currentSizes) {
-        pieces += Number(m.sizeStock[s] || 0);
+      const colors = m.colors.length > 0 ? m.colors : ["أساسي"];
+      for (const col of colors) {
+        for (const s of currentSizes) {
+          pieces += Number(m.colorMatrix?.[col]?.[s] ?? m.sizeStock?.[s] ?? 0);
+        }
       }
     }
-    return { pieces, validModels, totalModels: models.length };
+    return { pieces, validModels, savedModels, totalModels: models.length };
   }, [models, currentSizes]);
 
   // تنفيذ حفظ الدفعة
@@ -290,8 +335,14 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
       return;
     }
 
-    // التحقق من تسمية الموديلات
-    const unNamed = models.filter((m) => m.name.trim().length < 2);
+    // التحقق من تسمية الموديلات التي لم تُحفظ بعد
+    const unSavedModels = models.filter((m) => m.status !== "done");
+    if (unSavedModels.length === 0) {
+      toast.success("جميع الموديلات في هذه الدفعة محفوظة بالفعل!");
+      return;
+    }
+
+    const unNamed = unSavedModels.filter((m) => m.name.trim().length < 2);
     if (unNamed.length > 0) {
       toast.error(`هناك ${unNamed.length} موديل بدون اسم أو اسمه قصير جداً. يرجى تسمية جميع الموديلات.`);
       return;
@@ -305,21 +356,32 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
 
     for (let i = 0; i < models.length; i++) {
       const item = models[i];
+      // تخطي الموديلات المحفوظة سابقاً لضمان عدم التكرار (Idempotency)
+      if (item.status === "done") {
+        createdCount += 1;
+        continue;
+      }
+
       setSaveProgress({ current: i + 1, total: models.length });
+      updateModel(item.id, { status: "saving", errorMsg: null });
 
       try {
-        // توليد تركيبات المقاسات والألوان لهذا الموديل
+        // توليد تركيبات المقاسات والألوان لهذا الموديل بمصفوفة الكميات الفعلية
         const colors = item.colors.length > 0 ? item.colors : ["أساسي"];
         const variants = [];
 
         colors.forEach((col, ci) => {
           currentSizes.forEach((sz, si) => {
-            const stockQty = Number(item.sizeStock[sz] || 0);
+            const stockQty = Number(
+              item.colorMatrix?.[col]?.[sz] ?? item.sizeStock?.[sz] ?? 0
+            );
             variants.push({
               id: `row-${ci}-${si}`,
               color: col === "أساسي" ? "" : col,
               size: sz,
               sellPrice: Number(item.sellPrice) || Number(batchDefaultSell) || 100,
+              costPrice: Number(item.costPrice) || Number(batchDefaultCost) || undefined,
+              unitCost: Number(item.costPrice) || Number(batchDefaultCost) || undefined,
               stock: stockQty,
               autoBarcode: true,
             });
@@ -332,6 +394,7 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
             categoryId: batchCategory || undefined,
             brandId: item.brandId || batchBrand || undefined,
             season: batchSeason || undefined,
+            unitCost: item.costPrice || batchDefaultCost || undefined,
             description: batchSupplier
               ? `توريد من المورد: ${suppliers.data?.find((s) => s.id === batchSupplier)?.name || batchSupplier}`
               : "",
@@ -342,12 +405,21 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
 
         const newProductId = res?.product?.id;
         if (newProductId && item.imageFile) {
-          await uploadProductImages(newProductId, [item.imageFile]).catch(() => {});
+          await uploadProductImages(newProductId, [item.imageFile]).catch((imgErr) => {
+            console.warn(`تعذر رفع صورة الموديل ${item.name}:`, imgErr);
+          });
         }
 
+        updateModel(item.id, {
+          status: "done",
+          createdProductId: newProductId,
+          errorMsg: null,
+        });
         createdCount += 1;
       } catch (err) {
-        errors.push(`${item.name}: ${err?.message || "تعذر الحفظ"}`);
+        const msg = err?.message || "تعذر الحفظ";
+        updateModel(item.id, { status: "error", errorMsg: msg });
+        errors.push(`${item.name}: ${msg}`);
       }
     }
 
@@ -355,7 +427,7 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
 
     if (createdCount === models.length) {
       try {
-        localStorage.removeItem(DRAFT_KEY);
+        localStorage.removeItem(draftKey);
       } catch {}
       setHasDraft(false);
       toast.success(`تم حفظ الدفعة بنجاح! تم إنشاء ${createdCount} موديل ببروفايلات وباركودات مستقلة.`);
@@ -581,6 +653,16 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
                     <span className="font-bold text-sm text-foreground">
                       {item.name.trim() || `موديل جديد رقم ${index + 1}`}
                     </span>
+                    {item.status === "done" && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 text-xs font-bold">
+                        <Check className="h-3 w-3 text-emerald-600" /> تم الحفظ بنجاح
+                      </span>
+                    )}
+                    {item.status === "error" && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 text-rose-800 px-2 py-0.5 text-xs font-bold" title={item.errorMsg}>
+                        <AlertCircle className="h-3 w-3 text-rose-600" /> فشل: {item.errorMsg}
+                      </span>
+                    )}
                     <span className="text-xs text-muted-foreground">
                       ({itemTotalPieces} قطعة — {item.colors.length || "بدون"} ألوان)
                     </span>
@@ -648,7 +730,7 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
 
                   {/* بيانات الموديل والتفاصيل */}
                   <div className="lg:col-span-9 flex flex-col gap-3.5">
-                    <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="grid gap-3 sm:grid-cols-4">
                       <div className="flex flex-col gap-1 sm:col-span-2">
                         <span className="text-xs font-semibold text-foreground">اسم أو كود الموديل *</span>
                         <Input
@@ -656,6 +738,7 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
                           onChange={(e) => updateModel(item.id, { name: e.target.value })}
                           placeholder="مثال: بنطلون جينز وايد ليج كود 402"
                           className="h-10 text-sm"
+                          disabled={item.status === "done"}
                         />
                       </div>
 
@@ -667,6 +750,19 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
                           onChange={(e) => updateModel(item.id, { sellPrice: e.target.value })}
                           placeholder={batchDefaultSell}
                           className="h-10 text-sm"
+                          disabled={item.status === "done"}
+                        />
+                      </div>
+
+                      <div className="flex flex-col gap-1">
+                        <span className="text-xs font-semibold text-foreground">سعر التكلفة (ج.م)</span>
+                        <Input
+                          type="number"
+                          value={item.costPrice}
+                          onChange={(e) => updateModel(item.id, { costPrice: e.target.value })}
+                          placeholder={batchDefaultCost}
+                          className="h-10 text-sm"
+                          disabled={item.status === "done"}
                         />
                       </div>
                     </div>
@@ -739,6 +835,68 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
                           </label>
                         ))}
                       </div>
+
+                      {/* مصفوفة تفصيل الكميات لكل لون ومقاس عند وجود أكثر من لون */}
+                      {item.colors.length > 1 && (
+                        <div className="mt-3 flex flex-col gap-2 rounded-xl border border-primary/20 bg-primary/5 p-3">
+                          <div className="flex flex-wrap items-center justify-between gap-1">
+                            <span className="text-xs font-bold text-foreground">
+                              مصفوفة تفصيل الكميات لكل لون ومقاس (Color × Size Matrix):
+                            </span>
+                            <span className="text-[11px] text-muted-foreground">
+                              خصص كمية كل مقاس للون المستقل
+                            </span>
+                          </div>
+
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-center text-xs">
+                              <thead>
+                                <tr className="border-b border-border/60 text-muted-foreground">
+                                  <th className="py-1 px-2 text-right">اللون</th>
+                                  {currentSizes.map((sz) => (
+                                    <th key={sz} className="py-1 px-2">{sz}</th>
+                                  ))}
+                                  <th className="py-1 px-2 text-primary font-bold">المجموع</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-border/40">
+                                {item.colors.map((col) => {
+                                  const colPieces = currentSizes.reduce(
+                                    (acc, sz) => acc + Number(item.colorMatrix?.[col]?.[sz] ?? item.sizeStock?.[sz] ?? 0),
+                                    0
+                                  );
+                                  return (
+                                    <tr key={col}>
+                                      <td className="py-1.5 px-2 text-right font-semibold text-foreground flex items-center gap-1.5">
+                                        <span
+                                          className="h-2.5 w-2.5 rounded-full border border-black/10 shrink-0"
+                                          style={{ backgroundColor: shopOptions.colours.find((c) => c.name === col)?.hex ?? "#888" }}
+                                        />
+                                        <span>{col}</span>
+                                      </td>
+                                      {currentSizes.map((sz) => (
+                                        <td key={sz} className="py-1 px-1">
+                                          <input
+                                            type="number"
+                                            min={0}
+                                            value={item.colorMatrix?.[col]?.[sz] ?? item.sizeStock?.[sz] ?? 0}
+                                            onChange={(e) => updateCellQuantity(item.id, col, sz, e.target.value)}
+                                            className="h-7 w-12 rounded border border-border bg-white text-center text-xs font-semibold focus:border-primary focus:outline-none"
+                                            disabled={item.status === "done"}
+                                          />
+                                        </td>
+                                      ))}
+                                      <td className="py-1.5 px-2 font-bold text-primary tabular-nums">
+                                        {colPieces}
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -779,7 +937,7 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
           <button
             type="button"
             className={PRIMARY_BTN}
-            disabled={isSaving || stats.validModels === 0}
+            disabled={isSaving || stats.validModels === 0 || (stats.savedModels === models.length && models.length > 0)}
             onClick={handleSaveBatch}
             style={{ width: "auto", minWidth: "200px" }}
           >
@@ -788,10 +946,20 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
                 <RefreshCw className="h-4 w-4 animate-spin" />
                 جاري حفظ موديل {saveProgress.current} من {saveProgress.total}…
               </span>
+            ) : stats.savedModels > 0 && stats.savedModels < models.length ? (
+              <span className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4" />
+                متابعة حفظ المتبقي ({models.length - stats.savedModels} موديل)
+              </span>
+            ) : stats.savedModels === models.length && models.length > 0 ? (
+              <span className="flex items-center gap-2 text-white">
+                <Check className="h-4 w-4" />
+                تم حفظ جميع الموديلات ({models.length})
+              </span>
             ) : (
               <span className="flex items-center gap-2">
                 <Check className="h-4 w-4" />
-                حفظ وتوليد الدفعة كاملة ({models.length} موديل)
+                حفظ وتوليد الدفعة ({models.length} موديل — {stats.pieces} قطعة)
               </span>
             )}
           </button>

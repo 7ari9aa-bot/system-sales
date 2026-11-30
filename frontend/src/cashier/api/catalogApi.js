@@ -348,8 +348,8 @@ async function createProductInOneRequest(input, { warehouseId, slugToken }) {
       auto_barcode: !!v.autoBarcode,
       // حد التنبيه اللي التاجر كتبه في النموذج — كان بيتبعت في السلسلة القديمة ومبيتبعتش هنا.
       reorder_level: reorderLevel(input.threshold),
-      // تكلفة الوحدة: فاضية = مجهولة (NULL)، مش صفر — تقرير الربح بيعتبرها «بلا تكلفة».
-      unit_cost: unitCost(input.unitCost),
+      // تكلفة الوحدة: تدعم تكلفة محددة للتركيبة أو التكلفة الافتراضية للمنتج.
+      unit_cost: unitCost(v.unitCost ?? input.unitCost),
     })),
   };
   const saved = await post("/products/intake", body);
