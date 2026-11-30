@@ -1,6 +1,7 @@
 import { useNavigate } from "react-router-dom";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { Layers, Shirt } from "lucide-react";
 import ProductForm from "@/cashier/components/products/ProductForm";
 import BatchProductIntake from "@/cashier/components/products/BatchProductIntake";
 import { nextProductSeed } from "@/cashier/components/products/productSeed";
@@ -9,6 +10,7 @@ import { GLOW, PAGE } from "@/cashier/components/products/formStyles";
 import { useCreateProduct, useUpdateProduct } from "@/cashier/api/useCatalogWrite";
 import { retryFailedImages, uploadProductImages } from "@/cashier/api/productImage";
 import { createSaveGuard } from "@/cashier/lib/saveOnce";
+import { cn } from "@/cashier/lib/utils";
 
 // شاشة إضافة / تعديل منتج (تُستخدم من مسار الإضافة ومسار التعديل).
 export default function ProductEditor({ product }) {
@@ -93,6 +95,47 @@ export default function ProductEditor({ product }) {
   return (
     <div className={PAGE}>
       <div className={GLOW} />
+
+      {!isEdit && (
+        <div className="relative z-10 mx-auto max-w-[1650px] px-2 sm:px-4 lg:px-6 mb-3 mt-[-22px]">
+          <div className="flex flex-col items-center justify-center gap-1.5">
+            <div className="inline-flex items-center rounded-2xl border-2 border-[#e6e1da] bg-white p-1.5 shadow-md">
+              <button
+                type="button"
+                onClick={() => setMode("single")}
+                className={cn(
+                  "flex items-center gap-2 rounded-xl px-4 py-2 sm:px-6 sm:py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer",
+                  mode === "single"
+                    ? "bg-[#E8761A] text-white shadow-sm"
+                    : "text-[#6b6358] hover:text-[#2a2622] hover:bg-[#faf9f7]"
+                )}
+              >
+                <Shirt className="h-4 w-4" />
+                <span>إدخال فردي (موديل واحد بعدد القطع والمقاسات)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMode("batch")}
+                className={cn(
+                  "flex items-center gap-2 rounded-xl px-4 py-2 sm:px-6 sm:py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer",
+                  mode === "batch"
+                    ? "bg-[#E8761A] text-white shadow-sm"
+                    : "text-[#6b6358] hover:text-[#2a2622] hover:bg-[#faf9f7]"
+                )}
+              >
+                <Layers className="h-4 w-4" />
+                <span>إدخال متعدد (دفعة موديلات حتى 1,000 موديل)</span>
+              </button>
+            </div>
+            <p className="text-[12px] text-[#8a8277]">
+              {mode === "single"
+                ? "إدخال موديل واحد محدد، تحديد عدد القطع الإجمالي، وتوزيعها على المقاسات."
+                : "إدخال دفعات وفواتير البضاعة الكبيرة حتى 1000 موديل بنفس الفئة والمقاسات معاً."}
+            </p>
+          </div>
+        </div>
+      )}
 
       {!isEdit && mode === "batch" ? (
         <BatchProductIntake onSwitchToSingle={() => setMode("single")} />

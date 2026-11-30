@@ -1,22 +1,33 @@
 import { Input } from "@/cashier/components/ui/input";
 import FormField from "@/cashier/components/products/FormField";
 import { DOT, GRID3, INPUT, SECTION, SECTION_HEAD, SECTION_TITLE } from "@/cashier/components/products/formStyles";
+import { Sparkles } from "lucide-react";
 
-// الأسعار الافتراضية وحد التنبيه التي تُطبَّق على كل تركيبات الموديل.
-export default function ProductPricingSection({ form, onPatch }) {
+// الأسعار الافتراضية والكمية (عدد القطع) وحد التنبيه للموديل
+export default function ProductPricingSection({ form, onPatch, rowsCount = 0, onDistributeQuantity }) {
+  const qty = Number(form.totalQuantity) || 0;
+
   return (
     <div className={SECTION}>
       <div className={SECTION_HEAD}>
         <span className={DOT} />
-        <h2 className={SECTION_TITLE}>الأسعار والتنبيه</h2>
+        <h2 className={SECTION_TITLE}>الأسعار والكمية الإجمالية (عدد القطع)</h2>
       </div>
 
       <div className={GRID3}>
-        <FormField label="سعر البيع الافتراضي">
-          <Input type="number" value={form.sellPrice} min={0} step="0.01" placeholder="مثال: 450" onChange={(e) => onPatch({ sellPrice: e.target.value })} className={`${INPUT} num`} />
+        <FormField label="سعر البيع (ج.م) *">
+          <Input
+            type="number"
+            value={form.sellPrice}
+            min={0}
+            step="0.01"
+            placeholder="مثال: 450"
+            onChange={(e) => onPatch({ sellPrice: e.target.value })}
+            className={`${INPUT} num font-semibold`}
+          />
         </FormField>
 
-        <FormField label="تكلفة الوحدة (للرصيد الافتتاحي)">
+        <FormField label="تكلفة الوحدة / الشراء (ج.م)">
           <Input
             type="number"
             value={form.unitCost ?? ""}
@@ -28,8 +39,40 @@ export default function ProductPricingSection({ form, onPatch }) {
           />
         </FormField>
 
+        <FormField label="عدد القطع (الكمية الإجمالية للموديل) *">
+          <div className="flex flex-col gap-1.5">
+            <Input
+              type="number"
+              value={form.totalQuantity ?? ""}
+              min={0}
+              step="1"
+              placeholder="مثال: 100"
+              onChange={(e) => onPatch({ totalQuantity: e.target.value })}
+              className={`${INPUT} num font-bold text-primary`}
+            />
+            {rowsCount > 1 && qty > 0 && onDistributeQuantity && (
+              <button
+                type="button"
+                onClick={() => onDistributeQuantity(qty)}
+                className="flex items-center gap-1 text-[11px] font-bold text-primary hover:underline cursor-pointer"
+              >
+                <Sparkles className="h-3 w-3" />
+                توزيع الـ {qty} قطعة بالتساوي على {rowsCount} مقاسات وتركيبات
+              </button>
+            )}
+          </div>
+        </FormField>
+
         <FormField label="حد التنبيه عند انخفاض المخزون">
-          <Input type="number" value={form.threshold} min={0} step="1" onChange={(e) => onPatch({ threshold: e.target.value })} className={`${INPUT} num`} />
+          <Input
+            type="number"
+            value={form.threshold}
+            min={0}
+            step="1"
+            placeholder="مثال: 5"
+            onChange={(e) => onPatch({ threshold: e.target.value })}
+            className={`${INPUT} num`}
+          />
         </FormField>
       </div>
     </div>

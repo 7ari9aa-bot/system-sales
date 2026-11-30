@@ -51,7 +51,13 @@ export default function ProductForm({
     const base = initialProductForm(product, seed);
     // حد التنبيه بيتحفظ لكل تركيبة؛ الشاشة بتعرض حد واحد، فلازم تفتح على المحفوظ مش على فاضي.
     const savedLevel = product?.variants?.find((v) => v.reorderLevel != null)?.reorderLevel;
-    return base.threshold === "" && savedLevel != null ? { ...base, threshold: String(savedLevel) } : base;
+    const initialQty = product?.variants ? String(product.variants.reduce((s, v) => s + Number(v.stock || 0), 0)) : "";
+    return {
+      ...base,
+      unitCost: product?.unitCost ?? "",
+      totalQuantity: initialQty,
+      ...(base.threshold === "" && savedLevel != null ? { threshold: String(savedLevel) } : {}),
+    };
   });
   const [colors, setColors] = useState(product?.colors ?? []);
   const [sizePreset, setSizePreset] = useState("clothing");
@@ -183,9 +189,16 @@ export default function ProductForm({
     // في التعديل نشيل لاحقة التركيبة من sku المنتج؛ في الإضافة الأساس جاهز (SKU-0203) ولا نقصّه.
     const skuBase = resolveSkuBase({ product, serverBase: serverSkuBase, existingSkus });
     const next = [];
+    const totalCount = colors.length * sizes.length;
+    const totalQty = Number(form.totalQuantity) || 0;
+    const baseStockPerVariant = totalCount > 0 && totalQty > 0 ? Math.floor(totalQty / totalCount) : 0;
+    const remainder = totalCount > 0 && totalQty > 0 ? totalQty % totalCount : 0;
+
+    let idx = 0;
     colors.forEach((color, ci) => {
       sizes.forEach((size, si) => {
         const existing = rows.find((r) => r.color === color && r.size === size);
+        const assignedStock = existing ? existing.stock : (baseStockPerVariant + (idx < remainder ? 1 : 0));
         next.push(
           existing ?? {
             id: `row-${ci}-${si}`,
@@ -193,17 +206,43 @@ export default function ProductForm({
             size,
             sku: `${skuBase}-${String(ci + 1).padStart(2, "0")}${String(si + 1).padStart(2, "0")}`,
             barcode: "",
-            sellPrice: form.sellPrice,
-            stock: 0,
+            sellPrice: form.sellPrice || 0,
+            stock: assignedStock,
+            reorderLevel: form.threshold || "0",
           },
         );
+        idx++;
       });
     });
     setRows(next);
+    const actualSum = next.reduce((s, r) => s + Number(r.stock || 0), 0);
+    if (actualSum > 0) {
+      patch({ totalQuantity: String(actualSum) });
+    }
+  }
+
+  function handleDistributeQuantity(qty) {
+    const count = Number(qty) || 0;
+    if (count <= 0 || rows.length === 0) return;
+    const baseEach = Math.floor(count / rows.length);
+    const remainder = count % rows.length;
+    setRows((prev) =>
+      prev.map((r, i) => ({
+        ...r,
+        stock: baseEach + (i < remainder ? 1 : 0),
+      }))
+    );
+    patch({ totalQuantity: String(count) });
+    toast.success(`تم توزيع الـ ${count} قطعة بالتساوي على ${rows.length} تركيبة مقاس × لون`);
   }
 
   function updateRow(id, fields) {
-    setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...fields } : r)));
+    setRows((prev) => {
+      const next = prev.map((r) => (r.id === id ? { ...r, ...fields } : r));
+      const actualSum = next.reduce((s, r) => s + Number(r.stock || 0), 0);
+      setForm((f) => ({ ...f, totalQuantity: String(actualSum) }));
+      return next;
+    });
   }
 
   function removeRow(id) {
@@ -241,12 +280,31 @@ export default function ProductForm({
     setRows((prev) => prev.map((r) => (String(r.barcode ?? "").trim() ? r : { ...r, autoBarcode: true })));
   }
 
+  // في حال لم يحدد التاجر تركيبات مقاسات وألوان، ننشئ تركيبة قياسية تلقائية واحدة بحسب إجمالي عدد القطع
+  const defaultSku = resolveSkuBase({ product, serverBase: serverSkuBase, existingSkus });
+  const effectiveRows = rows.length > 0 ? rows : [
+    {
+      id: "row-default-single",
+      color: "",
+      size: "مقاس موحد",
+      sku: defaultSku,
+      barcode: "",
+      sellPrice: form.sellPrice || 0,
+      stock: Number(form.totalQuantity) || 0,
+      reorderLevel: form.threshold || "0",
+      autoBarcode: true,
+    }
+  ];
+
+  const totalPieces = effectiveRows.reduce((sum, r) => sum + Number(r.stock || 0), 0);
+
   // التوزيع الغلط بيمنع الحفظ: منتج برصيد أكبر من اللي في الجدول مش حاجة تتحفظ وتتصلح بعدين.
   const canSave =
     form.name.trim().length > 2 &&
-    rows.length > 0 &&
-    rows.every((r) => Number(r.sellPrice) > 0) &&
-    !allocationProblem(rows, activeWarehouses, form.warehouseId);
+    Number(form.sellPrice) > 0 &&
+    effectiveRows.length > 0 &&
+    effectiveRows.every((r) => Number(r.sellPrice) > 0) &&
+    !allocationProblem(effectiveRows, activeWarehouses, form.warehouseId);
 
   return (
     <>
@@ -254,8 +312,8 @@ export default function ProductForm({
         title={isEdit ? `تعديل المنتج: ${product.name}` : "إضافة منتج"}
         subtitle="سجل بيانات الموديل ومقاساته وألوانه وسعر البيع والمخزون الافتتاحي. تكلفة الشراء تُحسب من فواتير الشراء."
         sku={product?.sku}
-        canPrint={rows.length > 0}
-        onPrintLabels={() => onPrintLabels?.(rows)}
+        canPrint={effectiveRows.length > 0}
+        onPrintLabels={() => onPrintLabels?.(effectiveRows)}
         onSwitchToBatch={!isEdit ? onSwitchToBatch : undefined}
       />
 
@@ -293,7 +351,6 @@ export default function ProductForm({
                 onPatch={patch}
                 sizePreset={sizePreset}
                 onSizePresetChange={(v) => { setSizePreset(v); setSizes([]); }}
-                materials={materials}
               />
             </div>
           </div>
@@ -301,7 +358,12 @@ export default function ProductForm({
 
         {/* الكارت الثاني: الأسعار والألوان والمقاسات بعرض كامل ومريح */}
         <div className={`${CARD} ${CARD_PAD} flex animate-up flex-col gap-7 [animation-delay:.18s]`}>
-          <ProductPricingSection form={form} onPatch={patchWithThreshold} />
+          <ProductPricingSection
+            form={form}
+            onPatch={patchWithThreshold}
+            rowsCount={rows.length}
+            onDistributeQuantity={handleDistributeQuantity}
+          />
           <ProductVariantsPicker
             colors={colors}
             onToggleColor={toggleColor}
@@ -311,7 +373,7 @@ export default function ProductForm({
             canGenerate={colors.length > 0 && sizes.length > 0}
             onGenerate={generateRows}
           />
-          <ProductSummarySection rows={rows} />
+          <ProductSummarySection rows={effectiveRows} />
         </div>
 
         {/* الكارت الثالث: جدول التركيبات والمخزون مع إمكانية حذف وإضافة أي تركيبة ومتابعة المقاسات */}
@@ -358,7 +420,7 @@ export default function ProductForm({
               defaultSell={form.sellPrice}
             />
             <StockDistribution
-              rows={rows}
+              rows={effectiveRows}
               warehouses={activeWarehouses}
               primaryId={form.warehouseId}
               onChangeAllocation={(rowId, warehouseId, value) =>
@@ -366,7 +428,7 @@ export default function ProductForm({
                   prev.map((r) => (r.id === rowId ? { ...r, alloc: { ...(r.alloc ?? {}), [warehouseId]: value } } : r)),
                 )
               }
-              problem={allocationProblem(rows, activeWarehouses, form.warehouseId)}
+              problem={allocationProblem(effectiveRows, activeWarehouses, form.warehouseId)}
             />
           </div>
         </div>
@@ -378,7 +440,7 @@ export default function ProductForm({
               {form.name.trim() || "موديل جديد"}
             </span>
             <span className="text-xs text-muted-foreground">
-              ({rows.length} تركيبة مقاس × لون — إجمالي {rows.reduce((sum, r) => sum + Number(r.stock || 0), 0)} قطعة)
+              ({rows.length > 0 ? `${rows.length} تركيبة مقاس × لون` : "موديل قياسي"} — إجمالي {totalPieces} قطعة)
             </span>
           </div>
           <div className="flex items-center gap-3">
@@ -395,7 +457,7 @@ export default function ProductForm({
               style={{ width: "auto", minWidth: "180px" }}
               disabled={!canSave || isSaving}
               aria-busy={isSaving}
-              onClick={() => onSubmit({ ...form, colors, sizes, variants: rows, warehouses: activeWarehouses, imageFiles: picked.map((p) => p.file) })}
+              onClick={() => onSubmit({ ...form, colors, sizes, variants: effectiveRows, warehouses: activeWarehouses, imageFiles: picked.map((p) => p.file) })}
             >
               {isSaving ? "جاري الحفظ…" : isEdit ? "حفظ تعديلات الموديل" : "حفظ الموديل وإضافته"}
             </button>

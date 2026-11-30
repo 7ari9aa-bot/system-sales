@@ -1,0 +1,29 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import ProductPricingSection from "./ProductPricingSection";
+
+describe("ProductPricingSection with total quantity (عدد القطع)", () => {
+  it("renders a dedicated field for total pieces / quantity", () => {
+    const form = { sellPrice: "250", unitCost: "150", threshold: "5", totalQuantity: "100" };
+    const html = renderToStaticMarkup(
+      <ProductPricingSection form={form} onPatch={() => {}} rowsCount={0} />
+    );
+    expect(html).toContain("عدد القطع (الكمية الإجمالية للموديل)");
+    expect(html).toContain('value="100"');
+    expect(html).toContain("سعر البيع (ج.م)");
+    expect(html).toContain("تكلفة الوحدة / الشراء (ج.م)");
+  });
+
+  it("shows distribution helper button when variants exist and quantity is positive", () => {
+    const form = { sellPrice: "250", unitCost: "150", threshold: "5", totalQuantity: "100" };
+    const html = renderToStaticMarkup(
+      <ProductPricingSection
+        form={form}
+        onPatch={() => {}}
+        rowsCount={4}
+        onDistributeQuantity={() => {}}
+      />
+    );
+    expect(html).toContain("توزيع الـ 100 قطعة بالتساوي على 4 مقاسات وتركيبات");
+  });
+});
