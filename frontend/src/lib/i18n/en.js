@@ -2215,4 +2215,10 @@ export default {
   "settings.access.denied.body": "Your role in this workspace has no settings permission. If you need it, ask the account owner or a manager.",
   "settings.access.denied.back": "Back to My account",
   "settings.access.readOnly": "You can read these values. Changing them needs the settings write permission, which only the owner grants.",
+  "apparel.sectionTitle": "Apparel Sector",
+  "apparel.nav.pos": "Apparel POS",
+  "apparel.nav.catalog": "Models Catalog",
+  "apparel.nav.inventory": "Size Inventory",
+  "apparel.nav.orders": "Apparel Orders",
+  "apparel.nav.purchasing": "Purchasing & Supply",
 };

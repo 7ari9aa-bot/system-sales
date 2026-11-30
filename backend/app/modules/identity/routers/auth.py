@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import uuid
 
+import sqlalchemy as sa
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 
 from app.core import turnstile
 from app.core.config import get_settings
+from app.core.db import bind_tenant
 from app.core.errors import PermissionDeniedError
 from app.core.mfa import is_mfa_enabled
 from app.modules.identity import avatar, cookies, schemas, service
@@ -91,6 +93,9 @@ async def register(
             email=body.email,
             password=body.password,
             full_name=body.full_name,
+            phone=body.phone,
+            sector=body.sector,
+            branches=body.branches,
             visitor_id=body.visitor_id,
             country_code=body.country_code,
             terms_accepted=body.terms_accepted,
@@ -224,6 +229,29 @@ async def me(user: CurrentUserDep, session: DbSession):
     await bind_tenant_user(session, user.id)
     full = await service.UserService.get(session, user.id)
     tenants = await service.TenantService.list_for_user(session, user.id)
+    tenant_sectors: dict[uuid.UUID, str] = {}
+    for t, _ in tenants:
+        try:
+            await bind_tenant(session, t.id)
+            res = (
+                await session.execute(
+                    sa.text("""
+                        SELECT value->>'v' FROM tenant_settings
+                        WHERE tenant_id = :tid AND key IN ('business.sector', 'business.vertical')
+                        ORDER BY (key = 'business.sector') DESC LIMIT 1
+                    """),
+                    {"tid": t.id},
+                )
+            ).scalar_one_or_none()
+            if res:
+                tenant_sectors[t.id] = str(res)
+        except Exception:
+            pass
+    if user.tenant_id:
+        try:
+            await bind_tenant(session, user.tenant_id)
+        except Exception:
+            pass
     return schemas.CurrentUser(
         id=full.id,
         email=full.email,
@@ -233,7 +261,12 @@ async def me(user: CurrentUserDep, session: DbSession):
         mfa_enabled=await is_mfa_enabled(session, user_id=user.id),
         tenants=[
             schemas.CurrentTenant(
-                id=t.id, name=t.name, slug=t.slug, role_code=role, currency=t.currency
+                id=t.id,
+                name=t.name,
+                slug=t.slug,
+                role_code=role,
+                currency=t.currency,
+                sector=tenant_sectors.get(t.id),
             )
             for t, role in tenants
         ],

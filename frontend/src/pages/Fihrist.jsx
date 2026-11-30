@@ -16,6 +16,10 @@ import DataDeletion from '@/pages/fhrist/DataDeletion'
 import Support from '@/pages/fhrist/Support'
 import ContactSales from '@/pages/fhrist/ContactSales'
 import MobileApp from '@/pages/fhrist/MobileApp'
+import ApplicationsHub from '@/pages/fhrist/ApplicationsHub'
+import ApparelAppPage from '@/pages/fhrist/ApparelAppPage'
+import RestaurantsAppPage from '@/pages/fhrist/RestaurantsAppPage'
+import PharmaciesAppPage from '@/pages/fhrist/PharmaciesAppPage'
 import InteractiveBackground from '@/components/InteractiveBackground'
 import HeroRelationCanvas from '@/components/HeroRelationCanvas'
 import Spotlight from '@/components/Spotlight'
@@ -34,9 +38,10 @@ const tx = (copy, locale) => copy[locale]
 
 const navItems = [
   { href: '/product', label: c('المنصة', 'Platform') },
+  { href: '/apps', label: c('التطبيقات', 'Applications') },
   { href: '/conversations', label: c('المحادثات', 'Conversations') },
   { href: '/assistant', label: c('AI', 'AI') },
-  { href: '/download', label: c('التطبيقات', 'Apps') },
+  { href: '/download', label: c('تنزيل البرامج', 'Downloads') },
   { href: '/solutions', label: c('الحلول', 'Solutions') },
   { href: '/blog', label: c('المدونة', 'Blog') },
   { href: '/pricing', label: c('الأسعار', 'Pricing') },
@@ -60,7 +65,11 @@ export const pageMeta = {
   'data-deletion': c('تعليمات حذف بياناتك من منصة FIHRIST', 'How to Delete Your Data from FIHRIST'),
   'contact-sales': c('تواصل مع فريق مبيعات FIHRIST للاستفسارات', 'Contact the FIHRIST Sales Team | FIHRIST'),
   support: c('دعم FIHRIST لإدارة المبيعات ومتابعة العملاء', 'FIHRIST Support for Sales and Customer Follow-up'),
-  download: c('تحميل تطبيقات FIHRIST لنقاط البيع | ديسكتوب وموبايل', 'Download FIHRIST POS Apps | Desktop & Mobile'),
+  download: c('تحميل برامج كاشير FIHRIST | ديسكتوب وموبايل وأجهزة نقاط البيع', 'Download FIHRIST POS Apps | Desktop & Mobile Hardware'),
+  apps: c('تطبيقات القطاعات المتخصصة | ملابس ومطاعم وصيدليات', 'Industry Applications | Apparel, Restaurants, Pharmacies | FIHRIST'),
+  'apps-apparel': c('تطبيق قطاع ومتاجر الملابس والأزياء | كاشير ومقاسات ومخزون', 'Apparel & Fashion POS System | Size Matrix & Inventory | FIHRIST'),
+  'apps-restaurants': c('تطبيق قطاع المطاعم والكافيهات | قريباً في فهرس', 'Restaurants & Cafes System | Coming Soon | FIHRIST'),
+  'apps-pharmacies': c('تطبيق قطاع الصيدليات والمستلزمات الطبية | قريباً في فهرس', 'Pharmacies & Healthcare System | Coming Soon | FIHRIST'),
   // The root no longer asks anything: it resolves the visitor's market and
   // moves them there, so the tab title must not promise a picker.
   selector: c('FIHRIST | نظام تشغيل المبيعات للمتاجر', 'FIHRIST | Sales OS for Stores'),
@@ -82,7 +91,11 @@ export const pageDescription = {
   'data-deletion': c('تعرّف على طريقة حذف بياناتك التي وصلت إلى FIHRIST عبر فيسبوك أو إنستجرام، وما الذي يحدث بعد طلب الحذف.', 'Learn how to delete the data that reached FIHRIST through Facebook or Instagram, and what happens after you request deletion.'),
   'contact-sales': c('تواصل مع فريق FIHRIST لمناقشة احتياجاتك في محادثات العملاء والطلبات والمخزون وقراءة أداء المبيعات.', 'Contact the FIHRIST team to discuss customer conversations, orders, inventory, and sales performance insights.'),
   support: c('اعثر على إرشادات استخدام FIHRIST لمتابعة المحادثات والمنتجات والطلبات وتحديد الخطوة التالية لفريقك.', 'Find practical guidance for using FIHRIST to follow conversations, products, and orders and choose your team’s next step.'),
-  download: c('حمل تطبيقات فهرس لنقاط البيع على الكمبيوتر والموبايل. كاشير سريع، بيع دون اتصال، ودعم طابعات الإيصالات وقارئات الباركود وأدراج النقدية.', 'Download Fihrist POS apps for Desktop & Mobile. Fast cashier, offline sales, barcode scanners, cash drawers, and thermal receipt printing.'),
+  download: c('حمل برامج كاشير فهرس لنقاط البيع على الكمبيوتر والموبايل. كاشير سريع، بيع دون اتصال، ودعم طابعات الإيصالات وقارئات الباركود وأدراج النقدية.', 'Download Fihrist POS apps for Desktop & Mobile. Fast cashier, offline sales, barcode scanners, cash drawers, and thermal receipt printing.'),
+  apps: c('حلول وأنظمة متخصصة لكل قطاع تجاري: الملابس والأزياء، المطاعم والكافيهات، الصيدليات والمستلزمات الطبية.', 'Specialized industry POS and ERP solutions for apparel, restaurants, and pharmacies.'),
+  'apps-apparel': c('نظام كاشير ومخزون ومبيعات متكامل لمتاجر الملابس: مصفوفة المقاسات والألوان، باركود لكل قطعة، بيع أوفلاين، وربط واتساب وإنستجرام.', 'Integrated fashion POS, size-color variant matrix, unique barcode per size, offline cashier, and chat commerce.'),
+  'apps-restaurants': c('منظومة تشغيل وإدارة المطاعم: شاشات المطابخ KDS، إدارة الطاولات، تكلفة الوجبات، ومنيو QR إلكتروني.', 'All-in-one restaurant system: KDS, table floor management, recipe costing, and digital menus.'),
+  'apps-pharmacies': c('نظام صيدلي ذكي: تتبع الصلاحيات والتشغيلات، بدائل الأدوية، مطابقة الفوترة والباركود الدوائي، ومطالبات التأمين.', 'Precision pharmacy platform: batch/expiry tracking, drug substitutes, insurance claims, and barcode POS.'),
   selector: c('نظام تشغيل المبيعات للمتاجر: محادثات، منتجات، طلبات، مخزون، ومبيعات في مكان واحد — بأسعار وميزات سوقك تلقائيًا.', 'The sales operating system for stores: conversations, products, orders, inventory and sales in one place — with your market pricing and features.'),
   'waitlist:ae': c('منصة FIHRIST قادمة قريباً إلى دولة الإمارات العربية المتحدة. سجّل في قائمة الانتظار للحصول على وصول مبكر.', 'FIHRIST platform is coming soon to the UAE. Join the waitlist for exclusive early access.'),
   'waitlist:qa': c('منصة FIHRIST قادمة قريباً إلى دولة قطر. سجّل في قائمة الانتظار لتكون أول من ينضم للمنصة.', 'FIHRIST platform is coming soon to Qatar. Join the waitlist for exclusive early access.'),
@@ -273,7 +286,25 @@ function App() {
     localizeHtmlLinks(document.getElementById('root'), locale, resolveLocalizedPath(window.location.pathname).country ?? undefined)
   }, [locale, theme, page])
 
-  const pageComponents = { product: Product, conversations: Conversations, context: Context, assistant: Assistant, automation: Automation, pricing: Pricing, security: Security, privacy: Privacy, terms: Terms, 'data-deletion': DataDeletion, 'contact-sales': ContactSales, support: Support, download: MobileApp }
+  const pageComponents = {
+    product: Product,
+    apps: ApplicationsHub,
+    'apps-apparel': ApparelAppPage,
+    'apps-restaurants': RestaurantsAppPage,
+    'apps-pharmacies': PharmaciesAppPage,
+    conversations: Conversations,
+    context: Context,
+    assistant: Assistant,
+    automation: Automation,
+    pricing: Pricing,
+    security: Security,
+    privacy: Privacy,
+    terms: Terms,
+    'data-deletion': DataDeletion,
+    'contact-sales': ContactSales,
+    support: Support,
+    download: MobileApp,
+  }
   const PageComponent = pageComponents[page]
   const content = useMemo(() => {
     if (page === 'selector') return <RootRedirect />
@@ -283,7 +314,7 @@ function App() {
     if (page === 'solutions') return <SolutionsIndex locale={locale}/>
     if (page.startsWith('solution:')) return <SolutionPage slug={page.slice('solution:'.length)} locale={locale}/>
     return page === 'home' || !PageComponent ? <Home locale={locale}/> : <PageComponent locale={locale}/>
-  }, [locale, page, PageComponent]); return <div className={`app ${theme === 'dark' ? 'theme-dark' : ''}`} data-theme={theme} data-lang={locale}><MarketAutoSwitch/><InteractiveBackground/><Spotlight/><Header locale={locale} setLocale={setLocale} theme={theme} toggleTheme={() => setTheme((value) => value === 'light' ? 'dark' : 'light')}/><main className="route-shell" key={page}>{content}</main><footer className="site-footer"><div className="container footer-center"><div className="footer-brand-large"><img src="/fihrist-mark.svg" alt="" /><span>FIHRIST</span></div><p className="footer-tagline">{tx(c('نظام مبيعات يربط المحادثات بالمنتجات والطلبات والمبيعات والمخزون والمتابعة والرؤية.', 'A sales system connecting conversations with products, orders, sales, inventory, follow-up, and insight.'), locale)}</p><nav className="footer-nav-links"><a href="/product">{tx(c('المنصة','Platform'), locale)}</a><a href="/download">{tx(c('تحميل التطبيقات','Download apps'), locale)}</a><a href="/conversations">{tx(c('المحادثات','Conversations'), locale)}</a><a href="/automation">{tx(c('التذكيرات والمتابعة','Reminders & follow-up'), locale)}</a><a href="/security">{tx(c('الأمان','Security'), locale)}</a><a href="/privacy">{tx(c('الخصوصية','Privacy'), locale)}</a><a href="/terms">{tx(c('الشروط','Terms'), locale)}</a><a href="/data-deletion">{tx(c('حذف البيانات','Data deletion'), locale)}</a><a href="/blog">{tx(c('المدونة','Blog'), locale)}</a><a href="/support">{tx(c('الدعم','Support'), locale)}</a><a href="/contact-sales">{tx(c('المبيعات','Sales'), locale)}</a></nav><nav className="footer-nav-links footer-solutions" aria-label={tx(c('الحلول','Solutions'), locale)}>{Object.entries(SOLUTIONS).map(([slug, page]) => <a key={slug} href={`/solutions/${slug}`}>{tx(page.kicker, locale)}</a>)}</nav><div className="footer-bottom"><span>© 2026 FIHRIST</span><span>{tx(c('الواجهة المعروضة مثال توضيحي لمسار العمل.', 'The interface shown is an illustrative view of the workflow.'), locale)}</span></div></div></footer></div> }
+  }, [locale, page, PageComponent]); return <div className={`app ${theme === 'dark' ? 'theme-dark' : ''}`} data-theme={theme} data-lang={locale}><MarketAutoSwitch/><InteractiveBackground/><Spotlight/><Header locale={locale} setLocale={setLocale} theme={theme} toggleTheme={() => setTheme((value) => value === 'light' ? 'dark' : 'light')}/><main className="route-shell" key={page}>{content}</main><footer className="site-footer"><div className="container footer-center"><div className="footer-brand-large"><img src="/fihrist-mark.svg" alt="" /><span>FIHRIST</span></div><p className="footer-tagline">{tx(c('نظام مبيعات يربط المحادثات بالمنتجات والطلبات والمبيعات والمخزون والمتابعة والرؤية.', 'A sales system connecting conversations with products, orders, sales, inventory, follow-up, and insight.'), locale)}</p><nav className="footer-nav-links"><a href="/product">{tx(c('المنصة','Platform'), locale)}</a><a href="/apps">{tx(c('التطبيقات','Applications'), locale)}</a><a href="/download">{tx(c('تنزيل البرامج','Download POS'), locale)}</a><a href="/conversations">{tx(c('المحادثات','Conversations'), locale)}</a><a href="/automation">{tx(c('التذكيرات والمتابعة','Reminders & follow-up'), locale)}</a><a href="/security">{tx(c('الأمان','Security'), locale)}</a><a href="/privacy">{tx(c('الخصوصية','Privacy'), locale)}</a><a href="/terms">{tx(c('الشروط','Terms'), locale)}</a><a href="/data-deletion">{tx(c('حذف البيانات','Data deletion'), locale)}</a><a href="/blog">{tx(c('المدونة','Blog'), locale)}</a><a href="/support">{tx(c('الدعم','Support'), locale)}</a><a href="/contact-sales">{tx(c('المبيعات','Sales'), locale)}</a></nav><nav className="footer-nav-links footer-solutions" aria-label={tx(c('الحلول','Solutions'), locale)}>{Object.entries(SOLUTIONS).map(([slug, page]) => <a key={slug} href={`/solutions/${slug}`}>{tx(page.kicker, locale)}</a>)}</nav><div className="footer-bottom"><span>© 2026 FIHRIST</span><span>{tx(c('الواجهة المعروضة مثال توضيحي لمسار العمل.', 'The interface shown is an illustrative view of the workflow.'), locale)}</span></div></div></footer></div> }
 
 function ChannelChips({ locale }) {
   return <div className="channel-chips"><span>{tx(c('القنوات','Channels'), locale)}</span>{['WhatsApp','Messenger','Instagram','Email','Web chat'].map((n) => <b key={n}><i/>{n}</b>)}</div>

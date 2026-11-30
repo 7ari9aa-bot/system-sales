@@ -2213,4 +2213,10 @@ export default {
   "settings.access.denied.body": "دورك في هذه المساحة لا يتضمن صلاحية إعدادات. وإن كنت تحتاج رؤيته، اطلبه من مالك الحساب أو المدير.",
   "settings.access.denied.back": "ارجع لحسابي",
   "settings.access.readOnly": "ترى القيم فقط. وتعديل الإعدادات يحتاج صلاحية كتابة إعدادات، والمالك وحده هو من يمنحها.",
+  "apparel.sectionTitle": "قطاع الملابس",
+  "apparel.nav.pos": "نقطة بيع الملابس",
+  "apparel.nav.catalog": "كتالوج الموديلات",
+  "apparel.nav.inventory": "مخزون المقاسات",
+  "apparel.nav.orders": "طلبات الملابس",
+  "apparel.nav.purchasing": "مشتريات وتوريدات",
 };

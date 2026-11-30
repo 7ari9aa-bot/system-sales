@@ -2,13 +2,20 @@ import BusinessPulse from "@/components/dashboard/sections/BusinessPulse";
 import NeedsAttention from "@/components/dashboard/sections/NeedsAttention";
 import SalesPerformance from "@/components/dashboard/sections/SalesPerformance";
 import { InventorySnapshot } from "@/components/dashboard/sections/Snapshots";
+import ApparelLaunchpad from "@/components/dashboard/sections/ApparelLaunchpad";
+import { useActiveSector } from "@/hooks/useActiveSector";
 
-/** الداشبورد — صفحة ملخّص نظيفة. كل وظيفة بصفحتها الخاصة:
+/** الداشبورد — صفحة ملخّص نظيفة تتكيف تلقائياً مع التطبيق/القطاع المفعّل للمتجر.
+ *  لو المتجر قطاع ملابس: تظهر لوحة تشغيل الملابس ومصفوفات المقاسات ونقاط البيع الخاصة بها.
  *  الذكاء على /ai، المخزون على /cashier/inventory، التحليلات على /analytics.
- *  هنا بس: نبض الأعمال، ما يحتاج انتباه، أداء المبيعات، ولمحة المخزون. */
+ */
 export default function Home() {
+  const { isApparel } = useActiveSector();
+
   return (
     <div className="space-y-4 animate-fade-in xl:space-y-5">
+      {isApparel && <ApparelLaunchpad />}
+
       <BusinessPulse />
 
       <NeedsAttention />

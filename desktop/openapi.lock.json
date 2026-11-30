@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 756,
-    "sha256": "7d82797acd789de2e4fdcec7e0af3fa29f5331032cfa8e72884285fc9b94c5ae",
+    "sha256": "0bd854d2b7652b3386f437c1ac5f56218261d38538f063c3f8f20ffe72167f5e",
     "typed_operations": 439
   },
   "spec": {
@@ -5879,6 +5879,17 @@
                 }
               ],
               "title": "Role Code"
+            },
+            "sector": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sector"
             },
             "slug": {
               "title": "Slug",
@@ -19720,6 +19731,18 @@
         "RegisterRequest": {
           "description": "email + password only is the minimal signup contract; the tenant\nname/slug and display name are derived server-side when omitted.",
           "properties": {
+            "branches": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branches"
+            },
             "captcha_token": {
               "anyOf": [
                 {
@@ -19766,6 +19789,30 @@
               "minLength": 8,
               "title": "Password",
               "type": "string"
+            },
+            "phone": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Phone"
+            },
+            "sector": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sector"
             },
             "shop_name": {
               "anyOf": [

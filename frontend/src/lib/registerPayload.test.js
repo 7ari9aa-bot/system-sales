@@ -43,4 +43,13 @@ describe("the new fields", () => {
   it("the list is exactly the two live markets", () => {
     expect(COUNTRIES.map((c) => c.code)).toEqual(["EG", "SA"]);
   });
+  it("trims and sends full name, phone, sector and branches", () => {
+    expect(registerPayload({ ...base, fullName: "  أحمد محمود  ", phone: " 01012345678 ", sector: "apparel", branches: "2-3" })).toEqual({
+      ...base,
+      full_name: "أحمد محمود",
+      phone: "01012345678",
+      sector: "apparel",
+      branches: "2-3",
+    });
+  });
 });

@@ -110,6 +110,9 @@ class AuthService:
         email: str,
         password: str | None,
         full_name: str | None,
+        phone: str | None = None,
+        sector: str | None = None,
+        branches: str | None = None,
         visitor_id: str | None = None,
         email_verified: bool = False,
         country_code: str | None = None,
@@ -178,6 +181,7 @@ class AuthService:
             email=email.strip().lower(),
             password_hash=await hash_password_async(password) if password else "",
             full_name=full_name,
+            phone=phone,
             email_verified=email_verified,
         )
         session.add_all([tenant, user])
@@ -193,6 +197,61 @@ class AuthService:
         from app.modules.identity.bootstrap import seed_tenant_defaults
 
         await seed_tenant_defaults(session, tenant.id)
+        if sector or branches:
+            import json
+
+            ts_now = _now()
+            sec_val = sector.strip().lower() if sector else None
+            upsert_setting_sql = """
+                INSERT INTO tenant_settings (
+                    id, tenant_id, key, scope, scope_id, value, updated_at
+                ) VALUES (
+                    :id, :tenant_id, :key, 'tenant', NULL, :value::jsonb, :now
+                )
+                ON CONFLICT (tenant_id, key, scope) WHERE scope_id IS NULL
+                DO UPDATE SET value = :value::jsonb, updated_at = :now
+            """
+            if sector:
+                await session.execute(
+                    sa.text(upsert_setting_sql),
+                    {
+                        "id": uuid.uuid4(),
+                        "tenant_id": tenant.id,
+                        "key": "business.sector",
+                        "value": json.dumps({"v": sector}),
+                        "now": ts_now,
+                    },
+                )
+                if sec_val in ("apparel", "pharmacy", "restaurant", "general"):
+                    await session.execute(
+                        sa.text(upsert_setting_sql),
+                        {
+                            "id": uuid.uuid4(),
+                            "tenant_id": tenant.id,
+                            "key": "business.vertical",
+                            "value": json.dumps({"v": sec_val}),
+                            "now": ts_now,
+                        },
+                    )
+                    if sec_val == "apparel":
+                        try:
+                            from app.core.shop_type import choose_vertical
+
+                            await choose_vertical(session, tenant.id, "apparel", user_id=user.id)
+                        except Exception:
+                            pass
+            if branches:
+                await session.execute(
+                    sa.text(upsert_setting_sql),
+                    {
+                        "id": uuid.uuid4(),
+                        "tenant_id": tenant.id,
+                        "key": "business.branches",
+                        "value": json.dumps({"v": branches}),
+                        "now": ts_now,
+                    },
+                )
+            await session.flush()
         if offer_activity_setup or terms_accepted is True:
             from app.core.tenancy import dispatch_signup_choices_hooks
 

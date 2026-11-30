@@ -24,6 +24,10 @@ const CORE_KEYS = [
   ['/contact-sales', 'contact-sales'],
   ['/support', 'support'],
   ['/download', 'download'],
+  ['/apps', 'apps'],
+  ['/apps/apparel', 'apps-apparel'],
+  ['/apps/restaurants', 'apps-restaurants'],
+  ['/apps/pharmacies', 'apps-pharmacies'],
 ];
 
 // Keyword landing pages

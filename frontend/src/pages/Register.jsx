@@ -1,10 +1,10 @@
 import React, { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/lib/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { UserPlus, Mail, Lock, Loader2, Store } from "lucide-react";
+import { UserPlus, Mail, Lock, Loader2, Store, User, Phone, Shirt, CheckCircle2, Building2 } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
 import Turnstile, { turnstileEnabled } from "@/components/Turnstile";
 import { safeReturnTo } from "@/lib/authReturnTo";
@@ -14,13 +14,34 @@ import { COUNTRIES, registerPayload } from "@/lib/registerPayload";
 const c = (ar, en) => ({ ar, en });
 const tx = (copy, locale) => copy[locale];
 
+const SECTORS = [
+  { id: "apparel", labelAr: "قطاع الملابس والأزياء والأحذية", labelEn: "Apparel, Fashion & Footwear", live: true },
+  { id: "retail", labelAr: "تجارة وتجزئة عامة", labelEn: "General Retail", live: true },
+  { id: "restaurants", labelAr: "مطاعم وكافيهات (قريباً)", labelEn: "Restaurants & Cafes (Soon)", live: false },
+  { id: "pharmacies", labelAr: "صيدليات ومستلزمات طبية (قريباً)", labelEn: "Pharmacies & Healthcare (Soon)", live: false },
+];
+
+const BRANCH_OPTIONS = [
+  { id: "1", labelAr: "فرع واحد فقط", labelEn: "1 Single Branch" },
+  { id: "2-3", labelAr: "2 إلى 3 فروع", labelEn: "2 - 3 Branches" },
+  { id: "4-10", labelAr: "4 إلى 10 فروع", labelEn: "4 - 10 Branches" },
+  { id: "10+", labelAr: "سلسلة محلات (أكثر من 10 فروع)", labelEn: "Chain (10+ Branches)" },
+  { id: "online", labelAr: "متجر أونلاين فقط بدون محل", labelEn: "Online store only" },
+];
+
 export default function Register() {
+  const [searchParams] = useSearchParams();
+  const sectorFromUrl = searchParams.get("sector") || searchParams.get("app") || "apparel";
+
   const locale = (() => { try { return window.localStorage.getItem("fh_locale") === "en" ? "en" : "ar" } catch { return "ar" } })();
+  const [fullName, setFullName] = useState("");
+  const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  // Optional: an email and a password alone still make an account.
   const [shopName, setShopName] = useState("");
+  const [sector, setSector] = useState(sectorFromUrl);
+  const [branches, setBranches] = useState("1");
   const [country, setCountry] = useState("EG");
   const [terms, setTerms] = useState(false);
   const [error, setError] = useState("");
@@ -36,28 +57,30 @@ export default function Register() {
       setError(tx(c("كلمتا المرور غير متطابقتين", "Passwords do not match"), locale));
       return;
     }
+    if (!phone.trim()) {
+      setError(tx(c("يرجى إدخال رقم الهاتف / الواتساب للتواصل وتفعيل الحساب", "Please enter your phone/WhatsApp number"), locale));
+      return;
+    }
     setLoading(true);
     try {
-      await register(registerPayload({ email, password, captchaToken, shopName, country, terms }));
+      localStorage.setItem("fihrist_active_sector", sector);
+      await register(registerPayload({ email, password, captchaToken, shopName, country, terms, fullName, phone, sector, branches }));
       await login(email, password);
       window.location.href = safeReturnTo();
     } catch (err) {
       setError(err.message || tx(c("فشل التسجيل", "Registration failed"), locale));
-      setCaptchaToken(null); // a token is spent by the attempt that used it
+      setCaptchaToken(null);
       setCaptchaReset((n) => n + 1);
     } finally {
       setLoading(false);
     }
   };
 
-
-
-
   return (
     <AuthLayout
       icon={UserPlus}
-      title={tx(c("أنشئ حسابك", "Create your account"), locale)}
-      subtitle={tx(c("سجّل للبدء مع FIHRIST", "Sign up to get started"), locale)}
+      title={tx(c("أنشئ حساب متجرك", "Create your store account"), locale)}
+      subtitle={tx(c("سجّل بياناتك لتفعيل تطبيق قطاعك والبدء فوراً", "Register to activate your industry app"), locale)}
       footer={
         <>
           {tx(c("لديك حساب بالفعل؟ ", "Already have an account? "), locale)}
@@ -65,58 +88,137 @@ export default function Register() {
         </>
       }
     >
-            <div className="auth-divider"><span>{tx(c("أو", "or"), locale)}</span></div>
-      {error && <div className="auth-error" dir="auto">{error}</div>}
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor="email" dir="auto">{tx(c("البريد الإلكتروني", "Email"), locale)}</Label>
+      {/* Selected Application Banner */}
+      {sector === "apparel" && (
+        <div className="mb-4 p-3.5 rounded-xl border border-blue-500/20 bg-blue-500/10 flex items-center justify-between text-xs">
+          <div className="flex items-center gap-2 font-semibold text-blue-600 dark:text-blue-400">
+            <Shirt className="w-4 h-4 shrink-0" />
+            <span>{tx(c("التطبيق المحدد: قطاع الملابس والأزياء 👔", "Selected App: Apparel & Fashion 👔"), locale)}</span>
+          </div>
+          <span className="text-[11px] text-blue-600/80 bg-blue-500/15 px-2 py-0.5 rounded-full font-medium">
+            {tx(c("جاهز للتشغيل", "Ready to Run"), locale)}
+          </span>
+        </div>
+      )}
+
+      {error && <div className="auth-error mb-4" dir="auto">{error}</div>}
+
+      <form onSubmit={handleSubmit} className="space-y-3.5">
+        {/* Full Name */}
+        <div className="space-y-1.5">
+          <Label htmlFor="full-name" dir="auto" className="text-xs font-semibold">{tx(c("اسم العميل / صاحب النشاط", "Full Name"), locale)}</Label>
+          <div className="relative">
+            <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
+            <Input id="full-name" type="text" autoComplete="name" autoFocus placeholder={tx(c("مثال: أحمد محمود", "e.g. Ahmed Mahmoud"), locale)} value={fullName} onChange={(e) => setFullName(e.target.value)} className="auth-input pl-9 text-xs sm:text-sm h-10" required />
+          </div>
+        </div>
+
+        {/* Phone / WhatsApp */}
+        <div className="space-y-1.5">
+          <Label htmlFor="phone" dir="auto" className="text-xs font-semibold">{tx(c("رقم الهاتف / الواتساب", "Phone / WhatsApp"), locale)}</Label>
+          <div className="relative">
+            <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
+            <Input id="phone" type="tel" autoComplete="tel" placeholder={tx(c("مثال: 01012345678", "e.g. +20 1012345678"), locale)} value={phone} onChange={(e) => setPhone(e.target.value)} className="auth-input pl-9 text-xs sm:text-sm h-10" required />
+          </div>
+        </div>
+
+        {/* Email */}
+        <div className="space-y-1.5">
+          <Label htmlFor="email" dir="auto" className="text-xs font-semibold">{tx(c("البريد الإلكتروني (جيميل)", "Email / Gmail"), locale)}</Label>
           <div className="relative">
             <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
-            <Input id="email" type="email" autoComplete="email" autoFocus placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className="auth-input" required />
+            <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className="auth-input pl-9 text-xs sm:text-sm h-10" required />
           </div>
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="password" dir="auto">{tx(c("كلمة المرور", "Password"), locale)}</Label>
-          <div className="relative">
-            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
-            <Input id="password" type="password" autoComplete="new-password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="auth-input" required />
-          </div>
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="confirm" dir="auto">{tx(c("تأكيد كلمة المرور", "Confirm Password"), locale)}</Label>
-          <div className="relative">
-            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
-            <Input id="confirm" type="password" autoComplete="new-password" placeholder="••••••••" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="auth-input" required />
-          </div>
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="shop-name" dir="auto">{tx(c("اسم المحل (اختياري)", "Shop name (optional)"), locale)}</Label>
+
+        {/* Shop Name */}
+        <div className="space-y-1.5">
+          <Label htmlFor="shop-name" dir="auto" className="text-xs font-semibold">{tx(c("اسم المحل / البراند التجاري", "Shop / Brand Name"), locale)}</Label>
           <div className="relative">
             <Store className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
-            <Input id="shop-name" type="text" autoComplete="organization" maxLength={255} value={shopName} onChange={(e) => setShopName(e.target.value)} className="pl-10" />
+            <Input id="shop-name" type="text" autoComplete="organization" maxLength={255} placeholder={tx(c("مثال: براند كوتون أو محل الأناقة", "e.g. Cotton Brand"), locale)} value={shopName} onChange={(e) => setShopName(e.target.value)} className="auth-input pl-9 text-xs sm:text-sm h-10" required />
           </div>
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="country" dir="auto">{tx(c("الدولة", "Country"), locale)}</Label>
-          <select id="country" value={country} onChange={(e) => setCountry(e.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+
+        {/* Sector / Application Selector */}
+        <div className="space-y-1.5">
+          <Label htmlFor="sector" dir="auto" className="text-xs font-semibold">{tx(c("القطاع / التطبيق المختار", "Business Sector / App"), locale)}</Label>
+          <select id="sector" value={sector} onChange={(e) => setSector(e.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-xs sm:text-sm">
+            {SECTORS.map((s) => (
+              <option key={s.id} value={s.id}>
+                {locale === "en" ? s.labelEn : s.labelAr}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Number of branches */}
+        <div className="space-y-1.5">
+          <Label htmlFor="branches" dir="auto" className="text-xs font-semibold flex items-center gap-1.5">
+            <Building2 className="w-3.5 h-3.5" />
+            <span>{tx(c("عدد الفروع / نقاط البيع", "Number of Branches"), locale)}</span>
+          </Label>
+          <select id="branches" value={branches} onChange={(e) => setBranches(e.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-xs sm:text-sm">
+            {BRANCH_OPTIONS.map((b) => (
+              <option key={b.id} value={b.id}>
+                {locale === "en" ? b.labelEn : b.labelAr}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Country */}
+        <div className="space-y-1.5">
+          <Label htmlFor="country" dir="auto" className="text-xs font-semibold">{tx(c("الدولة والعملة", "Country & Currency"), locale)}</Label>
+          <select id="country" value={country} onChange={(e) => setCountry(e.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-xs sm:text-sm">
             {COUNTRIES.map((k) => (<option key={k.code} value={k.code}>{locale === "en" ? k.en : k.ar}</option>))}
           </select>
         </div>
-        <label className="flex items-start gap-2 text-sm" htmlFor="terms">
-          <input id="terms" type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} className="mt-1" />
+
+        {/* Password */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="password" dir="auto" className="text-xs font-semibold">{tx(c("كلمة المرور", "Password"), locale)}</Label>
+            <div className="relative">
+              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
+              <Input id="password" type="password" autoComplete="new-password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="auth-input pl-9 text-xs sm:text-sm h-10" required />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="confirm" dir="auto" className="text-xs font-semibold">{tx(c("تأكيد كلمة المرور", "Confirm Password"), locale)}</Label>
+            <div className="relative">
+              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
+              <Input id="confirm" type="password" autoComplete="new-password" placeholder="••••••••" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="auth-input pl-9 text-xs sm:text-sm h-10" required />
+            </div>
+          </div>
+        </div>
+
+        <label className="flex items-start gap-2 text-xs pt-1" htmlFor="terms">
+          <input id="terms" type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} className="mt-0.5" />
           <span dir="auto">{tx(c("أوافق على شروط الاستخدام وسياسة الخصوصية", "I agree to the terms of use and privacy policy"), locale)}</span>
         </label>
+
         <Turnstile onToken={setCaptchaToken} resetKey={captchaReset} action="register" />
-        <Button type="submit" className="auth-btn-primary" disabled={loading || (turnstileEnabled() && !captchaToken)}>
-          {loading ? (<><Loader2 className="w-4 h-4 mr-2 animate-spin" />{tx(c("جارٍ الإنشاء...", "Creating account..."), locale)}</>) : tx(c("إنشاء الحساب", "Create account"), locale)}
+
+        <Button type="submit" className="auth-btn-primary w-full h-11 text-sm font-bold mt-2" disabled={loading || (turnstileEnabled() && !captchaToken)}>
+          {loading ? (
+            <><Loader2 className="w-4 h-4 mr-2 animate-spin" />{tx(c("جارٍ إنشاء الحساب وتفعيل النظام...", "Creating account & activating app..."), locale)}</>
+          ) : (
+            <span className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4" />
+              <span>{tx(c("إنشاء الحساب وبدء التشغيل", "Create Account & Start"), locale)}</span>
+            </span>
+          )}
         </Button>
-        <div className="relative my-4">
+
+        <div className="relative my-3">
           <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-border" /></div>
           <div className="relative flex justify-center text-xs"><span className="bg-card px-2 text-muted-foreground">{tx(c("أو", "or"), locale)}</span></div>
         </div>
+
         <a
           href={googleAuthorizeUrl(safeReturnTo())}
-          className="flex items-center justify-center gap-2 w-full rounded-md border border-border bg-background px-4 py-2 text-sm font-medium transition-colors hover:bg-accent"
+          className="flex items-center justify-center gap-2 w-full rounded-md border border-border bg-background px-4 py-2.5 text-xs sm:text-sm font-medium transition-colors hover:bg-accent"
         >
           <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" className="shrink-0">
             <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
@@ -124,7 +226,7 @@ export default function Register() {
             <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
             <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
           </svg>
-          {tx(c("التسجيل بجوجل", "Sign up with Google"), locale)}
+          {tx(c("التسجيل السريع بجوجل", "Sign up with Google"), locale)}
         </a>
       </form>
     </AuthLayout>

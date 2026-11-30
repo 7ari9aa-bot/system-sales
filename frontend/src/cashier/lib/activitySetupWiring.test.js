@@ -99,7 +99,7 @@ describe("reopening from settings", () => {
 
 describe("signup", () => {
   it("builds its body through registerPayload, so the old two-field signup is unchanged", () => {
-    expect(register).toMatch(/register\(registerPayload\(\{ email, password, captchaToken, shopName, country, terms \}\)\)/);
+    expect(register).toMatch(/register\(registerPayload\(\{ email, password, captchaToken, shopName, country, terms/);
   });
   it("the three new fields are optional: the submit is not held by them", () => {
     expect(register).not.toMatch(/disabled=\{[^}]*(shopName|terms)/);

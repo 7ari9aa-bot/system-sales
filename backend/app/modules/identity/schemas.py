@@ -22,6 +22,9 @@ class RegisterRequest(BaseModel):
     tenant_name: str | None = Field(default=None, max_length=255)
     tenant_slug: str | None = Field(default=None, max_length=63, pattern=r"^[a-z0-9-]+$")
     full_name: str | None = Field(default=None, max_length=255)
+    phone: str | None = Field(default=None, max_length=32)
+    sector: str | None = Field(default=None, max_length=64)
+    branches: str | None = Field(default=None, max_length=64)
     # The anonymous id the website tracker keeps in localStorage. Optional, and
     # a malformed value is DROPPED, never a reason to refuse a signup: attribution
     # must not be able to break registration.
@@ -164,6 +167,8 @@ class CurrentTenant(BaseModel):
     role_code: str | None = None
     # The one currency this shop trades in (ISO 4217), so a screen writes amounts in it.
     currency: str | None = None
+    # Sector / industry application this tenant belongs to (apparel, restaurant, pharmacy, general).
+    sector: str | None = None
 
 
 class MyAccessOut(BaseModel):

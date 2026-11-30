@@ -15,12 +15,18 @@ import {
   Camera,
   ChevronDown,
   Loader2,
+  Store,
+  Shirt,
+  Package,
+  ShoppingBag,
+  Truck,
 } from "lucide-react";
 import { toCashierNav } from "@/cashier/components/layout/navItems";
 import { useI18n, useT } from "@/lib/i18n";
 import { useTheme } from "@/lib/themeContext";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/AuthContext";
+import { useActiveSector } from "@/hooks/useActiveSector";
 import { useNavigate } from "react-router-dom";
 import Logo from "@/components/dashboard/Logo";
 import AccountAvatar from "@/components/dashboard/AccountAvatar";
@@ -43,6 +49,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
   const { lang, setLang } = useI18n();
   const { theme, setTheme } = useTheme();
   const { user, logout } = useAuth();
+  const { isApparel } = useActiveSector();
   const [loggingOut, setLoggingOut] = React.useState(false);
   // the picture is the same write the profile page makes, so it is the same code
   const avatar = useAvatarUpload();
@@ -81,8 +88,24 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
     }
   }
 
+  const apparelNavGroup = isApparel
+    ? [
+        {
+          section: t("apparel.sectionTitle", "قطاع الملابس"),
+          items: [
+            { to: "/apparel/pos", label: t("apparel.nav.pos", "نقطة بيع الملابس"), icon: Store },
+            { to: "/apparel/catalog", label: t("apparel.nav.catalog", "كتالوج الموديلات"), icon: Shirt },
+            { to: "/apparel/inventory", label: t("apparel.nav.inventory", "مخزون المقاسات"), icon: Package },
+            { to: "/apparel/orders", label: t("apparel.nav.orders", "طلبات الملابس"), icon: ShoppingBag },
+            { to: "/apparel/purchasing", label: t("apparel.nav.purchasing", "مشتريات وتوريدات"), icon: Truck },
+          ],
+        },
+      ]
+    : [];
+
   const NAV = [
     { section: t("nav.workspace"), items: [{ to: "/dashboard", label: t("nav.home"), icon: LayoutDashboard, end: true }] },
+    ...apparelNavGroup,
     {
       section: t("nav.engage"),
       items: [
