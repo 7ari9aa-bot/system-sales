@@ -19,7 +19,7 @@ const saved = {
 describe("what a saved product leaves behind for the next one", () => {
   it("keeps the shop-wide answers so they are not picked again", () => {
     const seed = nextProductSeed(saved);
-    expect(seed).toEqual({ categoryId: "cat-1", brandId: "brand-2", season: "SS26", material: "دنيم", threshold: 3 });
+    expect(seed).toEqual({ categoryId: "cat-1", brandId: "brand-2", season: "SS26", material: "دنيم", threshold: 3, fit: "", targetGender: "" });
     expect(Object.keys(seed).sort()).toEqual([...PRODUCT_SEED_FIELDS].sort());
   });
 
@@ -31,8 +31,8 @@ describe("what a saved product leaves behind for the next one", () => {
   });
 
   it("survives a half-filled product without inventing values", () => {
-    expect(nextProductSeed({ name: "تيشيرت" })).toEqual({ categoryId: "", brandId: "", season: "", material: "", threshold: "" });
-    expect(nextProductSeed()).toEqual({ categoryId: "", brandId: "", season: "", material: "", threshold: "" });
+    expect(nextProductSeed({ name: "تيشيرت" })).toEqual({ categoryId: "", brandId: "", season: "", material: "", threshold: "", fit: "", targetGender: "" });
+    expect(nextProductSeed()).toEqual({ categoryId: "", brandId: "", season: "", material: "", threshold: "", fit: "", targetGender: "" });
   });
 });
 
@@ -55,7 +55,7 @@ describe("the empty form after a save", () => {
 
   it("with no seed at all the form is simply empty", () => {
     expect(initialProductForm(undefined, null)).toEqual({
-      name: "", categoryId: "", brandId: "", season: "", material: "", description: "", sellPrice: "", threshold: "",
+      name: "", categoryId: "", brandId: "", season: "", material: "", description: "", sellPrice: "", threshold: "", fit: "", sizeChart: "", targetGender: "",
     });
   });
 });

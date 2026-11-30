@@ -135,7 +135,7 @@ export default function InventoryPage() {
           </Button>
           <Button variant="outline" className={BTN} onClick={() => setMarkdownOpen(true)}>
             <Percent className="h-4 w-4" />
-            تخفيض أسعار الموسم
+            تخفيض موسم
           </Button>
           <Button asChild variant="outline" className={BTN}>
             <Link to="/cashier/labels">

@@ -32,32 +32,32 @@ export default function VariantMovementsDialog({ open, onOpenChange, variant }) 
             <ColorSwatch color={variant.color} hex={colorHex(variant.color)} />
             <span>مقاس {variant.size}</span>
             <span className="num">{variant.sku}</span>
-            <span className="num">الرصيد الحالي {fmtInt(variant.stock)}</span>
+            <span className="num">الرصيد المتوفر: {fmtInt(variant.stock)} قطعة</span>
           </DialogDescription>
         </DialogHeader>
 
         {ledger.isError ? (
           <div role="alert" className="p-6 text-center text-sm">
-            <p className="font-medium">تعذّر تحميل الحركات</p>
-            <button type="button" className="mt-2 text-xs underline" onClick={() => ledger.refetch()}>
+            <p className="font-medium text-rose-700">تعذّر تحميل سجل الحركات</p>
+            <button type="button" className="mt-2 text-xs underline text-muted-foreground hover:text-foreground" onClick={() => ledger.refetch()}>
               إعادة المحاولة
             </button>
           </div>
         ) : ledger.isPending ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">جاري تحميل الحركات…</p>
+          <p className="py-8 text-center text-sm text-muted-foreground">جارٍ تحميل سجل الحركات…</p>
         ) : rows.length === 0 ? (
-          <EmptyState icon={History} title="لا توجد حركات مسجلة" description="لم تُسجَّل أي حركة على هذا المتغير حتى الآن." compact />
+          <EmptyState icon={History} title="لا توجد حركات مسجلة" description="لم تُسجَّل أي حركة على هذا الصنف أو المقاس حتى الآن." compact />
         ) : (
           <div className="max-h-[55vh] overflow-y-auto scroll-slim rounded-xl border border-border">
             <table className="w-full min-w-[520px] text-sm">
               <thead className="sticky top-0 bg-muted/70 backdrop-blur">
                 <tr className="text-xs text-muted-foreground">
-                  <th className="px-3 py-2 text-start font-semibold">التاريخ</th>
+                  <th className="px-3 py-2 text-start font-semibold">التاريخ والوقت</th>
                   <th className="px-3 py-2 text-start font-semibold">نوع الحركة</th>
-                  <th className="px-3 py-2 text-center font-semibold">داخل</th>
-                  <th className="px-3 py-2 text-center font-semibold">خارج</th>
-                  <th className="px-3 py-2 text-center font-semibold">الرصيد</th>
-                  <th className="px-3 py-2 text-start font-semibold">المستند</th>
+                  <th className="px-3 py-2 text-center font-semibold">وارد (+)</th>
+                  <th className="px-3 py-2 text-center font-semibold">صادر (-)</th>
+                  <th className="px-3 py-2 text-center font-semibold">الرصيد بعد الحركة</th>
+                  <th className="px-3 py-2 text-start font-semibold">المستند / الفاتورة</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">

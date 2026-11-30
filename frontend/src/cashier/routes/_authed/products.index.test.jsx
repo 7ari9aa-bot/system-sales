@@ -57,7 +57,7 @@ describe("the products page is a catalogue, not the add form", () => {
     expect(html).toContain("نايك");
     expect(html).toContain("SS26 / قطن");
     expect(html).toContain("متاح للبيع");
-    expect(html).toContain("/products/p1/edit");
+    expect(html).toContain("/cashier/products/p1/edit");
     expect(html).toContain("أرشفة");
     // مش شاشة إضافة: مفيش حقول إدخال منتج جديد هنا.
     expect(html).not.toContain("اسم المنتج");

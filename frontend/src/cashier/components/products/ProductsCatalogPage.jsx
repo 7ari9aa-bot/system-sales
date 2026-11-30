@@ -254,7 +254,7 @@ export default function ProductsCatalogPage() {
                     {/* شارة الموسم أو الخامة أعلى اليسار */}
                     {(row.season || row.material) && (
                       <span className="absolute top-2.5 left-2.5 max-w-[65%] truncate rounded-full border border-black/10 bg-black/65 px-2.5 py-0.5 text-[10px] font-semibold text-white shadow-xs backdrop-blur-md">
-                        {[row.season, row.material].filter(Boolean).join(" · ")}
+                        {[row.season, row.material].filter(Boolean).join(" / ")}
                       </span>
                     )}
                   </Link>
@@ -273,7 +273,7 @@ export default function ProductsCatalogPage() {
                       <div className="mt-1.5 flex items-center justify-between gap-2 text-[12px] text-[#8a8277]">
                         <span className="truncate font-mono font-medium">{row.skus[0] ?? row.slug}</span>
                         <span className="truncate">
-                          {categoryName.get(row.categoryId) || brandName.get(row.brandId) || "—"}
+                          {[categoryName.get(row.categoryId), brandName.get(row.brandId)].filter(Boolean).join(" · ") || "—"}
                         </span>
                       </div>
                     </div>

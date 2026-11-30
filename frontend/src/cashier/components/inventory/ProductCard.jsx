@@ -41,7 +41,7 @@ export default function ProductCard({ product, onOpen }) {
         <div className="grid grid-cols-3 gap-2 border-t border-[#EFEBE2] pt-2.5">
           <Cell label="السعر" value={fmtMoneyShort(product.price)} />
           <Cell label="الرصيد" value={fmtInt(product.stock)} />
-          <Cell label="التركيبات" value={fmtInt(product.variantsCount)} />
+          <Cell label="المقاسات" value={fmtInt(product.variantsCount)} />
         </div>
       </div>
     </button>
