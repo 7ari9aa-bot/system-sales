@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -39,6 +39,17 @@ import { cn } from "@/cashier/lib/utils";
 import { CARD, CARD_PAD, INPUT, PRIMARY_BTN, SELECT_TRIGGER, SWATCH_DOT } from "@/cashier/components/products/formStyles";
 
 const MAX_MODELS_CAP = 1000;
+const DRAFT_KEY = "fihrist_batch_intake_draft_v1";
+
+function loadBatchDraft() {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
 
 function createEmptyModel(index, defaultBrandId = "", defaultSellPrice = "", defaultCost = "", defaultSizes = []) {
   return {
@@ -68,16 +79,20 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
   const activeWarehouses = warehouses.filter((w) => w.is_active !== false);
   const sizeChoices = sizePresetChoices(shopOptions.sizeSets);
 
+  // استرجاع المسودة إن وُجدت
+  const draft = useMemo(() => loadBatchDraft(), []);
+  const [hasDraft, setHasDraft] = useState(() => Boolean(draft && Array.isArray(draft.models) && draft.models.length > 0));
+
   // إعدادات الدفعة المشتركة
-  const [batchCategory, setBatchCategory] = useState("");
-  const [batchSupplier, setBatchSupplier] = useState("");
-  const [batchSizePreset, setBatchSizePreset] = useState("clothing");
-  const [batchSeason, setBatchSeason] = useState("صيف 2026");
-  const [batchBrand, setBatchBrand] = useState("");
-  const [batchDefaultSell, setBatchDefaultSell] = useState("350");
-  const [batchDefaultCost, setBatchDefaultCost] = useState("200");
-  const [targetCount, setTargetCount] = useState(5);
-  const [warehouseId, setWarehouseId] = useState(() => activeWarehouses[0]?.id || "");
+  const [batchCategory, setBatchCategory] = useState(() => draft?.batchCategory ?? "");
+  const [batchSupplier, setBatchSupplier] = useState(() => draft?.batchSupplier ?? "");
+  const [batchSizePreset, setBatchSizePreset] = useState(() => draft?.batchSizePreset ?? "clothing");
+  const [batchSeason, setBatchSeason] = useState(() => draft?.batchSeason ?? "صيف 2026");
+  const [batchBrand, setBatchBrand] = useState(() => draft?.batchBrand ?? "");
+  const [batchDefaultSell, setBatchDefaultSell] = useState(() => draft?.batchDefaultSell ?? "350");
+  const [batchDefaultCost, setBatchDefaultCost] = useState(() => draft?.batchDefaultCost ?? "200");
+  const [targetCount, setTargetCount] = useState(() => draft?.targetCount ?? 5);
+  const [warehouseId, setWarehouseId] = useState(() => draft?.warehouseId || (activeWarehouses[0]?.id || ""));
 
   // المقاسات المتاحة لنظام المقاسات المختار
   const currentSizes = useMemo(() => {
@@ -87,6 +102,9 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
 
   // قائمة الموديلات في الدفعة
   const [models, setModels] = useState(() => {
+    if (draft?.models?.length) {
+      return draft.models;
+    }
     return Array.from({ length: 5 }, (_, i) =>
       createEmptyModel(i, "", "350", "200", currentSizes)
     );
@@ -95,6 +113,63 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
   // حالة الحفظ والتقدم
   const [isSaving, setIsSaving] = useState(false);
   const [saveProgress, setSaveProgress] = useState({ current: 0, total: 0 });
+
+  // حفظ مسودة العمل تلقائيًا حتى لا يفقد التاجر بياناته إذا أغلق المتصفح
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        const serializableModels = models.map((m) => ({
+          id: m.id,
+          name: m.name,
+          brandId: m.brandId,
+          sellPrice: m.sellPrice,
+          costPrice: m.costPrice,
+          colors: m.colors,
+          sizeStock: m.sizeStock,
+          imageUrl: typeof m.imageUrl === "string" && m.imageUrl.startsWith("http") ? m.imageUrl : null,
+        }));
+        const payload = {
+          batchCategory,
+          batchSupplier,
+          batchSizePreset,
+          batchSeason,
+          batchBrand,
+          batchDefaultSell,
+          batchDefaultCost,
+          warehouseId,
+          targetCount: models.length,
+          models: serializableModels,
+          updatedAt: Date.now(),
+        };
+        localStorage.setItem(DRAFT_KEY, JSON.stringify(payload));
+        setHasDraft(true);
+      } catch (e) {
+        console.warn("Failed to autosave batch draft:", e);
+      }
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [
+    batchCategory,
+    batchSupplier,
+    batchSizePreset,
+    batchSeason,
+    batchBrand,
+    batchDefaultSell,
+    batchDefaultCost,
+    warehouseId,
+    models,
+  ]);
+
+  // مسح المسودة وبدء دفعة جديدة
+  function handleClearDraft() {
+    try {
+      localStorage.removeItem(DRAFT_KEY);
+    } catch {}
+    setHasDraft(false);
+    setModels(Array.from({ length: 5 }, (_, i) => createEmptyModel(i, batchBrand, batchDefaultSell, batchDefaultCost, currentSizes)));
+    setTargetCount(5);
+    toast.success("تم مسح المسودة وبدء دفعة جديدة فارغة");
+  }
 
   // تحديث عدد الموديلات المطلوبة
   function handleSetCount(count) {
@@ -153,6 +228,31 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
       sizeStock: { ...prev.sizeStock },
     });
     toast.success(`تم نسخ بيانات الموديل رقم ${index} إلى الموديل رقم ${index + 1}`);
+  }
+
+  // تكرار هذا الموديل بالكامل لإنشاء موديل شبيه فوراً
+  function handleDuplicateModel(index) {
+    if (models.length >= MAX_MODELS_CAP) {
+      toast.error(`الحد الأقصى للدفعة الواحدة هو ${MAX_MODELS_CAP} موديل.`);
+      return;
+    }
+    const current = models[index];
+    const clone = {
+      ...createEmptyModel(index + 1, current.brandId, current.sellPrice, current.costPrice, currentSizes),
+      name: current.name ? `${current.name} (نسخة)` : "",
+      brandId: current.brandId,
+      sellPrice: current.sellPrice,
+      costPrice: current.costPrice,
+      colors: [...current.colors],
+      sizeStock: { ...current.sizeStock },
+    };
+    setModels((prev) => {
+      const next = [...prev];
+      next.splice(index + 1, 0, clone);
+      return next;
+    });
+    setTargetCount((prev) => prev + 1);
+    toast.success(`تم إنشاء نسخة مكررة من الموديل رقم ${index + 1}`);
   }
 
   // تطبيق سيريا / دستة متساوية على كل المقاسات في موديل
@@ -254,6 +354,10 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
     setIsSaving(false);
 
     if (createdCount === models.length) {
+      try {
+        localStorage.removeItem(DRAFT_KEY);
+      } catch {}
+      setHasDraft(false);
       toast.success(`تم حفظ الدفعة بنجاح! تم إنشاء ${createdCount} موديل ببروفايلات وباركودات مستقلة.`);
       navigate("/cashier/products");
     } else {
@@ -265,6 +369,23 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
 
   return (
     <div className="relative z-[3] mt-[-10px] flex flex-col gap-4 px-2 sm:px-4 lg:px-6 pb-16 w-full max-w-[1650px] mx-auto animate-up">
+      {/* تنبيه استعادة المسودة التلقائية */}
+      {hasDraft && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs text-emerald-900 shadow-xs animate-in fade-in duration-300">
+          <div className="flex items-center gap-2">
+            <Check className="h-4 w-4 text-emerald-600 shrink-0" />
+            <span className="font-semibold">المسودة محفوظة تلقائيًا في متصفحك: لن تضيع بياناتك حتى لو أغلقت الصفحة.</span>
+          </div>
+          <button
+            type="button"
+            onClick={handleClearDraft}
+            className="text-xs font-bold text-emerald-800 underline hover:text-destructive transition-colors cursor-pointer"
+          >
+            مسح المسودة والبدء من جديد
+          </button>
+        </div>
+      )}
+
       {/* شريط رأس وضع التوريد السريع والتبديل */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-4 shadow-sm">
         <div className="flex items-center gap-3">
@@ -466,6 +587,15 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
                   </div>
 
                   <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleDuplicateModel(index)}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2.5 text-xs font-semibold text-primary hover:bg-primary/20 transition-colors"
+                      title="تكرار هذا الموديل بالكامل لإنشاء موديل شبيه"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      تكرار الموديل
+                    </button>
                     {index > 0 && (
                       <button
                         type="button"
@@ -473,7 +603,7 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
                         className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-muted/40 px-2.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
                         title="نسخ نفس ألوان ومقاسات وأسعار الموديل السابق"
                       >
-                        <Copy className="h-3.5 w-3.5" />
+                        <RefreshCw className="h-3.5 w-3.5" />
                         نسخ بيانات السابق
                       </button>
                     )}
