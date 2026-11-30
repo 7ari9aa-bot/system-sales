@@ -104,6 +104,34 @@ export function toCashierNav(groups = navGroups, { badge } = {}) {
   }));
 }
 
+/**
+ * يحدد بدقة إذا كان بند القائمة نشطًا في المسار الحالي.
+ * يمنع التضارب بين البنود الرئيسية (مثال: فتح /cashier/products/new ينشّط «إضافة منتج» فقط ولا ينشّط «المنتجات»).
+ */
+export function isNavItemActive(item, pathname, allTopLevelItems = []) {
+  if (!item || !pathname) return false;
+  const itemBases = [item.to, ...(item.also || [])];
+  const isExact = itemBases.some((b) => b === pathname);
+  if (isExact) return true;
+
+  const isChildMatch = (item.children || []).some(
+    (c) => c.to === pathname || pathname.startsWith(`${c.to}/`)
+  );
+  if (isChildMatch) return true;
+
+  const isPrefixMatch = !item.end && itemBases.some((b) => pathname.startsWith(`${b}/`));
+  if (!isPrefixMatch) return false;
+
+  const hasBetterTopLevelMatch = allTopLevelItems.some((other) => {
+    if (other === item) return false;
+    const otherBases = [other.to, ...(other.also || [])];
+    if (otherBases.some((b) => b === pathname)) return true;
+    return otherBases.some((b) => pathname.startsWith(`${b}/`) && b.length > item.to.length);
+  });
+
+  return !hasBetterTopLevelMatch;
+}
+
 export const flatNav = navGroups.flatMap((g) => g.items);
 
 export function pageTitle(pathname) {

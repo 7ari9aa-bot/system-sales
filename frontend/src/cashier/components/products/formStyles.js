@@ -14,9 +14,9 @@ export const HERO_BAR = "mt-5 flex flex-wrap gap-3 animate-up";
 export const HERO_BTN =
   "inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl border border-[#d9d4cd] bg-white px-5 text-[15px] font-semibold text-[#3a342d] transition-[background-color,box-shadow,border-color] duration-200 hover:bg-[#fbf8f4] hover:shadow-[0_6px_16px_-8px_rgba(60,40,20,.3)] active:bg-[#f1ece5] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f97316] [&_svg]:h-[18px] [&_svg]:w-[18px] [&_svg]:shrink-0 [&_svg]:text-[#f97316]";
 
-// بطاقات الصفحة والشبكة.
-export const WRAP = "relative z-[3] mt-[-10px] grid gap-7 px-5 pb-12 sm:px-12 lg:grid-cols-[1fr_340px]";
-export const MAIN_COL = "flex min-w-0 flex-col gap-7";
+// بطاقات الصفحة والشبكة: تدفق موحّد بعرض مريح يلغي الفراغ الجانبي عند التمرير.
+export const WRAP = "relative z-[3] mt-[-10px] flex flex-col gap-7 px-5 pb-16 sm:px-12 max-w-7xl mx-auto w-full";
+export const MAIN_COL = "flex min-w-0 flex-col gap-7 w-full";
 export const CARD =
   "rounded-[18px] border border-[#e6e1da] bg-white shadow-[0_1px_2px_rgba(40,30,20,.05),0_24px_48px_-32px_rgba(40,30,20,.3)]";
 export const CARD_PAD = "p-6 sm:p-8";

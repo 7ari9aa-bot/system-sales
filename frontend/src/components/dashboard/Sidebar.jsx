@@ -16,7 +16,7 @@ import {
   ChevronDown,
   Loader2,
 } from "lucide-react";
-import { toCashierNav } from "@/cashier/components/layout/navItems";
+import { isNavItemActive, toCashierNav } from "@/cashier/components/layout/navItems";
 import { useI18n, useT } from "@/lib/i18n";
 import { useTheme } from "@/lib/themeContext";
 import { cn } from "@/lib/utils";
@@ -110,6 +110,10 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
     },
   ];
 
+  const allTopLevelItems = React.useMemo(() => {
+    return NAV.flatMap((g) => g.items);
+  }, [NAV]);
+
   return (
     <>
       {/* Mobile overlay */}
@@ -158,7 +162,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
               )}
               <div className="space-y-0.5">
                 {group.items.map((item) => {
-                  const active = item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`) || [].concat(item.also || []).some((base) => pathname === base || pathname.startsWith(`${base}/`));
+                  const active = isNavItemActive(item, pathname, allTopLevelItems);
                   const Icon = item.icon;
                   return (
                     <React.Fragment key={item.to}>

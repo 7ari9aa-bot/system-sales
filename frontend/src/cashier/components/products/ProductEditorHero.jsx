@@ -1,10 +1,11 @@
-import { Printer } from "lucide-react";
+import { FileSpreadsheet, Printer } from "lucide-react";
+import { Link } from "react-router-dom";
 import { Image } from "@/cashier/components/ui/image";
 import { HERO, HERO_BAR, HERO_BTN, HERO_MEDIA, HERO_SCRIM } from "@/cashier/components/products/formStyles";
 
 const HERO_BG = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/9f08bfb9b_generated_f96caf77.jpg";
 
-// رأس الشاشة: صورة الموديل كخلفية، طبقة تدرّج، عنوان الشاشة وشريط الأزرار.
+// رأس الشاشة: صورة الموديل كخلفية، طبقة تدرّج، عنوان الشاشة وشريط الأزرار ومسار استيراد الدفعات.
 export default function ProductEditorHero({ title, subtitle, sku, canPrint, onPrintLabels }) {
   return (
     <div className={HERO}>
@@ -23,6 +24,17 @@ export default function ProductEditorHero({ title, subtitle, sku, canPrint, onPr
             <Printer className="h-[18px] w-[18px]" />
             طباعة الباركودات
           </button>
+
+          {!sku && (
+            <Link
+              to="/cashier/inventory/import"
+              className={HERO_BTN}
+              title="إدخال واستيراد كميات وموديلات متعددة دفعة واحدة من ملف Excel أو لصق مباشر"
+            >
+              <FileSpreadsheet className="h-[18px] w-[18px]" />
+              استيراد دفعة موديلات (Excel)
+            </Link>
+          )}
         </div>
       </div>
     </div>

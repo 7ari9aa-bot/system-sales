@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import ProductEditorHero from "@/cashier/components/products/ProductEditorHero";
 import ProductBasicsSection from "@/cashier/components/products/ProductBasicsSection";
@@ -17,7 +18,7 @@ import {
   reorderProductImages,
 } from "@/cashier/api/productImage";
 import { useQueryClient } from "@tanstack/react-query";
-import { CARD, CARD_PAD, DOT, MAIN_COL, SECTION_HEAD, SECTION_HINT, SECTION_TITLE, WRAP } from "@/cashier/components/products/formStyles";
+import { CARD, CARD_PAD, CTA_PRIMARY, DOT, MAIN_COL, SECTION_HEAD, SECTION_HINT, SECTION_TITLE, WRAP } from "@/cashier/components/products/formStyles";
 import { useShopOptions } from "@/cashier/api/useShopOptions";
 import { useStockMaterials } from "@/cashier/api/useStock";
 import { resolveSizePreset } from "@/cashier/lib/shopOptions";
@@ -204,6 +205,36 @@ export default function ProductForm({
     setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...fields } : r)));
   }
 
+  function removeRow(id) {
+    setRows((prev) => prev.filter((r) => r.id !== id));
+  }
+
+  function addRow({ color, size }) {
+    if (!color || !size) return;
+    const exists = rows.some((r) => r.color === color && r.size === size);
+    if (exists) {
+      toast.error(`التركيبة (${color} × ${size}) موجودة بالفعل في الجدول`);
+      return;
+    }
+    const skuBase = resolveSkuBase({ product, serverBase: serverSkuBase, existingSkus });
+    const ci = colors.indexOf(color) >= 0 ? colors.indexOf(color) : colors.length + 1;
+    const si = sizes.indexOf(size) >= 0 ? sizes.indexOf(size) : sizes.length + 1;
+    const newRow = {
+      id: `row-custom-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      color,
+      size,
+      sku: `${skuBase}-${String(ci).padStart(2, "0")}${String(si).padStart(2, "0")}`,
+      barcode: "",
+      sellPrice: form.sellPrice || 0,
+      reorderLevel: form.threshold || "0",
+      stock: 0,
+    };
+    setRows((prev) => [...prev, newRow]);
+    if (!colors.includes(color)) setColors((prev) => [...prev, color]);
+    if (!sizes.includes(size)) setSizes((prev) => [...prev, size]);
+    toast.success(`تمت إضافة تركيبة (${color} × ${size})`);
+  }
+
   function generateBarcodes() {
     // الرقم بيتاخد من عدّاد المحل في الباك عند الحفظ (EAN-13 صحيح ومش بيتكرر). هنا بنعلّم الصفوف اللي من غير باركود بس.
     setRows((prev) => prev.map((r) => (String(r.barcode ?? "").trim() ? r : { ...r, autoBarcode: true })));
@@ -227,104 +258,162 @@ export default function ProductForm({
       />
 
       <div className={WRAP}>
-        <div className={MAIN_COL}>
-          <div className={`${CARD} ${CARD_PAD} flex animate-up flex-col gap-7 [animation-delay:.15s]`}>
-            <ProductBasicsSection
-              form={form}
-              onPatch={patch}
-              sizePreset={sizePreset}
-              onSizePresetChange={(v) => { setSizePreset(v); setSizes([]); }}
-              materials={materials}
-            />
-            <ProductPricingSection form={form} onPatch={patchWithThreshold} />
-            <ProductVariantsPicker
-              colors={colors}
-              onToggleColor={toggleColor}
-              sizes={sizes}
-              onToggleSize={toggleSize}
-              presetSizes={presetSizes}
-              canGenerate={colors.length > 0 && sizes.length > 0}
-              onGenerate={generateRows}
-            />
-            <ProductSummarySection rows={rows} />
+        {/* الكارت الأول الموحّد: صور الموديل على اليمين وبيانات الموديل على اليسار + إرشاد الذكاء الاصطناعي */}
+        <div className={`${CARD} ${CARD_PAD} flex animate-up flex-col gap-6 [animation-delay:.15s]`}>
+          {/* تنبيه وشرح أهمية الصور للذكاء الاصطناعي */}
+          <div className="flex items-start gap-3 rounded-2xl border border-amber-500/25 bg-amber-500/5 p-4 text-xs text-amber-950 dark:text-amber-100">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600">
+              <Sparkles className="h-4 w-4" />
+            </div>
+            <div className="space-y-1">
+              <p className="font-bold text-[14px] text-amber-900 dark:text-amber-200">
+                لماذا تعد صور الموديلات ضرورية للنظام؟
+              </p>
+              <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+                يستخدم الذكاء الاصطناعي (AI) صور الموديلات للتعرّف البصري عليها ومطابقتها فوراً عندما يرسل العميل صورة قطعة في محادثات واتساب أو إنستجرام، ليخبر العميل بتوفر مقاساته وألوانه وأسعاره بدقة وسرعة دون انتظار الرد اليدوي.
+              </p>
+            </div>
           </div>
 
-          <div className={`${CARD} ${CARD_PAD} animate-up [animation-delay:.2s]`}>
-            <div className={SECTION_HEAD}>
-              <span className={DOT} />
-              <h2 className={SECTION_TITLE}>جدول التركيبات</h2>
-              <span className={SECTION_HINT}>SKU وباركود ورصيد افتتاحي لكل تركيبة لون × مقاس</span>
-            </div>
-            <div className="mt-[18px] space-y-3">
-              {activeWarehouses.length > 0 && (
-                <label className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted/30 px-3 py-2">
-                  <span className="text-xs font-semibold text-muted-foreground">المخزن اللي هيستلم الرصيد الافتتاحي</span>
-                  <select
-                    className="h-8 rounded-md border border-input bg-background px-2 text-xs font-semibold"
-                    value={form.warehouseId ?? ""}
-                    onChange={(e) => {
-                      const next = e.target.value;
-                      setRows((prev) => withPrimaryWarehouse(prev, next));
-                      patch({ warehouseId: next });
-                    }}
-                  >
-                    {activeWarehouses.map((w) => (
-                      <option key={w.id} value={w.id}>{w.name}</option>
-                    ))}
-                  </select>
-                  {activeWarehouses.length === 1 && (
-                    <span className="text-[11px] text-muted-foreground">(المحل عنده مخزن واحد — يتضاف غيره من إعدادات المخازن)</span>
-                  )}
-                </label>
-              )}
-              {matrixError && (
-                <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive">
-                  {matrixError}
-                </p>
-              )}
-              <VariantsMatrix
-                rows={rows}
-                onChange={updateRow}
-                onGenerate={generateRows}
-                onGenerateBarcodes={generateBarcodes}
-                defaultSell={form.sellPrice}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
+            {/* في الواجهة العربية RTL: العمود الأول يظهر على اليمين وهو مخصص لصور الموديل كجزء مدمج من الكارت */}
+            <div className="lg:col-span-4 order-1">
+              <ProductImageCard
+                embedded
+                showSaveButtons={false}
+                saved={saved}
+                picked={picked}
+                maxImages={MAX_PRODUCT_IMAGES}
+                onPickImages={pickImages}
+                onRemovePicked={removePicked}
+                colors={(product?.variants ?? [])
+                  .filter((v) => v.color)
+                  .map((v) => ({ variantId: v.id, name: v.color }))
+                  .filter((c, i, all) => all.findIndex((x) => x.name === c.name) === i)}
+                progress={uploadProgress}
+                failedCount={failedPhotos}
+                onRetryFailed={onRetryFailed}
+                onDeleteSaved={product ? handleDeleteSaved : undefined}
+                onMoveSaved={product ? handleMoveSaved : undefined}
+                onBindSaved={product ? handleBindSaved : undefined}
               />
-              <StockDistribution
-                rows={rows}
-                warehouses={activeWarehouses}
-                primaryId={form.warehouseId}
-                onChangeAllocation={(rowId, warehouseId, value) =>
-                  setRows((prev) =>
-                    prev.map((r) => (r.id === rowId ? { ...r, alloc: { ...(r.alloc ?? {}), [warehouseId]: value } } : r)),
-                  )
-                }
-                problem={allocationProblem(rows, activeWarehouses, form.warehouseId)}
+            </div>
+
+            {/* العمود الثاني يظهر على اليسار وهو لبيانات الموديل */}
+            <div className="lg:col-span-8 order-2">
+              <ProductBasicsSection
+                form={form}
+                onPatch={patch}
+                sizePreset={sizePreset}
+                onSizePresetChange={(v) => { setSizePreset(v); setSizes([]); }}
+                materials={materials}
               />
             </div>
           </div>
         </div>
 
-        <ProductImageCard
-          saved={saved}
-          picked={picked}
-          maxImages={MAX_PRODUCT_IMAGES}
-          onPickImages={pickImages}
-          onRemovePicked={removePicked}
-          colors={(product?.variants ?? [])
-            .filter((v) => v.color)
-            .map((v) => ({ variantId: v.id, name: v.color }))
-            .filter((c, i, all) => all.findIndex((x) => x.name === c.name) === i)}
-          progress={uploadProgress}
-          failedCount={failedPhotos}
-          onRetryFailed={onRetryFailed}
-          onDeleteSaved={product ? handleDeleteSaved : undefined}
-          onMoveSaved={product ? handleMoveSaved : undefined}
-          onBindSaved={product ? handleBindSaved : undefined}
-          canSave={canSave}
-          isSaving={isSaving}
-          onSave={() => onSubmit({ ...form, colors, sizes, variants: rows, warehouses: activeWarehouses, imageFiles: picked.map((p) => p.file) })}
-          onCancel={onCancel}
-        />
+        {/* الكارت الثاني: الأسعار والألوان والمقاسات بعرض كامل ومريح */}
+        <div className={`${CARD} ${CARD_PAD} flex animate-up flex-col gap-7 [animation-delay:.18s]`}>
+          <ProductPricingSection form={form} onPatch={patchWithThreshold} />
+          <ProductVariantsPicker
+            colors={colors}
+            onToggleColor={toggleColor}
+            sizes={sizes}
+            onToggleSize={toggleSize}
+            presetSizes={presetSizes}
+            canGenerate={colors.length > 0 && sizes.length > 0}
+            onGenerate={generateRows}
+          />
+          <ProductSummarySection rows={rows} />
+        </div>
+
+        {/* الكارت الثالث: جدول التركيبات والمخزون مع إمكانية حذف وإضافة أي تركيبة ومتابعة المقاسات */}
+        <div className={`${CARD} ${CARD_PAD} animate-up [animation-delay:.2s]`}>
+          <div className={SECTION_HEAD}>
+            <span className={DOT} />
+            <h2 className={SECTION_TITLE}>جدول التركيبات والمخزون</h2>
+            <span className={SECTION_HINT}>SKU وباركود ورصيد افتتاحي لكل تركيبة لون × مقاس مع إمكانية تخصيص المقاسات المتوفرة فقط</span>
+          </div>
+          <div className="mt-[18px] space-y-3">
+            {activeWarehouses.length > 0 && (
+              <label className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted/30 px-3 py-2">
+                <span className="text-xs font-semibold text-muted-foreground">المخزن اللي هيستلم الرصيد الافتتاحي</span>
+                <select
+                  className="h-8 rounded-md border border-input bg-background px-2 text-xs font-semibold"
+                  value={form.warehouseId ?? ""}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setRows((prev) => withPrimaryWarehouse(prev, next));
+                    patch({ warehouseId: next });
+                  }}
+                >
+                  {activeWarehouses.map((w) => (
+                    <option key={w.id} value={w.id}>{w.name}</option>
+                  ))}
+                </select>
+                {activeWarehouses.length === 1 && (
+                  <span className="text-[11px] text-muted-foreground">(المحل عنده مخزن واحد — يتضاف غيره من إعدادات المخازن)</span>
+                )}
+              </label>
+            )}
+            {matrixError && (
+              <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive">
+                {matrixError}
+              </p>
+            )}
+            <VariantsMatrix
+              rows={rows}
+              onChange={updateRow}
+              onRemoveRow={removeRow}
+              onAddRow={addRow}
+              onGenerate={generateRows}
+              onGenerateBarcodes={generateBarcodes}
+              defaultSell={form.sellPrice}
+            />
+            <StockDistribution
+              rows={rows}
+              warehouses={activeWarehouses}
+              primaryId={form.warehouseId}
+              onChangeAllocation={(rowId, warehouseId, value) =>
+                setRows((prev) =>
+                  prev.map((r) => (r.id === rowId ? { ...r, alloc: { ...(r.alloc ?? {}), [warehouseId]: value } } : r)),
+                )
+              }
+              problem={allocationProblem(rows, activeWarehouses, form.warehouseId)}
+            />
+          </div>
+        </div>
+
+        {/* شريط الحفظ المريح */}
+        <div className={`${CARD} p-5 flex flex-wrap items-center justify-between gap-4 border border-[#e6e1da] bg-white sticky bottom-4 z-10 shadow-lg`}>
+          <div className="flex items-center gap-3">
+            <span className="font-bold text-foreground text-sm">
+              {form.name.trim() || "موديل جديد"}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              ({rows.length} تركيبة مقاس × لون — إجمالي {rows.reduce((sum, r) => sum + Number(r.stock || 0), 0)} قطعة)
+            </span>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              className="h-11 px-5 rounded-xl border border-[#d9d4cd] bg-white text-sm font-semibold text-[#3a342d] hover:bg-[#f6f2ec] transition-colors"
+              onClick={onCancel}
+            >
+              إلغاء
+            </button>
+            <button
+              type="button"
+              className={CTA_PRIMARY}
+              style={{ width: "auto", minWidth: "180px" }}
+              disabled={!canSave || isSaving}
+              aria-busy={isSaving}
+              onClick={() => onSubmit({ ...form, colors, sizes, variants: rows, warehouses: activeWarehouses, imageFiles: picked.map((p) => p.file) })}
+            >
+              {isSaving ? "جاري الحفظ…" : isEdit ? "حفظ تعديلات الموديل" : "حفظ الموديل وإضافته"}
+            </button>
+          </div>
+        </div>
       </div>
     </>
   );

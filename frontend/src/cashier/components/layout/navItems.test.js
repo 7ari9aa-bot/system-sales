@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cashierNavItems, navGroups, pageTitle, toCashierNav } from "./navItems";
+import { cashierNavItems, isNavItemActive, navGroups, pageTitle, toCashierNav } from "./navItems";
 
 /** كل مسار في السايدبار، الأب والأبناء، مرة واحدة. */
 function allItems() {
@@ -55,5 +55,23 @@ describe("the cashier sidebar", () => {
       "/cashier/inventory/import",
     ]);
     expect(nav.flatMap((g) => g.items).every((i) => i.to.startsWith("/cashier/"))).toBe(true);
+  });
+
+  it("activates only the specific child or item without activating siblings with shared prefixes", () => {
+    const productsItem = { to: "/cashier/products", label: "المنتجات" };
+    const newProductItem = { to: "/cashier/products/new", label: "إضافة منتج" };
+    const allItems = [productsItem, newProductItem];
+
+    // وعند فتح صفحة إضافة منتج، يجب تفعيل «إضافة منتج» فقط وعدم تفعيل «المنتجات»
+    expect(isNavItemActive(newProductItem, "/cashier/products/new", allItems)).toBe(true);
+    expect(isNavItemActive(productsItem, "/cashier/products/new", allItems)).toBe(false);
+
+    // وعند فتح صفحة المنتجات الرئيسية، يجب تفعيل «المنتجات» فقط
+    expect(isNavItemActive(productsItem, "/cashier/products", allItems)).toBe(true);
+    expect(isNavItemActive(newProductItem, "/cashier/products", allItems)).toBe(false);
+
+    // وعند تعديل منتج لا يوجد له بند مستقل في السايدبار، يعود لصفحة المنتجات
+    expect(isNavItemActive(productsItem, "/cashier/products/p1/edit", allItems)).toBe(true);
+    expect(isNavItemActive(newProductItem, "/cashier/products/p1/edit", allItems)).toBe(false);
   });
 });

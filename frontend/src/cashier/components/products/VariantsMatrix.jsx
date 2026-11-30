@@ -1,4 +1,5 @@
-import { Barcode, RefreshCw, Wand2 } from "lucide-react";
+import { useState } from "react";
+import { Barcode, Check, Plus, RefreshCw, Trash2, Wand2, X } from "lucide-react";
 import { Button } from "@/cashier/components/ui/button";
 import { Input } from "@/cashier/components/ui/input";
 import ColorSwatch from "@/cashier/components/ui-kit/ColorSwatch";
@@ -11,21 +12,73 @@ const AUTO_HINT = "يتولّد تلقائيًا عند الحفظ";
 /** A row that already exists in the backend (new rows get a local `row-` id). Its stock changes by count, not here. */
 const isSaved = (row) => !String(row.id).startsWith("row-");
 
+function computeSizeSummary(rows) {
+  const map = new Map();
+  for (const r of rows) {
+    const s = r.size || "بدون مقاس";
+    if (!map.has(s)) map.set(s, { count: 0, stock: 0, colors: new Set() });
+    const entry = map.get(s);
+    entry.count += 1;
+    entry.stock += Number(r.stock || 0);
+    if (r.color) entry.colors.add(r.color);
+  }
+  return Array.from(map.entries()).map(([size, data]) => ({
+    size,
+    colorsCount: data.colors.size,
+    stock: data.stock,
+    combinations: data.count,
+  }));
+}
+
 // جدول تركيبات اللون × المقاس مع SKU والباركود والرصيد الافتتاحي.
 export default function VariantsMatrix(props) {
   // نسخة واحدة بس في الـDOM: الجدول على الكارت العريض، والكروت على الموبايل.
   const [wrapRef, wide] = useContainerWide(860);
-  return <VariantsMatrixBody {...props} wide={wide} wrapRef={wrapRef} />;
+  const [isAddingCustom, setIsAddingCustom] = useState(false);
+  const [customColor, setCustomColor] = useState("");
+  const [customSize, setCustomSize] = useState("");
+
+  return (
+    <VariantsMatrixBody
+      {...props}
+      wide={wide}
+      wrapRef={wrapRef}
+      isAddingCustom={isAddingCustom}
+      setIsAddingCustom={setIsAddingCustom}
+      customColor={customColor}
+      setCustomColor={setCustomColor}
+      customSize={customSize}
+      setCustomSize={setCustomSize}
+    />
+  );
 }
 
 /** الجسم نفسه دالة نقية من الـprops، عشان يتحسب من غير هوكس (وبيتقاس بالـhook فوق). */
-export function VariantsMatrixBody({ rows, onChange, onGenerate, onGenerateBarcodes, defaultSell, wide = false, wrapRef }) {
+export function VariantsMatrixBody({
+  rows,
+  onChange,
+  onRemoveRow,
+  onAddRow,
+  onGenerate,
+  onGenerateBarcodes,
+  defaultSell,
+  wide = false,
+  wrapRef,
+  isAddingCustom = false,
+  setIsAddingCustom,
+  customColor = "",
+  setCustomColor,
+  customSize = "",
+  setCustomSize,
+}) {
+  const sizeSummary = computeSizeSummary(rows);
+
   if (rows.length === 0) {
     return (
       <EmptyState
         icon={Wand2}
         title="لم يتم توليد التركيبات بعد"
-        description="اختر الألوان والمقاسات ثم اضغط «توليد جدول المتغيرات» لعرض كل تركيبة بباركودها ورصيدها."
+        description="اختر الألوان والمقاسات ثم اضغط «توليد جدول المتغيرات» لعرض كل تركيبة بباركودها ورصيدها، أو أضف تركيبة خاصة مباشرة."
       />
     );
   }
@@ -33,8 +86,36 @@ export function VariantsMatrixBody({ rows, onChange, onGenerate, onGenerateBarco
   return (
     <div ref={wrapRef} className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="num text-xs text-muted-foreground">{rows.length} تركيبة (لون × مقاس)</p>
-        <div className="flex gap-2">
+        <div className="space-y-1">
+          <p className="num text-xs font-semibold text-foreground">{rows.length} تركيبة متوفرة للموديل</p>
+          {sizeSummary.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+              <span>توزيع المقاسات:</span>
+              {sizeSummary.map((s) => (
+                <span
+                  key={s.size}
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-0.5"
+                >
+                  <strong className="text-foreground">{s.size}</strong>
+                  <span>({s.colorsCount} ألوان — {s.stock} قطعة)</span>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {onAddRow && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={() => setIsAddingCustom((v) => !v)}
+            >
+              <Plus className="h-3.5 w-3.5 text-primary" />
+              إضافة تركيبة خاصة
+            </Button>
+          )}
           <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={onGenerate}>
             <RefreshCw className="h-3.5 w-3.5" />
             إعادة التوليد
@@ -46,13 +127,67 @@ export function VariantsMatrixBody({ rows, onChange, onGenerate, onGenerateBarco
         </div>
       </div>
 
+      {isAddingCustom && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 p-3 animate-up text-xs">
+          <span className="font-bold text-foreground">إضافة تركيبة خاصة بالموديل:</span>
+          <Input
+            placeholder="اسم اللون (مثال: كشمير)"
+            value={customColor}
+            onChange={(e) => setCustomColor(e.target.value)}
+            className="h-8 w-36 text-xs bg-background"
+          />
+          <Input
+            placeholder="المقاس (مثال: سنتين)"
+            value={customSize}
+            onChange={(e) => setCustomSize(e.target.value)}
+            className="h-8 w-28 text-xs bg-background"
+          />
+          <Button
+            type="button"
+            size="sm"
+            className="h-8 gap-1 text-xs"
+            disabled={!customColor.trim() || !customSize.trim()}
+            onClick={() => {
+              onAddRow?.({ color: customColor.trim(), size: customSize.trim() });
+              setCustomColor("");
+              setCustomSize("");
+              setIsAddingCustom(false);
+            }}
+          >
+            <Check className="h-3.5 w-3.5" /> إضافة التركيبة
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-8 text-xs"
+            onClick={() => setIsAddingCustom(false)}
+          >
+            إلغاء
+          </Button>
+        </div>
+      )}
+
       {!wide && (
       <ul className="space-y-2">
         {rows.map((row) => (
           <li key={row.id} data-variant-card className="space-y-2 rounded-xl border border-border bg-card p-3">
             <div className="flex items-center justify-between gap-2">
-              <ColorSwatch color={row.color} hex={colorHex(row.color)} />
-              <span className="num rounded-md bg-muted px-2 py-0.5 text-sm font-bold">{row.size}</span>
+              <div className="flex items-center gap-2">
+                <ColorSwatch color={row.color} hex={colorHex(row.color)} />
+                <span className="num rounded-md bg-muted px-2 py-0.5 text-sm font-bold">{row.size}</span>
+              </div>
+              {onRemoveRow && (
+                <button
+                  type="button"
+                  onClick={() => onRemoveRow(row.id)}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
+                  title="حذف هذه التركيبة غير المتوفرة"
+                  aria-label={`حذف تركيبة ${row.color} مقاس ${row.size}`}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
             <div className="grid grid-cols-2 gap-2">
               <label className="col-span-2 space-y-1">
@@ -104,6 +239,7 @@ export function VariantsMatrixBody({ rows, onChange, onGenerate, onGenerateBarco
               <th className="px-3 py-2 text-start font-semibold">سعر البيع</th>
               <th className="px-3 py-2 text-center font-semibold">رصيد افتتاحي</th>
               <th className="px-3 py-2 text-center font-semibold">حد التنبيه</th>
+              {onRemoveRow && <th className="px-2 py-2 text-center font-semibold w-10">إجراء</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -155,6 +291,19 @@ export function VariantsMatrixBody({ rows, onChange, onGenerate, onGenerateBarco
                     title="عند وصول الرصيد إلى هذا الرقم يظهر تنبيه نقص؛ والقيمة صفر تعني عدم إظهار تنبيه"
                   />
                 </td>
+                {onRemoveRow && (
+                  <td className="px-2 py-2 text-center">
+                    <button
+                      type="button"
+                      onClick={() => onRemoveRow(row.id)}
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
+                      title="حذف هذه التركيبة غير المتوفرة"
+                      aria-label={`حذف تركيبة ${row.color} مقاس ${row.size}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -163,7 +312,7 @@ export function VariantsMatrixBody({ rows, onChange, onGenerate, onGenerateBarco
       )}
 
       <p className="text-[11px] text-muted-foreground">
-        سعر البيع الافتراضي: {defaultSell || "—"} ج.م — يمكن تعديل أي تركيبة على حدة عند الحاجة فقط.
+        سعر البيع الافتراضي: {defaultSell || "—"} ج.م — يمكنك تعديل رصيد أو سعر أي تركيبة على حدة، أو حذف التركيبات غير المنتجة.
       </p>
     </div>
   );

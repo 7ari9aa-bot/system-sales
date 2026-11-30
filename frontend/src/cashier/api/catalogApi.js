@@ -158,6 +158,7 @@ export const catalogApi = {
   warehouses: () => api("/warehouses"),
   ensureDefaultWarehouse: () => post("/warehouses/ensure-default", {}),
   shopOptions: () => api("/apparel/options"),
+  saveShopColours: (colours) => put("/apparel/options/colours", { colours }),
   // Which optional stock screens the shop shows (the owner's three switches). Open to any member of the shop.
   stockScreens: () => api("/inventory/screens"),
   // The first-run activity setup: whether this owner is due to be asked, then the answer or a skip.

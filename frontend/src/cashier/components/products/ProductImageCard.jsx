@@ -36,6 +36,8 @@ export default function ProductImageCard({
   isSaving = false,
   onSave,
   onCancel,
+  embedded = false,
+  showSaveButtons = true,
 }) {
   const inputRef = useRef(null);
   const total = saved.length + picked.length;
@@ -45,14 +47,31 @@ export default function ProductImageCard({
   const state = saveButtonState({ canSave, isSaving });
 
   return (
-    <div className={`${CARD} ${CARD_PAD} ${SIDE}`}>
-      <div className={PIC}>
+    <div
+      className={
+        embedded
+          ? "flex flex-col gap-4 rounded-2xl border border-[#e6e1da] bg-[#faf9f7] p-4 sm:p-5 shadow-sm"
+          : `${CARD} ${CARD_PAD} ${SIDE}`
+      }
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-[#eee9e2] pb-3">
+        <div className="flex items-center gap-2">
+          <span className="h-2 w-2 rounded-full bg-[#f97316]" />
+          <span className="font-heading text-[15px] font-bold text-[#2a2622]">صور الموديل</span>
+        </div>
+        <span className="num text-xs font-semibold text-[#8a8277]">
+          {total} من {maxImages} صور
+        </span>
+      </div>
+
+      <div className={`${PIC} max-h-[360px]`}>
         {main ? (
           <img src={main} alt="صورة المنتج" className="block h-full w-full object-cover" />
         ) : (
-          <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-[13px] text-[#7A766C]">
-            <ImageOff className="h-8 w-8" />
-            لا توجد صورة للمنتج
+          <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-center text-[13px] text-[#7A766C]">
+            <ImageOff className="h-8 w-8 text-[#a9a29a]" />
+            <span>لا توجد صورة للموديل بعد</span>
+            <span className="text-[11px] text-[#8a8277]">اضغط زر الرفع أو اسحب الصور لإضافتها فوراً</span>
           </div>
         )}
       </div>
@@ -164,20 +183,22 @@ export default function ProductImageCard({
         </button>
       )}
 
-      <div className={CTA_ROW}>
-        <button
-          type="button"
-          className={CTA_PRIMARY}
-          disabled={state.disabled}
-          aria-busy={isSaving}
-          onClick={onSave}
-        >
-          {state.label}
-        </button>
-        <button type="button" className={CTA_ICON} onClick={onCancel} aria-label="إلغاء التعديلات">
-          <X className="h-5 w-5" />
-        </button>
-      </div>
+      {showSaveButtons && (
+        <div className={CTA_ROW}>
+          <button
+            type="button"
+            className={CTA_PRIMARY}
+            disabled={state.disabled}
+            aria-busy={isSaving}
+            onClick={onSave}
+          >
+            {state.label}
+          </button>
+          <button type="button" className={CTA_ICON} onClick={onCancel} aria-label="إلغاء التعديلات">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
