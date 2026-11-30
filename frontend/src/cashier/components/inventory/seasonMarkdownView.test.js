@@ -56,8 +56,8 @@ describe("columns", () => {
 
 describe("the sentences above the table", () => {
   it("the summary counts sizes and models, and adds the red count only when there is one", () => {
-    expect(previewSummary({ variants: 5, products: 2, belowCost: 0 })).toBe("5 مقاس من 2 موديل هيتغيّر سعرهم");
-    expect(previewSummary({ variants: 5, products: 2, belowCost: 3 })).toBe("5 مقاس من 2 موديل هيتغيّر سعرهم • 3 منهم هيتباع بأقل من التكلفة");
+    expect(previewSummary({ variants: 5, products: 2, belowCost: 0 })).toBe("5 مقاس من 2 موديل سيتم تعديل أسعارها");
+    expect(previewSummary({ variants: 5, products: 2, belowCost: 3 })).toBe("5 مقاس من 2 موديل سيتم تعديل أسعارها • 3 منها ستُباع بأقل من سعر التكلفة");
     expect(previewSummary({ variants: 0, products: 0 })).toBe("");
     expect(previewSummary(null)).toBe("");
   });

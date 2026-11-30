@@ -22,22 +22,22 @@ export default function StocktakePage() {
     const denied = (openId.error ?? error)?.status === 403;
     body = (
       <Notice role="alert">
-        {denied ? "الجرد من صلاحية المدير أو المالك. اطلب منهم فتح الجرد." : "تعذّر تحميل الجرد. حاول مرة أخرى."}
+        {denied ? "الجرد من صلاحيات المدير أو المالك فقط. يُرجى مراجعة إدارة المتجر لفتح الجرد." : "تعذّر تحميل بيانات الجرد، يُرجى المحاولة مرة أخرى."}
       </Notice>
     );
   } else if (!openId.data || !sheet) {
     body = (
       <Notice>
         <ClipboardList className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
-        <p className="mb-1 font-semibold">لا يوجد جرد مفتوح</p>
-        <p className="mb-4 text-xs text-muted-foreground">
-          عند البدء تُسجَّل الكميات الحالية. يمكنك متابعة البيع أثناء العدّ دون أن تضيع أي عملية بيع.
+        <p className="mb-1 font-semibold text-[15px] text-[#2A2622]">لا يوجد جرد مفتوح حالياً</p>
+        <p className="mb-4 max-w-md mx-auto text-xs leading-relaxed text-muted-foreground">
+          عند بدء الجرد، يسجل النظام الكميات الحالية كنقطة بداية. يمكنك متابعة البيع كالمعتاد أثناء العد دون أي قلق، ولن تتأثر حركة المبيعات.
         </p>
         <Button
           disabled={start.isPending}
           onClick={() => start.mutate(undefined, { onError: (e) => toast.error(stocktakeErrorMessage(e, "open")) })}
         >
-          بدء جرد جديد
+          بدء جرد فعلي جديد
         </Button>
       </Notice>
     );
@@ -48,8 +48,8 @@ export default function StocktakePage() {
   return (
     <div className="animate-fade-up">
       <PageHeader
-        title="الجرد الفعلي"
-        description="عدّ الأصناف وأدخل الكمية الفعلية. يظهر الفرق فورًا ولا تُعدّل الأرصدة إلا بعد اعتماد المدير."
+        title="الجرد الفعلي للمخزون"
+        description="قم بعدّ الأصناف المتوفرة في المحل وأدخل الكمية الفعلية. يظهر الفرق فوراً ولا تُعدّل الأرصدة إلا بعد اعتمادك النهائي."
       />
       {body}
     </div>

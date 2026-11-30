@@ -61,21 +61,26 @@ export default function MovementsPage() {
   return (
     <LedgerPage
       hero={
-        <PageHero image={HERO_IMAGE} imageAlt={HERO_ALT} title="حركة الأصناف" description="كل حركة دخلت أو خرجت من المخزن مع الرصيد بعدها والمستند المسؤول">
+        <PageHero
+          image={HERO_IMAGE}
+          imageAlt={HERO_ALT}
+          title="سجل حركة الأصناف والمخزون"
+          description="سجل تفصيلي يوضح كل قطعة دخلت أو خرجت من المحل (بيع، توريد، مرتجع، تسوية جرد) مع بيان الرصيد المتبقي بعد الحركة ورقم المستند المسؤول."
+        >
           <Button
             className={BTN}
             onClick={() => {
               exportCsv("حركة-الأصناف.csv", EXPORT_COLUMNS, rows);
-              toast.success(`تم تصدير ${rows.length} حركة`);
+              toast.success(`تم تصدير ${rows.length} حركة بنجاح`);
             }}
           >
             <Download className="h-4 w-4 shrink-0 !text-[#33322E]" />
-            <span className="!text-[#33322E] font-medium">تصدير Excel</span>
+            <span className="!text-[#33322E] font-medium">تصدير ملف Excel</span>
           </Button>
           <Button asChild className={BTN}>
             <Link to="/cashier/inventory">
               <ArrowLeftRight className="h-4 w-4 shrink-0 !text-[#33322E]" />
-              <span className="!text-[#33322E] font-medium">أرصدة المخزون</span>
+              <span className="!text-[#33322E] font-medium">العودة لشاشة المخزون</span>
             </Link>
           </Button>
         </PageHero>
@@ -83,13 +88,13 @@ export default function MovementsPage() {
     >
       {loadError ? (
         <div role="alert" className="mb-3 flex items-center justify-between rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
-          <span>تعذّر تحميل حركة الأصناف.</span>
+          <span>تعذّر تحميل بيانات حركة الأصناف، يُرجى المحاولة مجدداً.</span>
           <Button variant="outline" onClick={() => refetch()}>إعادة المحاولة</Button>
         </div>
       ) : null}
       {!loadError && loaded.length >= LEDGER_WINDOW ? (
         <div className="mb-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-          المعروض آخر {fmtInt(LEDGER_WINDOW)} حركة فقط. للأقدم استخدم حركة منتج واحد من شاشة المخزون.
+          المعروض هنا آخر {fmtInt(LEDGER_WINDOW)} حركة مسجلة فقط. للاطلاع على الحركات الأقدم لموديل محدد، افتح تفاصيل المنتج من شاشة المخزون.
         </div>
       ) : null}
 

@@ -50,7 +50,7 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
       setAsking(false);
       onOpenChange(false);
     } catch (e) {
-      setError(e?.message || "تعذّرت أرشفة المنتج. جرّب تاني");
+      setError(e?.message || "تعذّرت أرشفة المنتج، يُرجى المحاولة مرة أخرى.");
     } finally {
       setBusy(false);
     }
@@ -86,8 +86,8 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
           </div>
           {asking && (
             <div className="mt-2 rounded-xl border border-[#E3B4A6] bg-[#FDF3EF] p-3 text-[12px] text-[#7A3B2A]">
-              <p className="m-0">
-                أرشفة «{product.name}»؟ هيختفي من البيع والكتالوج، وتاريخه ومبيعاته تفضل محفوظة.
+              <p className="m-0 leading-relaxed">
+                هل تريد بالتأكيد أرشفة «{product.name}»؟ سيتم إخفاؤه من الكتالوج ونقاط البيع، مع الاحتفاظ بكافة مبيعاته وحركاته السابقة.
               </p>
               {error && <p className="m-0 mt-1 font-semibold">{error}</p>}
               <div className="mt-2 flex gap-2">
@@ -97,7 +97,7 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
                   disabled={busy}
                   onClick={archive}
                 >
-                  {busy ? "جارٍ الأرشفة…" : "أيّوه، أرشفة"}
+                  {busy ? "جارٍ الأرشفة…" : "تأكيد الأرشفة"}
                 </Button>
                 <Button type="button" variant="ghost" disabled={busy} onClick={() => setAsking(false)}>
                   إلغاء
@@ -109,9 +109,9 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
 
         <div className="grid grid-cols-3 gap-2 rounded-2xl border border-[#E3DED4] bg-[#F4F1EC] p-3">
           {[
-            ["السعر", fmtMoneyShort(product.price)],
-            ["الرصيد", fmtInt(product.stock)],
-            ["التركيبات", fmtInt(product.variantsCount)],
+            ["سعر البيع", fmtMoneyShort(product.price)],
+            ["الرصيد الإجمالي", fmtInt(product.stock)],
+            ["عدد المقاسات والخيارات", fmtInt(product.variantsCount)],
           ].map(([label, value]) => (
             <span key={label} className="flex flex-col gap-0.5 text-[10px] text-[#9A958A]">
               {label}
@@ -123,18 +123,18 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
         {variants.length > 1 && product.id ? <ModelReorderLevel productId={product.id} sizes={variants.length} /> : null}
 
         {variants.length === 0 ? (
-          <EmptyState icon={Inbox} title="لا توجد تركيبات" description="لم تُسجَّل تركيبات لهذا المنتج بعد." compact />
+          <EmptyState icon={Inbox} title="لا توجد مقاسات أو تركيبات" description="لم تُسجَّل أي مقاسات أو خيارات لهذا الموديل بعد." compact />
         ) : (
           <div className="max-h-[52vh] overflow-y-auto scroll-slim rounded-2xl border border-[#E3DED4]">
             <Table className="min-w-[620px]">
               <TableHeader>
                 <TableRow className="bg-[#F4F1EC] hover:bg-[#F4F1EC]">
-                  <TableHead>اللون / المقاس</TableHead>
+                  <TableHead>اللون والمقاس</TableHead>
                   <TableHead>الباركود</TableHead>
-                  <TableHead className="text-center">حد الطلب</TableHead>
-                  <TableHead className="text-center">الرصيد</TableHead>
-                  <TableHead>الحالة</TableHead>
-                  {onMovements && <TableHead className="text-center">الإجراءات</TableHead>}
+                  <TableHead className="text-center">حد التنبيه (إعادة الطلب)</TableHead>
+                  <TableHead className="text-center">الرصيد المتوفر</TableHead>
+                  <TableHead>حالة التوفر</TableHead>
+                  {onMovements && <TableHead className="text-center">سجل الحركة</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>

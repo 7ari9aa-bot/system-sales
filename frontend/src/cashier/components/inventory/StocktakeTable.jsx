@@ -159,10 +159,10 @@ export default function StocktakeTable({ sheet, known = [] }) {
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
-          { label: "أصناف في الجرد", value: `${fmtInt(totals.total)} متغيرًا` },
-          { label: "تم عدّها", value: `${fmtInt(totals.counted)} من ${fmtInt(totals.total)}` },
-          { label: "بنود بها فرق", value: `${fmtInt(totals.withDiff)} بندًا` },
-          { label: "صافي الفرق (قطعة)", value: SIGNED(totals.net) },
+          { label: "إجمالي الأصناف في الجرد", value: `${fmtInt(totals.total)} صنفاً ومقاساً` },
+          { label: "تم عدّها حتى الآن", value: `${fmtInt(totals.counted)} من ${fmtInt(totals.total)}` },
+          { label: "أصناف بها فرق (عجز أو زيادة)", value: `${fmtInt(totals.withDiff)} صنفاً` },
+          { label: "صافي فرق القطع", value: SIGNED(totals.net) },
         ].map((s) => (
           <div key={s.label} className="rounded-xl border border-border bg-card px-4 py-3 card-soft">
             <p className="text-[11px] text-muted-foreground">{s.label}</p>
@@ -175,15 +175,15 @@ export default function StocktakeTable({ sheet, known = [] }) {
         title={open ? "جرد المخزون الفعلي" : sheet.status === "APPROVED" ? "جرد معتمد" : "جرد ملغى"}
         description={
           open
-            ? "أدخل الكمية الفعلية بعد العدّ. اترك الخانة فارغة لما لم تعدّه، فلن يُمسّ رصيده"
-            : "هذا الجرد مغلق ولا يمكن تعديله"
+            ? "أدخل الكمية الفعلية بعد العدّ. الخانة الفارغة تعني أنك لم تعدّ هذا الصنف بعد، ولن يتغير رصيده في النظام."
+            : "هذا الجرد مغلق ولا يمكن تعديله."
         }
         noPadding
         action={
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-2 text-xs text-muted-foreground">
               <input type="checkbox" checked={diffOnly} onChange={(e) => setDiffOnly(e.target.checked)} className="h-3.5 w-3.5 accent-orange-500" />
-              بنود بها فرق فقط
+              عرض الأصناف التي بها فرق فقط
             </label>
             <Button
               variant="outline"
@@ -194,27 +194,27 @@ export default function StocktakeTable({ sheet, known = [] }) {
                   "ورقة-الجرد.csv",
                   [
                     { header: "المنتج", key: "productName" },
-                    { header: "SKU", key: "sku" },
+                    { header: "كود الصنف (SKU)", key: "sku" },
                     { header: "اللون", key: "color" },
                     { header: "المقاس", key: "size" },
-                    { header: "الكمية المسجلة", key: "stock" },
-                    { header: "الكمية الفعلية", value: (r) => (r.actual === null ? "" : r.actual) },
-                    { header: "الفرق", value: (r) => (diffOf(r) === null ? "" : diffOf(r)) },
+                    { header: "الكمية المسجلة في النظام", key: "stock" },
+                    { header: "الكمية الفعلية بعد العد", value: (r) => (r.actual === null ? "" : r.actual) },
+                    { header: "فرق الكمية", value: (r) => (diffOf(r) === null ? "" : diffOf(r)) },
                   ],
                   rows,
                 );
-                toast.success("تم تصدير ورقة الجرد");
+                toast.success("تم تصدير ورقة الجرد بنجاح");
               }}
             >
               <FileSpreadsheet className="h-3.5 w-3.5" />
-              تصدير
+              تصدير ملف Excel
             </Button>
           </div>
         }
       >
         {open && (
           <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/30 px-4 py-2.5">
-            <label htmlFor="stocktake-scan" className="text-xs font-semibold">عدّ بالباركود</label>
+            <label htmlFor="stocktake-scan" className="text-xs font-semibold">العد السريع بالباركود:</label>
             <input
               id="stocktake-scan"
               ref={scanRef}
@@ -226,7 +226,7 @@ export default function StocktakeTable({ sheet, known = [] }) {
                   onScan();
                 }
               }}
-              placeholder="امسح الباركود أو اكتب الكود"
+              placeholder="امسح الباركود أو اكتب الكود…"
               autoComplete="off"
               autoCorrect="off"
               autoCapitalize="off"
@@ -240,7 +240,7 @@ export default function StocktakeTable({ sheet, known = [] }) {
             {scanMsg ? (
               <p role="status" className="text-[11px] font-semibold text-muted-foreground">{scanMsg}</p>
             ) : (
-              <p className="text-[11px] text-muted-foreground">كل مسحة تزوّد الكمية واحد، والعدّ بيتحفظ تلقائيًا.</p>
+              <p className="text-[11px] text-muted-foreground">كل مسح ضوئي يزيد العدد بمقدار واحد، ويتم الحفظ تلقائياً وبشكل فوري.</p>
             )}
           </div>
         )}
@@ -318,7 +318,7 @@ export default function StocktakeTable({ sheet, known = [] }) {
         {open && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3">
             <p className="text-xs text-muted-foreground">
-              {fmtInt(totals.notCounted)} بندًا لم يُعدّ ولن يُمسّ. لا تتغير الأرصدة إلا بعد اعتماد المدير.
+              {fmtInt(totals.notCounted)} صنفاً لم يُعدّ ولن يتغير رصيده. لا تتغير الأرصدة في النظام إلا بعد الضغط على اعتماد التسوية.
             </p>
             <div className="flex gap-2">
               <Button variant="ghost" className="gap-2 text-rose-600" disabled={busy} onClick={onCancel}>
@@ -327,11 +327,11 @@ export default function StocktakeTable({ sheet, known = [] }) {
               </Button>
               <Button variant="outline" className="gap-2" disabled={busy || pending.length === 0} onClick={onSave}>
                 <Save className="h-4 w-4" />
-                حفظ
+                حفظ مؤقت
               </Button>
               <Button className="gap-2 font-bold" disabled={busy || totals.counted === 0} onClick={onApprove}>
                 <BadgeCheck className="h-4 w-4" />
-                اعتماد التسوية
+                اعتماد التسوية وتحديث الأرصدة
               </Button>
             </div>
           </div>

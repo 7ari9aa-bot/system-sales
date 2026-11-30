@@ -101,18 +101,18 @@ export default function SeasonMarkdownDialog({ open, onOpenChange, seasons = [],
     <Dialog open={open} onOpenChange={close}>
       <DialogContent dir="rtl" className="max-h-[90vh] max-w-3xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="font-heading text-base">تخفيض موسم</DialogTitle>
+          <DialogTitle className="font-heading text-base">تخفيض أسعار الموسم</DialogTitle>
           <DialogDescription>
-            اختار الموسم والنسبة، وشوف سعر كل مقاس قبل وبعد. مفيش حاجة بتتغيّر غير لما تضغط تأكيد.
+            اختر الموسم المطلوب ونسبة الخصم، لمراجعة الأسعار قبل وبعد التخفيض. لن يتم تعديل أي سعر فعلياً حتى تضغط على تأكيد.
           </DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-3 sm:grid-cols-3">
           <div>
-            <Label className="text-[12px]">الموسم</Label>
+            <Label className="text-[12px]">الموسم المستهدف</Label>
             <Select value={season} onValueChange={edit(setSeason)}>
               <SelectTrigger aria-label="الموسم">
-                <SelectValue placeholder="اختار الموسم" />
+                <SelectValue placeholder="اختر الموسم" />
               </SelectTrigger>
               <SelectContent>
                 {seasons.map((name) => (
@@ -124,13 +124,13 @@ export default function SeasonMarkdownDialog({ open, onOpenChange, seasons = [],
             </Select>
           </div>
           <div>
-            <Label className="text-[12px]">العلامة (اختياري)</Label>
+            <Label className="text-[12px]">العلامة التجارية (اختياري)</Label>
             <Select value={brandId || "all"} onValueChange={(v) => edit(setBrandId)(v === "all" ? "" : v)}>
               <SelectTrigger aria-label="العلامة">
-                <SelectValue placeholder="كل العلامات" />
+                <SelectValue placeholder="جميع العلامات" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">كل العلامات</SelectItem>
+                <SelectItem value="all">جميع العلامات</SelectItem>
                 {brands.map((b) => (
                   <SelectItem key={b.id} value={b.id}>
                     {b.name}
@@ -145,20 +145,20 @@ export default function SeasonMarkdownDialog({ open, onOpenChange, seasons = [],
               inputMode="decimal"
               dir="ltr"
               aria-label="نسبة التخفيض"
-              placeholder="مثلًا 20"
+              placeholder="مثال: 20"
               value={percent}
               onChange={(e) => edit(setPercent)(e.target.value)}
               aria-invalid={percent !== "" && !percentValid}
             />
             {percent !== "" && !percentValid && (
-              <p className="mt-1 text-[11px] text-rose-600" role="alert">من 0.01 لـ90، وبحد أقصى رقمين بعد العلامة</p>
+              <p className="mt-1 text-[11px] text-rose-600" role="alert">يُرجى إدخال نسبة بين 0.01% و 90%، وبحد أقصى رقمين عشريين</p>
             )}
           </div>
         </div>
 
         <div className="flex justify-end">
           <Button type="button" onClick={runPreview} disabled={!canPreview({ season, percentValid, busy })}>
-            {preview.isPending ? "جارٍ المعاينة…" : "معاينة"}
+            {preview.isPending ? "جارٍ حساب الأسعار…" : "معاينة الأسعار الجديدة"}
           </Button>
         </div>
 
@@ -173,7 +173,7 @@ export default function SeasonMarkdownDialog({ open, onOpenChange, seasons = [],
 
         {shown && shown.rows.length === 0 && (
           <p className="border border-[#DED8CD] bg-white px-3.5 py-6 text-center text-[12px] text-[#7A766C]" role="status">
-            مفيش مقاسات نشطة في الموسم ده بالفلتر المختار.
+            لا توجد مقاسات نشطة مسجلة في هذا الموسم بالفلتر المختار.
           </p>
         )}
 

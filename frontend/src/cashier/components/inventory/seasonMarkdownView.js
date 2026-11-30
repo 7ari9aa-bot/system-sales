@@ -48,8 +48,8 @@ export function markdownColumns() {
 /** The sentence above the table: how many sizes and products, and the red count when there is one. */
 export function previewSummary(totals) {
   if (!totals || !Number(totals.variants)) return "";
-  const parts = [`${fmtInt(totals.variants)} مقاس من ${fmtInt(totals.products)} موديل هيتغيّر سعرهم`];
-  if (Number(totals.belowCost) > 0) parts.push(`${fmtInt(totals.belowCost)} منهم هيتباع بأقل من التكلفة`);
+  const parts = [`${fmtInt(totals.variants)} مقاس من ${fmtInt(totals.products)} موديل سيتم تعديل أسعارها`];
+  if (Number(totals.belowCost) > 0) parts.push(`${fmtInt(totals.belowCost)} منها ستُباع بأقل من سعر التكلفة`);
   return parts.join(" • ");
 }
 
@@ -64,14 +64,14 @@ export function belowCostWarning(totals) {
 export function unknownCostNote(totals) {
   const n = Number(totals?.withoutCost) || 0;
   if (n === 0) return null;
-  return `${fmtInt(n)} مقاس ليس له تكلفة شراء مسجّلة، فلا يمكن القول هل سيُباع بخسارة.`;
+  return `${fmtInt(n)} مقاس ليس له تكلفة شراء مسجّلة، فلا يمكن تحديد هل سيُباع بخسارة.`;
 }
 
 /** The note about sizes held at the lowest possible price. */
 export function floorNote(totals) {
   const n = Number(totals?.atFloor) || 0;
   if (n === 0) return null;
-  return `${fmtInt(n)} مقاس وصل لأقل سعر ممكن، فاتثبّت عنده.`;
+  return `${fmtInt(n)} مقاس وصل إلى الحد الأدنى المسموح به للسعر، وتم تثبيته عنده.`;
 }
 
 /** The confirm button's label: it names what will happen so the owner is not confirming blind. */

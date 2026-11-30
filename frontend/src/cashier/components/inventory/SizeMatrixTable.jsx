@@ -56,7 +56,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel }) {
       if (m.totalStock <= 0) {
         curveStatus = "empty"; // نفد بالكامل
       } else if (m.outCount > 0) {
-        curveStatus = "broken"; // مقاسات مكسورة
+        curveStatus = "broken"; // مقاسات ناقصة
       } else if (m.lowCount > 0) {
         curveStatus = "low"; // مقاسات قاربت على النفاد
       }
@@ -108,7 +108,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel }) {
             onClick={() => setFilterBrokenOnly(!filterBrokenOnly)}
           >
             <AlertCircle className="h-3.5 w-3.5" />
-            <span>عرض المقاسات المكسورة فقط ({brokenTotal})</span>
+            <span>عرض الموديلات ذات المقاسات الناقصة فقط ({brokenTotal})</span>
           </Button>
 
           {filterBrokenOnly && (
@@ -119,7 +119,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel }) {
               className="text-xs h-8 text-muted-foreground"
               onClick={() => setFilterBrokenOnly(false)}
             >
-              عرض كل الموديلات
+              عرض كافة الموديلات
             </Button>
           )}
         </div>
@@ -129,7 +129,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel }) {
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="بحث بالموديل أو الخامة أو الموسم..."
+            placeholder="بحث باسم الموديل أو الخامة أو الموسم…"
             className="h-8 text-xs pe-8"
           />
         </div>
@@ -141,10 +141,10 @@ export default function SizeMatrixTable({ rows = [], onOpenModel }) {
           <thead>
             <tr className="border-b border-border bg-muted/40 text-muted-foreground">
               <th className="px-4 py-3 text-start font-semibold">الموديل والمواصفات</th>
-              <th className="px-3 py-3 text-start font-semibold">حالة السيريا</th>
-              <th className="px-4 py-3 text-start font-semibold">مصفوفة المقاسات والأرصدة الحالية</th>
+              <th className="px-3 py-3 text-start font-semibold">اكتمال المقاسات (السيريا)</th>
+              <th className="px-4 py-3 text-start font-semibold">المقاسات والكميات المتوفرة بالمحل</th>
               <th className="px-3 py-3 text-center font-semibold">إجمالي القطع</th>
-              <th className="px-3 py-3 text-end font-semibold">إجراءات</th>
+              <th className="px-3 py-3 text-end font-semibold">الإجراءات</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -152,8 +152,8 @@ export default function SizeMatrixTable({ rows = [], onOpenModel }) {
               <tr>
                 <td colSpan={5} className="py-8 text-center text-muted-foreground">
                   {filterBrokenOnly
-                    ? "لا توجد موديلات ذات مقاسات مكسورة حالياً. جميع السيريات متوازنة!"
-                    : "لا توجد نتائج تطابق البحث."}
+                    ? "جميع الموديلات مكتملة المقاسات حالياً ولا توجد أي سيريا ناقصة!"
+                    : "لا توجد نتائج تطابق كلمات البحث."}
                 </td>
               </tr>
             ) : (
@@ -166,7 +166,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel }) {
                       {m.season !== "—" && <span className="rounded bg-muted px-1.5 py-0.5">{m.season}</span>}
                       {m.material !== "—" && <span>خامة: {m.material}</span>}
                       {m.colorsList.length > 0 && (
-                        <span>({m.colorsList.length} لون)</span>
+                        <span>({m.colorsList.length} ألوان)</span>
                       )}
                     </div>
                   </td>
@@ -174,26 +174,26 @@ export default function SizeMatrixTable({ rows = [], onOpenModel }) {
                   {/* حالة السيريا */}
                   <td className="px-3 py-3 whitespace-nowrap">
                     {m.curveStatus === "broken" && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-semibold text-destructive">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2.5 py-0.5 text-[11px] font-semibold text-destructive" title="نفد مقاس أو أكثر من هذا الموديل">
                         <AlertCircle className="h-3 w-3" />
-                        مقاسات مكسورة
+                        مقاسات ناقصة
                       </span>
                     )}
                     {m.curveStatus === "balanced" && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400" title="جميع مقاسات الموديل متوفرة">
                         <CheckCircle2 className="h-3 w-3" />
-                        سيريا متكاملة
+                        سيريا مكتملة
                       </span>
                     )}
                     {m.curveStatus === "low" && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-600">
-                        قارب على النفاد
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber-600" title="الكميات اقتربت من النفاد">
+                        أوشك على النفاد
                       </span>
                     )}
                     {m.curveStatus === "empty" && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-semibold text-muted-foreground" title="الكمية الإجمالية صفر">
                         <PackageX className="h-3 w-3" />
-                        نفد بالكامل
+                        نافد بالكامل
                       </span>
                     )}
                   </td>
@@ -217,7 +217,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel }) {
                         return (
                           <div
                             key={sz}
-                            title={`المقاس: ${sz} • الرصيد: ${sizeStock}`}
+                            title={`المقاس: ${sz} • الرصيد المتوفر: ${fmtInt(sizeStock)} قطعة`}
                             className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[11.5px] tabular-nums ${badgeStyle}`}
                           >
                             <span className="font-bold">{sz}:</span>
@@ -248,7 +248,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel }) {
                       <Button asChild variant="outline" size="sm" className="h-7 text-xs">
                         <Link to="/cashier/purchases">
                           <Layers className="h-3 w-3 me-1" />
-                          توريد سيريا
+                          توريد بضاعة جديدة
                         </Link>
                       </Button>
                     </div>

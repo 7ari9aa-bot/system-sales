@@ -49,7 +49,7 @@ export default function StockFilters({ values, onChange, categories = [], brands
           <Label className={FIELD_LABEL}>بحث بالمنتج أو الكود أو الباركود</Label>
           <div className="relative">
             <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9A958A]" />
-            <Input value={term} onChange={(e) => set("term")(e.target.value)} placeholder="بنطلون جينز، SKU-0003" className={`pe-10 ${FIELD}`} />
+            <Input value={term} onChange={(e) => set("term")(e.target.value)} placeholder="اكتب اسم المنتج أو الكود أو الباركود…" className={`pe-10 ${FIELD}`} />
           </div>
         </div>
         <Pick label="التصنيف" allLabel="كل التصنيفات" value={category} onChange={set("category")} options={categories.map((c) => ({ value: c.id, label: c.name }))} />
