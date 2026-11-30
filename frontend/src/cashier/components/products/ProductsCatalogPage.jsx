@@ -1,6 +1,17 @@
 import { Link } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
-import { Archive, Pencil, Plus, RotateCcw, Search, Upload } from "lucide-react";
+import {
+  Archive,
+  Image as ImageIcon,
+  Layers,
+  LayoutGrid,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
+  TableProperties,
+  Upload,
+} from "lucide-react";
 import { toast } from "sonner";
 import { useBrands, useCategories } from "@/cashier/api/useCatalogWrite";
 import { PAGE_SIZE, useCatalogPage, useSetProductStatus } from "@/cashier/api/useCatalogList";
@@ -9,7 +20,7 @@ import { PRODUCT_STATUS, priceRangeLabel } from "@/cashier/lib/productRows";
 import { fmtInt, fmtNumber } from "@/cashier/lib/format";
 
 // صفحة المنتجات: سجل الكتالوج. المخزون له شاشته (أرصدة وحركات)، وهنا الموديلات نفسها:
-// تبحث، تفلتر، تفتح للتعديل، تأرشف، أو ترجّع للبيع.
+// تبحث، تفلتر، تفتح للتعديل، تأرشف، أو ترجّع للبيع. عرض كروت مع مكان مخصص للصورة وعرض جدول بديل.
 
 const PRIMARY =
   "inline-flex h-11 items-center gap-2 rounded-xl border border-[#E8761A] bg-[#E8761A] px-5 text-[14px] font-bold text-white shadow-[0_8px_20px_-10px_rgba(232,118,26,.8)] transition-colors hover:bg-[#D1650F] hover:border-[#D1650F] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8761A]";
@@ -26,6 +37,21 @@ export default function ProductsCatalogPage() {
   const [filters, setFilters] = useState({ term: "", categoryId: "", brandId: "", season: "", status: "active", sort: "newest" });
   const [page, setPage] = useState(0);
   const [confirming, setConfirming] = useState(null);
+  const [viewMode, setViewMode] = useState(() => {
+    try {
+      return localStorage.getItem("fihrist_catalog_view_mode") || "cards";
+    } catch {
+      return "cards";
+    }
+  });
+
+  const changeViewMode = (mode) => {
+    setViewMode(mode);
+    try {
+      localStorage.setItem("fihrist_catalog_view_mode", mode);
+    } catch {}
+  };
+
   // البحث بيتأخر شوية عشان كل حرف مايعملش طلب لوحده
   const [typed, setTyped] = useState("");
   const products = useCatalogPage({ ...filters, term: typed }, page);
@@ -80,12 +106,42 @@ export default function ProductsCatalogPage() {
               {fmtInt(total)} منتج مطابق · بتشوف {fmtInt(from)}–{fmtInt(to)} · صفحة {fmtInt(page + 1)} من {fmtInt(pages)}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Link to="/cashier/products/new" className={PRIMARY}>
-              <Plus className="h-4 w-4" /> إضافة منتج
-            </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center rounded-xl border border-[#d9d4cd] bg-white p-1 shadow-xs">
+              <button
+                type="button"
+                onClick={() => changeViewMode("cards")}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-bold transition-all ${
+                  viewMode === "cards"
+                    ? "bg-[#E8761A] text-white shadow-xs"
+                    : "text-[#6b6358] hover:text-[#2a2622] hover:bg-[#f4f1ec]"
+                }`}
+                title="عرض الكروت"
+                aria-pressed={viewMode === "cards"}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                <span>كروت</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => changeViewMode("table")}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-bold transition-all ${
+                  viewMode === "table"
+                    ? "bg-[#E8761A] text-white shadow-xs"
+                    : "text-[#6b6358] hover:text-[#2a2622] hover:bg-[#f4f1ec]"
+                }`}
+                title="عرض الجدول"
+                aria-pressed={viewMode === "table"}
+              >
+                <TableProperties className="h-3.5 w-3.5" />
+                <span>جدول</span>
+              </button>
+            </div>
             <Link to="/inventory/import" className={GHOST}>
               <Upload className="h-4 w-4" /> استيراد من Excel
+            </Link>
+            <Link to="/cashier/products/new" className={PRIMARY}>
+              <Plus className="h-4 w-4" /> إضافة منتج
             </Link>
           </div>
         </header>
@@ -153,6 +209,124 @@ export default function ProductsCatalogPage() {
                 <Link to="/cashier/products/new" className={PRIMARY}><Plus className="h-4 w-4" /> إضافة منتج</Link>
                 <Link to="/inventory/import" className={GHOST}><Upload className="h-4 w-4" /> استيراد من Excel</Link>
               </div>
+            </div>
+          ) : viewMode === "cards" ? (
+            /* عرض الكروت مع مساحة بارزة للصورة */
+            <div className="grid grid-cols-1 gap-4.5 p-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 sm:p-5">
+              {rows.map((row) => (
+                <div
+                  key={row.id}
+                  className="group relative flex flex-col overflow-hidden rounded-2xl border border-[#e6e1da] bg-white shadow-[0_1px_3px_rgba(40,30,20,.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#E8761A]/40 hover:shadow-[0_10px_24px_-8px_rgba(40,30,20,.12)]"
+                >
+                  {/* مكان الصورة المخصص للمنتج */}
+                  <Link
+                    to={`/cashier/products/${row.id}/edit`}
+                    className="relative block aspect-[4/3] w-full overflow-hidden border-b border-[#eee9e2] bg-[#f8f6f3]"
+                    title={`تعديل ${row.title || "المنتج"}`}
+                  >
+                    {row.imageUrl ? (
+                      <img
+                        src={row.imageUrl}
+                        alt={row.title || ""}
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-4 text-center transition-colors group-hover:bg-[#f2efe9]">
+                        <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#e2dcd3] bg-white text-[#a9a29a] shadow-xs transition-colors group-hover:border-[#E8761A]/50 group-hover:text-[#E8761A]">
+                          <ImageIcon className="h-6 w-6 stroke-[1.75]" />
+                        </div>
+                        <span className="text-[11px] font-semibold text-[#8a8277] group-hover:text-[#2a2622]">
+                          مكان مخصص لصورة الموديل
+                        </span>
+                      </div>
+                    )}
+
+                    {/* شارة الحالة أعلى اليمين */}
+                    <span
+                      className={`absolute top-2.5 right-2.5 inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold shadow-xs backdrop-blur-md ${
+                        (PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).tone
+                      }`}
+                    >
+                      {(PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).label}
+                    </span>
+
+                    {/* شارة الموسم أو الخامة أعلى اليسار */}
+                    {(row.season || row.material) && (
+                      <span className="absolute top-2.5 left-2.5 max-w-[65%] truncate rounded-full border border-black/10 bg-black/65 px-2.5 py-0.5 text-[10px] font-semibold text-white shadow-xs backdrop-blur-md">
+                        {[row.season, row.material].filter(Boolean).join(" · ")}
+                      </span>
+                    )}
+                  </Link>
+
+                  {/* تفاصيل الموديل الأساسية */}
+                  <div className="flex flex-1 flex-col justify-between p-4">
+                    <div>
+                      <Link
+                        to={`/cashier/products/${row.id}/edit`}
+                        className="line-clamp-1 font-heading text-[15px] font-bold text-[#2a2622] transition-colors hover:text-[#E8761A]"
+                        title={row.title || "بلا اسم"}
+                      >
+                        {row.title || "بلا اسم"}
+                      </Link>
+
+                      <div className="mt-1.5 flex items-center justify-between gap-2 text-[12px] text-[#8a8277]">
+                        <span className="truncate font-mono font-medium">{row.skus[0] ?? row.slug}</span>
+                        <span className="truncate">
+                          {categoryName.get(row.categoryId) || brandName.get(row.brandId) || "—"}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 flex items-baseline justify-between gap-2 border-t border-[#f4f1ec] pt-3">
+                      <div>
+                        <span className="text-[11px] font-medium text-[#8a8277]">السعر: </span>
+                        <span className="font-heading text-[15px] font-bold text-[#2a2622]">
+                          {priceRangeLabel(row, (n) => fmtNumber(n, Number.isInteger(n) ? 0 : 2))}
+                        </span>
+                      </div>
+                      <span className="inline-flex items-center gap-1 rounded-md border border-[#eee9e2] bg-[#faf9f7] px-2 py-0.5 text-[11px] font-semibold text-[#6b6358]">
+                        <Layers className="h-3 w-3 text-[#a9a29a]" />
+                        {fmtInt(row.variantCount)} {row.variantCount === 1 ? "تركيبة" : "تركيبات"}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* الإجراءات السريعة */}
+                  <div className="flex items-center gap-2 border-t border-[#f2eee9] bg-[#faf9f7] px-3.5 py-2.5">
+                    <Link
+                      to={`/cashier/products/${row.id}/edit`}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#d9d4cd] bg-white py-1.5 text-[12px] font-semibold text-[#3a342d] transition-colors hover:border-[#E8761A] hover:text-[#E8761A]"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      تعديل
+                    </Link>
+                    {row.status === "archived" ? (
+                      <button
+                        type="button"
+                        onClick={() => changeStatus(row, "active")}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#bfe6cb] bg-[#eaf7ee] px-2.5 py-1.5 text-[12px] font-semibold text-[#1e7a3c] transition-colors hover:border-[#1e7a3c]"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        {confirming === row.id ? "تأكيد؟" : "رجّعه للبيع"}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => changeStatus(row, "archived")}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold transition-colors ${
+                          confirming === row.id
+                            ? "border-[#E8761A] bg-[#fff1e6] text-[#B45309]"
+                            : "border-[#d9d4cd] bg-white text-[#6b6358] hover:border-[#E8761A] hover:text-[#E8761A]"
+                        }`}
+                      >
+                        <Archive className="h-3.5 w-3.5" />
+                        {confirming === row.id ? "تأكيد؟" : "أرشفة"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
             </div>
           ) : (
             <div className="overflow-x-auto">
