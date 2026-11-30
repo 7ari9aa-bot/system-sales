@@ -31,14 +31,22 @@ VERCEL_PROJECT_ID = os.getenv("VERCEL_PROJECT_ID", "prj_WKQgVoldP72yfvzhUSAloYNs
 NORTHFLANK_PROJECT_ID = os.getenv("NORTHFLANK_PROJECT_ID", "default")
 
 
-def _api_get(url: str, token: str):
+def _api_get(url: str, token: str, retries: int = 3):
     if not token:
         raise ValueError("Missing access token for deployment verification.")
     req = urllib.request.Request(url)
     req.add_header("Authorization", f"Bearer {token}")
     req.add_header("User-Agent", "DeployVerification/1.0")
-    with urllib.request.urlopen(req, context=ctx, timeout=15) as resp:
-        return resp.status, json.loads(resp.read().decode())
+    last_err = None
+    for attempt in range(retries):
+        try:
+            with urllib.request.urlopen(req, context=ctx, timeout=25) as resp:
+                return resp.status, json.loads(resp.read().decode())
+        except (TimeoutError, urllib.error.URLError) as e:
+            last_err = e
+            if attempt < retries - 1:
+                time.sleep(3)
+    raise last_err
 
 
 def check_supabase():
@@ -103,12 +111,22 @@ def check_vercel(expected_commit: str | None = None, max_wait_seconds: int = 240
         deps = data.get("deployments", [])
         if not deps:
             raise RuntimeError("No Vercel deployments found.")
-        latest = deps[0]
-        state = latest.get("state")
-        ready_state = latest.get("readyState")
-        sha = latest.get("meta", {}).get("githubCommitSha", "")
-        url_dep = latest.get("url")
-        print(f"  - Latest deployment: {url_dep} state={state} commit={sha[:8]}")
+        
+        target_dep = None
+        if expected_commit:
+            for dep in deps:
+                sha = dep.get("meta", {}).get("githubCommitSha", "")
+                if sha.startswith(expected_commit[:8]):
+                    target_dep = dep
+                    break
+        if not target_dep:
+            target_dep = deps[0]
+
+        state = target_dep.get("state")
+        ready_state = target_dep.get("readyState")
+        sha = target_dep.get("meta", {}).get("githubCommitSha", "")
+        url_dep = target_dep.get("url")
+        print(f"  - Deployment: {url_dep} state={state} commit={sha[:8]}")
         if expected_commit and not sha.startswith(expected_commit[:8]):
             print(f"    Waiting for Vercel to pick up commit {expected_commit[:8]}...")
             time.sleep(10)
