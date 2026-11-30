@@ -1,9 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { isValidElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-// The section reads the shop's categories, brands and size sets through hooks; the season field does
-// not, so they are given empty answers and the test looks only at what the owner types into.
 vi.mock("@/cashier/api/useCatalogWrite", () => {
   const list = () => ({ data: [], isLoading: false });
   const mut = () => ({ mutateAsync: async () => ({}) });
@@ -14,57 +11,43 @@ vi.mock("@/cashier/api/useShopOptions", () => ({ useShopOptions: () => ({ option
 import ProductBasicsSection from "./ProductBasicsSection";
 
 const draw = (form) =>
-  renderToStaticMarkup(<ProductBasicsSection form={form} onPatch={() => {}} sizePreset="clothing" onSizePresetChange={() => {}} />);
+  renderToStaticMarkup(
+    <ProductBasicsSection
+      form={form}
+      onPatch={() => {}}
+      sizePreset="clothing"
+      onSizePresetChange={() => {}}
+    />
+  );
 
-const base = { name: "فستان", categoryId: "", brandId: "", description: "" };
+const base = { name: "فستان", categoryId: "", brandId: "", season: "", targetGender: "" };
 
-describe("the model details section", () => {
-  it("has a season box labelled in Arabic", () => {
-    expect(draw({ ...base, season: "" })).toContain("الموسم");
-  });
-  it("shows the season the product already has", () => {
-    expect(draw({ ...base, season: "صيف 26" })).toContain('value="صيف 26"');
-  });
-  it("a product with no season shows an empty box, not the word undefined", () => {
+describe("the streamlined model basics section", () => {
+  it("has a season picker labelled in Arabic with add season button", () => {
     const html = draw(base);
-    expect(html).not.toContain("undefined");
-    expect(html).not.toContain("null");
+    expect(html).toContain("الموسم");
+    expect(html).toContain("+ موسم جديد");
   });
-  it("the season is a free text of at most 40 characters, as the server accepts", () => {
-    expect(draw({ ...base, season: "" })).toContain('maxLength="40"');
+
+  it("labels target gender strictly as 'الجنس' and excludes previous label", () => {
+    const html = draw(base);
+    expect(html).toContain("الجنس");
+    expect(html).not.toContain("الفئة المستهدفة");
   });
-  it("keeps the brand and category pickers", () => {
-    const html = draw({ ...base, season: "" });
+
+  it("keeps the brand, category, and name pickers", () => {
+    const html = draw(base);
+    expect(html).toContain("اسم الموديل");
     expect(html).toContain("العلامة التجارية");
     expect(html).toContain("الفئة");
+    expect(html).toContain("نظام المقاسات");
+  });
+
+  it("completely removes unwanted fields: material, size guide, description/care, and fit", () => {
+    const html = draw(base);
+    expect(html).not.toContain("الخامة");
+    expect(html).not.toContain("دليل المقاس والتلبيس");
+    expect(html).not.toContain("نوع القَصّة");
+    expect(html).not.toContain("الوصف والعناية بالقطعة");
   });
 });
-
-// Walk the element tree the section returns (it is a plain function component) to the season box.
-function findSeasonInput(node) {
-  if (!node || typeof node !== "object") return null;
-  if (Array.isArray(node)) return node.map(findSeasonInput).find(Boolean) ?? null;
-  if (!isValidElement(node)) return null;
-  const { props } = node;
-  if (props?.placeholder === "مثال: صيف 26") return node;
-  return findSeasonInput(props?.children);
-}
-
-describe("the season box", () => {
-  const patches = [];
-  const tree = ProductBasicsSection({ form: { ...base, season: "SS26" }, onPatch: (p) => patches.push(p), sizePreset: "clothing", onSizePresetChange: () => {} });
-  const input = findSeasonInput(tree);
-
-  it("is found in the section", () => {
-    expect(input).not.toBeNull();
-  });
-  it("typing in it patches the season and nothing else", () => {
-    input.props.onChange({ target: { value: "Aw26 صيف" } });
-    expect(patches.at(-1)).toEqual({ season: "Aw26 صيف" });
-  });
-  it("is always a controlled box: a product that has no season yet gives an empty string, not undefined", () => {
-    const noSeason = findSeasonInput(ProductBasicsSection({ form: base, onPatch: () => {}, sizePreset: "clothing", onSizePresetChange: () => {} }));
-    expect(noSeason.props.value).toBe("");
-  });
-});
-

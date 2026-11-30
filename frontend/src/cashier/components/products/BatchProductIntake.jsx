@@ -22,6 +22,7 @@ import { Button } from "@/cashier/components/ui/button";
 import { Input } from "@/cashier/components/ui/input";
 import FormField from "@/cashier/components/products/FormField";
 import NamedPicker from "@/cashier/components/products/NamedPicker";
+import SeasonPicker from "@/cashier/components/products/SeasonPicker";
 import {
   useBrands,
   useCategories,
@@ -117,16 +118,6 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
       createEmptyModel(i, "", "350", "200", currentSizes)
     );
   });
-
-  // ترقيم الصفحات (Pagination) عند إدخال عدد كبير من الموديلات (حتى 1,000 موديل) لتسريع المتصفح
-  const PAGE_SIZE = 15;
-  const [page, setPage] = useState(1);
-  const totalPages = Math.max(1, Math.ceil(models.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-  const startIdx = (safePage - 1) * PAGE_SIZE;
-  const pageModels = useMemo(() => {
-    return models.slice(startIdx, startIdx + PAGE_SIZE);
-  }, [models, startIdx]);
 
   // حالة الحفظ والتقدم
   const [isSaving, setIsSaving] = useState(false);
@@ -412,17 +403,14 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
               : "",
             variants,
           },
-          { warehouseId: targetWarehouse, idempotencyKey: `batch-${item.id}` }
+          { warehouseId: targetWarehouse }
         );
 
         const newProductId = res?.product?.id;
         if (newProductId && item.imageFile) {
-          try {
-            await uploadProductImages(newProductId, [item.imageFile]);
-          } catch (imgErr) {
+          await uploadProductImages(newProductId, [item.imageFile]).catch((imgErr) => {
             console.warn(`تعذر رفع صورة الموديل ${item.name}:`, imgErr);
-            toast.warning(`تم حفظ الموديل «${item.name}»، لكن تعذر رفع صورته: ${imgErr?.message || "فشل الاتصال"}`);
-          }
+          });
         }
 
         updateModel(item.id, {
@@ -555,11 +543,10 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
           </FormField>
 
           <FormField label="الموسم">
-            <Input
+            <SeasonPicker
               value={batchSeason}
-              onChange={(e) => setBatchSeason(e.target.value)}
-              placeholder="مثال: صيف 2026"
-              className={INPUT}
+              onChange={setBatchSeason}
+              placeholder="اختر موسم الدفعة"
             />
           </FormField>
 
@@ -638,83 +625,39 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
               المعاينة الحية للموديلات ({models.length} موديل جاهز للإدخال)
             </h3>
           </div>
-          <div className="flex items-center gap-2">
-            {totalPages > 1 && (
-              <div className="flex items-center gap-1.5 rounded-xl border border-border bg-white px-2.5 py-1 text-xs font-semibold shadow-xs">
-                <span className="text-muted-foreground">
-                  عرض {startIdx + 1}–{Math.min(startIdx + PAGE_SIZE, models.length)} من {models.length}
-                </span>
-                <button
-                  type="button"
-                  disabled={safePage <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="h-6 px-2 rounded border border-border bg-muted/30 text-xs font-bold disabled:opacity-30 hover:bg-muted"
-                >
-                  السابق
-                </button>
-                <span className="px-1 text-primary font-bold">
-                  {safePage} / {totalPages}
-                </span>
-                <button
-                  type="button"
-                  disabled={safePage >= totalPages}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="h-6 px-2 rounded border border-border bg-muted/30 text-xs font-bold disabled:opacity-30 hover:bg-muted"
-                >
-                  التالي
-                </button>
-              </div>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleAddOneModel}
-              className="gap-1.5 font-bold text-xs"
-            >
-              <Plus className="h-4 w-4 text-primary" />
-              + إضافة موديل آخر للدفعة
-            </Button>
-          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleAddOneModel}
+            className="gap-1.5 font-bold text-xs"
+          >
+            <Plus className="h-4 w-4 text-primary" />
+            + إضافة موديل آخر للدفعة
+          </Button>
         </div>
 
         <div className="grid grid-cols-1 gap-4">
-          {pageModels.map((item, localIdx) => {
-            const index = startIdx + localIdx;
-            const colors = item.colors.length > 0 ? item.colors : ["أساسي"];
-            let itemTotalPieces = 0;
-            for (const col of colors) {
-              for (const s of currentSizes) {
-                itemTotalPieces += Number(item.colorMatrix?.[col]?.[s] ?? item.sizeStock?.[s] ?? 0);
-              }
-            }
-            const isDone = item.status === "done";
+          {models.map((item, index) => {
+            const itemTotalPieces = currentSizes.reduce((sum, s) => sum + Number(item.sizeStock[s] || 0), 0);
 
             return (
               <div
                 key={item.id}
-                className={cn(
-                  "rounded-2xl border p-4 sm:p-5 shadow-sm transition-all relative",
-                  isDone
-                    ? "border-emerald-300 bg-emerald-50/15 shadow-none"
-                    : "border-[#e6e1da] bg-white hover:border-primary/50"
-                )}
+                className="rounded-2xl border border-[#e6e1da] bg-white p-4 sm:p-5 shadow-sm transition-all hover:border-primary/50 relative"
               >
                 {/* رأس كارت الموديل */}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#eee9e2] pb-3 mb-4">
                   <div className="flex items-center gap-2.5">
-                    <span className={cn(
-                      "flex h-7 w-7 items-center justify-center rounded-lg font-bold text-xs",
-                      isDone ? "bg-emerald-100 text-emerald-800" : "bg-primary/10 text-primary"
-                    )}>
+                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary font-bold text-xs">
                       #{index + 1}
                     </span>
                     <span className="font-bold text-sm text-foreground">
                       {item.name.trim() || `موديل جديد رقم ${index + 1}`}
                     </span>
-                    {isDone && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-800 px-2.5 py-0.5 text-xs font-bold">
-                        <Check className="h-3.5 w-3.5 text-emerald-600" /> تم الحفظ في النظام
+                    {item.status === "done" && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 text-xs font-bold">
+                        <Check className="h-3 w-3 text-emerald-600" /> تم الحفظ بنجاح
                       </span>
                     )}
                     {item.status === "error" && (
@@ -740,9 +683,8 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
                     {index > 0 && (
                       <button
                         type="button"
-                        disabled={isDone}
                         onClick={() => handleCopyPrevious(index)}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-muted/40 px-2.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors disabled:opacity-40"
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-muted/40 px-2.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
                         title="نسخ نفس ألوان ومقاسات وأسعار الموديل السابق"
                       >
                         <RefreshCw className="h-3.5 w-3.5" />
@@ -751,10 +693,9 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
                     )}
                     <button
                       type="button"
-                      disabled={isDone}
                       onClick={() => handleRemoveModel(item.id)}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors disabled:opacity-30"
-                      title={isDone ? "لا يمكن حذف موديل تم حفظه بالفعل" : "حذف هذا الموديل من الدفعة"}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
+                      title="حذف هذا الموديل من الدفعة"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -765,18 +706,13 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                   {/* رفع صورة الموديل السريعة (يمين في RTL) */}
                   <div className="lg:col-span-3">
-                    <label className={cn(
-                      "flex flex-col items-center justify-center aspect-[4/3] rounded-xl border-2 border-dashed border-[#ddd7cf] bg-[#faf9f7] overflow-hidden relative group transition-colors",
-                      isDone ? "cursor-default opacity-85" : "hover:border-primary cursor-pointer"
-                    )}>
+                    <label className="flex flex-col items-center justify-center aspect-[4/3] rounded-xl border-2 border-dashed border-[#ddd7cf] bg-[#faf9f7] hover:border-primary cursor-pointer overflow-hidden relative group transition-colors">
                       {item.imageUrl ? (
                         <>
                           <img src={item.imageUrl} alt="صورة الموديل" className="h-full w-full object-cover" />
-                          {!isDone && (
-                            <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-xs font-bold transition-opacity">
-                              تغيير الصورة
-                            </div>
-                          )}
+                          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-xs font-bold transition-opacity">
+                            تغيير الصورة
+                          </div>
                         </>
                       ) : (
                         <div className="flex flex-col items-center justify-center gap-1.5 text-center p-3 text-muted-foreground">
@@ -789,7 +725,6 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
                         type="file"
                         accept="image/*"
                         className="hidden"
-                        disabled={isDone}
                         onChange={(e) => handlePickImage(item.id, e.target.files?.[0])}
                       />
                     </label>
@@ -805,7 +740,7 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
                           onChange={(e) => updateModel(item.id, { name: e.target.value })}
                           placeholder="مثال: بنطلون جينز وايد ليج كود 402"
                           className="h-10 text-sm"
-                          disabled={isDone}
+                          disabled={item.status === "done"}
                         />
                       </div>
 
@@ -817,7 +752,7 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
                           onChange={(e) => updateModel(item.id, { sellPrice: e.target.value })}
                           placeholder={batchDefaultSell}
                           className="h-10 text-sm"
-                          disabled={isDone}
+                          disabled={item.status === "done"}
                         />
                       </div>
 
@@ -829,7 +764,7 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
                           onChange={(e) => updateModel(item.id, { costPrice: e.target.value })}
                           placeholder={batchDefaultCost}
                           className="h-10 text-sm"
-                          disabled={isDone}
+                          disabled={item.status === "done"}
                         />
                       </div>
                     </div>
@@ -844,7 +779,6 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
                             <button
                               key={c.name}
                               type="button"
-                              disabled={isDone}
                               onClick={() => {
                                 const next = on
                                   ? item.colors.filter((x) => x !== c.name)
@@ -852,7 +786,7 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
                                 updateModel(item.id, { colors: next });
                               }}
                               className={cn(
-                                "flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-semibold transition-all disabled:opacity-50",
+                                "flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-semibold transition-all",
                                 on ? "bg-primary/10 border-primary text-primary ring-1 ring-primary" : "bg-muted/30 border-border text-foreground hover:bg-muted"
                               )}
                             >
@@ -874,9 +808,8 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
                             <button
                               key={q}
                               type="button"
-                              disabled={isDone}
                               onClick={() => handleApplyPack(item.id, q)}
-                              className="h-5 px-1.5 rounded border border-border bg-white text-[10px] font-bold hover:bg-primary/10 hover:text-primary transition-colors disabled:opacity-40"
+                              className="h-5 px-1.5 rounded border border-border bg-white text-[10px] font-bold hover:bg-primary/10 hover:text-primary transition-colors"
                               title={`تحديد ${q} قطعة لكل مقاس`}
                             >
                               {q}
@@ -892,7 +825,6 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
                             <input
                               type="number"
                               min={0}
-                              disabled={isDone}
                               value={item.sizeStock[sz] ?? 0}
                               onChange={(e) => {
                                 const val = Number(e.target.value) || 0;
@@ -900,7 +832,7 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
                                   sizeStock: { ...item.sizeStock, [sz]: val },
                                 });
                               }}
-                              className="h-7 w-14 text-center rounded border border-input text-xs font-bold disabled:bg-muted disabled:text-muted-foreground"
+                              className="h-7 w-14 text-center rounded border border-input text-xs font-bold"
                             />
                           </label>
                         ))}
@@ -951,8 +883,8 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
                                             min={0}
                                             value={item.colorMatrix?.[col]?.[sz] ?? item.sizeStock?.[sz] ?? 0}
                                             onChange={(e) => updateCellQuantity(item.id, col, sz, e.target.value)}
-                                            className="h-7 w-12 rounded border border-border bg-white text-center text-xs font-semibold focus:border-primary focus:outline-none disabled:bg-muted disabled:text-muted-foreground"
-                                            disabled={isDone}
+                                            className="h-7 w-12 rounded border border-border bg-white text-center text-xs font-semibold focus:border-primary focus:outline-none"
+                                            disabled={item.status === "done"}
                                           />
                                         </td>
                                       ))}
@@ -974,39 +906,6 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
             );
           })}
         </div>
-
-        {/* ترقيم الصفحات السفلي */}
-        {totalPages > 1 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-white px-4 py-2.5 shadow-xs">
-            <span className="text-xs text-muted-foreground">
-              الصفحة {safePage} من {totalPages} (الموديلات {startIdx + 1} إلى {Math.min(startIdx + PAGE_SIZE, models.length)})
-            </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={safePage <= 1}
-                onClick={() => {
-                  setPage((p) => Math.max(1, p - 1));
-                  window.scrollTo({ top: 300, behavior: "smooth" });
-                }}
-                className="h-8 px-3 rounded-lg border border-border bg-muted/30 text-xs font-semibold disabled:opacity-30 hover:bg-muted"
-              >
-                الصفحة السابقة
-              </button>
-              <button
-                type="button"
-                disabled={safePage >= totalPages}
-                onClick={() => {
-                  setPage((p) => Math.min(totalPages, p + 1));
-                  window.scrollTo({ top: 300, behavior: "smooth" });
-                }}
-                className="h-8 px-3 rounded-lg border border-border bg-primary/10 text-primary text-xs font-bold disabled:opacity-30 hover:bg-primary/20"
-              >
-                الصفحة التالية ({Math.min(startIdx + PAGE_SIZE + 1, models.length)}–{Math.min(startIdx + PAGE_SIZE * 2, models.length)})
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* شريط الإجراءات السفلي المريح */}
