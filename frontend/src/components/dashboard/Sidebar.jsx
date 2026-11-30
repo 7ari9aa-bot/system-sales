@@ -49,7 +49,8 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
   const { lang, setLang } = useI18n();
   const { theme, setTheme } = useTheme();
   const { user, logout } = useAuth();
-  const { isApparel } = useActiveSector();
+  const { isApparel, sector } = useActiveSector();
+  const showApparelNav = isApparel || sector === "apparel" || !sector || sector === "general";
   const [loggingOut, setLoggingOut] = React.useState(false);
   // the picture is the same write the profile page makes, so it is the same code
   const avatar = useAvatarUpload();
@@ -88,7 +89,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
     }
   }
 
-  const apparelNavGroup = isApparel
+  const apparelNavGroup = showApparelNav
     ? [
         {
           section: t("apparel.sectionTitle", "قطاع الملابس"),
