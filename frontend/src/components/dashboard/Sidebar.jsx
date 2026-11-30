@@ -15,11 +15,6 @@ import {
   Camera,
   ChevronDown,
   Loader2,
-  Shirt,
-  Store,
-  Package,
-  ShoppingBag,
-  Truck,
 } from "lucide-react";
 import { toCashierNav } from "@/cashier/components/layout/navItems";
 import { useI18n, useT } from "@/lib/i18n";
@@ -102,16 +97,6 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
         badge: item.to === "/cashier/inventory" ? stockIssues : item.badge,
       })),
     })),
-    {
-      section: lang === "ar" ? "قطاع الملابس" : "Apparel Sector",
-      items: [
-        { to: "/apparel/pos", label: lang === "ar" ? "نقطة بيع الملابس" : "Apparel POS", icon: Store },
-        { to: "/apparel/catalog", label: lang === "ar" ? "كتالوج الموديلات" : "Apparel Catalog", icon: Shirt },
-        { to: "/apparel/inventory", label: lang === "ar" ? "مخزون المقاسات" : "Apparel Inventory", icon: Package },
-        { to: "/apparel/orders", label: lang === "ar" ? "طلبات الملابس" : "Apparel Orders", icon: ShoppingBag },
-        { to: "/apparel/purchasing", label: lang === "ar" ? "مشتريات وتوريدات" : "Apparel Purchasing", icon: Truck },
-      ],
-    },
     {
       section: t("nav.grow"),
       items: [

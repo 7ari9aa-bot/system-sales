@@ -30,16 +30,14 @@ describe("the cashier sidebar", () => {
   });
 
   it("has one entry per page, not one page holding several", () => {
-    // سلاسل الإمداد كانت صفحة واحدة بـ7 تبويبات: دلوقتي كل وحدة بندها.
-    const supplyChain = navGroups.flatMap((g) => g.items).find((i) => i.to === "/supply-chain");
-    expect(supplyChain?.children).toHaveLength(7);
-    expect(new Set(supplyChain.children.map((c) => c.to)).size).toBe(7);
+    const stock = navGroups.flatMap((g) => g.items).find((i) => i.to === "/inventory");
+    expect(stock?.children).toHaveLength(3);
+    expect(new Set(stock.children.map((c) => c.to)).size).toBe(3);
   });
 
-  it("names the page you are on, including the supply-chain modules", () => {
-    expect(pageTitle("/cashier/supply-chain/receipts")).toBe("أذونات الاستلام والجودة");
-    expect(pageTitle("/cashier/supply-chain/traceability")).toBe("التتبع والدفعات والسيريال");
+  it("names the page you are on", () => {
     expect(pageTitle("/inventory/stocktake")).toBe("الجرد الفعلي");
+    expect(pageTitle("/inventory/movements")).toBe("حركة الأصناف");
     expect(pageTitle("/pos")).toBe("الكاشير");
   });
 
@@ -51,14 +49,11 @@ describe("the cashier sidebar", () => {
     // العيب اللي اتصاد هنا: السايدبار كان بيعيد بناء البنود فيضيّع children.
     const nav = toCashierNav();
     const stock = nav.flatMap((g) => g.items).find((i) => i.to === "/cashier/inventory");
-    const chain = nav.flatMap((g) => g.items).find((i) => i.to === "/cashier/supply-chain");
     expect(stock.children.map((c) => c.to)).toEqual([
       "/cashier/inventory/movements",
       "/cashier/inventory/stocktake",
       "/cashier/inventory/import",
     ]);
-    expect(chain.children).toHaveLength(7);
-    expect(chain.children.every((c) => c.to.startsWith("/cashier/supply-chain/"))).toBe(true);
     expect(nav.flatMap((g) => g.items).every((i) => i.to.startsWith("/cashier/"))).toBe(true);
   });
 });

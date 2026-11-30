@@ -37,7 +37,6 @@ const FacebookActivityPage = lazy(() => import('@/pages/facebook/FacebookActivit
 const FacebookInsightsPage = lazy(() => import('@/pages/facebook/FacebookInsightsPage'));
 const FacebookReelsPage = lazy(() => import('@/pages/facebook/FacebookReelsPage'));
 const Customers = lazy(() => import('@/pages/Customers'));
-const Inventory = lazy(() => import('@/pages/Inventory'));
 const CashierApp = lazy(() => import('@/cashier/CashierApp'));
 const ApparelPosApp = lazy(() => import('@/apparel/pos'));
 const ApparelCatalogApp = lazy(() => import('@/apparel/catalog'));
@@ -181,7 +180,6 @@ const DashboardRoutes = () => (
         {/* رابط تعديل منتج قديم كان بيقع على 404 لأن الصفحة بقت تحت /cashier. */}
         <Route path="/products/:productId/edit" element={<LegacyProductEditRedirect />} />
         <Route path="/inventory" element={<Navigate to="/cashier/inventory" replace />} />
-        <Route path="/supply-chain" element={<Navigate to="/cashier/supply-chain" replace />} />
         <Route path="/pos" element={<Navigate to="/cashier/pos" replace />} />
         {/* The manual sales workspace is gone; the cashier took its place. Old
             links (bookmarks, cached ?s=new|returns|exchanges) redirect there
@@ -331,7 +329,7 @@ function PathRouter() {
   const location = useLocation();
   const path = location.pathname;
   const under = (base) => path === base || path.startsWith(`${base}/`);
-  if (['/dashboard', '/inbox', '/instagram', '/facebook', '/customers', '/products', '/inventory', '/supply-chain', '/pos', '/cashier', '/sales',
+  if (['/dashboard', '/inbox', '/instagram', '/facebook', '/customers', '/products', '/inventory', '/pos', '/cashier', '/sales',
     '/sales-assistant', '/marketing', '/ai', '/analytics', '/owner', '/usage', '/website', '/settings'].some(under)) {
     return <DashboardRoutes />;
   }
