@@ -60,32 +60,82 @@ export default function ProductEditor({ product }) {
         let createdCount = 0;
         let totalPieces = 0;
         for (const m of models) {
-          const created = await create.mutateAsync({
-            name: m.name,
-            description: m.description || "",
-            categoryId: m.categoryId,
-            brandId: m.brandId,
-            season: m.season,
-            material: m.material || "",
-            threshold: m.threshold || "0",
-            variants: m.variants,
-            warehouses: m.warehouses,
-            warehouseId: m.warehouseId,
-          });
-          if (m.imageFiles?.length) {
-            await uploadPhotos(created?.product?.id, m.imageFiles);
+          // استكمال من حيث توقف: تخطي الموديلات المحفوظة مسبقاً بنجاح
+          if (m.status === "done" && m.createdProductId) {
+            createdCount++;
+            totalPieces += (m.variants ?? []).reduce((sum, v) => sum + Number(v.stock || 0), 0);
+            continue;
           }
-          createdCount++;
-          totalPieces += (m.variants ?? []).reduce((sum, v) => sum + Number(v.stock || 0), 0);
+
+          // مفتاح عدم التكرار Idempotency-Key
+          const idempotencyKey = m.idempotencyKey || `intake-${m.id || Date.now()}-${encodeURIComponent(m.name)}`;
+
+          try {
+            values.onModelStatusChange?.(m.id, { status: "saving", errorMsg: null });
+            const created = await create.mutateAsync({
+              name: m.name,
+              description: m.description || "",
+              categoryId: m.categoryId,
+              brandId: m.brandId,
+              season: m.season,
+              material: m.material || "",
+              threshold: m.threshold || "0",
+              unitCost: m.unitCost,
+              targetGender: m.targetGender,
+              variants: m.variants,
+              warehouses: m.warehouses,
+              warehouseId: m.warehouseId,
+              idempotencyKey,
+            });
+
+            // رفع صور الموديل مع رصد الأخطاء لكل موديل على حدة
+            if (m.imageFiles?.length) {
+              const { failed } = await uploadProductImages(created?.product?.id, m.imageFiles);
+              if (failed.length) {
+                values.onModelStatusChange?.(m.id, { failedPhotos: failed });
+                toast.warning(`الموديل (${m.name}) اتحفظ لكن تعذّر رفع ${failed.length} صورة`);
+              }
+            }
+
+            // تنبيهات فشل توزيع المخزون
+            const split = created?.distribution;
+            if (split?.failed?.length) {
+              toast.warning(`الموديل (${m.name}) اتحفظ لكن تعذّر توزيع رصيد المخازن: ${split.failed.map((f) => `${f.warehouseName}: ${f.message}`).join("، ")}`);
+            }
+
+            createdCount++;
+            totalPieces += (m.variants ?? []).reduce((sum, v) => sum + Number(v.stock || 0), 0);
+            values.onModelStatusChange?.(m.id, { status: "done", createdProductId: created?.product?.id, errorMsg: null });
+          } catch (modelErr) {
+            values.onModelStatusChange?.(m.id, { status: "error", errorMsg: modelErr?.message ?? String(modelErr) });
+            toast.error(`توقف الحفظ عند موديل (${m.name}): ${modelErr?.message ?? "خطأ في الحفظ"}. تم حفظ ${createdCount} موديل بنجاح ويمكنك إكمال الباقي.`);
+            return;
+          }
         }
         toast.success(`تم حفظ الدفعة بنجاح! تم إنشاء ${createdCount} موديل (${totalPieces} قطعة) في النظام.`);
+        values.onBatchComplete?.();
         setSeed(nextProductSeed(models[0]));
         setFormKey((k) => k + 1);
         return;
       }
 
       if (!isEdit) {
-        const created = await create.mutateAsync({ name: values.name, description: values.description, categoryId: values.categoryId, brandId: values.brandId, season: values.season, material: values.material, threshold: values.threshold, variants: values.variants, warehouses: values.warehouses, warehouseId: values.warehouseId });
+        const idempotencyKey = values.idempotencyKey || `intake-single-${Date.now()}-${encodeURIComponent(values.name)}`;
+        const created = await create.mutateAsync({
+          name: values.name,
+          description: values.description,
+          categoryId: values.categoryId,
+          brandId: values.brandId,
+          season: values.season,
+          material: values.material,
+          threshold: values.threshold,
+          unitCost: values.unitCost,
+          targetGender: values.targetGender,
+          variants: values.variants,
+          warehouses: values.warehouses,
+          warehouseId: values.warehouseId,
+          idempotencyKey,
+        });
         const photosOk = await uploadPhotos(created?.product?.id, values.imageFiles);
         if (photosOk) toast.success("تم حفظ المنتج في النظام وهو متاح الآن في شاشة البيع — وحُفظ الموسم والفئة والماركة للمنتج التالي");
         // التوزيع على مخازن تانية بيتم بعد الحفظ؛ اللي فشل بيتقال بالاسم بدل ما يضيع في صمت.
@@ -98,11 +148,20 @@ export default function ProductEditor({ product }) {
             toast.success(`الرصيد الافتتاحي اتوزّع على ${new Set(split.planned.map((m) => m.warehouseName)).size + 1} مخازن`);
           }
         }
+        values.onBatchComplete?.();
         setSeed(nextProductSeed(values));
         setFormKey((k) => k + 1);
         return;
       }
-      const { changed } = await update.mutateAsync({ before: product, after: values, warehouseId: values.warehouseId });
+      const { changed } = await update.mutateAsync({
+        before: product,
+        after: {
+          ...values,
+          unitCost: values.unitCost,
+          targetGender: values.targetGender,
+        },
+        warehouseId: values.warehouseId,
+      });
       const hasPhotos = values.imageFiles?.length > 0;
       const photosOk = await uploadPhotos(product.id, values.imageFiles);
       if (photosOk) toast.success(changed || hasPhotos ? "تم حفظ تعديلات المنتج" : "لا توجد تعديلات لحفظها");

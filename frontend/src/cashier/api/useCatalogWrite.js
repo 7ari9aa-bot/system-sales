@@ -33,13 +33,14 @@ export async function defaultWarehouseId() {
  * الرصيد في النموذج إجمالي؛ الـintake بياخد نصيب المخزن الأساسي، وبعد كده كل مخزن تاني
  * بياخد حركة «in» بكميته. فشل حركة توزيع ما بيلغيش المنتج — بيتقال بالاسم في النتيجة.
  */
-export async function saveProductWithDistribution(input, warehouseId) {
+export async function saveProductWithDistribution(input, warehouseId, { idempotencyKey } = {}) {
   const plan = planOpeningDistribution(input.variants ?? [], input.warehouses ?? [], warehouseId);
   const variants = (input.variants ?? []).map((v) => ({
     ...v,
     stock: plan.primaryStock[v.id ?? v.sku] ?? Number(v.stock ?? 0),
   }));
-  const created = await catalogApi.createProduct({ ...input, variants }, { warehouseId });
+  const key = idempotencyKey || input?.idempotencyKey;
+  const created = await catalogApi.createProduct({ ...input, variants }, { warehouseId, idempotencyKey: key });
 
   const bySku = new Map((created?.variants ?? []).map((v) => [String(v.sku ?? "").trim(), v.id]));
   const failed = [];
@@ -65,7 +66,7 @@ export function useCreateProduct() {
       const needsStock = (input.variants ?? []).some((v) => Number(v.stock) > 0);
       // المخزن اللي اختاره التاجر بيفوز؛ لو مفيش اختيار (أو مفيش رصيد) بنرجع للمخزن الافتراضي.
       const warehouseId = needsStock ? input.warehouseId || (await defaultWarehouseId()) : undefined;
-      return saveProductWithDistribution(input, warehouseId);
+      return saveProductWithDistribution(input, warehouseId, { idempotencyKey: input.idempotencyKey });
     },
     onSettled: () => qc.invalidateQueries({ queryKey: CATALOG_KEY }),
   });

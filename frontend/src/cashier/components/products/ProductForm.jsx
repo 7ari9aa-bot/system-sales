@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Copy, Layers, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Copy, Layers, Plus, RotateCw, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import ProductEditorHero from "@/cashier/components/products/ProductEditorHero";
 import ProductBasicsSection from "@/cashier/components/products/ProductBasicsSection";
@@ -16,6 +16,7 @@ import {
   bindProductImage,
   deleteProductImage,
   reorderProductImages,
+  retryFailedImages,
 } from "@/cashier/api/productImage";
 import { useQueryClient } from "@tanstack/react-query";
 import { CARD, CARD_PAD, CTA_PRIMARY, DOT, MAIN_COL, SECTION_HEAD, SECTION_HINT, SECTION_TITLE, WRAP } from "@/cashier/components/products/formStyles";
@@ -30,6 +31,7 @@ import { MAX_IMAGES_PER_SKU } from "@/cashier/lib/productImageRules";
 import { cn } from "@/cashier/lib/utils";
 
 const MAX_PRODUCT_IMAGES = MAX_IMAGES_PER_SKU;
+const DRAFT_STORAGE_KEY = "fihrist_product_intake_draft_v2";
 
 function createEmptyModelItem(index, defaultBrandId = "", defaultPrice = "", defaultCost = "") {
   return {
@@ -44,7 +46,114 @@ function createEmptyModelItem(index, defaultBrandId = "", defaultPrice = "", def
     sizes: [],
     rows: [],
     picked: [],
+    status: "idle", // "idle" | "saving" | "done" | "error"
+    createdProductId: null,
+    errorMsg: null,
+    failedPhotos: [],
+    idempotencyKey: `intake-key-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 8)}`,
   };
+}
+
+function loadSavedDraft() {
+  try {
+    const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function saveDraftToStorage(commonData, modelsData) {
+  try {
+    const sanitizedModels = modelsData.map((m) => ({
+      id: m.id,
+      name: m.name,
+      brandId: m.brandId,
+      sellPrice: m.sellPrice,
+      unitCost: m.unitCost,
+      totalQuantity: m.totalQuantity,
+      threshold: m.threshold,
+      colors: m.colors,
+      sizes: m.sizes,
+      rows: m.rows,
+      status: m.status,
+      createdProductId: m.createdProductId,
+      errorMsg: m.errorMsg,
+      idempotencyKey: m.idempotencyKey,
+    }));
+    localStorage.setItem(
+      DRAFT_STORAGE_KEY,
+      JSON.stringify({ common: commonData, models: sanitizedModels, savedAt: Date.now() })
+    );
+  } catch {}
+}
+
+function clearDraftStorage() {
+  try {
+    localStorage.removeItem(DRAFT_STORAGE_KEY);
+  } catch {}
+}
+
+function validateBatchModels(modelsList, warehouses, primaryWarehouseId, baseSku) {
+  const allSkus = new Set();
+  const allBarcodes = new Set();
+
+  for (let i = 0; i < modelsList.length; i++) {
+    const m = modelsList[i];
+    // تخطي الموديلات المحفوظة مسبقاً بنجاح
+    if (m.status === "done" && m.createdProductId) continue;
+
+    const mName = m.name?.trim() || `موديل ${i + 1}`;
+    if (!m.name || m.name.trim().length < 2) {
+      return `الموديل ${i + 1} ينقصه اسم الموديل (حرفان على الأقل)`;
+    }
+    if (!m.sellPrice || Number(m.sellPrice) <= 0) {
+      return `الموديل ${i + 1} (${mName}): سعر البيع يجب أن يكون أكبر من صفر`;
+    }
+
+    const mSkuPrefix = modelsList.length > 1 ? `${baseSku}-M${String(i + 1).padStart(2, "0")}` : baseSku;
+    const rowsToCheck = (m.rows ?? []).length > 0 ? m.rows : [
+      {
+        id: `row-default-${m.id}`,
+        color: "",
+        size: "مقاس موحد",
+        sku: `${mSkuPrefix}-01`,
+        barcode: "",
+        sellPrice: m.sellPrice || 0,
+        stock: Number(m.totalQuantity) || 0,
+        reorderLevel: m.threshold || "0",
+        autoBarcode: true,
+      }
+    ];
+
+    for (const r of rowsToCheck) {
+      if (!r.sellPrice || Number(r.sellPrice) <= 0) {
+        return `الموديل ${i + 1} (${mName}): التركيبة (${r.color || "افتراضي"} × ${r.size}) سعر بيعها غير صالح`;
+      }
+      const sku = String(r.sku || "").trim();
+      if (sku) {
+        if (allSkus.has(sku)) {
+          return `كود SKU (${sku}) مكرر في أكثر من موديل بالدفعة (${mName})`;
+        }
+        allSkus.add(sku);
+      }
+      const barcode = String(r.barcode || "").trim();
+      if (barcode) {
+        if (allBarcodes.has(barcode)) {
+          return `الباركود (${barcode}) مكرر في أكثر من موديل بالدفعة (${mName})`;
+        }
+        allBarcodes.add(barcode);
+      }
+    }
+
+    const allocProb = allocationProblem(rowsToCheck, warehouses, primaryWarehouseId);
+    if (allocProb) {
+      return `الموديل ${i + 1} (${mName}): مشكلة في توزيع المخزون: ${allocProb}`;
+    }
+  }
+
+  return null;
 }
 
 // نموذج إضافة / تعديل منتجات موحّد (يدعم الإدخال الفردي والمتعدد حتى 1000 موديل في شاشة واحدة).
@@ -63,8 +172,12 @@ export default function ProductForm({
   const { data: serverSkuBase } = useNextSkuBase();
   const { data: existingSkus = [] } = useExistingSkus(serverSkuBase === null);
 
+  const savedDraft = useMemo(() => (!isEdit && !product ? loadSavedDraft() : null), [isEdit, product]);
+  const [hasDraftNotice, setHasDraftNotice] = useState(() => Boolean(savedDraft && Array.isArray(savedDraft.models) && savedDraft.models.length > 0));
+
   // المواصفات المشتركة للموديلات
   const [common, setCommon] = useState(() => {
+    if (savedDraft?.common) return savedDraft.common;
     const base = initialProductForm(product, seed);
     return {
       categoryId: base.categoryId,
@@ -92,22 +205,42 @@ export default function ProductForm({
   const initialQty = product?.variants ? String(product.variants.reduce((s, v) => s + Number(v.stock || 0), 0)) : "";
 
   // قائمة الموديلات التي يتم إدخالها معاً في نفس الصفحة
-  const [models, setModels] = useState(() => [
-    {
-      id: "model-1",
-      name: product?.name ?? "",
-      brandId: product?.brandId ?? seed?.brandId ?? "",
-      sellPrice: product?.sellPrice ?? "",
-      unitCost: product?.unitCost ?? "",
-      totalQuantity: initialQty,
-      threshold: product?.threshold ?? seed?.threshold ?? (product?.variants?.find((v) => v.reorderLevel != null)?.reorderLevel != null ? String(product.variants.find((v) => v.reorderLevel != null).reorderLevel) : ""),
-      colors: product?.colors ?? [],
-      sizes: product?.sizes ?? [],
-      rows: initialRows,
-      picked: [],
-    },
-  ]);
+  const [models, setModels] = useState(() => {
+    if (savedDraft?.models && savedDraft.models.length > 0) {
+      return savedDraft.models.map((m, i) => ({
+        ...createEmptyModelItem(i),
+        ...m,
+        picked: [],
+      }));
+    }
+    return [
+      {
+        id: "model-1",
+        name: product?.name ?? "",
+        brandId: product?.brandId ?? seed?.brandId ?? "",
+        sellPrice: product?.sellPrice ?? "",
+        unitCost: product?.unitCost ?? "",
+        totalQuantity: initialQty,
+        threshold: product?.threshold ?? seed?.threshold ?? (product?.variants?.find((v) => v.reorderLevel != null)?.reorderLevel != null ? String(product.variants.find((v) => v.reorderLevel != null).reorderLevel) : ""),
+        colors: product?.colors ?? [],
+        sizes: product?.sizes ?? [],
+        rows: initialRows,
+        picked: [],
+        status: "idle",
+        createdProductId: null,
+        errorMsg: null,
+        failedPhotos: [],
+        idempotencyKey: `intake-single-${Date.now()}`,
+      },
+    ];
+  });
   const [activeIdx, setActiveIdx] = useState(0);
+
+  // الحفظ التلقائي للمسودة في localStorage
+  useEffect(() => {
+    if (isEdit) return;
+    saveDraftToStorage(common, models);
+  }, [common, models, isEdit]);
 
   // الموديل النشط الحالي للتعديل
   const cur = models[activeIdx] ?? models[0];
@@ -168,22 +301,37 @@ export default function ProductForm({
     );
   }
 
-  // إضافة موديل جديد (إما فارغ أو نسخة من موديل سابق)
+  // إضافة موديل جديد (إما فارغ أو نسخة من موديل سابق مع توليد أكواد وتفريغ الباركودات)
   function addModel(copyFromIndex = null) {
     if (models.length >= 1000) {
       toast.error("الحد الأقصى 1000 موديل في الدفعة الواحدة");
       return;
     }
     const source = copyFromIndex !== null ? models[copyFromIndex] : null;
+    const newIdx = models.length;
+    const rawSkuBase = resolveSkuBase({ product, serverBase: serverSkuBase, existingSkus });
+    const newSkuBase = `${rawSkuBase}-M${String(newIdx + 1).padStart(2, "0")}`;
+
     const nextItem = source
       ? {
           ...source,
-          id: `model-${Date.now()}-${models.length + 1}`,
+          id: `model-${Date.now()}-${newIdx + 1}`,
           name: source.name ? `${source.name} (نسخة)` : "",
-          rows: (source.rows ?? []).map((r) => ({ ...r, id: `row-${Date.now()}-${Math.random()}` })),
+          rows: (source.rows ?? []).map((r, ri) => ({
+            ...r,
+            id: `row-${Date.now()}-${ri}-${Math.random().toString(36).slice(2, 6)}`,
+            sku: `${newSkuBase}-${String(ri + 1).padStart(2, "0")}`,
+            barcode: "",
+            autoBarcode: true,
+          })),
           picked: [],
+          status: "idle",
+          createdProductId: null,
+          errorMsg: null,
+          failedPhotos: [],
+          idempotencyKey: `intake-key-${Date.now()}-${newIdx}-${Math.random().toString(36).slice(2, 8)}`,
         }
-      : createEmptyModelItem(models.length, common.brandId, cur.sellPrice, cur.unitCost);
+      : createEmptyModelItem(newIdx, common.brandId, cur.sellPrice, cur.unitCost);
 
     setModels((prev) => [...prev, nextItem]);
     setActiveIdx(models.length);
@@ -277,7 +425,8 @@ export default function ProductForm({
       return;
     }
     setMatrixError("");
-    const skuBase = resolveSkuBase({ product, serverBase: serverSkuBase, existingSkus });
+    const rawSkuBase = resolveSkuBase({ product, serverBase: serverSkuBase, existingSkus });
+    const skuBase = models.length > 1 ? `${rawSkuBase}-M${String(activeIdx + 1).padStart(2, "0")}` : rawSkuBase;
     const next = [];
     const totalCount = cur.colors.length * cur.sizes.length;
     const totalQty = Number(cur.totalQuantity) || 0;
@@ -370,7 +519,8 @@ export default function ProductForm({
       toast.error(`التركيبة (${color} × ${size}) موجودة بالفعل في الجدول`);
       return;
     }
-    const skuBase = resolveSkuBase({ product, serverBase: serverSkuBase, existingSkus });
+    const rawSkuBase = resolveSkuBase({ product, serverBase: serverSkuBase, existingSkus });
+    const skuBase = models.length > 1 ? `${rawSkuBase}-M${String(activeIdx + 1).padStart(2, "0")}` : rawSkuBase;
     const ci = cur.colors.indexOf(color) >= 0 ? cur.colors.indexOf(color) : cur.colors.length + 1;
     const si = cur.sizes.indexOf(size) >= 0 ? cur.sizes.indexOf(size) : cur.sizes.length + 1;
     const newRow = {
@@ -440,14 +590,15 @@ export default function ProductForm({
     }
   }
 
-  const defaultSku = resolveSkuBase({ product, serverBase: serverSkuBase, existingSkus });
+  const rawSkuBase = resolveSkuBase({ product, serverBase: serverSkuBase, existingSkus });
+  const curSkuBase = models.length > 1 ? `${rawSkuBase}-M${String(activeIdx + 1).padStart(2, "0")}` : rawSkuBase;
   const curRows = cur.rows ?? [];
   const effectiveRows = curRows.length > 0 ? curRows : [
     {
       id: "row-default-single",
       color: "",
       size: "مقاس موحد",
-      sku: defaultSku,
+      sku: curSkuBase,
       barcode: "",
       sellPrice: cur.sellPrice || 0,
       stock: Number(cur.totalQuantity) || 0,
@@ -474,9 +625,14 @@ export default function ProductForm({
     effectiveRows.every((r) => Number(r.sellPrice) > 0) &&
     !allocationProblem(effectiveRows, activeWarehouses, common.warehouseId);
 
+  const pendingModels = models.filter((m) => !(m.status === "done" && m.createdProductId));
+  const doneCount = models.filter((m) => m.status === "done" && m.createdProductId).length;
+  const isPartialBatch = models.length > 1 && doneCount > 0 && doneCount < models.length;
+
   const canSaveBatch =
     models.length > 1 &&
-    models.every((m) => m.name.trim().length > 1 && Number(m.sellPrice) > 0);
+    pendingModels.length > 0 &&
+    pendingModels.every((m) => m.name.trim().length > 1 && Number(m.sellPrice) > 0);
 
   const canSave = models.length === 1 ? canSaveSingle : canSaveBatch;
 
@@ -486,25 +642,35 @@ export default function ProductForm({
       onSubmit({
         ...common,
         ...cur,
+        targetGender: common.targetGender,
+        unitCost: cur.unitCost,
         colors: cur.colors,
         sizes: cur.sizes,
         variants: effectiveRows,
         warehouses: activeWarehouses,
         warehouseId: common.warehouseId,
+        idempotencyKey: cur.idempotencyKey,
         imageFiles: (cur.picked ?? []).map((p) => p.file),
       });
       return;
     }
 
-    // إرسال دفعة الموديلات
+    // التحقق الشامل قبل بدء الحفظ الجماعي
+    const validationError = validateBatchModels(models, activeWarehouses, common.warehouseId, rawSkuBase);
+    if (validationError) {
+      toast.error(validationError);
+      return;
+    }
+
+    // إرسال دفعة الموديلات مع معالجة الاستكمال وعدم التكرار
     const batchModels = models.map((m, idx) => {
-      const mSkuBase = resolveSkuBase({ product, serverBase: serverSkuBase, existingSkus });
+      const mSkuBase = `${rawSkuBase}-M${String(idx + 1).padStart(2, "0")}`;
       const mRows = (m.rows ?? []).length > 0 ? m.rows : [
         {
           id: `row-default-${m.id}`,
           color: "",
           size: "مقاس موحد",
-          sku: `${mSkuBase}-${String(idx + 1).padStart(2, "0")}`,
+          sku: `${mSkuBase}-01`,
           barcode: "",
           sellPrice: m.sellPrice || 0,
           stock: Number(m.totalQuantity) || 0,
@@ -514,11 +680,16 @@ export default function ProductForm({
       ];
       return {
         ...common,
+        id: m.id,
         name: m.name.trim() || `موديل ${idx + 1}`,
         brandId: m.brandId || common.brandId,
         sellPrice: m.sellPrice,
         unitCost: m.unitCost,
         threshold: m.threshold || "0",
+        targetGender: common.targetGender,
+        status: m.status,
+        createdProductId: m.createdProductId,
+        idempotencyKey: m.idempotencyKey,
         variants: mRows,
         warehouses: activeWarehouses,
         warehouseId: common.warehouseId,
@@ -526,7 +697,18 @@ export default function ProductForm({
       };
     });
 
-    onSubmit({ batchModels });
+    onSubmit({
+      batchModels,
+      onModelStatusChange: (modelId, statusPatch) => {
+        setModels((prev) =>
+          prev.map((m) => (m.id === modelId ? { ...m, ...statusPatch } : m))
+        );
+      },
+      onBatchComplete: () => {
+        clearDraftStorage();
+        setHasDraftNotice(false);
+      },
+    });
   }
 
   // كائن form المجمّع لعرضه في الأقسام الحالية
@@ -551,6 +733,31 @@ export default function ProductForm({
       />
 
       <div className={WRAP}>
+        {/* تنبيه وجود مسودة محفوظة تلقائياً */}
+        {!isEdit && hasDraftNotice && (
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-xs font-semibold text-amber-900 animate-up mb-2">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-amber-600" />
+              <span>توجد مسودة محفوظة تلقائياً تضم ({models.length}) موديل من جلسة إدخال سابقة.</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  clearDraftStorage();
+                  setHasDraftNotice(false);
+                  setModels([createEmptyModelItem(0, common.brandId)]);
+                  setActiveIdx(0);
+                  toast.info("تم مسح المسودة والبدء من جديد");
+                }}
+                className="px-3 py-1 rounded-lg border border-amber-300 bg-white text-amber-800 hover:bg-amber-100 cursor-pointer font-bold"
+              >
+                مسح المسودة والبدء من جديد
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* شريط التحكم في عدد الموديلات (إدخال فردي أو متعدد من نفس المكان) */}
         {!isEdit && (
           <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 sm:p-4 rounded-2xl border border-[#e6e1da] shadow-sm animate-up">
@@ -616,12 +823,15 @@ export default function ProductForm({
           </div>
         )}
 
-        {/* شريط تبويبات الموديلات عند وجود أكثر من موديل */}
+        {/* شريط تبويبات الموديلات عند وجود أكثر من موديل مع إبراز حالة الحفظ */}
         {!isEdit && models.length > 1 && (
           <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none animate-up">
             {models.map((m, idx) => {
               const mPieces = (m.rows?.length > 0 ? m.rows : [{ stock: m.totalQuantity }]).reduce((s, r) => s + Number(r.stock || 0), 0);
               const isActive = idx === activeIdx;
+              const isDone = m.status === "done" && m.createdProductId;
+              const isError = m.status === "error";
+
               return (
                 <div
                   key={m.id}
@@ -630,9 +840,15 @@ export default function ProductForm({
                     "flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all whitespace-nowrap cursor-pointer select-none",
                     isActive
                       ? "bg-[#E8761A] text-white border-[#E8761A] shadow-md scale-[1.02]"
-                      : "bg-white text-[#4a4237] border-[#d9d4cd] hover:border-primary/50 hover:bg-[#faf9f7]"
+                      : isDone
+                        ? "bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100"
+                        : isError
+                          ? "bg-rose-50 text-rose-800 border-rose-300 hover:bg-rose-100"
+                          : "bg-white text-[#4a4237] border-[#d9d4cd] hover:border-primary/50 hover:bg-[#faf9f7]"
                   )}
                 >
+                  {isDone && <span className="text-[11px] font-bold">✓</span>}
+                  {isError && <span className="text-[11px] font-bold">⚠️</span>}
                   <span>موديل {idx + 1}: {m.name.trim() || "بدون اسم"}</span>
                   <span className={cn("text-[11px] px-1.5 py-0.5 rounded-full font-mono font-bold", isActive ? "bg-white/25 text-white" : "bg-muted text-muted-foreground")}>
                     {mPieces} قطعة
@@ -677,7 +893,7 @@ export default function ProductForm({
                   type="button"
                   onClick={() => addModel(activeIdx)}
                   className="flex items-center gap-1.5 text-xs font-bold text-primary hover:underline cursor-pointer"
-                  title="إنشاء موديل جديد يحمل نفس تفاصيل هذا الموديل لتغيير الاسم والصور فقط"
+                  title="إنشاء موديل جديد يحمل نفس تفاصيل هذا الموديل مع توليد أكواد جديدة لتغيير الاسم والصور فقط"
                 >
                   <Copy className="h-3.5 w-3.5" />
                   <span>تكرار هذا الموديل لموديل جديد</span>
@@ -695,6 +911,41 @@ export default function ProductForm({
               </div>
             )}
           </div>
+
+          {/* حالة الموديل النشط: محفوظ بنجاح / خطأ / صور معلقة */}
+          {cur.status === "done" && cur.createdProductId && (
+            <div className="bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-xl p-3 text-xs font-bold flex items-center justify-between animate-up">
+              <span>✓ تم حفظ هذا الموديل بنجاح في النظام وهو متاح الآن في البيع (كود المنتج: {cur.createdProductId})</span>
+            </div>
+          )}
+
+          {cur.status === "error" && cur.errorMsg && (
+            <div className="bg-destructive/10 border border-destructive/30 text-destructive rounded-xl p-3 text-xs font-bold flex items-center justify-between animate-up">
+              <span>⚠️ تعذّر حفظ هذا الموديل: {cur.errorMsg}</span>
+            </div>
+          )}
+
+          {cur.failedPhotos?.length > 0 && (
+            <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-3 text-xs font-bold flex flex-wrap items-center justify-between gap-2 animate-up">
+              <span>⚠️ تعذّر رفع {cur.failedPhotos.length} صورة لهذا الموديل</span>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!cur.createdProductId) return;
+                  const { failed } = await retryFailedImages(cur.createdProductId, cur.failedPhotos);
+                  setModels((prev) =>
+                    prev.map((m, idx) => (idx === activeIdx ? { ...m, failedPhotos: failed } : m))
+                  );
+                  if (failed.length === 0) toast.success("تم رفع كل الصور المتبقية بنجاح");
+                  else toast.warning(`متبقي ${failed.length} صورة لم تُرفع`);
+                }}
+                className="px-3 py-1 rounded bg-amber-600 text-white text-xs hover:bg-amber-700 cursor-pointer font-bold flex items-center gap-1"
+              >
+                <RotateCw className="h-3 w-3" />
+                <span>إعادة محاولة رفع الصور</span>
+              </button>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             {/* صور الموديل النشط على اليمين */}
@@ -829,7 +1080,7 @@ export default function ProductForm({
           </div>
         </div>
 
-        {/* شريط الحفظ المريح والتنقل الذكي */}
+        {/* شريط الحفظ المريح والتنقل الذكي مع دعم الاستكمال من حيث توقف */}
         <div className={`${CARD} p-5 flex flex-wrap items-center justify-between gap-4 border border-[#e6e1da] bg-white sticky bottom-4 z-10 shadow-lg`}>
           <div className="flex items-center gap-3">
             <span className="font-bold text-foreground text-sm">
@@ -840,7 +1091,9 @@ export default function ProductForm({
             <span className="text-xs text-muted-foreground">
               {models.length === 1
                 ? `(${curRows.length > 0 ? `${curRows.length} تركيبة مقاس × لون` : "موديل قياسي"} — إجمالي ${totalPiecesActive} قطعة)`
-                : `(الموديل الحالي: ${totalPiecesActive} قطعة — إجمالي كل الموديلات: ${totalPiecesAllModels} قطعة)`}
+                : isPartialBatch
+                  ? `(تم حفظ ${doneCount} من ${models.length} موديل — متبقي ${models.length - doneCount})`
+                  : `(الموديل الحالي: ${totalPiecesActive} قطعة — إجمالي كل الموديلات: ${totalPiecesAllModels} قطعة)`}
             </span>
           </div>
           <div className="flex items-center gap-3">
@@ -863,9 +1116,11 @@ export default function ProductForm({
                 ? "جاري الحفظ…"
                 : isEdit
                   ? "حفظ تعديلات الموديل"
-                  : models.length === 1
-                    ? `حفظ الموديل (${totalPiecesActive} قطعة)`
-                    : `حفظ كل الموديلات (${models.length} موديل - ${totalPiecesAllModels} قطعة)`}
+                  : isPartialBatch
+                    ? `متابعة حفظ باقي الموديلات (${models.length - doneCount} متبقي)`
+                    : models.length === 1
+                      ? `حفظ الموديل (${totalPiecesActive} قطعة)`
+                      : `حفظ كل الموديلات (${models.length} موديل - ${totalPiecesAllModels} قطعة)`}
             </button>
           </div>
         </div>
