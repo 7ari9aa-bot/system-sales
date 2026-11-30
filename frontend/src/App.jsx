@@ -124,6 +124,7 @@ const DashboardRoutes = () => (
     {CASHIER_PREVIEW && (
       <Route element={<DashboardLayout />}>
         <Route path="/cashier/*" element={<CashierApp />} />
+        <Route path="/apparel" element={<Navigate to="/apparel/pos" replace />} />
         <Route path="/apparel/pos/*" element={<ApparelPosApp />} />
         <Route path="/apparel/catalog/*" element={<ApparelCatalogApp />} />
         <Route path="/apparel/inventory/*" element={<ApparelInventoryApp />} />
@@ -135,6 +136,7 @@ const DashboardRoutes = () => (
       <Route element={<DashboardLayout />}>
         {/* الكاشير داخل نفس الداشبورد والسايدبار الرئيسي. */}
         {!CASHIER_PREVIEW && <Route path="/cashier/*" element={<CashierApp />} />}
+        <Route path="/apparel" element={<Navigate to="/apparel/pos" replace />} />
         <Route path="/apparel/pos/*" element={<ApparelPosApp />} />
         <Route path="/apparel/catalog/*" element={<ApparelCatalogApp />} />
         <Route path="/apparel/inventory/*" element={<ApparelInventoryApp />} />
