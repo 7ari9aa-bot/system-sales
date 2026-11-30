@@ -115,9 +115,7 @@ def test_the_account_wide_key_is_gone(table_name: str, old_constraint: str) -> N
 
 def test_the_migration_and_the_models_name_the_same_keys() -> None:
     migration = _load_migration()
-    declared = {
-        (table, new, column) for table, _old, new, column in migration.KEYS
-    }
+    declared = {(table, new, column) for table, _old, new, column in migration.KEYS}
     in_models = {
         (table.name, index.name, str(index.expressions[2]).strip().split(".")[-1])
         for table in (_table(name) for name in {t for t, *_ in migration.KEYS})
@@ -163,11 +161,14 @@ def test_downgrade_puts_the_account_wide_keys_back(monkeypatch) -> None:
     assert [(table, old) for table, old, _columns in restored] == [
         (table, old) for table, old, _new, _column in reversed(migration.KEYS)
     ]
-    assert all(columns == ["tenant_id", column] for columns, (*_, column) in zip(
-        (columns for _table_name, _old, columns in restored),
-        reversed(migration.KEYS),
-        strict=True,
-    ))
+    assert all(
+        columns == ["tenant_id", column]
+        for columns, (*_, column) in zip(
+            (columns for _table_name, _old, columns in restored),
+            reversed(migration.KEYS),
+            strict=True,
+        )
+    )
     assert len(sql) == 7
     assert all(statement.startswith("DROP INDEX IF EXISTS uq_") for statement in sql)
 
