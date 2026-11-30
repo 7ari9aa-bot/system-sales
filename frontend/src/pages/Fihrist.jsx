@@ -210,7 +210,7 @@ function Workflow({ locale, compact = false }) {
   return <div className={`workflow ${compact ? 'compact' : ''}`}>{steps.map((step, i) => <div className="workflow-step" key={step}><span className="step-number">0{i + 1}</span><span>{step}</span>{!compact && <small className="step-desc">{descs[i]}</small>}{i < steps.length - 1 && <span className="step-line"/>}</div>)}</div>
 }
 
-function SectionIntro({ kicker, title, body, align = 'center' }) { return <Reveal className={`section-intro align-${align}`}><span className="kicker">{kicker}</span><h2>{title}</h2>{body && <p>{body}</p>}</Reveal> }
+function SectionIntro({ kicker, title, body = null, align = 'center' }) { return <Reveal className={`section-intro align-${align}`}><span className="kicker">{kicker}</span><h2>{title}</h2>{body && <p>{body}</p>}</Reveal> }
 
 const features = [
   { icon: MessageCircle, title: c('محادثات العملاء والسياق', 'Customer conversations and context'), body: c('اجمع رسائل WhatsApp وMessenger وInstagram والبريد وشات الموقع مع سجل العميل. عند تفعيله، يجيب مساعد العملاء تلقائيًا عن الأسئلة استنادًا إلى بيانات المتجر، ويستطيع الفريق متابعة المحادثة والتدخل عند الحاجة.', 'Bring WhatsApp, Messenger, Instagram, email, and web chat together with customer context. When enabled, the customer assistant answers questions automatically using store data, and your team can follow the conversation and step in when needed.') },
@@ -342,15 +342,15 @@ function ScenarioDemo({ locale }) {
   ]
   const s = items[tab]
   const steps = [
-    [c('العميل يكتب','Customer writes'), <div className="scn-bubble"><small>{s.ch}</small>{tx(s.msg, locale)}</div>],
-    [c('معلومات المنتج المتاحة','Available product details'), <dl>{s.f.map(([k, v]) => <div key={k.en}><dt>{tx(k, locale)}</dt><dd>{tx(v, locale)}</dd></div>)}</dl>],
-    [c('مساعد العملاء يجيب عند تفعيله','Customer assistant answers when enabled'), <><div className="scn-bubble ai"><small>AI</small>{tx(s.reply, locale)}</div><div className="scn-actions"><button className={ok ? 'is-approved' : ''} onClick={() => setOk(true)}><Check size={14}/> {ok ? tx(c('تمت المراجعة','Reviewed'), locale) : tx(c('مراجعة المحادثة','Review conversation'), locale)}</button><button className="muted">{tx(c('تعديل','Edit'), locale)}</button></div></>],
-    [c('الخطوة التالية','Next step'), <><p>{tx(s.next, locale)}</p><span className="tag teal">{ok ? tx(c('تمت المراجعة','Reviewed'), locale) : tx(c('إجابة تلقائية · متابعة عند الحاجة','Automatic answer · follow-up when needed'), locale)}</span></>],
+    { title: c('العميل يكتب','Customer writes'), node: <div className="scn-bubble"><small>{s.ch}</small>{tx(s.msg, locale)}</div> },
+    { title: c('معلومات المنتج المتاحة','Available product details'), node: <dl>{s.f.map(([k, v]) => <div key={k.en}><dt>{tx(k, locale)}</dt><dd>{tx(v, locale)}</dd></div>)}</dl> },
+    { title: c('مساعد العملاء يجيب عند تفعيله','Customer assistant answers when enabled'), node: <><div className="scn-bubble ai"><small>AI</small>{tx(s.reply, locale)}</div><div className="scn-actions"><button className={ok ? 'is-approved' : ''} onClick={() => setOk(true)}><Check size={14}/> {ok ? tx(c('تمت المراجعة','Reviewed'), locale) : tx(c('مراجعة المحادثة','Review conversation'), locale)}</button><button className="muted">{tx(c('تعديل','Edit'), locale)}</button></div></> },
+    { title: c('الخطوة التالية','Next step'), node: <><p>{tx(s.next, locale)}</p><span className="tag teal">{ok ? tx(c('تمت المراجعة','Reviewed'), locale) : tx(c('إجابة تلقائية · متابعة عند الحاجة','Automatic answer · follow-up when needed'), locale)}</span></> },
   ]
   return <section className="section section-scenario"><div className="container">
     <SectionIntro kicker={tx(c('رسالة من العميل','A customer message'), locale)} title={tx(c('من سؤال العميل إلى خطوة في دورة البيع.', 'From a customer question to the next step in a sale.'), locale)} body={tx(c('شاهد كيف يرتبط سؤال العميل بمعلومات المنتج والطلب، وكيف يكمل المسار إلى تسجيل البيع ومتابعة المخزون.', 'See how a customer question connects to product and order details, and how the journey continues through recording sales and tracking inventory.'), locale)}/>
     <div className="scn-tabs" role="tablist">{items.map((it, i) => <button key={it.ch} role="tab" aria-selected={i === tab} className={i === tab ? 'active' : ''} onClick={() => { setTab(i); setOk(false) }}>{tx(it.tab, locale)}</button>)}</div>
-    <div className="scn-grid">{steps.map(([t, body], i) => <Reveal className="reveal-cell" key={i}><article className="scn-step"><span className="scn-num">0{i + 1}</span><h3>{tx(t, locale)}</h3>{body}</article></Reveal>)}</div>
+    <div className="scn-grid">{steps.map((st, i) => <Reveal className="reveal-cell" key={i}><article className="scn-step"><span className="scn-num">0{i + 1}</span><h3>{tx(st.title, locale)}</h3>{st.node}</article></Reveal>)}</div>
     <div className="scn-note"><DemoBadge locale={locale}/></div></div></section>
 }
 

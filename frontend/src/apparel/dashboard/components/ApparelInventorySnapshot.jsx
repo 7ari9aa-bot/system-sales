@@ -18,8 +18,8 @@ export default function ApparelInventorySnapshot() {
           <span>{isRtl ? "مخزون المقاسات والألوان" : "Variant Matrix Stock"}</span>
         </span>
       }
-      action={isRtl ? "إدارة المقاسات" : "Manage Sizes"}
-      actionTo="/apparel/inventory"
+      action={isRtl ? "إدارة المخزون" : "Manage Inventory"}
+      actionTo="/cashier/inventory"
       className="h-full flex flex-col justify-between"
     >
       <div>
@@ -42,7 +42,7 @@ export default function ApparelInventorySnapshot() {
         <div className="space-y-2.5 mt-1">
           {/* Active SKUs / Sizes */}
           <Link
-            to="/apparel/catalog"
+            to="/cashier/products"
             className="group flex items-center justify-between rounded-xl border border-border bg-card hover:bg-accent/30 p-3 transition-colors"
           >
             <div className="flex items-center gap-2.5 text-[12.5px] text-muted-foreground group-hover:text-foreground">
@@ -59,7 +59,7 @@ export default function ApparelInventorySnapshot() {
 
           {/* Low Stock Sizes */}
           <Link
-            to="/apparel/inventory"
+            to="/cashier/inventory"
             className="group flex items-center justify-between rounded-xl border border-warning/30 bg-warning/5 hover:bg-warning/10 p-3 transition-colors"
           >
             <div className="flex items-center gap-2.5 text-[12.5px] text-warning">
@@ -76,7 +76,7 @@ export default function ApparelInventorySnapshot() {
 
           {/* Out of Stock Sizes */}
           <Link
-            to="/apparel/inventory"
+            to="/cashier/inventory"
             className="group flex items-center justify-between rounded-xl border border-destructive/30 bg-destructive/5 hover:bg-destructive/10 p-3 transition-colors"
           >
             <div className="flex items-center gap-2.5 text-[12.5px] text-destructive">
@@ -95,7 +95,7 @@ export default function ApparelInventorySnapshot() {
 
       <div className="mt-4 pt-3 border-t border-border/50">
         <Link
-          to="/apparel/catalog"
+          to="/cashier/labels"
           className="flex items-center justify-between px-3 py-2 rounded-lg bg-blue-500/10 hover:bg-blue-500/15 border border-blue-500/20 text-xs font-semibold text-blue-600 dark:text-blue-400 transition-colors"
         >
           <span className="flex items-center gap-1.5">

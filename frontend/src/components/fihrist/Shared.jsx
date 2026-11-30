@@ -45,7 +45,7 @@ export function useReveal() {
   return ref
 }
 
-export function SectionIntro({ kicker, title, body, align = 'center' }) {
+export function SectionIntro({ kicker, title, body = null, align = 'center' }) {
   return (
     <Reveal className={`section-intro align-${align}`}>
       <span className="kicker">{kicker}</span>
@@ -175,7 +175,7 @@ export function ProductFrame({ variant = 'inbox', locale }) {
   )
 }
 
-export function Workflow({ locale, compact = false, steps: customSteps, descs: customDescs }) {
+export function Workflow({ locale, compact = false, steps: customSteps = null, descs: customDescs = null }) {
   const defaultSteps = locale === 'ar'
     ? ['ابدأ من سؤال العميل', 'اربط العميل بالمنتج', 'سجّل الطلب والبيع', 'حدّث المخزون بما بيع وما بقي', 'تابع الخطوة التالية واقرأ الأداء']
     : ['Start with a customer question', 'Connect the customer and product', 'Record the order and sale', 'Update inventory with what sold and what remains', 'Follow up and review performance']
@@ -201,7 +201,7 @@ export function Workflow({ locale, compact = false, steps: customSteps, descs: c
 
 
 
-export function PrincipleCard({ icon: Icon, locale, title }) {
+export function PrincipleCard({ icon: Icon, locale, title = null }) {
   return (
     <div className="principle-card">
       <span className="principle-mark"><Icon size={26}/></span>

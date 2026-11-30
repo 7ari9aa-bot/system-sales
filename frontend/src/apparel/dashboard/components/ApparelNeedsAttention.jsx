@@ -56,7 +56,7 @@ export default function ApparelNeedsAttention() {
       title: isRtl ? `${out} مقاسات وموديلات نفدت بالكامل من المخزون` : `${out} garment sizes completely out of stock`,
       detail: isRtl ? "يُنصح بإصدار أمر توريد للمصنع أو ورش التفصيل" : "Recommend raising a purchase order to workshops or suppliers",
       action: isRtl ? "إدارة نواقص المقاسات" : "Manage size shortages",
-      to: "/apparel/inventory",
+      to: "/cashier/inventory",
     });
   }
 
@@ -69,7 +69,7 @@ export default function ApparelNeedsAttention() {
       title: isRtl ? `${low} مقاسات اقتربت من حد الأمان وإعادة الطلب` : `${low} sizes below reorder threshold`,
       detail: isRtl ? "المخزون المتبقي أقل من حد التنبيه لكل فرع" : "Stock level is below branch safety threshold",
       action: isRtl ? "فحص مصفوفة المقاسات" : "Check size matrix",
-      to: "/apparel/inventory",
+      to: "/cashier/inventory",
     });
   }
 

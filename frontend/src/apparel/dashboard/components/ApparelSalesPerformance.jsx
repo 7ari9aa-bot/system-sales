@@ -13,7 +13,7 @@ import { formatCurrency } from "@/lib/dashboardData";
 import useSalesStats from "@/hooks/useSalesStats";
 import { useI18n } from "@/lib/i18n";
 
-function ChartTooltip({ active, payload, isRtl }) {
+function ChartTooltip({ active = false, payload = null, isRtl = false }) {
   if (!active || !payload?.length) return null;
   return (
     <div className="rounded-xl border border-border bg-popover shadow-lg px-3 py-2.5">

@@ -42,9 +42,18 @@ export function Delta({ value, className }) {
 
 }
 
-export function SectionCard({ title, action, actionTo, children, className, bodyClassName, headerClassName }) {
+export function SectionCard({
+  title = null,
+  action = null,
+  actionTo = null,
+  children = null,
+  className = "",
+  bodyClassName = "",
+  headerClassName = "",
+  testid = undefined,
+}) {
   return (
-    <section className={cn("min-w-0 rounded-2xl bg-card border border-border", className)}>
+    <section data-testid={testid} className={cn("min-w-0 rounded-2xl bg-card border border-border", className)}>
       {(title || action) &&
       <div className={cn("flex items-center justify-between gap-3 px-4 pt-3.5 pb-2.5", headerClassName)}>
           {title && <h2 className="font-display text-[15px] font-semibold whitespace-nowrap truncate">{title}</h2>}
@@ -67,7 +76,7 @@ export function SectionCard({ title, action, actionTo, children, className, body
 
 }
 
-export function KpiCard({ label, value, sub, delta, to, accent }) {
+export function KpiCard({ label, value, sub = null, delta = null, to = "#", accent = null }) {
   return (
     <Link
       to={to}

@@ -61,7 +61,7 @@ export default function ApparelPulse() {
         value={netSales == null ? "—" : formatCurrency(netSales)}
         sub={orders == null ? undefined : (isRtl ? `${orders} طلب بيع` : `${orders} sale orders`)}
         delta={live.netSalesDelta}
-        to="/apparel/pos"
+        to="/cashier/pos"
         accent={{ icon: <DollarSign />, bg: "bg-blue-500/10", color: "text-blue-600 dark:text-blue-400" }}
       />
 
@@ -71,7 +71,7 @@ export default function ApparelPulse() {
         value={orders == null ? "—" : orders.toLocaleString()}
         sub={isRtl ? "كاشير ومبيعات أونلاين" : "POS & Online Orders"}
         delta={live.ordersDelta}
-        to="/apparel/orders"
+        to="/cashier/sales"
         accent={{ icon: <Shirt />, bg: "bg-violet-500/10", color: "text-violet-600 dark:text-violet-400" }}
       />
 

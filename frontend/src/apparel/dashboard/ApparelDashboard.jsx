@@ -3,7 +3,6 @@ import ApparelPulse from "./components/ApparelPulse";
 import ApparelNeedsAttention from "./components/ApparelNeedsAttention";
 import ApparelSalesPerformance from "./components/ApparelSalesPerformance";
 import ApparelInventorySnapshot from "./components/ApparelInventorySnapshot";
-import ApparelLaunchpad from "@/components/dashboard/sections/ApparelLaunchpad";
 
 /**
  * لوحة تحكم تطبيق قطاع الملابس والأزياء المستقلة والشاملة.
@@ -12,9 +11,6 @@ import ApparelLaunchpad from "@/components/dashboard/sections/ApparelLaunchpad";
 export default function ApparelDashboard() {
   return (
     <div className="space-y-4 animate-fade-in xl:space-y-5" data-testid="apparel-dashboard">
-      {/* Apparel Sector Operations Launchpad */}
-      <ApparelLaunchpad />
-
       {/* Apparel KPIs (Pulse) */}
       <ApparelPulse />
 
