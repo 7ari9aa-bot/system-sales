@@ -71,7 +71,18 @@ def upgrade() -> None:
         "USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid) "
         "WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)"
     )
-    op.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON workspace_memberships TO sales_app")
+    # Guarded: the CI database has no sales_app role, and a hard GRANT there aborts
+    # `alembic upgrade head` on every shard. Same guard the extensions grant uses.
+    op.execute(
+        """
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sales_app') THEN
+                GRANT SELECT, INSERT, UPDATE, DELETE ON workspace_memberships TO sales_app;
+            END IF;
+        END $$;
+        """
+    )
 
 
 def downgrade() -> None:
