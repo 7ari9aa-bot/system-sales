@@ -65,9 +65,9 @@ export const pageMeta = {
   'data-deletion': c('تعليمات حذف بياناتك من منصة FIHRIST', 'How to Delete Your Data from FIHRIST'),
   'contact-sales': c('تواصل مع فريق مبيعات FIHRIST للاستفسارات', 'Contact the FIHRIST Sales Team | FIHRIST'),
   support: c('دعم FIHRIST لإدارة المبيعات ومتابعة العملاء', 'FIHRIST Support for Sales and Customer Follow-up'),
-  download: c('تحميل برامج كاشير FIHRIST | ديسكتوب وموبايل وأجهزة نقاط البيع', 'Download FIHRIST POS Apps | Desktop & Mobile Hardware'),
-  apps: c('تطبيقات القطاعات المتخصصة | ملابس ومطاعم وصيدليات', 'Industry Applications | Apparel, Restaurants, Pharmacies | FIHRIST'),
-  'apps-apparel': c('تطبيق قطاع ومتاجر الملابس والأزياء | كاشير ومقاسات ومخزون', 'Apparel & Fashion POS System | Size Matrix & Inventory | FIHRIST'),
+  download: c('تحميل برامج كاشير FIHRIST | ديسكتوب وموبايل ونقاط البيع', 'Download FIHRIST POS Apps | Desktop & Mobile Hardware'),
+  apps: c('تطبيقات القطاعات المتخصصة | ملابس ومطاعم وصيدليات', 'Industry Applications | Apparel, Food & Pharmacy | FIHRIST'),
+  'apps-apparel': c('تطبيق قطاع ومتاجر الملابس والأزياء | كاشير ومقاسات ومخزون', 'Apparel & Fashion POS | Size Matrix & Inventory | FIHRIST'),
   'apps-restaurants': c('تطبيق قطاع المطاعم والكافيهات | قريباً في فهرس', 'Restaurants & Cafes System | Coming Soon | FIHRIST'),
   'apps-pharmacies': c('تطبيق قطاع الصيدليات والمستلزمات الطبية | قريباً في فهرس', 'Pharmacies & Healthcare System | Coming Soon | FIHRIST'),
   // The root no longer asks anything: it resolves the visitor's market and
