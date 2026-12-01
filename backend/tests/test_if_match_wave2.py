@@ -28,6 +28,8 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
+import pytest
+
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -37,6 +39,28 @@ from app.modules.automation.service import WorkflowService
 from app.modules.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
 from app.modules.orders.models import Order
 from app.modules.orders.service import OrderService
+
+
+@pytest.fixture(autouse=True)
+def _base_product_entitled(monkeypatch):
+    """This file is about conditional writes, not about who buys the surface.
+
+    ``/workflows`` now answers to ``retail.core`` (pinned in
+    ``test_workflows_gate_wiring``). The fake sessions here record SQL rather than
+    answer it, so the gate's facts are handed to it instead of being queried.
+    """
+    from app.modules.applications import dependencies as app_dependencies
+    from app.modules.applications.access import AccessFacts
+
+    async def _gather(*_args, **_kwargs):
+        return AccessFacts(
+            application_key="retail.core",
+            entitled_applications=frozenset({"retail.core"}),
+            installation_states={"retail.core": "active"},
+        )
+
+    monkeypatch.setattr(app_dependencies, "gather_facts", _gather)
+
 
 # ---------------------------------------------------------------------------
 # Doubles

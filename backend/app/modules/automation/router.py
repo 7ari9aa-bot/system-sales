@@ -17,11 +17,32 @@ from sqlalchemy import select
 
 from app.core.audit import write_audit_row  # §66
 from app.core.idempotency import IfMatch, apply_etag  # §17
+from app.modules.applications.dependencies import workspace_gate
 from app.modules.automation.models import Workflow, WorkflowExecution, WorkflowVersion
 from app.modules.automation.service import WorkflowService
-from app.modules.identity.deps import TenantContext, TenantCtxDep, require_permission
+from app.modules.identity.deps import (
+    TenantContext,
+    TenantCtxDep,
+    get_tenant_ctx,
+    require_permission,
+)
 
-router = APIRouter(prefix="/workflows", tags=["automation"])
+
+async def _workflows_gate(ctx: TenantContext = Depends(get_tenant_ctx)):
+    """A workflow is shop configuration, so it is sold with the base shop.
+
+    Every route here was served to every workspace. An active workflow acts on the
+    tenant's own data when business events fire, so a workspace outside the base product
+    could still schedule that work through the API while its screens were closed.
+    """
+    return await workspace_gate("retail.core", ctx)
+
+
+router = APIRouter(
+    prefix="/workflows",
+    tags=["automation"],
+    dependencies=[Depends(_workflows_gate)],
+)
 
 WriteCtx = Annotated[TenantContext, Depends(require_permission("settings:write"))]
 

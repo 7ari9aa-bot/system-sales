@@ -20,6 +20,7 @@ import json
 import uuid
 from datetime import UTC, datetime
 
+import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.dialects import postgresql
@@ -36,6 +37,28 @@ ACTOR = uuid.UUID("33333333-3333-3333-3333-333333333333")
 
 PREFIX = "/api/v1/workflows"
 WRITE_SCOPE = "settings:write"
+
+
+@pytest.fixture(autouse=True)
+def _base_product_entitled(monkeypatch):
+    """These tests are about the workflows surface, not about who buys it.
+
+    ``/workflows`` answers to ``retail.core`` (that wiring is pinned in
+    ``test_workflows_gate_wiring``). The fake session below refuses SQL nobody
+    declared, and the gate's facts are not what this file is testing, so they are
+    handed over directly.
+    """
+    from app.modules.applications import dependencies as app_dependencies
+    from app.modules.applications.access import AccessFacts
+
+    async def _gather(*_args, **_kwargs):
+        return AccessFacts(
+            application_key="retail.core",
+            entitled_applications=frozenset({"retail.core"}),
+            installation_states={"retail.core": "active"},
+        )
+
+    monkeypatch.setattr(app_dependencies, "gather_facts", _gather)
 
 
 def _now() -> datetime:

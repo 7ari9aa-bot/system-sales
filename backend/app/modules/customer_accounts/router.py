@@ -14,11 +14,27 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, Field
 
+from app.modules.applications.dependencies import workspace_gate
 from app.modules.customer_accounts.models import CustomerLedgerEntry
 from app.modules.customer_accounts.service import CustomerAccountService as Svc
-from app.modules.identity.deps import TenantContext, require_permission
+from app.modules.identity.deps import TenantContext, get_tenant_ctx, require_permission
 
-router = APIRouter(prefix="/customer-accounts", tags=["customer-accounts"])
+
+async def _accounts_gate(ctx: TenantContext = Depends(get_tenant_ctx)):
+    """Credit and deposits are cashier money, so they are sold with the base shop.
+
+    Every route here was served to every workspace. Opening a credit line, holding a deposit
+    or reversing a ledger entry changes what the shop is owed, and a workspace outside the
+    base product could do all of it through the API while its screens were closed.
+    """
+    return await workspace_gate("retail.core", ctx)
+
+
+router = APIRouter(
+    prefix="/customer-accounts",
+    tags=["customer-accounts"],
+    dependencies=[Depends(_accounts_gate)],
+)
 
 ReadCtx = Annotated[TenantContext, Depends(require_permission("customers:read"))]
 FrontCtx = Annotated[TenantContext, Depends(require_permission("customers:write"))]

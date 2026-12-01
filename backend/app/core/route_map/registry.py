@@ -43,8 +43,10 @@ SCOPE_MODULES: frozenset[str] = frozenset(
         "expenses",
         "orders",
         "customers",
+        "customer_accounts",
         "marketing",
         "segments",
+        "automation",
         "activity",
         "core.profit_report",
         "core.sell_through_report",
@@ -116,6 +118,11 @@ GROUPS: dict[str, Group] = {
     "shipments": Group("orders"),
     "customers": Group("customers"),
     "invitations": Group("customers"),
+    "customer-accounts": Group(
+        "customers",
+        also=("customer_accounts",),
+        note="credit sales, instalments, deposits and the customer statement",
+    ),
     "integrations": Group("customers", note="Meta / WhatsApp connection of the shop"),
     # --- marketing ---
     "marketing": Group(
@@ -128,6 +135,13 @@ GROUPS: dict[str, Group] = {
         note=(
             "customer segments: the DSL definition, the pre-flight count and archive; the "
             "segment module registers the routes and marketing sells them"
+        ),
+    ),
+    "workflows": Group(
+        "automation",
+        note=(
+            "versioned workflow definitions and their executions: a workflow acts on tenant "
+            "data by itself once active, so it is shop configuration, not a separate product"
         ),
     ),
     "journeys": Group("marketing", note="journey runs, served outside the /marketing prefix"),

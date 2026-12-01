@@ -34,6 +34,12 @@ GROUP_APPLICATIONS: dict[str, str] = {
     "expenses": "retail.core",
     "orders": "retail.core",
     "shipments": "retail.core",
+    # A workflow is shop configuration: activating one lets it act on the tenant's own data
+    # on business events. The product is the base shop, and the writes already need settings:write.
+    "workflows": "retail.core",
+    # Credit sales, instalments and deposits are taken at the counter, so they belong to the
+    # base shop; the module already asks for customers:write / pos:override on top.
+    "customer-accounts": "retail.core",
     # --- retail.warehouse ---
     "warehouses": "retail.warehouse",
     # --- retail.purchasing ---

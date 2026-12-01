@@ -11,6 +11,7 @@ import uuid
 import pytest
 
 from app.main import create_app
+from app.modules.customer_accounts.router import _accounts_gate
 from tests.security.test_role_authz_matrix import _ctx_for, _status_for
 
 CUSTOMER = uuid.uuid4()
@@ -52,6 +53,10 @@ _ROUTES = [
 @pytest.mark.parametrize("method,path,body,allowed", _ROUTES)
 async def test_each_role_gets_exactly_what_it_should(role, method, path, body, allowed) -> None:
     app = create_app()
+    # This matrix proves the role permissions on the routes, not product access. The stub session
+    # cannot answer the application gate (it reads the account's lifecycle state), so the gate is
+    # passed here and proven on its own in tests/test_customer_accounts_gate_wiring.py.
+    app.dependency_overrides[_accounts_gate] = lambda: None
     try:
         status = await _status_for(app, _ctx_for(role), method, path, body)
     except Exception:  # noqa: BLE001 - the stub session blew up INSIDE the handler

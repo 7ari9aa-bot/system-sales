@@ -23,6 +23,7 @@ from app.core.errors import (
     PermissionDeniedError,
     StorageUnavailableError,
 )
+from app.modules.ai.routers._deps import require_ai_entitlement
 from app.modules.identity.deps import TenantContext, require_permission
 from app.modules.voice.application.browser_call import build_browser_call
 from app.modules.voice.application.session_manager import VoiceSessionManager
@@ -52,7 +53,15 @@ router = APIRouter(prefix="/voice", tags=["voice"])
 # ``orders:read``, which meant an employee allowed to see analytics but not orders could type to
 # the assistant and not speak to it — one assistant, two different doors. What the session may
 # then READ is decided per tool by the capability scopes, never by this gate.
-VoiceCtx = Annotated[TenantContext, Depends(require_permission("analytics:read"))]
+# The permission alone was the whole gate, and it is not the whole gate on the other door: the
+# text assistant also asks the plan whether it allows AI at all (``AnalyticsAICtx`` carries
+# ``require_ai_entitlement``). Without it a shop with no AI subscription could open a paid
+# voice session and spend model budget, which is exactly what the entitlement exists to stop.
+VoiceCtx = Annotated[
+    TenantContext,
+    Depends(require_permission("analytics:read")),
+    Depends(require_ai_entitlement()),
+]
 
 
 class StartSessionRequest(BaseModel):
