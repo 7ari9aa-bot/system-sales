@@ -91,3 +91,37 @@ async def test_gather_facts_carries_the_account_and_workspace_state(monkeypatch)
     )
     assert facts.tenant_operational is False
     assert facts.workspace_active is True
+
+
+def test_the_gate_and_the_billing_service_share_one_live_state_list() -> None:
+    """A state that grants access must be listed once, not once per reader.
+
+    The tuple was copied into the gate and into two queries in the subscription
+    service. Adding a state in one place would have granted access there and not
+    in the other, silently, which is exactly the kind of drift a gate cannot
+    afford.
+    """
+    from app.modules.billing.models import LIVE_SUBSCRIPTION_STATUSES
+
+    assert repository.LIVE is LIVE_SUBSCRIPTION_STATUSES
+
+
+def test_no_module_hardcodes_the_live_state_tuple_again() -> None:
+    """Guard against a third copy of the tuple appearing later.
+
+    Matches the literal list itself, not the word: a trial row is created with
+    ``status="trialing"`` and the expiry job compares against that one state, and
+    neither is a second definition of which states grant access.
+    """
+    import pathlib
+    import re
+
+    literal = re.compile(r"""["']trialing["']\s*,\s*["']active["']""")
+    root = pathlib.Path(__file__).resolve().parents[1] / "app"
+    owner = "app/modules/billing/models.py"
+    offenders = [
+        str(path.relative_to(root.parent))
+        for path in root.rglob("*.py")
+        if literal.search(path.read_text()) and str(path.relative_to(root.parent)) != owner
+    ]
+    assert offenders == [], f"the live-state tuple was copied into {offenders}"

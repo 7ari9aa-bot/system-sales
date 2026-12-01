@@ -16,12 +16,12 @@ from app.modules.applications.models import (
     SubscriptionItem,
     WorkspaceAppInstallation,
 )
-from app.modules.billing.models import Subscription
+from app.modules.billing.models import LIVE_SUBSCRIPTION_STATUSES, Subscription
 from app.modules.identity.models import Tenant, Workspace
 from app.modules.identity.services.lifecycle import TENANT_OPERATIONAL_STATES
 
-#: States that still grant what was sold.
-LIVE = ("trialing", "active", "past_due")
+#: States that still grant what was sold. Owned by billing so the two cannot drift.
+LIVE = LIVE_SUBSCRIPTION_STATUSES
 
 
 async def entitled(

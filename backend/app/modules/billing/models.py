@@ -104,6 +104,12 @@ class TaxRate(IdMixin, TimestampMixin, Base):
     )
 
 
+#: Subscription states that still grant what was sold. One list for the whole
+#: system: the application gate and the subscription service read the same tuple,
+#: so a state added here cannot start granting access in one place and not the other.
+LIVE_SUBSCRIPTION_STATUSES: tuple[str, ...] = ("trialing", "active", "past_due")
+
+
 class Subscription(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):
     __tablename__ = "subscriptions"
 

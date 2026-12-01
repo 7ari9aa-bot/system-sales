@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import NotFoundError, RateLimitExceededError, ValidationError
 from app.modules.billing.models import (
+    LIVE_SUBSCRIPTION_STATUSES,
     Entitlement,
     Invoice,
     Plan,
@@ -37,7 +38,7 @@ class BillingService:
             await session.execute(
                 select(Subscription).where(
                     Subscription.tenant_id == tenant_id,
-                    Subscription.status.in_(["trialing", "active", "past_due"]),
+                    Subscription.status.in_(LIVE_SUBSCRIPTION_STATUSES),
                 )
             )
         ).scalar_one_or_none()
@@ -76,7 +77,7 @@ class BillingService:
                 select(Subscription)
                 .where(
                     Subscription.tenant_id == tenant_id,
-                    Subscription.status.in_(["trialing", "active", "past_due"]),
+                    Subscription.status.in_(LIVE_SUBSCRIPTION_STATUSES),
                 )
                 .order_by(Subscription.created_at.desc())
                 .limit(1)
