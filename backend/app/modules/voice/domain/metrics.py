@@ -39,6 +39,14 @@ class MetricDefinition:
     formula: str
     needs: tuple[str, ...]
     version: str = "1.0"
+    #: The live analytics metric that answers the same question, when one does.
+    #:
+    #: This registry was written ahead of its caller and named its own metrics. The analytics
+    #: registry the assistant actually reads is the one that decides what can be said, so a name
+    #: here that has no live counterpart is a metric the assistant cannot answer today. Saying
+    #: which live metric each one maps to keeps the two vocabularies from drifting silently; the
+    #: ones with no counterpart are named, with the reason, in ``NO_LIVE_EQUIVALENT``.
+    analytics_metric: str | None = None
 
     def evidence(self) -> Evidence:
         return Evidence(
@@ -70,6 +78,7 @@ _DEFINITIONS = (
         scope="analytics:read",
         formula="gross_sales - discounts - returns",
         needs=("orders", "returns"),
+        analytics_metric="net_revenue",
     ),
     MetricDefinition(
         code="gross_profit",
@@ -97,6 +106,7 @@ _DEFINITIONS = (
         scope="orders:read",
         formula="count(orders) in the period, excluding cancelled",
         needs=("orders",),
+        analytics_metric="orders_placed",
     ),
     MetricDefinition(
         code="aov",
@@ -106,6 +116,7 @@ _DEFINITIONS = (
         scope="analytics:read",
         formula="net_sales / order_count",
         needs=("orders", "returns"),
+        analytics_metric="aov",
     ),
     MetricDefinition(
         code="refund_rate",
@@ -153,6 +164,23 @@ _DEFINITIONS = (
         needs=("orders", "customers"),
     ),
 )
+
+#: Voice metrics with no live analytics counterpart, and why the assistant cannot answer them.
+#: A metric is in this map or it maps to a live one; the guard test refuses a third state.
+NO_LIVE_EQUIVALENT: Mapping[str, str] = MappingProxyType({
+    "gross_sales": (
+        "the live registry has no sales figure before discounts and returns; it reports what was "
+        "delivered (delivered_revenue) and what was collected (collected_revenue)"
+    ),
+    "gross_profit": "profit is not a registry metric here; it comes from the finance tool's report",
+    "net_profit": "profit is not a registry metric here; it comes from the finance tool's report",
+    "refund_rate": "the registry reports refunded money (refund_amount), not a rate",
+    "inventory_turnover": "no turnover metric is registered; stock reads come from the stock tool",
+    "stock_cover_days": "no cover-days metric is registered; stock reads come from the stock tool",
+    "marketing_roi": "no marketing metric is registered in this product",
+    "customer_retention": "no retention metric is registered; customer reads come from si_shop",
+})
+
 
 METRIC_REGISTRY: Mapping[str, MetricDefinition] = MappingProxyType(
     {definition.code: definition for definition in _DEFINITIONS}
