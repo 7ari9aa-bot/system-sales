@@ -18,6 +18,8 @@ import sqlalchemy as sa
 
 from app.core.db import bind_tenant
 from app.core.errors import NotFoundError
+from app.modules.ai.assistant.contracts import LIVE_VOICE, TEXT, AssistantTurnInput
+from app.modules.ai.assistant.service import AssistantTurnService
 from app.modules.ai.chat import service as chat_service
 from app.modules.ai.models import Agent
 from app.modules.voice.application.session_manager import VoiceSessionManager
@@ -108,3 +110,96 @@ async def test_another_shops_thread_is_never_adopted(db, tenant_ctx) -> None:
         await ensure_session_thread(
             db, tenant_ctx, session_id=their_session.session_id, thread_id=mine.id
         )
+
+
+async def test_a_typed_turn_and_a_spoken_turn_are_two_carriers_of_one_conversation(
+    db, tenant_ctx, monkeypatch
+) -> None:
+    """Both carriers go through the same door and leave rows on the same thread.
+
+    The thread and the agent are what the merchant experiences as "one assistant";
+    the carrier is only how the words arrived. So this test does not stop at the
+    session row: it runs a text turn and a live-voice turn through
+    AssistantTurnService against the real database and then reads the answers back
+    with SQL, checking they share a thread and that the thread still names the one
+    agent that answered both.
+
+    The model runtime is replaced, deliberately: what is measured here is the
+    conversation's identity, not the quality of an answer, and a real model call
+    would cost money and make the test non-deterministic. The real runtime is
+    covered by tests/ai and by the live probes recorded on the goal.
+    """
+    from app.modules.ai.chat import turns as chat_turns
+    from app.modules.ai.models import AIChatMessage
+
+    agent = await _agent(db, tenant_ctx.tenant_id)
+    typed = await chat_service.create_thread(db, tenant_ctx, title="محادثة")
+    record = await _session(db, tenant_ctx)
+    await ensure_session_thread(db, tenant_ctx, session_id=record.session_id, thread_id=typed.id)
+
+    async def _stub_turn(session, ctx, thread):
+        """Write the answer row the real runtime writes, without calling a model."""
+        sequence_no = (
+            await session.execute(
+                sa.text(
+                    "SELECT coalesce(max(sequence_no), 0) + 1 FROM ai_chat_messages "
+                    "WHERE thread_id = :t"
+                ),
+                {"t": str(thread.id)},
+            )
+        ).scalar_one()
+        row = AIChatMessage(
+            tenant_id=thread.tenant_id,
+            thread_id=thread.id,
+            sequence_no=sequence_no,
+            role="assistant",
+            status="completed",
+            content=f"answer-{sequence_no}",
+        )
+        session.add(row)
+        await session.flush()
+        return row
+
+    monkeypatch.setattr(chat_turns, "run_chat_turn", _stub_turn)
+
+    service = AssistantTurnService()
+    text_turn = await service.run(
+        db,
+        tenant_ctx,
+        typed,
+        AssistantTurnInput(tenant_id=tenant_ctx.tenant_id, thread_id=typed.id, modality=TEXT),
+    )
+    voice_turn = await service.run(
+        db,
+        tenant_ctx,
+        typed,
+        AssistantTurnInput(
+            tenant_id=tenant_ctx.tenant_id,
+            thread_id=typed.id,
+            modality=LIVE_VOICE,
+            voice_session_id=record.session_id,
+        ),
+    )
+
+    # One conversation answered both, and the same agent is named by both results.
+    assert text_turn.thread_id == voice_turn.thread_id == typed.id
+    assert text_turn.agent_id == voice_turn.agent_id == agent.id
+    assert text_turn.modality == TEXT
+    assert voice_turn.modality == LIVE_VOICE
+
+    # Read back from the database, not from the objects the service returned.
+    answers = (
+        await db.execute(
+            sa.text(
+                "SELECT m.thread_id, t.agent_id FROM ai_chat_messages m "
+                "JOIN ai_chat_threads t ON t.id = m.thread_id "
+                "WHERE m.thread_id = :t AND m.role = 'assistant' ORDER BY m.sequence_no"
+            ),
+            {"t": str(typed.id)},
+        )
+    ).all()
+    assert len(answers) == 2
+    assert {str(row.thread_id) for row in answers} == {str(typed.id)}
+    assert {row.agent_id for row in answers} == {agent.id}
+    # The call did not open a second conversation for the spoken turn.
+    assert await _threads(db, tenant_ctx.tenant_id) == 1
