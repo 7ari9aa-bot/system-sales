@@ -123,7 +123,7 @@ def check_vercel(expected_commit: str | None = None, max_wait_seconds: int = 240
         deps = data.get("deployments", [])
         if not deps:
             raise RuntimeError("No Vercel deployments found.")
-        
+
         target_dep = None
         if expected_commit:
             for dep in deps:

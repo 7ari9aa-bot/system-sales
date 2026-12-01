@@ -246,9 +246,7 @@ def build_components(
         if not (body or "").strip():
             raise ValidationError("a call permission request template needs a body")
         if authentication is not None:
-            raise ValidationError(
-                "a call permission request cannot be combined with an OTP body"
-            )
+            raise ValidationError("a call permission request cannot be combined with an OTP body")
         if carousel:
             raise ValidationError("a call permission request cannot be combined with a carousel")
         if limited_time_offer is not None:
@@ -256,9 +254,7 @@ def build_components(
                 "a call permission request cannot be combined with a limited-time offer"
             )
         if buttons:
-            raise ValidationError(
-                "a call permission request cannot be combined with buttons"
-            )
+            raise ValidationError("a call permission request cannot be combined with buttons")
     if authentication is not None and (body or "").strip():
         raise ValidationError(
             "an OTP template's body is written by Meta: give the authentication options, not a body"
