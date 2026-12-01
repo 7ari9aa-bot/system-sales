@@ -7,12 +7,33 @@ from fastapi import APIRouter, Depends, Response
 from app.core.field_auth import PII_FIELDS, redact_fields
 from app.core.idempotency import IfMatch, apply_etag  # §17
 from app.core.pagination import decode_cursor, page_slice
-from app.modules.identity.deps import TenantContext, TenantCtxDep, get_db, require_permission
+from app.modules.applications.dependencies import workspace_gate
+from app.modules.identity.deps import (
+    TenantContext,
+    TenantCtxDep,
+    get_db,
+    get_tenant_ctx,
+    require_permission,
+)
 from app.modules.orders.models import OrderPayment, OrderStatusHistory, Shipment
 from app.modules.orders.returns import ReturnsService
 from app.modules.orders.service import OrderService
 
-router = APIRouter(tags=["orders"])
+
+async def _sales_gate(ctx: TenantContext = Depends(get_tenant_ctx)):
+    """Orders are the shop's sales records; they exist because the core product was bought.
+
+    The gate is declared once here, where the shared router is created, because every
+    orders sub-router decorates this same object. There is no second place to mount an
+    orders endpoint, so there is no way to add one that answers without asking.
+
+    The public storefront router (``orders/website_orders.py``) is deliberately NOT on
+    this object: a shopper placing an order has no workspace context to check.
+    """
+    return await workspace_gate("retail.core", ctx)
+
+
+router = APIRouter(tags=["orders"], dependencies=[Depends(_sales_gate)])
 
 _ORDER_PII_FIELDS = PII_FIELDS | {"shipping_address"}
 
