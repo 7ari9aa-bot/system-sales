@@ -17,6 +17,8 @@ from app.modules.applications.models import (
     WorkspaceAppInstallation,
 )
 from app.modules.billing.models import Subscription
+from app.modules.identity.models import Tenant, Workspace
+from app.modules.identity.services.lifecycle import TENANT_OPERATIONAL_STATES
 
 #: States that still grant what was sold.
 LIVE = ("trialing", "active", "past_due")
@@ -67,6 +69,38 @@ async def entitled(
     return frozenset(keys)
 
 
+async def tenant_operational(session: AsyncSession, *, tenant_id: uuid.UUID) -> bool:
+    """Is the account in a state that still operates?
+
+    The gate has always claimed to check this and never did: ``AccessFacts``
+    defaults the flag to True and nothing overwrote it, so a suspended account
+    passed every application check. A missing row is False for the same reason an
+    unknown application denies - a typo must not read as "no restriction".
+    """
+    state = (
+        await session.execute(select(Tenant.lifecycle_state).where(Tenant.id == tenant_id))
+    ).scalar_one_or_none()
+    return state in TENANT_OPERATIONAL_STATES if state else False
+
+
+async def workspace_active(
+    session: AsyncSession, *, tenant_id: uuid.UUID, workspace_id: uuid.UUID
+) -> bool:
+    """Is this workspace live, and does it belong to this account?
+
+    The tenant filter is the point: a workspace id from another account must not
+    let a request read that account's application state.
+    """
+    active = (
+        await session.execute(
+            select(Workspace.is_active).where(
+                Workspace.id == workspace_id, Workspace.tenant_id == tenant_id
+            )
+        )
+    ).scalar_one_or_none()
+    return bool(active)
+
+
 async def installed(session: AsyncSession, *, workspace_id: uuid.UUID) -> dict[str, str]:
     """Every application this workspace has a row for, with its state."""
     rows = (
@@ -86,10 +120,23 @@ async def gather_facts(
     workspace_id: uuid.UUID | None,
     application_key: str,
 ) -> AccessFacts:
-    """The facts one gate needs."""
+    """The facts one gate needs.
+
+    Every field ``decide_access`` reads is filled here, including the two that
+    used to be left at their optimistic defaults (account operational, workspace
+    active). A gate whose facts never arrive is not a gate.
+    """
+    operational = await tenant_operational(session, tenant_id=tenant_id)
+    active = (
+        await workspace_active(session, tenant_id=tenant_id, workspace_id=workspace_id)
+        if workspace_id is not None
+        else True
+    )
     states = await installed(session, workspace_id=workspace_id) if workspace_id else {}
     return AccessFacts(
         application_key=application_key,
+        tenant_operational=operational,
+        workspace_active=active,
         entitled_applications=await entitled(
             session, tenant_id=tenant_id, workspace_id=workspace_id
         ),
