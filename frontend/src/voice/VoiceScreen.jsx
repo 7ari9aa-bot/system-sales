@@ -6,6 +6,7 @@
 import React from "react";
 import { createPortal } from "react-dom";
 
+import { useOptionalLang, useOptionalT } from "@/lib/i18n";
 import VoiceStage from "./agent/VoiceStage";
 import { prefersReducedMotion } from "./orb/VoiceOrb";
 
@@ -105,9 +106,20 @@ export default function VoiceScreen({
   transcript = [],
 }) {
   const layerRef = React.useRef(null);
+  const dialogRef = React.useRef(null);
+  const t = useOptionalT();
   const elapsed = useElapsed(open && state === "live");
-  const view = screenView({ state, message, labels });
+  // النصوص من القاموس (عربي/إنجليزي)، والاحتياطي هو العربي اللي كان مثبت هنا قبل كده.
+  const text = {
+    live: t("voice.state.live", "أنت تتحدث الآن"),
+    failed: t("voice.state.failed", "تعذّر بدء المكالمة"),
+    opening: t("voice.state.opening", "جارٍ تهيئة الميكروفون…"),
+    ...labels,
+  };
+  const view = screenView({ state, message, labels: text });
   const lines = transcriptView(transcript);
+  // الشاشة كانت rtl مثبتة حتى مع واجهة إنجليزية.
+  const direction = useOptionalLang() === "ar" ? "rtl" : "ltr";
 
   // طبقة النص نفسها بتتحرك بعمق مع الماوس (parallax)، فاللي بيتحرك هو الشاشة كلها.
   React.useEffect(() => {
@@ -123,13 +135,42 @@ export default function VoiceScreen({
     return () => window.removeEventListener("pointermove", onMove);
   }, []);
 
+  // الفوكس محبوس جوّه الشاشة: المكالمة بتحجب الصفحة كلها، فتاب على عنصر تحتها
+  // كان بيوصل لزرار مش شايفه المتصل. البورتال بيخلي الشاشة برة شجرة الصفحة،
+  // فالحبس لازم يتحسب من عناصر الشاشة نفسها.
   React.useEffect(() => {
     if (!open) return undefined;
+    const previous = typeof document !== "undefined" ? document.activeElement : null;
+    const root = dialogRef.current;
+    const focusables = () =>
+      Array.from(root?.querySelectorAll("button:not([disabled])") ?? []);
+    focusables()[0]?.focus?.();
     const onKey = (event) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const items = focusables();
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      } else if (!root?.contains(document.activeElement)) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      if (previous && typeof previous.focus === "function") previous.focus();
+    };
   }, [open, onClose]);
 
   // الصفحة نفسها بتتقفل وقت المكالمة: من غير كده السكرول تحت الشاشة بيفضل شغال،
@@ -152,8 +193,12 @@ export default function VoiceScreen({
   const tree = (
     <div
       data-testid="voice-screen"
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label={t("voice.dialog", "مكالمة صوتية")}
       onClick={onGesture ?? undefined}
-      dir="rtl"
+      dir={direction}
       className="fixed inset-0 z-[80] flex h-[100dvh] w-screen flex-col items-center justify-center overflow-hidden bg-[linear-gradient(180deg,#0e1b1a_0%,#0b1514_45%,#081211_100%)] text-white"
     >
       <style>{`
@@ -196,7 +241,8 @@ export default function VoiceScreen({
         {lines.length ? (
           <ul
             data-testid="voice-screen-transcript"
-            dir="rtl"
+            aria-live="polite"
+            aria-relevant="additions text"
             className="mt-auto w-full max-w-xl space-y-2 text-center"
           >
             {lines.map((line, index) => (
@@ -217,6 +263,9 @@ export default function VoiceScreen({
         <div className="mt-auto text-center">
           <p
             data-testid="voice-screen-state"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
             className="text-lg font-semibold drop-shadow-[0_2px_18px_rgba(0,0,0,.8)]"
           >
             {view.text}
@@ -245,13 +294,13 @@ export default function VoiceScreen({
             disabled={!view.canInterrupt}
             className="rounded-full border border-white/15 bg-white/10 px-5 py-3 text-sm font-medium text-white/90 backdrop-blur transition hover:bg-white/20 disabled:opacity-40"
           >
-            {interrupted ? "تم إسكات المساعد" : "مقاطعة"}
+            {interrupted ? t("voice.interrupted", "تم إسكات المساعد") : t("voice.interrupt", "مقاطعة")}
           </button>
           <button
             type="button"
             data-testid="voice-screen-close"
             onClick={onClose}
-            aria-label="إنهاء المكالمة"
+            aria-label={t("voice.end", "إنهاء المكالمة")}
             className="grid h-14 w-14 place-items-center rounded-full bg-red-500 text-white shadow-lg shadow-red-500/30 transition hover:bg-red-600"
           >
             <span className="text-xl" aria-hidden>

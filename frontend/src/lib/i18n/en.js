@@ -2221,4 +2221,11 @@ export default {
   "apparel.nav.inventory": "Size Inventory",
   "apparel.nav.orders": "Apparel Orders",
   "apparel.nav.purchasing": "Purchasing & Supply",
+  "voice.dialog": "Voice call",
+  "voice.state.live": "You're speaking now",
+  "voice.state.failed": "The call could not start",
+  "voice.state.opening": "Preparing the microphone…",
+  "voice.interrupt": "Interrupt",
+  "voice.interrupted": "Assistant muted",
+  "voice.end": "End the call",
 };

@@ -56,6 +56,29 @@ export function useT() {
   return useI18n().t;
 }
 
+/** Translator that survives without a provider.
+ *
+ *  Some screens are rendered on their own (the call screen is portalled outside the page tree
+ *  and tested without a provider). Throwing there turned a missing provider into a blank
+ *  screen, so this returns the caller's own text when there is no dictionary around.
+ */
+export function useOptionalT() {
+  const ctx = useContext(I18nContext);
+  return useCallback(
+    (key, fallback) => {
+      if (!ctx) return typeof fallback === "string" ? fallback : key;
+      return ctx.t(key, fallback);
+    },
+    [ctx],
+  );
+}
+
+/** The active language, or a default when there is no provider around. */
+export function useOptionalLang(fallback = "ar") {
+  const ctx = useContext(I18nContext);
+  return ctx?.lang ?? fallback;
+}
+
 export function useTranslation() {
   const { t, lang } = useI18n();
   return { t, i18n: { language: lang }, lang };

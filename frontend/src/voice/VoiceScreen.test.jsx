@@ -47,6 +47,48 @@ describe("screenView", () => {
   });
 });
 
+describe("VoiceScreen — language and accessibility", () => {
+  it("is a modal dialog with a live status and a live transcript", () => {
+    const html = renderToStaticMarkup(
+      <VoiceScreen open state="live" transcript={[{ role: "assistant", text: "أهلاً" }]} />,
+    );
+
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain('aria-modal="true"');
+    expect(html).toContain('aria-live="polite"');
+    expect(html).toContain('role="status"');
+    // الترانسكريبت بيعلن السطور الجديدة لوحده، مش بس الحالة.
+    expect(html).toMatch(/data-testid="voice-screen-transcript"[^>]*aria-live="polite"/);
+  });
+
+  it("takes its words from the dictionary, not from hardcoded Arabic", async () => {
+    const { en } = await import("@/lib/i18n/en.js").then((m) => ({ en: m.default }));
+    const { ar } = await import("@/lib/i18n/ar.js").then((m) => ({ ar: m.default }));
+
+    for (const key of [
+      "voice.dialog",
+      "voice.state.live",
+      "voice.state.failed",
+      "voice.state.opening",
+      "voice.interrupt",
+      "voice.interrupted",
+      "voice.end",
+    ]) {
+      expect(ar[key], `${key} missing in ar`).toBeTruthy();
+      expect(en[key], `${key} missing in en`).toBeTruthy();
+      expect(en[key]).not.toBe(ar[key]);
+    }
+  });
+
+  it("keeps the Arabic words as the fallback when no provider is mounted", () => {
+    const html = renderToStaticMarkup(<VoiceScreen open state="live" />);
+
+    expect(html).toContain("أنت تتحدث الآن");
+    expect(html).toContain("مقاطعة");
+    expect(html).toContain('dir="rtl"');
+  });
+});
+
 describe("VoiceScreen", () => {
   it("مش بيرسم حاجة والمكالمة مقفولة", () => {
     expect(renderToStaticMarkup(<VoiceScreen open={false} />)).toBe("");

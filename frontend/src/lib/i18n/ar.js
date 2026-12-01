@@ -2219,4 +2219,11 @@ export default {
   "apparel.nav.inventory": "مخزون المقاسات",
   "apparel.nav.orders": "طلبات الملابس",
   "apparel.nav.purchasing": "مشتريات وتوريدات",
+  "voice.dialog": "مكالمة صوتية",
+  "voice.state.live": "أنت تتحدث الآن",
+  "voice.state.failed": "تعذّر بدء المكالمة",
+  "voice.state.opening": "جارٍ تهيئة الميكروفون…",
+  "voice.interrupt": "مقاطعة",
+  "voice.interrupted": "تم إسكات المساعد",
+  "voice.end": "إنهاء المكالمة",
 };
