@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ValidationError
 from app.core.guardrails import screen_inbound
+from app.modules.ai.agents.sales_intelligence import scope as analysis_scope
 from app.modules.ai.chat.progress import with_progress
 from app.modules.ai.tools import ToolSpec, register_tool
 from app.modules.analytics.contracts import AnalysisPeriod
@@ -67,6 +68,100 @@ async def _resolve_window(
         maturity_status=period.maturity_status,
         data_as_of=ref.astimezone(UTC),
     )
+
+
+async def _scoped_window(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    scope: "analysis_scope.AnalysisScope",
+    days: int,
+    *,
+    till_now: bool = False,
+    previous: bool = False,
+) -> AnalysisPeriod:
+    """The window a scoped question measures, in the shop's own zone.
+
+    A scope that names a period REPLACES the tool's default window; without one the tool's own
+    window is used, exactly as before. ``till_now`` keeps the till's convention: a POS receipt
+    exists the moment the sale happens, so its window runs to NOW rather than to midnight.
+    """
+    template = await _resolve_window(session, tenant_id, scope.days(days))
+    if scope.custom_period:
+        window = scope.window(template, previous=previous)
+        if till_now and not previous:
+            window = window.model_copy(update={"end": datetime.now(UTC)})
+        return window
+    if not till_now:
+        return scope.window(template, previous=previous)
+    now = datetime.now(UTC)
+    start = template.start + timedelta(days=1)
+    if previous:
+        span = now - start
+        return template.model_copy(update={"start": start - span, "end": start})
+    return template.model_copy(update={"start": start, "end": now})
+
+
+def _order_scope_clause(
+    scope: "analysis_scope.AnalysisScope", *, alias: str = "o"
+) -> tuple[str, dict]:
+    """``(sql, params)`` limiting an orders join to the branch and channel a scope names.
+
+    The column names are code-owned and the values are bound, so nothing here is ever built from
+    model output. An empty scope adds no clause at all — the whole shop, as today.
+    """
+    clause = ""
+    params: dict = {}
+    if scope.branch_id:
+        clause += f" AND {alias}.location_id = :scope_branch_id"
+        params["scope_branch_id"] = scope.branch_id
+    if scope.channel:
+        clause += f" AND {alias}.channel = :scope_channel"
+        params["scope_channel"] = scope.channel
+    return clause, params
+
+
+def _scope_period_label(facts: list[dict]) -> str | None:
+    """The window the measured facts were taken over, as ``start..end`` in the shop's zone."""
+    for fact in facts:
+        start = str(fact.get("period_start") or "")[:10]
+        end = str(fact.get("period_end") or "")[:10]
+        if start and end:
+            return f"{start}..{end}"
+    return None
+
+
+def _scope_freshness(facts: list[dict]) -> str | None:
+    """The newest ``data_as_of`` across the facts: how current the numbers actually are."""
+    stamps = [str(f.get("data_as_of")) for f in facts if f.get("data_as_of")]
+    return max(stamps) if stamps else None
+
+
+async def _scope_labels(
+    session: AsyncSession, tenant_id: uuid.UUID, scope: "analysis_scope.AnalysisScope"
+) -> dict:
+    """The NAMES behind the ids a scope names, so an answer can say "the Cairo branch".
+
+    One cheap read per named id, and only the ones the scope names. A missing row leaves the label
+    out rather than failing the read: the scope is still honoured, it is just unnamed.
+    """
+    labels: dict = {}
+    wanted = (
+        ("branch", "locations", scope.branch_id),
+        ("warehouse", "warehouses", scope.warehouse_id),
+        ("register", "pos_registers", scope.register_id),
+    )
+    for name, table, ident in wanted:
+        if ident is None:
+            continue
+        row = (
+            await session.execute(
+                _sql(f"SELECT name FROM {table} WHERE tenant_id = :tenant_id AND id = :ident"),
+                {"tenant_id": str(tenant_id), "ident": ident},
+            )
+        ).first()
+        if row is not None and row.name:
+            labels[name] = str(row.name)
+    return labels
 
 
 async def _context(session: AsyncSession, tenant_id: uuid.UUID):
@@ -722,6 +817,62 @@ _SHOP_VIEWS: dict[str, tuple[str, int, int, int | None]] = {
     "top_customers": ("customers:read", 5, 20, 366),
 }
 _SHOP_NEEDS_QUERY = ("order", "customer")
+
+#: Which dimension of an analysis scope each read can actually FILTER ON in its own SQL.
+#: A scope that names a dimension the read cannot filter is REFUSED by name (see
+#: ``_refuse_scope_the_read_cannot_honour``): answering for the whole shop while the merchant
+#: asked for one branch is exactly the defect a scope exists to close, so silence is not allowed.
+_SHOP_SCOPE_DIMENSIONS: dict[str, frozenset[str]] = {
+    "products": frozenset({"branch", "channel", "period", "compare"}),
+    "stock": frozenset({"warehouse"}),
+    "inventory_health": frozenset({"warehouse"}),
+    "cashier": frozenset({"branch", "register", "employee", "period", "compare"}),
+    "order": frozenset({"branch", "channel"}),
+    "customer": frozenset(),
+    "top_customers": frozenset({"branch", "channel", "period", "compare"}),
+}
+
+
+def _refuse_scope_the_read_cannot_honour(
+    view: str, scope: "analysis_scope.AnalysisScope"
+) -> None:
+    """Refuse a scope this read cannot filter, naming what it can do instead.
+
+    The model reads a DomainError's message and relays it, so the refusal has to name the
+    dimension AND the ones the read does support: "I cannot break this down by register" is an
+    answer the owner can act on, while a silent whole-shop number is a wrong one.
+    """
+    named = scope.dimensions()
+    if not named:
+        return
+    supported = _SHOP_SCOPE_DIMENSIONS[view]
+    unhonoured = sorted(named - supported)
+    if not unhonoured:
+        return
+    able = ", ".join(sorted(supported)) or "nothing: it is tenant-wide"
+    raise ValidationError(
+        f"view={view} cannot be limited by {', '.join(unhonoured)}. It can be limited by: "
+        f"{able}. Tell the owner this read cannot answer for that part of the scope instead of "
+        "answering for the whole shop."
+    )
+
+
+def _scope_limitation(view: str, scope: "analysis_scope.AnalysisScope") -> str | None:
+    """What a supported scope still leaves out, in words the answer can state.
+
+    Two cases are real today: a lot records no warehouse, so expiring lots stay shop-wide, and a
+    warehouse-scoped stock read still judges "unsold" on the whole shop's sales.
+    """
+    if view == "inventory_health" and scope.warehouse_id:
+        return (
+            "expiring lots are not limited to this warehouse: a lot records no warehouse, so "
+            "they are listed for the whole shop"
+        )
+    if view == "stock" and scope.warehouse_id:
+        return (
+            "unsold is judged on the whole shop's sales, not on this warehouse's own movements"
+        )
+    return None
 
 
 class SIShopArgs(BaseModel):
