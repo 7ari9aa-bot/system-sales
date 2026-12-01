@@ -41,8 +41,14 @@ class _FakeResult:
 
 
 def _is_tenant_bind(statement) -> bool:
-    """The RLS re-bind statement `run_chat_turn` now issues after commits."""
-    return "set_config" in str(statement)
+    """Infrastructure the service issues around its own queries: never a scripted result.
+
+    The RLS re-bind after commits, and the per-thread advisory lock that makes the sequence
+    number atomic, are both statements the service takes for itself - the scripted doubles in
+    these tests are for its reads.
+    """
+    rendered = str(statement)
+    return "set_config" in rendered or "pg_advisory_xact_lock" in rendered
 
 
 class _FakeSession:
@@ -215,6 +221,40 @@ async def test_append_new_key_assigns_max_plus_one():
     assert added.sequence_no == 5
     assert added.role == "user" and added.status == "completed"
     assert thread.last_message_at is not None
+
+
+async def test_append_takes_the_thread_lock_before_reading_the_sequence():
+    """الرقم مقروء-ثم-مكتوب: القفل لازم يسبق القراءة، وإلا اتنين كتبوا نفس الرقم."""
+    session = _FakeSession([_FakeResult(None), _FakeResult(2)])
+    thread = _Thread()
+
+    await chat_service.append_user_message(
+        session, _Ctx(), thread, content="سؤال", idempotency_key="key-lock"
+    )
+
+    locks = [
+        index
+        for index, statement in enumerate(session.statements)
+        if "pg_advisory_xact_lock" in str(statement)
+    ]
+    assert len(locks) == 1, "قفل واحد لكل إضافة"
+    reads = [
+        index
+        for index, statement in enumerate(session.statements)
+        if "max" in str(statement).lower() and "sequence_no" in str(statement)
+    ]
+    assert reads, "القراءة اللي بتحدد الرقم لازم تكون موجودة"
+    assert locks[0] < reads[0], "القفل قبل القراءة، مش بعدها"
+
+
+async def test_the_lock_is_per_thread_and_never_caller_text():
+    first, second = uuid.uuid4(), uuid.uuid4()
+
+    key = chat_service._thread_lock_key(first)
+
+    assert key == chat_service._thread_lock_key(first), "نفس الثريد = نفس المفتاح"
+    assert key != chat_service._thread_lock_key(second)
+    assert -(2**63) <= key < 2**63, "مفتاح صالح لـpg_advisory_xact_lock"
 
 
 async def test_append_rejects_blank_and_oversized_content():

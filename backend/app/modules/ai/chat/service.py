@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.core.sql import like_pattern
@@ -21,6 +21,15 @@ TITLE_MAX = 200
 MESSAGE_MAX = 4000
 PAGE_LIMIT_MAX = 100
 IDEMPOTENCY_KEY_MAX = 64
+
+
+def _thread_lock_key(thread_id: uuid.UUID) -> int:
+    """A stable signed 64-bit key for one thread, for pg_advisory_xact_lock.
+
+    The key is computed from the id, never from caller text, so it can go into the statement
+    itself: the fake sessions the tests use take a statement and nothing else.
+    """
+    return int.from_bytes(thread_id.bytes[:8], "big", signed=True)
 
 
 def _is_tenant_owner(ctx) -> bool:
@@ -150,6 +159,14 @@ async def append_user_message(
     key = (idempotency_key or "").strip() or None
     if key and len(key) > IDEMPOTENCY_KEY_MAX:
         raise ValidationError(f"idempotency_key must be at most {IDEMPOTENCY_KEY_MAX} characters")
+
+    # One writer at a time per thread. The sequence number is read-then-written, and two submits
+    # can hold the same thread at once (a double click, two tabs, a retried request that beats its
+    # own answer): both compute the same next number and the unique index refuses the second
+    # insert, so one of the two questions is lost with a 500. A transaction-scoped lock per thread
+    # makes the idempotency check, the number and the insert one atomic step, and it is released
+    # by the same commit that writes the message.
+    await session.execute(text(f"SELECT pg_advisory_xact_lock({_thread_lock_key(thread.id)})"))
 
     if key is not None:
         existing = (
