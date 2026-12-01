@@ -13,6 +13,7 @@ import uuid
 import pytest
 from pydantic import ValidationError as PydanticError
 from sqlalchemy import select
+from sqlalchemy import text as sa_text
 
 from app.core.activity_setup import DONE, NOT_STARTED, read_state
 from app.modules.identity.models import Tenant
@@ -312,3 +313,54 @@ async def test_a_one_is_not_a_yes_to_the_terms(db) -> None:
         )
     assert await _terms(db, tenant.id) == ""
     assert await read_state(db, tenant.id) == DONE
+
+
+# ── the sector and the branch count the form sends ───────────────────────────────────────────
+# Two bugs lived on this path and both ended in a 500 at /auth/register for every signup that
+# chose a sector: `:value::jsonb` in a text() statement is not a cast SQLAlchemy can bind (its
+# parameter regex refuses a name followed by ":", so the colon reached Postgres raw), and the
+# ON CONFLICT target omitted scope_id while the table's unique constraint is
+# (tenant_id, key, scope, scope_id) NULLS NOT DISTINCT. The browser never got past registration,
+# which is what kept 17 live-api specs red and docker-publish skipped.
+#
+# The answers are written by raw SQL rather than SettingsService, so these read the rows back
+# directly: business.sector and business.branches are not registry keys yet (the vertical derived
+# from the sector is, and it is asserted through the service).
+
+
+async def _stored(db, tid, key):
+    row = (
+        await db.execute(
+            sa_text(
+                "SELECT value FROM tenant_settings "
+                "WHERE tenant_id = :tid AND key = :key AND scope = 'tenant'"
+            ),
+            {"tid": tid, "key": key},
+        )
+    ).scalar_one_or_none()
+    return None if row is None else row.get("v")
+
+
+async def test_choosing_a_sector_stores_it_and_its_vertical(db) -> None:
+    _user, tenant = await _register(db, sector="apparel")
+    assert await _stored(db, tenant.id, "business.sector") == "apparel"
+    assert (await SettingsService(db, tenant.id).resolve("business.vertical")).value == "apparel"
+
+
+async def test_a_sector_outside_the_known_list_keeps_the_answer_without_a_vertical(db) -> None:
+    _user, tenant = await _register(db, sector="restaurants")
+    assert await _stored(db, tenant.id, "business.sector") == "restaurants"
+    vertical = (await SettingsService(db, tenant.id).resolve("business.vertical")).value
+    assert vertical != "restaurants"
+
+
+async def test_the_branch_count_is_stored_too(db) -> None:
+    _user, tenant = await _register(db, branches="2-3")
+    assert await _stored(db, tenant.id, "business.branches") == "2-3"
+
+
+async def test_sector_and_branches_together_are_one_signup(db) -> None:
+    user, tenant = await _register(db, sector="apparel", branches="10+")
+    assert user.id is not None
+    assert await _stored(db, tenant.id, "business.sector") == "apparel"
+    assert await _stored(db, tenant.id, "business.branches") == "10+"

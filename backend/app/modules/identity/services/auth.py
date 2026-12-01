@@ -206,10 +206,10 @@ class AuthService:
                 INSERT INTO tenant_settings (
                     id, tenant_id, key, scope, scope_id, value, updated_at
                 ) VALUES (
-                    :id, :tenant_id, :key, 'tenant', NULL, :value::jsonb, :now
+                    :id, :tenant_id, :key, 'tenant', NULL, CAST(:value AS jsonb), :now
                 )
-                ON CONFLICT (tenant_id, key, scope) WHERE scope_id IS NULL
-                DO UPDATE SET value = :value::jsonb, updated_at = :now
+                ON CONFLICT (tenant_id, key, scope, scope_id)
+                DO UPDATE SET value = CAST(:value AS jsonb), updated_at = :now
             """
             if sector:
                 await session.execute(
