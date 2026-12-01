@@ -324,6 +324,10 @@ async def _call_config(tenant_id) -> dict:
         return call_config_for(ShopVoiceSettings())
 
 
+#: The reason recorded on a drop announcement: the socket went away, the call did not hang up.
+MEDIA_LOST_REASON = "media_lost"
+
+
 def control_frame(text: str) -> str | None:
     """The one control the browser may send on the audio socket: "interrupt".
 
@@ -347,6 +351,43 @@ async def _transcript_sender(websocket: WebSocket):
         await websocket.send_text(json.dumps(event, ensure_ascii=False))
 
     return send
+
+
+async def _announce_media_lost(session_id: uuid.UUID, tenant_id: uuid.UUID) -> None:
+    """Tell the rest of the system the audio socket went away on a call that is still open.
+
+    A tab that dies mid-call never sends ``close``, so the session used to stay live and silent
+    with nobody able to tell it apart from a caller who is just listening. This announces the gap
+    and changes nothing: the browser reconnects to the same session, and a real hang-up still ends
+    in ``ended`` when the close arrives. A failed announcement never reaches the caller.
+    """
+    from app.core.db import get_sessionmaker
+    from app.modules.voice.application.session_events import (
+        EVENT_DISCONNECTED,
+        emit_session_event,
+    )
+    from app.modules.voice.domain.models import VoiceSessionRow
+    from app.modules.voice.domain.states import VoiceSessionState, session_is_terminal
+
+    try:
+        async with get_sessionmaker()() as session:
+            row = await session.get(VoiceSessionRow, session_id)
+            if row is None or row.tenant_id != tenant_id:
+                return
+            if session_is_terminal(VoiceSessionState(row.state)):
+                # The caller hung up: the close already announced the end of this call.
+                return
+            await emit_session_event(
+                session,
+                tenant_id=tenant_id,
+                voice_session_id=session_id,
+                state=row.state,
+                reason=MEDIA_LOST_REASON,
+                event=EVENT_DISCONNECTED,
+            )
+            await session.commit()
+    except Exception:  # noqa: BLE001 - the socket is already gone; nothing may raise here
+        logger.warning("voice.media_lost_unannounced session=%s", session_id, exc_info=True)
 
 
 async def _pump(call, websocket: WebSocket) -> None:
@@ -421,3 +462,4 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
         pump.cancel()
         live_calls.unregister(session_id, call)
         await call.close()
+        await _announce_media_lost(session_id, uuid.UUID(str(grant.tenant_id)))

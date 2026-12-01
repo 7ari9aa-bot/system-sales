@@ -20,6 +20,11 @@ VOICE_SESSION_STREAM = "voice.sessions"
 EVENT_STARTED = "started"
 EVENT_RESUMED = "resumed"
 EVENT_STATE_CHANGED = "state_changed"
+#: The audio socket went away while the call was still live. The session is NOT closed: the
+#: browser reconnects to the same call, and a drop that is really a hang-up ends in ``ended``
+#: when the close arrives. This exists so the rest of the system hears the gap instead of
+#: waiting for a call that already lost its media.
+EVENT_DISCONNECTED = "disconnected"
 
 
 def session_event(
