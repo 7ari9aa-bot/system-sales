@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import json
+import logging
 import uuid
 from typing import Annotated
 
@@ -43,6 +44,8 @@ from app.modules.voice.runtime.stream_ticket import (
     StreamTicketUnavailable,
 )
 from app.modules.voice.security.capabilities import ChannelType
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/voice", tags=["voice"])
 
@@ -250,6 +253,27 @@ async def open_stream_ticket(ctx: VoiceCtx, session_id: uuid.UUID) -> StreamTick
     )
 
 
+async def _call_config(tenant_id) -> dict:
+    """The persona a call opens with, read from the shop's own row.
+
+    A settings read must never be the reason a call cannot start: if the read fails the call is
+    opened with the default profile, which still carries instructions, instead of an empty prompt.
+    """
+    from app.core.db import get_sessionmaker
+    from app.modules.voice.application.voice_profile import (
+        ShopVoiceSettings,
+        call_config_for,
+        shop_voice_settings,
+    )
+
+    try:
+        async with get_sessionmaker()() as session:
+            return call_config_for(await shop_voice_settings(session, tenant_id))
+    except Exception:  # noqa: BLE001 - a call is more important than the persona read
+        logger.warning("voice.persona_read_failed tenant=%s", tenant_id, exc_info=True)
+        return call_config_for(ShopVoiceSettings())
+
+
 def control_frame(text: str) -> str | None:
     """The one control the browser may send on the audio socket: "interrupt".
 
@@ -302,6 +326,7 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
             tenant_id=grant.tenant_id,
             user_id=grant.user_id,
             send_audio=websocket.send_bytes,
+            config=await _call_config(grant.tenant_id),
         )
     except (GptLiveUnavailable, MediaPlaneUnavailable):
         await websocket.close(code=1011)

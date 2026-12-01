@@ -231,3 +231,43 @@ def _language_name(code: str) -> str:
         "ja": "japanese",
         "ko": "korean",
     }.get(code, code)
+
+async def shop_voice_settings(session, tenant_id) -> ShopVoiceSettings:
+    """What the shop already knows about itself, read once when a call opens.
+
+    The profile used to be built nowhere in production: the resolver and its tests existed, but no
+    caller passed the result to the gateway, so every call reached the model with an empty
+    instruction block and spoke in no shop's voice. The shop's own row is the whole input: its name
+    (what the caller hears it call itself), its country (which dialect), and the dialect the owner
+    chose. A shop with no row, or a dialect string the catalog does not list, still gets a profile
+    rather than an empty prompt — a call without a persona is the bug, not the fallback.
+    """
+    import uuid as _uuid
+
+    from sqlalchemy import select as sa_select
+
+    from app.modules.identity.models import Tenant
+
+    tenant = (
+        await session.execute(sa_select(Tenant).where(Tenant.id == _uuid.UUID(str(tenant_id))))
+    ).scalar_one_or_none()
+    if tenant is None:
+        return ShopVoiceSettings()
+    dialect: ArabicDialect | None = None
+    raw = getattr(tenant, "dialect", None)
+    if raw:
+        try:
+            dialect = ArabicDialect(raw)
+        except ValueError:
+            dialect = None
+    return ShopVoiceSettings(
+        country_code=getattr(tenant, "country_code", None) or "EG",
+        language=(getattr(tenant, "language", None) or "ar"),
+        dialect=dialect,
+        shop_name=(tenant.name or "").strip(),
+    )
+
+
+def call_config_for(settings: ShopVoiceSettings) -> dict[str, str]:
+    """The session config a call is opened with: one voice, and a persona that is never empty."""
+    return session_start_config(resolve_voice_profile(settings))
