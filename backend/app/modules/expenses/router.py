@@ -14,10 +14,17 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
+from app.modules.applications.dependencies import workspace_gate
 from app.modules.expenses.service import ExpenseService
-from app.modules.identity.deps import TenantContext, require_permission
+from app.modules.identity.deps import TenantContext, get_tenant_ctx, require_permission
 
-router = APIRouter(prefix="/expenses", tags=["expenses"])
+
+async def _expenses_gate(ctx: TenantContext = Depends(get_tenant_ctx)):
+    """Expenses are part of the core retail product, so they answer to it."""
+    return await workspace_gate("retail.core", ctx)
+
+
+router = APIRouter(prefix="/expenses", tags=["expenses"], dependencies=[Depends(_expenses_gate)])
 
 ReadCtx = Annotated[TenantContext, Depends(require_permission("orders:read"))]
 PostCtx = Annotated[TenantContext, Depends(require_permission("orders:write"))]
