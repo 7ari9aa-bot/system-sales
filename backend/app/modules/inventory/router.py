@@ -81,7 +81,8 @@ async def list_movements(
     variant_id: uuid.UUID | None = None,
     reason: Annotated[str | None, Query(pattern=MOVEMENT_REASON_FILTER_PATTERN)] = None,
     reservation_id: uuid.UUID | None = None,
-    limit: int = 50,
+    limit: Annotated[int, Query(ge=1, le=500)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ):
     """The stock ledger, newest first.
 
@@ -89,6 +90,12 @@ async def list_movements(
     returns the hold row behind that reservation plus every release row that
     names it. `reason` is filtered against the closed vocabulary, so a typo is a
     422 rather than a silently empty 200.
+
+    `offset` walks the ledger a page at a time. Without it the only window a
+    caller could see was the newest `limit` rows, so the movements screen — which
+    searched and date-filtered what it had already loaded — showed an empty month
+    to any shop past that count and totalled only the window. The service always
+    paged; the route simply never said so.
     """
     rows = await InventoryService.list_movements(
         ctx.session,
@@ -97,6 +104,7 @@ async def list_movements(
         reason=reason,
         reservation_id=reservation_id,
         limit=limit,
+        offset=offset,
     )
     from app.modules.identity.service import UserService
 

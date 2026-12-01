@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { movementsFromApi, movementsQuery, reasonLabel } from "./movementsAdapter";
+import {
+  MOVEMENTS_PAGE,
+  fetchAllMovements,
+  movementsFromApi,
+  movementsQuery,
+  reasonLabel,
+} from "./movementsAdapter";
 
 const row = (over = {}) => ({
   id: "m", variant_id: "v1", warehouse_id: "w1", direction: "in", quantity: 5, reason: "purchase",
@@ -87,6 +93,63 @@ describe("labels and query", () => {
     expect(q.get("variant_id")).toBe("v1");
     expect(q.has("reason")).toBe(false);
     expect(q.get("limit")).toBe("500");
+  });
+  it("sends offset only when there is one, so page one stays the plain query", () => {
+    expect(new URLSearchParams(movementsQuery({})).has("offset")).toBe(false);
+    expect(new URLSearchParams(movementsQuery({ offset: 0 })).has("offset")).toBe(false);
+    expect(new URLSearchParams(movementsQuery({ offset: 500 })).get("offset")).toBe("500");
+  });
+});
+
+describe("fetchAllMovements — the whole ledger, not the newest window", () => {
+  const row = (n) => ({ id: `m${n}`, variant_id: "v1", reason: "sale" });
+
+  it("walks every page and stops at the first short one", async () => {
+    const full = Array.from({ length: MOVEMENTS_PAGE }, (_, i) => row(i));
+    const pages = [full, [row(9001), row(9002)]];
+    const seen = [];
+    const all = await fetchAllMovements(async (query) => {
+      seen.push(new URLSearchParams(query).get("offset"));
+      return pages[seen.length - 1];
+    });
+    // Both pages are kept, in order: the tail is not dropped for being short.
+    expect(all).toHaveLength(MOVEMENTS_PAGE + 2);
+    expect(all[all.length - 1].id).toBe("m9002");
+    // First page carries no offset, the second asks for the second window.
+    expect(seen).toEqual([null, String(MOVEMENTS_PAGE)]);
+  });
+
+  it("stops on an empty page instead of asking forever", async () => {
+    let calls = 0;
+    const all = await fetchAllMovements(async () => {
+      calls += 1;
+      return [];
+    });
+    expect(all).toEqual([]);
+    expect(calls).toBe(1);
+  });
+
+  it("carries the reason into every page, so pages are windows of the same filter", async () => {
+    const reasons = [];
+    await fetchAllMovements(
+      async (query) => {
+        reasons.push(new URLSearchParams(query).get("reason"));
+        return [];
+      },
+      { reason: "sale" },
+    );
+    expect(reasons).toEqual(["sale"]);
+  });
+
+  it("refuses to loop past the page ceiling and says so", async () => {
+    await expect(
+      fetchAllMovements(async () => Array.from({ length: MOVEMENTS_PAGE }, (_, i) => row(i))),
+    ).rejects.toThrow(/لا ينتهي/);
+  });
+
+  it("treats a non-array answer as the end, not as rows", async () => {
+    const all = await fetchAllMovements(async () => null);
+    expect(all).toEqual([]);
   });
 });
 

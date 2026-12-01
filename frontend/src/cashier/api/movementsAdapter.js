@@ -77,13 +77,42 @@ export function movementsFromApi(raw) {
   });
 }
 
-/** Query string for the ledger of one variant. */
-export function movementsQuery({ variantId, reason, limit = 200 } = {}) {
+/** Query string for the ledger of one variant, or one page of the whole ledger. */
+export function movementsQuery({ variantId, reason, limit = 200, offset = 0 } = {}) {
   const q = new URLSearchParams();
   if (variantId) q.set("variant_id", variantId);
   if (reason && reason in REASON_LABEL) q.set("reason", reason);
   q.set("limit", String(Math.max(1, Math.min(Number(limit) || 200, 500))));
+  if (offset) q.set("offset", String(Math.max(0, Number(offset) || 0)));
   return q.toString();
+}
+
+/** The page size the whole-ledger screen asks for. 500 is the server's ceiling. */
+export const MOVEMENTS_PAGE = 500;
+
+/** How many pages the ledger may be walked before we refuse to keep asking. */
+export const MOVEMENTS_MAX_PAGES = 60;
+
+/**
+ * EVERY movement matching the filter, page by page.
+ *
+ * `GET /inventory/movements` returns one page and no total, and the movements screen searches,
+ * date-filters, totals and exports what it holds. Asking for a single page meant a shop past that
+ * count was told an older month held no movements at all, and its totals and CSV covered only the
+ * newest page. `offset` is what makes the whole ledger reachable; the last page is the first one
+ * shorter than a page, because the endpoint reports no count.
+ */
+export async function fetchAllMovements(fetchPage, { reason } = {}) {
+  const all = [];
+  for (let page = 0; page < MOVEMENTS_MAX_PAGES; page += 1) {
+    const rows = await fetchPage(
+      movementsQuery({ reason, limit: MOVEMENTS_PAGE, offset: page * MOVEMENTS_PAGE })
+    );
+    const list = Array.isArray(rows) ? rows : [];
+    all.push(...list);
+    if (list.length < MOVEMENTS_PAGE) return all;
+  }
+  throw new Error("سجل الحركات لا ينتهي. أبلغ الدعم الفني قبل الاعتماد على الأرقام.");
 }
 
 /**

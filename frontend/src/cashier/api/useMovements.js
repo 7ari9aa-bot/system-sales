@@ -1,6 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { posApi } from "./posApi";
-import { describeMovements, movementsFromApi, movementsQuery } from "./movementsAdapter";
+import {
+  describeMovements,
+  fetchAllMovements,
+  movementsFromApi,
+  movementsQuery,
+} from "./movementsAdapter";
 import { STOCK_LIMIT, stockQuery, stockRowFromApi } from "./stockAdapter";
 
 export const MOVEMENTS_KEY = ["cashier", "movements"];
@@ -15,13 +20,21 @@ export function useVariantMovements(variantId) {
   });
 }
 
-/** The whole stock ledger (newest first) with each row's product, colour/size and SKU filled in. */
-export function useAllMovements({ reason, limit = 500 } = {}) {
-  const query = movementsQuery({ reason, limit });
+/**
+ * The WHOLE stock ledger (newest first) with each row's product, colour/size and SKU filled in.
+ *
+ * Walked page by page, not read as one window: the screen filters, totals and exports what it holds,
+ * so a single page made every number on it a number about the window. The stock list is read once,
+ * because it only answers "which variant is this row about".
+ */
+export function useAllMovements({ reason } = {}) {
   return useQuery({
-    queryKey: [...MOVEMENTS_KEY, "all", query],
+    queryKey: [...MOVEMENTS_KEY, "all", { reason: reason ?? "" }],
     queryFn: async () => {
-      const [ledger, stock] = await Promise.all([posApi.movements(query), posApi.stock(stockQuery({ limit: STOCK_LIMIT }))]);
+      const [ledger, stock] = await Promise.all([
+        fetchAllMovements((query) => posApi.movements(query), { reason }),
+        posApi.stock(stockQuery({ limit: STOCK_LIMIT })),
+      ]);
       const variants = new Map(stock.map(stockRowFromApi).map((r) => [r.id, r]));
       return describeMovements(movementsFromApi(ledger), variants);
     },

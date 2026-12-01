@@ -52,7 +52,16 @@ def _permission_codes(routes, path: str, method: str) -> set[str]:
     raise AssertionError(f"{method} {path} is not routed")
 
 
-def _app_for(db: AsyncSession, tenant_id: uuid.UUID, *, permissions: set[str]):
+async def _app_for(db: AsyncSession, tenant_id: uuid.UUID, *, permissions: set[str]):
+    """The real app, with the caller's permissions overridden and the product bought.
+
+    `retail.core` is the subscription the inventory routes sit behind, so without a live one the
+    gate answers 403 before the route's own permission check or its request validation ever runs —
+    every case below would then be testing the gate instead of what it names.
+    """
+    from tests._pos_helpers import entitle_retail_core
+
+    await entitle_retail_core(db, tenant_id)
     ctx = TenantContext(
         session=db,
         user=AuthedUser(id=uuid.uuid4(), tenant_id=tenant_id, role_code="staff"),
@@ -153,7 +162,7 @@ async def test_the_movement_route_refuses_a_member_without_the_permission(
     db: AsyncSession, tenant_ctx, stocked
 ) -> None:
     variant, warehouse = stocked
-    app = _app_for(db, tenant_ctx.tenant_id, permissions={"inventory:read"})
+    app = await _app_for(db, tenant_ctx.tenant_id, permissions={"inventory:read"})
 
     response = await _post_movement(app, _movement_payload(variant, warehouse))
 
@@ -168,7 +177,7 @@ async def test_the_movement_route_accepts_a_member_who_has_it(
     from app.modules.inventory.service import InventoryService
 
     variant, warehouse = stocked
-    app = _app_for(db, tenant_ctx.tenant_id, permissions={"inventory:write"})
+    app = await _app_for(db, tenant_ctx.tenant_id, permissions={"inventory:write"})
 
     response = await _post_movement(
         app, _movement_payload(variant, warehouse, direction="out", quantity=2, reason="damage")
@@ -195,7 +204,7 @@ async def test_a_junk_reason_is_refused_before_anything_is_written(
     """M9's other half: the gate says WHO may write; the closed vocabulary says
     WHAT may be written. 422 from the request model, and no ledger row."""
     variant, warehouse = stocked
-    app = _app_for(db, tenant_ctx.tenant_id, permissions={"inventory:write"})
+    app = await _app_for(db, tenant_ctx.tenant_id, permissions={"inventory:write"})
 
     response = await _post_movement(
         app, _movement_payload(variant, warehouse, quantity=1, reason=reason)

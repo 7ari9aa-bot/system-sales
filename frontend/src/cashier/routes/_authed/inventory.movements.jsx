@@ -20,8 +20,6 @@ import { exportCsv } from "@/cashier/lib/exportCsv";
 const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/3dfcc7412_generated_image.png";
 const HERO_ALT = "صناديق وملابس على رفوف المخزن مع سجل جرد";
 
-const LEDGER_WINDOW = 500; // matches the limit asked of the server
-
 const EXPORT_COLUMNS = [
   { header: "التاريخ", value: (m) => fmtDateTime(m.date) },
   { header: "المنتج", key: "productName" },
@@ -42,8 +40,8 @@ export default function MovementsPage() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
 
-  // The type filter runs on the server so it reaches movements beyond the loaded window; search and
-  // dates narrow what is loaded.
+  // The type filter runs on the server and the hook walks the whole ledger page by page, so search,
+  // dates, totals and the export all describe every movement the shop has, not the newest window.
   const { data: loaded = [], isPending, error: loadError, refetch } = useAllMovements({ reason: type });
   const rows = loaded.filter((m) => {
     const t = term.trim().toLowerCase();
@@ -90,11 +88,6 @@ export default function MovementsPage() {
         <div role="alert" className="mb-3 flex items-center justify-between rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
           <span>تعذّر تحميل بيانات حركة الأصناف، يُرجى المحاولة مجدداً.</span>
           <Button variant="outline" onClick={() => refetch()}>إعادة المحاولة</Button>
-        </div>
-      ) : null}
-      {!loadError && loaded.length >= LEDGER_WINDOW ? (
-        <div className="mb-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-          المعروض هنا آخر {fmtInt(LEDGER_WINDOW)} حركة مسجلة فقط. للاطلاع على الحركات الأقدم لموديل محدد، افتح تفاصيل المنتج من شاشة المخزون.
         </div>
       ) : null}
 
