@@ -23,6 +23,7 @@ from typing import Protocol
 from app.core.errors import ConflictError, NotFoundError
 from app.modules.voice.domain.personas import PersonaType, PrincipalType
 from app.modules.voice.domain.states import (
+    IllegalTransition,
     VoiceSessionState,
     agent_may_speak,
     next_session_state,
@@ -328,8 +329,17 @@ class VoiceSessionManager:
         self, record: VoiceSessionRecord, target: VoiceSessionState
     ) -> VoiceSessionRecord:
         if session_is_terminal(record.state):
-            raise ConflictError(f"voice session is already {record.state}")
-        state = next_session_state(record.state, target)
+            raise ConflictError(f"voice session is already {record.state.value}")
+        try:
+            state = next_session_state(record.state, target)
+        except IllegalTransition as exc:
+            # The machine refuses the move with a plain exception, and nothing between here and
+            # the route catches it: pressing stop during a human takeover answered 500, which a
+            # caller reads as "the call is broken" rather than "that move is not allowed". The
+            # refusal is the machine's rule, so it is reported as a conflict, not swallowed.
+            raise ConflictError(
+                f"voice session cannot move from {record.state.value} to {target.value}"
+            ) from exc
         return await self._save(replace(record, state=state))
 
     async def _save(self, record: VoiceSessionRecord) -> VoiceSessionRecord:
