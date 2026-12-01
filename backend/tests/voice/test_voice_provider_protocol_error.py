@@ -58,9 +58,7 @@ def _wire(monkeypatch, *, changed: bool):
 
         async def close_if_live(self, session_id, *, reason, tenant_id):
             calls.append({"session_id": session_id, "reason": reason, "tenant_id": tenant_id})
-            record = type(
-                "Record", (), {"state": type("S", (), {"value": "CLOSED"})()}
-            )()
+            record = type("Record", (), {"state": type("S", (), {"value": "CLOSED"})()})()
             return record, changed
 
     async def _emit(_session, **kwargs):
