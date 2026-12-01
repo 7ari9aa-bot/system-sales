@@ -1,0 +1,254 @@
+import { expect, test } from "@playwright/test";
+
+// The call path, end to end: the button opens a session, the socket opens with a one-use ticket,
+// what the server heard and answered shows up on the call screen while the call runs, the thread
+// the session owns is adopted by the page and reaches the sidebar, and ending the call leaves no
+// trace on the next one. Only HTTP, the socket and the browser's audio stack are faked.
+//
+// This is the seam that broke twice: the session owned a thread the page never adopted (the
+// transcript was written into a conversation nobody could open), and the composer carried the
+// `threadId` prop twice so a revert silently pointed the call at the wrong thread. The duplicate
+// prop is held by `react/jsx-no-duplicate-props` in eslint.config.js; the adoption is held here.
+
+const DESKTOP = { width: 1366, height: 800 };
+const OPEN_THREAD = {
+  id: "11111111-1111-4111-8111-111111111111",
+  title: "محادثة مفتوحة",
+  status: "active",
+  context: {},
+  created_at: "2026-11-30T10:00:00Z",
+  updated_at: "2026-11-30T10:05:00Z",
+  last_message_at: "2026-11-30T10:05:00Z",
+};
+const CALL_THREAD = {
+  id: "22222222-2222-4222-8222-222222222222",
+  title: "مكالمة صوتية جديدة",
+  status: "active",
+  context: {},
+  created_at: "2026-12-01T10:00:00Z",
+  updated_at: "2026-12-01T10:05:00Z",
+  last_message_at: "2026-12-01T10:05:00Z",
+};
+
+/** A stand-in for the sales-chat API and the voice socket. `state` is what the test asserts on. */
+async function mockCallDay(page, { withThread = false } = {}) {
+  const state = {
+    sessions: [],
+    tickets: [],
+    sent: [],
+    interrupts: [],
+    threadLists: 0,
+    messageLists: [],
+    lines: [],
+  };
+  let threads = withThread ? [OPEN_THREAD] : [];
+  let sessionCount = 0;
+
+  await page.context().addCookies([{ name: "csrf_token", value: "ui-test", url: "http://127.0.0.1:4173" }]);
+  await page.addInitScript(() => localStorage.setItem("salesos.lang", "ar"));
+
+  // The socket the page opens for a session. The server side of it is the test's.
+  await page.routeWebSocket(/\/api\/v1\/voice\/sessions\/[^/]+\/stream/, (ws) => {
+    state.lines.push("open");
+    ws.onMessage((message) => {
+      // The microphone sends PCM16 forever; only the JSON control frames matter here.
+      if (typeof message !== "string") return;
+      try {
+        state.sent.push(JSON.parse(message));
+      } catch {
+        state.sent.push(message);
+      }
+    });
+    // Everything the test needs to say to the page goes through this handle.
+    globalThis.__callSocket = ws;
+  });
+
+  await page.route("**/api/v1/**", (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const path = url.pathname.replace("/api/v1", "");
+
+    if (path === "/auth/me") {
+      return route.fulfill({
+        json: {
+          id: "u",
+          email: "ui@example.com",
+          full_name: "Merchant",
+          is_active: true,
+          tenants: [{ id: "tenant", name: "Shop", role_code: "owner" }],
+        },
+      });
+    }
+    if (path === "/ai/sales-chat/threads" && req.method() === "GET") {
+      state.threadLists += 1;
+      return route.fulfill({ json: threads });
+    }
+    const messages = path.match(/^\/ai\/sales-chat\/threads\/([^/]+)\/messages$/);
+    if (messages && req.method() === "GET") {
+      state.messageLists.push(messages[1]);
+      // The server writes the spoken turns into the thread the session owns.
+      const rows =
+        messages[1] === CALL_THREAD.id
+          ? [
+              {
+                id: "m-call-2",
+                thread_id: CALL_THREAD.id,
+                sequence_no: 2,
+                role: "assistant",
+                status: "completed",
+                content: "بعت ١٤ قميص الشهر ده.",
+                structured_content: null,
+                run_id: null,
+                analysis_id: null,
+                error_code: null,
+                created_at: "2026-12-01T10:05:00Z",
+              },
+              {
+                id: "m-call-1",
+                thread_id: CALL_THREAD.id,
+                sequence_no: 1,
+                role: "user",
+                status: "completed",
+                content: "كام قميص بعت الشهر ده؟",
+                structured_content: null,
+                run_id: null,
+                analysis_id: null,
+                error_code: null,
+                created_at: "2026-12-01T10:04:00Z",
+              },
+            ]
+          : [];
+      return route.fulfill({ json: rows });
+    }
+    if (path === "/voice/sessions" && req.method() === "POST") {
+      const body = req.postDataJSON() ?? {};
+      sessionCount += 1;
+      const threadId = body.thread_id ?? CALL_THREAD.id;
+      if (!body.thread_id) threads = [CALL_THREAD, ...threads];
+      // `thread_id` here is what the page ASKED for; `owned_thread_id` is what the server chose.
+      state.sessions.push({ ...body, session_id: `sess-${sessionCount}`, owned_thread_id: threadId });
+      // The real response carries both ids: the session, and the conversation it owns.
+      return route.fulfill({
+        status: 201,
+        json: { session_id: `sess-${sessionCount}`, thread_id: threadId, state: "created" },
+      });
+    }
+    const ticket = path.match(/^\/voice\/sessions\/([^/]+)\/stream-ticket$/);
+    if (ticket && req.method() === "POST") {
+      state.tickets.push(ticket[1]);
+      return route.fulfill({
+        json: { ticket: "one-use", path: `/voice/sessions/${ticket[1]}/stream` },
+      });
+    }
+    return route.fulfill({ json: [] });
+  });
+
+  return { state, say: (frame) => globalThis.__callSocket.send(JSON.stringify(frame)) };
+}
+
+async function open(page, options = {}) {
+  await page.setViewportSize(DESKTOP);
+  const day = await mockCallDay(page, options);
+  await page.goto("/sales-assistant");
+  await page.waitForLoadState("networkidle");
+  return day;
+}
+
+/** A live call: press the button and wait until the screen says the socket is open. */
+async function startCall(page, day) {
+  await page.getByTestId("assistant-call").click();
+  await expect(page.getByTestId("voice-screen")).toBeVisible();
+  await expect.poll(() => day.state.lines.length).toBe(1);
+  await expect(page.getByTestId("voice-screen-state")).toContainText("تتحدث");
+}
+
+test("a call from the empty screen owns a thread, and the page and the sidebar adopt it", async ({ page }) => {
+  const day = await open(page, { withThread: false });
+  const threadsBefore = day.state.threadLists;
+
+  await startCall(page, day);
+
+  // The session was opened for this tab with no thread, so the server picks the conversation.
+  expect(day.state.sessions[0].channel).toBe("web_voice");
+  expect(day.state.sessions[0].thread_id).toBeUndefined();
+  expect(day.state.sessions[0].client_key).toBeTruthy();
+
+  // A one-use ticket for that session, and the socket asked for it.
+  expect(day.state.tickets).toEqual(["sess-1"]);
+
+  // The page moved onto the thread the session returned: it re-read the thread list and the
+  // messages of THAT thread, not of an empty screen.
+  await expect.poll(() => day.state.threadLists).toBeGreaterThan(threadsBefore);
+  await expect.poll(() => day.state.messageLists).toContain(CALL_THREAD.id);
+  await expect(page.getByText(CALL_THREAD.title, { exact: true }).first()).toBeVisible();
+});
+
+test("what the server heard and answered shows on the call screen while the call runs", async ({ page }) => {
+  const day = await open(page);
+  await startCall(page, day);
+
+  day.say({ type: "transcript", role: "user", text: "كام قميص بعت الشهر ده؟" });
+  await expect(page.getByTestId("voice-screen-line-user")).toHaveText("كام قميص بعت الشهر ده؟");
+
+  day.say({ type: "transcript", role: "assistant", text: "بعت ١٤ قميص الشهر ده." });
+  await expect(page.getByTestId("voice-screen-line-assistant")).toHaveText("بعت ١٤ قميص الشهر ده.");
+
+  // A frame that is not a transcript is not guessed at: no line, no crash.
+  day.say({ type: "ping", role: "user", text: "مش كلام" });
+  day.say({ type: "transcript", role: "nobody", text: "دور غريب" });
+  await expect(page.getByTestId("voice-screen-transcript").getByRole("listitem")).toHaveCount(2);
+});
+
+test("a call started inside an open thread continues that thread instead of opening a new one", async ({ page }) => {
+  const day = await open(page, { withThread: true });
+  await page.getByText(OPEN_THREAD.title, { exact: true }).first().click();
+
+  await startCall(page, day);
+
+  // The open thread travelled with the session request, so the spoken turns land where the owner
+  // is looking instead of in a second conversation he never sees.
+  expect(day.state.sessions[0].thread_id).toBe(OPEN_THREAD.id);
+  expect(day.state.sessions[0].client_key).toBeTruthy();
+  // No new thread appeared in the list.
+  await expect(page.getByText(CALL_THREAD.title, { exact: true })).toHaveCount(0);
+});
+
+test("the interrupt button tells the live socket to drop the rest of the answer", async ({ page }) => {
+  const day = await open(page);
+  await startCall(page, day);
+
+  // The composer sits behind the call screen, so the button that is actually reachable is the
+  // one on the screen itself.
+  await page.getByTestId("voice-screen-interrupt").click();
+  await expect.poll(() => day.state.sent.filter((m) => m?.type === "interrupt").length).toBe(1);
+  // Barge-in keeps the call open: the caller is still talking.
+  await expect(page.getByTestId("voice-screen")).toBeVisible();
+});
+
+test("ending a call clears the screen and the next call starts with no old lines", async ({ page }) => {
+  const day = await open(page);
+  await startCall(page, day);
+  day.say({ type: "transcript", role: "assistant", text: "بعت ١٤ قميص الشهر ده." });
+  await expect(page.getByTestId("voice-screen-line-assistant")).toBeVisible();
+
+  await page.getByTestId("voice-screen-close").click();
+  await expect(page.getByTestId("voice-screen")).toBeHidden();
+
+  // A second call: a fresh screen, and nothing from the first call leaks into it.
+  await page.getByTestId("assistant-call").click();
+  await expect(page.getByTestId("voice-screen")).toBeVisible();
+  await expect(page.getByTestId("voice-screen-transcript")).toHaveCount(0);
+});
+
+test("the spoken turns reach the thread on screen once the call ends", async ({ page }) => {
+  const day = await open(page);
+  await startCall(page, day);
+
+  await page.getByTestId("voice-screen-close").click();
+  await expect(page.getByTestId("voice-screen")).toBeHidden();
+
+  // The page re-reads the thread the session wrote into, so the conversation the owner just had
+  // is in the chat behind the call screen instead of only in the database.
+  await expect.poll(() => day.state.messageLists.filter((id) => id === CALL_THREAD.id).length).toBeGreaterThan(0);
+  await expect(page.getByText("بعت ١٤ قميص الشهر ده.").first()).toBeVisible();
+});

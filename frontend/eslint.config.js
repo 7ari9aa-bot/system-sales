@@ -41,6 +41,10 @@ export default [
       // missing import shipped and crashed the whole shell at render: `ChannelSectionPage is
       // not defined` took 51 live specs down while lint stayed green. This is that gate.
       "react/jsx-no-undef": "error",
+      // A prop written twice on one element silently keeps the last one. The assistant composer
+      // carried `threadId` twice after a revert, so the call and the page could point at different
+      // conversations with nothing failing. The recommended preset does not include this rule.
+      "react/jsx-no-duplicate-props": ["error", { ignoreCase: false }],
       "react/jsx-uses-react": "error",
       "unused-imports/no-unused-imports": "error",
       "unused-imports/no-unused-vars": [
