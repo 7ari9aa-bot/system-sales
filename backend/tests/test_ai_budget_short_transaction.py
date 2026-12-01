@@ -86,3 +86,39 @@ async def test_the_voice_turn_marks_its_session(monkeypatch):
 
     source = inspect.getsource(browser_call._turn_runner)
     assert "SHORT_TRANSACTION_FLAG" in source, "the voice turn no longer marks its session"
+
+
+@pytest.mark.asyncio
+async def test_the_voice_turn_marks_its_session_before_the_turn_runs():
+    """The mark is worthless if it lands after the reservation has already been taken.
+
+    The reservation happens inside ``run_voice_turn``; a mark set after that call would
+    arrive too late and the call would keep the old, lock-holding behaviour while the
+    test above still passed on the flag's name alone.
+    """
+    import inspect
+
+    from app.modules.voice.application import browser_call
+
+    source = inspect.getsource(browser_call._turn_runner)
+    mark_at = source.find("SHORT_TRANSACTION_FLAG] = True")
+    turn_at = source.find("run_voice_turn(")
+    assert mark_at != -1, "the voice turn no longer marks its session"
+    assert turn_at != -1, "the voice turn no longer runs a turn"
+    assert mark_at < turn_at, "the mark must be set before the turn that reserves budget"
+
+
+@pytest.mark.asyncio
+async def test_a_typed_turn_does_not_mark_its_session():
+    """A chat turn's transaction ends with the answer, so it keeps the old behaviour.
+
+    Marking it too would move every HTTP turn onto a second connection for nothing.
+    """
+    import inspect
+
+    from app.modules.ai import gateway
+
+    source = inspect.getsource(gateway)
+    assert "SHORT_TRANSACTION_FLAG" not in source, (
+        "only a long-lived turn (the voice call) may ask for the short transaction"
+    )
