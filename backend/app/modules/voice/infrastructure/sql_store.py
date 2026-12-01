@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.voice.application.session_manager import VoiceSessionRecord
@@ -103,6 +103,23 @@ class SqlSessionStore:
         if row is None or VoiceSessionState(row.state) not in _LIVE:
             return None
         return _to_record(row)
+
+    async def count_live(self, tenant_id: uuid.UUID) -> int:
+        """Count this shop's open calls, ignoring leases the sweeper is about to collect."""
+        now = datetime.now(UTC)
+        return int(
+            (
+                await self._session.execute(
+                    select(func.count())
+                    .select_from(VoiceSessionRow)
+                    .where(
+                        VoiceSessionRow.tenant_id == tenant_id,
+                        VoiceSessionRow.state.in_([state.value for state in _LIVE]),
+                        or_(VoiceSessionRow.expires_at.is_(None), VoiceSessionRow.expires_at > now),
+                    )
+                )
+            ).scalar_one()
+        )
 
     async def put(self, record: VoiceSessionRecord) -> None:
         values = {

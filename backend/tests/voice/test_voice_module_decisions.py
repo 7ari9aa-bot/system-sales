@@ -39,6 +39,9 @@ LIVE: dict[str, str] = {
         "routes HTTP control commands to the live call"
     ),
     "app.modules.voice.application.session_events": "emits session events to the outbox",
+    "app.modules.voice.application.limits": (
+        "the ceilings on live calls per shop and on opens per caller"
+    ),
     "app.modules.voice.application.session_reaper": (
         "closes calls that never reached audio, swept by the scheduler worker"
     ),

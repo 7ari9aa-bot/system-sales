@@ -46,7 +46,9 @@ class _DbStub:
 
     async def execute(self, _statement: object) -> object:
         row = self.row
-        return SimpleNamespace(scalar_one_or_none=lambda: row)
+        # ``scalar_one`` answers the count behind the live-call ceiling: this stub has no shop at
+        # the ceiling, so it reports the one row it was built with.
+        return SimpleNamespace(scalar_one_or_none=lambda: row, scalar_one=lambda: 1)
 
     async def flush(self) -> None:
         self.flushed += 1

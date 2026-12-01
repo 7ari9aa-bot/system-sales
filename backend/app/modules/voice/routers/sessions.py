@@ -23,12 +23,19 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.errors import (
     NotFoundError,
     PermissionDeniedError,
+    RateLimitExceededError,
     StorageUnavailableError,
 )
 from app.modules.ai.routers._deps import require_ai_entitlement
 from app.modules.identity.deps import TenantContext, require_permission
 from app.modules.voice.application.browser_call import build_browser_call
 from app.modules.voice.application.control_registry import live_calls
+from app.modules.voice.application.limits import (
+    call_opens,
+    caller_key,
+    cap_reached,
+    ticket_mints,
+)
 from app.modules.voice.application.session_events import (
     EVENT_RESUMED,
     EVENT_STARTED,
@@ -154,6 +161,18 @@ async def start_session(ctx: VoiceCtx, body: StartSessionRequest) -> SessionResp
     # The rest of the platform is told which, in the same commit that opens the call, so a live
     # call count and an "a call began" notification do not have to poll the voice tables.
     existing = await manager.find_open(ctx.tenant_id, body.client_key)
+    if existing is None:
+        # A new call, not a replay of one already running. Both ceilings are checked here, before
+        # anything paid exists: how often this person may open a call, and how many calls the shop
+        # may have live at once. A refused request never creates a session to clean up later.
+        if not call_opens.allow(caller_key(ctx.tenant_id, ctx.user.id)):
+            raise RateLimitExceededError("too many voice calls opened in the last minute")
+        live = await manager.live_count(ctx.tenant_id)
+        if cap_reached(live):
+            logger.info("voice.call_cap_reached tenant=%s live=%s", ctx.tenant_id, live)
+            raise RateLimitExceededError(
+                "this shop already has the maximum number of live voice calls"
+            )
     record = await manager.start(
         principal_type=PrincipalType.MERCHANT_USER,
         principal_id=ctx.user.id,
@@ -304,6 +323,9 @@ async def open_stream_ticket(ctx: VoiceCtx, session_id: uuid.UUID) -> StreamTick
     a minute — long enough to open one stream, too short to be worth stealing.
     """
     record = await _authorized(ctx, session_id)
+    # A ticket is a door to a paid provider session, so it is minted at a human rate, not a loop's.
+    if not ticket_mints.allow(caller_key(ctx.tenant_id, ctx.user.id)):
+        raise RateLimitExceededError("too many stream tickets requested in the last minute")
     try:
         issuer = _stream_issuer()
     except StreamTicketUnavailable as exc:

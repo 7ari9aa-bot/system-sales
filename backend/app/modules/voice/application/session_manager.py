@@ -102,6 +102,10 @@ class SessionStore(Protocol):
         self, tenant_id: uuid.UUID, client_key: str
     ) -> VoiceSessionRecord | None: ...
 
+    async def count_live(self, tenant_id: uuid.UUID) -> int:
+        """How many calls this shop has open right now, in the caller's own scope."""
+        ...
+
 
 class InMemorySessionStore:
     """The store tests use, and the reference for the SQL one that follows it."""
@@ -137,6 +141,13 @@ class InMemorySessionStore:
             if record.tenant_id == tenant_id and record.client_key == client_key:
                 return record
         return None
+
+    async def count_live(self, tenant_id: uuid.UUID) -> int:
+        return sum(
+            1
+            for record in self._records.values()
+            if record.tenant_id == tenant_id and record.state in _LIVE_STATES
+        )
 
 
 #: States in which the agent has not spoken yet, so "interrupt" has nothing to stop.
@@ -209,6 +220,10 @@ class VoiceSessionManager:
         record = await self._move(record, VoiceSessionState.AUTHENTICATING)
         record = await self._move(record, VoiceSessionState.CONFIGURING)
         return record
+
+    async def live_count(self, tenant_id: uuid.UUID) -> int:
+        """How many calls this shop has open, for the ceiling on simultaneous calls."""
+        return await self._store.count_live(tenant_id)
 
     async def find_open(
         self, tenant_id: uuid.UUID, client_key: str | None

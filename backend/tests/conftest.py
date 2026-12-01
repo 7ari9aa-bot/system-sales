@@ -203,3 +203,19 @@ def admin_url() -> str:
             "safely"
         )
     return url
+
+
+@pytest.fixture(autouse=True)
+def _reset_voice_windows():
+    """The voice ceilings count per process, so one test's opens must not refuse the next test's.
+
+    The windows are module state on purpose (a call is bound to the worker that holds its audio),
+    which means the suite has to clear them between tests, exactly as a fresh process would.
+    """
+    from app.modules.voice.application.limits import call_opens, ticket_mints
+
+    call_opens.reset()
+    ticket_mints.reset()
+    yield
+    call_opens.reset()
+    ticket_mints.reset()
