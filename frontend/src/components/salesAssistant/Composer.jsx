@@ -12,6 +12,7 @@ import { MIC_ERROR_TEXT, openVoiceSession, startBrowserCall, STREAM_STATE } from
 import VoiceScreen from "@/voice/VoiceScreen";
 import { createLevelMeter } from "@/voice/orb/levels";
 import { createCallController } from "./callControl";
+import { callButtonAction, PRESS } from "./callButtonPress";
 import { ATTACH_EXTENSIONS, checkAttachment, mergeAttachment } from "./fileAttach";
 import {
   isVoiceSupported,
@@ -111,8 +112,23 @@ export default function Composer({ value, onChange, onSend, disabled, error, onC
   }
 
   const toggleCall = React.useCallback(() => {
-    if (controllerRef.current?.calling) setScreenOpen(false);
-    else {
+    const action = callButtonAction({
+      calling: Boolean(controllerRef.current?.calling),
+      micPrompt,
+    });
+    if (action === PRESS.RESUME_MIC) {
+      // الشاشة فيها الإرشاد: الضغطة بترجّع المايك بدل ما تقفل الشاشة وتخفيه.
+      controllerRef.current
+        ?.resumeMic()
+        .then((resumed) => {
+          if (resumed) setMicPrompt(false);
+        })
+        .catch(() => {});
+      return;
+    }
+    if (action === PRESS.CLOSE) {
+      setScreenOpen(false);
+    } else {
       setCallError(null);
       setCallState(STREAM_STATE.OPENING);
       setMicPrompt(false);
@@ -121,7 +137,7 @@ export default function Composer({ value, onChange, onSend, disabled, error, onC
       setScreenOpen(true);
     }
     controllerRef.current?.toggle();
-  }, []);
+  }, [micPrompt]);
 
   const closeScreen = React.useCallback(() => {
     controllerRef.current?.stop();
