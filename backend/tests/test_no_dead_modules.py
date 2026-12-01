@@ -107,6 +107,13 @@ KNOWN_DEAD_MODULES: dict[str, str] = {
     "app.modules.voice.security.channel_identity": _VOICE_UNWIRED_WHY,
     "app.modules.voice.security.data_egress": _VOICE_UNWIRED_WHY,
     "app.modules.voice.security.identity_verification": _VOICE_UNWIRED_WHY,
+    # Deliberately not wired yet: the mapping from route group to product, kept and coverage-tested
+    # so that enforcement has no undecided route when the installation tables land. Its own
+    # docstring says so ("Nothing gates on this yet"). Drops the day a gate reads it.
+    "app.modules.applications.routing": (
+        "route group -> product map, tested for coverage, waiting on the installation tables; "
+        "nothing gates on it yet by design"
+    ),
     # E-invoicing (ZATCA SA, ETA EG, Peppol AE; commit 33b5364f). The provider engines, the
     # registry and the orchestrating service are built and unit-tested, but no route or worker
     # submits a document yet: a fiscal submission is a per-country rollout decision (certificates,
