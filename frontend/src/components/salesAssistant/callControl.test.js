@@ -250,4 +250,36 @@ describe("callControl and the real audio", () => {
     expect(startCall).toHaveBeenCalledTimes(1);
     expect(controller.calling).toBe(true);
   });
+
+  it("tells the screen which conversation the new session owns", async () => {
+    // مكالمة من شاشة فاضية: من غير المعرّف ده الترانسكريبت بيتكتب في محادثة محدش شايفها.
+    const adopted = vi.fn();
+    const stop = vi.fn();
+    const controller = createCallController({
+      openSession: async () => ({ sessionId: "sess-5", threadId: "thread-77" }),
+      startCall: async ({ sessionId, onState }) => {
+        expect(sessionId).toBe("sess-5");
+        onState(STREAM_STATE.LIVE, "");
+        return { stop, state: STREAM_STATE.LIVE };
+      },
+      onSession: adopted,
+    });
+
+    await controller.toggle();
+
+    expect(adopted).toHaveBeenCalledWith({ threadId: "thread-77" });
+  });
+
+  it("stays quiet when the session joins the conversation already open", async () => {
+    const adopted = vi.fn();
+    const controller = createCallController({
+      openSession: async () => "sess-6",
+      startCall: async () => ({ stop: vi.fn(), state: STREAM_STATE.LIVE }),
+      onSession: adopted,
+    });
+
+    await controller.toggle();
+
+    expect(adopted).not.toHaveBeenCalled();
+  });
 });

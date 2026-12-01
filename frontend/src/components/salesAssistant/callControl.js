@@ -19,6 +19,7 @@ export function createCallController({
   resetSession = null,
   onChange = () => {},
   onEnd = () => {},
+  onSession = () => {},
 }) {
   let handle = null;
   let calling = false;
@@ -66,7 +67,11 @@ export function createCallController({
       }
     };
     const begin = async () => {
-      const sessionId = await openSession();
+      const opened = await openSession();
+      // الجلسة بترجّع المحادثة اللي بتملكها. الشاشة الفاضية بتبنّاها عشان الترانسكريبت
+      // اللي بيتكتب أثناء الكلام يظهر في نفس الشاشة مش في محادثة مخفية.
+      const sessionId = opened?.sessionId ?? opened;
+      if (opened?.threadId) onSession({ threadId: opened.threadId });
       return startCall({ sessionId, onState });
     };
     let call;

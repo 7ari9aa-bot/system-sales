@@ -23,7 +23,7 @@ import {
   voiceErrorKey,
 } from "./voiceInput";
 
-export default function Composer({ value, onChange, onSend, disabled, error, onCallEnd, threadId }) {
+export default function Composer({ value, onChange, onSend, disabled, error, onCallEnd, threadId, onThread }) {
   const { t, lang } = useI18n();
   const ref = React.useRef(null);
   const recRef = React.useRef(null);
@@ -62,6 +62,10 @@ export default function Composer({ value, onChange, onSend, disabled, error, onC
   const threadIdRef = React.useRef(threadId);
   threadIdRef.current = threadId;
 
+  // المحادثة اللي الجلسة فتحتها بنفسها (شاشة فاضية): الصفحة بتحوّلها للمحادثة المفتوحة.
+  const onThreadRef = React.useRef(onThread);
+  onThreadRef.current = onThread;
+
   // عدّاد صوت واحد للمكالمة: المايك وصوت المساعد بيكتبوا فيه، والكرة بتقرأ منه كل فريم.
   // مش state — الصوت بيوصل 20 مرة في الثانية، وإعادة رسم الشجرة مع كل حزمة هتقتل الأداء.
   const meterRef = React.useRef(null);
@@ -96,6 +100,7 @@ export default function Composer({ value, onChange, onSend, disabled, error, onC
         clientKeyRef.current =
           typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `screen-${Date.now()}`;
       },
+      onSession: ({ threadId: adopted }) => onThreadRef.current?.(adopted),
       onChange: ({ calling: next, error, state }) => {
         setCalling(next);
         setCallError(error);

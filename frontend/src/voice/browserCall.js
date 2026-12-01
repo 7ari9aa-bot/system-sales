@@ -107,7 +107,11 @@ export async function openVoiceSession({ apiFn = api, clientKey, threadId } = {}
   });
   // السيرفر بيرجّع `session_id`. القارئ القديم كان بيقرا `id`، فكل دوسة كانت بتفتح جلسة
   // ناجحة (201) وبعدين تقرا null وتقول "الجلسة غير موجودة" من غير ما تطلب تذكرة أصلاً.
-  return session?.session_id ?? session?.id ?? null;
+  const sessionId = session?.session_id ?? session?.id ?? null;
+  if (!sessionId) return null;
+  // الجلسة بتملك محادثة من أول ثانية. الشاشة الفاضية مكانتش بتعرفها، فالترانسكريبت كان
+  // بيتكتب في محادثة محدش يقدر يفتحها. بنرجّعها مع الجلسة عشان الشاشة تتبنّاها.
+  return { sessionId, threadId: session?.thread_id ?? null };
 }
 
 async function defaultWsFactory(url) {

@@ -378,6 +378,12 @@ export default function SalesAssistant() {
         // بعد المكالمة نعيد قراءة نفس الثريد: الترانسكريبت اللي اتكتب على السيرفر
         // أثناء الكلام لازم يظهر في نفس الشاشة، مش في محادثة تانية.
         onCallEnd={() => queryClient.invalidateQueries({ queryKey: messagesKey(activeId), exact: true })}
+        // مكالمة من شاشة فاضية: الجلسة بتفتح محادثة، وبنفتحها هنا بدل ما الترانسكريبت يفضل مخفي.
+        onThread={(openedThreadId) => {
+          setActiveId(openedThreadId);
+          queryClient.invalidateQueries({ queryKey: messagesKey(openedThreadId), exact: true });
+          queryClient.invalidateQueries({ queryKey: ["sales-chat", "threads"] });
+        }}
       />
     </div>
   );

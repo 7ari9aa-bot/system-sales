@@ -97,9 +97,9 @@ describe("openVoiceSession", () => {
   it("sends the caller's client key so a re-press resumes the same session", async () => {
     const apiFn = vi.fn(async () => ({ session_id: "sess-9" }));
 
-    const id = await openVoiceSession({ apiFn, clientKey: "screen-key" });
+    const opened = await openVoiceSession({ apiFn, clientKey: "screen-key" });
 
-    expect(id).toBe("sess-9");
+    expect(opened.sessionId).toBe("sess-9");
     expect(apiFn.mock.calls[0][0]).toBe("/voice/sessions");
     expect(apiFn.mock.calls[0][1].body).toEqual({ channel: "web_voice", client_key: "screen-key" });
   });
@@ -367,9 +367,20 @@ describe("startBrowserCall", () => {
       last_completed_turn: 0,
     }));
 
-    const id = await openVoiceSession({ apiFn, clientKey: "screen-key" });
+    const opened = await openVoiceSession({ apiFn, clientKey: "screen-key" });
 
-    expect(id).toBe("8f14e45f-ceea-467a-9f0b-1c0d1e2f3a4b");
+    expect(opened.sessionId).toBe("8f14e45f-ceea-467a-9f0b-1c0d1e2f3a4b");
+  });
+
+  it("carries the conversation the session owns so an empty screen can adopt it", async () => {
+    const apiFn = vi.fn(async () => ({
+      session_id: "sess-13",
+      thread_id: "thread-99",
+    }));
+
+    const opened = await openVoiceSession({ apiFn, clientKey: "screen-key" });
+
+    expect(opened.threadId).toBe("thread-99");
   });
 
   it("returns null when the server sends no id at all", async () => {
