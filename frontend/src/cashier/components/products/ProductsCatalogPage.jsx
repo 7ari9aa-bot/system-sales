@@ -17,6 +17,8 @@ import { useBrands, useCategories } from "@/cashier/api/useCatalogWrite";
 import { PAGE_SIZE, useCatalogPage, useSetProductStatus } from "@/cashier/api/useCatalogList";
 import { useStockSeasons } from "@/cashier/api/useStock";
 import { PRODUCT_STATUS, priceRangeLabel } from "@/cashier/lib/productRows";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { newProductHref } from "@/products/intake/intakeDraft";
 import { fmtInt, fmtNumber } from "@/cashier/lib/format";
 
 // صفحة المنتجات: سجل الكتالوج. المخزون له شاشته (أرصدة وحركات)، وهنا الموديلات نفسها:
@@ -34,6 +36,8 @@ const TD = "px-4 py-3 text-right text-[13px] text-[#3a342d] align-middle";
 const STATUS_ORDER = ["", "active", "draft", "archived"];
 
 export default function ProductsCatalogPage() {
+  // على الموبايل «إضافة منتج» بيفتح الإدخال السريع بعرض الشاشة، وعلى الديسكتوب النموذج الكامل.
+  const addHref = newProductHref(useIsMobile());
   const [filters, setFilters] = useState({ term: "", categoryId: "", brandId: "", season: "", status: "active", sort: "newest" });
   const [page, setPage] = useState(0);
   const [confirming, setConfirming] = useState(null);
@@ -140,7 +144,7 @@ export default function ProductsCatalogPage() {
             <Link to="/inventory/import" className={GHOST}>
               <Upload className="h-4 w-4" /> استيراد من Excel
             </Link>
-            <Link to="/cashier/products/new" className={PRIMARY}>
+            <Link to={addHref} className={PRIMARY}>
               <Plus className="h-4 w-4" /> إضافة منتج
             </Link>
           </div>
@@ -206,7 +210,7 @@ export default function ProductsCatalogPage() {
                   : "وسّع البحث أو أزل فلتر الحالة لترى المؤرشف والمسودة."}
               </p>
               <div className="flex flex-wrap justify-center gap-2">
-                <Link to="/cashier/products/new" className={PRIMARY}><Plus className="h-4 w-4" /> إضافة منتج</Link>
+                <Link to={addHref} className={PRIMARY}><Plus className="h-4 w-4" /> إضافة منتج</Link>
                 <Link to="/inventory/import" className={GHOST}><Upload className="h-4 w-4" /> استيراد من Excel</Link>
               </div>
             </div>

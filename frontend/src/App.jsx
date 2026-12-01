@@ -38,6 +38,8 @@ const FacebookInsightsPage = lazy(() => import('@/pages/facebook/FacebookInsight
 const FacebookReelsPage = lazy(() => import('@/pages/facebook/FacebookReelsPage'));
 const Customers = lazy(() => import('@/pages/Customers'));
 const CashierApp = lazy(() => import('@/cashier/CashierApp'));
+// إدخال منتج من الموبايل: صفحة واحدة بعرض الموبايل بدل نموذج الديسكتوب الطويل.
+const ProductIntake = lazy(() => import('@/products/intake/ProductIntake'));
 
 // وضع معاينة الكاشير: يفتح مسار /cashier/* فقط بدون تسجيل دخول، لمعاينة الواجهة (بيانات تجريبية) على Vercel Preview.
 // vite.config.js يمنع البناء تماماً لو اتفعّل مع بيئة الإنتاج، فلا يمكن أن يصل لمستخدمين حقيقيين.
@@ -160,6 +162,8 @@ const DashboardRoutes = () => (
         {/* المنتجات والمخزون انتقلوا للكاشير: الروابط القديمة تحوّل للصفحات الجديدة. */}
         <Route path="/products" element={<Navigate to="/cashier/inventory" replace />} />
         <Route path="/products/new" element={<Navigate to="/cashier/products/new" replace />} />
+        {/* إدخال سريع من الموبايل: صاحب المحل واقف في المخزن وماسك المقاسات في إيده. */}
+        <Route path="/products/intake" element={<ProductIntake />} />
         {/* رابط تعديل منتج قديم كان بيقع على 404 لأن الصفحة بقت تحت /cashier. */}
         <Route path="/products/:productId/edit" element={<LegacyProductEditRedirect />} />
         <Route path="/inventory" element={<Navigate to="/cashier/inventory" replace />} />
