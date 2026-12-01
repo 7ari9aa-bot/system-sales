@@ -17,17 +17,33 @@ export function createCallController({
   openSession,
   startCall,
   resetSession = null,
+  endSession = null,
   onChange = () => {},
   onEnd = () => {},
   onSession = () => {},
 }) {
   let handle = null;
+  // الجلسة اللي المكالمة دي ماشية عليها، وهل اتقفلت على السيرفر خلاص. السوكت لما بيتقفل
+  // بيسيب سجل الجلسة مفتوح، فالمكالمة اللي خلصت لازم تتقفل من عندنا مرة واحدة بس.
+  let liveSessionId = null;
+  let sessionClosed = false;
   let calling = false;
   let lastError = null;
   let lastState = STREAM_STATE.IDLE;
   // كل محاولة مكالمة ليها رقم. الرسائل اللي بترجع من محاولة قديمة بتتجاهل، والخطأ
   // بيتصفّر مع كل محاولة جديدة: رسالة فشل واحدة مكانتش تفضل معروضة على مكالمة شغالة.
   let attempt = 0;
+
+  const endSessionOnce = (reason) => {
+    if (!liveSessionId || sessionClosed) return;
+    sessionClosed = true;
+    try {
+      const pending = endSession?.({ sessionId: liveSessionId, reason });
+      if (pending && typeof pending.catch === "function") pending.catch(() => {});
+    } catch {
+      /* المكالمة خلصت خلاص: تسجيل النهاية مش بيفشّل الواجهة */
+    }
+  };
 
   const publish = (next, error = null) => {
     calling = next;
@@ -42,6 +58,7 @@ export function createCallController({
     if (handle) {
       handle.stop();
       handle = null;
+      endSessionOnce("caller_hangup");
       publish(false);
       onEnd();
       return;
@@ -49,6 +66,8 @@ export function createCallController({
     const mine = ++attempt;
     lastError = null;
     lastState = STREAM_STATE.IDLE;
+    liveSessionId = null;
+    sessionClosed = false;
     publish(true);
     const onState = (state, message) => {
       // حالة متأخرة من محاولة سابقة: مش من حقها تحكي عن المكالمة الشغالة.
@@ -62,6 +81,12 @@ export function createCallController({
       }
       if (ENDED.has(state)) {
         handle = null;
+        // مكالمة قفلها المتصل تُسجّل caller_hangup، ومكالمة فشلت قبل الصوت تُسجّل
+        // setup_failed: الاتنين بيسيبوا جلسة مفتوحة لو محدش قال للسيرفر إنها خلصت.
+        // جلسة مش موجودة أصلاً مفيش حاجة تتقفل فيها.
+        if (state !== STREAM_STATE.NOT_FOUND) {
+          endSessionOnce(state === STREAM_STATE.CLOSED ? "caller_hangup" : "setup_failed");
+        }
         publish(false, state === STREAM_STATE.CLOSED ? null : message);
         onEnd();
       }
@@ -71,6 +96,7 @@ export function createCallController({
       // الجلسة بترجّع المحادثة اللي بتملكها. الشاشة الفاضية بتبنّاها عشان الترانسكريبت
       // اللي بيتكتب أثناء الكلام يظهر في نفس الشاشة مش في محادثة مخفية.
       const sessionId = opened?.sessionId ?? opened;
+      liveSessionId = sessionId ?? null;
       if (opened?.threadId) onSession({ threadId: opened.threadId });
       return startCall({ sessionId, onState });
     };
@@ -114,6 +140,8 @@ export function createCallController({
       handle?.stop();
       handle = null;
       calling = false;
+      // قفل الشاشة أو الخروج من الصفحة: الجلسة بتتقفل على السيرفر كمان، مش السوكت بس.
+      endSessionOnce("caller_hangup");
     },
     /** المايك اللي المتصفح علّقه: أول دوسة بترجّعه، وبترجّع هل نجح. */
     async resumeMic() {

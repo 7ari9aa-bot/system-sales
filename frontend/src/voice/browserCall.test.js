@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   MIC_ERROR_TEXT,
   STREAM_STATE,
+  closeVoiceSession,
   createMicSource,
   openVoiceSession,
   parseTranscriptFrame,
@@ -586,5 +587,33 @@ describe("the words on the call screen", () => {
       role: "user",
       text: "أيوه",
     });
+  });
+});
+
+
+describe("closeVoiceSession", () => {
+  it("tells the server the call ended, with the reason", async () => {
+    const apiFn = vi.fn(async () => ({ session_id: SESSION, state: "CLOSED" }));
+
+    expect(await closeVoiceSession(SESSION, "caller_hangup", { apiFn })).toBe(true);
+    expect(apiFn).toHaveBeenCalledWith(`/voice/sessions/${SESSION}/close`, {
+      method: "POST",
+      body: { reason: "caller_hangup" },
+    });
+  });
+
+  it("swallows a failed close: the call is over either way", async () => {
+    const apiFn = vi.fn(async () => {
+      throw Object.assign(new Error("gone"), { status: 404 });
+    });
+
+    expect(await closeVoiceSession(SESSION, "setup_failed", { apiFn })).toBe(false);
+  });
+
+  it("does nothing without a session id", async () => {
+    const apiFn = vi.fn();
+
+    expect(await closeVoiceSession(null, "caller_hangup", { apiFn })).toBe(false);
+    expect(apiFn).not.toHaveBeenCalled();
   });
 });

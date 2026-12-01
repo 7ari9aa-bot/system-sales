@@ -14,13 +14,15 @@ function harness({ sessionId = "sess-1", state = STREAM_STATE.LIVE, message = ""
   });
   const changes = [];
   const ended = vi.fn();
+  const endSession = vi.fn(async () => true);
   const controller = createCallController({
     openSession,
     startCall,
+    endSession,
     onChange: (payload) => changes.push(payload),
     onEnd: ended,
   });
-  return { controller, openSession, startCall, stop, changes, ended };
+  return { controller, openSession, startCall, stop, changes, ended, endSession };
 }
 
 describe("callControl", () => {
@@ -281,5 +283,57 @@ describe("callControl and the real audio", () => {
     await controller.toggle();
 
     expect(adopted).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("callControl — the session is closed on the server, not only the socket", () => {
+  it("records a caller hangup when the caller closes the call", async () => {
+    const h = harness();
+
+    await h.controller.toggle();
+    await h.controller.toggle();
+
+    expect(h.endSession).toHaveBeenCalledTimes(1);
+    expect(h.endSession).toHaveBeenCalledWith({ sessionId: "sess-1", reason: "caller_hangup" });
+  });
+
+  it("closes a session that failed before any audio as setup_failed", async () => {
+    // المايك مرفوض أو السوكت ما فتحش: الجلسة اتعملت على السيرفر وفضلت مفتوحة.
+    const h = harness({ state: STREAM_STATE.FAILED, message: "تعذّر فتح الميكروفون." });
+
+    await h.controller.toggle();
+
+    expect(h.endSession).toHaveBeenCalledWith({ sessionId: "sess-1", reason: "setup_failed" });
+  });
+
+  it("closes the session once even when the stream reports the end twice", async () => {
+    const h = harness({ state: STREAM_STATE.CLOSED, message: "" });
+
+    await h.controller.toggle();
+    h.controller.stop();
+
+    expect(h.endSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not try to close a session the server says does not exist", async () => {
+    const h = harness({ state: STREAM_STATE.NOT_FOUND, message: "الجلسة غير موجودة." });
+
+    await h.controller.toggle();
+
+    expect(h.endSession).not.toHaveBeenCalled();
+  });
+
+  it("a fresh attempt closes its own session after the previous one ended", async () => {
+    // محاولة تانية بعد مكالمة اتقفلت: العدّاد بيتصفّر للمحاولة الجديدة، والسجل
+    // الجديد بيتقفل لوحده بدل ما يتخطى لأن القديم اتقفل.
+    const h = harness();
+
+    await h.controller.toggle();
+    await h.controller.toggle();
+    await h.controller.toggle();
+    await h.controller.toggle();
+
+    expect(h.endSession).toHaveBeenCalledTimes(2);
   });
 });

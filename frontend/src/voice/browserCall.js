@@ -130,6 +130,27 @@ export async function openVoiceSession({ apiFn = api, clientKey, threadId } = {}
   return { sessionId, threadId: session?.thread_id ?? null };
 }
 
+/** إقفال الجلسة على السيرفر لما المكالمة تخلص من عند المتصل.
+ *
+ *  السوكت لما بيتقفل لوحده السيرفر بيفصل الصوت بس: سجل الجلسة بيفضل مفتوح، فمفيش حدث
+ *  `voice.sessions` ولا وقف لاستهلاك ولا حد في المنظومة يعرف إن المكالمة خلصت. النداء ده
+ *  هو اللي بيقفل السجل في نفس المعاملة اللي بتعلن النهاية. الفشل هنا ما بيفشّلش حاجة:
+ *  المكالمة خلصت خلاص، والمستخدم مش مستني رد.
+ */
+export async function closeVoiceSession(
+  sessionId,
+  reason = "caller_hangup",
+  { apiFn = api } = {}
+) {
+  if (!sessionId) return false;
+  try {
+    await apiFn(`/voice/sessions/${sessionId}/close`, { method: "POST", body: { reason } });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function defaultWsFactory(url) {
   return new WebSocket(url);
 }

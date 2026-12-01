@@ -8,7 +8,13 @@
 import React from "react";
 import { ArrowUp, AudioLines, Mic, Plus, Square, VolumeX } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { MIC_ERROR_TEXT, openVoiceSession, startBrowserCall, STREAM_STATE } from "@/voice/browserCall";
+import {
+  MIC_ERROR_TEXT,
+  STREAM_STATE,
+  closeVoiceSession,
+  openVoiceSession,
+  startBrowserCall,
+} from "@/voice/browserCall";
 import { audioDebugNote, socketDebugNote } from "@/voice/debugNotes";
 import VoiceScreen, { appendTranscript } from "@/voice/VoiceScreen";
 import { createLevelMeter } from "@/voice/orb/levels";
@@ -108,6 +114,8 @@ export default function Composer({ value, onChange, onSend, disabled, error, onC
           typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `screen-${Date.now()}`;
       },
       onSession: ({ threadId: adopted }) => onThreadRef.current?.(adopted),
+      // المكالمة لما تخلص، السجل لازم يتقفل على السيرفر: السوكت لوحده بيسيبه مفتوح.
+      endSession: ({ sessionId, reason }) => closeVoiceSession(sessionId, reason),
       onChange: ({ calling: next, error, state }) => {
         setCalling(next);
         setCallError(error);
