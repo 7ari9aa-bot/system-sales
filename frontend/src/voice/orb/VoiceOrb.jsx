@@ -36,8 +36,10 @@ export function prefersReducedMotion(win = typeof window !== "undefined" ? windo
  *  WebGL كان بيشوف دايرة ميتة. دلوقتي بيقرا نفس العدّاد كل فريم ويكتب الستايل
  *  مباشرة — من غير setState، عشان ٢٠ قراءة في الثانية ما تعيدش رسم الشجرة.
  */
-function OrbFallback({ look, meter }) {
-  const color = `hsl(${look.hue} 72% 55%)`;
+function OrbFallback({ look, meter, tint = "" }) {
+  // `tint` بييجي من المسرح اللي بيستخدم ألوان ملف الواجهة المرفوع؛ من غيره اللون
+  // القديم بتاع المشهد الدافي زي ما هو.
+  const color = tint || `hsl(${look.hue} 72% 55%)`;
   const ref = React.useRef(null);
 
   React.useEffect(() => {
@@ -84,7 +86,13 @@ function OrbFallback({ look, meter }) {
   );
 }
 
-export default function VoiceOrb({ state = "idle", meter = null, className = "", forceFallback = false }) {
+export default function VoiceOrb({
+  state = "idle",
+  meter = null,
+  className = "",
+  forceFallback = false,
+  tint = "",
+}) {
   const hostRef = React.useRef(null);
   const canvasRef = React.useRef(null);
   const stateRef = React.useRef(state);
@@ -211,7 +219,11 @@ export default function VoiceOrb({ state = "idle", meter = null, className = "",
     // والكسب للّي في الـCSS مش لترتيب الكلاس)، فالكرة كانت تقع في التدفق العادي كشريط
     // ارتفاعه ارتفاع الكانفس الافتراضي (١٥٠ بكسل) فوق الشاشة، والباقي أسود فاضي.
     <div ref={hostRef} className={className || "relative h-full w-full"} data-testid="voice-orb" data-mode={staticLook.mode}>
-      {webgl ? <canvas ref={canvasRef} className="h-full w-full" aria-hidden /> : <OrbFallback look={staticLook} meter={meter} />}
+      {webgl ? (
+        <canvas ref={canvasRef} className="h-full w-full" aria-hidden />
+      ) : (
+        <OrbFallback look={staticLook} meter={meter} tint={tint} />
+      )}
     </div>
   );
 }

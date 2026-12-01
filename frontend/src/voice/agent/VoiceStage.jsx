@@ -14,13 +14,24 @@ import React from "react";
 
 import VoiceOrb from "../orb/VoiceOrb";
 
-/** لوحة المشروع الدافية: المشهد بيرسم خلفيته من `bg`، فبنمرّر البني مش تركواز القالب. */
+/** ألوان الملف المرفوع نفسه، من `theme.css` بتاعه بعد تحويل oklch لـRGB.
+ *
+ *  المشهد بيرسم خلفيته وكورته من الأربعة دول، فالمطلوب إن الشاشة تطلع بنفس ألوان
+ *  الـzip مش بلوحة المشروع القديمة:
+ *  primary   oklch(0.72 0.1 183)   → (79, 185, 170)
+ *  chart-2   oklch(0.8 0.1 195)    → (101, 210, 210)
+ *  chart-3   oklch(0.74 0.12 40)   → (235, 144, 112)
+ *  background oklch(0.17 0.015 190) → (8, 18, 17)
+ */
 export const STAGE_PALETTE = {
-  primary: [222, 158, 96],
-  c2: [255, 214, 164],
-  c3: [186, 86, 48],
-  bg: [23, 13, 7],
+  primary: [79, 185, 170],
+  c2: [101, 210, 210],
+  c3: [235, 144, 112],
+  bg: [8, 18, 17],
 };
+
+/** لون البديل (لما مفيش WebGL) بياخد نفس لون الملف الأساسي بدل لون المشهد القديم. */
+export const STAGE_TINT = `rgb(${STAGE_PALETTE.primary.join(", ")})`;
 
 /** أوزان الحزم من المستوى الواحد: القاع بياخد الصوت كله، والعالية أقل. */
 export const BAND_WEIGHTS = { low: 1, mid: 0.72, high: 0.45 };
@@ -179,7 +190,15 @@ export default function VoiceStage({
 
   if (failed) {
     // نفس البديل المستخدم قبل كده: بيقرا العدّاد الحقيقي وبيتحرك مع الصوت.
-    return <VoiceOrb state={state} meter={meter} className={className} forceFallback />;
+    return (
+      <VoiceOrb
+        state={state}
+        meter={meter}
+        className={className}
+        forceFallback
+        tint={STAGE_TINT}
+      />
+    );
   }
 
   return (

@@ -66,6 +66,13 @@ describe("VoiceOrb", () => {
     expect(html(<VoiceOrb state="opening" forceFallback />)).toContain('data-mode="opening"');
   });
 
+  it("lets the caller hand the fallback its own colour", () => {
+    // المسرح بيستخدم ألوان ملف الواجهة المرفوع، فبيتخطى لون الحالة في البديل.
+    const markup = html(<VoiceOrb state="live" forceFallback tint="rgb(79, 185, 170)" />);
+    expect(markup).toContain("rgb(79, 185, 170)");
+    expect(markup).not.toMatch(/hsl\(172 72% 55%\)/);
+  });
+
   it("paints the fallback with the hue of its mode", () => {
     const opening = html(<VoiceOrb state="opening" forceFallback />);
     const failed = html(<VoiceOrb state="failed" forceFallback />);

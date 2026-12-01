@@ -5,7 +5,14 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-import { BAND_WEIGHTS, ORB_BOX, STAGE_PALETTE, stageBands, stageEnergy } from "./VoiceStage";
+import {
+  BAND_WEIGHTS,
+  ORB_BOX,
+  STAGE_PALETTE,
+  STAGE_TINT,
+  stageBands,
+  stageEnergy,
+} from "./VoiceStage";
 
 describe("stageEnergy", () => {
   it("بياخد الأعلى بين المايك والمساعد", () => {
@@ -47,10 +54,26 @@ describe("stageBands", () => {
 });
 
 describe("اللوحة والمكان", () => {
-  it("الخلفية دافية مش تركواز القالب", () => {
+  it("الألوان هي ألوان theme.css بتاع الملف، محوّلة من oklch", () => {
+    // نفس القيم الأربعة اللي في الملف: primary / chart-2 / chart-3 / background.
+    expect(STAGE_PALETTE.primary).toEqual([79, 185, 170]);
+    expect(STAGE_PALETTE.c2).toEqual([101, 210, 210]);
+    expect(STAGE_PALETTE.c3).toEqual([235, 144, 112]);
+    expect(STAGE_PALETTE.bg).toEqual([8, 18, 17]);
+  });
+
+  it("خلفية المشهد باردة غامقة زي الملف، والأكسنت دافي زي chart-3", () => {
     const [r, g, b] = STAGE_PALETTE.bg;
-    expect(r).toBeGreaterThan(g);
-    expect(g).toBeGreaterThan(b);
+    expect(g).toBeGreaterThanOrEqual(b);
+    expect(b).toBeGreaterThan(r);
+    expect(Math.max(r, g, b)).toBeLessThan(30);
+    const [ar, ag, ab] = STAGE_PALETTE.c3;
+    expect(ar).toBeGreaterThan(ag);
+    expect(ag).toBeGreaterThan(ab);
+  });
+
+  it("لون البديل هو نفس primary الملف", () => {
+    expect(STAGE_TINT).toBe("rgb(79, 185, 170)");
   });
 
   it("حجم الكرة جزء من الشاشة، فبيكبر ويصغر معاها", () => {

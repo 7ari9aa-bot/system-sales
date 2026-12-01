@@ -154,7 +154,7 @@ export default function VoiceScreen({
       data-testid="voice-screen"
       onClick={onGesture ?? undefined}
       dir="rtl"
-      className="fixed inset-0 z-[80] flex h-[100dvh] w-screen flex-col items-center justify-center overflow-hidden bg-[linear-gradient(180deg,#4a2a17_0%,#2a170e_45%,#170d07_100%)] text-white"
+      className="fixed inset-0 z-[80] flex h-[100dvh] w-screen flex-col items-center justify-center overflow-hidden bg-[linear-gradient(180deg,#0e1b1a_0%,#0b1514_45%,#081211_100%)] text-white"
     >
       <style>{`
         @keyframes ${RING} { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
