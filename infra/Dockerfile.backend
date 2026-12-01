@@ -27,4 +27,8 @@ HEALTHCHECK --start-period=15s --interval=30s --timeout=5s --retries=3 \
 # HTTP worker count and port are overridable so a small host (512 MB) can run one worker.
 # The default stays 2 / 8000, so Railway and docker-compose behave exactly as before.
 ENV WEB_CONCURRENCY=2 PORT=8000
-CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --workers ${WEB_CONCURRENCY}"]
+# A caller's tab can vanish without a FIN: the phone drops off the network and the socket sits
+# half-open forever. uvicorn pings every 20s and gives up 20s later, so a dead peer is noticed in
+# at most 40s and the voice socket's teardown announces media_lost. The numbers are passed
+# explicitly so a base-image or uvicorn upgrade cannot quietly change how long a dead call lives.
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --workers ${WEB_CONCURRENCY} --ws-ping-interval 20 --ws-ping-timeout 20"]
