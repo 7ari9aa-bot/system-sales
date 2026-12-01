@@ -17,7 +17,12 @@ from sqlalchemy import select
 
 from app.core.audit import write_audit_row  # §66
 from app.core.idempotency import IfMatch, apply_etag  # §17
-from app.modules.automation.models import Workflow, WorkflowExecution, WorkflowVersion
+from app.modules.automation.models import (
+    Workflow,
+    WorkflowApproval,
+    WorkflowExecution,
+    WorkflowVersion,
+)
 from app.modules.automation.service import WorkflowService
 from app.modules.identity.deps import TenantContext, TenantCtxDep, require_permission
 
@@ -362,3 +367,98 @@ async def update_workflow_schedule(
         after=_schedule_dict(workflow),
     )
     return _schedule_dict(workflow)
+
+
+# --- approvals (settings center section 15) --------------------------------
+#
+# A second router rather than more paths on ``/workflows``: ``/{workflow_id}``
+# is a parameter route on that prefix, and it would swallow ``/workflows/approvals``
+# and answer "workflow not found" with a 404 that looks like a real one. The
+# approvals live at their own prefix so the two shapes cannot collide.
+
+approvals_router = APIRouter(prefix="/workflow-approvals", tags=["automation"])
+
+AUDIT_APPROVAL = "workflow.approval_decided"
+AUDIT_RESOURCE_APPROVAL = "workflow_approval"
+
+
+class ApprovalDecision(BaseModel):
+    """``decision`` is a word, not a boolean: a form field that says which way
+    is a message a person can read back, and it cannot be flipped by a checkbox
+    default."""
+
+    decision: str = Field(pattern="^(approve|reject)$")
+    note: str | None = Field(default=None, max_length=2000)
+
+
+def _approval_dict(approval: WorkflowApproval) -> dict:
+    return {
+        "id": str(approval.id),
+        "execution_id": str(approval.execution_id),
+        "workflow_id": str(approval.workflow_id),
+        "step_index": approval.step_index,
+        "step_name": approval.step_name,
+        "status": approval.status,
+        "note": approval.note,
+        "requested_at": approval.created_at.isoformat() if approval.created_at else None,
+        "decided_at": approval.decided_at.isoformat() if approval.decided_at else None,
+        "decided_by_user_id": (
+            str(approval.decided_by_user_id) if approval.decided_by_user_id else None
+        ),
+    }
+
+
+@approvals_router.get("")
+async def list_approvals(
+    ctx: TenantCtxDep,
+    status: Annotated[str | None, Query(pattern="^(pending|approved|rejected|cancelled)$")] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+):
+    """What is waiting, newest first.
+
+    ``pending`` is the default the page asks for, but the decided rows are
+    reachable because "who approved this" is the question that follows every
+    approval, and a list that forgets its own decisions is not a record.
+    """
+    query = select(WorkflowApproval).where(WorkflowApproval.tenant_id == ctx.tenant_id)
+    query = query.where(WorkflowApproval.status == (status or "pending"))
+    rows = (
+        (await ctx.session.execute(query.order_by(WorkflowApproval.created_at.desc()).limit(limit)))
+        .scalars()
+        .all()
+    )
+    return [_approval_dict(approval) for approval in rows]
+
+
+@approvals_router.post("/{approval_id}/decide")
+async def decide_approval(ctx: WriteCtx, approval_id: uuid.UUID, body: ApprovalDecision):
+    """Answer one gate.
+
+    Approving resumes the execution from the step after the gate on the version
+    the execution pinned; rejecting cancels it with the reason attached. The
+    service refuses a second answer, a gate on an execution that is not waiting,
+    and an approval of a workflow that is no longer active.
+    """
+    approval = await WorkflowService.decide(
+        ctx.session,
+        ctx.tenant_id,
+        approval_id,
+        approve=body.decision == "approve",
+        user_id=ctx.user.id,
+        note=body.note,
+    )
+    await write_audit_row(
+        ctx.session,
+        ctx.tenant_id,
+        ctx.user.id,
+        AUDIT_APPROVAL,
+        AUDIT_RESOURCE_APPROVAL,
+        str(approval.id),
+        after={
+            "decision": approval.status,
+            "execution_id": str(approval.execution_id),
+            "step_name": approval.step_name,
+            "note": approval.note,
+        },
+    )
+    return _approval_dict(approval)

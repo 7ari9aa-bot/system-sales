@@ -158,3 +158,50 @@ class WorkflowFailure(TenantMixin, WorkspaceScopeMixin, Base):
     resolution: Mapped[str] = mapped_column(String(31), server_default="dead")
 
     __table_args__ = (Index("ix_wf_failures_execution", "execution_id"),)
+
+
+class WorkflowApproval(TenantMixin, WorkspaceScopeMixin, TimestampMixin, Base):
+    """A step of a workflow that waited for a person (§15 Approvals).
+
+    The engine ran sequentially from top to bottom with no way to stop, so a
+    definition could only do things it was allowed to do unattended. This row is
+    the gate: an ``approval`` step writes one of these and parks the execution on
+    ``awaiting`` until somebody decides. Deliberate choices:
+
+    * The step index is stored, not the whole definition. The execution already
+      pins its ``workflow_version``; storing a second copy of the steps here
+      would let the approval resume against a definition the execution never ran.
+    * ``status`` is the decision, and a decided row is never reopened — a second
+      decision on the same gate is a ``ConflictError``, not an overwrite, because
+      "approved" turning back into "pending" would let one approver undo another
+      without a trace.
+    * ``decided_by_user_id`` carries no FK, matching every other decision column
+      in the repo (``inventory.transfers.approved_by_user_id``): the row must
+      outlive a user record, and the audit trail is the place a person's identity
+      is authoritative.
+    """
+
+    __tablename__ = "workflow_approvals"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid7)
+    execution_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflow_executions.id", ondelete="CASCADE")
+    )
+    workflow_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflows.id", ondelete="CASCADE")
+    )
+    step_index: Mapped[int] = mapped_column(Integer)
+    step_name: Mapped[str] = mapped_column(String(127))
+    # allowed: pending | approved | rejected | cancelled
+    status: Mapped[str] = mapped_column(String(15), server_default="pending")
+    note: Mapped[str | None] = mapped_column(Text)
+    decided_by_user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        # The page asks "what is waiting for me" on every load; that is this index.
+        Index("ix_wf_approvals_tenant_status", "tenant_id", "status", "created_at"),
+        Index("ix_wf_approvals_execution", "execution_id"),
+        # One gate per step per execution: a replayed resume cannot ask twice.
+        UniqueConstraint("execution_id", "step_index", name="uq_wf_approvals_execution_step"),
+    )

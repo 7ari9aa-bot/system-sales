@@ -22,6 +22,7 @@ from app.core.errors import (
 from app.core.idempotency import apply_versioned_update, parse_if_match  # §17
 from app.modules.automation.models import (
     Workflow,
+    WorkflowApproval,
     WorkflowExecution,
     WorkflowFailure,
     WorkflowVersion,
@@ -66,6 +67,36 @@ def _validate_definition(definition: object) -> None:
         raise ValidationError("definition['steps'] must be a list")
     if len(steps) > _MAX_STEPS:
         raise ValidationError(f"a workflow may not exceed {_MAX_STEPS} steps")
+    # An ``approval`` step is a gate a person has to answer, so it must be
+    # identifiable: the pending row and the page both show ``name``, and a gate
+    # called nothing is a decision nobody can make. Checked here so the refusal
+    # lands on the author at write time instead of on an approver at run time.
+    for index, step in enumerate(steps):
+        if not isinstance(step, dict):
+            raise ValidationError(f"step {index} must be an object")
+        if step.get("action") != "approval":
+            continue
+        name = step.get("name")
+        if not isinstance(name, str) or not name.strip():
+            raise ValidationError(f"step {index} is an approval step and needs a name")
+
+
+class ApprovalRequired(Exception):
+    """Raised by the engine when it reaches an ``approval`` step.
+
+    Carries the index and label of the gate so the caller can write the pending
+    row without re-walking the definition. Deliberately an exception rather than
+    a sentinel return value: every other exit from ``_run_steps`` is a finished
+    result, and a partially built result that means "stopped" would have to be
+    distinguishable from a workflow whose last step was a no-op.
+    """
+
+    def __init__(self, step_index: int, step_name: str) -> None:
+        super().__init__(f"approval required at step {step_index}: {step_name}")
+        self.step_index = step_index
+        self.step_name = step_name
+        self.outputs: list[dict] = []
+        self.context: dict = {}
 
 
 class WorkflowService:
@@ -262,6 +293,27 @@ class WorkflowService:
             result = await WorkflowService._run_internal(session, tenant_id, execution, version)
             execution.result = result
             execution.status = "completed"
+        except ApprovalRequired as gate:
+            # The gate is not a failure and not a completion: the execution keeps
+            # its pinned version, keeps the outputs it produced, and stops with no
+            # ``finished_at`` because it has not finished.
+            execution.status = "awaiting"
+            execution.result = {
+                "outputs": gate.outputs,
+                "context": gate.context,
+                "awaiting_step": gate.step_index,
+            }
+            session.add(
+                WorkflowApproval(
+                    tenant_id=tenant_id,
+                    execution_id=execution.id,
+                    workflow_id=execution.workflow_id,
+                    step_index=gate.step_index,
+                    step_name=gate.step_name,
+                )
+            )
+            await session.flush()
+            return execution
         except Exception as exc:  # noqa: BLE001 — failures are recorded
             execution.status = "failed"
             execution.error = str(exc)[:500]
@@ -288,14 +340,30 @@ class WorkflowService:
         tenant_id: uuid.UUID,
         execution: WorkflowExecution,
         version: WorkflowVersion,
+        start_index: int = 0,
     ) -> dict:
-        """Internal engine: sequential steps with bound limits (§134)."""
+        """Internal engine: sequential steps with bound limits (§134).
+
+        ``start_index`` is how an approved gate resumes: the steps before it have
+        already run and their outputs are already in ``execution.result``, so the
+        walk continues from the step after the gate instead of replaying the
+        definition and firing the same notification twice.
+        """
         steps = version.definition.get("steps", [])
         if not isinstance(steps, list) or len(steps) > _MAX_STEPS:
             raise ValidationError("invalid or oversized steps")
         context = dict(execution.context or {})
         outputs: list[dict] = []
-        for step in steps[:_MAX_STEPS]:
+        if start_index:
+            # Resume: keep the outputs the earlier pass produced. Dropping them
+            # would make the result of a completed execution depend on whether it
+            # happened to pause on the way.
+            previous = (execution.result or {}).get("outputs") if execution.result else None
+            if isinstance(previous, list):
+                outputs = list(previous)
+        for index, step in enumerate(steps[:_MAX_STEPS]):
+            if index < start_index:
+                continue
             action = step.get("action")
             if action == "notify":
                 from app.modules.platform.service import NotificationService
@@ -321,9 +389,156 @@ class WorkflowService:
             elif action == "set_context":
                 context.update(step.get("values") or {})
                 outputs.append({"action": "set_context", "ok": True})
+            elif action == "approval":
+                # Park here. The caller writes the pending row and marks the
+                # execution ``awaiting``; nothing after this step runs until a
+                # person decides.
+                gate = ApprovalRequired(index, str(step.get("name", ""))[:127])
+                # Hand the caller what already ran, so parking an execution keeps
+                # the outputs of the steps before the gate instead of losing them
+                # and reporting a half-finished result on resume.
+                gate.outputs = outputs
+                gate.context = context
+                raise gate
             else:
                 raise ValidationError(f"unknown step action: {action}")
         return {"outputs": outputs, "context": context}
+
+    # --- approvals (settings center section 15) ---------------------------
+    #
+    # A gate is only real if a decision actually continues the run. ``decide``
+    # is the only door: it takes the pending row under FOR UPDATE, records who
+    # answered and when, and then either resumes the execution from the step
+    # after the gate or cancels it. There is no "edit the row" path, because an
+    # approval that can be flipped back to pending is not a decision.
+
+    @staticmethod
+    async def decide(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        approval_id: uuid.UUID,
+        *,
+        approve: bool,
+        user_id: uuid.UUID | None = None,
+        note: str | None = None,
+    ) -> WorkflowApproval:
+        """Answer one pending gate. Approve resumes, reject cancels."""
+        approval = (
+            await session.execute(
+                select(WorkflowApproval)
+                .where(
+                    WorkflowApproval.tenant_id == tenant_id,
+                    WorkflowApproval.id == approval_id,
+                )
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if approval is None:
+            raise NotFoundError("approval not found")
+        if approval.status != "pending":
+            # Two approvers on one gate: the second answer must not overwrite the
+            # first, and must not resume a run the first already resumed.
+            raise ConflictError(f"approval is already {approval.status}")
+
+        execution = (
+            await session.execute(
+                select(WorkflowExecution)
+                .where(
+                    WorkflowExecution.tenant_id == tenant_id,
+                    WorkflowExecution.id == approval.execution_id,
+                )
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if execution is None:
+            raise NotFoundError("execution not found")
+        if execution.status != "awaiting":
+            raise ConflictError(
+                f"execution is {execution.status}; only a waiting execution has a gate to answer"
+            )
+
+        now = datetime.now(UTC)
+        approval.decided_by_user_id = user_id
+        approval.decided_at = now
+        approval.note = str(note)[:2000] if note else None
+
+        if not approve:
+            approval.status = "rejected"
+            execution.status = "cancelled"
+            result = dict(execution.result or {})
+            result["rejected"] = {
+                "step_index": approval.step_index,
+                "step_name": approval.step_name,
+                "note": approval.note,
+            }
+            execution.result = result
+            execution.finished_at = now
+            await session.flush()
+            return approval
+
+        workflow = await WorkflowService.get(session, tenant_id, approval.workflow_id)
+        # Same lifecycle ladder the manual run door honours: an approval cannot
+        # be the way a paused or archived workflow finishes the rest of its steps.
+        if workflow.status != "active":
+            raise ConflictError(
+                f"workflow is {workflow.status}; activate it before approving this gate"
+            )
+        version = (
+            await session.execute(
+                select(WorkflowVersion).where(
+                    WorkflowVersion.tenant_id == tenant_id,
+                    WorkflowVersion.workflow_id == execution.workflow_id,
+                    WorkflowVersion.version == execution.workflow_version,
+                )
+            )
+        ).scalar_one_or_none()
+        if version is None:
+            raise NotFoundError("workflow version not found")
+
+        approval.status = "approved"
+        try:
+            result = await WorkflowService._run_internal(
+                session,
+                tenant_id,
+                execution,
+                version,
+                start_index=approval.step_index + 1,
+            )
+            execution.result = result
+            execution.status = "completed"
+            execution.finished_at = now
+        except ApprovalRequired as gate:
+            # A definition may hold more than one gate; the next one is asked on
+            # the same execution, and the previous answer stays on its own row.
+            execution.status = "awaiting"
+            execution.result = {
+                "outputs": gate.outputs,
+                "context": gate.context,
+                "awaiting_step": gate.step_index,
+            }
+            session.add(
+                WorkflowApproval(
+                    tenant_id=tenant_id,
+                    execution_id=execution.id,
+                    workflow_id=execution.workflow_id,
+                    step_index=gate.step_index,
+                    step_name=gate.step_name,
+                )
+            )
+        except Exception as exc:  # noqa: BLE001 — failures are recorded
+            execution.status = "failed"
+            execution.error = str(exc)[:500]
+            execution.finished_at = now
+            session.add(
+                WorkflowFailure(
+                    tenant_id=tenant_id,
+                    execution_id=execution.id,
+                    error=str(exc)[:500],
+                    step=str(approval.step_name)[:127],
+                )
+            )
+        await session.flush()
+        return approval
 
     # --- time trigger (settings center section 15) -------------------------
     #

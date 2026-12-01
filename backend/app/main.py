@@ -57,6 +57,7 @@ from app.modules.activity.router import router as activity_router
 from app.modules.ai.router import router as ai_router
 from app.modules.analytics.router import router as analytics_module_router
 from app.modules.authority.router import router as authority_router
+from app.modules.automation.router import approvals_router as workflow_approvals_router
 from app.modules.automation.router import router as automation_router
 from app.modules.billing.markets import router as public_markets_router
 from app.modules.billing.router import (
@@ -533,6 +534,7 @@ def create_app() -> FastAPI:
         public_markets_router,
         segments_router,
         automation_router,
+        workflow_approvals_router,
         analytics_module_router,
         evidence_router,
         decisions_router,

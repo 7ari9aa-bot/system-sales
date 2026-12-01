@@ -28,6 +28,7 @@ import ReturnWindowPanel from "@/components/settings/ReturnWindowPanel";
 import { MetricsPanel, OverviewPanel, ReportsPanel } from "@/components/settings/AnalyticsPanels";
 import ExecutionsPanel from "@/components/settings/AutomationPanels";
 import ScheduledReportsPanel from "@/components/settings/ScheduledReportsPanel";
+import ApprovalsPanel from "@/components/settings/ApprovalsPanel";
 import SchedulesPanel from "@/components/settings/SchedulePanel";
 import ChannelLinkCard from "@/components/settings/NotificationPanels";
 import {
@@ -286,6 +287,7 @@ const PANEL_PAGES = new Set([
   "automation/triggers-and-events",
   "automation/execution-attempts",
   "automation/schedules",
+  "automation/approvals",
   // Section 16: recipients and templates are not this section's to edit. A person's own
   // preferences live in section 01 and the templates in section 11, so both pages say so and
   // link there rather than growing a second editor.
@@ -1043,6 +1045,8 @@ export default function SettingsSection({ section }) {
       {`${section}/${page}` === "automation/execution-attempts" && <ExecutionsPanel />}
 
       {`${section}/${page}` === "automation/schedules" && <SchedulesPanel />}
+
+      {`${section}/${page}` === "automation/approvals" && <ApprovalsPanel />}
 
       {`${section}/${page}` === "inventory/warehouses" && (
         <InventoryRecordsPanel
