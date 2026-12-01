@@ -24,10 +24,17 @@ The richer component shapes follow Meta's own reference pages, not memory:
 `templates/marketing-templates/call-permission-request-message-template` (the
 `call_permission_request` component: a required body, MARKETING or UTILITY only, and no other
 interactive component beside it).
+
+The FLOW button is documented by Meta on the Flows guide, not on the components page:
+`flows/guides/sendingaflow` says a template may carry a button of type `FLOW`, labelled with
+`text` (25 characters at most), naming the Flow by exactly one of `flow_id`, `flow_name` or
+`flow_json`, with an optional `flow_action` (`navigate`, the default, or `data_exchange`) and an
+optional `navigate_screen` for a navigate button (Meta's default is `FIRST_ENTRY_SCREEN`).
 """
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 
@@ -70,6 +77,11 @@ CAROUSEL_MAX_CARDS = 10
 CAROUSEL_MAX_BUTTONS = 2
 HEADER_MEDIA_FORMATS = frozenset({"IMAGE", "VIDEO", "GIF", "DOCUMENT"})
 OTP_TYPES = frozenset({"COPY_CODE", "ONE_TAP", "ZERO_TAP"})
+#: Meta's own default when a flow button does not say how it opens.
+DEFAULT_FLOW_SCREEN = "FIRST_ENTRY_SCREEN"
+FLOW_ACTIONS = frozenset({"navigate", "data_exchange"})
+#: The three ways a flow button may name its Flow. Exactly one travels.
+FLOW_REFERENCES = ("flow_id", "flow_name", "flow_json")
 #: Meta: only a MARKETING or UTILITY template may ask permission to call.
 CALL_PERMISSION_CATEGORIES = frozenset({"MARKETING", "UTILITY"})
 CODE_EXPIRATION_MIN_MINUTES = 1
@@ -342,8 +354,62 @@ def build_components(
     return components
 
 
+def _flow_button(button: dict) -> dict[str, Any]:
+    """The flow button's own fields, as Meta's Flows guide lists them.
+
+    Meta stores the Flow JSON as an escaped string, so a dict handed in here is encoded instead
+    of refused: the caller may build the Flow in Python and let this module do the escaping.
+    A button names its Flow one way only, and `navigate` is Meta's own default, so it is the one
+    action that does not travel.
+
+    `navigate_screen` stays optional on purpose. Meta's two pages disagree: the Flows Templates
+    page says it is "required if flow_action is navigate", while the Send a Flow page (the more
+    detailed one) says "optional if flow_action is navigate, default value FIRST_ENTRY_SCREEN".
+    A template that omits it is therefore accepted with Meta's own default, and refusing it here
+    would block a valid template before it was ever sent for review.
+    """
+    given = [key for key in FLOW_REFERENCES if button.get(key) not in (None, "", {}, [])]
+    if len(given) != 1:
+        raise ValidationError(
+            "a flow button names its Flow by exactly one of flow_id, flow_name or flow_json"
+        )
+    key = given[0]
+    out: dict[str, Any] = {}
+    if key == "flow_json":
+        raw = button[key]
+        if isinstance(raw, (dict, list)):
+            payload = json.dumps(raw, ensure_ascii=False, separators=(",", ":"))
+        else:
+            payload = str(raw).strip()
+        try:
+            parsed = json.loads(payload)
+        except (TypeError, ValueError):
+            raise ValidationError("flow_json must be valid JSON") from None
+        if not isinstance(parsed, dict):
+            raise ValidationError("flow_json is a Flow JSON object")
+        out["flow_json"] = payload
+    else:
+        out[key] = str(button[key]).strip()
+    action = str(button.get("flow_action") or "").strip().lower()
+    if action:
+        if action not in FLOW_ACTIONS:
+            raise ValidationError("flow_action is navigate or data_exchange")
+        if action != "navigate":
+            out["flow_action"] = action
+    screen = str(button.get("navigate_screen") or "").strip()
+    if screen:
+        if action == "data_exchange":
+            raise ValidationError("navigate_screen belongs to a navigate flow button")
+        out["navigate_screen"] = screen
+    return out
+
+
 def _check_buttons(buttons: list[dict], *, category: str | None = None) -> list[dict]:
-    """Meta's button rules: 10 in total, with its own cap on each kind."""
+    """Meta's button rules: 10 in total, with its own cap on each kind.
+
+    A FLOW button has no per-kind cap on Meta's guide, only the template's 10, so none is
+    invented here.
+    """
     if len(buttons) > MAX_BUTTONS:
         raise ValidationError(f"a template has at most {MAX_BUTTONS} buttons")
     out: list[dict] = []
@@ -354,12 +420,13 @@ def _check_buttons(buttons: list[dict], *, category: str | None = None) -> list[
         "COPY_CODE": 0,
         "VOICE_CALL": 0,
         "CATALOG": 0,
+        "FLOW": 0,
     }
     for button in buttons:
         kind = str(button.get("type") or "").upper()
         if kind not in kinds:
             raise ValidationError(
-                "a button is QUICK_REPLY, URL, PHONE_NUMBER, COPY_CODE, VOICE_CALL or CATALOG"
+                "a button is QUICK_REPLY, URL, PHONE_NUMBER, COPY_CODE, VOICE_CALL, CATALOG or FLOW"
             )
         text = str(button.get("text") or "").strip()
         if kind == "COPY_CODE":
@@ -396,6 +463,8 @@ def _check_buttons(buttons: list[dict], *, category: str | None = None) -> list[
             # Meta shows the shop's own catalog; the label is the only thing we choose.
             if category and category != "MARKETING":
                 raise ValidationError("a catalog button is only available in a MARKETING template")
+        if kind == "FLOW":
+            item.update(_flow_button(button))
         out.append(item)
     if kinds["QUICK_REPLY"] > MAX_QUICK_REPLIES:
         raise ValidationError(f"at most {MAX_QUICK_REPLIES} quick replies")
@@ -506,8 +575,36 @@ def build_send_components(template_vars: dict | None) -> list[dict]:
             if len(text) > URL_PARAM_MAX:
                 raise ValidationError(f"button {index} text is over {URL_PARAM_MAX}")
             param = {"type": "text", "text": text}
+        elif kind == "flow":
+            # Meta's own send shape for a flow button: one `action` parameter carrying our
+            # flow token and, optionally, the data the first screen opens with. Both fields are
+            # optional on Meta's page (flow_token defaults to "unused"), so a button with
+            # neither has nothing to parameterize and is left out of the send, exactly like a
+            # static URL button. The Flow still opens on Meta's default screen.
+            action: dict[str, Any] = {}
+            token = str(raw.get("flow_token") or "").strip()
+            if token:
+                action["flow_token"] = token
+            data = raw.get("flow_action_data")
+            if data is not None:
+                if not isinstance(data, dict) or not data:
+                    raise ValidationError(
+                        f"flow button {index} action data must be a non-empty object"
+                    )
+                action["flow_action_data"] = data
+            if not action:
+                continue
+            components.append(
+                {
+                    "type": "button",
+                    "sub_type": "flow",
+                    "index": str(index),
+                    "parameters": [{"type": "action", "action": action}],
+                }
+            )
+            continue
         else:
-            raise ValidationError("a button type is quick_reply or url")
+            raise ValidationError("a button type is quick_reply, url or flow")
         components.append(
             {"type": "button", "sub_type": kind, "index": str(index), "parameters": [param]}
         )
