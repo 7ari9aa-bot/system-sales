@@ -252,3 +252,26 @@ test("the spoken turns reach the thread on screen once the call ends", async ({ 
   await expect.poll(() => day.state.messageLists.filter((id) => id === CALL_THREAD.id).length).toBeGreaterThan(0);
   await expect(page.getByText("بعت ١٤ قميص الشهر ده.").first()).toBeVisible();
 });
+
+test("a socket that drops without a hang-up reopens the same call with a new ticket", async ({ page }) => {
+  const day = await open(page);
+  await startCall(page, day);
+  const sessionId = day.state.sessions[0].session_id;
+
+  // The server side of the socket goes away: no close frame from the page, no hang-up. This is a
+  // phone that changed networks, not a caller who ended the call.
+  // The handle lives in the test process (the fake server), not in the page: closing it is the
+  // server side of the socket going away.
+  globalThis.__callSocket.close();
+
+  // The page asks for a fresh one-use ticket for the SAME session and opens a second socket: a
+  // reconnect that opened a new session would lose the transcript and the thread behind it.
+  await expect.poll(() => day.state.tickets.length, { timeout: 8000 }).toBe(2);
+  expect(day.state.tickets).toEqual([sessionId, sessionId]);
+  expect(day.state.sessions).toHaveLength(1);
+  await expect.poll(() => day.state.lines.length, { timeout: 8000 }).toBe(2);
+
+  // The screen is still the same call, not an error and not a new one.
+  await expect(page.getByTestId("voice-screen")).toBeVisible();
+  await expect(page.getByTestId("voice-screen-state")).toContainText("تتحدث");
+});
