@@ -61,9 +61,7 @@ def upgrade() -> None:
     op.execute(
         "CREATE INDEX ix_workspace_memberships_tenant_id ON workspace_memberships (tenant_id)"
     )
-    op.execute(
-        "CREATE INDEX ix_workspace_memberships_user_id ON workspace_memberships (user_id)"
-    )
+    op.execute("CREATE INDEX ix_workspace_memberships_user_id ON workspace_memberships (user_id)")
     op.execute("ALTER TABLE workspace_memberships ENABLE ROW LEVEL SECURITY")
     op.execute("ALTER TABLE workspace_memberships FORCE ROW LEVEL SECURITY")
     op.execute(
@@ -71,7 +69,19 @@ def upgrade() -> None:
         "USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid) "
         "WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)"
     )
-    op.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON workspace_memberships TO sales_app")
+    # CI provisions sales_app after Alembic (scripts/provision.py), production
+    # already has it: grant only when the role exists, like every other RLS
+    # migration on this line does.
+    op.execute(
+        """
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sales_app') THEN
+                GRANT SELECT, INSERT, UPDATE, DELETE ON workspace_memberships TO sales_app;
+            END IF;
+        END $$;
+        """
+    )
 
 
 def downgrade() -> None:
