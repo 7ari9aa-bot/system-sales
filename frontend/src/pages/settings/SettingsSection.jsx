@@ -18,6 +18,7 @@ import React, { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { AlertTriangle, RotateCcw, Save, ShieldAlert } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
+import { api } from "@/lib/api";
 import SettingsShell, { SettingCard } from "@/components/settings/SettingsShell";
 import { SettingField } from "@/components/settings/SettingField";
 import StorePolicyEditor from "@/components/settings/StorePolicyEditor";
@@ -30,6 +31,7 @@ import ExecutionsPanel from "@/components/settings/AutomationPanels";
 import ChannelLinkCard from "@/components/settings/NotificationPanels";
 import { GenericListPanel, KeyValuePanel, StaticNotePanel } from "@/components/settings/DataPanels";
 import InventoryRecordsPanel from "@/components/settings/InventoryRecordsPanel";
+import WhatsAppTemplateBuilder from "@/components/settings/WhatsAppTemplateBuilder";
 import DevicesSection from "@/pages/settings/pos/DevicesSection";
 import PriceListsPanel from "@/components/settings/PriceListsPanel";
 import DiscountRulesPanel from "@/components/settings/DiscountRulesPanel";
@@ -551,20 +553,29 @@ export default function SettingsSection({ section }) {
         />
       )}
       {`${section}/${page}` === "customers/reply-templates" && (
-        <InventoryRecordsPanel
-          endpoint="/message-templates"
-          titleKey="settings.customers.templates.title"
-          descKey="settings.customers.templates.desc"
-          emptyKey="settings.customers.templates.empty"
-          loadingKey="settings.customers.templates.loading"
-          loadErrorKey="settings.customers.templates.loadError"
-          footerKey="settings.customers.templates.whereToEdit"
-          columns={[
-            { key: "name" },
-            { key: "language", kind: "num" },
-            { key: "status", kind: "badge" },
-          ]}
-        />
+        <>
+          {/* The builder creates a template and submits it for Meta's review; the list below
+              shows what exists and in which state. Both talk to /message-templates. */}
+          <WhatsAppTemplateBuilder
+            lang={lang}
+            onCreate={(payload) => api("/message-templates", { method: "POST", body: payload })}
+            onSubmit={(id) => api(`/message-templates/${id}/submit`, { method: "POST" })}
+          />
+          <InventoryRecordsPanel
+            endpoint="/message-templates"
+            titleKey="settings.customers.templates.title"
+            descKey="settings.customers.templates.desc"
+            emptyKey="settings.customers.templates.empty"
+            loadingKey="settings.customers.templates.loading"
+            loadErrorKey="settings.customers.templates.loadError"
+            footerKey="settings.customers.templates.whereToEdit"
+            columns={[
+              { key: "name" },
+              { key: "language", kind: "num" },
+              { key: "status", kind: "badge" },
+            ]}
+          />
+        </>
       )}
 
       {`${section}/${page}` === "customers/support-hours" && <SupportHoursLink />}
