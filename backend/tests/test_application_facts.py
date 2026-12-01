@@ -125,3 +125,53 @@ def test_no_module_hardcodes_the_live_state_tuple_again() -> None:
         if literal.search(path.read_text()) and str(path.relative_to(root.parent)) != owner
     ]
     assert offenders == [], f"the live-state tuple was copied into {offenders}"
+
+
+class _Recording:
+    """Captures the SQL it is asked to run, so a test can read the scope."""
+
+    def __init__(self, *values):
+        self.statements: list[str] = []
+        self.bound: list[list[object]] = []
+        self._values = list(values)
+
+    async def execute(self, statement):  # noqa: ANN001
+        self.statements.append(str(statement.compile(compile_kwargs={"literal_binds": True})))
+        self.bound.append(list(statement.compile().params.values()))
+        return _Rows(self._values.pop(0) if self._values else [])
+
+
+class _Rows:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def all(self):
+        return list(self._rows)
+
+    def scalars(self):
+        return self
+
+    def scalar_one_or_none(self):
+        return self._rows[0] if self._rows else None
+
+
+@pytest.mark.asyncio
+async def test_a_subscription_pinned_to_another_business_does_not_count() -> None:
+    """Shop B must not inherit the plan sold to shop A in the same account."""
+    workspace = uuid.uuid4()
+    session = _Recording([])
+    assert await repository.entitled(
+        session, tenant_id=uuid.uuid4(), workspace_id=workspace
+    ) == frozenset()
+    assert session.statements, "no query ran"
+    sql = session.statements[0]
+    assert "subscriptions.workspace_id" in sql, "the subscription read is not workspace-scoped"
+    assert workspace in session.bound[0], "the current workspace is not in the scope"
+
+
+@pytest.mark.asyncio
+async def test_an_account_wide_subscription_covers_every_business() -> None:
+    """A subscription with no workspace is the whole account's, as it always was."""
+    session = _Recording([])
+    await repository.entitled(session, tenant_id=uuid.uuid4(), workspace_id=None)
+    assert "subscriptions.workspace_id" not in session.statements[0]

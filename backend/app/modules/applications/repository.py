@@ -32,13 +32,15 @@ async def entitled(
     An item with no workspace covers the account; one with a workspace covers
     only that business, which is how two shops end up with different products.
     """
-    subs = (
-        await session.execute(
-            select(Subscription.id, Subscription.plan_id).where(
-                Subscription.tenant_id == tenant_id, Subscription.status.in_(LIVE)
-            )
+    live = Subscription.tenant_id == tenant_id, Subscription.status.in_(LIVE)
+    if workspace_id is not None:
+        # A subscription can be pinned to one business. Reading every live row of the
+        # account let a plan sold to one shop hand its applications to its neighbour,
+        # which is the exact leak the workspace boundary exists to stop.
+        live += (
+            or_(Subscription.workspace_id.is_(None), Subscription.workspace_id == workspace_id),
         )
-    ).all()
+    subs = (await session.execute(select(Subscription.id, Subscription.plan_id).where(*live))).all()
     if not subs:
         return frozenset()
     ids = [row[0] for row in subs]
