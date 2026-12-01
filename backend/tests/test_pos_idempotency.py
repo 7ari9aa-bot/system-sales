@@ -24,6 +24,7 @@ from httpx import ASGITransport, AsyncClient
 from app.core.errors import DomainError, build_error_body
 from app.core.idempotency import IDEMPOTENT_PATHS, IdempotencyMiddleware
 from app.modules.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
+from app.modules.pos import router as pos_routes
 from app.modules.pos.router import router as pos_router
 from app.modules.pos.service import PosService
 from tests.test_order_idempotency import MemoryStore
@@ -77,6 +78,9 @@ def _build_app(store: Any, tenant_id: uuid.UUID) -> FastAPI:
         )
 
     app.dependency_overrides[get_tenant_ctx] = _ctx
+    # Access is not what these tests are about, and this fixture has no session for
+    # the gate to read. The gate itself is covered by test_pos_gate_wiring.
+    app.dependency_overrides[pos_routes._pos_gate] = lambda: None
     return app
 
 
