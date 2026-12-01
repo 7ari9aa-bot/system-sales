@@ -283,9 +283,9 @@ export default function Composer({ value, onChange, onSend, disabled, error, onC
         interrupted={interrupted}
         note={
           micPrompt
-            ? "اضغط على الشاشة لتشغيل الميكروفون"
+            ? t("voice.mic.prompt", "اضغط على الشاشة لتشغيل الميكروفون")
             : micError
-              ? MIC_ERROR_TEXT[micError] ?? MIC_ERROR_TEXT.mic_failed
+              ? t(`voice.mic.${micError.replace(/^mic_/, "")}`, MIC_ERROR_TEXT[micError] ?? MIC_ERROR_TEXT.mic_failed)
               : audioNote || socketNote
         }
         onGesture={

@@ -2228,4 +2228,9 @@ export default {
   "voice.interrupt": "Interrupt",
   "voice.interrupted": "Assistant muted",
   "voice.end": "End the call",
+  "voice.mic.prompt": "Tap the screen to turn the microphone on",
+  "voice.mic.denied": "The browser refused microphone access. Allow it from the lock icon, then start the call again.",
+  "voice.mic.timeout": "The browser never answered the microphone request. Tap the screen, allow access, then try again.",
+  "voice.mic.missing": "No microphone is connected to this device.",
+  "voice.mic.failed": "The microphone could not start in this browser.",
 };
