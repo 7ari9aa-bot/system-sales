@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import create_app
 from app.modules.customers.models import Customer
+from app.modules.customers.routers.customers import _customers_gate
 from app.modules.customers.service import CustomerService
 from app.modules.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
 
@@ -90,6 +91,9 @@ def _app(session: object, tenant_id: uuid.UUID):
     header parsing and the response-header merge are all the production ones.
     """
     app = create_app()
+    # الاختبارات دي عن عقد المسار نفسه؛ رفض الترخيص ليه اختباره المستقل.
+    app.dependency_overrides[_customers_gate] = lambda: None
+
     ctx = _ctx(session, tenant_id)
 
     async def _override() -> TenantContext:
@@ -209,6 +213,9 @@ async def test_malformed_if_match_is_a_client_error(monkeypatch) -> None:
 
 def _db_app(db: AsyncSession, tenant_ctx) -> object:
     app = create_app()
+    # الاختبارات دي عن عقد المسار نفسه؛ رفض الترخيص ليه اختباره المستقل.
+    app.dependency_overrides[_customers_gate] = lambda: None
+
     ctx = TenantContext(
         session=db,
         user=AuthedUser(id=tenant_ctx.user.id, tenant_id=tenant_ctx.tenant_id, role_code="owner"),

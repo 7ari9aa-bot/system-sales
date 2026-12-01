@@ -52,6 +52,7 @@ from app.main import create_app
 from app.modules.customers.models import Address, Customer, CustomerIdentity, Note, Tag
 from app.modules.customers.router import platform_router
 from app.modules.customers.router import router as customers_router
+from app.modules.customers.routers.customers import _customers_gate
 from app.modules.customers.service import CustomerService
 from app.modules.customers.timeline import Customer360Service
 from app.modules.identity.deps import AuthedUser, TenantContext, get_db, get_tenant_ctx
@@ -244,6 +245,9 @@ def _app_for(
         permission_codes=set(permissions or ()),
     )
     app = create_app()
+    # الاختبارات دي عن عقد المسار نفسه؛ رفض الترخيص ليه اختباره المستقل.
+    app.dependency_overrides[_customers_gate] = lambda: None
+
     app.user_middleware = [
         m for m in app.user_middleware if m.cls not in {IdempotencyMiddleware, RateLimitMiddleware}
     ]
