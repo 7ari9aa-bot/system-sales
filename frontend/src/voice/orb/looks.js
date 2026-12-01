@@ -22,9 +22,9 @@ export const ORB_STATES = {
  *  الكرة والحلقات بس — يعني المشهد دافي والكرة هي اللي بتتكلم بلونها.
  */
 export const WARM_PALETTE = {
-  skyTop: "#4a2b1a",
-  skyBottom: "#140c08",
-  floor: "#2a1a11",
+  skyTop: "#8a5a35",
+  skyBottom: "#2b1a10",
+  floor: "#3a2415",
   stars: "#ffe3c4",
 };
 
@@ -131,7 +131,7 @@ export function cameraRig({ pointerX = 0, pointerY = 0, energy = 0, time = 0, dr
     x: px * 0.9 + dx * 1.5 + drift,
     y: 0.62 + py * 0.4 + dy * 0.8 + Math.cos(t * 0.19) * 0.05,
     z: 7.6 - e * 0.55 - Math.abs(dx) * 0.35,
-    lookY: 0.66 + py * 0.2 - dy * 0.35,
+    lookY: 1.05 + py * 0.2 - dy * 0.35,
   };
 }
 
