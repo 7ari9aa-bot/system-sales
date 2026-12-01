@@ -23,7 +23,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 
 from app.modules.ai.models import AIChatMessage
 from app.modules.voice.domain.models import VoiceTurnRow
@@ -222,6 +222,46 @@ async def sync_turn(
     if turn_id is not None and not messages.replayed:
         await link_turn(session, turn_id=turn_id, messages=messages)
     return messages
+
+
+#: The modality a spoken turn is stored with. A typed message has no turn row at all.
+SPOKEN_MODALITY = "live_voice"
+
+
+async def spoken_message_modalities(
+    session: Any, *, tenant_id: uuid.UUID, message_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, str]:
+    """Which of these conversation messages were spoken, and with what modality.
+
+    The turn rows already carry the two message ids, so a reader of a thread can mark the
+    spoken lines without parsing anything. A message with no row is typed: that is the whole
+    distinction, and it is why the writer exists.
+    """
+    if not message_ids:
+        return {}
+    rows = (
+        await session.execute(
+            select(
+                VoiceTurnRow.user_message_id,
+                VoiceTurnRow.assistant_message_id,
+                VoiceTurnRow.input_modality,
+                VoiceTurnRow.output_modality,
+            ).where(
+                VoiceTurnRow.tenant_id == tenant_id,
+                or_(
+                    VoiceTurnRow.user_message_id.in_(message_ids),
+                    VoiceTurnRow.assistant_message_id.in_(message_ids),
+                ),
+            )
+        )
+    ).all()
+    spoken: dict[uuid.UUID, str] = {}
+    for user_id, assistant_id, input_modality, output_modality in rows:
+        if user_id is not None:
+            spoken[user_id] = input_modality or SPOKEN_MODALITY
+        if assistant_id is not None:
+            spoken[assistant_id] = output_modality or SPOKEN_MODALITY
+    return spoken
 
 
 async def record_voice_turn(

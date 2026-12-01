@@ -1,5 +1,6 @@
 """AI sales routes — sales analyses, deep analyses, and merchant sales chat."""
 
+import logging
 import uuid
 from datetime import datetime
 from typing import Annotated
@@ -44,6 +45,8 @@ from app.modules.ai.chat.schemas import (
 )
 from app.modules.ai.chat.turns import retry_chat_turn, turn_session
 from app.modules.ai.routers._deps import AnalyticsAICtx, AnalyticsCtx
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 
@@ -231,9 +234,34 @@ async def list_sales_chat_messages(
     before_seq: int | None = None,
 ) -> list[SalesChatMessageOut]:
     thread = await chat_service.get_thread(ctx.session, ctx, thread_id)
-    return await chat_service.list_messages(
+    rows = await chat_service.list_messages(
         ctx.session, ctx, thread, limit=limit, before_seq=before_seq
     )
+    return await _with_modality(ctx, rows)
+
+
+async def _with_modality(ctx, rows) -> list[SalesChatMessageOut]:
+    """Mark the lines that were spoken in a call, so a thread shows how each was said.
+
+    The conversation stores words once; the voice turn rows say which of them came through the
+    microphone. A read that fails must not fail the conversation, so the lines come back typed
+    rather than not at all.
+    """
+    from app.modules.voice.application.transcript_sync import spoken_message_modalities
+
+    try:
+        spoken = await spoken_message_modalities(
+            ctx.session, tenant_id=ctx.tenant_id, message_ids=[row.id for row in rows]
+        )
+    except Exception:  # noqa: BLE001 - the conversation is more important than the label
+        logger.warning("chat.modality_read_failed tenant=%s", ctx.tenant_id, exc_info=True)
+        spoken = {}
+    out = []
+    for row in rows:
+        message = SalesChatMessageOut.model_validate(row)
+        modality = spoken.get(row.id)
+        out.append(message.model_copy(update={"modality": modality}) if modality else message)
+    return out
 
 
 @router.post(

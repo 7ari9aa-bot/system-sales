@@ -98,6 +98,9 @@ class MessageOut(BaseModel):
     progress: list[str] | None = None
     # measured timing and the model's thinking for this answer (chat/trace.py)
     trace: list[dict] | None = None
+    # "live_voice" when this line was spoken in a call, null when it was typed. The voice turn
+    # row is what knows, so a reader can mark spoken lines without parsing the conversation.
+    modality: str | None = None
     created_at: datetime
 
 
