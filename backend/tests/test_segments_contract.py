@@ -210,6 +210,28 @@ class _RecordingSession:
         return None
 
 
+@pytest.fixture(autouse=True)
+def _marketing_entitled(monkeypatch):
+    """These tests are about the segments surface, not about who buys it.
+
+    ``/segments`` answers to ``growth.marketing`` (that wiring is pinned in
+    ``test_segments_gate_wiring``). The stub sessions here cannot answer the gate's
+    queries, so the facts are handed to it directly and the behaviour under test is
+    the DSL and the response contract, which is what this file is for.
+    """
+    from app.modules.applications import dependencies as app_dependencies
+    from app.modules.applications.access import AccessFacts
+
+    async def _gather(*_args, **_kwargs):
+        return AccessFacts(
+            application_key="growth.marketing",
+            entitled_applications=frozenset({"retail.core", "growth.marketing"}),
+            installation_states={"retail.core": "active", "growth.marketing": "active"},
+        )
+
+    monkeypatch.setattr(app_dependencies, "gather_facts", _gather)
+
+
 def _segments_only_app() -> FastAPI:
     """The routes, mounted as ``app/main.py`` mounts them, for schema walking.
 

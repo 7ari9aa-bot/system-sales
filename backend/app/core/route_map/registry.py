@@ -44,6 +44,7 @@ SCOPE_MODULES: frozenset[str] = frozenset(
         "orders",
         "customers",
         "marketing",
+        "segments",
         "activity",
         "core.profit_report",
         "core.sell_through_report",
@@ -121,6 +122,14 @@ GROUPS: dict[str, Group] = {
         "marketing", note="campaigns, touchpoints, leads, conversions, attribution and ROAS"
     ),
     "campaigns": Group("marketing", note="campaign runs, served outside the /marketing prefix"),
+    "segments": Group(
+        "marketing",
+        also=("segments",),
+        note=(
+            "customer segments: the DSL definition, the pre-flight count and archive; the "
+            "segment module registers the routes and marketing sells them"
+        ),
+    ),
     "journeys": Group("marketing", note="journey runs, served outside the /marketing prefix"),
     "analytics": Group(
         "marketing",

@@ -47,6 +47,9 @@ GROUP_APPLICATIONS: dict[str, str] = {
     "marketing": "growth.marketing",
     "campaigns": "growth.marketing",
     "journeys": "growth.marketing",
+    # Segments are what a campaign targets: the segment module registers the routes, and its
+    # writes already demand marketing:write, so the product that sells it is the same one.
+    "segments": "growth.marketing",
     # The /analytics surface reads the shop's own sales, and the analytics module already
     # gates it on retail.core; marketing's ROAS endpoints answer to the same product.
     "analytics": "retail.core",
