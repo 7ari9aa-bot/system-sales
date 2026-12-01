@@ -104,6 +104,26 @@ class TestStartSession:
 
         assert first.session_id == second.session_id
 
+    async def test_the_client_is_told_which_conversation_the_call_joins(
+        self, manager: VoiceSessionManager
+    ) -> None:
+        """A call from an empty screen used to write into a thread nobody could open.
+
+        The session owns a conversation from its first second, but the id was not in the response,
+        so the client could not switch to it: the transcript was real and invisible.
+        """
+        # One context for both calls: the session row is the thing that remembers its thread, and
+        # the stub models that row per context (a real row survives between requests).
+        ctx = _ctx()
+        body = api.StartSessionRequest(client_key="browser-tab-2")
+        first = await api.start_session(ctx, body)
+
+        assert first.thread_id is not None
+
+        # A retried client key joins the conversation the first request opened, not a second one.
+        second = await api.start_session(ctx, body)
+        assert second.thread_id == first.thread_id
+
     async def test_a_member_with_no_readable_scope_cannot_open_a_session(self) -> None:
         from app.core.errors import PermissionDeniedError
 

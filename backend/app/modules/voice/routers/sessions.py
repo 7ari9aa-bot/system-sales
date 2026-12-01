@@ -86,6 +86,13 @@ class SessionResponse(BaseModel):
 
     session_id: uuid.UUID
     tenant_id: uuid.UUID
+    #: The conversation the spoken turns land in.
+    #:
+    #: The session owns a thread from its first second, but the id was never told to the client, so
+    #: a call started from an empty screen wrote its transcript into a conversation the merchant
+    #: could not open: the screen stayed empty, the sidebar did not move. The client adopts this id
+    #: the moment the call connects.
+    thread_id: uuid.UUID | None = None
     persona: str
     state: str
     scopes: list[str]
@@ -111,10 +118,11 @@ async def _authorized(ctx: TenantContext, session_id: uuid.UUID):
         raise NotFoundError("voice session not found") from exc
 
 
-def _respond(record) -> SessionResponse:  # type: ignore[no-untyped-def]
+def _respond(record, *, thread_id: uuid.UUID | None = None) -> SessionResponse:  # type: ignore[no-untyped-def]
     return SessionResponse(
         session_id=record.session_id,
         tenant_id=record.tenant_id,
+        thread_id=thread_id,
         persona=record.persona.value,
         state=record.state.value,
         scopes=sorted(record.capability.scopes),
@@ -137,10 +145,10 @@ async def start_session(ctx: VoiceCtx, body: StartSessionRequest) -> SessionResp
     # The session owns a conversation from its first second: a spoken turn needs a thread to land
     # in, and a session that connects and stays silent must still be resumable. Idempotent, so a
     # client_key replay returns the thread the first request opened.
-    await ensure_session_thread(
+    thread_id = await ensure_session_thread(
         ctx.session, ctx, session_id=record.session_id, thread_id=body.thread_id
     )
-    return _respond(record)
+    return _respond(record, thread_id=thread_id)
 
 
 @router.get("/sessions/{session_id}", response_model=SessionResponse)
