@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useState } from "react";
 import {
   AlertCircle,
@@ -19,6 +19,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/cashier/components/ui/button";
 import StockFilters from "@/cashier/components/inventory/StockFilters";
+import { statusFromSearch } from "@/cashier/components/inventory/stockLink";
 import InventoryProductGrid from "@/cashier/components/inventory/InventoryProductGrid";
 import InventoryGridSkeleton from "@/cashier/components/inventory/InventoryGridSkeleton";
 import SizeMatrixTable from "@/cashier/components/inventory/SizeMatrixTable";
@@ -53,7 +54,16 @@ const BTN_PRIMARY =
   "h-auto gap-2 rounded-[10px] border border-[#E8761A] !bg-[#E8761A] px-4 py-2.5 text-[13px] font-semibold !text-white shadow-sm transition-all duration-200 hover:border-[#D1650F] hover:!bg-[#D1650F] hover:!text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8761A]";
 
 export default function InventoryPage() {
-  const [filters, setFilters] = useState({ term: "", category: "", brand: "", season: "", material: "", status: "" });
+  // الرابط بيحدد الحالة اللي القايمة تفتح عليها: داشبورد «قاربت على النفاد» بيفتح على النواقص.
+  const { search } = useLocation();
+  const [filters, setFilters] = useState({
+    term: "",
+    category: "",
+    brand: "",
+    season: "",
+    material: "",
+    status: statusFromSearch(search),
+  });
   const { term, category, brand, season, material, status } = filters;
   const [movementsOf, setMovementsOf] = useState(null);
   const [detailsOf, setDetailsOf] = useState(null);

@@ -59,7 +59,7 @@ export default function ApparelInventorySnapshot() {
 
           {/* Low Stock Sizes */}
           <Link
-            to="/cashier/inventory"
+            to="/cashier/inventory?status=low"
             className="group flex items-center justify-between rounded-xl border border-warning/30 bg-warning/5 hover:bg-warning/10 p-3 transition-colors"
           >
             <div className="flex items-center gap-2.5 text-[12.5px] text-warning">
@@ -76,7 +76,7 @@ export default function ApparelInventorySnapshot() {
 
           {/* Out of Stock Sizes */}
           <Link
-            to="/cashier/inventory"
+            to="/cashier/inventory?status=out"
             className="group flex items-center justify-between rounded-xl border border-destructive/30 bg-destructive/5 hover:bg-destructive/10 p-3 transition-colors"
           >
             <div className="flex items-center gap-2.5 text-[12.5px] text-destructive">
