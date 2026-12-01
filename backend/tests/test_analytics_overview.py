@@ -296,28 +296,34 @@ async def test_stock_health_refuses_a_declaration_as_its_threshold() -> None:
     assert session.statements == [], "the declaration reached SQL before the refusal"
 
 
-async def test_stock_health_binds_a_supplied_threshold_as_an_integer() -> None:
-    """The positive half: a real int passes the guard and reaches the bind."""
+async def test_stock_health_hands_a_supplied_threshold_to_the_shared_reader(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The positive half: a real int passes the guard and reaches the ONE stock reader.
+
+    The count itself moved to `StockViewService.summary` (the aggregate the inventory screen
+    reads), so what this reader owns is the bind: the shop default must arrive there as an int,
+    not as a declaration or a string.
+    """
+    from app.modules.pos.stock_view import StockViewService
+
     seen: list[dict] = []
 
-    class _RecordingSession:
-        async def execute(self, statement, params=None, *_args, **_kwargs):  # noqa: ANN001
-            seen.append(dict(params or {}))
+    async def _summary(_session, _tenant_id, *, default_reorder_level):
+        seen.append({"default_reorder_level": default_reorder_level})
+        return {"variants": 4, "low": 1, "out": 1, "pieces": 10}
 
-            class _Result:
-                @staticmethod
-                def one():
-                    return (0, 0, 0)
-
-            return _Result()
+    monkeypatch.setattr(StockViewService, "summary", _summary)
 
     health = await analytics_service.stock_health(
-        _RecordingSession(), TENANT, low_stock_threshold=5
+        object(), TENANT, low_stock_threshold=5
     )
 
-    assert seen[0]["threshold"] == 5
-    assert type(seen[0]["threshold"]) is int
+    assert seen[0]["default_reorder_level"] == 5
+    assert type(seen[0]["default_reorder_level"]) is int
     assert health["low_stock_threshold"] == 5
+    assert (health["low_stock_count"], health["out_of_stock_count"]) == (1, 1)
+    assert health["healthy_count"] == 2
 
 
 # ---------------------------------------------------------- delegation ---

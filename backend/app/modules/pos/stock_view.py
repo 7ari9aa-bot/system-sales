@@ -22,7 +22,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.sql import arabic_regex
 from app.modules.catalog.models import Category, Product, ProductIdentifier, ProductVariant
 from app.modules.errors import ValidationError
-from app.modules.inventory.stock_view import StockLevelService, StocktakeGateway, stock_status
+from app.modules.inventory.stock_view import (
+    DEFAULT_REORDER_LEVEL,
+    StockLevelService,
+    StocktakeGateway,
+    stock_status,
+)
 from app.modules.orders.money import to_money
 
 # `variant_costs` is purchasing's table. Importing its model would add a pos -> purchasing edge and
@@ -118,6 +123,7 @@ class StockViewService:
         season: str | None = None,
         material: str | None = None,
         status: str | None = None,
+        default_reorder_level: int = DEFAULT_REORDER_LEVEL,
     ):
         """The filtered stock view, UNBOUNDED.
 
@@ -142,7 +148,7 @@ class StockViewService:
             .group_by(InventoryBalance.c.variant_id)
             .subquery()
         )
-        level = func.coalesce(VariantStockSetting.c.reorder_level, 0)
+        level = func.coalesce(VariantStockSetting.c.reorder_level, default_reorder_level)
         on_hand = func.coalesce(held.c.on_hand, 0)
         quarantined = func.coalesce(held.c.quarantined, 0)
         sellable = func.greatest(0, on_hand - quarantined)
@@ -227,6 +233,7 @@ class StockViewService:
         status: str | None = None,
         limit: int = 500,
         offset: int = 0,
+        default_reorder_level: int = DEFAULT_REORDER_LEVEL,
     ) -> list[dict]:
         limit = max(1, min(int(limit), 1000))
         offset = max(0, int(offset))
@@ -238,6 +245,7 @@ class StockViewService:
             season=season,
             material=material,
             status=status,
+            default_reorder_level=default_reorder_level,
         )
         rows = (await session.execute(query.limit(limit).offset(offset))).all()
         barcodes = await StockViewService._barcodes(session, tenant_id, [r[0].id for r in rows])
@@ -396,7 +404,12 @@ class StockViewService:
         }
 
     @staticmethod
-    async def summary(session: AsyncSession, tenant_id: UUID) -> dict:
+    async def summary(
+        session: AsyncSession,
+        tenant_id: UUID,
+        *,
+        default_reorder_level: int = DEFAULT_REORDER_LEVEL,
+    ) -> dict:
         """Totals over EVERY active variant, in ONE aggregate.
 
         This used to sum ``list_stock(limit=1000)``: the docstring said "every variant" but the
@@ -417,7 +430,7 @@ class StockViewService:
         on_hand = func.coalesce(held.c.on_hand, 0)
         quarantined = func.coalesce(held.c.quarantined, 0)
         sellable = func.greatest(0, on_hand - quarantined)
-        level = func.coalesce(VariantStockSetting.c.reorder_level, 0)
+        level = func.coalesce(VariantStockSetting.c.reorder_level, default_reorder_level)
         base = (
             select(
                 ProductVariant.id.label("variant_id"),

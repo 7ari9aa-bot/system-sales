@@ -20,9 +20,15 @@ from app.main import create_app
 from app.modules.catalog.service import CatalogService
 from app.modules.catalog.services.variants import ConflictError
 from app.modules.identity.deps import get_db, get_tenant_ctx
-from tests._pos_helpers import _warehouse, ctx_for
+from tests._pos_helpers import _warehouse, ctx_for, entitle_retail_core
 
 pytestmark = pytest.mark.asyncio
+
+
+@pytest.fixture(autouse=True)
+async def _retail_core(db, tenant_ctx):
+    """Every case here posts to a real router, and the router is gated on the subscription."""
+    await entitle_retail_core(db, tenant_ctx.tenant_id)
 
 
 def _app(ctx):

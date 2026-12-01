@@ -178,12 +178,20 @@ async def test_the_summary_counts_alerts_and_values_only_known_cost(db, tenant_c
     assert fine.id != out.id
 
 
-async def test_a_variant_nobody_configured_is_never_reported_low(db, tenant_ctx):
-    """No settings row at all reads as level 0 = no alert, even with only one piece left."""
+async def test_a_variant_nobody_configured_takes_the_shop_default(db, tenant_ctx):
+    """No settings row is "the shop has not decided yet", not "stay quiet".
+
+    It used to read as level 0, which meant a size down to its last piece showed no badge and the
+    dashboard counted nothing, so a shop that never opened the level field got no alert at all. The
+    fallback is the shop default (DEFAULT_REORDER_LEVEL), and the way to silence one size is to
+    store an explicit 0 on it — which the next test pins.
+    """
+    from app.modules.inventory.stock_view import DEFAULT_REORDER_LEVEL
+
     _p, variant, _w = await _variant(db, tenant_ctx, stock=1)
     row = await _row(db, tenant_ctx, variant)
-    assert row["reorder_level"] == 0
-    assert row["status"] == "in"
+    assert row["reorder_level"] == DEFAULT_REORDER_LEVEL
+    assert row["status"] == "low"
 
 
 # ------------------- the routes, with the permissions the roles really hold -----

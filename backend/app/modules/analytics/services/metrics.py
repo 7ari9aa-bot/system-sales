@@ -34,33 +34,31 @@ async def stock_health(
     *,
     low_stock_threshold: int = LOW_STOCK_THRESHOLD,
 ) -> dict:
-    """Replenishment signal, split so an empty shelf is not "low stock" noise."""
+    """Replenishment signal, split so an empty shelf is not "low stock" noise.
+
+    This used to count `inventory_balances` rows against one fixed threshold. That made the
+    dashboard disagree with the inventory screen twice over: it counted a variant ONCE PER
+    WAREHOUSE (two warehouses holding one piece each read as two low sizes), and it ignored the
+    reorder level the owner set on the product (a size with 8 left and a level of 10 is low on the
+    screen and "healthy" here). The dashboard now reads the same aggregate the screen reads, so the
+    number in the snapshot and the rows behind "Manage Inventory" cannot drift apart.
+
+    `low_stock_threshold` stays the shop default: it applies to a variant that has no stored level
+    (see `effective_level`), while an explicit 0 on the variant still means "stay quiet".
+    """
+    from app.modules.pos.stock_view import StockViewService
+
+    # Refused here, before the reader is asked anything: a route parameter that never became a
+    # value (a FastAPI declaration) must not reach the shared aggregate.
     threshold = bind_count(low_stock_threshold, "low_stock_threshold")
-    result = await session.execute(
-        text(
-            """
-            SELECT COUNT(*) FILTER (WHERE available <= 0)               AS out_of_stock,
-                   COUNT(*) FILTER (WHERE available > 0
-                                      AND available <= :threshold)      AS low_stock,
-                   COUNT(*)                                             AS tracked
-              FROM (
-                SELECT on_hand - reserved AS available
-                  FROM inventory_balances
-                 WHERE tenant_id = :tenant_id
-              ) balances
-            """
-        ),
-        {"tenant_id": str(tenant_id), "threshold": threshold},
-    )
-    row = result.one()
-    out_of_stock = int(row[0] or 0)
-    low = int(row[1] or 0)
-    tracked = int(row[2] or 0)
+    summary = await StockViewService.summary(session, tenant_id, default_reorder_level=threshold)
+    low = int(summary["low"])
+    out = int(summary["out"])
     return {
         "low_stock_threshold": threshold,
         "low_stock_count": low,
-        "out_of_stock_count": out_of_stock,
-        "healthy_count": tracked - low - out_of_stock,
+        "out_of_stock_count": out,
+        "healthy_count": int(summary["variants"]) - low - out,
     }
 
 

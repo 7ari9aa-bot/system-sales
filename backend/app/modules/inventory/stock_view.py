@@ -7,6 +7,11 @@ together: putting it here would close an inventory <-> purchasing import cycle.
   out : on_hand <= 0
   low : 0 < on_hand <= reorder_level      (reorder_level 0 means "no alert", never "low")
   in  : otherwise
+
+A variant nobody configured a level for is NOT the same as a variant set to 0: no row means "the
+shop has not decided yet" and it takes the shop default (DEFAULT_REORDER_LEVEL), while a stored 0
+is a decision to stay quiet. Both the inventory screen and the dashboard alert count read the rule
+from here, so the two cannot disagree about how many sizes need reordering.
 """
 
 from __future__ import annotations
@@ -22,6 +27,15 @@ from app.modules.errors import NotFoundError, ValidationError
 from app.modules.inventory.models import VariantStockSetting
 
 MAX_REORDER_LEVEL = 1_000_000
+
+# The level a variant falls back to when nobody set one. Deliberately small: a shop that has not
+# configured thresholds still deserves to hear about a size it is about to run out of.
+DEFAULT_REORDER_LEVEL = 2
+
+
+def effective_level(stored: int | None, default: int = DEFAULT_REORDER_LEVEL) -> int:
+    """The level the rule actually uses: the stored one, or the shop default when none is stored."""
+    return default if stored is None else int(stored)
 
 
 def stock_status(on_hand: int, reorder_level: int) -> str:

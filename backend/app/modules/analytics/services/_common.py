@@ -76,6 +76,9 @@ _UNPLACED_ORDER_STATUSES = _status_sql(
 
 MONEY_SCALE = Decimal("0.01")
 ZERO = Decimal("0.00")
+# The shop default for a variant that has no stored reorder level. It is the SAME number the
+# inventory screen falls back to (inventory.stock_view.DEFAULT_REORDER_LEVEL) so the dashboard alert
+# count and the screen cannot disagree; a test pins the two together.
 LOW_STOCK_THRESHOLD = 2
 
 

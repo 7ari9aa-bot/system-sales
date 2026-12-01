@@ -170,3 +170,29 @@ async def in_tx(factory, tenant_id, fn):
         except Exception as exc:
             await s.rollback()
             return exc
+
+
+async def entitle_retail_core(db, tenant_id) -> None:
+    """Give THIS account a live subscription that covers `retail.core`.
+
+    The API routes are gated on the subscription, so a test that calls a real router needs the
+    account to have bought the product. Plans are a global catalog the tenant role may only read,
+    so the inclusion is written as a tenant-scoped row and the test transaction rolls it back.
+    """
+    from app.modules.applications.models import PlanApplicationInclusion
+    from app.modules.billing.models import Plan, Subscription
+
+    plan = (
+        await db.execute(
+            sa.select(Plan).where(Plan.code == "basic").limit(1)
+        )
+    ).scalars().first()
+    if plan is None:  # a shop with no plans seeded: nothing to buy, nothing to gate
+        return
+    db.add(Subscription(tenant_id=tenant_id, plan_id=plan.id, status="active"))
+    db.add(
+        PlanApplicationInclusion(
+            tenant_id=tenant_id, plan_id=plan.id, application_key="retail.core"
+        )
+    )
+    await db.flush()

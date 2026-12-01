@@ -466,21 +466,26 @@ async def _balance(db: AsyncSession, tenant_id: uuid.UUID, *, on_hand: int, rese
 
 
 async def test_zero_available_is_out_of_stock_not_low_stock(db: AsyncSession, tenant_ctx) -> None:
-    """The register's complaint: `available <= 2` folds an empty shelf into
-    "low stock", so the alert is noise. The two must be separate counts and the
-    field names must say which is which."""
+    """The register's complaint: one band that folds an empty shelf into "low stock" makes the
+    alert noise. The two stay separate counts with names that say which is which.
+
+    The band itself is the SCREEN's rule now (`StockViewService.summary`): out when nothing is
+    sellable, low when what is sellable is at or under the variant's reorder level. Reserved pieces
+    are physically on the shelf and are reported on the row, so a size with three pieces and two
+    reserved is "in" by this rule even though only one is free; the row's own `available` says so.
+    """
     from app.modules.analytics.service import stock_health
 
     tid = tenant_ctx.tenant_id
     await _balance(db, tid, on_hand=0, reserved=0)  # empty shelf
-    await _balance(db, tid, on_hand=2, reserved=2)  # reserved to zero
-    await _balance(db, tid, on_hand=3, reserved=2)  # 1 left — genuinely low
+    await _balance(db, tid, on_hand=2, reserved=2)  # all reserved, still on the shelf
+    await _balance(db, tid, on_hand=3, reserved=2)  # 1 spare — genuinely low
     await _balance(db, tid, on_hand=50, reserved=0)  # healthy
 
     health = await stock_health(db, tid, low_stock_threshold=2)
-    assert health["out_of_stock_count"] == 2
+    assert health["out_of_stock_count"] == 1
     assert health["low_stock_count"] == 1
-    assert health["healthy_count"] == 1
+    assert health["healthy_count"] == 2
     assert health["low_stock_threshold"] == 2
 
 
@@ -488,8 +493,9 @@ async def test_negative_available_is_counted_as_out_of_stock(db: AsyncSession, t
     from app.modules.analytics.service import stock_health
 
     tid = tenant_ctx.tenant_id
-    await _balance(db, tid, on_hand=1, reserved=4)
+    await _balance(db, tid, on_hand=0, reserved=4)  # oversold: nothing on the shelf at all
 
     health = await stock_health(db, tid, low_stock_threshold=2)
     assert health["out_of_stock_count"] == 1
     assert health["low_stock_count"] == 0
+
