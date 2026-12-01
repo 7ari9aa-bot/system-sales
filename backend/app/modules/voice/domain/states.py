@@ -61,11 +61,24 @@ TURN_TERMINAL: Final[frozenset[TurnState]] = frozenset(
 )
 
 _SESSION_MOVES: Final[dict[VoiceSessionState, frozenset[VoiceSessionState]]] = {
+    # A call can be hung up before it is ever live - the caller closes the tab while the session
+    # is still being configured - so every pre-live state can end. None of them may reach ACTIVE
+    # without a media path, which is the line these sets keep.
     VoiceSessionState.CREATED: frozenset(
-        {VoiceSessionState.AUTHENTICATING, VoiceSessionState.REJECTED, VoiceSessionState.FAILED}
+        {
+            VoiceSessionState.AUTHENTICATING,
+            VoiceSessionState.REJECTED,
+            VoiceSessionState.CLOSING,
+            VoiceSessionState.FAILED,
+        }
     ),
     VoiceSessionState.AUTHENTICATING: frozenset(
-        {VoiceSessionState.CONFIGURING, VoiceSessionState.REJECTED, VoiceSessionState.FAILED}
+        {
+            VoiceSessionState.CONFIGURING,
+            VoiceSessionState.REJECTED,
+            VoiceSessionState.CLOSING,
+            VoiceSessionState.FAILED,
+        }
     ),
     # A caller may ask for a human before the agent ever speaks, so the two pre-live states can go
     # straight to HANDOFF_PENDING. What they may never do is reach ACTIVE without a media path.
@@ -73,6 +86,7 @@ _SESSION_MOVES: Final[dict[VoiceSessionState, frozenset[VoiceSessionState]]] = {
         {
             VoiceSessionState.CONNECTING,
             VoiceSessionState.HANDOFF_PENDING,
+            VoiceSessionState.CLOSING,
             VoiceSessionState.REJECTED,
             VoiceSessionState.FAILED,
         }

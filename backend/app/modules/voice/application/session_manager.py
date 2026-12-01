@@ -113,6 +113,17 @@ class InMemorySessionStore:
         return None
 
 
+#: States in which the agent has not spoken yet, so "interrupt" has nothing to stop.
+_PRE_LIVE_STATES = frozenset(
+    {
+        VoiceSessionState.CREATED,
+        VoiceSessionState.AUTHENTICATING,
+        VoiceSessionState.CONFIGURING,
+        VoiceSessionState.CONNECTING,
+    }
+)
+
+
 class VoiceSessionManager:
     """Creates sessions, moves them through the state machine, and refuses anything else."""
 
@@ -203,7 +214,16 @@ class VoiceSessionManager:
     async def interrupt(
         self, session_id: uuid.UUID, *, tenant_id: uuid.UUID | None = None
     ) -> VoiceSessionRecord:
+        """Stop the agent mid-sentence, when there is a sentence to stop.
+
+        Before the call is live nothing is being spoken, so an interrupt is a no-op that returns
+        the session as it stands rather than an illegal move. A browser sends it from a button
+        that does not know the state machine, and a 500 for pressing stop too early is a bug the
+        caller experiences as a broken call.
+        """
         record = await self._authorized(session_id, tenant_id)
+        if record.state in _PRE_LIVE_STATES:
+            return record
         return await self._move(record, VoiceSessionState.INTERRUPTED)
 
     async def resume(self, session_id: uuid.UUID) -> VoiceSessionRecord:
