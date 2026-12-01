@@ -162,6 +162,25 @@ async def _reconcile_messenger_backfill() -> int:
     return await sweep_messenger_backfill()
 
 
+async def _close_stale_voice_sessions() -> int:
+    """A call that never reached audio must not sit open forever.
+
+    Nothing moved a session past CONFIGURING when the provider never answered, so the row stayed
+    live: interrupt and close ran against a call that never happened, and anything counting live
+    calls counted it. Reaped by the manager itself, and announced in the same transaction.
+    """
+    from app.core.db import get_sessionmaker
+    from app.modules.voice.application.session_manager import VoiceSessionManager
+    from app.modules.voice.application.session_reaper import close_stale_setup_sessions
+    from app.modules.voice.infrastructure.sql_store import SqlSessionStore
+
+    async with get_sessionmaker()() as session:
+        manager = VoiceSessionManager(SqlSessionStore(session))
+        closed = await close_stale_setup_sessions(session, manager=manager)
+        await session.commit()
+        return closed
+
+
 async def _sync_whatsapp_template_status() -> int:
     from app.workers.whatsapp_template_sync import sweep_template_status
 
@@ -191,6 +210,10 @@ GLOBAL_SWEEPERS: dict[str, tuple[timedelta, Callable[[], object]]] = {
     # opens an empty inbox and a missed delivery leaves a hole. This sweep reads each connected
     # Page's own conversations on an interval and fills both, capped per store.
     "messenger.backfill_reconcile": (timedelta(minutes=30), _reconcile_messenger_backfill),
+    # A voice session only becomes ACTIVE once the media path opens; when the provider never
+    # answers, nothing else moves it, and it stayed live forever. Every two minutes, older than
+    # the setup timeout only.
+    "voice.stale_sessions": (timedelta(minutes=2), _close_stale_voice_sessions),
 }
 
 

@@ -39,6 +39,9 @@ LIVE: dict[str, str] = {
         "routes HTTP control commands to the live call"
     ),
     "app.modules.voice.application.session_events": "emits session events to the outbox",
+    "app.modules.voice.application.session_reaper": (
+        "closes calls that never reached audio, swept by the scheduler worker"
+    ),
     "app.modules.voice.application.assistant_turn": "one assistant turn over the voice transport",
     "app.modules.voice.application.client_delegation": "client-side tool delegation from the loop",
     "app.modules.voice.application.transport": "transport abstraction used by the stream",
