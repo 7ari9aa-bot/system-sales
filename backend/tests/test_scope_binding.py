@@ -32,6 +32,7 @@ from app.modules.identity.models import (
     Tenant,
     UserLocationAccess,
     Workspace,
+    WorkspaceMembership,
 )
 
 
@@ -88,6 +89,16 @@ async def _seed_workspace(db: AsyncSession, tenant_id: uuid.UUID) -> Workspace:
     return ws
 
 
+async def _grant(db: AsyncSession, ws: Workspace, user_id: uuid.UUID) -> None:
+    """The row IS the grant: account membership alone opens nothing (§151).
+
+    Every acceptance test has to write it, because a workspace a user may not
+    enter is refused with 403 even when the user belongs to the account.
+    """
+    db.add(WorkspaceMembership(workspace_id=ws.id, user_id=user_id, tenant_id=ws.tenant_id))
+    await db.flush()
+
+
 async def _seed_location(db: AsyncSession, ws: Workspace) -> Location:
     loc = Location(tenant_id=ws.tenant_id, workspace_id=ws.id, name="Branch 1")
     db.add(loc)
@@ -97,6 +108,7 @@ async def _seed_location(db: AsyncSession, ws: Workspace) -> Location:
 
 async def test_resolve_scope_accepts_tenant_workspace(db: AsyncSession, tenant_ctx) -> None:
     ws = await _seed_workspace(db, tenant_ctx.tenant_id)
+    await _grant(db, ws, tenant_ctx.user.id)
     resolved = await resolve_scope(
         db,
         tenant_id=tenant_ctx.tenant_id,
@@ -123,6 +135,64 @@ async def test_resolve_scope_refuses_foreign_workspace(db: AsyncSession, tenant_
         )
 
 
+async def test_resolve_scope_refuses_workspace_without_membership(
+    db: AsyncSession, tenant_ctx
+) -> None:
+    """Account membership is not workspace membership.
+
+    The owner of the account is a member of the tenant and of nothing else: a
+    workspace nobody granted them is refused, and the refusal names the missing
+    grant instead of quietly widening the request to the whole account.
+    """
+    ws = await _seed_workspace(db, tenant_ctx.tenant_id)
+    with pytest.raises(PermissionDeniedError) as refused:
+        await resolve_scope(
+            db,
+            tenant_id=tenant_ctx.tenant_id,
+            user_id=tenant_ctx.user.id,
+            workspace_id=ws.id,
+        )
+    assert "no access grant for this workspace" in str(refused.value)
+
+
+async def test_resolve_scope_refuses_second_workspace_of_the_same_account(
+    db: AsyncSession, tenant_ctx
+) -> None:
+    """Two businesses in one account: the grant for one opens only that one."""
+    granted = await _seed_workspace(db, tenant_ctx.tenant_id)
+    other = await _seed_workspace(db, tenant_ctx.tenant_id)
+    await _grant(db, granted, tenant_ctx.user.id)
+
+    resolved = await resolve_scope(
+        db,
+        tenant_id=tenant_ctx.tenant_id,
+        user_id=tenant_ctx.user.id,
+        workspace_id=granted.id,
+    )
+    assert resolved == (granted.id, None)
+
+    with pytest.raises(PermissionDeniedError):
+        await resolve_scope(
+            db,
+            tenant_id=tenant_ctx.tenant_id,
+            user_id=tenant_ctx.user.id,
+            workspace_id=other.id,
+        )
+
+
+async def test_get_tenant_ctx_refuses_workspace_header_without_membership(
+    db: AsyncSession, tenant_ctx
+) -> None:
+    """The API surface answers 403, and leaves no scope bound behind."""
+    ws = await _seed_workspace(db, tenant_ctx.tenant_id)
+    user = AuthedUser(id=tenant_ctx.user.id, tenant_id=tenant_ctx.tenant_id, role_code="owner")
+
+    with pytest.raises(PermissionDeniedError):
+        await get_tenant_ctx(_fake_request(), db, user, x_workspace_id=str(ws.id))
+
+    assert await _guc(db, "app.workspace_id") is None
+
+
 async def test_resolve_scope_refuses_location_without_grant(db: AsyncSession, tenant_ctx) -> None:
     ws = await _seed_workspace(db, tenant_ctx.tenant_id)
     loc = await _seed_location(db, ws)
@@ -137,6 +207,7 @@ async def test_resolve_scope_refuses_location_without_grant(db: AsyncSession, te
 
 async def test_resolve_scope_accepts_granted_location(db: AsyncSession, tenant_ctx) -> None:
     ws = await _seed_workspace(db, tenant_ctx.tenant_id)
+    await _grant(db, ws, tenant_ctx.user.id)
     loc = await _seed_location(db, ws)
     # app.user_id is already the owner (tenant_ctx binds it), so the
     # self-keyed location_access policy admits their own grant row.
@@ -196,6 +267,7 @@ async def test_get_tenant_ctx_resolves_headers_into_ctx_and_gucs(
     db: AsyncSession, tenant_ctx
 ) -> None:
     ws = await _seed_workspace(db, tenant_ctx.tenant_id)
+    await _grant(db, ws, tenant_ctx.user.id)
     loc = await _seed_location(db, ws)
     db.add(UserLocationAccess(user_id=tenant_ctx.user.id, location_id=loc.id))
     await db.flush()
