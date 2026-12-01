@@ -217,7 +217,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel }) {
                         return (
                           <div
                             key={sz}
-                            title={`المقاس: ${sz} • الرصيد المتوفر: ${fmtInt(sizeStock)} قطعة`}
+                            title={`المقاس: ${sz} • الرصيد على الرف: ${fmtInt(sizeStock)} قطعة`}
                             className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[11.5px] tabular-nums ${badgeStyle}`}
                           >
                             <span className="font-bold">{sz}:</span>

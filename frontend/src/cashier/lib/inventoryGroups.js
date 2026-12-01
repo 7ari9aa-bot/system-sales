@@ -22,9 +22,11 @@ export function groupVariantsByProduct(rows) {
         brand: v.brand ?? "",
         price: v.sellPrice,
         stock: 0,
+        available: 0,
         variants: [],
       };
     group.stock += v.stock;
+    group.available += v.available ?? v.stock;
     group.variants.push(v);
     groups.set(v.productId, group);
   });

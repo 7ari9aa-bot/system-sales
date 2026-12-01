@@ -1244,6 +1244,10 @@ class StockRow(BaseModel):
     avg_cost: str | None  # null = nobody recorded a cost; it is NOT zero
     on_hand: int
     reserved: int
+    # What the shop can actually sell right now: on-hand minus what open sales hold. The screen used
+    # to label on_hand "الرصيد المتوفر", so a size with two pieces held for a pending sale read as
+    # two available while the till would refuse to sell them.
+    available: int
     reorder_level: int  # 0 = no alert configured
     status: str  # in | low | out, decided by the backend and nowhere else
     stock_cost_value: str | None

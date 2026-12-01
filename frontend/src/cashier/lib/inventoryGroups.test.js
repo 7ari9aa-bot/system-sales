@@ -55,3 +55,18 @@ describe("resolveOpenProduct", () => {
     expect(resolveOpenProduct(whole, rows)).toBe(whole);
   });
 });
+
+describe("a product card's balance", () => {
+  const v = (id, stock, available) => ({ id, productId: "p1", productName: "قميص", sku: "A", stock, available, status: "in" });
+
+  it("adds up what is sellable, not just what sits on the shelf", () => {
+    const [group] = groupVariantsByProduct([v("v1", 5, 3), v("v2", 2, 2)]);
+    expect(group.stock).toBe(7);
+    expect(group.available).toBe(5);
+  });
+
+  it("falls back to the shelf when the row predates the sellable number", () => {
+    const [group] = groupVariantsByProduct([v("v1", 4, undefined)]);
+    expect(group.available).toBe(4);
+  });
+});

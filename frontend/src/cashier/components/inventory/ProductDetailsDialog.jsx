@@ -159,7 +159,15 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
                         <span className="num text-xs text-muted-foreground">{v.threshold ?? "—"}</span>
                       )}
                     </TableCell>
-                    <TableCell className="num text-center font-semibold">{fmtInt(v.stock)}</TableCell>
+                    <TableCell className="num text-center font-semibold">
+                      {fmtInt(v.available ?? v.stock)}
+                      {/* المحجوز مش متاح للبيع، فبيتقال جنب الرقم بدل ما يتشال منه بصمت. */}
+                      {Number(v.reserved) > 0 && (
+                        <span className="ms-1 block text-[10px] font-normal text-[#9A958A]">
+                          {fmtInt(v.reserved)} محجوز من {fmtInt(v.stock)}
+                        </span>
+                      )}
+                    </TableCell>
                     <TableCell>
                       <StatusBadge kind="inventory" value={v.status ?? stockStatus(v.stock, v.threshold ?? threshold)} />
                     </TableCell>

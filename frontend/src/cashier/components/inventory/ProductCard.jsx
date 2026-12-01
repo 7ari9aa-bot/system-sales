@@ -40,7 +40,8 @@ export default function ProductCard({ product, onOpen }) {
 
         <div className="grid grid-cols-3 gap-2 border-t border-[#EFEBE2] pt-2.5">
           <Cell label="السعر" value={fmtMoneyShort(product.price)} />
-          <Cell label="الرصيد" value={fmtInt(product.stock)} />
+          {/* «الرصيد» على البطاقة معناه اللي يت sold: المحجوز لطلبات مفتوحة مش متاح. */}
+          <Cell label="الرصيد" value={fmtInt(product.available ?? product.stock)} />
           <Cell label="المقاسات" value={fmtInt(product.variantsCount)} />
         </div>
       </div>

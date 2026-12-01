@@ -248,3 +248,35 @@ describe("the stock list reads every matching variant, not one capped page", () 
     expect(asked).toHaveLength(1);
   });
 });
+
+describe("what the shop can actually sell", () => {
+  const base = {
+    variant_id: "v1",
+    product_id: "p1",
+    product_title: "قميص كتان",
+    options: { color: "أسود", size: "M" },
+    price: "250.00",
+    status: "in",
+    reorder_level: 2,
+  };
+
+  it("takes the sellable number from the server when it is there", () => {
+    const row = stockRowFromApi({ ...base, on_hand: 5, reserved: 2, available: 3 });
+    expect(row.stock).toBe(5);
+    expect(row.reserved).toBe(2);
+    expect(row.available).toBe(3);
+  });
+
+  it("derives it for a row from an older backend instead of claiming the shelf is available", () => {
+    const row = stockRowFromApi({ ...base, on_hand: 5, reserved: 2 });
+    expect(row.available).toBe(3);
+  });
+
+  it("never reports a negative availability when holds exceed the shelf", () => {
+    expect(stockRowFromApi({ ...base, on_hand: 2, reserved: 3 }).available).toBe(0);
+  });
+
+  it("a shelf with nothing held is fully available", () => {
+    expect(stockRowFromApi({ ...base, on_hand: 4, reserved: 0 }).available).toBe(4);
+  });
+});

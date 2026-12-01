@@ -108,8 +108,10 @@ async def test_the_route_passes_the_material_through_and_each_row_carries_it(
 ) -> None:
     """The service tests cannot see the route: one that forgot to hand the filter on would
     quietly list everything, and the reply is cut down to the StockRow fields."""
+    from tests._pos_helpers import entitle_retail_core
     from tests.test_pos_close_variance_discipline import _call
 
+    await entitle_retail_core(db, tenant_ctx.tenant_id)
     shop = await _shop(db, tenant_ctx)
     reader = {"inventory:read"}
     every = await _call(db, tenant_ctx, "GET", "/api/v1/pos/stock", perms=reader)
@@ -123,8 +125,10 @@ async def test_the_route_passes_the_material_through_and_each_row_carries_it(
 
 
 async def test_a_material_longer_than_the_limit_is_a_422_on_the_stock_route(db, tenant_ctx) -> None:
+    from tests._pos_helpers import entitle_retail_core
     from tests.test_pos_close_variance_discipline import _call
 
+    await entitle_retail_core(db, tenant_ctx.tenant_id)
     r = await _call(
         db,
         tenant_ctx,
@@ -133,3 +137,32 @@ async def test_a_material_longer_than_the_limit_is_a_422_on_the_stock_route(db, 
         perms={"inventory:read"},
     )
     assert r.status_code == 422, r.text
+
+
+async def test_the_route_says_what_the_shop_can_sell(db, tenant_ctx) -> None:
+    """الرصيد المتوفر لازم يوصل للشاشة من الـAPI نفسه.
+
+    The service computed `available` but the response model did not declare it, so FastAPI dropped
+    the field and the screen fell back to on_hand while labelling it «الرصيد المتوفر». This asks the
+    ROUTE, not the service, because that is where the field went missing.
+    """
+    from sqlalchemy import text
+
+    from tests._pos_helpers import entitle_retail_core
+    from tests.test_pos_close_variance_discipline import _call
+
+    await entitle_retail_core(db, tenant_ctx.tenant_id)
+    _p, variant, warehouse = await _variant(db, tenant_ctx, stock=5, title="قميص محجوز")
+    await db.execute(
+        text(
+            "UPDATE inventory_balances SET reserved = 2 "
+            "WHERE variant_id = :v AND warehouse_id = :w"
+        ),
+        {"v": variant.id, "w": warehouse.id},
+    )
+    r = await _call(db, tenant_ctx, "GET", "/api/v1/pos/stock", perms={"inventory:read"})
+    assert r.status_code == 200, r.text
+    row = next(x for x in r.json() if x["variant_id"] == str(variant.id))
+    assert row["on_hand"] == 5
+    assert row["reserved"] == 2
+    assert row["available"] == 3

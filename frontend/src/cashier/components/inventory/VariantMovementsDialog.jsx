@@ -32,7 +32,10 @@ export default function VariantMovementsDialog({ open, onOpenChange, variant }) 
             <ColorSwatch color={variant.color} hex={colorHex(variant.color)} />
             <span>مقاس {variant.size}</span>
             <span className="num">{variant.sku}</span>
-            <span className="num">الرصيد المتوفر: {fmtInt(variant.stock)} قطعة</span>
+            <span className="num">
+              الرصيد المتوفر: {fmtInt(variant.available ?? variant.stock)} قطعة
+              {Number(variant.reserved) > 0 ? ` (${fmtInt(variant.reserved)} محجوز من ${fmtInt(variant.stock)})` : ""}
+            </span>
           </DialogDescription>
         </DialogHeader>
 

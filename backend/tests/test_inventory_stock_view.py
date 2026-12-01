@@ -21,6 +21,7 @@ import uuid
 from decimal import Decimal
 
 import pytest
+from sqlalchemy import text
 
 from app.core.errors import NotFoundError, ValidationError
 from app.modules.catalog.service import CatalogService
@@ -74,6 +75,40 @@ async def test_a_row_carries_everything_the_screen_prints(db, tenant_ctx):
     assert row["price"] == "100.00"
     assert row["on_hand"] == 7
     assert row["reserved"] == 0
+
+
+async def test_a_held_piece_is_not_counted_as_available(db, tenant_ctx):
+    """«الرصيد المتوفر» لازم يكون اللي التل يقدر يبيعه، مش الرصيد على الرف.
+
+    On-hand 5 with 2 pieces held for an open sale is 3 the cashier can sell. The screen labelled
+    on_hand "الرصيد المتوفر", so a size read as 5 while the till refused 2 of them.
+    """
+    _p, variant, warehouse = await _variant(db, tenant_ctx, stock=5)
+    await db.execute(
+        text(
+            "UPDATE inventory_balances SET reserved = 2 "
+            "WHERE variant_id = :v AND warehouse_id = :w"
+        ),
+        {"v": variant.id, "w": warehouse.id},
+    )
+    row = await _row(db, tenant_ctx, variant)
+    assert row["on_hand"] == 5
+    assert row["reserved"] == 2
+    assert row["available"] == 3
+
+
+async def test_available_never_goes_negative(db, tenant_ctx):
+    """A hold larger than the shelf (an oversell the sweep has not released yet) reads 0, not -1."""
+    _p, variant, warehouse = await _variant(db, tenant_ctx, stock=2)
+    await db.execute(
+        text(
+            "UPDATE inventory_balances SET reserved = 3 "
+            "WHERE variant_id = :v AND warehouse_id = :w"
+        ),
+        {"v": variant.id, "w": warehouse.id},
+    )
+    row = await _row(db, tenant_ctx, variant)
+    assert row["available"] == 0
 
 
 @pytest.mark.parametrize(

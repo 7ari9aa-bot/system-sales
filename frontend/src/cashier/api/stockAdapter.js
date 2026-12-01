@@ -51,6 +51,12 @@ export function stockRowFromApi(raw) {
     costKnown: raw.avg_cost !== null && raw.avg_cost !== undefined,
     stock: Number(raw.on_hand) || 0,
     reserved: Number(raw.reserved) || 0,
+    // اللي التل يقدر يبيعه فعلًا: الرصيد على الرف ناقص المحجوز لطلبات مفتوحة. الخادم بيبعته،
+    // وللقايمة القديمة (بلا الحقل) بنحسبه بنفس القاعدة عشان الشاشة ما تقرا رصيد مش متاح.
+    available:
+      raw.available !== null && raw.available !== undefined
+        ? Number(raw.available) || 0
+        : Math.max(0, (Number(raw.on_hand) || 0) - (Number(raw.reserved) || 0)),
     threshold: Number(raw.reorder_level) || 0, // 0 = no alert configured
     status,
     costValue: amount(raw.stock_cost_value),
