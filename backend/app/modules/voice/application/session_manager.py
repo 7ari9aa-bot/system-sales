@@ -21,6 +21,11 @@ from dataclasses import dataclass, replace
 from typing import Protocol
 
 from app.core.errors import ConflictError, NotFoundError
+from app.modules.voice.application.limits import (
+    MAX_CALL_DURATION,
+    MAX_DURATION_REASON,
+    call_too_long,
+)
 from app.modules.voice.domain.personas import PersonaType, PrincipalType
 from app.modules.voice.domain.states import (
     IllegalTransition,
@@ -359,12 +364,26 @@ class VoiceSessionManager:
         record = await self._store.get(session_id)
         if record is None or session_is_terminal(record.state):
             return None
+        now = self._clock()
+        # A lease is never extended past the moment the call must end, so the cap cannot be
+        # outrun by the very heartbeat that keeps a forgotten tab alive.
+        expires_at = min(now + LIVE_LEASE, record.created_at + MAX_CALL_DURATION)
         return await self._save(
-            replace(
-                record,
-                capability=replace(record.capability, expires_at=self._clock() + LIVE_LEASE),
-            )
+            replace(record, capability=replace(record.capability, expires_at=expires_at))
         )
+
+    async def close_if_too_long(self, session_id: uuid.UUID) -> VoiceSessionRecord | None:
+        """End a call that has been open longer than a call may be.
+
+        Returns the closed record when this call closed it, and None when the call is already over
+        or still within its cap, so the caller can announce an ending only once.
+        """
+        record = await self._store.get(session_id)
+        if record is None or session_is_terminal(record.state):
+            return None
+        if not call_too_long(record.created_at, self._clock()):
+            return None
+        return await self.close(session_id, reason=MAX_DURATION_REASON)
 
     async def note_turn_completed(self, session_id: uuid.UUID, sequence: int) -> VoiceSessionRecord:
         record = await self.require(session_id)

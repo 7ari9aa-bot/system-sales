@@ -17,11 +17,19 @@ import time
 import uuid
 from collections import deque
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 #: How many calls one shop may have live at the same time. A clothing shop has a handful of
 #: people who talk to the assistant; three covers a busy afternoon and still bounds the bill.
 MAX_LIVE_CALLS_PER_TENANT = 3
+
+#: How long one call may last. A tab left open with a microphone is not a conversation, it is a
+#: bill that renews itself every five minutes; an hour is longer than any shop conversation and
+#: still bounds what a forgotten tab can cost.
+MAX_CALL_DURATION = timedelta(hours=1)
+
+#: The reason recorded when the cap is what ended the call.
+MAX_DURATION_REASON = "max_duration"
 
 #: How often one caller may open a session or ask for a stream ticket.
 CALL_OPENS_PER_WINDOW = 10
@@ -32,6 +40,13 @@ WINDOW = timedelta(minutes=1)
 def cap_reached(live: int, cap: int = MAX_LIVE_CALLS_PER_TENANT) -> bool:
     """Whether opening one more call would cross the shop's ceiling. Pure, so it is testable."""
     return live >= cap
+
+
+def call_too_long(
+    created_at: datetime, now: datetime, limit: timedelta = MAX_CALL_DURATION
+) -> bool:
+    """Whether a call has been open longer than a call may be. Pure, so it is testable."""
+    return now - created_at >= limit
 
 
 class SlidingWindow:

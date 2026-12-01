@@ -31,6 +31,7 @@ from app.modules.identity.deps import TenantContext, require_permission
 from app.modules.voice.application.browser_call import build_browser_call
 from app.modules.voice.application.control_registry import live_calls
 from app.modules.voice.application.limits import (
+    MAX_DURATION_REASON,
     call_opens,
     caller_key,
     cap_reached,
@@ -398,7 +399,25 @@ async def _renew_lease(session_id: uuid.UUID) -> None:
         logger.warning("voice.lease_renew_failed session=%s", session_id, exc_info=True)
 
 
-async def _lease_heartbeat(session_id: uuid.UUID) -> None:
+async def _close_overlong(session_id: uuid.UUID) -> bool:
+    """End a call that has run past its cap, and say whether this heartbeat ended it."""
+    from app.core.db import get_sessionmaker
+    from app.modules.voice.application.session_manager import VoiceSessionManager
+    from app.modules.voice.infrastructure.sql_store import SqlSessionStore
+
+    try:
+        async with get_sessionmaker()() as session:
+            closed = await VoiceSessionManager(SqlSessionStore(session)).close_if_too_long(
+                session_id
+            )
+            await session.commit()
+            return closed is not None
+    except Exception:  # noqa: BLE001 - a heartbeat never drops a live call on its own error
+        logger.warning("voice.duration_cap_failed session=%s", session_id, exc_info=True)
+        return False
+
+
+async def _lease_heartbeat(session_id: uuid.UUID) -> str:
     """Keep the lease alive for as long as the socket is open — not for as long as audio flows.
 
     The first cut renewed from the audio path, which quietly tied "this call is alive" to the
@@ -406,9 +425,15 @@ async def _lease_heartbeat(session_id: uuid.UUID) -> None:
     ends all stop producing frames, and a caller who is simply listening looks exactly like a dead
     tab. The socket is the evidence the docstring promises, so the clock lives here, next to it,
     and the task is cancelled when the socket ends.
+
+    It also stops at the call's cap. A tab left open with a microphone is a bill that renews
+    itself, so the heartbeat that keeps a real call alive is the same one that ends a forgotten
+    one: it returns ``CALL_TOO_LONG`` and the socket loop closes the call with that reason.
     """
     while True:
         await asyncio.sleep(LEASE_RENEW_EVERY.total_seconds())
+        if await _close_overlong(session_id):
+            return CALL_TOO_LONG
         await _renew_lease(session_id)
 
 
@@ -534,19 +559,25 @@ PUMP_CLOSED = "closed"
 PUMP_PROTOCOL_ERROR = "protocol_error"
 PUMP_TRANSPORT_ERROR = "transport_error"
 
+#: What the heartbeat reports when the call outlived its cap. Not a pump outcome: the model is
+#: fine, the call is simply over.
+CALL_TOO_LONG = "too_long"
+
 
 def pump_reason(outcome: str) -> str:
-    """The reason a model-ended call is closed with. Pure, so the mapping is testable."""
+    """The reason a call that ended without the caller is closed with. Pure, so it is testable."""
     if outcome == PUMP_PROTOCOL_ERROR:
         return PROVIDER_PROTOCOL_REASON
     if outcome == PUMP_TRANSPORT_ERROR:
         return PROVIDER_TRANSPORT_REASON
+    if outcome == CALL_TOO_LONG:
+        return MAX_DURATION_REASON
     return PROVIDER_CLOSED_REASON
 
 
 def pump_close_code(outcome: str) -> int:
-    """1000 for an ending the model chose, 1011 for one that broke."""
-    return 1000 if outcome == PUMP_CLOSED else 1011
+    """1000 for an ending the model or the cap chose, 1011 for one that broke."""
+    return 1000 if outcome in (PUMP_CLOSED, CALL_TOO_LONG) else 1011
 
 
 async def _tell_the_caller_it_ended(websocket: WebSocket, reason: str) -> None:
@@ -642,13 +673,24 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
             # Both sides are watched together. Waiting on the caller alone meant a provider that
             # closed its session left the screen live, the timer running, and the session ACTIVE
             # until the lease ran out an hour later.
-            done, _ = await asyncio.wait({receive, pump}, return_when=asyncio.FIRST_COMPLETED)
-            if pump in done:
+            done, _ = await asyncio.wait(
+                {receive, pump, heartbeat}, return_when=asyncio.FIRST_COMPLETED
+            )
+            if pump in done or heartbeat in done:
                 receive.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await receive
+                # The model ended the call, or the heartbeat found it past its cap; both are
+                # endings the caller did not choose and must be told about.
                 ended_by_model = PUMP_TRANSPORT_ERROR
-                if not pump.cancelled() and pump.exception() is None:
+                heartbeat_spoke = (
+                    heartbeat in done
+                    and not heartbeat.cancelled()
+                    and heartbeat.exception() is None
+                )
+                if heartbeat_spoke:
+                    ended_by_model = heartbeat.result()
+                elif not pump.cancelled() and pump.exception() is None:
                     ended_by_model = pump.result()
                 reason = pump_reason(ended_by_model)
                 logger.info("voice.call_ended_by_model session=%s reason=%s", session_id, reason)
