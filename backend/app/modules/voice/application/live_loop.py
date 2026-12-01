@@ -111,6 +111,10 @@ class LiveCallLoop:
         #: owns the end of its own turn, so we cannot ask it to stop; what we can
         #: do is stop playing it. Dropping the deltas IS the barge-in.
         self._muted = False
+        #: A handoff means a person is taking the call. From that moment the model
+        #: is no longer the shop's voice: nothing it produces is played and no
+        #: further turn is run, because the staff member is the one answering now.
+        self._handed_off = False
         self.counts: dict[str, int] = {}
 
     @property
@@ -149,14 +153,39 @@ class LiveCallLoop:
             if asyncio.iscoroutine(result):
                 await result
 
+    async def handoff(self) -> None:
+        """A human takes the call: silence the model and stop answering for the shop.
+
+        Moving the session's stored state to HANDOFF_PENDING did not reach the call, so a
+        successful handoff left the assistant talking over the person who had just picked up,
+        and the loop kept running paid turns for a conversation it no longer owned. Handoff is
+        interrupt plus a latch: the speaker stays off even when the caller speaks again, and a
+        delegation is recorded but not answered.
+        """
+        if self._closed:
+            return
+        self._handed_off = True
+        await self.interrupt()
+
     @property
     def muted(self) -> bool:
         return self._muted
 
+    @property
+    def handed_off(self) -> bool:
+        return self._handed_off
+
     async def push_audio(self, pcm: bytes) -> None:
-        """Send caller audio. A closed call accepts nothing: silence is not a frame."""
+        """Send caller audio. A closed call accepts nothing: silence is not a frame.
+
+        After a handoff the frames are dropped instead: the person who took the call is listening
+        to the customer, and paying the model to listen to a conversation it may not answer is
+        both wrong and billable.
+        """
         if self._closed or self._provider_session is None:
             raise GptLiveProtocolError("the call is closed")
+        if self._handed_off:
+            return
         await self._provider.stream_audio(self._provider_session, pcm)
 
     async def pump(self) -> str:
@@ -174,6 +203,9 @@ class LiveCallLoop:
             delta = event.get("delta")
             if not (isinstance(delta, str) and delta):
                 return "ignored"
+            if self._handed_off:
+                # A person owns the call now: what the model still produces is not the shop.
+                return self._count("handed_off")
             if self._muted:
                 # The caller interrupted: the rest of this model turn is not played.
                 return self._count("muted")
@@ -186,8 +218,10 @@ class LiveCallLoop:
             delta = event.get("delta")
             if isinstance(delta, str) and delta:
                 self._transcripts.append(delta)
-                # The caller talking again is a new turn: the speaker comes back.
-                self._muted = False
+                # The caller talking again is a new turn: the speaker comes back - unless the
+                # call was handed to a person, where coming back is exactly the failure.
+                if not self._handed_off:
+                    self._muted = False
                 return self._count("transcript")
             return "ignored"
 
@@ -202,6 +236,9 @@ class LiveCallLoop:
             return self._count("closed")
 
         if kind == DELEGATION_CREATED:
+            if self._handed_off:
+                # The words are still in the buffer for the record; the answer belongs to staff.
+                return self._count("handed_off")
             transcript = self._current_transcript()
             if not transcript.strip():
                 # Nothing new was said, so there is nothing to answer. Running the turn anyway

@@ -171,7 +171,14 @@ async def interrupt_session(ctx: VoiceCtx, session_id: uuid.UUID) -> SessionResp
 
 @router.post("/sessions/{session_id}/handoff", response_model=SessionResponse)
 async def hand_off_session(ctx: VoiceCtx, session_id: uuid.UUID) -> SessionResponse:
+    """Hand the call to a person, in the record and in the call.
+
+    A stored HANDOFF_PENDING with a talking assistant is the failure this closes: the registry is
+    asked to silence the live call before the record moves, so the staff member who picks up is
+    not talking over the shop's assistant.
+    """
     await _authorized(ctx, session_id)
+    await live_calls.handoff(session_id)
     return _respond(await _manager(ctx).begin_handoff(session_id, tenant_id=ctx.tenant_id))
 
 

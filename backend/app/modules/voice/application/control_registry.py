@@ -22,6 +22,8 @@ class LiveCall(Protocol):
 
     async def interrupt(self) -> None: ...
 
+    async def handoff(self) -> None: ...
+
     async def close(self) -> None: ...
 
 
@@ -60,6 +62,14 @@ class LiveCallRegistry:
         if call is None:
             return False
         await call.interrupt()
+        return True
+
+    async def handoff(self, session_id: uuid.UUID) -> bool:
+        """Hand the call to a person. False when no live call is here to silence."""
+        call = self.get(session_id)
+        if call is None:
+            return False
+        await call.handoff()
         return True
 
     async def close(self, session_id: uuid.UUID) -> bool:

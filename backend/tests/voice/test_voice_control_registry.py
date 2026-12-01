@@ -19,10 +19,14 @@ OTHER = uuid.uuid4()
 class _Call:
     def __init__(self) -> None:
         self.interrupts = 0
+        self.handoffs = 0
         self.closes = 0
 
     async def interrupt(self) -> None:
         self.interrupts += 1
+
+    async def handoff(self) -> None:
+        self.handoffs += 1
 
     async def close(self) -> None:
         self.closes += 1
@@ -35,6 +39,22 @@ async def test_an_interrupt_reaches_the_live_call() -> None:
 
     assert await registry.interrupt(SESSION) is True
     assert call.interrupts == 1
+
+
+async def test_a_handoff_reaches_the_live_call() -> None:
+    """A stored HANDOFF_PENDING with a talking assistant is not a handoff."""
+    registry = LiveCallRegistry()
+    call = _Call()
+    registry.register(SESSION, call)
+
+    assert await registry.handoff(SESSION) is True
+    assert call.handoffs == 1
+
+
+async def test_a_handoff_for_a_session_held_elsewhere_is_not_found() -> None:
+    registry = LiveCallRegistry()
+
+    assert await registry.handoff(OTHER) is False
 
 
 async def test_a_close_reaches_the_live_call() -> None:
@@ -51,6 +71,7 @@ async def test_a_session_held_by_another_replica_is_not_found() -> None:
     registry = LiveCallRegistry()
 
     assert await registry.interrupt(OTHER) is False
+    assert await registry.handoff(OTHER) is False
     assert await registry.close(OTHER) is False
 
 
