@@ -50,30 +50,46 @@ export function streamStateForClose(code) {
   return STREAM_STATE.CLOSED;
 }
 
-/** نفس أصل الـAPI بس بـws/wss، عشان السوكت يروح لنفس السيرفر. */
-/** الـAPI نفسه، مش الواجهة: Vercel بيوكّل الـHTTP بس ومابيعدّيش ترقية الـwebsocket،
- *  فالطلب على fihrist.world كان بيرجع 404 عادي بدل ما يفتح السوكت. الـorigin بيتغيّر
- *  من VITE_VOICE_WS_ORIGIN لو الاستضافة اتغيّرت. */
-const REMOTE_WS_ORIGIN = "wss://p01--system-sales--smkyc4wjfbtq.code.run";
-
-/** أصل الـwebsocket.
+/** أصل الـwebsocket: إعداد بيئة، مش عنوان مثبت في الكود.
  *
- *  على الإنتاج الموقع بيوكّل الـHTTP بس، فالسوكت لازم يقابل الـAPI البعيد. لكن نفس القيمة
- *  كانت بتتستخدم على localhost كمان، فالمطوّر اللي شغّال محلي كان بيبعت صوته لمخدم الإنتاج
- *  البعيد بدل السيرفر اللي جنبه. محليًا بنسيبها فاضية عشان `websocketUrl` تاخد أصل الصفحة.
+ *  الـAPI على الإنتاج مش على نفس أصل الموقع (Vercel بيوكّل الـHTTP بس ومابيعدّيش ترقية
+ *  الـwebsocket، فالطلب على fihrist.world كان بيرجع 404 عادي بدل ما يفتح السوكت). لكن عنوان
+ *  النشر المثبت في الكود عيبين مع بعض: تغيير الاستضافة بيحتاج نشر واجهة جديد، وأي بيئة تانية
+ *  (staging، دومين تاني) كانت بتبعت صوتها لنفس السيرفر القديم.
+ *
+ *  فالقيمة بقت `VITE_VOICE_WS_ORIGIN` إجباريًا في أي بناء إنتاجي. لو ناقصة، الأصل بيرجع لأصل
+ *  الصفحة (السلوك الأصح افتراضيًا) وبنسجّل تحذيرًا صريحًا بدل ما نبعت الصوت لمكان مخمّن.
  */
 export function resolveWsOrigin(env, location) {
   const configured = env?.VITE_VOICE_WS_ORIGIN;
   if (configured) return String(configured).replace(/\/+$/, "");
-  const host = location?.hostname ?? "";
-  if (!host || /^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)$/.test(host)) return "";
-  return REMOTE_WS_ORIGIN;
+  return "";
 }
 
-export const VOICE_WS_ORIGIN = resolveWsOrigin(
-  typeof import.meta !== "undefined" ? import.meta.env : undefined,
-  typeof window !== "undefined" ? window.location : undefined,
-);
+/** هل ده بناء إنتاجي بيشتغل على دومين حقيقي بلا أصل websocket مضبوط؟ */
+export function wsOriginMissing(env, location) {
+  if (env?.VITE_VOICE_WS_ORIGIN) return false;
+  if (!env?.PROD) return false;
+  const host = location?.hostname ?? "";
+  return Boolean(host) && !/^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)$/.test(host);
+}
+
+/** تحذير واحد واضح، لأن فشله بيبان للمستخدم كـ«تعذّر الاتصال بالخادم» بلا سبب. */
+export function wsOriginWarning(env, location) {
+  if (!wsOriginMissing(env, location)) return "";
+  return (
+    "VITE_VOICE_WS_ORIGIN is not set in this production build: the voice socket will use " +
+    `${location?.hostname ?? "the page host"}, which the site proxy does not upgrade.`
+  );
+}
+
+const BUILD_ENV = typeof import.meta !== "undefined" ? import.meta.env : undefined;
+const PAGE_LOCATION = typeof window !== "undefined" ? window.location : undefined;
+
+export const VOICE_WS_ORIGIN = resolveWsOrigin(BUILD_ENV, PAGE_LOCATION);
+
+const ORIGIN_WARNING = wsOriginWarning(BUILD_ENV, PAGE_LOCATION);
+if (ORIGIN_WARNING && typeof console !== "undefined") console.warn(`[voice] ${ORIGIN_WARNING}`);
 
 export function websocketUrl(path, apiUrlFn = apiUrl, wsOrigin = VOICE_WS_ORIGIN) {
   const absolute = apiUrlFn(path);

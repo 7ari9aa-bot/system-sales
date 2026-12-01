@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import {
   MIC_ERROR_TEXT,
@@ -15,6 +16,8 @@ import {
   websocketUrl,
   resolveWsOrigin,
   VOICE_WS_ORIGIN,
+  wsOriginMissing,
+  wsOriginWarning,
 } from "./browserCall";
 
 const SESSION = "11111111-1111-1111-1111-111111111111";
@@ -80,22 +83,50 @@ describe("browserCall helpers", () => {
     ).toBe("/api/v1/voice/sessions/x/stream");
   });
 
-  it("uses the configured origin when one is set, and the API host in production", () => {
+  it("uses the configured origin when one is set, in every environment", () => {
     expect(resolveWsOrigin({ VITE_VOICE_WS_ORIGIN: "wss://voice.example.com/" }, { hostname: "localhost" }))
       .toBe("wss://voice.example.com");
-    expect(resolveWsOrigin({}, { hostname: "fihrist.world" }).startsWith("wss://")).toBe(true);
+    expect(
+      resolveWsOrigin({ PROD: true, VITE_VOICE_WS_ORIGIN: "wss://voice.example.com" }, { hostname: "fihrist.world" }),
+    ).toBe("wss://voice.example.com");
   });
 
-  it("opens the socket on the API host, because the site proxy drops the upgrade", () => {
+  it("falls back to the page's own origin instead of a hardcoded deployment host", () => {
+    // عنوان النشر المثبت في الكود كان بيبعت صوت أي بيئة تانية لنفس السيرفر القديم.
+    expect(resolveWsOrigin({ PROD: true }, { hostname: "fihrist.world" })).toBe("");
+    expect(wsOriginMissing({ PROD: true }, { hostname: "fihrist.world" })).toBe(true);
+    expect(wsOriginMissing({ PROD: true, VITE_VOICE_WS_ORIGIN: "wss://voice.example.com" }, { hostname: "fihrist.world" }))
+      .toBe(false);
+    // البناء التطويري واللوكال ميهمهمش إعداد: أصل الصفحة هو الصح.
+    expect(wsOriginMissing({}, { hostname: "fihrist.world" })).toBe(false);
+    expect(wsOriginMissing({ PROD: true }, { hostname: "localhost" })).toBe(false);
+  });
+
+  it("says out loud when a production build has no socket origin", () => {
+    expect(wsOriginWarning({ PROD: true }, { hostname: "fihrist.world" })).toContain("VITE_VOICE_WS_ORIGIN");
+    expect(wsOriginWarning({ PROD: true, VITE_VOICE_WS_ORIGIN: "wss://voice.example.com" }, { hostname: "fihrist.world" }))
+      .toBe("");
+  });
+
+  it("keeps no deployment host written into the module", () => {
+    // حارس: أي wss:// مثبت في الملف معناه رجوع للعنوان المخمّن بدل الإعداد.
+    const source = readFileSync(new URL("./browserCall.js", import.meta.url), "utf8");
+    expect(source).not.toMatch(/wss:\/\//);
+    expect(source).not.toMatch(/\.code\.run/);
+  });
+
+  it("opens the socket on the configured API host, because the site proxy drops the upgrade", () => {
     // الـAPI بيرجّع مسار نسبي على الإنتاج، والواجهة بتوكّله HTTP. الـwebsocket لازم يقابل
     // الـAPI نفسه وإلا الطلب يرجع 404 عادي (اللي حصل فعلاً على fihrist.world).
     expect(websocketUrl("/api/v1/voice/sessions/x/stream", (p) => p, "wss://api.example.com"))
       .toBe("wss://api.example.com/api/v1/voice/sessions/x/stream");
-    // الافتراضي في الاختبارات (jsdom على localhost) فاضي بقصد؛ الإنتاج بياخد أصل wss بلا سلاش.
+    // الافتراضي في الاختبارات (jsdom على localhost) فاضي بقصد.
     expect(VOICE_WS_ORIGIN).toBe("");
-    const production = resolveWsOrigin({}, { hostname: "fihrist.world" });
-    expect(production.startsWith("wss://")).toBe(true);
-    expect(production.endsWith("/")).toBe(false);
+    const production = resolveWsOrigin(
+      { PROD: true, VITE_VOICE_WS_ORIGIN: "wss://api.example.com/" },
+      { hostname: "fihrist.world" },
+    );
+    expect(production).toBe("wss://api.example.com");
   });
 
   it("clamps instead of wrapping when a sample is out of range", () => {
