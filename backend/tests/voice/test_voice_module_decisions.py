@@ -122,8 +122,8 @@ def test_a_deferred_module_is_recorded_as_dead() -> None:
     """The decision and the reachability guard must agree, or one of them is lying."""
     unrecorded = [module for module in DEFERRED if module not in KNOWN_DEAD_MODULES]
 
-    assert not unrecorded, (
-        "declared deferred but not in KNOWN_DEAD_MODULES: " + ", ".join(unrecorded)
+    assert not unrecorded, "declared deferred but not in KNOWN_DEAD_MODULES: " + ", ".join(
+        unrecorded
     )
 
 

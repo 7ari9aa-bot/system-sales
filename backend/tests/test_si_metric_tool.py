@@ -290,6 +290,7 @@ async def test_every_valid_focus_still_runs(db, tenant_ctx, focus):
     out = await T._si_metric(db, tenant_ctx.tenant_id, mode="why", focus=focus)
     assert isinstance(out, dict)
 
+
 @pytest.fixture(autouse=True)
 def _the_owner_asking():
     """These tests are about the numbers, not the gate: they ask as a shop owner may.

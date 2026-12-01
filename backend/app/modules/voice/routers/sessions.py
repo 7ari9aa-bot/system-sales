@@ -187,9 +187,7 @@ async def close_session(
     ctx: VoiceCtx, session_id: uuid.UUID, body: CloseSessionRequest
 ) -> SessionResponse:
     await live_calls.close(session_id)
-    closed = await _manager(ctx).close(
-        session_id, reason=body.reason, tenant_id=ctx.tenant_id
-    )
+    closed = await _manager(ctx).close(session_id, reason=body.reason, tenant_id=ctx.tenant_id)
     # The rest of the platform learns a call ended from the same commit that ended it, so a
     # dropped call is not something anyone has to poll for.
     await emit_session_event(

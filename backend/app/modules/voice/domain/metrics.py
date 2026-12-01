@@ -167,19 +167,32 @@ _DEFINITIONS = (
 
 #: Voice metrics with no live analytics counterpart, and why the assistant cannot answer them.
 #: A metric is in this map or it maps to a live one; the guard test refuses a third state.
-NO_LIVE_EQUIVALENT: Mapping[str, str] = MappingProxyType({
-    "gross_sales": (
-        "the live registry has no sales figure before discounts and returns; it reports what was "
-        "delivered (delivered_revenue) and what was collected (collected_revenue)"
-    ),
-    "gross_profit": "profit is not a registry metric here; it comes from the finance tool's report",
-    "net_profit": "profit is not a registry metric here; it comes from the finance tool's report",
-    "refund_rate": "the registry reports refunded money (refund_amount), not a rate",
-    "inventory_turnover": "no turnover metric is registered; stock reads come from the stock tool",
-    "stock_cover_days": "no cover-days metric is registered; stock reads come from the stock tool",
-    "marketing_roi": "no marketing metric is registered in this product",
-    "customer_retention": "no retention metric is registered; customer reads come from si_shop",
-})
+NO_LIVE_EQUIVALENT: Mapping[str, str] = MappingProxyType(
+    {
+        "gross_sales": (
+            "the live registry has no sales figure before discounts and returns; "
+            "it reports what was delivered (delivered_revenue) and what was "
+            "collected (collected_revenue)"
+        ),
+        "gross_profit": (
+            "profit is not a registry metric here; it comes from the finance tool's report"
+        ),
+        "net_profit": (
+            "profit is not a registry metric here; it comes from the finance tool's report"
+        ),
+        "refund_rate": "the registry reports refunded money (refund_amount), not a rate",
+        "inventory_turnover": (
+            "no turnover metric is registered; stock reads come from the stock tool"
+        ),
+        "stock_cover_days": (
+            "no cover-days metric is registered; stock reads come from the stock tool"
+        ),
+        "marketing_roi": "no marketing metric is registered in this product",
+        "customer_retention": (
+            "no retention metric is registered; customer reads come from si_shop"
+        ),
+    }
+)
 
 
 METRIC_REGISTRY: Mapping[str, MetricDefinition] = MappingProxyType(

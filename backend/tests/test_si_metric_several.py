@@ -200,6 +200,7 @@ async def test_a_channel_question_still_works_and_stays_one_metric(db, tenant_ct
     )
     assert {f["metric"] for f in r["facts"]} == {"orders_placed"}
 
+
 @pytest.fixture(autouse=True)
 def _the_owner_asking():
     """These tests are about the numbers, not the gate: they ask as a shop owner may.

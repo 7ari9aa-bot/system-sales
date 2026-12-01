@@ -164,6 +164,7 @@ async def test_the_registered_si_metric_explains_a_composite_metric(db, tenant_c
     )
     assert out["status"] == "ok"
 
+
 @pytest.fixture(autouse=True)
 def _the_owner_asking():
     """These tests are about the numbers, not the gate: they ask as a shop owner may.

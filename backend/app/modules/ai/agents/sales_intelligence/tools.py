@@ -135,7 +135,8 @@ def _money_metrics() -> frozenset[str]:
     """
     all_metrics, _, _ = _metric_registry()
     return frozenset(
-        name for name, definition in all_metrics().items()
+        name
+        for name, definition in all_metrics().items()
         if getattr(definition, "semantic_type", None) == "money"
     )
 
