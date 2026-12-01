@@ -27,6 +27,7 @@ from app.core.errors import (
 from app.modules.ai.routers._deps import require_ai_entitlement
 from app.modules.identity.deps import TenantContext, require_permission
 from app.modules.voice.application.browser_call import build_browser_call
+from app.modules.voice.application.control_registry import live_calls
 from app.modules.voice.application.session_manager import VoiceSessionManager
 from app.modules.voice.application.session_thread import ensure_session_thread
 from app.modules.voice.application.transport import VoiceTransportService
@@ -148,7 +149,14 @@ async def read_session(ctx: VoiceCtx, session_id: uuid.UUID) -> SessionResponse:
 
 @router.post("/sessions/{session_id}/interrupt", response_model=SessionResponse)
 async def interrupt_session(ctx: VoiceCtx, session_id: uuid.UUID) -> SessionResponse:
+    """Stop the assistant, in the record and in the call itself.
+
+    The stored state alone was not enough: the model kept talking after a successful interrupt
+    because the loop lives in another task and nobody told it. The registry is asked first, and a
+    call held by another replica simply is not found - the record still moves.
+    """
     await _authorized(ctx, session_id)
+    await live_calls.interrupt(session_id)
     return _respond(await _manager(ctx).interrupt(session_id, tenant_id=ctx.tenant_id))
 
 
@@ -162,6 +170,7 @@ async def hand_off_session(ctx: VoiceCtx, session_id: uuid.UUID) -> SessionRespo
 async def close_session(
     ctx: VoiceCtx, session_id: uuid.UUID, body: CloseSessionRequest
 ) -> SessionResponse:
+    await live_calls.close(session_id)
     return _respond(
         await _manager(ctx).close(session_id, reason=body.reason, tenant_id=ctx.tenant_id)
     )
@@ -332,6 +341,7 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
         await websocket.close(code=1011)
         return
 
+    live_calls.register(session_id, call)
     pump = asyncio.create_task(_pump(call, websocket))
     try:
         while True:
@@ -356,4 +366,5 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
         pass
     finally:
         pump.cancel()
+        live_calls.unregister(session_id, call)
         await call.close()
