@@ -35,9 +35,7 @@ async def _analytics_gate(ctx: TenantContext = Depends(get_tenant_ctx)):
     return await workspace_gate("retail.core", ctx)
 
 
-router = APIRouter(
-    prefix="/analytics", tags=["analytics"], dependencies=[Depends(_analytics_gate)]
-)
+router = APIRouter(prefix="/analytics", tags=["analytics"], dependencies=[Depends(_analytics_gate)])
 
 MAX_WINDOW_DAYS = 365
 MAX_LOW_STOCK_THRESHOLD = 10_000
