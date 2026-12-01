@@ -92,6 +92,12 @@ class SessionStore(Protocol):
 
     async def put(self, record: VoiceSessionRecord) -> None: ...
 
+    async def compare_and_save(
+        self, record: VoiceSessionRecord, expected: frozenset[VoiceSessionState]
+    ) -> bool:
+        """Save only if the row is still in one of ``expected``; say whether it was."""
+        ...
+
     async def find_by_client_key(
         self, tenant_id: uuid.UUID, client_key: str
     ) -> VoiceSessionRecord | None: ...
@@ -105,6 +111,21 @@ class InMemorySessionStore:
 
     async def get(self, session_id: uuid.UUID) -> VoiceSessionRecord | None:
         return self._records.get(session_id)
+
+    async def compare_and_save(
+        self, record: VoiceSessionRecord, expected: frozenset[VoiceSessionState]
+    ) -> bool:
+        """The reference implementation of the conditional write the SQL store performs.
+
+        There is no await between the check and the assignment, so the pair is atomic here in a
+        way that a read-then-write in the caller never is: two closes that overlap produce one
+        winner in memory exactly like they do against Postgres.
+        """
+        current = self._records.get(record.session_id)
+        if current is None or current.state not in expected:
+            return False
+        self._records[record.session_id] = record
+        return True
 
     async def put(self, record: VoiceSessionRecord) -> None:
         self._records[record.session_id] = record
@@ -265,10 +286,47 @@ class VoiceSessionManager:
         reason: str = "caller_hangup",
         tenant_id: uuid.UUID | None = None,
     ) -> VoiceSessionRecord:
+        record, _ = await self.close_if_live(session_id, reason=reason, tenant_id=tenant_id)
+        return record
+
+    async def close_if_live(
+        self,
+        session_id: uuid.UUID,
+        *,
+        reason: str = "caller_hangup",
+        tenant_id: uuid.UUID | None = None,
+    ) -> tuple[VoiceSessionRecord, bool]:
+        """Close the call once, and say whether this call was the one that closed it.
+
+        Reading the row and then saving it twice is not a close, it is a suggestion: a tab that
+        dies and a finger on the hang-up button arrive at the same instant, both read ACTIVE,
+        both write CLOSED, and the shop learns that one call ended twice. The row lock makes the
+        pair serialise, and the second one returns the state the first one left behind with
+        ``changed`` false, so the caller can skip the announcement it would otherwise repeat.
+        """
         record = await self._authorized(session_id, tenant_id)
-        record = await self._move(record, VoiceSessionState.CLOSING)
-        record = await self._move(record, VoiceSessionState.CLOSED)
-        return await self._save(replace(record, closed_reason=reason))
+        if session_is_terminal(record.state):
+            return record, False
+        try:
+            closing = next_session_state(record.state, VoiceSessionState.CLOSING)
+            closed = next_session_state(closing, VoiceSessionState.CLOSED)
+        except IllegalTransition as exc:
+            raise ConflictError(
+                f"voice session cannot move from {record.state.value} to "
+                f"{VoiceSessionState.CLOSED.value}"
+            ) from exc
+        candidate = replace(
+            record,
+            state=closed,
+            closed_reason=reason,
+            updated_at=self._clock(),
+        )
+        won = await self._store.compare_and_save(candidate, frozenset({record.state}))
+        if not won:
+            # Somebody else closed it between the read and the write. Their reason is the one
+            # that happened; this close reports it and announces nothing.
+            return await self.require(session_id), False
+        return candidate, True
 
     async def fail(self, session_id: uuid.UUID, *, reason: str) -> VoiceSessionRecord:
         record = await self.require(session_id)

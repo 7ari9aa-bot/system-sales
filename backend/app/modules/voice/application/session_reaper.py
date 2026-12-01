@@ -86,9 +86,12 @@ async def close_stale_setup_sessions(
     closed = 0
     for session_id, state in await stale_setup_sessions(session, cutoff=cutoff, limit=limit):
         try:
-            record = await manager.close(session_id, reason=SETUP_TIMEOUT_REASON)
+            record, changed = await manager.close_if_live(session_id, reason=SETUP_TIMEOUT_REASON)
         except ConflictError:
             # اتقفلت من مسار تاني في نفس اللحظة: مش شغلنا، وبنكمّل الباقي.
+            continue
+        if not changed:
+            # اتقفلت قبل ما نوصلها: مفيش حدث تاني لنفس المكالمة ومفيش عدّ.
             continue
         await emit_session_event(
             session,
@@ -139,8 +142,10 @@ async def close_expired_live_sessions(
     closed = 0
     for session_id, state in await expired_live_sessions(session, now=moment, limit=limit):
         try:
-            record = await manager.close(session_id, reason=LIVE_LEASE_REASON)
+            record, changed = await manager.close_if_live(session_id, reason=LIVE_LEASE_REASON)
         except ConflictError:
+            continue
+        if not changed:
             continue
         await emit_session_event(
             session,

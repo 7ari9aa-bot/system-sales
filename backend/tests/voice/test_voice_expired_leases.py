@@ -24,17 +24,22 @@ class FakeManager:
         self.reasons: dict[uuid.UUID, str] = {}
         self._closed_already = closed_already or set()
 
-    async def close(self, session_id, *, reason):
+    async def close_if_live(self, session_id, *, reason):
         from app.core.errors import ConflictError
 
-        if session_id in self._closed_already:
-            raise ConflictError("voice session is already CLOSED")
-        self.reasons[session_id] = reason
-        return type(
+        record = type(
             "Record",
             (),
             {"tenant_id": uuid.uuid4(), "state": VoiceSessionState.CLOSED},
         )()
+        if session_id in self._closed_already:
+            raise ConflictError("voice session is already CLOSED")
+        self.reasons[session_id] = reason
+        return record, True
+
+    async def close(self, session_id, *, reason):
+        record, _ = await self.close_if_live(session_id, reason=reason)
+        return record
 
 
 class FakeSession:

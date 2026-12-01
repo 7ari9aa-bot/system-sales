@@ -10,6 +10,7 @@ assistant by sending ``persona: merchant_assistant``.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import datetime as dt
 import json
 import logging
@@ -215,16 +216,21 @@ async def close_session(
     ctx: VoiceCtx, session_id: uuid.UUID, body: CloseSessionRequest
 ) -> SessionResponse:
     await live_calls.close(session_id)
-    closed = await _manager(ctx).close(session_id, reason=body.reason, tenant_id=ctx.tenant_id)
-    # The rest of the platform learns a call ended from the same commit that ended it, so a
-    # dropped call is not something anyone has to poll for.
-    await emit_session_event(
-        ctx.session,
-        tenant_id=ctx.tenant_id,
-        voice_session_id=closed.session_id,
-        state=closed.state.value,
-        reason=body.reason,
+    closed, changed = await _manager(ctx).close_if_live(
+        session_id, reason=body.reason, tenant_id=ctx.tenant_id
     )
+    # The rest of the platform learns a call ended from the same commit that ended it, so a
+    # dropped call is not something anyone has to poll for. A close that found the call already
+    # closed announces nothing: the tab that died and the finger that pressed hang-up describe
+    # one ending, and billing must not hear about two.
+    if changed:
+        await emit_session_event(
+            ctx.session,
+            tenant_id=ctx.tenant_id,
+            voice_session_id=closed.session_id,
+            state=closed.state.value,
+            reason=body.reason,
+        )
     return _respond(closed)
 
 
@@ -338,6 +344,9 @@ async def _call_config(tenant_id) -> dict:
 #: The reason recorded on a drop announcement: the socket went away, the call did not hang up.
 MEDIA_LOST_REASON = "media_lost"
 
+#: The reason recorded when the model broke its own protocol: the call is over, not paused.
+PROVIDER_PROTOCOL_REASON = "provider_protocol_error"
+
 #: How often a live socket proves it is still there. The lease itself is an hour, so this is only
 #: a heartbeat: a call that keeps talking never expires, and a tab that dies stops renewing.
 LEASE_RENEW_EVERY = dt.timedelta(minutes=5)
@@ -437,6 +446,47 @@ async def _announce_media_lost(session_id: uuid.UUID, tenant_id: uuid.UUID) -> N
         logger.warning("voice.media_lost_unannounced session=%s", session_id, exc_info=True)
 
 
+def exit_announcer(protocol_error: bool):
+    """Who to tell, and what to call it, when the audio socket ends.
+
+    A dropped tab and a model that broke its own protocol are not the same event: the first is
+    the caller's network and the call stays open for a reconnect, the second ends the call. The
+    choice is a function so it can be exercised without opening a socket.
+    """
+    return _announce_protocol_error if protocol_error else _announce_media_lost
+
+
+async def _announce_protocol_error(session_id: uuid.UUID, tenant_id: uuid.UUID) -> None:
+    """End a call the model broke, instead of leaving it live and silent.
+
+    A protocol error used to fall through the same path as a dropped tab: the session stayed
+    ACTIVE until the lease sweeper collected it, and the event said ``media_lost``, which blames
+    the browser for something the provider did. This closes the call for real and names the
+    reason, so the shop's record and the next reconnect both know what happened.
+    """
+    from app.core.db import get_sessionmaker
+    from app.modules.voice.application.session_events import emit_session_event
+    from app.modules.voice.application.session_manager import VoiceSessionManager
+    from app.modules.voice.infrastructure.sql_store import SqlSessionStore
+
+    try:
+        async with get_sessionmaker()() as session:
+            closed, changed = await VoiceSessionManager(SqlSessionStore(session)).close_if_live(
+                session_id, reason=PROVIDER_PROTOCOL_REASON, tenant_id=tenant_id
+            )
+            if changed:
+                await emit_session_event(
+                    session,
+                    tenant_id=tenant_id,
+                    voice_session_id=session_id,
+                    state=closed.state.value,
+                    reason=PROVIDER_PROTOCOL_REASON,
+                )
+            await session.commit()
+    except Exception:  # noqa: BLE001 - the socket is already gone; nothing may raise here
+        logger.warning("voice.protocol_error_unannounced session=%s", session_id, exc_info=True)
+
+
 async def _pump(call, websocket: WebSocket) -> None:
     """Read model frames until the call closes or the transport breaks."""
     try:
@@ -483,6 +533,7 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
         return
 
     live_calls.register(session_id, call)
+    protocol_error = False
     await _renew_lease(session_id)
     pump = asyncio.create_task(_pump(call, websocket))
     heartbeat = asyncio.create_task(_lease_heartbeat(session_id))
@@ -504,6 +555,13 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
             try:
                 await call.push_audio(chunk)
             except GptLiveProtocolError:
+                # The model answered with something that is not the protocol. The call cannot be
+                # continued and it must not be left looking like a tab that went quiet, so the
+                # reason is recorded, the session is closed, and the browser is told 1011.
+                logger.warning("voice.provider_protocol_error session=%s", session_id)
+                protocol_error = True
+                with contextlib.suppress(RuntimeError):
+                    await websocket.close(code=1011)
                 break
     except WebSocketDisconnect:
         pass
@@ -512,4 +570,5 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
         heartbeat.cancel()
         live_calls.unregister(session_id, call)
         await call.close()
-        await _announce_media_lost(session_id, uuid.UUID(str(grant.tenant_id)))
+        announce = exit_announcer(protocol_error)
+        await announce(session_id, uuid.UUID(str(grant.tenant_id)))

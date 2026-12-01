@@ -48,6 +48,47 @@ class SqlSessionStore:
         row = await self._session.get(VoiceSessionRow, session_id)
         return _to_record(row) if row is not None else None
 
+    async def compare_and_save(
+        self, record: VoiceSessionRecord, expected: frozenset[VoiceSessionState]
+    ) -> bool:
+        """Write the row only if it is still in a state the caller saw; report the outcome.
+
+        The WHERE clause is the whole point: a plain UPDATE of a row read a moment ago lets two
+        closes of one call both "succeed", which is how a single call ends up announced twice.
+        """
+        values = {
+            "tenant_id": record.tenant_id,
+            "workspace_id": record.workspace_id,
+            "principal_type": record.capability.principal_type.value,
+            "principal_id": record.capability.principal_id,
+            "persona": record.capability.persona.value,
+            "channel": record.capability.channel.value,
+            "state": record.state.value,
+            "authentication_level": int(record.capability.authentication_level),
+            "scopes": sorted(record.capability.scopes),
+            "agent_version_id": record.capability.agent_version_id,
+            "ai_chat_thread_id": record.capability.ai_chat_thread_id,
+            "policy_version": record.capability.policy_version,
+            "provider_session_id": record.provider_session_id,
+            "provider_name": record.provider_name,
+            "trace_id": record.trace_id,
+            "client_key": record.client_key,
+            "last_completed_turn": record.last_completed_turn,
+            "close_reason": record.closed_reason,
+            "expires_at": record.capability.expires_at,
+            "updated_at": datetime.now(UTC),
+        }
+        result = await self._session.execute(
+            update(VoiceSessionRow)
+            .where(
+                VoiceSessionRow.id == record.session_id,
+                VoiceSessionRow.state.in_([state.value for state in expected]),
+            )
+            .values(**values)
+            .returning(VoiceSessionRow.id)
+        )
+        return result.first() is not None
+
     async def find_by_client_key(
         self, tenant_id: uuid.UUID, client_key: str
     ) -> VoiceSessionRecord | None:
