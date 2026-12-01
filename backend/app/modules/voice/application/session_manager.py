@@ -37,6 +37,10 @@ from app.modules.voice.security.capabilities import (
     resolve_capability,
 )
 
+#: How long a live call may go without proving it is still there. Every (re)connect and every
+#: stretch of audio extends it, so only a call whose media really vanished ever runs out.
+LIVE_LEASE = dt.timedelta(hours=1)
+
 _LIVE_STATES = frozenset(
     {
         VoiceSessionState.CREATED,
@@ -269,6 +273,24 @@ class VoiceSessionManager:
         record = await self.require(session_id)
         record = await self._move(record, VoiceSessionState.FAILED)
         return await self._save(replace(record, closed_reason=reason))
+
+    async def renew(self, session_id: uuid.UUID) -> VoiceSessionRecord | None:
+        """Extend the lease of a call that is demonstrably still alive.
+
+        A session row carries the capability's expiry, which is also what a tab that dies leaves
+        behind: nothing else would ever tell the sweeper that this call is over. Extending it on
+        every (re)connect and while audio flows means the expiry only passes when the media is
+        really gone, so the sweeper closes lost calls instead of long ones.
+        """
+        record = await self._store.get(session_id)
+        if record is None or session_is_terminal(record.state):
+            return None
+        return await self._save(
+            replace(
+                record,
+                capability=replace(record.capability, expires_at=self._clock() + LIVE_LEASE),
+            )
+        )
 
     async def note_turn_completed(self, session_id: uuid.UUID, sequence: int) -> VoiceSessionRecord:
         record = await self.require(session_id)

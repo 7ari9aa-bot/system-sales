@@ -181,6 +181,25 @@ async def _close_stale_voice_sessions() -> int:
         return closed
 
 
+async def _close_expired_voice_sessions() -> int:
+    """A call whose media vanished: the tab died or the network never came back.
+
+    The lease is extended on every connect and while audio flows, so only a call that stopped
+    proving it is alive runs out. Closing it is what stops a dead call from counting as live and
+    from keeping a session row open forever.
+    """
+    from app.core.db import get_sessionmaker
+    from app.modules.voice.application.session_manager import VoiceSessionManager
+    from app.modules.voice.application.session_reaper import close_expired_live_sessions
+    from app.modules.voice.infrastructure.sql_store import SqlSessionStore
+
+    async with get_sessionmaker()() as session:
+        manager = VoiceSessionManager(SqlSessionStore(session))
+        closed = await close_expired_live_sessions(session, manager=manager)
+        await session.commit()
+        return closed
+
+
 async def _sync_whatsapp_template_status() -> int:
     from app.workers.whatsapp_template_sync import sweep_template_status
 
@@ -214,6 +233,9 @@ GLOBAL_SWEEPERS: dict[str, tuple[timedelta, Callable[[], object]]] = {
     # answers, nothing else moves it, and it stayed live forever. Every two minutes, older than
     # the setup timeout only.
     "voice.stale_sessions": (timedelta(minutes=2), _close_stale_voice_sessions),
+    # A live call that lost its media never sends close, and nothing else would ever end it. The
+    # lease is an hour and is extended by every connect and every stretch of audio.
+    "voice.expired_leases": (timedelta(minutes=5), _close_expired_voice_sessions),
 }
 
 

@@ -36,6 +36,18 @@ STALE_SETUP_AFTER = dt.timedelta(minutes=2)
 #: السبب المسجّل على الجلسة والحدث — بيتقرا في الدعم عشان يفرّق بين قفل المتصل وفشل الإعداد.
 SETUP_TIMEOUT_REASON = "setup_timeout"
 
+#: الحالات اللي معناها "المكالمة شغالة": ليها وسيط صوت ودفع بيحصل.
+LIVE_STATES = (
+    VoiceSessionState.ACTIVE,
+    VoiceSessionState.DEGRADED,
+    VoiceSessionState.INTERRUPTED,
+    VoiceSessionState.HANDOFF_PENDING,
+    VoiceSessionState.HUMAN_ACTIVE,
+)
+
+#: السبب لما المكالمة الحية تفقد وسيطها: التبويب مات أو الشبكة قطعت والمتصفح ما رجعش.
+LIVE_LEASE_REASON = "media_lost_timeout"
+
 
 async def stale_setup_sessions(
     session, *, cutoff: dt.datetime, limit: int = 200
@@ -85,6 +97,58 @@ async def close_stale_setup_sessions(
             state=record.state.value,
             previous_state=state,
             reason=SETUP_TIMEOUT_REASON,
+        )
+        closed += 1
+    return closed
+
+
+async def expired_live_sessions(
+    session, *, now: dt.datetime, limit: int = 200
+) -> list[tuple[uuid.UUID, str]]:
+    """(المعرّف، الحالة) لكل مكالمة حية عدّت مدة إيجارها.
+
+    الإيجار بيتجدد مع كل اتصال وكل صوت بيمشي، فاللي بيخلص معناه إن الوسيط راح خلاص: تبويب
+    اتقفل بعنف، أو شبكة قطعت والمتصفح ما رجعش. الأقدم الأول بسقف زي كنس الإعداد.
+    """
+    rows = await session.execute(
+        select(VoiceSessionRow.id, VoiceSessionRow.state)
+        .where(
+            VoiceSessionRow.state.in_([state.value for state in LIVE_STATES]),
+            VoiceSessionRow.expires_at.is_not(None),
+            VoiceSessionRow.expires_at < now,
+        )
+        .order_by(VoiceSessionRow.expires_at)
+        .limit(limit)
+    )
+    return [(row[0], row[1]) for row in rows.all()]
+
+
+async def close_expired_live_sessions(
+    session,
+    *,
+    manager,
+    now: dt.datetime | None = None,
+    limit: int = 200,
+) -> int:
+    """يقفل المكالمات اللي عدّى إيجارها ويعلن كل واحدة. بيرجّع عدد اللي اتقفل.
+
+    نفس مسار الكنس التاني: القفل بالـmanager نفسه (نفس آلة الحالة) والحدث في نفس المعاملة،
+    والمكالمة اللي اتقفلت من مسار تاني في نفس اللحظة بتتخطى مش بتخانق.
+    """
+    moment = now or dt.datetime.now(dt.UTC)
+    closed = 0
+    for session_id, state in await expired_live_sessions(session, now=moment, limit=limit):
+        try:
+            record = await manager.close(session_id, reason=LIVE_LEASE_REASON)
+        except ConflictError:
+            continue
+        await emit_session_event(
+            session,
+            tenant_id=record.tenant_id,
+            voice_session_id=session_id,
+            state=record.state.value,
+            previous_state=state,
+            reason=LIVE_LEASE_REASON,
         )
         closed += 1
     return closed

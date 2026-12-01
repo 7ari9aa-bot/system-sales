@@ -327,6 +327,28 @@ async def _call_config(tenant_id) -> dict:
 #: The reason recorded on a drop announcement: the socket went away, the call did not hang up.
 MEDIA_LOST_REASON = "media_lost"
 
+#: How often a live socket proves it is still there. The lease itself is an hour, so this is only
+#: a heartbeat: a call that keeps talking never expires, and a tab that dies stops renewing.
+LEASE_RENEW_EVERY = dt.timedelta(minutes=5)
+
+
+async def _renew_lease(session_id: uuid.UUID) -> None:
+    """Extend the session lease. A failed renewal never reaches the caller.
+
+    The sweeper closes calls whose lease ran out, so this is the difference between "the tab
+    died" and "the caller has been quiet for a while". The socket is the evidence, not the turn.
+    """
+    from app.core.db import get_sessionmaker
+    from app.modules.voice.application.session_manager import VoiceSessionManager
+    from app.modules.voice.infrastructure.sql_store import SqlSessionStore
+
+    try:
+        async with get_sessionmaker()() as session:
+            await VoiceSessionManager(SqlSessionStore(session)).renew(session_id)
+            await session.commit()
+    except Exception:  # noqa: BLE001 - a heartbeat is never worth dropping a live call
+        logger.warning("voice.lease_renew_failed session=%s", session_id, exc_info=True)
+
 
 def control_frame(text: str) -> str | None:
     """The one control the browser may send on the audio socket: "interrupt".
@@ -436,7 +458,9 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
         return
 
     live_calls.register(session_id, call)
+    await _renew_lease(session_id)
     pump = asyncio.create_task(_pump(call, websocket))
+    last_renewed = dt.datetime.now(dt.UTC)
     try:
         while True:
             message = await websocket.receive()
@@ -452,6 +476,10 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
             chunk = message.get("bytes")
             if not chunk:
                 continue
+            moment = dt.datetime.now(dt.UTC)
+            if moment - last_renewed >= LEASE_RENEW_EVERY:
+                last_renewed = moment
+                await _renew_lease(session_id)
             try:
                 await call.push_audio(chunk)
             except GptLiveProtocolError:
