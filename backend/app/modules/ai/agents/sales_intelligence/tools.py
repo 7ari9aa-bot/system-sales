@@ -716,6 +716,9 @@ _SHOP_VIEWS: dict[str, tuple[str, int, int, int | None]] = {
     "products": ("orders:read", 5, 20, 90),
     "stock": ("inventory:read", 10, 25, None),
     "inventory_health": ("inventory:read", 10, 25, None),
+    "stock_movements": ("inventory:read", 10, 25, 366),
+    "reservations": ("inventory:read", 10, 25, None),
+    "transfers": ("inventory:read", 10, 25, None),
     "cashier": ("orders:read", 8, 25, 366),
     "order": ("orders:read", 5, 10, None),
     "customer": ("customers:read", 5, 10, None),
@@ -728,7 +731,16 @@ class SIShopArgs(BaseModel):
     """One read of the shop's own records. ``view`` says which."""
 
     view: Literal[
-        "products", "stock", "inventory_health", "cashier", "order", "customer", "top_customers"
+        "products",
+        "stock",
+        "inventory_health",
+        "stock_movements",
+        "reservations",
+        "transfers",
+        "cashier",
+        "order",
+        "customer",
+        "top_customers",
     ]
     # products and cashier only: the window (products up to 90, cashier up to 366)
     days: int = Field(default=30, ge=1, le=366)
@@ -778,6 +790,12 @@ async def _si_shop(
         return await _si_stock_status(session, tenant_id, limit=limit, stagnant_days=stagnant_days)
     if view == "inventory_health":
         return await _si_inventory_health(session, tenant_id, limit=limit)
+    if view == "stock_movements":
+        return await _si_stock_movements(session, tenant_id, days=days, limit=limit)
+    if view == "reservations":
+        return await _si_reservations(session, tenant_id, limit=limit)
+    if view == "transfers":
+        return await _si_transfers(session, tenant_id, limit=limit)
     if view == "top_customers":
         return await _si_top_customers(session, tenant_id, days=days, limit=limit)
     reader = _si_top_products if view == "products" else _si_cashier_summary
@@ -1322,6 +1340,382 @@ async def _si_inventory_health(
                 "count": len(reorder_rows),
                 "items": pending_reorders,
             },
+        },
+        "limitations": limitations,
+        "facts": facts,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Stock movements, reservations and transfers: what moved, what is held, what is travelling
+# ---------------------------------------------------------------------------
+
+#: What moved in and out of the shelves in the window, newest first, with the document that caused
+#: it and the person who recorded it. ``ledger_seq`` orders rows written in one transaction, where
+#: ``created_at`` alone cannot.
+_STOCK_MOVEMENTS_SQL = (
+    "SELECT m.created_at, m.direction, m.quantity, m.reason,"
+    " m.reference_type, m.reference_id, u.full_name AS actor, o.number AS order_number,"
+    " v.sku, p.title AS product, v.title AS variant, w.name AS warehouse"
+    " FROM inventory_movements m"
+    " JOIN product_variants v ON v.id = m.variant_id AND v.tenant_id = m.tenant_id"
+    " JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id"
+    " JOIN warehouses w ON w.id = m.warehouse_id AND w.tenant_id = m.tenant_id"
+    " LEFT JOIN users u ON u.id = m.actor_user_id"
+    " LEFT JOIN orders o ON o.id = m.reference_id AND o.tenant_id = m.tenant_id"
+    "   AND m.reference_type = 'order'"
+    " WHERE m.tenant_id = :tenant_id AND m.created_at >= :since"
+    " ORDER BY m.created_at DESC, m.ledger_seq DESC"
+    " LIMIT :limit"
+)
+
+#: The window's totals over the WHOLE ledger, not only the rows shown, so a total the model quotes
+#: is a measured figure even when the list is capped by the limit.
+_STOCK_MOVEMENTS_TOTALS_SQL = (
+    "SELECT COUNT(*) AS records,"
+    " COALESCE(SUM(m.quantity) FILTER (WHERE m.direction = 'in'), 0) AS units_in,"
+    " COALESCE(SUM(m.quantity) FILTER (WHERE m.direction = 'out'), 0) AS units_out,"
+    " COUNT(*) FILTER (WHERE m.direction = 'adjust') AS adjustments,"
+    " COUNT(*) FILTER (WHERE m.direction = 'hold') AS holds,"
+    " COUNT(*) FILTER (WHERE m.direction = 'release') AS releases"
+    " FROM inventory_movements m"
+    " WHERE m.tenant_id = :tenant_id AND m.created_at >= :since"
+)
+
+#: Stock held for an order right now, with the balance the hold is taken out of. Only ACTIVE
+#: reservations hold anything: EXPIRED, CONVERTED and CANCELLED ones are already settled.
+_RESERVATIONS_SQL = (
+    "SELECT r.status, r.quantity, r.expires_at, r.created_at,"
+    " o.number AS order_number, o.status AS order_status,"
+    " v.sku, p.title AS product, v.title AS variant, w.name AS warehouse,"
+    " b.on_hand, b.reserved, b.quarantined"
+    " FROM inventory_reservations r"
+    " JOIN product_variants v ON v.id = r.variant_id AND v.tenant_id = r.tenant_id"
+    " JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id"
+    " JOIN warehouses w ON w.id = r.warehouse_id AND w.tenant_id = r.tenant_id"
+    " LEFT JOIN orders o ON o.id = r.order_id AND o.tenant_id = r.tenant_id"
+    " LEFT JOIN inventory_balances b ON b.variant_id = r.variant_id"
+    "   AND b.warehouse_id = r.warehouse_id AND b.tenant_id = r.tenant_id"
+    " WHERE r.tenant_id = :tenant_id AND r.status = 'ACTIVE'"
+    " ORDER BY r.created_at DESC"
+    " LIMIT :limit"
+)
+
+_RESERVATIONS_TOTALS_SQL = (
+    "SELECT COUNT(*) AS records,"
+    " COALESCE(SUM(r.quantity), 0) AS held,"
+    " COUNT(*) FILTER (WHERE r.order_id IS NULL) AS without_order,"
+    " COUNT(*) FILTER (WHERE r.expires_at IS NOT NULL AND r.expires_at <= :now) AS stale"
+    " FROM inventory_reservations r"
+    " WHERE r.tenant_id = :tenant_id AND r.status = 'ACTIVE'"
+)
+
+#: Each transfer document with what its lines asked for, what actually left the source and what
+#: arrived at the destination. A cancelled transfer moved nothing and is left out.
+_TRANSFERS_SQL = (
+    "SELECT t.status, t.created_at, t.shipped_at, t.completed_at,"
+    " fw.name AS from_warehouse, tw.name AS to_warehouse,"
+    " COUNT(l.id) AS line_count,"
+    " COALESCE(SUM(l.quantity), 0) AS requested,"
+    " COALESCE(SUM(l.quantity_shipped), 0) AS sent,"
+    " COALESCE(SUM(l.quantity_received), 0) AS received"
+    " FROM inventory_transfers t"
+    " JOIN warehouses fw ON fw.id = t.from_warehouse_id AND fw.tenant_id = t.tenant_id"
+    " JOIN warehouses tw ON tw.id = t.to_warehouse_id AND tw.tenant_id = t.tenant_id"
+    " LEFT JOIN inventory_transfer_lines l"
+    "   ON l.transfer_id = t.id AND l.tenant_id = t.tenant_id"
+    " WHERE t.tenant_id = :tenant_id AND t.status <> 'cancelled'"
+    " GROUP BY t.id, t.status, t.created_at, t.shipped_at, t.completed_at,"
+    "   fw.name, tw.name"
+    " ORDER BY t.created_at DESC"
+    " LIMIT :limit"
+)
+
+_TRANSFERS_TOTALS_SQL = (
+    "SELECT COUNT(DISTINCT t.id) AS records,"
+    " COALESCE(SUM(l.quantity_shipped), 0) AS sent,"
+    " COALESCE(SUM(l.quantity_received), 0) AS received,"
+    " COALESCE(SUM(l.quantity_shipped - l.quantity_received), 0) AS in_transit"
+    " FROM inventory_transfers t"
+    " LEFT JOIN inventory_transfer_lines l"
+    "   ON l.transfer_id = t.id AND l.tenant_id = t.tenant_id"
+    " WHERE t.tenant_id = :tenant_id AND t.status <> 'cancelled'"
+)
+
+
+def _no_records(capability: str, items_key: str, limitation: str) -> dict:
+    """An empty table says "no records"; it is never reported as a measured zero."""
+    return {
+        "capability": capability,
+        "status": "no_data",
+        "summary": {"records": "no records", items_key: []},
+        "limitations": [limitation],
+        "facts": [],
+    }
+
+
+def _movement_row(row) -> dict:
+    """One ledger row: the units, the reason, the document behind it and who recorded it."""
+    document = None
+    if row.reference_type:
+        document = row.order_number or (str(row.reference_id) if row.reference_id else None)
+    return {
+        "at": row.created_at.isoformat(),
+        "direction": row.direction,
+        "quantity": int(row.quantity),
+        "units_in": int(row.quantity) if row.direction == "in" else 0,
+        "units_out": int(row.quantity) if row.direction == "out" else 0,
+        "reason": row.reason,
+        "document_type": row.reference_type,
+        "document": document,
+        "actor": row.actor,
+        "sku": row.sku,
+        "product": row.product,
+        "variant": row.variant,
+        "warehouse": row.warehouse,
+    }
+
+
+async def _si_stock_movements(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    days: int = 30,
+    limit: int = 10,
+    context: dict | None = None,
+) -> dict:
+    """What moved in and out of the shelves in the window, and why.
+
+    Read-only. Every figure is summed in SQL over the whole window, so a total is measured even
+    when the list is capped. An empty ledger in the window is "no records", never zero movement."""
+    window = await _resolve_window(session, tenant_id, days)
+    params = {"tenant_id": str(tenant_id), "since": window.start}
+    totals = (await session.execute(_sql(_STOCK_MOVEMENTS_TOTALS_SQL), params)).one()
+    records = int(totals.records or 0)
+    if not records:
+        return _no_records(
+            "stock_movements",
+            "movements",
+            "no stock movement is recorded in this window, so nothing moved: "
+            "that is an empty ledger, not zero movement",
+        )
+    rows = (await session.execute(_sql(_STOCK_MOVEMENTS_SQL), {**params, "limit": limit})).all()
+    movements = [_movement_row(r) for r in rows]
+    units_in = int(totals.units_in or 0)
+    units_out = int(totals.units_out or 0)
+
+    limitations = []
+    if records > len(movements):
+        limitations.append(f"showing {len(movements)} of {records} movements")
+    limitations.append(
+        "in/out are on-hand changes; adjust, hold and release rows move the count or availability "
+        "without being a purchase or a sale; a row with no document came from no order, transfer "
+        "or purchase"
+    )
+
+    facts = _typed_facts(
+        _evidence_store(),
+        window,
+        "stock_movements",
+        [
+            ("stock_movements_recorded", records, "count", {}),
+            ("stock_movements_in", units_in, "count", {}),
+            ("stock_movements_out", units_out, "count", {}),
+            ("stock_movements_adjusted", int(totals.adjustments or 0), "count", {}),
+        ],
+    )
+    return {
+        "capability": "stock_movements",
+        "status": "ok",
+        "summary": {
+            "records": records,
+            "units_in": units_in,
+            "units_out": units_out,
+            "adjustments": int(totals.adjustments or 0),
+            "holds": int(totals.holds or 0),
+            "releases": int(totals.releases or 0),
+            "movements": movements,
+        },
+        "limitations": limitations,
+        "facts": facts,
+    }
+
+
+def _reservation_row(row, now: datetime) -> dict:
+    """One hold: how much it takes out of availability and what has to happen for it to free."""
+    held = int(row.quantity or 0)
+    on_hand = int(row.on_hand or 0)
+    reserved = int(row.reserved or 0)
+    quarantined = int(row.quarantined or 0)
+    available = max(on_hand - reserved - quarantined, 0)
+    blocking = []
+    if row.expires_at is not None and row.expires_at <= now:
+        blocking.append(
+            f"the hold expired on {row.expires_at.date().isoformat()} and was never released, "
+            "so it still counts against availability"
+        )
+    elif row.order_number:
+        blocking.append(
+            f"held for order {row.order_number} until that order is converted to a sale or "
+            "cancelled"
+        )
+    else:
+        blocking.append("held with no order attached, so nothing converts or releases it")
+    if available <= 0:
+        blocking.append(
+            f"nothing is available to sell here: {reserved} of {on_hand} on hand are held "
+            f"and {quarantined} quarantined"
+        )
+    return {
+        "order": row.order_number,
+        "order_status": row.order_status,
+        "sku": row.sku,
+        "product": row.product,
+        "variant": row.variant,
+        "warehouse": row.warehouse,
+        "held": held,
+        "status": row.status,
+        "expires_at": row.expires_at.isoformat() if row.expires_at else None,
+        "available_now": available,
+        "blocking": "; ".join(blocking),
+    }
+
+
+async def _si_reservations(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    limit: int = 10,
+    context: dict | None = None,
+) -> dict:
+    """Stock held for orders right now, and what each hold is blocking.
+
+    Read-only. Only ACTIVE reservations hold anything, and a hold whose expiry has passed without
+    a release is called out: it blocks a sale nobody is waiting for."""
+    window = await _resolve_window(session, tenant_id, 1)
+    now = datetime.now(UTC)
+    params = {"tenant_id": str(tenant_id), "now": now}
+    totals = (await session.execute(_sql(_RESERVATIONS_TOTALS_SQL), params)).one()
+    records = int(totals.records or 0)
+    if not records:
+        return _no_records(
+            "reservations",
+            "reservations",
+            "no stock is held for any order right now: no active reservation is recorded",
+        )
+    rows = (await session.execute(_sql(_RESERVATIONS_SQL), {**params, "limit": limit})).all()
+    held_rows = [_reservation_row(r, now) for r in rows]
+    held_units = int(totals.held or 0)
+    stale = int(totals.stale or 0)
+
+    limitations = []
+    if records > len(held_rows):
+        limitations.append(f"showing {len(held_rows)} of {records} active reservations")
+    limitations.append(
+        "only ACTIVE reservations hold stock; EXPIRED, CONVERTED and CANCELLED ones are settled "
+        "and left out; available = on hand - held - quarantined"
+    )
+
+    facts = _typed_facts(
+        _evidence_store(),
+        window,
+        "reservations",
+        [
+            ("reservations_active", records, "count", {}),
+            ("reservations_units_held", held_units, "count", {}),
+            ("reservations_expired_not_released", stale, "count", {}),
+            ("reservations_without_order", int(totals.without_order or 0), "count", {}),
+        ],
+    )
+    return {
+        "capability": "reservations",
+        "status": "ok",
+        "summary": {
+            "records": records,
+            "units_held": held_units,
+            "expired_not_released": stale,
+            "without_order": int(totals.without_order or 0),
+            "reservations": held_rows,
+        },
+        "limitations": limitations,
+        "facts": facts,
+    }
+
+
+def _transfer_row(row) -> dict:
+    """One transfer document: what was sent, what arrived, what is still on the road."""
+    sent = int(row.sent or 0)
+    received = int(row.received or 0)
+    return {
+        "from": row.from_warehouse,
+        "to": row.to_warehouse,
+        "status": row.status,
+        "lines": int(row.line_count or 0),
+        "requested": int(row.requested or 0),
+        "sent": sent,
+        "received": received,
+        "in_transit": max(sent - received, 0),
+        "shipped_at": row.shipped_at.isoformat() if row.shipped_at else None,
+        "completed_at": row.completed_at.isoformat() if row.completed_at else None,
+    }
+
+
+async def _si_transfers(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    limit: int = 10,
+    context: dict | None = None,
+) -> dict:
+    """Warehouse-to-warehouse transfers: sent, received and still in transit.
+
+    Read-only. Shipped and received come from the transfer's own lines, so a transfer that
+    travelled in several boxes still reports one figure per document."""
+    window = await _resolve_window(session, tenant_id, 1)
+    params = {"tenant_id": str(tenant_id)}
+    totals = (await session.execute(_sql(_TRANSFERS_TOTALS_SQL), params)).one()
+    records = int(totals.records or 0)
+    if not records:
+        return _no_records(
+            "transfers",
+            "transfers",
+            "no warehouse-to-warehouse transfer is recorded, so nothing is in transit",
+        )
+    rows = (await session.execute(_sql(_TRANSFERS_SQL), {**params, "limit": limit})).all()
+    documents = [_transfer_row(r) for r in rows]
+    sent = int(totals.sent or 0)
+    received = int(totals.received or 0)
+    in_transit = max(sent - received, 0)
+
+    limitations = []
+    if records > len(documents):
+        limitations.append(f"showing {len(documents)} of {records} transfers")
+    limitations.append(
+        "sent = units written out of the source warehouse; received = units written into the "
+        "destination; in transit = the difference, which belongs to neither shelf; a cancelled "
+        "transfer moved nothing and is left out"
+    )
+
+    facts = _typed_facts(
+        _evidence_store(),
+        window,
+        "transfers",
+        [
+            ("transfers_recorded", records, "count", {}),
+            ("transfers_units_sent", sent, "count", {}),
+            ("transfers_units_received", received, "count", {}),
+            ("transfers_units_in_transit", in_transit, "count", {}),
+        ],
+    )
+    return {
+        "capability": "transfers",
+        "status": "ok",
+        "summary": {
+            "records": records,
+            "units_sent": sent,
+            "units_received": received,
+            "units_in_transit": in_transit,
+            "transfers": documents,
         },
         "limitations": limitations,
         "facts": facts,
@@ -2850,6 +3244,10 @@ def register_si_tools() -> None:
                 "stock = what is out, low or unsold (stagnant_days, limit max 25); "
                 "inventory_health = stock value per warehouse, dead stock and its tied-up capital, "
                 "low stock, expiring lots, reorders (limit max 25); "
+                "stock_movements = ledger in/out with reason, document and actor "
+                "(days max 366); "
+                "reservations = stock held for orders and what it blocks; "
+                "transfers = sent, received and in transit per transfer; "
                 "cashier = in-shop point-of-sale totals, returns, net, per cashier and open "
                 "shifts (days max 366, limit max 25; online order totals are in "
                 "si_metric); "
