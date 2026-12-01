@@ -10,6 +10,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    Boolean,
     DateTime,
     ForeignKey,
     Index,
@@ -18,6 +19,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -46,6 +48,22 @@ class Workflow(TenantMixin, TimestampMixin, VersionMixin, WorkspaceScopeMixin, B
     # allowed: draft | active | paused | archived
     status: Mapped[str] = mapped_column(String(15), server_default="draft")
     current_version: Mapped[int] = mapped_column(Integer, server_default="1")
+    # Time trigger (settings center section 15). A workflow with a NULL cron is
+    # event-driven only, which is what every workflow was before this column
+    # existed. The expression is five-field cron evaluated in UTC — see
+    # ``app.modules.automation.schedule`` — and ``schedule_next_run_at`` is
+    # stored rather than recomputed so the poller claims due rows with one
+    # indexed comparison and a row that is due says so even if the expression
+    # stops parsing.
+    schedule_cron: Mapped[str | None] = mapped_column(String(64))
+    # ``default=False`` as well as the server default: a freshly inserted row
+    # would otherwise be expired on that column and reading it back in the
+    # create route would be an async lazy load.
+    schedule_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
+    schedule_next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    schedule_last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
         Index(
@@ -53,6 +71,14 @@ class Workflow(TenantMixin, TimestampMixin, VersionMixin, WorkspaceScopeMixin, B
             "tenant_id",
             "trigger_event",
             "status",
+        ),
+        # Partial: the poller asks "anything due?" every minute and the answer is
+        # almost always none, so an index over every workflow would be a scan of
+        # the whole table for four rows.
+        Index(
+            "ix_workflows_due_schedule",
+            "schedule_next_run_at",
+            postgresql_where=text("schedule_enabled"),
         ),
     )
 

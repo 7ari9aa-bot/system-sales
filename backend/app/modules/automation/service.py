@@ -7,6 +7,7 @@ row. Domain side effects are staged in Postgres and delivered by workers.
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import UTC, datetime
 
@@ -25,6 +26,9 @@ from app.modules.automation.models import (
     WorkflowFailure,
     WorkflowVersion,
 )
+from app.modules.automation.schedule import CronError, next_after, parse_cron
+
+logger = logging.getLogger(__name__)
 
 _MAX_STEPS = 25  # §134-style execution bound
 
@@ -320,3 +324,127 @@ class WorkflowService:
             else:
                 raise ValidationError(f"unknown step action: {action}")
         return {"outputs": outputs, "context": context}
+
+    # --- time trigger (settings center section 15) -------------------------
+    #
+    # The engine used to fire on events only. These two methods are the whole
+    # schedule surface: one writes the schedule, one claims what is due. Both
+    # go through the same lifecycle ladder as the event path — an archived
+    # workflow cannot be scheduled, and only an ACTIVE workflow is claimed —
+    # because a schedule that fires a withdrawn workflow is exactly the bug the
+    # status ladder exists to prevent.
+
+    @staticmethod
+    async def set_schedule(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        workflow_id: uuid.UUID,
+        *,
+        cron: str | None,
+        enabled: bool,
+        now: datetime | None = None,
+    ) -> Workflow:
+        """Write or clear one workflow's schedule.
+
+        ``cron=None`` (or blank) removes the schedule and clears the next run,
+        which is the only way to say "event-driven only" without leaving a
+        stored expression nothing reads. A cron that does not parse is refused
+        here rather than stored and skipped later: a schedule the engine cannot
+        compute is a silent outage, and the merchant would have no way to tell
+        it apart from a quiet week.
+        """
+        workflow = await WorkflowService.get(session, tenant_id, workflow_id)
+        if workflow.status == "archived":
+            raise ConflictError("an archived workflow cannot be scheduled")
+
+        if cron is None or not cron.strip():
+            workflow.schedule_cron = None
+            workflow.schedule_enabled = False
+            workflow.schedule_next_run_at = None
+            await session.flush()
+            return workflow
+
+        try:
+            spec = parse_cron(cron)
+        except CronError as exc:
+            raise ValidationError(f"invalid schedule: {exc}") from exc
+
+        reference = now or datetime.now(UTC)
+        workflow.schedule_cron = spec.text
+        workflow.schedule_enabled = bool(enabled)
+        workflow.schedule_next_run_at = next_after(spec, reference) if enabled else None
+        await session.flush()
+        return workflow
+
+    @staticmethod
+    async def run_due_schedules(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        *,
+        now: datetime | None = None,
+    ) -> list[WorkflowExecution]:
+        """Stage an execution for every workflow whose schedule has come due.
+
+        Claimed with ``FOR UPDATE SKIP LOCKED`` so two scheduler workers cannot
+        both fire the same workflow in the same minute — the second one finds the
+        row locked and moves on, which is the correct behaviour for a poller.
+
+        The next run is computed from the LATER of "when it was due" and "now",
+        so a worker that was down for a day fires once and moves on instead of
+        replaying twenty-four missed windows at the shop. A backlog of overnight
+        notification steps is not a catch-up, it is a flood.
+        """
+        reference = now or datetime.now(UTC)
+        due = (
+            (
+                await session.execute(
+                    select(Workflow)
+                    .where(
+                        Workflow.tenant_id == tenant_id,
+                        Workflow.schedule_enabled.is_(True),
+                        Workflow.schedule_next_run_at.is_not(None),
+                        Workflow.schedule_next_run_at <= reference,
+                        Workflow.status == "active",
+                    )
+                    .with_for_update(skip_locked=True)
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+        executions: list[WorkflowExecution] = []
+        for workflow in due:
+            due_at = workflow.schedule_next_run_at
+            try:
+                spec = parse_cron(workflow.schedule_cron or "")
+            except CronError as exc:
+                # Stored by set_schedule, so this means the row was written by
+                # something else. Stop the clock rather than fire it forever on
+                # an expression nobody can compute.
+                workflow.schedule_enabled = False
+                workflow.schedule_next_run_at = None
+                logger.warning(
+                    "workflow %s has an unparseable schedule (%s); disabled", workflow.id, exc
+                )
+                continue
+
+            execution = WorkflowExecution(
+                tenant_id=tenant_id,
+                workspace_id=workflow.workspace_id,
+                workflow_id=workflow.id,
+                workflow_version=workflow.current_version,
+                trigger_event_type="schedule",
+                context={
+                    "schedule": workflow.schedule_cron,
+                    "scheduled_for": (due_at.isoformat() if due_at else None),
+                },
+                status="running",
+            )
+            session.add(execution)
+            executions.append(execution)
+            workflow.schedule_last_run_at = reference
+            workflow.schedule_next_run_at = next_after(spec, max(due_at, reference))
+
+        await session.flush()
+        return executions

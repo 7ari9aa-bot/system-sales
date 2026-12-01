@@ -27,6 +27,7 @@ import CategoriesPanel from "@/components/settings/CategoriesPanel";
 import ReturnWindowPanel from "@/components/settings/ReturnWindowPanel";
 import { MetricsPanel, OverviewPanel, ReportsPanel } from "@/components/settings/AnalyticsPanels";
 import ExecutionsPanel from "@/components/settings/AutomationPanels";
+import SchedulesPanel from "@/components/settings/SchedulePanel";
 import ChannelLinkCard from "@/components/settings/NotificationPanels";
 import {
   DRPanel,
@@ -272,6 +273,7 @@ const PANEL_PAGES = new Set([
   "automation/workflows",
   "automation/triggers-and-events",
   "automation/execution-attempts",
+  "automation/schedules",
   // Section 16: recipients and templates are not this section's to edit. A person's own
   // preferences live in section 01 and the templates in section 11, so both pages say so and
   // link there rather than growing a second editor.
@@ -965,7 +967,7 @@ export default function SettingsSection({ section }) {
 
       {`${section}/${page}` === "automation/rules" && (
         <InventoryRecordsPanel
-          endpoint="/automation"
+          endpoint="/workflows"
           titleKey="settings.automation.rules.title"
           descKey="settings.automation.rules.desc"
           emptyKey="settings.automation.rules.empty"
@@ -982,7 +984,7 @@ export default function SettingsSection({ section }) {
 
       {`${section}/${page}` === "automation/workflows" && (
         <InventoryRecordsPanel
-          endpoint="/automation"
+          endpoint="/workflows"
           titleKey="settings.automation.workflows.title"
           descKey="settings.automation.workflows.desc"
           emptyKey="settings.automation.workflows.empty"
@@ -999,7 +1001,7 @@ export default function SettingsSection({ section }) {
 
       {`${section}/${page}` === "automation/triggers-and-events" && (
         <InventoryRecordsPanel
-          endpoint="/automation"
+          endpoint="/workflows"
           titleKey="settings.automation.triggers.title"
           descKey="settings.automation.triggers.desc"
           emptyKey="settings.automation.triggers.empty"
@@ -1015,6 +1017,8 @@ export default function SettingsSection({ section }) {
       )}
 
       {`${section}/${page}` === "automation/execution-attempts" && <ExecutionsPanel />}
+
+      {`${section}/${page}` === "automation/schedules" && <SchedulesPanel />}
 
       {`${section}/${page}` === "inventory/warehouses" && (
         <InventoryRecordsPanel

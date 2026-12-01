@@ -35,6 +35,7 @@ AUDIT_CREATE = "workflow.created"
 AUDIT_STATUS = "workflow.status_changed"
 AUDIT_PUBLISH = "workflow.version_published"
 AUDIT_RUN = "workflow.execution_run"
+AUDIT_SCHEDULE = "workflow.schedule_changed"
 AUDIT_RESOURCE_WORKFLOW = "workflow"
 AUDIT_RESOURCE_EXECUTION = "workflow_execution"
 
@@ -59,6 +60,35 @@ class WorkflowVersionCreate(BaseModel):
     definition: dict
 
 
+class WorkflowScheduleUpdate(BaseModel):
+    """The time trigger of one workflow.
+
+    ``cron=None`` (or a blank string) clears the schedule and returns the
+    workflow to event-driven only — the column is nullable precisely so "not
+    scheduled" is a state, not an empty string nobody can tell from a typo.
+    """
+
+    cron: str | None = Field(default=None, max_length=64)
+    enabled: bool = True
+
+
+def _schedule_dict(workflow: Workflow) -> dict:
+    """What the Schedules page shows: the expression, whether it fires, and the
+    stored next/last run. The timezone is stated rather than implied because a
+    cron expression has no timezone of its own."""
+    return {
+        "cron": workflow.schedule_cron,
+        "enabled": workflow.schedule_enabled,
+        "timezone": "UTC",
+        "next_run_at": (
+            workflow.schedule_next_run_at.isoformat() if workflow.schedule_next_run_at else None
+        ),
+        "last_run_at": (
+            workflow.schedule_last_run_at.isoformat() if workflow.schedule_last_run_at else None
+        ),
+    }
+
+
 def _workflow_dict(workflow: Workflow) -> dict:
     return {
         "id": str(workflow.id),
@@ -68,6 +98,9 @@ def _workflow_dict(workflow: Workflow) -> dict:
         "status": workflow.status,
         "current_version": workflow.current_version,
         "version": workflow.version,  # §17 CAS token (mirrors the ETag)
+        # Carried on the row so the Schedules page lists every schedule in one
+        # read instead of a request per workflow.
+        "schedule": _schedule_dict(workflow),
         "created_at": workflow.created_at.isoformat(),
         "updated_at": workflow.updated_at.isoformat(),
     }
@@ -298,3 +331,34 @@ async def list_workflow_executions(
         .all()
     )
     return [_execution_dict(execution) for execution in rows]
+
+
+@router.put("/{workflow_id}/schedule")
+async def update_workflow_schedule(
+    ctx: WriteCtx, workflow_id: uuid.UUID, body: WorkflowScheduleUpdate
+):
+    """Set or clear one workflow's time trigger.
+
+    The expression is validated in the service (a cron the engine cannot
+    compute is refused here, never stored and skipped later) and the next run
+    is computed from it, so the page shows the moment the workflow will really
+    fire. Audit row included: a schedule decides when the shop acts without a
+    person present.
+    """
+    workflow = await WorkflowService.set_schedule(
+        ctx.session,
+        ctx.tenant_id,
+        workflow_id,
+        cron=body.cron,
+        enabled=body.enabled,
+    )
+    await write_audit_row(
+        ctx.session,
+        ctx.tenant_id,
+        ctx.user.id,
+        AUDIT_SCHEDULE,
+        AUDIT_RESOURCE_WORKFLOW,
+        str(workflow.id),
+        after=_schedule_dict(workflow),
+    )
+    return _schedule_dict(workflow)

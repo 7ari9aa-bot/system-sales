@@ -109,6 +109,12 @@ RECURRING_JOBS: dict[str, tuple[timedelta, dict]] = {
     # §settings: security.audit_retention_days — a daily sweep that deletes
     # audit_logs older than the retention window. 0 means skip (no deletion).
     "audit_retention_sweep": (timedelta(hours=24), {}),
+    # Settings center §15: a workflow can now be fired by a clock, and a stored
+    # cron is only worth having if something polls it. Once a minute is the
+    # finest granularity a five-field expression can ask for. A per-tenant
+    # recurring row (not a global sweeper) because the due-claim is tenant
+    # scoped and needs the tenant GUC bound.
+    "automation.schedules": (timedelta(minutes=1), {}),
 }
 
 
@@ -1150,3 +1156,53 @@ async def _handle_audit_retention_sweep(session, tenant_id, payload: dict) -> di
 
 
 register_job_handler("audit_retention_sweep", _handle_audit_retention_sweep)
+
+
+async def _handle_automation_schedules(session, tenant_id, payload: dict) -> dict:
+    """§15 settings center: fire the workflows whose cron has come due.
+
+    ``run_due_schedules`` claims the due rows (FOR UPDATE SKIP LOCKED, so two
+    workers cannot fire the same workflow twice in a minute), stages one
+    execution each and moves the next run forward. The run itself goes through
+    ``run_execution`` — the same door the event path and the manual route use —
+    so a schedule cannot reach the engine any other way, and the ACTIVE ladder
+    is enforced in both places.
+
+    A failure is recorded on the execution row by the service, so one broken
+    workflow does not swallow the rest of the minute. ``run_execution`` raises
+    only when the workflow stopped being active between the claim and the run;
+    that is counted and skipped.
+    """
+    from app.modules.automation.service import WorkflowService
+
+    staged = await WorkflowService.run_due_schedules(session, tenant_id)
+    ran = 0
+    failed = 0
+    for execution in staged:
+        try:
+            result = await WorkflowService.run_execution(session, tenant_id, execution.id)
+        except Exception as exc:  # noqa: BLE001 — one workflow must not stop the minute
+            failed += 1
+            logger.warning(
+                "scheduler.automation_run_failed tenant=%s workflow=%s error=%s",
+                tenant_id,
+                execution.workflow_id,
+                exc,
+            )
+            continue
+        if result.status == "completed":
+            ran += 1
+        else:
+            failed += 1
+    if staged:
+        logger.info(
+            "scheduler.automation_schedules tenant=%s staged=%d ran=%d failed=%d",
+            tenant_id,
+            len(staged),
+            ran,
+            failed,
+        )
+    return {"staged": len(staged), "ran": ran, "failed": failed}
+
+
+register_job_handler("automation.schedules", _handle_automation_schedules)
