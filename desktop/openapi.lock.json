@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 723,
-    "sha256": "0b7ece2621df64d15e90f6654590f9aee05f005320fb6586c555151657636545",
-    "typed_operations": 406
+    "operations": 725,
+    "sha256": "3a96a83c5831529c94f302d4764afd124601c4b920275137a0e282431c019c52",
+    "typed_operations": 408
   },
   "spec": {
     "components": {
@@ -13689,6 +13689,17 @@
               "title": "Id",
               "type": "string"
             },
+            "modality": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Modality"
+            },
             "progress": {
               "anyOf": [
                 {
@@ -21827,6 +21838,18 @@
               "title": "Tenant Id",
               "type": "string"
             },
+            "thread_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Thread Id"
+            },
             "trace_id": {
               "title": "Trace Id",
               "type": "string"
@@ -24298,6 +24321,11 @@
               "maxItems": 10,
               "title": "Buttons",
               "type": "array"
+            },
+            "call_permission_request": {
+              "default": false,
+              "title": "Call Permission Request",
+              "type": "boolean"
             },
             "carousel": {
               "items": {
@@ -38187,6 +38215,206 @@
           "summary": "Save Shop Size Sets",
           "tags": [
             "catalog"
+          ]
+        }
+      },
+      "/api/v1/applications": {
+        "get": {
+          "description": "Every application in the release, with this workspace's verdict on each.",
+          "operationId": "list_applications_api_v1_applications_get",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "additionalProperties": true,
+                    "title": "Response List Applications Api V1 Applications Get",
+                    "type": "object"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "List Applications",
+          "tags": [
+            "applications"
+          ]
+        }
+      },
+      "/api/v1/applications/install": {
+        "post": {
+          "description": "Record what this workspace is licensed for, so the gate has rows to read.\n\nA workspace that finished setup before the installations table existed has no\nrows, and the gate has to let it through as \"not provisioned\". This closes that\nwindow for the workspace making the request — and only for it: the id comes\nfrom the resolved context, never from the request body, so nobody can install a\nproduct into somebody else's business. It installs only what the live\nsubscription already covers, so it cannot grant anything unpaid.",
+          "operationId": "install_applications_api_v1_applications_install_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "additionalProperties": true,
+                    "title": "Response Install Applications Api V1 Applications Install Post",
+                    "type": "object"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Install Applications",
+          "tags": [
+            "applications"
           ]
         }
       },
@@ -104638,6 +104866,7 @@
       },
       "/api/v1/voice/sessions/{session_id}/handoff": {
         "post": {
+          "description": "Hand the call to a person, in the record and in the call.\n\nA stored HANDOFF_PENDING with a talking assistant is the failure this closes: the registry is\nasked to silence the live call before the record moves, so the staff member who picks up is\nnot talking over the shop's assistant.",
           "operationId": "hand_off_session_api_v1_voice_sessions__session_id__handoff_post",
           "parameters": [
             {
@@ -104745,6 +104974,7 @@
       },
       "/api/v1/voice/sessions/{session_id}/interrupt": {
         "post": {
+          "description": "Stop the assistant, in the record and in the call itself.\n\nThe stored state alone was not enough: the model kept talking after a successful interrupt\nbecause the loop lives in another task and nobody told it. The registry is asked first, and a\ncall held by another replica simply is not found - the record still moves.",
           "operationId": "interrupt_session_api_v1_voice_sessions__session_id__interrupt_post",
           "parameters": [
             {
