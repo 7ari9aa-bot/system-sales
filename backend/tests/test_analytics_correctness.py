@@ -498,4 +498,3 @@ async def test_negative_available_is_counted_as_out_of_stock(db: AsyncSession, t
     health = await stock_health(db, tid, low_stock_threshold=2)
     assert health["out_of_stock_count"] == 1
     assert health["low_stock_count"] == 0
-

@@ -155,8 +155,7 @@ async def test_the_route_says_what_the_shop_can_sell(db, tenant_ctx) -> None:
     _p, variant, warehouse = await _variant(db, tenant_ctx, stock=5, title="قميص محجوز")
     await db.execute(
         text(
-            "UPDATE inventory_balances SET reserved = 2 "
-            "WHERE variant_id = :v AND warehouse_id = :w"
+            "UPDATE inventory_balances SET reserved = 2 WHERE variant_id = :v AND warehouse_id = :w"
         ),
         {"v": variant.id, "w": warehouse.id},
     )

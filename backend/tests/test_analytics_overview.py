@@ -315,9 +315,7 @@ async def test_stock_health_hands_a_supplied_threshold_to_the_shared_reader(
 
     monkeypatch.setattr(StockViewService, "summary", _summary)
 
-    health = await analytics_service.stock_health(
-        object(), TENANT, low_stock_threshold=5
-    )
+    health = await analytics_service.stock_health(object(), TENANT, low_stock_threshold=5)
 
     assert seen[0]["default_reorder_level"] == 5
     assert type(seen[0]["default_reorder_level"]) is int

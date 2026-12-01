@@ -86,8 +86,7 @@ async def test_a_held_piece_is_not_counted_as_available(db, tenant_ctx):
     _p, variant, warehouse = await _variant(db, tenant_ctx, stock=5)
     await db.execute(
         text(
-            "UPDATE inventory_balances SET reserved = 2 "
-            "WHERE variant_id = :v AND warehouse_id = :w"
+            "UPDATE inventory_balances SET reserved = 2 WHERE variant_id = :v AND warehouse_id = :w"
         ),
         {"v": variant.id, "w": warehouse.id},
     )
@@ -102,8 +101,7 @@ async def test_available_never_goes_negative(db, tenant_ctx):
     _p, variant, warehouse = await _variant(db, tenant_ctx, stock=2)
     await db.execute(
         text(
-            "UPDATE inventory_balances SET reserved = 3 "
-            "WHERE variant_id = :v AND warehouse_id = :w"
+            "UPDATE inventory_balances SET reserved = 3 WHERE variant_id = :v AND warehouse_id = :w"
         ),
         {"v": variant.id, "w": warehouse.id},
     )

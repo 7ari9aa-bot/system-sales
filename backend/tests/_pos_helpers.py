@@ -183,10 +183,8 @@ async def entitle_retail_core(db, tenant_id) -> None:
     from app.modules.billing.models import Plan, Subscription
 
     plan = (
-        await db.execute(
-            sa.select(Plan).where(Plan.code == "basic").limit(1)
-        )
-    ).scalars().first()
+        (await db.execute(sa.select(Plan).where(Plan.code == "basic").limit(1))).scalars().first()
+    )
     if plan is None:  # a shop with no plans seeded: nothing to buy, nothing to gate
         return
     db.add(Subscription(tenant_id=tenant_id, plan_id=plan.id, status="active"))
