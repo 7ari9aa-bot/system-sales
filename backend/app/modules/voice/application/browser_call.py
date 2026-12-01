@@ -67,11 +67,18 @@ def _turn_runner(session_id, tenant_id, user_id):
         if not (transcript or "").strip():
             return ""
         from app.core.db import get_sessionmaker
+        from app.modules.ai.budget import SHORT_TRANSACTION_FLAG
         from app.modules.identity.deps import build_tenant_context_for_user
         from app.modules.voice.application.assistant_turn import run_voice_turn
 
         tenant_uuid = uuid.UUID(str(tenant_id))
         async with get_sessionmaker()() as session:
+            # A spoken turn's transaction stays open while the model streams, and the
+            # budget reservation takes an advisory lock that lives until that
+            # transaction ends. Left as is, a second turn of the same shop waits out
+            # BUDGET_LOCK_WAIT_SECONDS and fails on a rate limit it did not earn. The
+            # mark makes the reservation take its own short transaction instead.
+            session.sync_session.info[SHORT_TRANSACTION_FLAG] = True
             ctx = await build_tenant_context_for_user(
                 session,
                 user_id=uuid.UUID(str(user_id)),

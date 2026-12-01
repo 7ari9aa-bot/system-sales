@@ -408,6 +408,9 @@ def _on_budget_exceeded(on_exceed: str, message: str, *, details: dict) -> None:
     raise AIBudgetExhaustedError(message, details=details)
 
 
+SHORT_TRANSACTION_FLAG = "ai_budget_short_transaction"
+
+
 async def reserve_budget(
     session: AsyncSession,
     tenant_id: UUID,
@@ -415,7 +418,48 @@ async def reserve_budget(
     agent_id: UUID | None = None,
     estimated_cost: Decimal | float = 0,
 ) -> UUID | None:
-    """Spec §42 reserve half: take budget BEFORE the provider call."""
+    """Spec §42 reserve half: take budget BEFORE the provider call.
+
+    The advisory lock this takes is TRANSACTION scoped, so it lives until the
+    caller's transaction ends, not until the reservation is written. For an HTTP
+    turn that is the same thing. For a live voice call the turn's transaction
+    stays open while the model streams, so a second turn of the same shop waits
+    out BUDGET_LOCK_WAIT_SECONDS and then fails on a rate limit it did not earn.
+
+    A caller that knows its transaction is long marks the session with
+    ``SHORT_TRANSACTION_FLAG``: the reservation is then taken on its own session
+    and committed at once, so the lock covers the read-modify-write it exists for
+    and nothing else. Every other caller keeps the exact behaviour it had.
+    """
+    if _wants_short_transaction(session):
+        from app.core.db import get_sessionmaker
+
+        async with get_sessionmaker()() as budget_session:
+            reservation_id = await _reserve_in_session(
+                budget_session, tenant_id, agent_id=agent_id, estimated_cost=estimated_cost
+            )
+            await budget_session.commit()
+        return reservation_id
+    return await _reserve_in_session(
+        session, tenant_id, agent_id=agent_id, estimated_cost=estimated_cost
+    )
+
+
+def _wants_short_transaction(session: AsyncSession) -> bool:
+    """Did the caller declare that its own transaction is long-lived?"""
+    holder = getattr(session, "sync_session", session)
+    info = getattr(holder, "info", None) or {}
+    return bool(info.get(SHORT_TRANSACTION_FLAG))
+
+
+async def _reserve_in_session(
+    session: AsyncSession,
+    tenant_id: UUID,
+    *,
+    agent_id: UUID | None = None,
+    estimated_cost: Decimal | float = 0,
+) -> UUID | None:
+    """The reservation itself, on whichever session the caller owns."""
     from sqlalchemy import select as sa_select
 
     lock_id = _tenant_budget_lock_id(tenant_id)

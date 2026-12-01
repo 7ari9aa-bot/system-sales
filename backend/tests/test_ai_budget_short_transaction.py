@@ -1,0 +1,88 @@
+"""A long-lived turn must not hold the shop's budget lock.
+
+The reservation takes a transaction-scoped advisory lock. On a live voice call the turn's
+transaction stays open while the model streams, so another turn of the same shop waited out
+BUDGET_LOCK_WAIT_SECONDS and failed on a rate limit it did not earn. The fix is a mark: a caller
+that knows its transaction is long asks for the reservation to run in its own short transaction.
+"""
+
+from __future__ import annotations
+
+import uuid
+
+import pytest
+
+from app.modules.ai import budget as budget_module
+
+
+class _FakeSession:
+    def __init__(self, *, marked: bool) -> None:
+        self.sync_session = type("S", (), {"info": {}})()
+        if marked:
+            self.sync_session.info[budget_module.SHORT_TRANSACTION_FLAG] = True
+        self.committed = False
+
+    async def commit(self) -> None:
+        self.committed = True
+
+
+class _Ctx:
+    """Stands in for the sessionmaker's async context manager."""
+
+    def __init__(self, session: _FakeSession) -> None:
+        self._session = session
+
+    async def __aenter__(self) -> _FakeSession:
+        return self._session
+
+    async def __aexit__(self, *exc) -> None:
+        return None
+
+
+@pytest.mark.asyncio
+async def test_a_marked_session_reserves_on_its_own_short_transaction(monkeypatch):
+    own = _FakeSession(marked=False)
+    caller = _FakeSession(marked=True)
+    seen: list = []
+
+    async def fake_reserve(session, tenant_id, *, agent_id=None, estimated_cost=0):
+        seen.append(session)
+        return uuid.uuid4()
+
+    monkeypatch.setattr(budget_module, "_reserve_in_session", fake_reserve)
+    monkeypatch.setattr(
+        "app.core.db.get_sessionmaker", lambda: (lambda: _Ctx(own)), raising=False
+    )
+
+    await budget_module.reserve_budget(caller, uuid.uuid4(), estimated_cost=1)
+
+    assert seen == [own], "the reservation must run on its own session, not the turn's"
+    assert own.committed, "the reservation must be committed before the provider call"
+    assert not caller.committed, "the turn's own transaction must not be committed here"
+
+
+@pytest.mark.asyncio
+async def test_an_unmarked_session_keeps_the_behaviour_it_had(monkeypatch):
+    caller = _FakeSession(marked=False)
+    seen: list = []
+
+    async def fake_reserve(session, tenant_id, *, agent_id=None, estimated_cost=0):
+        seen.append(session)
+        return uuid.uuid4()
+
+    monkeypatch.setattr(budget_module, "_reserve_in_session", fake_reserve)
+
+    await budget_module.reserve_budget(caller, uuid.uuid4(), estimated_cost=1)
+
+    assert seen == [caller], "an HTTP turn must keep reserving in its own transaction"
+
+
+@pytest.mark.asyncio
+async def test_the_voice_turn_marks_its_session(monkeypatch):
+    """The seam only works if the live turn actually sets the mark."""
+    import inspect
+
+    from app.modules.voice.application import browser_call
+
+    source = inspect.getsource(browser_call._turn_runner)
+    assert "SHORT_TRANSACTION_FLAG" in source, "the voice turn no longer marks its session"
