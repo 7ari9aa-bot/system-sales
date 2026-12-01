@@ -66,6 +66,26 @@ GROUP_APPLICATIONS: dict[str, str] = {
 }
 
 
+#: Route groups that are platform infrastructure and are sold with nothing.
+#:
+#: The rule above is that every commercial group names the product that sells it. These are the
+#: deliberate exceptions, and each has to earn it by what its routes do. ``notifications`` is a
+#: user's own inbox - list, unread count, mark read, digest, preferences - and every row in it is
+#: written by a module that is itself gated. A workspace that bought only ``retail.warehouse``
+#: still needs to be told its stock arrived, so closing the inbox on an application would make a
+#: paid product worse without making the platform safer.
+#:
+#: Nothing here may carry a route that spends money, sends to a customer, or writes shop data.
+#: ``tests/test_notifications_gate_decision.py`` holds the surface as a snapshot: a new route
+#: fails that test until someone decides, in writing, whether it is still infrastructure.
+PLATFORM_GROUPS: frozenset[str] = frozenset({"notifications"})
+
+
+def is_platform_group(group_key: str) -> bool:
+    """True when ``group_key`` is sold with nothing, by decision rather than by omission."""
+    return group_key in PLATFORM_GROUPS
+
+
 def application_for_group(group_key: str) -> str:
     """The application key owning ``group_key``; unknown is a programming error."""
     application = GROUP_APPLICATIONS.get(group_key)
