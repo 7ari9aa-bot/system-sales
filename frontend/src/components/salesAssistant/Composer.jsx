@@ -9,6 +9,7 @@ import React from "react";
 import { ArrowUp, AudioLines, Mic, Plus, Square, VolumeX } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { MIC_ERROR_TEXT, openVoiceSession, startBrowserCall, STREAM_STATE } from "@/voice/browserCall";
+import { audioDebugNote, socketDebugNote } from "@/voice/debugNotes";
 import VoiceScreen from "@/voice/VoiceScreen";
 import { createLevelMeter } from "@/voice/orb/levels";
 import { createCallController } from "./callControl";
@@ -78,11 +79,11 @@ export default function Composer({ value, onChange, onSend, disabled, error, onC
       startCall: (options) =>
         startBrowserCall({
           ...options,
-          onSocket: (event) =>
-            setSocketNote(event.type === "close" ? `قناة الصوت: مغلقة (${event.code ?? "?"})` : `قناة الصوت: ${event.type === "open" ? "متصلة" : "غير متاحة"}`),
+          // ملاحظات التشخيص خلف مفتاح: المالك مش محتاج يشوف عدّاد حزم.
+          onSocket: (event) => setSocketNote(socketDebugNote(event.type, event.code)),
           onAudio: ({ frames }) => {
             setMicPrompt(false);
-            setAudioNote(`صوت المساعد: ${frames} حزمة`);
+            setAudioNote(audioDebugNote(frames));
           },
           onLevel: (levels) => {
             const meter = meterRef.current;
