@@ -21,9 +21,15 @@ class _FakeSession:
         if marked:
             self.sync_session.info[budget_module.SHORT_TRANSACTION_FLAG] = True
         self.committed = False
+        self.statements: list[dict] = []
 
     async def commit(self) -> None:
         self.committed = True
+
+    async def execute(self, _statement, params=None):
+        """Record what was executed — the tenant bind is a statement on this session."""
+        self.statements.append(dict(params or {}))
+        return type("R", (), {"scalar": lambda _self: True})()
 
 
 class _Ctx:
@@ -52,11 +58,16 @@ async def test_a_marked_session_reserves_on_its_own_short_transaction(monkeypatc
     monkeypatch.setattr(budget_module, "_reserve_in_session", fake_reserve)
     monkeypatch.setattr("app.core.db.get_sessionmaker", lambda: lambda: _Ctx(own), raising=False)
 
-    await budget_module.reserve_budget(caller, uuid.uuid4(), estimated_cost=1)
+    tenant_id = uuid.uuid4()
+    await budget_module.reserve_budget(caller, tenant_id, estimated_cost=1)
 
     assert seen == [own], "the reservation must run on its own session, not the turn's"
     assert own.committed, "the reservation must be committed before the provider call"
     assert not caller.committed, "the turn's own transaction must not be committed here"
+    assert any(
+        statement.get("guc") == "app.tenant_id" and statement.get("tenant_id") == str(tenant_id)
+        for statement in own.statements
+    ), "a fresh connection carries no tenant GUC: the short session must be bound before it writes"
 
 
 @pytest.mark.asyncio

@@ -432,9 +432,13 @@ async def reserve_budget(
     and nothing else. Every other caller keeps the exact behaviour it had.
     """
     if _wants_short_transaction(session):
-        from app.core.db import get_sessionmaker
+        from app.core.db import bind_tenant, get_sessionmaker
 
         async with get_sessionmaker()() as budget_session:
+            # A fresh connection carries no tenant GUC, and every budget table is tenant
+            # isolated: without this bind the reservation is refused by RLS on the one path
+            # that exists to keep a live call from holding the lock.
+            await bind_tenant(budget_session, tenant_id)
             reservation_id = await _reserve_in_session(
                 budget_session, tenant_id, agent_id=agent_id, estimated_cost=estimated_cost
             )
