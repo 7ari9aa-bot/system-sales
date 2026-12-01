@@ -11,7 +11,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.core.errors import ValidationError
 from app.modules.analytics import service as analytics_service
 from app.modules.analytics.timekit import ResolvedTimezone
-from app.modules.identity.deps import TenantContext, require_permission
+from app.modules.applications.dependencies import workspace_gate
+from app.modules.identity.deps import TenantContext, get_tenant_ctx, require_permission
 from app.modules.identity.deps import (
     TenantCtxDep as TenantCtxDep,  # noqa: F401  — re-exported for metrics.py
 )
@@ -19,7 +20,24 @@ from app.modules.platform.metrics import (
     MetricRegistry as MetricRegistry,  # noqa: F401  — re-exported for metrics.py
 )
 
-router = APIRouter(prefix="/analytics", tags=["analytics"])
+
+async def _analytics_gate(ctx: TenantContext = Depends(get_tenant_ctx)):
+    """Every figure here is derived from the shop's own sales, so it answers to the core product.
+
+    The gate is ``retail.core`` and not ``ai.business_intelligence`` on purpose: the
+    dashboard home reads ``/analytics/overview`` for its tiles and the sidebar badges,
+    so a workspace that bought the till but not the intelligence add-on must still get
+    its own numbers. What it must not get is a group that answers without asking at all.
+
+    The gate sits where the shared router is created, so every analytics sub-router
+    decorates this same object and there is no way to add one that escapes it.
+    """
+    return await workspace_gate("retail.core", ctx)
+
+
+router = APIRouter(
+    prefix="/analytics", tags=["analytics"], dependencies=[Depends(_analytics_gate)]
+)
 
 MAX_WINDOW_DAYS = 365
 MAX_LOW_STOCK_THRESHOLD = 10_000
