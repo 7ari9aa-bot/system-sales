@@ -88,6 +88,13 @@ test("real registration, dashboard reads, customers, and logout work end to end"
   const password = `Live-e2e-${suffix}!`;
 
   await page.goto("/register", { waitUntil: "networkidle" });
+  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
+  // submit, so the browser never sent /auth/register and every test that registers here timed out
+  // waiting for a response that was never going to come.
+  await page.locator("#full-name").fill("عميل الاختبار");
+  await page.locator("#phone").fill("+201000000000");
+  await page.locator("#shop-name").fill("محل الاختبار");
+  await page.locator("#terms").check();
   await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
   await page.getByLabel(/^كلمة المرور$|^password$/i).fill(password);
   await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(password);
@@ -211,6 +218,13 @@ test("a real sale: scan -> confirm -> receipt -> two sales get two invoice numbe
 
   // Register + sign in through the UI so the session is exactly what a person gets.
   await page.goto("/register", { waitUntil: "networkidle" });
+  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
+  // submit, so the browser never sent /auth/register and every test that registers here timed out
+  // waiting for a response that was never going to come.
+  await page.locator("#full-name").fill("عميل الاختبار");
+  await page.locator("#phone").fill("+201000000000");
+  await page.locator("#shop-name").fill("محل الاختبار");
+  await page.locator("#terms").check();
   await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
   await page.getByLabel(/^كلمة المرور$|^password$/i).fill(password);
   await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(password);
@@ -392,6 +406,13 @@ test("a real back-office day: supplier stock in -> cash expense -> stocktake app
   const password = `Live-ops-${suffix}!`;
 
   await page.goto("/register", { waitUntil: "networkidle" });
+  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
+  // submit, so the browser never sent /auth/register and every test that registers here timed out
+  // waiting for a response that was never going to come.
+  await page.locator("#full-name").fill("عميل الاختبار");
+  await page.locator("#phone").fill("+201000000000");
+  await page.locator("#shop-name").fill("محل الاختبار");
+  await page.locator("#terms").check();
   await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
   await page.getByLabel(/^كلمة المرور$|^password$/i).fill(password);
   await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(password);
@@ -557,6 +578,13 @@ test("a per-line discount is stored on its line, so returning that one item refu
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
   await page.goto("/register", { waitUntil: "networkidle" });
+  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
+  // submit, so the browser never sent /auth/register and every test that registers here timed out
+  // waiting for a response that was never going to come.
+  await page.locator("#full-name").fill("عميل الاختبار");
+  await page.locator("#phone").fill("+201000000000");
+  await page.locator("#shop-name").fill("محل الاختبار");
+  await page.locator("#terms").check();
   await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
   await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
   await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
@@ -705,6 +733,13 @@ test("a fixed invoice discount can only take what the line discounts left, and t
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
   await page.goto("/register", { waitUntil: "networkidle" });
+  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
+  // submit, so the browser never sent /auth/register and every test that registers here timed out
+  // waiting for a response that was never going to come.
+  await page.locator("#full-name").fill("عميل الاختبار");
+  await page.locator("#phone").fill("+201000000000");
+  await page.locator("#shop-name").fill("محل الاختبار");
+  await page.locator("#terms").check();
   await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
   await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
   await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
@@ -823,6 +858,13 @@ test("a return retried with a different quantity gets a new Idempotency-Key (nev
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
   await page.goto("/register", { waitUntil: "networkidle" });
+  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
+  // submit, so the browser never sent /auth/register and every test that registers here timed out
+  // waiting for a response that was never going to come.
+  await page.locator("#full-name").fill("عميل الاختبار");
+  await page.locator("#phone").fill("+201000000000");
+  await page.locator("#shop-name").fill("محل الاختبار");
+  await page.locator("#terms").check();
   await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
   await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
   await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
@@ -971,6 +1013,13 @@ test("an exchange on the screen: one A comes back, one B (price 150) goes out, t
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
   await page.goto("/register", { waitUntil: "networkidle" });
+  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
+  // submit, so the browser never sent /auth/register and every test that registers here timed out
+  // waiting for a response that was never going to come.
+  await page.locator("#full-name").fill("عميل الاختبار");
+  await page.locator("#phone").fill("+201000000000");
+  await page.locator("#shop-name").fill("محل الاختبار");
+  await page.locator("#terms").check();
   await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
   await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
   await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
@@ -1125,6 +1174,13 @@ test("a cash expense is recorded on the screen with no shift and moves no drawer
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
   await page.goto("/register", { waitUntil: "networkidle" });
+  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
+  // submit, so the browser never sent /auth/register and every test that registers here timed out
+  // waiting for a response that was never going to come.
+  await page.locator("#full-name").fill("عميل الاختبار");
+  await page.locator("#phone").fill("+201000000000");
+  await page.locator("#shop-name").fill("محل الاختبار");
+  await page.locator("#terms").check();
   await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
   await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
   await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
@@ -1257,6 +1313,13 @@ test("sell, return and exchange from the screens with no shift and no payment: t
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
   await page.goto("/register", { waitUntil: "networkidle" });
+  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
+  // submit, so the browser never sent /auth/register and every test that registers here timed out
+  // waiting for a response that was never going to come.
+  await page.locator("#full-name").fill("عميل الاختبار");
+  await page.locator("#phone").fill("+201000000000");
+  await page.locator("#shop-name").fill("محل الاختبار");
+  await page.locator("#terms").check();
   await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
   await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
   await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
@@ -1449,6 +1512,13 @@ test("a supplier return on the screen: the goods leave the shelf at once, and a 
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
   await page.goto("/register", { waitUntil: "networkidle" });
+  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
+  // submit, so the browser never sent /auth/register and every test that registers here timed out
+  // waiting for a response that was never going to come.
+  await page.locator("#full-name").fill("عميل الاختبار");
+  await page.locator("#phone").fill("+201000000000");
+  await page.locator("#shop-name").fill("محل الاختبار");
+  await page.locator("#terms").check();
   await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
   await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
   await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
@@ -1617,6 +1687,13 @@ test("a purchase on the screen: scanned barcode, 5 x 30 received, the shelf grow
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
   await page.goto("/register", { waitUntil: "networkidle" });
+  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
+  // submit, so the browser never sent /auth/register and every test that registers here timed out
+  // waiting for a response that was never going to come.
+  await page.locator("#full-name").fill("عميل الاختبار");
+  await page.locator("#phone").fill("+201000000000");
+  await page.locator("#shop-name").fill("محل الاختبار");
+  await page.locator("#terms").check();
   await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
   await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
   await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
@@ -1753,6 +1830,13 @@ test("a cash payment to a supplier is recorded on the screen with no shift, owed
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
   await page.goto("/register", { waitUntil: "networkidle" });
+  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
+  // submit, so the browser never sent /auth/register and every test that registers here timed out
+  // waiting for a response that was never going to come.
+  await page.locator("#full-name").fill("عميل الاختبار");
+  await page.locator("#phone").fill("+201000000000");
+  await page.locator("#shop-name").fill("محل الاختبار");
+  await page.locator("#terms").check();
   await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
   await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
   await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
@@ -1891,6 +1975,13 @@ test("a stocktake on the screen: counted 7 of the 10 it started with is 3 missin
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
   await page.goto("/register", { waitUntil: "networkidle" });
+  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
+  // submit, so the browser never sent /auth/register and every test that registers here timed out
+  // waiting for a response that was never going to come.
+  await page.locator("#full-name").fill("عميل الاختبار");
+  await page.locator("#phone").fill("+201000000000");
+  await page.locator("#shop-name").fill("محل الاختبار");
+  await page.locator("#terms").check();
   await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
   await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
   await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
@@ -2056,6 +2147,13 @@ test("the activity log on the screen: a sale, a return and an expense all appear
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
   await page.goto("/register", { waitUntil: "networkidle" });
+  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
+  // submit, so the browser never sent /auth/register and every test that registers here timed out
+  // waiting for a response that was never going to come.
+  await page.locator("#full-name").fill("عميل الاختبار");
+  await page.locator("#phone").fill("+201000000000");
+  await page.locator("#shop-name").fill("محل الاختبار");
+  await page.locator("#terms").check();
   await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
   await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
   await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
@@ -2212,6 +2310,13 @@ test("labels on the screen: 3 labels for an item show its real barcode and price
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
   await page.goto("/register", { waitUntil: "networkidle" });
+  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
+  // submit, so the browser never sent /auth/register and every test that registers here timed out
+  // waiting for a response that was never going to come.
+  await page.locator("#full-name").fill("عميل الاختبار");
+  await page.locator("#phone").fill("+201000000000");
+  await page.locator("#shop-name").fill("محل الاختبار");
+  await page.locator("#terms").check();
   await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
   await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
   await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
@@ -2328,6 +2433,13 @@ test("backup export on the screen: the downloaded file holds the real expense an
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
   await page.goto("/register", { waitUntil: "networkidle" });
+  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
+  // submit, so the browser never sent /auth/register and every test that registers here timed out
+  // waiting for a response that was never going to come.
+  await page.locator("#full-name").fill("عميل الاختبار");
+  await page.locator("#phone").fill("+201000000000");
+  await page.locator("#shop-name").fill("محل الاختبار");
+  await page.locator("#terms").check();
   await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
   await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
   await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
@@ -2460,6 +2572,13 @@ test("print settings on the screen are saved for real: the prefix the owner type
   const email = `ld-${sfx}@example.com`;
   const pw = `Ld-${sfx}-pass!`;
   await page.goto("/register", { waitUntil: "networkidle" });
+  // The form grew four required fields (name, phone, shop name, terms). HTML5 `required` blocks the
+  // submit, so the browser never sent /auth/register and every test that registers here timed out
+  // waiting for a response that was never going to come.
+  await page.locator("#full-name").fill("عميل الاختبار");
+  await page.locator("#phone").fill("+201000000000");
+  await page.locator("#shop-name").fill("محل الاختبار");
+  await page.locator("#terms").check();
   await page.getByLabel(/البريد الإلكتروني|email/i).fill(email);
   await page.getByLabel(/^كلمة المرور$|^password$/i).fill(pw);
   await page.getByLabel(/تأكيد كلمة المرور|confirm password/i).fill(pw);
