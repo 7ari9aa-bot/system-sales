@@ -318,6 +318,15 @@ def control_frame(text: str) -> str | None:
     return "interrupt" if payload.get("type") == "interrupt" else None
 
 
+async def _transcript_sender(websocket: WebSocket):
+    """One line of the spoken conversation as a JSON text frame on the audio socket."""
+
+    async def send(event: dict) -> None:
+        await websocket.send_text(json.dumps(event, ensure_ascii=False))
+
+    return send
+
+
 async def _pump(call, websocket: WebSocket) -> None:
     """Read model frames until the call closes or the transport breaks."""
     try:
@@ -355,6 +364,9 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
             user_id=grant.user_id,
             send_audio=websocket.send_bytes,
             config=await _call_config(grant.tenant_id),
+            # The caller reads what was heard and what was answered on the same socket that
+            # carries the audio, so the call screen is not an orb with no words on it.
+            send_transcript=_transcript_sender(websocket),
         )
     except (GptLiveUnavailable, MediaPlaneUnavailable):
         await websocket.close(code=1011)

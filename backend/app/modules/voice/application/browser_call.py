@@ -18,6 +18,7 @@ uses — so a spoken turn is governed exactly like a typed one.
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import Awaitable, Callable
 
@@ -26,7 +27,11 @@ from app.modules.voice.application.live_loop import LiveCallLoop
 from app.modules.voice.runtime.gpt_live import GptLiveConfig, GptLiveProvider, GptLiveUnavailable
 from app.modules.voice.runtime.gpt_live_transport import transport_factory
 
+logger = logging.getLogger(__name__)
+
 AudioSender = Callable[[bytes], Awaitable[None]]
+#: A spoken turn told to the browser, so the caller can read what was heard.
+TranscriptSender = Callable[[dict], Awaitable[None]]
 
 #: The path a streamed turn is evaluated under. It is not a recovery path, so a
 #: suspended shop cannot keep talking through an already-open socket.
@@ -34,7 +39,13 @@ STREAM_PATH = "/api/v1/voice/sessions/stream"
 
 
 async def build_browser_call(
-    *, session_id, tenant_id, user_id, send_audio: AudioSender, config: dict | None = None
+    *,
+    session_id,
+    tenant_id,
+    user_id,
+    send_audio: AudioSender,
+    config: dict | None = None,
+    send_transcript: TranscriptSender | None = None,
 ) -> LiveCallLoop:
     """Open the gateway session and return a loop already started on it."""
     live_config = GptLiveConfig.from_settings()
@@ -42,7 +53,9 @@ async def build_browser_call(
         raise GptLiveUnavailable("no gateway key is configured for voice")
 
     provider = GptLiveProvider(live_config, transport_factory=transport_factory)
-    delegations = ClientDelegationService(provider, _turn_runner(session_id, tenant_id, user_id))
+    delegations = ClientDelegationService(
+        provider, _turn_runner(session_id, tenant_id, user_id, send_transcript)
+    )
     loop = LiveCallLoop(
         provider,
         delegations,
@@ -52,7 +65,23 @@ async def build_browser_call(
     return loop
 
 
-def _turn_runner(session_id, tenant_id, user_id):
+async def _tell(send_transcript: TranscriptSender | None, role: str, text: str) -> None:
+    """Hand one line of the conversation to the browser. Never fails the turn.
+
+    The call screen used to show an orb and nothing else: the caller spoke, heard an answer, and
+    had no idea what the assistant thought it heard. The socket carries the line as a JSON text
+    frame. A socket that already went away must not turn a spoken answer into an error, so a
+    failed send is dropped.
+    """
+    if send_transcript is None or not (text or "").strip():
+        return
+    try:
+        await send_transcript({"type": "transcript", "role": role, "text": text})
+    except Exception:  # noqa: BLE001 - the answer matters more than the caption
+        logger.debug("voice.transcript_send_failed role=%s", role, exc_info=True)
+
+
+def _turn_runner(session_id, tenant_id, user_id, send_transcript: TranscriptSender | None = None):
     """Answer a delegation with the same assistant turn the text route runs.
 
     The caller was resolved once, over HTTP, when the ticket was minted; here that
@@ -66,6 +95,7 @@ def _turn_runner(session_id, tenant_id, user_id):
     async def run(transcript: str, idempotency_key: str) -> str:
         if not (transcript or "").strip():
             return ""
+        await _tell(send_transcript, "user", transcript)
         from app.core.db import get_sessionmaker
         from app.modules.ai.budget import SHORT_TRANSACTION_FLAG
         from app.modules.identity.deps import build_tenant_context_for_user
@@ -93,7 +123,9 @@ def _turn_runner(session_id, tenant_id, user_id):
                 idempotency_key=idempotency_key,
             )
             await session.commit()
-            return str(result.content or "")
+            answer = str(result.content or "")
+            await _tell(send_transcript, "assistant", answer)
+            return answer
 
     return run
 
