@@ -1,0 +1,207 @@
+/** مسرح المكالمة: المشهد ثلاثي الأبعاد اللي جا من كود الواجهة المرفوع.
+ *
+ *  الفصل عن `VoiceScreen` مقصود: الشاشة مسؤولة عن الحالة والنصوص والأزرار، والمسرح
+ *  مسؤول عن البكسل. المشهد نفسه (`agentScene.ts`) ملف جاهز مش بيخص المشروع، فالتعديل
+ *  فيه بيبقى صعب — عشان كده كل ربط بيتنا (المستويات، المؤشر، مكان الكرة، البديل)
+ *  عايش هنا.
+ *
+ *  المستوى اللي عندنا رقم واحد لكل قناة (مايك / مساعد) من العدّاد الحقيقي، والمشهد
+ *  عايز ثلاث حزم. الحزم مش مقاسة بتحليل ترددات — مش موجود في مسارنا — فبتتشتق من
+ *  نفس المستوى بأوزان ثابتة: الحركة بتفضل صادقة مع الصوت، والتفريق بين الترددات
+ *  تقريب بصري مش قياس.
+ */
+import React from "react";
+
+import VoiceOrb from "../orb/VoiceOrb";
+
+/** لوحة المشروع الدافية: المشهد بيرسم خلفيته من `bg`، فبنمرّر البني مش تركواز القالب. */
+export const STAGE_PALETTE = {
+  primary: [222, 158, 96],
+  c2: [255, 214, 164],
+  c3: [186, 86, 48],
+  bg: [23, 13, 7],
+};
+
+/** أوزان الحزم من المستوى الواحد: القاع بياخد الصوت كله، والعالية أقل. */
+export const BAND_WEIGHTS = { low: 1, mid: 0.72, high: 0.45 };
+
+/** مستوى المشهد من قراءة العدّاد: الأعلى بين المايك والمساعد، لأنه اللي بيتكلم. */
+export function stageEnergy(levels = {}) {
+  const mic = Number(levels?.mic) || 0;
+  const assistant = Number(levels?.assistant) || 0;
+  return Math.max(0, Math.min(1, Math.max(mic, assistant)));
+}
+
+export function stageBands(energy, weights = BAND_WEIGHTS) {
+  const value = Math.max(0, Math.min(1, Number(energy) || 0));
+  return {
+    low: Math.min(1, value * weights.low),
+    mid: Math.min(1, value * weights.mid),
+    high: Math.min(1, value * weights.high),
+  };
+}
+
+/** مكان الكرة على الشاشة، كجزء من العرض/الارتفاع.
+ *
+ *  نفس المكان اللي اتوافق عليه بصريًا: الكرة في النص مايلة لتحت شوية، وحجمها جزء
+ *  من الشاشة مش رقم ثابت — عشان تفضل معقولة على الموبايل والشاشة الكبيرة.
+ */
+export const ORB_BOX = {
+  // المشهد بيرسم الكرة بقطر = ٦٠٪ من صندوق المرساة، فالصندوق ده أوسع من الكرة
+  // نفسها. المقاس ده بيرجّع الكرة لنفس اللي اتوافق عليه بصريًا (~٣٥٠ بكسل على
+  // شاشة ١٣٦٦) بدل ما تطلع صغيرة لأن ارتفاع الشاشة حدّ الصندوق.
+  width: "min(72vw, 76vh, 640px)",
+  centerY: "54%",
+};
+
+export default function VoiceStage({
+  state = "idle",
+  meter = null,
+  onTap = null,
+  className = "",
+}) {
+  const hostRef = React.useRef(null);
+  const canvasRef = React.useRef(null);
+  const anchorRef = React.useRef(null);
+  const pulseRef = React.useRef(0);
+  const [failed, setFailed] = React.useState(false);
+
+  const tap = React.useCallback(() => {
+    pulseRef.current = 1;
+    onTap?.();
+  }, [onTap]);
+
+  React.useEffect(() => {
+    const host = hostRef.current;
+    const canvas = canvasRef.current;
+    const anchorEl = anchorRef.current;
+    if (!host || !canvas || !anchorEl || failed) return undefined;
+
+    let disposed = false;
+    let scene = null;
+
+    // الأرقام اللي بتتنعّم بين الفريمات؛ المشهد بيقرأها كل فريم ومش بيعيد رسم React.
+    let level = 0;
+    let low = 0;
+    let mid = 0;
+    let high = 0;
+    let pulse = 0;
+    let hover = 0;
+    const pointer = { x: -9999, y: -9999 };
+
+    const onMove = (event) => {
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
+    };
+    const onLeave = () => {
+      pointer.x = -9999;
+      pointer.y = -9999;
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerdown", onMove, { passive: true });
+    document.addEventListener("pointerleave", onLeave);
+
+    let reduce = null;
+    try {
+      reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)") ?? null;
+    } catch {
+      reduce = null;
+    }
+
+    const read = () => {
+      const energy = stageEnergy(meter?.read?.() ?? {});
+      const bands = stageBands(energy);
+      // الطلوع سريع والنزول بطيء: الصوت بيبان فورًا والسكوت بيرتاح.
+      level += (energy - level) * (energy > level ? 0.35 : 0.1);
+      low += (bands.low - low) * 0.25;
+      mid += (bands.mid - mid) * 0.25;
+      high += (bands.high - high) * 0.25;
+      pulse = Math.max(pulse, pulseRef.current);
+      pulseRef.current = 0;
+      pulse *= 0.93;
+
+      const box = canvas.getBoundingClientRect();
+      const rect = anchorEl.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const radius = Math.max(1, rect.width * 0.3);
+      const dx = pointer.x - cx;
+      const dy = pointer.y - cy;
+      const dist = Math.hypot(dx, dy) || 1;
+      const near = Math.max(0, Math.min(1, 1 - (dist - radius) / (radius * 1.5)));
+      hover += (near - hover) * 0.1;
+      const onScreen = pointer.x > -9000;
+
+      return {
+        level,
+        low,
+        mid,
+        high,
+        pulse,
+        hover,
+        hoverX: dx / dist,
+        hoverY: -dy / dist,
+        tiltX: onScreen && box.width ? (pointer.x / box.width) * 2 - 1 : 0,
+        tiltY: onScreen && box.height ? (pointer.y / box.height) * 2 - 1 : 0,
+        anchorX: cx - box.left,
+        anchorY: cy - box.top,
+        anchorSize: rect.width,
+        calm: Boolean(reduce?.matches),
+      };
+    };
+
+    // three بيتحمّل مع شاشة المكالمة، مش مع الصفحة كلها.
+    import("./agentScene")
+      .then(({ createVoiceScene }) => {
+        if (disposed) return;
+        try {
+          scene = createVoiceScene(canvas, STAGE_PALETTE, read);
+        } catch {
+          setFailed(true);
+          return;
+        }
+        // المشهد بيدير حلقة الرسم بتاعته وبيقرأ `read` كل فريم، فمفيش حلقة تانية هنا.
+      })
+      .catch(() => {
+        // مفيش three أو مفيش WebGL: البديل بيرسم نفس الحالة من غير GPU.
+        if (!disposed) setFailed(true);
+      });
+
+    return () => {
+      disposed = true;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerdown", onMove);
+      document.removeEventListener("pointerleave", onLeave);
+      scene?.dispose?.();
+      scene = null;
+    };
+  }, [failed, meter]);
+
+  if (failed) {
+    // نفس البديل المستخدم قبل كده: بيقرا العدّاد الحقيقي وبيتحرك مع الصوت.
+    return <VoiceOrb state={state} meter={meter} className={className} forceFallback />;
+  }
+
+  return (
+    <div
+      ref={hostRef}
+      data-testid="voice-stage"
+      data-state={state}
+      className={className || "absolute inset-0"}
+      onPointerDown={tap}
+    >
+      <canvas
+        ref={canvasRef}
+        aria-hidden="true"
+        className="absolute inset-0 h-full w-full"
+      />
+      <div
+        ref={anchorRef}
+        aria-hidden="true"
+        data-testid="voice-stage-anchor"
+        className="pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-1/2"
+        style={{ width: ORB_BOX.width, height: ORB_BOX.width, top: ORB_BOX.centerY }}
+      />
+    </div>
+  );
+}

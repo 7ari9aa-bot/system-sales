@@ -78,18 +78,20 @@ describe("VoiceScreen", () => {
     expect(formatElapsed(0)).toBe("00:00");
     expect(formatElapsed(75)).toBe("01:15");
   });
-  it("الكرة ثلاثية الأبعاد هي قلب الشاشة، وبتاخد حالتها من المكالمة", () => {
+  it("المشهد ثلاثي الأبعاد هو قلب الشاشة، وبياخد حالته من المكالمة", () => {
     const live = renderToStaticMarkup(<VoiceScreen open state="live" />);
-    expect(live).toContain('data-testid="voice-orb"');
-    expect(live).toContain('data-mode="thinking"');
+    expect(live).toContain('data-testid="voice-stage"');
+    expect(live).toContain('data-state="live"');
+    // مكان الكرة نفسه بيتحسب في الشاشة، والمشهد بيرسم عليه.
+    expect(live).toContain('data-testid="voice-stage-anchor"');
 
     const failed = renderToStaticMarkup(<VoiceScreen open state="failed" />);
-    expect(failed).toContain('data-mode="failed"');
+    expect(failed).toContain('data-state="failed"');
 
-    // العدّاد بيوصل للكرة: صوت المساعد العالي معناها إنه هو اللي بيتكلم.
+    // العدّاد بيوصل للمشهد: صوت المساعد العالي معناها إنه هو اللي بيتكلم.
     const meter = { read: () => ({ mic: 0, assistant: 0.8 }) };
     const speaking = renderToStaticMarkup(<VoiceScreen open state="live" meter={meter} />);
-    expect(speaking).toContain('data-testid="voice-orb"');
+    expect(speaking).toContain('data-testid="voice-stage"');
   });
 });
 

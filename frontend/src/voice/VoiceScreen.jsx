@@ -6,7 +6,8 @@
 import React from "react";
 import { createPortal } from "react-dom";
 
-import VoiceOrb, { prefersReducedMotion } from "./orb/VoiceOrb";
+import VoiceStage from "./agent/VoiceStage";
+import { prefersReducedMotion } from "./orb/VoiceOrb";
 
 const RING = "voice-ring";
 const BLOB = "voice-blob";
@@ -172,8 +173,15 @@ export default function VoiceScreen({
       `}</style>
 
       {/* المشهد كله 3D: الكرة والسماء والنجوم والأرضية والشبكة في كانفس واحد
-          بيغطي الصفحة. النصوص والأزرار فوقه بـDOM عشان تتقرأ وتتست. */}
-      <VoiceOrb state={state} meter={meter} className="absolute inset-0" />
+          بيغطي الصفحة. النصوص والأزرار فوقه بـDOM عشان تتقرأ وتتست.
+          المشهد ده هو اللي جا من كود الواجهة المرفوع (`voice/agent`)، والبديل
+          بتاعنا بيفضل شغال لو مفيش WebGL. */}
+      <VoiceStage
+        state={state}
+        meter={meter}
+        className="absolute inset-0"
+        onTap={onGesture ?? undefined}
+      />
 
       {/* تعتيم خفيف فوق وتحت: بيدي عمق للصفحة وبيخلي النص مقروء على أي لون. */}
       <div

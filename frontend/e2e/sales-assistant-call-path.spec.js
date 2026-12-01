@@ -294,10 +294,23 @@ test("the call screen owns the whole viewport and the page underneath stops scro
   // The orb itself must fill that box. It was rendered as a strip at the top of the screen
   // because its host carried `relative` next to the caller's `absolute inset-0`, so the
   // canvas fell into normal flow at its default height and the rest of the screen stayed empty.
-  const orb = await page.getByTestId("voice-orb").boundingBox();
-  expect(Math.abs(orb.width - viewport.width)).toBeLessThanOrEqual(1);
-  expect(Math.abs(orb.height - viewport.height)).toBeLessThanOrEqual(1);
-  expect(orb.y).toBe(0);
+  const stage = await page.getByTestId("voice-stage").boundingBox();
+  expect(Math.abs(stage.width - viewport.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(stage.height - viewport.height)).toBeLessThanOrEqual(1);
+  expect(stage.y).toBe(0);
+
+  // The orb is drawn by the scene at the anchor box, so the anchor is what has to be a real
+  // size in the middle of the screen instead of the 300px canvas strip that used to appear.
+  const anchor = await page.getByTestId("voice-stage-anchor").boundingBox();
+  expect(anchor.width).toBeGreaterThan(viewport.width * 0.3);
+  expect(anchor.width).toBeLessThan(viewport.width * 0.6);
+  // The orb sits a little below the middle of the screen, and its box stays inside the viewport
+  // so it is never half cut off at the top or bottom.
+  const anchorCentre = anchor.y + anchor.height / 2;
+  expect(anchorCentre).toBeGreaterThan(viewport.height * 0.45);
+  expect(anchorCentre).toBeLessThan(viewport.height * 0.75);
+  expect(anchor.y).toBeGreaterThanOrEqual(0);
+  expect(anchor.y + anchor.height).toBeLessThanOrEqual(viewport.height);
 
   // It is mounted on body itself, so no ancestor transform can clip it again.
   expect(await screen.evaluate((node) => node.parentElement === document.body)).toBe(true);
