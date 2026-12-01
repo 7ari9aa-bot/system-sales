@@ -40,6 +40,7 @@ import {
 import { api } from "@/lib/api";
 import { useI18n, useT } from "@/lib/i18n";
 import { createTurnKeys } from "@/components/salesAssistant/turnKeys";
+import { busyThread, clearOutgoingFor } from "@/components/salesAssistant/pendingTurn";
 
 /** مفاتيح الكاش دقيقة عشان الإبطال يستهدف مفتاح واحد — لا prefix invalidation
  *  (الدرس: صفحة اتحطّت لأن invalidate لاحق مفاتيح ماينتميش ليها). */
@@ -172,17 +173,29 @@ export default function SalesAssistant() {
         timeoutMs: ANSWER_TIMEOUT_MS,
       }),
     onSuccess: (_data, vars) => {
-      setOutgoing(null);
+      // الشاشة بتمسح سطرها بس: لو فيه سؤال تاني معلّق في ثريد تاني، سطره يفضل مكانه.
+      setOutgoing((cur) => clearOutgoingFor(cur, vars.id));
       turnKeysRef.current.release({ threadId: vars.id, content: vars.content });
       invalidateThread(vars.id);
     },
     onError: (_err, vars) => {
       // the server refused: give the text back and say so, never swallow the question
-      setOutgoing(null);
+      setOutgoing((cur) => clearOutgoingFor(cur, vars.id));
       setSendError(true);
       setDrafts((d) => ({ ...d, [vars.id ?? "new"]: vars.content, ...(vars.fromNew ? { new: vars.content } : {}) }));
       invalidateThread(vars.id);
     },
+  });
+
+  // مين شغال دلوقتي: الطلب المعلّق بيخص ثريد واحد. مؤشر التفكير والكومبوزر بيتقفلوا في الثريد ده
+  // بس — قبل كده سؤال في محادثة كان بيجمّد المحادثة المفتوحة ويوري فيها "بيفكر" وهي مش بتفكر.
+  const creatingThread = createThread.isPending;
+  const pendingThreadId = sendTurn.isPending ? (sendTurn.variables?.id ?? null) : null;
+  const busyHere = busyThread({
+    activeId,
+    creating: creatingThread,
+    sending: sendTurn.isPending,
+    pendingId: pendingThreadId,
   });
 
   // While a question is in flight the same list is re-read every 1.5 seconds, so the steps the
@@ -193,7 +206,7 @@ export default function SalesAssistant() {
     queryKey: messagesKey(activeId),
     enabled: !!activeId,
     queryFn: () => api(`/ai/sales-chat/threads/${activeId}/messages?limit=100`),
-    refetchInterval: pollInterval(sendTurn.isPending),
+    refetchInterval: pollInterval(busyHere),
     refetchIntervalInBackground: false,
   });
 
@@ -222,14 +235,13 @@ export default function SalesAssistant() {
   const threads = threadsQuery.data ?? [];
   const activeThread = threads.find((th) => th.id === activeId) ?? null;
   const messages = messagesQuery.data ?? [];
-  const sending = sendTurn.isPending;
   const examples = isAr ? EXAMPLES_AR : EXAMPLES_EN;
 
   // hold the scroll at the newest turn whenever the thread grows
   React.useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length, sending, activeId]);
+  }, [messages.length, busyHere, activeId]);
 
   const send = (content) => {
     setSendError(null);
@@ -332,7 +344,7 @@ export default function SalesAssistant() {
                     key={ex}
                     type="button"
                     onClick={() => send(ex)}
-                    disabled={sending || createThread.isPending}
+                    disabled={creatingThread}
                     className="group flex items-center gap-2.5 rounded-2xl border border-border bg-card px-3.5 py-3 text-start text-[12.5px] font-medium shadow-sm hover:border-primary/35 hover:bg-surface active:scale-[0.99] transition-all disabled:opacity-50"
                   >
                     <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-surface text-primary group-hover:bg-primary/10 transition-colors">
@@ -362,7 +374,7 @@ export default function SalesAssistant() {
                 ? outgoing.content
                 : null
             }
-            pending={(sending || createThread.isPending) && !sentQuestionIsAnswered(messages, outgoing?.content)}
+            pending={busyHere && !sentQuestionIsAnswered(messages, outgoing?.content)}
             onRetry={(m) => retryTurn.mutate({ threadId: activeId, messageId: m.id })}
           />
         )}
@@ -377,9 +389,7 @@ export default function SalesAssistant() {
         }}
         error={sendError ? t("salesAssistant.sendFailed") : null}
         onSend={send}
-        disabled={sending || createThread.isPending}
-        // المكالمة بتحصل في نفس المحادثة المفتوحة
-        threadId={activeId ?? undefined}
+        disabled={busyHere}
         // المكالمة بتحصل في نفس المحادثة المفتوحة
         threadId={activeId ?? undefined}
         // بعد المكالمة نعيد قراءة نفس الثريد: الترانسكريبت اللي اتكتب على السيرفر

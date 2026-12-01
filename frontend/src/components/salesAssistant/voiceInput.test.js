@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { isVoiceSupported, mergeDictation, readResults, recognitionLang, speechRecognitionCtor, voiceErrorKey } from "./voiceInput";
+import {
+  dictationState,
+  dictationStep,
+  isVoiceSupported,
+  mergeDictation,
+  readResults,
+  recognitionLang,
+  speechRecognitionCtor,
+  voiceErrorKey,
+} from "./voiceInput";
 
 describe("voice support", () => {
   it("is unsupported with no window or no API", () => {
@@ -64,5 +73,62 @@ describe("voiceErrorKey", () => {
   it("stays silent when the owner stopped it and says failed otherwise", () => {
     expect(voiceErrorKey("aborted")).toBeNull();
     expect(voiceErrorKey("network")).toBe("salesAssistant.voiceFailed");
+  });
+});
+
+describe("dictationStep", () => {
+  const run = (state, current, spoken) => dictationStep(state, current, spoken);
+
+  it("بيضيف الكلام على اللي اتكتب قبل الضغط", () => {
+    let step = run(dictationState("كام بعت"), "كام بعت", "النهارده");
+    expect(step.text).toBe("كام بعت النهارده");
+
+    // نتيجة تانية من نفس الجلسة بتراكم الكلام كله
+    step = run(step.state, step.text, "النهارده وكام رجع");
+    expect(step.text).toBe("كام بعت النهارده وكام رجع");
+  });
+
+  it("الكلام المتقطع بيتصحّح بدل ما يتكرر", () => {
+    const first = run(dictationState(""), "", "كام");
+    const second = run(first.state, first.text, "كام قميص");
+    expect(second.text).toBe("كام قميص");
+  });
+
+  it("الكتابة وقت الاستماع ما بتتمسحش", () => {
+    // صاحب المحل كتب "النهارده" في الصندوق وهو بيتكلم
+    const first = run(dictationState(""), "", "كام بعت");
+    const typed = `${first.text} النهارده`;
+    const second = run(first.state, typed, "كام بعت وكام رجع");
+
+    expect(second.text).toContain("النهارده");
+    // الكلام المنطوق بيتجمّع في الآخر، واللي كتبه فضل موجود مرة واحدة بس
+    expect(second.text).toBe("النهارده كام بعت وكام رجع");
+    expect(second.text.match(/كام بعت/g)).toHaveLength(1);
+  });
+
+  it("لو كتب قبل الكلام، كتابته بتفضل في الأول", () => {
+    const first = run(dictationState(""), "", "كام بعت");
+    const typed = `يا فندم ${first.text}`;
+    const second = run(first.state, typed, "كام بعت النهارده");
+
+    expect(second.text).toBe("يا فندم كام بعت النهارده");
+  });
+
+  it("لو عدّل جوه الكلام نفسه، نصه يفضل والجديد بس يتضاف", () => {
+    const first = run(dictationState(""), "", "كام بعت");
+    const edited = "كام اتبعت";
+    const second = run(first.state, edited, "كام بعت النهارده");
+
+    expect(second.text.startsWith("كام اتبعت")).toBe(true);
+    expect(second.text).not.toContain("كام بعت");
+  });
+
+  it("صندوق فاضي وكلام فاضي بيسيبوا حاجة زي ما هي", () => {
+    expect(run(dictationState(""), "", "").text).toBe("");
+    expect(run(dictationState("كام بعت"), "كام بعت", "   ").text).toBe("كام بعت");
+  });
+
+  it("مسافات الكلام بتتوحّد عشان السطر ما يتقطّعش", () => {
+    expect(run(dictationState(""), "", "كام   بعت\n النهارده").text).toBe("كام بعت النهارده");
   });
 });

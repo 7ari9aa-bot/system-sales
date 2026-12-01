@@ -16,8 +16,9 @@ import { createCallController } from "./callControl";
 import { callButtonAction, PRESS } from "./callButtonPress";
 import { ATTACH_EXTENSIONS, checkAttachment, mergeAttachment } from "./fileAttach";
 import {
+  dictationState,
+  dictationStep,
   isVoiceSupported,
-  mergeDictation,
   readResults,
   recognitionLang,
   speechRecognitionCtor,
@@ -28,7 +29,8 @@ export default function Composer({ value, onChange, onSend, disabled, error, onC
   const { t, lang } = useI18n();
   const ref = React.useRef(null);
   const recRef = React.useRef(null);
-  const baseRef = React.useRef("");
+  // حالة الإملاء: اللي اتكتب بالإيد، والكلام اللي اتقال، وآخر نص حطناه في الصندوق.
+  const dictRef = React.useRef(dictationState(""));
   const valueRef = React.useRef(value);
   valueRef.current = value;
   const [listening, setListening] = React.useState(false);
@@ -196,10 +198,13 @@ export default function Composer({ value, onChange, onSend, disabled, error, onC
     rec.lang = recognitionLang(lang);
     rec.continuous = true;
     rec.interimResults = true;
-    baseRef.current = valueRef.current ?? "";
+    dictRef.current = dictationState(valueRef.current ?? "");
     rec.onresult = (e) => {
       const { final, interim } = readResults(e.results, 0);
-      onChange(mergeDictation(baseRef.current, final + interim));
+      // كل نتيجة بتمر على الحالة: الكلام الجديد بيتضاف، واللي اتكتب بالإيد وهو بيتكلم ما بيتمسحش.
+      const step = dictationStep(dictRef.current, valueRef.current ?? "", final + interim);
+      dictRef.current = step.state;
+      onChange(step.text);
     };
     rec.onerror = (e) => {
       const key = voiceErrorKey(e?.error);
