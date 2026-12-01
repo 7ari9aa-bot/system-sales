@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import React from "react";
 import { STREAM_STATE } from "../../voice/browserCall";
 import { I18nProvider } from "@/lib/i18n";
-import { createCallController } from "./callControl";
+import { closeReasonFor, createCallController } from "./callControl";
 
 function harness({ sessionId = "sess-1", state = STREAM_STATE.LIVE, message = "" } = {}) {
   const stop = vi.fn();
@@ -287,7 +287,41 @@ describe("callControl and the real audio", () => {
 });
 
 
+function sequenceHarness(states, { message = "انقطع الاتصال بالخادم." } = {}) {
+  const stop = vi.fn();
+  const startCall = vi.fn(async ({ onState }) => {
+    for (const state of states) onState(state, state === STREAM_STATE.CLOSED ? "" : message);
+    return { stop, state: states.at(-1) };
+  });
+  const endSession = vi.fn(async () => true);
+  const controller = createCallController({
+    openSession: vi.fn(async () => "sess-1"),
+    startCall,
+    endSession,
+    onEnd: vi.fn(),
+  });
+  return { controller, endSession, stop };
+}
+
 describe("callControl — the session is closed on the server, not only the socket", () => {
+  it("records a failure after the call was live as call_failed, not setup_failed", async () => {
+    // المكالمة بدأت والصوت اشتغل، وبعدين وقعت: ده مش فشل إعداد، والسجل لازم يفرّق بينهم.
+    const h = sequenceHarness([STREAM_STATE.LIVE, STREAM_STATE.FAILED]);
+
+    await h.controller.toggle();
+
+    expect(h.endSession).toHaveBeenCalledWith({ sessionId: "sess-1", reason: "call_failed" });
+  });
+
+  it("names the three close reasons from the state and whether audio ever ran", () => {
+    expect(closeReasonFor(STREAM_STATE.CLOSED, true)).toBe("caller_hangup");
+    expect(closeReasonFor(STREAM_STATE.CLOSED, false)).toBe("caller_hangup");
+    expect(closeReasonFor(STREAM_STATE.FAILED, true)).toBe("call_failed");
+    expect(closeReasonFor(STREAM_STATE.UNAVAILABLE, true)).toBe("call_failed");
+    expect(closeReasonFor(STREAM_STATE.FAILED, false)).toBe("setup_failed");
+    expect(closeReasonFor(STREAM_STATE.REFUSED, false)).toBe("setup_failed");
+  });
+
   it("records a caller hangup when the caller closes the call", async () => {
     const h = harness();
 

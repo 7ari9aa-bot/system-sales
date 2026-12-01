@@ -13,6 +13,12 @@ const ENDED = new Set([
   STREAM_STATE.CLOSED,
 ]);
 
+/** سبب القفل اللي بيتسجّل على الجلسة، من الحالة اللي وصلت ومن مسار المكالمة. */
+export function closeReasonFor(state, wasLive = false) {
+  if (state === STREAM_STATE.CLOSED) return "caller_hangup";
+  return wasLive ? "call_failed" : "setup_failed";
+}
+
 export function createCallController({
   openSession,
   startCall,
@@ -30,6 +36,9 @@ export function createCallController({
   let calling = false;
   let lastError = null;
   let lastState = STREAM_STATE.IDLE;
+  // هل الصوت اشتغل في المحاولة دي؟ الفرق بين فشل إعداد وفشل وسط مكالمة: الاتنين بيسيبوا
+  // جلسة مفتوحة على السيرفر، لكن واحد معناه «ما بدأتش» والتاني «بدأت ووقعت في النص».
+  let wasLive = false;
   // كل محاولة مكالمة ليها رقم. الرسائل اللي بترجع من محاولة قديمة بتتجاهل، والخطأ
   // بيتصفّر مع كل محاولة جديدة: رسالة فشل واحدة مكانتش تفضل معروضة على مكالمة شغالة.
   let attempt = 0;
@@ -66,6 +75,7 @@ export function createCallController({
     const mine = ++attempt;
     lastError = null;
     lastState = STREAM_STATE.IDLE;
+    wasLive = false;
     liveSessionId = null;
     sessionClosed = false;
     publish(true);
@@ -75,17 +85,20 @@ export function createCallController({
       lastState = state;
       if (state === STREAM_STATE.LIVE) {
         // نجحت: رسالة فشل قديمة مش من حقها تفضل على الشاشة.
+        wasLive = true;
         lastError = null;
         publish(true);
         return;
       }
       if (ENDED.has(state)) {
         handle = null;
-        // مكالمة قفلها المتصل تُسجّل caller_hangup، ومكالمة فشلت قبل الصوت تُسجّل
-        // setup_failed: الاتنين بيسيبوا جلسة مفتوحة لو محدش قال للسيرفر إنها خلصت.
+        // سبب القفل بيقول للسيرفر إيه اللي حصل بالظبط: المتصل قفل (caller_hangup)، أو
+        // المكالمة وقعت بعد ما الصوت كان شغال (call_failed)، أو ما بدأتش أصلاً
+        // (setup_failed). التلاتة بيسيبوا جلسة مفتوحة لو محدش قال للسيرفر إنها خلصت،
+        // وتسمية الفشل setup_failed كانت بتخلي انقطاع وسط المكالمة يبان زي مايك مرفوض.
         // جلسة مش موجودة أصلاً مفيش حاجة تتقفل فيها.
         if (state !== STREAM_STATE.NOT_FOUND) {
-          endSessionOnce(state === STREAM_STATE.CLOSED ? "caller_hangup" : "setup_failed");
+          endSessionOnce(closeReasonFor(state, wasLive));
         }
         publish(false, state === STREAM_STATE.CLOSED ? null : message);
         onEnd();
