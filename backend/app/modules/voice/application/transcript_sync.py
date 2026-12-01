@@ -23,7 +23,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import func, or_, select, text, update
 
 from app.modules.ai.models import AIChatMessage
 from app.modules.voice.domain.models import VoiceTurnRow
@@ -264,6 +264,11 @@ async def spoken_message_modalities(
     return spoken
 
 
+def _session_lock_key(session_id: uuid.UUID) -> int:
+    """A stable signed 64-bit key for one session, for pg_advisory_xact_lock."""
+    return int.from_bytes(session_id.bytes[:8], "big", signed=True)
+
+
 async def record_voice_turn(
     session: Any,
     *,
@@ -280,6 +285,16 @@ async def record_voice_turn(
     reader can tell a spoken turn from a typed one without parsing the conversation, and an
     interrupted answer can keep the reason it was never heard.
     """
+    # The sequence is read-then-written, and two writers can hold this session at once: a
+    # reconnect opens a new socket while the old loop is still finishing a turn. Without a lock
+    # both compute the same next number and the unique index refuses the second insert — the turn
+    # keeps its words in ai_chat_messages but loses its row here, so the call's own record of it
+    # disappears silently. A transaction-scoped lock per session makes the pair atomic, and it is
+    # released by the same commit that writes the row.
+    # The key is an int computed from the session id, never caller text, so it goes into the
+    # statement itself: fake sessions in the tests take a statement and nothing else.
+    lock_key = _session_lock_key(voice_session_id)
+    await session.execute(text(f"SELECT pg_advisory_xact_lock({lock_key})"))
     next_seq = (
         await session.execute(
             select(func.coalesce(func.max(VoiceTurnRow.sequence_number), 0)).where(
