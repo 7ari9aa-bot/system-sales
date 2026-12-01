@@ -157,7 +157,9 @@ def test_a_valid_ticket_carries_pcm_into_the_call_and_closes_it(stream_client, g
     call = _FakeCall()
     seen: dict = {}
 
-    async def factory(*, session_id, tenant_id, user_id, send_audio, config=None, send_transcript=None):
+    async def factory(
+        *, session_id, tenant_id, user_id, send_audio, config=None, send_transcript=None
+    ):
         seen.update(
             session_id=session_id,
             tenant_id=tenant_id,
