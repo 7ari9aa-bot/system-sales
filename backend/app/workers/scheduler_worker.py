@@ -115,6 +115,11 @@ RECURRING_JOBS: dict[str, tuple[timedelta, dict]] = {
     # recurring row (not a global sweeper) because the due-claim is tenant
     # scoped and needs the tenant GUC bound.
     "automation.schedules": (timedelta(minutes=1), {}),
+    # Settings center §14: a report can now be produced on a clock, and a stored
+    # cron is only worth having if something polls it. Same reasoning as the
+    # automation row above: the due-claim is tenant scoped and needs the tenant
+    # GUC bound, so it is a per-tenant recurring row, not a global sweeper.
+    "analytics.report_schedules": (timedelta(minutes=1), {}),
 }
 
 
@@ -1206,3 +1211,33 @@ async def _handle_automation_schedules(session, tenant_id, payload: dict) -> dic
 
 
 register_job_handler("automation.schedules", _handle_automation_schedules)
+
+
+async def _handle_report_schedules(session, tenant_id, payload: dict) -> dict:
+    """§14 settings center: produce the reports whose clock has come due.
+
+    ``run_due`` claims the due schedules (FOR UPDATE SKIP LOCKED, so two workers
+    cannot produce the same window twice), builds each report from the analytics
+    module's own read model, stores the payload and moves the next run forward.
+
+    A failing report is recorded on its own run row with the reason and does not
+    stop the others: a schedule that silently stops producing is worse than one
+    that says why it did not.
+    """
+    from app.modules.analytics.services.reports import ReportScheduleService
+
+    runs = await ReportScheduleService.run_due(session, tenant_id)
+    completed = sum(1 for run in runs if run.status == "completed")
+    failed = len(runs) - completed
+    if runs:
+        logger.info(
+            "scheduler.report_schedules tenant=%s produced=%d completed=%d failed=%d",
+            tenant_id,
+            len(runs),
+            completed,
+            failed,
+        )
+    return {"produced": len(runs), "completed": completed, "failed": failed}
+
+
+register_job_handler("analytics.report_schedules", _handle_report_schedules)

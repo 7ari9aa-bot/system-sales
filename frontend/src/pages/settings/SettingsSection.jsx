@@ -27,6 +27,7 @@ import CategoriesPanel from "@/components/settings/CategoriesPanel";
 import ReturnWindowPanel from "@/components/settings/ReturnWindowPanel";
 import { MetricsPanel, OverviewPanel, ReportsPanel } from "@/components/settings/AnalyticsPanels";
 import ExecutionsPanel from "@/components/settings/AutomationPanels";
+import ScheduledReportsPanel from "@/components/settings/ScheduledReportsPanel";
 import SchedulesPanel from "@/components/settings/SchedulePanel";
 import ChannelLinkCard from "@/components/settings/NotificationPanels";
 import {
@@ -172,6 +173,14 @@ const SECTION_PAGES = {
     "transfers",
     "inventory-cost",
   ],
+  // Section 14. Every tab here is a live page: the three read surfaces the engine answers and
+  // the scheduled reports it now produces on a clock.
+  analytics: [
+    "dashboards",
+    "metrics-and-indicators",
+    "reports",
+    "scheduled-reports",
+  ],
   data: [
     "import",
     "export",
@@ -267,6 +276,9 @@ const PANEL_PAGES = new Set([
   "analytics/dashboards",
   "analytics/metrics-and-indicators",
   "analytics/reports",
+  // Section 14: scheduled reports are stored rows (a schedule and the runs it produced), so the
+  // page is a panel over them rather than a list of registry keys.
+  "analytics/scheduled-reports",
   // Section 15: the automation engine keeps workflows, versions and executions. A "rule" here is a
   // workflow with a trigger event, so the pages read the engine rather than inventing a rule table.
   "automation/rules",
@@ -338,8 +350,15 @@ export default function SettingsSection({ section }) {
   );
 
   const pages = SECTION_PAGES[section] || [];
-  const title = t(`settings.${section}.pages.${page}.title`) || t(`settings.${section}.title`);
-  const desc = t(`settings.${section}.pages.${page}.desc`) || t(`settings.${section}.subtitle`);
+  // A missing page title must fall back to the section's own title, not to the key string: t()
+  // returns the key when it is absent, so `t(pageKey) || t(sectionKey)` never reached the second
+  // call and the page opened titled "settings.<section>.pages.<page>.title".
+  const title = t(`settings.${section}.pages.${page}.title`, {
+    _fallback: t(`settings.${section}.title`, { _fallback: page || section }),
+  });
+  const desc = t(`settings.${section}.pages.${page}.desc`, {
+    _fallback: t(`settings.${section}.subtitle`, { _fallback: "" }),
+  });
 
   const hasApprovalChanges = s.approvalRequiredKeys.length > 0;
   const hasDirectChanges = s.changedEntries.some((e) => !e.needsApproval);
@@ -960,6 +979,11 @@ export default function SettingsSection({ section }) {
       {`${section}/${page}` === "analytics/metrics-and-indicators" && <MetricsPanel />}
 
       {`${section}/${page}` === "analytics/reports" && <ReportsPanel />}
+
+      {/* A scheduled report is a stored request and a produced document, so the page edits the
+          schedule and reads the runs. The next run is the server's own instant, never a second
+          cron parser in the browser. */}
+      {`${section}/${page}` === "analytics/scheduled-reports" && <ScheduledReportsPanel />}
 
       {/* Section 15: automation. The engine's own rows — workflows with their trigger event, status
           and version, plus the executions it recorded — so nothing here claims a capability the

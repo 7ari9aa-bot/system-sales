@@ -43,6 +43,14 @@ from app.modules.analytics.routers.overview import (
     revenue_summary,
     stock_health,
 )
+from app.modules.analytics.routers.reports import (
+    create_report_schedule,
+    delete_report_schedule,
+    list_report_runs,
+    list_report_runs_for_schedule,
+    list_report_schedules,
+    set_report_schedule_enabled,
+)
 from app.modules.analytics.routers.retention import (
     RetentionPolicyChoice,
     _gate_block,
@@ -62,6 +70,12 @@ for _endpoint in (
     analytics_overview,
     retention_position,
     choose_retention_policy,
+    list_report_schedules,
+    create_report_schedule,
+    set_report_schedule_enabled,
+    delete_report_schedule,
+    list_report_runs,
+    list_report_runs_for_schedule,
 ):
     _endpoint.__module__ = "app.modules.analytics.router"
 
@@ -75,6 +89,12 @@ __all__ = [
     "SettingsCtx",
     "TenantContext",
     "TenantCtxDep",
+    "create_report_schedule",
+    "delete_report_schedule",
+    "list_report_runs",
+    "list_report_runs_for_schedule",
+    "list_report_schedules",
+    "set_report_schedule_enabled",
     "_METRIC_BASIS",
     "_MONEY_FIELDS",
     "_MONEY_METRICS",

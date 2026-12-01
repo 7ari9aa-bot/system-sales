@@ -9,9 +9,21 @@ readable together with the graded claims it was built from.
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import ForeignKey, Index, Numeric, String, Text
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -19,6 +31,7 @@ from app.core.db import Base
 from app.core.model_kit import (
     AppendOnlyCreatedAtMixin,
     TenantMixin,
+    TimestampMixin,
     WorkspaceScopeMixin,
 )
 
@@ -75,4 +88,90 @@ class AnalysisFinding(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixin
             "tenant_id",
             "evidence_id",
         ),
+    )
+
+
+class ReportSchedule(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):
+    """A stored request for a report to be produced on a clock.
+
+    Section 14's Scheduled reports row was pending because nothing existed to
+    schedule: the analytics module answered questions and forgot them, so a
+    "weekly revenue report" was a promise with no producer. This row is the
+    producer's input — a report kind, a cron expression, and the window length
+    the produced run covers.
+
+    ``report_kind`` is a String, not a PG enum, per the model-kit rule: the
+    allowed values are enforced in the service, so adding a fourth report is a
+    code change and not a migration.
+
+    ``next_run_at`` is STORED, never recomputed on read. The poller claims due
+    rows with one indexed comparison, and a stored instant also means the page
+    can show the exact moment the server will fire without a second cron
+    implementation in the browser.
+    """
+
+    __tablename__ = "report_schedules"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(120))
+    #: revenue_summary | stock_health | daily_series — see ReportScheduleService.KINDS.
+    report_kind: Mapped[str] = mapped_column(String(31))
+    #: Five-field cron, evaluated in UTC by app.modules.automation.schedule.
+    cron: Mapped[str] = mapped_column(String(64))
+    #: How many days back each produced run looks. 1..365, enforced in the service.
+    period_days: Mapped[int] = mapped_column(Integer, server_default="7")
+    enabled: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: completed | failed — the outcome of the most recent run, so the page can
+    #: say why a report stopped arriving instead of showing a silent gap.
+    last_status: Mapped[str | None] = mapped_column(String(15), nullable=True)
+    #: Who created it. A plain UUID (not an FK to users) because the row outlives
+    #: the person leaving, and the audit trail names them separately.
+    created_by_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+
+    __table_args__ = (
+        Index(
+            "ix_report_schedules_due",
+            "next_run_at",
+            postgresql_where=text("enabled"),
+        ),
+        Index("ix_report_schedules_tenant_created", "tenant_id", "created_at"),
+    )
+
+
+class ReportRun(TenantMixin, WorkspaceScopeMixin, Base):
+    """One produced report: the payload the engine computed and when it covered.
+
+    The payload is stored, not recomputed. A report is a statement about a
+    window that has closed, and re-running the query next month would answer a
+    different question (orders get refunded, stock moves) while wearing the same
+    date. Storing the numbers is what makes "what did last week look like" a
+    question with an answer.
+
+    A failed run is a row too. A schedule that silently stops producing is the
+    defect this table exists to prevent, so ``status``/``error`` are recorded
+    and the page shows them beside the last good report.
+    """
+
+    __tablename__ = "report_runs"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    schedule_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("report_schedules.id", ondelete="CASCADE"),
+        index=True,
+    )
+    report_kind: Mapped[str] = mapped_column(String(31))
+    period_since: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    period_until: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(15))
+    payload: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    produced_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    __table_args__ = (
+        Index("ix_report_runs_tenant_schedule", "tenant_id", "schedule_id", "produced_at"),
     )

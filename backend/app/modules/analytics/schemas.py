@@ -354,3 +354,69 @@ class RetentionPolicyWriteOut(RetentionGateBlock):
     """
 
     policy: ChosenRetentionPolicyOut
+
+
+# ==================================================== scheduled reports ===
+
+
+class ReportScheduleIn(BaseModel):
+    """One stored request for a report to be produced on a clock.
+
+    ``report_kind`` is validated in the service against the read models that
+    really exist, so the wire contract cannot advertise a report the engine
+    cannot produce.
+    """
+
+    name: str = Field(min_length=1, max_length=120)
+    report_kind: str = Field(description="revenue_summary | stock_health | daily_series")
+    cron: str = Field(
+        description="Five fields: minute hour day month weekday. Evaluated in UTC.",
+        max_length=64,
+    )
+    period_days: int = Field(default=7, ge=1, le=365)
+    enabled: bool = True
+
+
+class ReportScheduleEnabledIn(BaseModel):
+    """Pause or resume without retyping the expression."""
+
+    enabled: bool
+
+
+class ReportScheduleOut(BaseModel):
+    id: str
+    name: str
+    report_kind: str
+    cron: str
+    period_days: int
+    enabled: bool
+    next_run_at: str | None
+    last_run_at: str | None
+    last_status: str | None
+    created_at: str | None = None
+
+
+class ReportScheduleListOut(ItemList):
+    items: list[ReportScheduleOut]
+
+
+class ReportRunOut(BaseModel):
+    """One produced report. ``payload`` is the stored numbers, never recomputed.
+
+    ``status``/``error`` are the other half: a failed run is a row so a schedule
+    that stopped producing says why instead of showing a silent gap.
+    """
+
+    id: str
+    schedule_id: str
+    report_kind: str
+    period_since: str
+    period_until: str
+    status: str
+    produced_at: str | None
+    payload: dict[str, Any] | None
+    error: str | None
+
+
+class ReportRunListOut(ItemList):
+    items: list[ReportRunOut]
