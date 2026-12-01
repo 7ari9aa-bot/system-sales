@@ -10,7 +10,7 @@ import { ArrowUp, AudioLines, Mic, Plus, Square, VolumeX } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { MIC_ERROR_TEXT, openVoiceSession, startBrowserCall, STREAM_STATE } from "@/voice/browserCall";
 import { audioDebugNote, socketDebugNote } from "@/voice/debugNotes";
-import VoiceScreen from "@/voice/VoiceScreen";
+import VoiceScreen, { appendTranscript } from "@/voice/VoiceScreen";
 import { createLevelMeter } from "@/voice/orb/levels";
 import { createCallController } from "./callControl";
 import { callButtonAction, PRESS } from "./callButtonPress";
@@ -55,6 +55,9 @@ export default function Composer({ value, onChange, onSend, disabled, error, onC
   const [micPrompt, setMicPrompt] = React.useState(false);
   // سبب فشل المايك بكود: الشاشة كانت بتفضل تقول "جارٍ تهيئة الميكروفون" للأبد.
   const [micError, setMicError] = React.useState("");
+  // الكلام اللي اتقال في المكالمة دي: بيتعرض على الشاشة عشان المتصل يشوف المساعد فهم إيه.
+  // بيتبدّل مع كل مكالمة، وعمره ما بيتسرّب لمكالمة تانية.
+  const [transcript, setTranscript] = React.useState([]);
 
   const onCallEndRef = React.useRef(onCallEnd);
   onCallEndRef.current = onCallEnd;
@@ -90,6 +93,7 @@ export default function Composer({ value, onChange, onSend, disabled, error, onC
             if (levels?.assistant != null) meter.setAssistant(levels.assistant);
             if (levels?.mic != null) meter.setMic(levels.mic);
           },
+          onTranscript: (line) => setTranscript((current) => appendTranscript(current, line)),
           onNeedsGesture: () => setMicPrompt(true),
           onMicError: ({ code }) => {
             setMicPrompt(false);
@@ -113,6 +117,7 @@ export default function Composer({ value, onChange, onSend, disabled, error, onC
         setMicPrompt(false);
         setMicError("");
         setAudioNote("");
+        setTranscript([]);
       },
     });
   }
@@ -138,6 +143,8 @@ export default function Composer({ value, onChange, onSend, disabled, error, onC
       setCallError(null);
       setCallState(STREAM_STATE.OPENING);
       setMicPrompt(false);
+      // مكالمة جديدة، كلام جديد: سطور المكالمة اللي فاتت ما تظهرش عليها.
+      setTranscript([]);
       setMicError("");
       setAudioNote("");
       setScreenOpen(true);
@@ -250,6 +257,7 @@ export default function Composer({ value, onChange, onSend, disabled, error, onC
         state={callState}
         message={callError ?? ""}
         meter={meterRef.current}
+        transcript={transcript}
         note={
           micPrompt
             ? "اضغط على الشاشة لتشغيل الميكروفون"

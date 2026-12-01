@@ -4,6 +4,7 @@ import {
   STREAM_STATE,
   createMicSource,
   openVoiceSession,
+  parseTranscriptFrame,
   describeStreamState,
   floatToPcm16,
   resampleTo,
@@ -541,5 +542,49 @@ describe("a suspended microphone is announced, not hidden", () => {
     });
 
     expect(prompts).toEqual([]);
+  });
+});
+
+describe("the words on the call screen", () => {
+  it("reads a transcript frame as text, not as audio", async () => {
+    const socket = fakeSocket();
+    const player = fakePlayer();
+    const heard = [];
+    const audio = [];
+
+    await startBrowserCall({
+      sessionId: SESSION,
+      apiFn: ticketOk,
+      wsFactory: async () => socket,
+      micFactory: fakeMic,
+      playerFactory: () => player,
+      onTranscript: (line) => heard.push(line),
+      onAudio: (counts) => audio.push(counts.frames),
+    });
+
+    socket.onmessage({
+      data: JSON.stringify({ type: "transcript", role: "user", text: "كام قميص اتباع النهاردة؟" }),
+    });
+    socket.onmessage({ data: JSON.stringify({ type: "transcript", role: "assistant", text: "اتباع 12 قميص." }) });
+
+    expect(heard).toEqual([
+      { role: "user", text: "كام قميص اتباع النهاردة؟" },
+      { role: "assistant", text: "اتباع 12 قميص." },
+    ]);
+    // إطار نصي مش صوت: ما يتشغّلش ولا بيتحسب في عدّاد الحزم.
+    expect(player.play).not.toHaveBeenCalled();
+    expect(audio).toEqual([]);
+  });
+
+  it("ignores anything that is not a transcript frame", () => {
+    expect(parseTranscriptFrame("not json")).toBeNull();
+    expect(parseTranscriptFrame(JSON.stringify({ type: "ping" }))).toBeNull();
+    expect(parseTranscriptFrame(JSON.stringify({ type: "transcript", role: "system", text: "x" }))).toBeNull();
+    expect(parseTranscriptFrame(JSON.stringify({ type: "transcript", role: "user", text: "   " }))).toBeNull();
+    expect(parseTranscriptFrame(new ArrayBuffer(4))).toBeNull();
+    expect(parseTranscriptFrame(JSON.stringify({ type: "transcript", role: "user", text: " أيوه " }))).toEqual({
+      role: "user",
+      text: "أيوه",
+    });
   });
 });

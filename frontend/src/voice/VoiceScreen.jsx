@@ -56,6 +56,31 @@ export function screenView({
   };
 }
 
+/** آخر سطور المكالمة اللي تتعرض على الشاشة.
+ *
+ *  الشاشة كانت كرة بتتنور وبس: المتصل بيتكلم ويسمع إجابة ومش شايف المساعد فهم إيه.
+ *  آخر أربع سطور كفاية للسياق، والقديم بيتشال عشان النص ما يغطّيش الكرة.
+ */
+export const TRANSCRIPT_LINES = 4;
+
+export function transcriptView(lines = [], limit = TRANSCRIPT_LINES) {
+  if (!Array.isArray(lines) || !lines.length) return [];
+  return lines
+    .filter((line) => line && typeof line.text === "string" && line.text.trim())
+    .slice(-Math.max(1, limit));
+}
+
+/** سطر جديد على آخر المكالمة، بحد أقصى من السطور.
+ *
+ *  القاعدة دي في مكان واحد لأن الكومبوزر بيكتب والملف بيتست من غيره.
+ */
+export function appendTranscript(lines = [], line, limit = TRANSCRIPT_LINES) {
+  if (!line || typeof line.text !== "string" || !line.text.trim()) return lines;
+  const role = line.role === "assistant" ? "assistant" : "user";
+  const next = [...(Array.isArray(lines) ? lines : []), { role, text: line.text }];
+  return next.slice(-Math.max(1, limit));
+}
+
 export function formatElapsed(seconds) {
   const m = Math.floor(seconds / 60)
     .toString()
@@ -75,10 +100,12 @@ export default function VoiceScreen({
   onInterrupt = () => {},
   labels = {},
   meter = null,
+  transcript = [],
 }) {
   const layerRef = React.useRef(null);
   const elapsed = useElapsed(open && state === "live");
   const view = screenView({ state, message, labels });
+  const lines = transcriptView(transcript);
 
   // طبقة النص نفسها بتتحرك بعمق مع الماوس (parallax)، فاللي بيتحرك هو الشاشة كلها.
   React.useEffect(() => {
@@ -142,6 +169,27 @@ export default function VoiceScreen({
         ref={layerRef}
         className="voice-layer relative flex h-full w-full flex-col items-center justify-end gap-7 px-6 pb-8 pt-16"
       >
+        {lines.length ? (
+          <ul
+            data-testid="voice-screen-transcript"
+            dir="rtl"
+            className="mt-auto w-full max-w-xl space-y-2 text-center"
+          >
+            {lines.map((line, index) => (
+              <li
+                key={`${index}-${line.role}`}
+                data-testid={`voice-screen-line-${line.role}`}
+                className={
+                  line.role === "user"
+                    ? "rounded-2xl bg-white/10 px-4 py-2 text-sm text-white/75 backdrop-blur"
+                    : "px-4 py-2 text-[15px] font-medium leading-relaxed text-white"
+                }
+              >
+                {line.text}
+              </li>
+            ))}
+          </ul>
+        ) : null}
         <div className="mt-auto text-center">
           <p
             data-testid="voice-screen-state"

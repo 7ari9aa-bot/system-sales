@@ -281,6 +281,28 @@ export function createPcmPlayer({ win = typeof window !== "undefined" ? window :
   return { play, stop };
 }
 
+/** سطر من الكلام اللي السيرفر بيبعته على نفس سوكت الصوت.
+ *
+ *  السوكت كان بيشيل صوت بس، فالشاشة كانت كرة بتتنور من غير كلمة واحدة: المتصل بيسمع
+ *  إجابة ومش عارف المساعد فهم إيه. السيرفر بقى بيبعت إطارين نصيين لكل turn — كلام
+ *  المتصل والإجابة — والقراءة هنا بترفض أي حاجة مش من الشكل ده بدل ما تخمّن.
+ */
+export function parseTranscriptFrame(data) {
+  if (typeof data !== "string") return null;
+  let payload;
+  try {
+    payload = JSON.parse(data);
+  } catch {
+    return null;
+  }
+  if (!payload || payload.type !== "transcript") return null;
+  const text = typeof payload.text === "string" ? payload.text.trim() : "";
+  if (!text) return null;
+  const role = payload.role === "assistant" ? "assistant" : payload.role === "user" ? "user" : null;
+  if (!role) return null;
+  return { role, text };
+}
+
 /** تذكرة الستريم: 60 ثانية، جلسة واحدة، وتتحوّل مرة واحدة على السيرفر. */
 export async function requestStreamTicket(sessionId, { apiFn = api } = {}) {
   const ticket = await apiFn(`/voice/sessions/${sessionId}/stream-ticket`, { method: "POST" });
@@ -301,6 +323,7 @@ export async function startBrowserCall({
   onLevel = () => {},
   onNeedsGesture = () => {},
   onMicError = () => {},
+  onTranscript = () => {},
   openTimeoutMs = 8000,
 } = {}) {
   const state = { value: STREAM_STATE.IDLE };
@@ -382,6 +405,12 @@ export async function startBrowserCall({
   const audio = { frames: 0, bytes: 0 };
   socket.binaryType = "arraybuffer";
   socket.onmessage = (event) => {
+    if (typeof event?.data === "string") {
+      // إطار نصي: كلام مش صوت. ما بيدخلش السمّاعة ولا بيتحسب في عدّاد الحزم.
+      const line = parseTranscriptFrame(event.data);
+      if (line) onTranscript(line);
+      return;
+    }
     if (!(event?.data instanceof ArrayBuffer)) return;
     audio.frames += 1;
     audio.bytes += event.data.byteLength;

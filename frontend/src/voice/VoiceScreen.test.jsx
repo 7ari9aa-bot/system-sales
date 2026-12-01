@@ -3,7 +3,13 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import VoiceScreen, { formatElapsed, screenView } from "./VoiceScreen";
+import VoiceScreen, {
+  TRANSCRIPT_LINES,
+  appendTranscript,
+  formatElapsed,
+  screenView,
+  transcriptView,
+} from "./VoiceScreen";
 
 describe("screenView", () => {
   it("بيوري إنه بيفتح قبل ما الصوت يبدأ", () => {
@@ -82,5 +88,69 @@ describe("VoiceScreen", () => {
     const meter = { read: () => ({ mic: 0, assistant: 0.8 }) };
     const speaking = renderToStaticMarkup(<VoiceScreen open state="live" meter={meter} />);
     expect(speaking).toContain('data-testid="voice-orb"');
+  });
+});
+
+describe("الكلام على شاشة المكالمة", () => {
+  it("بيوري آخر سطور المكالمة، كلام المتصل والإجابة", () => {
+    const html = renderToStaticMarkup(
+      <VoiceScreen
+        open
+        state="live"
+        transcript={[
+          { role: "user", text: "كام قميص اتباع النهاردة؟" },
+          { role: "assistant", text: "اتباع 12 قميص." },
+        ]}
+      />,
+    );
+
+    expect(html).toContain("كام قميص اتباع النهاردة؟");
+    expect(html).toContain("اتباع 12 قميص.");
+    expect(html).toContain('data-testid="voice-screen-line-user"');
+    expect(html).toContain('data-testid="voice-screen-line-assistant"');
+  });
+
+  it("مفيش ترانسكريبت = مفيش بلوك نص، الشاشة زي ما هي", () => {
+    const html = renderToStaticMarkup(<VoiceScreen open state="live" />);
+    expect(html).not.toContain("voice-screen-transcript");
+  });
+
+  it("بيسيب آخر أربع سطور بس عشان الكرة تفضل ظاهرة", () => {
+    const lines = Array.from({ length: 9 }, (_, i) => ({ role: "user", text: `سطر ${i}` }));
+
+    const shown = transcriptView(lines);
+
+    expect(shown).toHaveLength(TRANSCRIPT_LINES);
+    expect(shown[shown.length - 1].text).toBe("سطر 8");
+    expect(shown.map((line) => line.text)).not.toContain("سطر 0");
+  });
+
+  it("بيتجاهل السطور الفاضية بدل ما يرسم صناديق فاضية", () => {
+    expect(transcriptView([{ role: "user", text: "  " }, { role: "assistant", text: "أيوه" }])).toEqual([
+      { role: "assistant", text: "أيوه" },
+    ]);
+    expect(transcriptView(null)).toEqual([]);
+  });
+});
+
+describe("appendTranscript", () => {
+  it("بيضيف السطر ويحافظ على الحد", () => {
+    let lines = [];
+    for (let i = 0; i < 6; i += 1) lines = appendTranscript(lines, { role: "user", text: `س${i}` });
+
+    expect(lines).toHaveLength(TRANSCRIPT_LINES);
+    expect(lines.at(-1).text).toBe("س5");
+  });
+
+  it("بيتجاهل سطر فاضي أو مش سطر", () => {
+    const lines = [{ role: "user", text: "أيوه" }];
+
+    expect(appendTranscript(lines, { role: "user", text: " " })).toBe(lines);
+    expect(appendTranscript(lines, null)).toBe(lines);
+    expect(appendTranscript(lines, { role: "system", text: "x" })[0]).toEqual(lines[0]);
+  });
+
+  it("أي دور غير المساعد بيتحسب المتصل", () => {
+    expect(appendTranscript([], { role: "weird", text: "كلام" })).toEqual([{ role: "user", text: "كلام" }]);
   });
 });
