@@ -577,6 +577,14 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
         await websocket.close(code=1008)
         return
 
+    # One live call per session, owned by the newest socket. A second tab, or a reload that beat
+    # the old socket's close, used to open a second paid provider session on the same call; the
+    # newcomer now takes the slot and the previous call is ended before this one starts.
+    token = uuid.uuid4()
+    previous = await live_calls.claim(session_id, token)
+    if previous is not None:
+        logger.info("voice.call_taken_over session=%s", session_id)
+
     try:
         call = await _call_factory()(
             session_id=session_id,
@@ -589,10 +597,17 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
             send_transcript=_transcript_sender(websocket),
         )
     except (GptLiveUnavailable, MediaPlaneUnavailable):
+        live_calls.release(session_id, token)
         await websocket.close(code=1011)
         return
-
-    live_calls.register(session_id, call)
+    except BaseException:
+        live_calls.release(session_id, token)
+        raise
+    if not live_calls.adopt(session_id, token, call):
+        # Lost the slot while opening: this provider session is nobody's, so it is not billed twice.
+        await call.close()
+        await websocket.close(code=1008)
+        return
     protocol_error = False
     #: How the model side ended, when it ended before the caller did. None means the caller did.
     ended_by_model: str | None = None
@@ -649,13 +664,18 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
     finally:
         pump.cancel()
         heartbeat.cancel()
-        live_calls.unregister(session_id, call)
+        # False means a newer socket took the call over while this one was closing: the session is
+        # that socket's now, so this one announces no ending and closes nothing.
+        still_ours = live_calls.release(session_id, token)
         await call.close()
-        tenant_uuid = uuid.UUID(str(grant.tenant_id))
-        if ended_by_model is not None:
-            # The model ended the call: close the session for real, so the record says so and
-            # nothing stays ACTIVE waiting for a lease that will never be renewed.
-            await _announce_call_ended(session_id, tenant_uuid, pump_reason(ended_by_model))
+        if still_ours:
+            tenant_uuid = uuid.UUID(str(grant.tenant_id))
+            if ended_by_model is not None:
+                # The model ended the call: close the session for real, so the record says so and
+                # nothing stays ACTIVE waiting for a lease that will never be renewed.
+                await _announce_call_ended(session_id, tenant_uuid, pump_reason(ended_by_model))
+            else:
+                announce = exit_announcer(protocol_error)
+                await announce(session_id, tenant_uuid)
         else:
-            announce = exit_announcer(protocol_error)
-            await announce(session_id, tenant_uuid)
+            logger.info("voice.call_taken_over_quietly session=%s", session_id)
