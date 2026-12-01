@@ -179,6 +179,9 @@ DOMAIN_EVENT_TYPES: tuple[str, ...] = (
     # §189: "email me this receipt" is queued durably and sent by the pos
     # worker pool; the request path never sends mail inline.
     "pos.receipt.email_requested",
+    # Section 08: a till's hardware changed (created, updated, removed). Ids and the
+    # connection only — the address is configuration, never a credential.
+    "pos.peripheral.changed",
     # §69: master-key rotation emits this through the outbox (durable audit of
     # a security-relevant event — see app.core.secrets.rotate_master_key).
     "platform.secret_rotated",

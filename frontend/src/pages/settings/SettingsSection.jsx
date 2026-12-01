@@ -39,6 +39,7 @@ import {
 } from "@/components/settings/DataPanels";
 import InventoryRecordsPanel from "@/components/settings/InventoryRecordsPanel";
 import DevicesSection from "@/pages/settings/pos/DevicesSection";
+import PeripheralsPanel from "@/components/settings/PeripheralsPanel";
 import PriceListsPanel from "@/components/settings/PriceListsPanel";
 import DiscountRulesPanel from "@/components/settings/DiscountRulesPanel";
 import {
@@ -164,6 +165,7 @@ const SECTION_PAGES = {
     "shifts",
     "cash-movement",
     "invoices-and-receipts",
+    "peripherals",
   ],
   inventory: [
     "inventory-settings",
@@ -1103,6 +1105,10 @@ export default function SettingsSection({ section }) {
       {/* The till's devices screen is the real implementation; this page reuses it rather than
           growing a second register editor beside it. */}
       {`${section}/${page}` === "pos/registers-and-devices" && <DevicesSection />}
+      {/* The hardware record hangs off the register, so this panel picks a till first. The
+          receipt path reads the default active printer from it; with none configured the till
+          prints through the browser dialog, which the panel says in words. */}
+      {`${section}/${page}` === "pos/peripherals" && <PeripheralsPanel />}
 
       {/* Suppliers, orders and returns are documents, not settings. Each page shows the rows the
           purchasing module already reports and leaves the rules to the registry. */}

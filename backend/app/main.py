@@ -123,6 +123,7 @@ from app.modules.platform.routers.channels import router as channel_status_route
 from app.modules.platform.routers.owner import router as owner_console_router
 from app.modules.platform.routers.sites_platform import router as sites_platform_router
 from app.modules.platform.routers.telemetry import router as public_telemetry_router
+from app.modules.pos.peripheral_router import router as pos_peripherals_router
 from app.modules.pos.router import router as pos_router
 from app.modules.pricing.router import router as pricing_router
 from app.modules.privacy.router import public_router as privacy_public_router
@@ -542,6 +543,7 @@ def create_app() -> FastAPI:
         effects_router,
         financial_router,
         pos_router,
+        pos_peripherals_router,
         activity_router,
         expenses_router,
         imports_router,

@@ -474,3 +474,96 @@ class PosDailySales(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, B
         ),
         Index("ix_pos_daily_tenant_date", "tenant_id", "business_date"),
     )
+
+
+# The hardware a till is allowed to talk to. A closed vocabulary, enforced here and in the
+# service: a kind the receipt path does not know is a row the till would ignore.
+PERIPHERAL_KINDS: tuple[str, ...] = (
+    "receipt_printer",
+    "cash_drawer",
+    "barcode_scanner",
+    "customer_display",
+    "scale",
+    "card_terminal",
+)
+
+# HOW the till reaches it. ``browser`` means the browser's own print dialog, which is the
+# default on a device with no configured hardware and therefore stores no address.
+PERIPHERAL_CONNECTIONS: tuple[str, ...] = (
+    "browser",
+    "network",
+    "usb",
+    "serial",
+    "bluetooth",
+)
+
+
+class PosRegisterPeripheral(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):
+    """One piece of hardware attached to ONE till (§189, section 08 Peripherals).
+
+    The printer and drawer used to be implied: the print keys decided what a receipt SAID,
+    and the browser's own dialog decided where it went. A shop with two tills and a network
+    printer per till had nowhere to record that, so this is the register's hardware record.
+
+    Deliberate decisions:
+
+    - It hangs off the REGISTER, not the profile. Two tills can share a profile and still
+      sit on different counters with different printers.
+    - The address is one column, validated by connection: ``host:port`` for a network
+      printer, a device path for serial/usb, and nothing at all for ``browser``. A row that
+      claims a device it cannot reach is worse than no row.
+    - At most one default per (register, kind), enforced by a partial unique index. The
+      receipt path asks for "the printer for this till" and must get one answer.
+    - ``is_active`` is separate from deletion: a printer sent for repair is switched off,
+      not deleted, so its history survives and the till falls back to the browser dialog.
+    """
+
+    __tablename__ = "pos_register_peripherals"
+
+    register_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("pos_registers.id", ondelete="CASCADE")
+    )
+    kind: Mapped[str] = mapped_column(String(31))
+    name: Mapped[str] = mapped_column(String(63))
+    connection: Mapped[str] = mapped_column(String(15), server_default="browser")
+    address: Mapped[str | None] = mapped_column(String(127), nullable=True)
+    is_default: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id", "register_id", "kind", "name", name="uq_pos_peripherals_name"
+        ),
+        Index(
+            "uq_pos_peripherals_default",
+            "tenant_id",
+            "register_id",
+            "kind",
+            unique=True,
+            postgresql_where="is_default",
+        ),
+        CheckConstraint(
+            "kind IN ("
+            "'receipt_printer', 'cash_drawer', 'barcode_scanner', "
+            "'customer_display', 'scale', 'card_terminal'"
+            ")",
+            name="ck_pos_peripherals_kind",
+        ),
+        CheckConstraint(
+            "connection IN ('browser', 'network', 'usb', 'serial', 'bluetooth')",
+            name="ck_pos_peripherals_connection",
+        ),
+        # The database refuses the two shapes that cannot mean anything, so the invariant
+        # survives a writer that bypasses the service.
+        CheckConstraint(
+            "(connection = 'browser' AND address IS NULL) OR "
+            "(connection <> 'browser' AND address IS NOT NULL)",
+            name="ck_pos_peripherals_address",
+        ),
+        CheckConstraint(
+            "is_default = false OR is_active = true",
+            name="ck_pos_peripherals_default_active",
+        ),
+        Index("ix_pos_peripherals_tenant_register", "tenant_id", "register_id"),
+    )

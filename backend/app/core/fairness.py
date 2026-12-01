@@ -128,6 +128,7 @@ DOMAIN_PRIORITIES: dict[str, EventPriority] = {
     "pos.sale.exchanged": EventPriority.CRITICAL_SYSTEM,
     # Receipt email is a fire-and-forget delivery — automation tier.
     "pos.receipt.email_requested": EventPriority.NORMAL_AUTOMATION,
+    "pos.peripheral.changed": EventPriority.NORMAL_AUTOMATION,
     "privacy.customer_deleted": EventPriority.CRITICAL_SYSTEM,
     "privacy.customer_purge_required": EventPriority.CRITICAL_SYSTEM,
     "platform.secret_rotated": EventPriority.CRITICAL_SYSTEM,

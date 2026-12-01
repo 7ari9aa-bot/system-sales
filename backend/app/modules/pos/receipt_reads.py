@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.errors import NotFoundError, ValidationError
 from app.modules.orders.money import to_money
 from app.modules.pos.models import PosReceipt, PosReturnLine, PosSession
+from app.modules.pos.peripherals import PeripheralService
 from app.modules.pos.receipt_settings import receipt_settings
 
 
@@ -79,6 +80,10 @@ class PosReceiptReads:
             )
         ).scalar_one_or_none()
         shop = await receipt_settings(session, tenant_id, register_id=register_id)
+        # Where this till's paper comes from. A shop that configured a printer on this
+        # register gets its device; one that did not gets the browser dialog, stated
+        # rather than implied.
+        shop["peripheral"] = await PeripheralService.print_targets(session, tenant_id, register_id)
         # Return state of the ORDER, derived from the return lines — the
         # derived equivalent of ERPNext's "Credit Note Issued" marker.
         returned_by_variant: dict[UUID, int] = dict(
