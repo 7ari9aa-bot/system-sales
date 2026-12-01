@@ -38,6 +38,11 @@ class _DbStub:
     def __init__(self, row: object) -> None:
         self.row = row
         self.flushed = 0
+        # Rows staged in this session, the way a real session holds them until commit.
+        self.added: list[object] = []
+
+    def add(self, instance: object) -> None:
+        self.added.append(instance)
 
     async def execute(self, _statement: object) -> object:
         row = self.row

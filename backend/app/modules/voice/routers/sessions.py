@@ -28,6 +28,7 @@ from app.modules.ai.routers._deps import require_ai_entitlement
 from app.modules.identity.deps import TenantContext, require_permission
 from app.modules.voice.application.browser_call import build_browser_call
 from app.modules.voice.application.control_registry import live_calls
+from app.modules.voice.application.session_events import emit_session_event
 from app.modules.voice.application.session_manager import VoiceSessionManager
 from app.modules.voice.application.session_thread import ensure_session_thread
 from app.modules.voice.application.transport import VoiceTransportService
@@ -171,9 +172,19 @@ async def close_session(
     ctx: VoiceCtx, session_id: uuid.UUID, body: CloseSessionRequest
 ) -> SessionResponse:
     await live_calls.close(session_id)
-    return _respond(
-        await _manager(ctx).close(session_id, reason=body.reason, tenant_id=ctx.tenant_id)
+    closed = await _manager(ctx).close(
+        session_id, reason=body.reason, tenant_id=ctx.tenant_id
     )
+    # The rest of the platform learns a call ended from the same commit that ended it, so a
+    # dropped call is not something anyone has to poll for.
+    await emit_session_event(
+        ctx.session,
+        tenant_id=ctx.tenant_id,
+        voice_session_id=closed.session_id,
+        state=closed.state.value,
+        reason=body.reason,
+    )
+    return _respond(closed)
 
 
 class TransportResponse(BaseModel):
