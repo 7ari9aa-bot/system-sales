@@ -68,7 +68,11 @@ export default function InventoryPage() {
   const [movementsOf, setMovementsOf] = useState(null);
   const [detailsOf, setDetailsOf] = useState(null);
   const [markdownOpen, setMarkdownOpen] = useState(false);
-  const [viewMode, setViewMode] = useState("matrix");
+  // الموبايل بيفتح على البطاقات: مصفوفة المقاسات جدول 620px، فكانت بتوصل الشاشة عريضة
+  // وتمرير أفقي ماله آخر، والبطاقات بتقرأ على 390px بلا تمرير. الزرار موجود في الحالتين.
+  const [viewMode, setViewMode] = useState(() =>
+    typeof window !== "undefined" && window.matchMedia?.("(max-width: 767px)")?.matches ? "grid" : "matrix",
+  );
   const [showGuide, setShowGuide] = useState(() => {
     try {
       return localStorage.getItem("fihrist_stock_guide_open") === "true";
@@ -229,7 +233,7 @@ export default function InventoryPage() {
           seasons={seasons.data ?? []}
           materials={materials.data ?? []}
         />
-        <div className="hidden md:flex items-center gap-1 rounded-xl border border-border bg-white p-1 shrink-0 self-start mt-1">
+        <div className="flex items-center gap-1 rounded-xl border border-border bg-white p-1 shrink-0 self-start mt-1">
           <Button
             type="button"
             variant={viewMode === "matrix" ? "default" : "ghost"}

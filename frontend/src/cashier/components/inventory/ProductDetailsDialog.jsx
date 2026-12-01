@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { catalogApi } from "@/cashier/api/catalogApi";
 import { CATALOG_KEY } from "@/cashier/api/usePosSale";
 import { Button } from "@/cashier/components/ui/button";
+import QuickEditPanel from "@/cashier/components/inventory/QuickEditPanel";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/cashier/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/cashier/components/ui/table";
 import ColorSwatch from "@/cashier/components/ui-kit/ColorSwatch";
@@ -122,10 +123,14 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
 
         {variants.length > 1 && product.id ? <ModelReorderLevel productId={product.id} sizes={variants.length} /> : null}
 
+        {product.id ? <QuickEditPanel product={product} onMovements={onMovements} /> : null}
+
         {variants.length === 0 ? (
           <EmptyState icon={Inbox} title="لا توجد مقاسات أو تركيبات" description="لم تُسجَّل أي مقاسات أو خيارات لهذا الموديل بعد." compact />
         ) : (
-          <div className="max-h-[52vh] overflow-y-auto scroll-slim rounded-2xl border border-[#E3DED4]">
+          /* الجدول عريض بطبيعته (620px): على الموبايل بيبقى تمرير أفقي مالوش آخر، والتعديل السريع
+             فوقه بيعرض نفس الأرقام قابلة للتغيير، فالجدول بيتعرض من md وطالع. */
+          <div className="hidden max-h-[52vh] overflow-y-auto scroll-slim rounded-2xl border border-[#E3DED4] md:block">
             <Table className="min-w-[620px]">
               <TableHeader>
                 <TableRow className="bg-[#F4F1EC] hover:bg-[#F4F1EC]">
