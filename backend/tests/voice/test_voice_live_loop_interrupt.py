@@ -92,6 +92,8 @@ async def test_the_caller_talking_again_brings_the_speaker_back():
 async def test_an_answer_is_not_swallowed_by_the_mute():
     loop, _provider, sink = _loop(
         [
+            # The caller did ask something: a delegation with no words is now skipped.
+            {"type": "session.input_transcript.delta", "delta": "المبيعات النهاردة"},
             {"type": "session.delegation.created", "id": "item_1", "target": "client"},
             {"type": "session.output_audio.delta", "delta": AUDIO},
         ]
@@ -99,6 +101,7 @@ async def test_an_answer_is_not_swallowed_by_the_mute():
     await loop.start(voice_session_id="vs-1", config={})
     await loop.interrupt()
 
+    assert await loop.pump() == "transcript"
     assert await loop.pump() == "answered"
     assert await loop.pump() == "audio"
     assert sink
@@ -133,3 +136,23 @@ async def test_a_closed_call_still_refuses_audio():
 
     with pytest.raises(GptLiveProtocolError):
         await loop.push_audio(b"\x00\x00")
+
+
+@pytest.mark.asyncio
+async def test_a_delegation_with_nothing_new_said_is_not_answered():
+    """No words since the last answer means no question, so no paid turn.
+
+    The fallback to the call's tail made a repeated delegation answer the previous question again.
+    """
+    loop, _provider, _sink = _loop(
+        [
+            {"type": "session.input_transcript.delta", "delta": "كام كمية النهاردة"},
+            {"type": "session.delegation.created", "id": "item_1", "target": "client"},
+            {"type": "session.delegation.created", "id": "item_2", "target": "client"},
+        ]
+    )
+    await loop.start(voice_session_id="vs-1", config={})
+
+    assert await loop.pump() == "transcript"
+    assert await loop.pump() == "answered"
+    assert await loop.pump() == "no_transcript"

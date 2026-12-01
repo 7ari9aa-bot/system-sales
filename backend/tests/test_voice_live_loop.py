@@ -190,8 +190,13 @@ async def test_the_second_delegation_is_not_answered_with_the_first_question():
     ]
 
 
-async def test_a_delegation_with_no_fresh_fragment_uses_the_recent_history():
-    """The caller may delegate before a fragment lands; the call's tail answers it."""
+async def test_a_delegation_with_no_fresh_fragment_is_not_answered_twice():
+    """The first delegation may lean on the call's tail; a second one may not.
+
+    It used to fall back to the history every time, so a provider that repeats a delegation with
+    nothing new said in between was answered the previous question a second time - a paid turn and
+    a wrong answer. The tail is a first-turn courtesy, not a standing fallback.
+    """
     delegations = _Delegations()
     provider = _Provider(
         [
@@ -206,12 +211,8 @@ async def test_a_delegation_with_no_fresh_fragment_uses_the_recent_history():
     for _ in range(3):
         await loop.pump()
 
-    # The second delegation has nothing new to say, so it falls back to the tail
-    # rather than sending an empty question that would cost a paid turn.
-    assert [t for _, t in delegations.seen] == [
-        "أنا عايز أعرف المبيعات",
-        "أنا عايز أعرف المبيعات",
-    ]
+    # The second delegation has nothing new to say: it is skipped, not re-answered.
+    assert [t for _, t in delegations.seen] == ["أنا عايز أعرف المبيعات"]
 
 
 def test_the_transcript_history_is_bounded():

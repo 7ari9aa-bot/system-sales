@@ -53,6 +53,7 @@ class TranscriptBuffer:
         self._limit = limit
         self._pending: list[str] = []
         self._history: list[str] = []
+        self._answered = 0
 
     def append(self, text: str) -> None:
         if not text:
@@ -62,12 +63,21 @@ class TranscriptBuffer:
         self._trim()
 
     def take(self) -> str:
-        """The current question, and forget it."""
+        """The current question, and forget it.
+
+        The history fallback exists for the FIRST delegation of a call, where the caller may have
+        been talking before the loop started reading fragments. After that, an empty pending means
+        the caller said nothing new, and answering with the tail of the history would answer a
+        question that was already answered - so it returns nothing and the delegation is skipped.
+        """
         question = "".join(self._pending).strip()
         self._pending.clear()
         if question:
+            self._answered += 1
             return question
-        return "".join(self._history)[-self._limit :].strip()
+        if self._answered == 0:
+            return "".join(self._history)[-self._limit :].strip()
+        return ""
 
     def _trim(self) -> None:
         # Both sides are bounded: a caller who talks for ten minutes before a
@@ -192,12 +202,17 @@ class LiveCallLoop:
             return self._count("closed")
 
         if kind == DELEGATION_CREATED:
+            transcript = self._current_transcript()
+            if not transcript.strip():
+                # Nothing new was said, so there is nothing to answer. Running the turn anyway
+                # would answer the previous question a second time and bill for it.
+                return self._count("no_transcript")
             # An answer is about to be spoken, so the mute must not swallow it.
             self._muted = False
             outcome = await self._delegations.on_event(
                 self._provider_session,
                 event,
-                transcript=self._current_transcript(),
+                transcript=transcript,
             )
             return self._count(outcome)
 
