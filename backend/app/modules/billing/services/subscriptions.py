@@ -68,6 +68,23 @@ class BillingService:
                 )
             )
         await session.flush()
+        # A subscription licenses products; a workspace only shows one once an
+        # installation row exists. Without this, every business that subscribed
+        # before installations existed reads as "not provisioned" and the
+        # installation gates cannot speak for it. Imported here rather than at
+        # module scope so the billing service does not depend on the commercial
+        # layer at import time.
+        from app.modules.applications.install import install_entitled_many
+        from app.modules.identity.models import Workspace
+
+        workspace_ids = [
+            row[0]
+            for row in (
+                await session.execute(select(Workspace.id).where(Workspace.tenant_id == tenant_id))
+            ).all()
+        ]
+        if workspace_ids:
+            await install_entitled_many(session, tenant_id=tenant_id, workspace_ids=workspace_ids)
         return subscription
 
     @staticmethod

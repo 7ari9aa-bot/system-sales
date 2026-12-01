@@ -134,6 +134,13 @@ class HierarchyService:
         ws = Workspace(tenant_id=tenant_id, name=name, slug=slug)
         session.add(ws)
         await session.flush()
+        # A business created after the account subscribed has to arrive with the
+        # products it already paid for, not as a shell the installation gates
+        # cannot speak for. Imported inside the call so identity's module graph
+        # stays free of the commercial layer.
+        from app.modules.applications.install import install_entitled
+
+        await install_entitled(session, tenant_id=tenant_id, workspace_id=ws.id)
         return ws
 
     @staticmethod
