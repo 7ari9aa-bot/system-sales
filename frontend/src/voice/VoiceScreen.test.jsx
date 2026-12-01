@@ -1,4 +1,6 @@
 /** شاشة المكالمة: النص من الحالة، والدايرة والمؤقّت موجودين، والقاطع مسموح بس وقت الكلام. */
+import { readFileSync } from "node:fs";
+
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -169,5 +171,34 @@ describe("زرار المقاطعة", () => {
 
   it("بعد الضغط الشاشة بتأكد إن المساعد سكت", () => {
     expect(html({ interrupted: true })).toContain("تم إسكات المساعد");
+  });
+});
+
+describe("الشاشة بتحتل الصفحة كلها", () => {
+  // البيئة هنا node من غير DOM، فالمكالمة الحقيقية مش قابلة للرسم. اللي بنقيسه
+  // الحاجة اللي كانت بتكسر الشاشة: إنها كانت `fixed` جوّه الكومبوزر، فأي أب فيه
+  // transform أو backdrop-filter بيحوّل الـfixed لمربّع الأب — والمكالمة تطلع شريط
+  // صغير في آخر المحادثة. الحل إنها تترسم في بورتال على body.
+  const source = readFileSync(new URL("./VoiceScreen.jsx", import.meta.url), "utf8");
+
+  it("بترسم في بورتال على document.body", () => {
+    expect(source).toContain("createPortal(tree, document.body)");
+    expect(source).toMatch(/import \{ createPortal \} from "react-dom"/);
+  });
+
+  it("بتاخد طول الشاشة الحقيقي مش طول الأب", () => {
+    expect(source).toContain("h-[100dvh]");
+    expect(source).toContain("w-screen");
+    expect(source).toContain("fixed inset-0");
+  });
+
+  it("بتقفل سكرول الصفحة وهي مفتوحة وبترجّعه زي ما كان", () => {
+    expect(source).toContain('root.style.overflow = "hidden"');
+    expect(source).toContain("root.style.overflow = previous");
+  });
+
+  it("من غير DOM بترجّع الشجرة نفسها بدل ما تقع", () => {
+    const markup = renderToStaticMarkup(<VoiceScreen open state="live" />);
+    expect(markup).toContain('data-testid="voice-screen"');
   });
 });

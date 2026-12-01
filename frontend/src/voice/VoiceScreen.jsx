@@ -4,6 +4,7 @@
  *  ولا WebRTC — بنتأكد إنها بتظهر وبتنادي على الإجراءات الصح.
  */
 import React from "react";
+import { createPortal } from "react-dom";
 
 import VoiceOrb, { prefersReducedMotion } from "./orb/VoiceOrb";
 
@@ -130,14 +131,29 @@ export default function VoiceScreen({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
+  // الصفحة نفسها بتتقفل وقت المكالمة: من غير كده السكرول تحت الشاشة بيفضل شغال،
+  // والموبايل بيسحب الصفحة لما المتصل يحاول يمسك الشاشة.
+  React.useEffect(() => {
+    if (!open) return undefined;
+    const root = document.documentElement;
+    const previous = root.style.overflow;
+    root.style.overflow = "hidden";
+    return () => {
+      root.style.overflow = previous;
+    };
+  }, [open]);
+
   if (!open) return null;
 
-  return (
+  // بورتال على body: الشاشة كانت `fixed inset-0` جوّه الكومبوزر، وأي أب فيه
+  // transform أو backdrop-filter بيحوّل الـfixed لمربّع الأب نفسه — فالمكالمة كانت
+  // تطلع شريط صغير في آخر المحادثة بدل ما تغطي الشاشة. البورتال بيفصلها عن أي أب.
+  const tree = (
     <div
       data-testid="voice-screen"
       onClick={onGesture ?? undefined}
       dir="rtl"
-      className="fixed inset-0 z-[80] flex flex-col items-center justify-center overflow-hidden bg-[#05070d] text-white"
+      className="fixed inset-0 z-[80] flex h-[100dvh] w-screen flex-col items-center justify-center overflow-hidden bg-[#05070d] text-white"
     >
       <style>{`
         @keyframes ${RING} { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
@@ -238,4 +254,7 @@ export default function VoiceScreen({
       </div>
     </div>
   );
+
+  if (typeof document === "undefined") return tree;
+  return createPortal(tree, document.body);
 }
