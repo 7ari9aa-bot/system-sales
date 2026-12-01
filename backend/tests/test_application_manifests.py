@@ -269,3 +269,23 @@ def test_the_dependency_fails_loudly_until_a_facts_provider_is_wired() -> None:
     dependency = require_application("retail.core")
     with pytest.raises(RuntimeError, match="no facts provider"):
         dependency()
+
+
+def test_an_application_declares_every_group_that_is_mapped_to_it() -> None:
+    """The manifest is the one place that says what an application gates.
+
+    ``routing.py`` maps each API group to an application and the gate reads that map,
+    so enforcement worked while the manifests under-declared: ``retail.core`` claimed
+    six groups and was mapped to twenty-two, and ``retail.purchasing`` never mentioned
+    ``supplier-payments`` or ``variant-costs``. Anything that reads the manifests to
+    describe or sell an application (the settings screen, an onboarding summary) was
+    therefore telling a smaller truth than the product enforces.
+    """
+    from app.modules.applications.manifests import REGISTRY
+    from app.modules.applications.routing import GROUP_APPLICATIONS
+
+    undeclared: dict[str, list[str]] = {}
+    for group, key in GROUP_APPLICATIONS.items():
+        if group not in REGISTRY[key].api_groups:
+            undeclared.setdefault(key, []).append(group)
+    assert not undeclared, f"groups mapped to an application it does not declare: {undeclared}"
