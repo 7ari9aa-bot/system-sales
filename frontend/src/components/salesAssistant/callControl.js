@@ -24,15 +24,20 @@ export function createCallController({
   let calling = false;
   let lastError = null;
   let lastState = STREAM_STATE.IDLE;
+  // كل محاولة مكالمة ليها رقم. الرسائل اللي بترجع من محاولة قديمة بتتجاهل، والخطأ
+  // بيتصفّر مع كل محاولة جديدة: رسالة فشل واحدة مكانتش تفضل معروضة على مكالمة شغالة.
+  let attempt = 0;
 
   const publish = (next, error = null) => {
     calling = next;
-    // الرفض بيتبلّغ مرة واحدة ويقعد معروض؛ مفيش تصفير بعده يخفيه.
     if (error) lastError = error;
     onChange({ calling, error: error ?? lastError, state: lastState });
   };
 
   async function toggle() {
+    // دوسة تانية ولسه بنتصل: محاولة تانية معناها مكالمة تانية مدفوعة ومايك مفتوح،
+    // فبنرفضها هنا بدل ما نعتمد على handle اللي لسه null لحظة الاتصال.
+    if (calling && !handle) return;
     if (handle) {
       handle.stop();
       handle = null;
@@ -40,10 +45,17 @@ export function createCallController({
       onEnd();
       return;
     }
+    const mine = ++attempt;
+    lastError = null;
+    lastState = STREAM_STATE.IDLE;
     publish(true);
     const onState = (state, message) => {
+      // حالة متأخرة من محاولة سابقة: مش من حقها تحكي عن المكالمة الشغالة.
+      if (mine !== attempt) return;
       lastState = state;
       if (state === STREAM_STATE.LIVE) {
+        // نجحت: رسالة فشل قديمة مش من حقها تفضل على الشاشة.
+        lastError = null;
         publish(true);
         return;
       }
@@ -60,6 +72,11 @@ export function createCallController({
     let call;
     try {
       call = await begin();
+      if (mine !== attempt) {
+        // محاولة تانية بدأت وده رد المحاولة القديمة: بنقفلها بدل ما نعلّقها.
+        call?.stop?.();
+        return;
+      }
       // الجلسة المحفوظة بقت مش موجودة (متجر تاني، أو جلسة اتقفلت من زمان): بنرميها
       // وبنفتح جلسة جديدة مرة واحدة بدل ما نعرض رسالة والزر مايشتغلش خالص.
       if (call?.state === STREAM_STATE.NOT_FOUND && resetSession) {

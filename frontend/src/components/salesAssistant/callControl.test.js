@@ -173,4 +173,81 @@ describe("callControl and the real audio", () => {
     expect(await controller.resumeMic()).toBe(true);
     expect(resumeMic).toHaveBeenCalledTimes(1);
   });
+
+  it("does not carry a failure onto the next successful call", async () => {
+    // مرة فشلت المحاولة، ومرة نجحت: رسالة الفشل مش من حقها تفضل على الشاشة.
+    let attempt = 0;
+    const stop = vi.fn();
+    const changes = [];
+    const controller = createCallController({
+      openSession: async () => "sess-1",
+      startCall: async ({ onState }) => {
+        attempt += 1;
+        if (attempt === 1) throw new Error("network down");
+        onState(STREAM_STATE.LIVE, "");
+        return { stop, state: STREAM_STATE.LIVE };
+      },
+      onChange: (payload) => changes.push(payload),
+    });
+
+    await controller.toggle();
+    expect(changes.at(-1).error).toBeTruthy();
+
+    await controller.toggle();
+    expect(changes.at(-1).error).toBeNull();
+    expect(changes.at(-1).calling).toBe(true);
+  });
+
+  it("ignores a late state from the call that already ended", async () => {
+    // المحاولة القديمة بتبلّغ CLOSED بعد ما التانية بدأت: شاشة فشل حمرا طول الاتصال.
+    const stop = vi.fn();
+    const stale = [];
+    let attempt = 0;
+    const changes = [];
+    const controller = createCallController({
+      openSession: async () => "sess-1",
+      startCall: async ({ onState }) => {
+        attempt += 1;
+        if (attempt === 1) {
+          stale.push(onState);
+          throw new Error("first attempt failed");
+        }
+        onState(STREAM_STATE.LIVE, "");
+        return { stop, state: STREAM_STATE.LIVE };
+      },
+      onChange: (payload) => changes.push(payload),
+    });
+
+    await controller.toggle();
+    await controller.toggle();
+    stale[0](STREAM_STATE.CLOSED, "الخدمة مش متاحة");
+
+    expect(changes.at(-1).error).toBeNull();
+    expect(changes.at(-1).state).toBe(STREAM_STATE.LIVE);
+    expect(controller.calling).toBe(true);
+  });
+
+  it("starts one call when the button is pressed twice while connecting", async () => {
+    // الدوسة التانية أثناء الاتصال كانت بتفتح مكالمة تانية مدفوعة ومايك مفتوح.
+    const stop = vi.fn();
+    let release;
+    const gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    const openSession = vi.fn(async () => "sess-1");
+    const startCall = vi.fn(async () => {
+      await gate;
+      return { stop, state: STREAM_STATE.LIVE };
+    });
+    const controller = createCallController({ openSession, startCall });
+
+    const first = controller.toggle();
+    await controller.toggle();
+    release();
+    await first;
+
+    expect(openSession).toHaveBeenCalledTimes(1);
+    expect(startCall).toHaveBeenCalledTimes(1);
+    expect(controller.calling).toBe(true);
+  });
 });
