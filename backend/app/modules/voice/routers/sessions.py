@@ -66,11 +66,21 @@ router = APIRouter(prefix="/voice", tags=["voice"])
 # text assistant also asks the plan whether it allows AI at all (``AnalyticsAICtx`` carries
 # ``require_ai_entitlement``). Without it a shop with no AI subscription could open a paid
 # voice session and spend model budget, which is exactly what the entitlement exists to stop.
-VoiceCtx = Annotated[
-    TenantContext,
-    Depends(require_permission("analytics:read")),
-    Depends(require_ai_entitlement()),
-]
+async def _voice_gate(
+    ctx: Annotated[TenantContext, Depends(require_permission("analytics:read"))],
+    _entitled: Annotated[None, Depends(require_ai_entitlement())] = None,
+) -> TenantContext:
+    """Both gates, composed — because FastAPI keeps only ONE ``Depends`` from an Annotated alias.
+
+    Declared as two ``Depends`` on the alias, the permission gate silently vanished from the
+    route's dependency tree: the AI entitlement was enforced and ``analytics:read`` was not, so
+    any signed-in user of a shop with the AI plan could open, interrupt and close calls. A
+    composed dependency puts both in the tree, where a test can see them.
+    """
+    return ctx
+
+
+VoiceCtx = Annotated[TenantContext, Depends(_voice_gate)]
 
 
 class StartSessionRequest(BaseModel):
