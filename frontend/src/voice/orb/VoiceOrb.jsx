@@ -207,7 +207,10 @@ export default function VoiceOrb({ state = "idle", meter = null, className = "",
   }, [webgl, meter, reduced]);
 
   return (
-    <div ref={hostRef} className={`relative ${className}`} data-testid="voice-orb" data-mode={staticLook.mode}>
+    // `relative` قبل `className` كان بيغلب `absolute inset-0` اللي الشاشة بتبعته (نفس الخصيصة،
+    // والكسب للّي في الـCSS مش لترتيب الكلاس)، فالكرة كانت تقع في التدفق العادي كشريط
+    // ارتفاعه ارتفاع الكانفس الافتراضي (١٥٠ بكسل) فوق الشاشة، والباقي أسود فاضي.
+    <div ref={hostRef} className={className || "relative h-full w-full"} data-testid="voice-orb" data-mode={staticLook.mode}>
       {webgl ? <canvas ref={canvasRef} className="h-full w-full" aria-hidden /> : <OrbFallback look={staticLook} meter={meter} />}
     </div>
   );

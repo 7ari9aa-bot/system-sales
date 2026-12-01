@@ -291,6 +291,14 @@ test("the call screen owns the whole viewport and the page underneath stops scro
   expect(Math.abs(box.width - viewport.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(box.height - viewport.height)).toBeLessThanOrEqual(1);
 
+  // The orb itself must fill that box. It was rendered as a strip at the top of the screen
+  // because its host carried `relative` next to the caller's `absolute inset-0`, so the
+  // canvas fell into normal flow at its default height and the rest of the screen stayed empty.
+  const orb = await page.getByTestId("voice-orb").boundingBox();
+  expect(Math.abs(orb.width - viewport.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(orb.height - viewport.height)).toBeLessThanOrEqual(1);
+  expect(orb.y).toBe(0);
+
   // It is mounted on body itself, so no ancestor transform can clip it again.
   expect(await screen.evaluate((node) => node.parentElement === document.body)).toBe(true);
 
