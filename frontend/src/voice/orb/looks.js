@@ -63,22 +63,22 @@ export function orbLook({ state = "idle", mic = 0, assistant = 0, reduced = fals
     return {
       mode,
       hue: base.hue,
-      emissive: clamp01(base.emissive + energy * 0.45),
+      emissive: clamp01(base.emissive + energy * 0.8),
       distortion: 0.02,
       spin: 0,
-      scale: 1 + energy * 0.12,
-      glow: clamp01(0.35 + energy * 0.65),
+      scale: 1 + energy * 0.5,
+      glow: clamp01(0.3 + energy * 1.1),
     };
   }
 
   return {
     mode,
     hue: base.hue,
-    emissive: clamp01(base.emissive + energy * 0.75),
-    distortion: clamp01(base.distortion + energy * 0.6),
+    emissive: clamp01(base.emissive + energy * 1.15),
+    distortion: clamp01(base.distortion + energy * 0.9),
     spin: base.spin + energy * 0.6,
-    scale: base.scale + energy * 0.24,
-    glow: clamp01(0.3 + energy * 1.0),
+    scale: base.scale + energy * 0.5,
+    glow: clamp01(0.28 + energy * 1.5),
   };
 }
 
@@ -148,7 +148,7 @@ export function fallbackFrame({ look = {}, levels = {} } = {}) {
   const energy = Math.max(mic, assistant);
   return {
     scale: 1 + energy * 0.22,
-    glow: clamp01((look.glow ?? 0.35) + energy * 0.45),
+    glow: clamp01((look.glow ?? 0.35) + energy * 0.7),
     opacity: clamp01(0.45 + energy * 0.5),
     halo: clamp01(energy * 1.6),
     speaking: assistant > mic,

@@ -396,8 +396,8 @@ export function createOrbScene({ canvas, width, height, reducedMotion = false })
 
       halo.rotation.y += dt * (0.05 + state.spin * 0.4);
       halo.material.color.lerp(hsl(state.hue), 0.05);
-      halo.material.opacity = 0.3 + uniforms.uEnergy.value * 0.75;
-      halo.material.size = 0.018 + uniforms.uEnergy.value * 0.02;
+      halo.material.opacity = 0.28 + uniforms.uEnergy.value * 1.4;
+      halo.material.size = 0.016 + uniforms.uEnergy.value * 0.04;
 
       glowUniforms.uColor.value.lerp(hsl(state.hue), 0.05);
       glowUniforms.uOpacity.value += (state.glow * 0.6 - glowUniforms.uOpacity.value) * 0.22;
