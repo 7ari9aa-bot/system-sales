@@ -11,6 +11,7 @@ import {
   streamStateForClose,
   streamStateForStatus,
   websocketUrl,
+  resolveWsOrigin,
   VOICE_WS_ORIGIN,
 } from "./browserCall";
 
@@ -68,13 +69,31 @@ describe("browserCall helpers", () => {
       .toBe("wss://api.example.com/api/v1/voice/sessions/x/stream");
   });
 
+  it("stays on the page's own host while developing locally", () => {
+    // المطوّر اللي شغّال على localhost كان صوته بيروح لمخدم الإنتاج البعيد.
+    expect(resolveWsOrigin({}, { hostname: "localhost" })).toBe("");
+    expect(resolveWsOrigin({}, { hostname: "127.0.0.1" })).toBe("");
+    expect(
+      websocketUrl("/api/v1/voice/sessions/x/stream", (p) => p, resolveWsOrigin({}, { hostname: "localhost" })),
+    ).toBe("/api/v1/voice/sessions/x/stream");
+  });
+
+  it("uses the configured origin when one is set, and the API host in production", () => {
+    expect(resolveWsOrigin({ VITE_VOICE_WS_ORIGIN: "wss://voice.example.com/" }, { hostname: "localhost" }))
+      .toBe("wss://voice.example.com");
+    expect(resolveWsOrigin({}, { hostname: "fihrist.world" }).startsWith("wss://")).toBe(true);
+  });
+
   it("opens the socket on the API host, because the site proxy drops the upgrade", () => {
     // الـAPI بيرجّع مسار نسبي على الإنتاج، والواجهة بتوكّله HTTP. الـwebsocket لازم يقابل
     // الـAPI نفسه وإلا الطلب يرجع 404 عادي (اللي حصل فعلاً على fihrist.world).
     expect(websocketUrl("/api/v1/voice/sessions/x/stream", (p) => p, "wss://api.example.com"))
       .toBe("wss://api.example.com/api/v1/voice/sessions/x/stream");
-    expect(VOICE_WS_ORIGIN.startsWith("wss://")).toBe(true);
-    expect(VOICE_WS_ORIGIN.endsWith("/")).toBe(false);
+    // الافتراضي في الاختبارات (jsdom على localhost) فاضي بقصد؛ الإنتاج بياخد أصل wss بلا سلاش.
+    expect(VOICE_WS_ORIGIN).toBe("");
+    const production = resolveWsOrigin({}, { hostname: "fihrist.world" });
+    expect(production.startsWith("wss://")).toBe(true);
+    expect(production.endsWith("/")).toBe(false);
   });
 
   it("clamps instead of wrapping when a sample is out of range", () => {

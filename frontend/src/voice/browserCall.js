@@ -54,10 +54,26 @@ export function streamStateForClose(code) {
 /** الـAPI نفسه، مش الواجهة: Vercel بيوكّل الـHTTP بس ومابيعدّيش ترقية الـwebsocket،
  *  فالطلب على fihrist.world كان بيرجع 404 عادي بدل ما يفتح السوكت. الـorigin بيتغيّر
  *  من VITE_VOICE_WS_ORIGIN لو الاستضافة اتغيّرت. */
-export const VOICE_WS_ORIGIN = (
-  (typeof import.meta !== "undefined" && import.meta.env?.VITE_VOICE_WS_ORIGIN) ||
-  "wss://p01--system-sales--smkyc4wjfbtq.code.run"
-).replace(/\/+$/, "");
+const REMOTE_WS_ORIGIN = "wss://p01--system-sales--smkyc4wjfbtq.code.run";
+
+/** أصل الـwebsocket.
+ *
+ *  على الإنتاج الموقع بيوكّل الـHTTP بس، فالسوكت لازم يقابل الـAPI البعيد. لكن نفس القيمة
+ *  كانت بتتستخدم على localhost كمان، فالمطوّر اللي شغّال محلي كان بيبعت صوته لمخدم الإنتاج
+ *  البعيد بدل السيرفر اللي جنبه. محليًا بنسيبها فاضية عشان `websocketUrl` تاخد أصل الصفحة.
+ */
+export function resolveWsOrigin(env, location) {
+  const configured = env?.VITE_VOICE_WS_ORIGIN;
+  if (configured) return String(configured).replace(/\/+$/, "");
+  const host = location?.hostname ?? "";
+  if (!host || /^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)$/.test(host)) return "";
+  return REMOTE_WS_ORIGIN;
+}
+
+export const VOICE_WS_ORIGIN = resolveWsOrigin(
+  typeof import.meta !== "undefined" ? import.meta.env : undefined,
+  typeof window !== "undefined" ? window.location : undefined,
+);
 
 export function websocketUrl(path, apiUrlFn = apiUrl, wsOrigin = VOICE_WS_ORIGIN) {
   const absolute = apiUrlFn(path);
