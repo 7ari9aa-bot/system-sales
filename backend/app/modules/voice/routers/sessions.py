@@ -347,6 +347,12 @@ MEDIA_LOST_REASON = "media_lost"
 #: The reason recorded when the model broke its own protocol: the call is over, not paused.
 PROVIDER_PROTOCOL_REASON = "provider_protocol_error"
 
+#: The reason recorded when the model closed its own session: an ending, not a failure.
+PROVIDER_CLOSED_REASON = "provider_closed"
+
+#: The reason recorded when the socket to the provider went away underneath us.
+PROVIDER_TRANSPORT_REASON = "provider_transport_error"
+
 #: How often a live socket proves it is still there. The lease itself is an hour, so this is only
 #: a heartbeat: a call that keeps talking never expires, and a tab that dies stops renewing.
 LEASE_RENEW_EVERY = dt.timedelta(minutes=5)
@@ -456,13 +462,13 @@ def exit_announcer(protocol_error: bool):
     return _announce_protocol_error if protocol_error else _announce_media_lost
 
 
-async def _announce_protocol_error(session_id: uuid.UUID, tenant_id: uuid.UUID) -> None:
-    """End a call the model broke, instead of leaving it live and silent.
+async def _announce_call_ended(session_id: uuid.UUID, tenant_id: uuid.UUID, reason: str) -> None:
+    """End a call the platform ended, not the caller, and name why.
 
-    A protocol error used to fall through the same path as a dropped tab: the session stayed
-    ACTIVE until the lease sweeper collected it, and the event said ``media_lost``, which blames
-    the browser for something the provider did. This closes the call for real and names the
-    reason, so the shop's record and the next reconnect both know what happened.
+    Every ending that is not a hang-up goes through here: a model that broke its protocol, a
+    model that closed its own session, and a transport to the provider that went away. The state
+    moves to CLOSED in the same transaction that writes the event, so the shop's record and the
+    platform agree on exactly one ending.
     """
     from app.core.db import get_sessionmaker
     from app.modules.voice.application.session_events import emit_session_event
@@ -472,7 +478,7 @@ async def _announce_protocol_error(session_id: uuid.UUID, tenant_id: uuid.UUID) 
     try:
         async with get_sessionmaker()() as session:
             closed, changed = await VoiceSessionManager(SqlSessionStore(session)).close_if_live(
-                session_id, reason=PROVIDER_PROTOCOL_REASON, tenant_id=tenant_id
+                session_id, reason=reason, tenant_id=tenant_id
             )
             if changed:
                 await emit_session_event(
@@ -480,20 +486,74 @@ async def _announce_protocol_error(session_id: uuid.UUID, tenant_id: uuid.UUID) 
                     tenant_id=tenant_id,
                     voice_session_id=session_id,
                     state=closed.state.value,
-                    reason=PROVIDER_PROTOCOL_REASON,
+                    reason=reason,
                 )
             await session.commit()
     except Exception:  # noqa: BLE001 - the socket is already gone; nothing may raise here
-        logger.warning("voice.protocol_error_unannounced session=%s", session_id, exc_info=True)
+        logger.warning(
+            "voice.call_end_unannounced session=%s reason=%s", session_id, reason, exc_info=True
+        )
 
 
-async def _pump(call, websocket: WebSocket) -> None:
-    """Read model frames until the call closes or the transport breaks."""
+async def _announce_protocol_error(session_id: uuid.UUID, tenant_id: uuid.UUID) -> None:
+    """End a call the model broke, instead of leaving it live and silent.
+
+    A protocol error used to fall through the same path as a dropped tab: the session stayed
+    ACTIVE until the lease sweeper collected it, and the event said ``media_lost``, which blames
+    the browser for something the provider did. This closes the call for real and names the
+    reason, so the shop's record and the next reconnect both know what happened.
+    """
+    await _announce_call_ended(session_id, tenant_id, PROVIDER_PROTOCOL_REASON)
+
+
+#: What the pump saw when it stopped. The socket loop turns this into the ending, so a model that
+#: closed its own session is not recorded as a provider that broke its protocol.
+PUMP_CLOSED = "closed"
+PUMP_PROTOCOL_ERROR = "protocol_error"
+PUMP_TRANSPORT_ERROR = "transport_error"
+
+
+def pump_reason(outcome: str) -> str:
+    """The reason a model-ended call is closed with. Pure, so the mapping is testable."""
+    if outcome == PUMP_PROTOCOL_ERROR:
+        return PROVIDER_PROTOCOL_REASON
+    if outcome == PUMP_TRANSPORT_ERROR:
+        return PROVIDER_TRANSPORT_REASON
+    return PROVIDER_CLOSED_REASON
+
+
+def pump_close_code(outcome: str) -> int:
+    """1000 for an ending the model chose, 1011 for one that broke."""
+    return 1000 if outcome == PUMP_CLOSED else 1011
+
+
+async def _tell_the_caller_it_ended(websocket: WebSocket, reason: str) -> None:
+    """Hand the browser the ending before the socket goes.
+
+    Without this frame the screen kept its timer running on a call that was already over: the
+    only thing that reached it was silence. A socket that already went away is not an error.
+    """
+    with contextlib.suppress(Exception):
+        await websocket.send_text(json.dumps({"type": "call_ended", "reason": reason}))
+
+
+async def _pump(call, session_id: uuid.UUID) -> str:
+    """Read model frames until the call closes, and say how it ended.
+
+    The outcome is returned instead of swallowed: a provider that closed its session, a provider
+    that broke its protocol and a transport that died are three different endings, and the caller
+    is told which one happened.
+    """
     try:
         while not call.closed:
             await call.pump()
-    except (GptLiveProtocolError, RuntimeError):
-        return
+    except GptLiveProtocolError:
+        logger.warning("voice.provider_protocol_error session=%s", session_id)
+        return PUMP_PROTOCOL_ERROR
+    except (RuntimeError, OSError, ConnectionError):
+        logger.warning("voice.provider_transport_error session=%s", session_id, exc_info=True)
+        return PUMP_TRANSPORT_ERROR
+    return PUMP_CLOSED
 
 
 @router.websocket("/sessions/{session_id}/stream")
@@ -534,12 +594,33 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
 
     live_calls.register(session_id, call)
     protocol_error = False
+    #: How the model side ended, when it ended before the caller did. None means the caller did.
+    ended_by_model: str | None = None
     await _renew_lease(session_id)
-    pump = asyncio.create_task(_pump(call, websocket))
+    pump = asyncio.create_task(_pump(call, session_id))
     heartbeat = asyncio.create_task(_lease_heartbeat(session_id))
     try:
         while True:
-            message = await websocket.receive()
+            receive = asyncio.create_task(websocket.receive())
+            # Both sides are watched together. Waiting on the caller alone meant a provider that
+            # closed its session left the screen live, the timer running, and the session ACTIVE
+            # until the lease ran out an hour later.
+            done, _ = await asyncio.wait({receive, pump}, return_when=asyncio.FIRST_COMPLETED)
+            if pump in done:
+                receive.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await receive
+                ended_by_model = PUMP_TRANSPORT_ERROR
+                if not pump.cancelled() and pump.exception() is None:
+                    ended_by_model = pump.result()
+                reason = pump_reason(ended_by_model)
+                logger.info("voice.call_ended_by_model session=%s reason=%s", session_id, reason)
+                # The caller hears it ended before the socket goes: silence is not an ending.
+                await _tell_the_caller_it_ended(websocket, reason)
+                with contextlib.suppress(RuntimeError):
+                    await websocket.close(code=pump_close_code(ended_by_model))
+                break
+            message = receive.result()
             if message.get("type") == "websocket.disconnect":
                 break
             control = message.get("text")
@@ -570,5 +651,11 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
         heartbeat.cancel()
         live_calls.unregister(session_id, call)
         await call.close()
-        announce = exit_announcer(protocol_error)
-        await announce(session_id, uuid.UUID(str(grant.tenant_id)))
+        tenant_uuid = uuid.UUID(str(grant.tenant_id))
+        if ended_by_model is not None:
+            # The model ended the call: close the session for real, so the record says so and
+            # nothing stays ACTIVE waiting for a lease that will never be renewed.
+            await _announce_call_ended(session_id, tenant_uuid, pump_reason(ended_by_model))
+        else:
+            announce = exit_announcer(protocol_error)
+            await announce(session_id, tenant_uuid)
