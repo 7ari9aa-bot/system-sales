@@ -210,3 +210,46 @@ class TestStreamTicket:
         assert response.path == f"/api/v1/voice/sessions/{record.session_id}/stream"
         assert response.ticket == f"ticket:{record.session_id}:jti-{record.session_id}"
         assert response.expires_in == 60
+
+
+class TestCallLifecycleIsAnnounced:
+    """A call that starts is announced when it starts, not only when it ends."""
+
+    async def test_opening_a_call_stages_a_started_event(
+        self, manager: VoiceSessionManager
+    ) -> None:
+        ctx = _ctx()
+        response = await api.start_session(ctx, api.StartSessionRequest(client_key="tab-a"))
+
+        events = [row for row in ctx.session.added if getattr(row, "stream", "") == "voice.sessions"]
+        assert len(events) == 1
+        payload = events[0].payload
+        assert payload["session_id"] == str(response.session_id)
+        assert payload["state"] == "CONFIGURING"
+        assert payload["event"] == "started"
+        assert "previous_state" not in payload
+
+    async def test_the_same_key_again_is_announced_as_a_resume(
+        self, manager: VoiceSessionManager
+    ) -> None:
+        body = api.StartSessionRequest(client_key="tab-b")
+        first_ctx = _ctx()
+        await api.start_session(first_ctx, body)
+
+        second_ctx = _ctx()
+        await api.start_session(second_ctx, body)
+
+        resumed = [
+            row for row in second_ctx.session.added if getattr(row, "stream", "") == "voice.sessions"
+        ]
+        assert len(resumed) == 1
+        assert resumed[0].payload["event"] == "resumed"
+
+    async def test_a_call_with_no_browser_key_is_always_a_start(
+        self, manager: VoiceSessionManager
+    ) -> None:
+        ctx = _ctx()
+        await api.start_session(ctx, api.StartSessionRequest())
+
+        events = [row for row in ctx.session.added if getattr(row, "stream", "") == "voice.sessions"]
+        assert [row.payload["event"] for row in events] == ["started"]

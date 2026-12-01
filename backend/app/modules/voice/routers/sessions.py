@@ -28,7 +28,11 @@ from app.modules.ai.routers._deps import require_ai_entitlement
 from app.modules.identity.deps import TenantContext, require_permission
 from app.modules.voice.application.browser_call import build_browser_call
 from app.modules.voice.application.control_registry import live_calls
-from app.modules.voice.application.session_events import emit_session_event
+from app.modules.voice.application.session_events import (
+    EVENT_RESUMED,
+    EVENT_STARTED,
+    emit_session_event,
+)
 from app.modules.voice.application.session_manager import VoiceSessionManager
 from app.modules.voice.application.session_thread import ensure_session_thread
 from app.modules.voice.application.transport import VoiceTransportService
@@ -133,7 +137,12 @@ def _respond(record, *, thread_id: uuid.UUID | None = None) -> SessionResponse: 
 
 @router.post("/sessions", response_model=SessionResponse, status_code=201)
 async def start_session(ctx: VoiceCtx, body: StartSessionRequest) -> SessionResponse:
-    record = await _manager(ctx).start(
+    manager = _manager(ctx)
+    # A replayed browser key reopens the call that is already running; a fresh key starts one.
+    # The rest of the platform is told which, in the same commit that opens the call, so a live
+    # call count and an "a call began" notification do not have to poll the voice tables.
+    existing = await manager.find_open(ctx.tenant_id, body.client_key)
+    record = await manager.start(
         principal_type=PrincipalType.MERCHANT_USER,
         principal_id=ctx.user.id,
         tenant_id=ctx.tenant_id,
@@ -147,6 +156,14 @@ async def start_session(ctx: VoiceCtx, body: StartSessionRequest) -> SessionResp
     # client_key replay returns the thread the first request opened.
     thread_id = await ensure_session_thread(
         ctx.session, ctx, session_id=record.session_id, thread_id=body.thread_id
+    )
+    resumed = existing is not None and existing.session_id == record.session_id
+    await emit_session_event(
+        ctx.session,
+        tenant_id=ctx.tenant_id,
+        voice_session_id=record.session_id,
+        state=record.state.value,
+        event=EVENT_RESUMED if resumed else EVENT_STARTED,
     )
     return _respond(record, thread_id=thread_id)
 

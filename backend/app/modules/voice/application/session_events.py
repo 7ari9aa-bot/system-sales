@@ -15,6 +15,12 @@ from app.modules.platform.models import OutboxEvent
 #: The stream a consumer subscribes to for call lifecycle.
 VOICE_SESSION_STREAM = "voice.sessions"
 
+#: What kind of lifecycle moment the row announces. A consumer that only cares about ended calls
+#: reads ``ended``; one that keeps a live-call count reads ``started`` and ``resumed`` too.
+EVENT_STARTED = "started"
+EVENT_RESUMED = "resumed"
+EVENT_STATE_CHANGED = "state_changed"
+
 
 def session_event(
     *,
@@ -23,12 +29,14 @@ def session_event(
     state: str,
     previous_state: str | None = None,
     reason: str | None = None,
+    event: str = EVENT_STATE_CHANGED,
 ) -> OutboxEvent:
     """The row a call's transition stages. Nothing is published from here."""
     payload: dict[str, object] = {
         "session_id": str(voice_session_id),
         "tenant_id": str(tenant_id),
         "state": state,
+        "event": event,
     }
     if previous_state is not None:
         payload["previous_state"] = previous_state
@@ -56,6 +64,7 @@ async def emit_session_event(
     state: str,
     previous_state: str | None = None,
     reason: str | None = None,
+    event: str = EVENT_STATE_CHANGED,
 ) -> OutboxEvent:
     """Stage one transition for the relay to publish with the commit it belongs to."""
     row = session_event(
@@ -64,6 +73,7 @@ async def emit_session_event(
         state=state,
         previous_state=previous_state,
         reason=reason,
+        event=event,
     )
     session.add(row)
     return row

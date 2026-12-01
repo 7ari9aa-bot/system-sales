@@ -184,6 +184,20 @@ class VoiceSessionManager:
         record = await self._move(record, VoiceSessionState.CONFIGURING)
         return record
 
+    async def find_open(
+        self, tenant_id: uuid.UUID, client_key: str | None
+    ) -> VoiceSessionRecord | None:
+        """The live session this browser key already owns, if any.
+
+        ``start`` answers the same question to decide whether to reuse a session; the API asks it
+        too, because a replayed key is a resumed call and a fresh one is a started call, and the
+        rest of the platform is told which.
+        """
+        if client_key is None:
+            return None
+        existing = await self._store.find_by_client_key(tenant_id, client_key)
+        return existing if existing is not None and existing.state in _LIVE_STATES else None
+
     async def attach_provider(
         self, session_id: uuid.UUID, provider_session_id: str
     ) -> VoiceSessionRecord:
