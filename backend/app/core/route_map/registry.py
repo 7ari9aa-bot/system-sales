@@ -43,6 +43,7 @@ SCOPE_MODULES: frozenset[str] = frozenset(
         "expenses",
         "orders",
         "customers",
+        "marketing",
         "activity",
         "core.profit_report",
         "core.sell_through_report",
@@ -115,6 +116,20 @@ GROUPS: dict[str, Group] = {
     "customers": Group("customers"),
     "invitations": Group("customers"),
     "integrations": Group("customers", note="Meta / WhatsApp connection of the shop"),
+    # --- marketing ---
+    "marketing": Group(
+        "marketing", note="campaigns, touchpoints, leads, conversions, attribution and ROAS"
+    ),
+    "campaigns": Group("marketing", note="campaign runs, served outside the /marketing prefix"),
+    "journeys": Group("marketing", note="journey runs, served outside the /marketing prefix"),
+    "analytics": Group(
+        "marketing",
+        also=("analytics",),
+        note=(
+            "sales summary, dashboard and channel ROAS; both the marketing and the analytics "
+            "module register routes here, and both read the shop's own sales"
+        ),
+    ),
 }
 
 # Routes that need a capability: (path fragment, capability), first match wins. Nothing in the code

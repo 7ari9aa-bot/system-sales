@@ -43,6 +43,13 @@ GROUP_APPLICATIONS: dict[str, str] = {
     "supplier-returns": "retail.purchasing",
     "supplier-payments": "retail.purchasing",
     "variant-costs": "retail.purchasing",
+    # --- growth.marketing ---
+    "marketing": "growth.marketing",
+    "campaigns": "growth.marketing",
+    "journeys": "growth.marketing",
+    # The /analytics surface reads the shop's own sales, and the analytics module already
+    # gates it on retail.core; marketing's ROAS endpoints answer to the same product.
+    "analytics": "retail.core",
     # --- customer.engagement ---
     "customers": "customer.engagement",
     "invitations": "customer.engagement",

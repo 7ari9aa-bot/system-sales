@@ -137,6 +137,22 @@ REGISTRY: dict[str, ApplicationManifest] = {
             setup_flow="analytics_setup",
             notes_ar="تحليلات المبيعات والمخزون والمؤشرات المتقدمة واستخراج النتائج والتوصيات.",
         ),
+        ApplicationManifest(
+            key="growth.marketing",
+            version=1,
+            title_ar="التسويق والقياس",
+            title_en="Marketing",
+            category="growth",
+            owner_domain="marketing",
+            dependencies=("retail.core",),
+            api_groups=("marketing", "campaigns", "journeys"),
+            settings_sections=("marketing",),
+            navigation_group="growth",
+            notes_ar=(
+                "حملات التسويق ونقاط التلامس والعملاء المحتملين والتحويلات "
+                "وإسناد كل طلب لقناته وعائد الإنفاق."
+            ),
+        ),
     )
 }
 
