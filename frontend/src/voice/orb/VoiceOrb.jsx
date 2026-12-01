@@ -75,7 +75,7 @@ function OrbFallback({ look, meter }) {
         data-testid="voice-orb-fallback-core"
         className="h-[62%] w-[62%] rounded-full"
         style={{
-          background: `radial-gradient(circle at 35% 30%, ${color}, rgba(5,7,13,0.15) 72%)`,
+          background: `radial-gradient(circle at 35% 30%, ${color}, rgba(22,13,8,0.35) 72%)`,
           boxShadow: `0 0 90px 20px ${color}55`,
           opacity: 0.5 + look.glow * 0.5,
         }}

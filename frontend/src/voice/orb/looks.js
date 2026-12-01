@@ -15,6 +15,19 @@ export const ORB_STATES = {
   failed: { hue: 4, emissive: 0.6, distortion: 0.05, spin: 0.04, scale: 0.98 },
 };
 
+/** لوحة الخلفية: بنّي دافي بدل الأسود المزرق.
+ *
+ *  السماء والأرضية والنجوم كانت بتاخد لون حالة الكرة (سماوي/بنفسجي)، فالصفحة كانت
+ *  بتتحول أزرق لما المساعد يسمع. الخلفية بقت لوحة ثابتة دافية، ولون الحالة باقي على
+ *  الكرة والحلقات بس — يعني المشهد دافي والكرة هي اللي بتتكلم بلونها.
+ */
+export const WARM_PALETTE = {
+  skyTop: "#4a2b1a",
+  skyBottom: "#140c08",
+  floor: "#2a1a11",
+  stars: "#ffe3c4",
+};
+
 const FALLBACK = ORB_STATES.idle;
 
 /** الحالة اللي الكرة بتعرضها من حالة المكالمة نفسها.
@@ -50,22 +63,22 @@ export function orbLook({ state = "idle", mic = 0, assistant = 0, reduced = fals
     return {
       mode,
       hue: base.hue,
-      emissive: clamp01(base.emissive + energy * 0.35),
+      emissive: clamp01(base.emissive + energy * 0.45),
       distortion: 0.02,
       spin: 0,
-      scale: 1 + energy * 0.06,
-      glow: clamp01(0.35 + energy * 0.6),
+      scale: 1 + energy * 0.12,
+      glow: clamp01(0.35 + energy * 0.65),
     };
   }
 
   return {
     mode,
     hue: base.hue,
-    emissive: clamp01(base.emissive + energy * 0.6),
-    distortion: clamp01(base.distortion + energy * 0.5),
-    spin: base.spin + energy * 0.5,
-    scale: base.scale + energy * 0.16,
-    glow: clamp01(0.3 + energy * 0.9),
+    emissive: clamp01(base.emissive + energy * 0.75),
+    distortion: clamp01(base.distortion + energy * 0.6),
+    spin: base.spin + energy * 0.6,
+    scale: base.scale + energy * 0.24,
+    glow: clamp01(0.3 + energy * 1.0),
   };
 }
 
@@ -112,11 +125,13 @@ export function cameraRig({ pointerX = 0, pointerY = 0, energy = 0, time = 0, dr
   const t = Number.isFinite(time) ? time : 0;
   // تنفّس بطيء في السكون: الكاميرا بتتحرك حتى من غير صوت، بس بمسافة صغيرة جداً.
   const drift = Math.sin(t * 0.25) * 0.06;
+  // الكاميرا بقت أبعد (الكرة أصغر في الكادر) وبتبصّ فوق مركزها، فالكرة تهبط تحت النص
+  // شوية بدل ما تبقى في نص الشاشة بالظبط. الارتفاع بيتحرك مع المؤشر والسحب زي الأول.
   return {
     x: px * 0.9 + dx * 1.5 + drift,
     y: 0.62 + py * 0.4 + dy * 0.8 + Math.cos(t * 0.19) * 0.05,
-    z: 5.6 - e * 0.7 - Math.abs(dx) * 0.35,
-    lookY: -0.22 + py * 0.2 - dy * 0.35,
+    z: 7.6 - e * 0.55 - Math.abs(dx) * 0.35,
+    lookY: 0.66 + py * 0.2 - dy * 0.35,
   };
 }
 

@@ -153,7 +153,7 @@ export default function VoiceScreen({
       data-testid="voice-screen"
       onClick={onGesture ?? undefined}
       dir="rtl"
-      className="fixed inset-0 z-[80] flex h-[100dvh] w-screen flex-col items-center justify-center overflow-hidden bg-[#05070d] text-white"
+      className="fixed inset-0 z-[80] flex h-[100dvh] w-screen flex-col items-center justify-center overflow-hidden bg-[#160d08] text-white"
     >
       <style>{`
         @keyframes ${RING} { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
@@ -178,7 +178,7 @@ export default function VoiceScreen({
       {/* تعتيم خفيف فوق وتحت: بيدي عمق للصفحة وبيخلي النص مقروء على أي لون. */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/70"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-black/65"
       />
 
       <div

@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { approach, cameraRig, clamp01, clampSigned, dragDelta, fallbackFrame, orbLook, orbMode } from "./looks";
+import { approach, cameraRig, clamp01, clampSigned, dragDelta, fallbackFrame, orbLook, orbMode, WARM_PALETTE } from "./looks";
 import { createLevelMeter, float32Level, pcm16Level } from "./levels";
 
 function pcm16(samples) {
@@ -164,7 +164,33 @@ describe("the page itself turns with the mouse", () => {
   it("the camera sits above the scene and looks down, so the floor and stars are in frame", () => {
     const rig = cameraRig({});
     expect(rig.y).toBeGreaterThan(0.3);
-    expect(rig.lookY).toBeLessThan(0);
+    // بتبصّ عند مستوى الكاميرا نفسه تقريباً (فوق مركز الكرة)، فالكرة تهبط تحت النص.
+    expect(rig.lookY).toBeGreaterThan(0.4);
+    expect(rig.lookY).toBeGreaterThan(rig.y * 0.8);
+    // وأبعد من الأول، فالكرة أصغر في الكادر.
+    expect(rig.z).toBeGreaterThan(7);
+  });
+
+  it("الخلفية بنّي دافي ثابت، مش لون حالة الكرة", () => {
+    const hue = (hex) => {
+      const n = parseInt(hex.slice(1), 16);
+      const r = (n >> 16) / 255;
+      const g = ((n >> 8) & 255) / 255;
+      const b = (n & 255) / 255;
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      const d = max - min;
+      if (d === 0) return { h: 0, s: 0 };
+      const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      return { h: (h * 60 + 360) % 360, s: d / max };
+    };
+    for (const key of ["skyTop", "skyBottom", "floor"]) {
+      const { h, s } = hue(WARM_PALETTE[key]);
+      expect(h).toBeGreaterThan(10);
+      expect(h).toBeLessThan(45);
+      expect(s).toBeGreaterThan(0.3);
+    }
+    expect(WARM_PALETTE.stars).toMatch(/^#[0-9a-f]{6}$/i);
   });
 
   it("a full drag across the screen is one full turn, and it never spins past the limit", () => {

@@ -8,7 +8,7 @@
  */
 import * as THREE from "three";
 
-import { approach, cameraRig } from "./looks";
+import { approach, cameraRig, WARM_PALETTE } from "./looks";
 
 const VERT = /* glsl */ `
   uniform float uTime;
@@ -242,8 +242,8 @@ export function createOrbScene({ canvas, width, height, reducedMotion = false })
 
   // سماء متدرجة بدل خلفية CSS: الكرة بقت جوه عالم، مش لزقة على شاشة سوداء.
   const skyUniforms = {
-    uTop: { value: hsl(196) },
-    uBottom: { value: new THREE.Color("#04060b") },
+    uTop: { value: new THREE.Color(WARM_PALETTE.skyTop) },
+    uBottom: { value: new THREE.Color(WARM_PALETTE.skyBottom) },
     uEnergy: { value: 0 },
   };
   const sky = new THREE.Mesh(
@@ -266,7 +266,7 @@ export function createOrbScene({ canvas, width, height, reducedMotion = false })
 
   // أرضية بتلمع تحت الكرة: بتثبت إن فيه أرض وإن الكرة طايرة فوقها.
   const floorUniforms = {
-    uColor: { value: hsl(168) },
+    uColor: { value: new THREE.Color(WARM_PALETTE.floor) },
     uEnergy: { value: 0 },
     uTime: { value: 0 },
   };
@@ -371,7 +371,7 @@ export function createOrbScene({ canvas, width, height, reducedMotion = false })
       state.time += dt;
 
       uniforms.uTime.value = state.time;
-      uniforms.uEnergy.value += (state.energy - uniforms.uEnergy.value) * 0.12;
+      uniforms.uEnergy.value += (state.energy - uniforms.uEnergy.value) * 0.34;
       uniforms.uDistortion.value += (state.distortion - uniforms.uDistortion.value) * 0.1;
       uniforms.uColor.value.lerp(hsl(state.hue), 0.06);
       uniforms.uCore.value.lerp(coreColor(state.hue), 0.06);
@@ -382,8 +382,8 @@ export function createOrbScene({ canvas, width, height, reducedMotion = false })
       orb.rotation.y = approach(orb.rotation.y, tiltY + state.time * 0.05, 0.08);
       shell.rotation.x = approach(shell.rotation.x, -tiltX * 0.6, 0.06);
       shell.rotation.y = approach(shell.rotation.y, -tiltY * 0.4, 0.06);
-      const targetScale = state.scale + uniforms.uEnergy.value * 0.06;
-      orb.scale.setScalar(orb.scale.x + (targetScale - orb.scale.x) * 0.1);
+      const targetScale = state.scale + uniforms.uEnergy.value * 0.2;
+      orb.scale.setScalar(orb.scale.x + (targetScale - orb.scale.x) * 0.26);
 
       orb.rotation.y += state.spin * dt;
       orb.rotation.x = Math.sin(state.time * 0.35) * 0.06 + state.pointer.y * 0.12;
@@ -396,11 +396,11 @@ export function createOrbScene({ canvas, width, height, reducedMotion = false })
 
       halo.rotation.y += dt * (0.05 + state.spin * 0.4);
       halo.material.color.lerp(hsl(state.hue), 0.05);
-      halo.material.opacity = 0.35 + uniforms.uEnergy.value * 0.5;
+      halo.material.opacity = 0.3 + uniforms.uEnergy.value * 0.75;
       halo.material.size = 0.018 + uniforms.uEnergy.value * 0.02;
 
       glowUniforms.uColor.value.lerp(hsl(state.hue), 0.05);
-      glowUniforms.uOpacity.value += (state.glow * 0.55 - glowUniforms.uOpacity.value) * 0.08;
+      glowUniforms.uOpacity.value += (state.glow * 0.6 - glowUniforms.uOpacity.value) * 0.22;
 
       // الصفحة كلها 3D: الكاميرا نفسها بتتحرك مع المؤشر، وبالطاقة لما الصوت يعلى.
       state.drag.x = approach(state.drag.x, state.dragTarget.x, 0.12);
@@ -418,13 +418,12 @@ export function createOrbScene({ canvas, width, height, reducedMotion = false })
       camera.position.z += (rig.z - camera.position.z) * 0.06;
       camera.lookAt(0, rig.lookY, 0);
 
-      skyUniforms.uTop.value.lerp(hsl(state.hue), 0.03);
       skyUniforms.uEnergy.value = uniforms.uEnergy.value;
 
       stars.rotation.y += dt * (0.01 + state.spin * 0.05);
       stars.position.x = -state.pointer.x * 0.6;
       stars.position.y = state.pointer.y * 0.35;
-      stars.material.color.lerp(hsl(state.hue), 0.02);
+      stars.material.color.lerp(new THREE.Color(WARM_PALETTE.stars), 0.05);
       stars.material.opacity = 0.45 + uniforms.uEnergy.value * 0.35;
 
       rings.rotation.y += dt * (0.12 + state.spin * 0.5);
@@ -436,7 +435,7 @@ export function createOrbScene({ canvas, width, height, reducedMotion = false })
 
       floorUniforms.uTime.value = state.time;
       floorUniforms.uEnergy.value = uniforms.uEnergy.value;
-      floorUniforms.uColor.value.lerp(hsl(state.hue), 0.04);
+      floorUniforms.uColor.value.lerp(new THREE.Color(WARM_PALETTE.floor), 0.06);
 
       renderer.render(scene, camera);
     },
