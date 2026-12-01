@@ -17,7 +17,7 @@ const PRODUCTS = {
 };
 
 async function mockShop(page) {
-  const state = { posts: [], lastBody: null, headers: {} };
+  const state = { posts: [], lastBody: null, headers: {}, uploads: [] };
 
   await page.context().addCookies([
     { name: "csrf_token", value: "ui-test", url: "http://127.0.0.1:4173" },
@@ -54,6 +54,11 @@ async function mockShop(page) {
       state.headers = req.headers();
       state.posts.push(state.lastBody);
       return route.fulfill({ status: 201, json: { ...PRODUCTS, variants: [] } });
+    }
+    // رفع الصور: الخام كجسم الطلب، فبنسجّل المسار والمحتوى عشان نتأكد إنه اتنادى بعد الحفظ.
+    if (/^\/products\/[^/]+\/images\/upload$/.test(path) && req.method() === "POST") {
+      state.uploads.push({ path, bytes: (req.postData() ?? "").length, type: req.headers()["content-type"] });
+      return route.fulfill({ status: 201, json: { id: "img-1", url: "https://cdn.example/x.jpg", position: 0 } });
     }
     if (path === "/warehouses" && req.method() === "GET") {
       return route.fulfill({ json: [{ id: "w-1", name: "المخزن الرئيسي", is_active: true }] });
@@ -148,4 +153,69 @@ test("the intake refuses to move on with nothing typed", async ({ page }) => {
   await page.getByTestId("product-intake-next").click();
   await expect(page.getByTestId("product-intake-error")).toBeVisible();
   await expect(page.getByTestId("product-intake-step-1")).toBeVisible();
+});
+
+test("a photo shot on the phone is uploaded after the product is saved", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  const state = await mockShop(page);
+  await page.goto("/products/intake");
+  await page.waitForLoadState("networkidle");
+
+  await page.getByTestId("product-intake-name").fill("قميص كتان");
+  await page.getByTestId("product-intake-price").fill("450");
+
+  // الكاميرا الخلفية على الموبايل: نفس الـinput اللي بيتفتح بـcapture=environment.
+  const camera = page.getByTestId("product-intake-camera-input");
+  await expect(camera).toHaveAttribute("capture", "environment");
+  await expect(camera).toHaveAttribute("accept", "image/*");
+  await camera.setInputFiles({ name: "shot.jpg", mimeType: "image/jpeg", buffer: Buffer.from("fake-jpeg-bytes") });
+
+  const photoList = page.getByTestId("product-intake-photo-list");
+  await expect(photoList.locator("li")).toHaveCount(1);
+  await expect(photoList.locator("img")).toHaveCount(1);
+  // أول صورة هي الغلاف، فبتتحمل شارة الغلاف.
+  await expect(page.getByTestId("product-intake-photos")).toContainText("الغلاف");
+
+  await page.getByTestId("product-intake-next").click();
+  await page.getByTestId("product-intake-sizes").fill("S 2 M 3");
+  await page.getByTestId("product-intake-next").click();
+  await expect(page.getByTestId("product-intake-step-3")).toContainText("1 صور المنتج");
+
+  await page.getByTestId("product-intake-save").click();
+
+  await expect.poll(() => state.posts.length).toBe(1);
+  await expect.poll(() => state.uploads.length).toBe(1);
+  // الصورة اترفعت للمنتج اللي اتحفظ فعلاً، وخام كـimage/jpeg.
+  expect(state.uploads[0].path).toBe(`/products/${PRODUCTS.id}/images/upload`);
+  expect(state.uploads[0].type).toContain("image/jpeg");
+  expect(state.uploads[0].bytes).toBeGreaterThan(0);
+});
+
+test("a photo can be removed before saving and never reaches the upload", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  const state = await mockShop(page);
+  await page.goto("/products/intake");
+  await page.waitForLoadState("networkidle");
+
+  await page.getByTestId("product-intake-gallery-input").setInputFiles([
+    { name: "a.jpg", mimeType: "image/jpeg", buffer: Buffer.from("aaa") },
+    { name: "b.jpg", mimeType: "image/jpeg", buffer: Buffer.from("bbb") },
+  ]);
+  const photoList = page.getByTestId("product-intake-photo-list");
+  await expect(photoList.locator("li")).toHaveCount(2);
+
+  await photoList.getByRole("button", { name: "حذف الصورة" }).first().click();
+  await expect(photoList.locator("li")).toHaveCount(1);
+  await expect(photoList.locator("img")).toHaveCount(1);
+  // الصورة التانية بقت الغلاف بعد حذف الأولى.
+  await expect(page.getByTestId("product-intake-photos")).toContainText("الغلاف");
+
+  await page.getByTestId("product-intake-name").fill("بنطلون");
+  await page.getByTestId("product-intake-price").fill("600");
+  await page.getByTestId("product-intake-next").click();
+  await page.getByTestId("product-intake-sizes").fill("M 1");
+  await page.getByTestId("product-intake-next").click();
+  await page.getByTestId("product-intake-save").click();
+
+  await expect.poll(() => state.uploads.length).toBe(1);
 });

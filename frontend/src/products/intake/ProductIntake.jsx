@@ -1,10 +1,11 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { ArrowLeft, ArrowRight, Check, Minus, Plus, Shirt, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Camera, Check, Images, Minus, Plus, Shirt, Star, Trash2 } from "lucide-react";
 import { Button } from "@/cashier/components/ui/button";
 import { Input } from "@/cashier/components/ui/input";
 import { useCreateProduct } from "@/cashier/api/useCatalogWrite";
+import { uploadProductImages } from "@/cashier/api/productImage";
 import { useShopOptions } from "@/cashier/api/useShopOptions";
 import { useI18n } from "@/lib/i18n";
 import { colourHex } from "@/cashier/lib/shopOptions";
@@ -18,6 +19,7 @@ import {
   totalPieces,
   validateIntake,
 } from "./intakeDraft";
+import { MAX_INTAKE_PHOTOS, addPhotos, makeCover, rejectionMessage, removePhoto } from "./intakePhotos";
 
 /**
  * إدخال منتج من الموبايل — الشاشة اللي صاحب المحل بيفتحها وهو واقف في المخزن.
@@ -65,6 +67,15 @@ const LABELS = {
       quantity_required: "حدّد كمية لسه مقاس واحد على الأقل.",
       quantity_too_large: `الحد الأقصى ${MAX_INTAKE_PIECES} قطعة في إدخال واحد.`,
     },
+    photos: "صور المنتج",
+    photosHint: `صوّرها بالموبايل — أول صورة هي الغلاف. أقصى عدد ${MAX_INTAKE_PHOTOS} صور.`,
+    shoot: "صوّر المنتج",
+    fromGallery: "من المعرض",
+    removePhoto: "حذف الصورة",
+    cover: "خليها الغلاف",
+    coverBadge: "الغلاف",
+    uploading: "بيرفع الصور…",
+    photosFailed: "المنتج اتحفظ لكن صور فشلت",
     saved: "تم حفظ المنتج وهو متاح الآن في شاشة البيع",
     saveFailed: "تعذّر حفظ المنتج",
   },
@@ -97,6 +108,15 @@ const LABELS = {
       quantity_required: "Set a quantity for at least one size.",
       quantity_too_large: `At most ${MAX_INTAKE_PIECES} pieces per intake.`,
     },
+    photos: "Product photos",
+    photosHint: `Shoot them on the phone — the first one is the cover. Up to ${MAX_INTAKE_PHOTOS}.`,
+    shoot: "Take a photo",
+    fromGallery: "From gallery",
+    removePhoto: "Remove photo",
+    cover: "Make it the cover",
+    coverBadge: "Cover",
+    uploading: "Uploading photos…",
+    photosFailed: "Product saved, but some photos failed",
     saved: "Product saved and sellable right away",
     saveFailed: "Could not save the product",
   },
@@ -120,6 +140,22 @@ export default function ProductIntake() {
   const [draft, setDraft] = React.useState(() => ({ ...emptyIntakeDraft(), idempotencyKey: newIntakeKey() }));
   const [sizeText, setSizeText] = React.useState("");
   const [error, setError] = React.useState(null);
+  const [photos, setPhotos] = React.useState([]);
+  const [photoError, setPhotoError] = React.useState(null);
+  const [uploading, setUploading] = React.useState(false);
+  const cameraRef = React.useRef(null);
+  const galleryRef = React.useRef(null);
+
+  const takePhotos = (fileList) => {
+    const { photos: next, rejected } = addPhotos(photos, fileList);
+    setPhotos(next);
+    setPhotoError(
+      rejectionMessage(rejected, {
+        duplicate: isAr ? "الصورة مضافة بالفعل" : "Already added",
+        too_many: isAr ? `أقصى عدد ${MAX_INTAKE_PHOTOS} صور` : `Up to ${MAX_INTAKE_PHOTOS} photos`,
+      })
+    );
+  };
 
   const patch = (next) => setDraft((cur) => ({ ...cur, ...next }));
   const pieces = totalPieces(draft);
@@ -171,7 +207,15 @@ export default function ProductIntake() {
     setError(null);
     try {
       const payload = buildIntakePayload(draft, { idempotencyKey: draft.idempotencyKey });
-      await create.mutateAsync(payload);
+      const created = await create.mutateAsync(payload);
+      // المنتج اتحفظ خلاص: صورة فشلت بتتنبّه بالاسم ومش بترجّع الحفظ فاشل.
+      const productId = created?.product?.id;
+      if (photos.length && productId) {
+        setUploading(true);
+        const { failed } = await uploadProductImages(productId, photos).catch((imgErr) => ({ failed: [{ message: imgErr?.message }] }));
+        setUploading(false);
+        if (failed?.length) toast.warning(`${t.photosFailed}: ${failed.map((f) => f.message).join("، ")}`);
+      }
       toast.success(t.saved);
       navigate("/cashier/products");
     } catch (e) {
@@ -214,6 +258,99 @@ export default function ProductIntake() {
         {step === 0 && (
           <section className="space-y-4" data-testid="product-intake-step-1">
             <p className="text-[12.5px] leading-6 text-muted-foreground">{t.hint}</p>
+            <section className="space-y-2" data-testid="product-intake-photos">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-[12.5px] font-medium">{t.photos}</span>
+                <span className="text-[11px] text-muted-foreground">{photos.length}/{MAX_INTAKE_PHOTOS}</span>
+              </div>
+              <p className="text-[11.5px] leading-5 text-muted-foreground">{t.photosHint}</p>
+
+              {photos.length > 0 && (
+                <ul className="grid grid-cols-3 gap-2" data-testid="product-intake-photo-list">
+                  {photos.map((file, i) => (
+                    <li key={`${file.name}-${file.lastModified}`} className="relative overflow-hidden rounded-xl border border-border bg-surface">
+                      <PhotoThumb file={file} />
+                      {i === 0 && (
+                        <span className="absolute start-1 top-1 rounded-md bg-primary px-1.5 py-0.5 text-[10px] font-medium text-primary-foreground">
+                          {t.coverBadge}
+                        </span>
+                      )}
+                      <div className="absolute bottom-1 end-1 flex gap-1">
+                        {i > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setPhotos((cur) => makeCover(cur, i))}
+                            aria-label={t.cover}
+                            title={t.cover}
+                            className="grid h-7 w-7 place-items-center rounded-lg bg-background/90 text-foreground shadow-xs"
+                          >
+                            <Star className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setPhotos((cur) => removePhoto(cur, i))}
+                          aria-label={t.removePhoto}
+                          title={t.removePhoto}
+                          className="grid h-7 w-7 place-items-center rounded-lg bg-background/90 text-destructive shadow-xs"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  data-testid="product-intake-shoot"
+                  onClick={() => cameraRef.current?.click()}
+                  className="h-12 gap-2 text-[13px]"
+                >
+                  <Camera className="h-4 w-4" /> {t.shoot}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  data-testid="product-intake-gallery"
+                  onClick={() => galleryRef.current?.click()}
+                  className="h-12 gap-2 text-[13px]"
+                >
+                  <Images className="h-4 w-4" /> {t.fromGallery}
+                </Button>
+              </div>
+
+              {/* capture=environment بيفتح الكاميرا الخلفية على الموبايل، وبيسيب المعرض للاختيار المتعدد. */}
+              <input
+                ref={cameraRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                data-testid="product-intake-camera-input"
+                className="hidden"
+                onChange={(e) => {
+                  takePhotos(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+              <input
+                ref={galleryRef}
+                type="file"
+                accept="image/*"
+                multiple
+                data-testid="product-intake-gallery-input"
+                className="hidden"
+                onChange={(e) => {
+                  takePhotos(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+              {photoError && <p className="text-[11.5px] text-destructive">{photoError}</p>}
+            </section>
+
             <label className="block space-y-1.5">
               <span className="text-[12.5px] font-medium">{t.name}</span>
               <Input
@@ -359,6 +496,7 @@ export default function ProductIntake() {
                   <p className="mt-0.5 text-[12px] text-muted-foreground">
                     {draft.sellPrice} · {pieces} {t.pieces}
                     {draft.colours.length ? ` · ${draft.colours.join(" / ")}` : ""}
+                    {photos.length ? ` · ${photos.length} ${t.photos}` : ""}
                   </p>
                 </div>
               </div>
@@ -417,11 +555,26 @@ export default function ProductIntake() {
               disabled={create.isPending}
               className="h-12 flex-1"
             >
-              {create.isPending ? t.saving : t.save}
+              {uploading ? t.uploading : create.isPending ? t.saving : t.save}
             </Button>
           )}
         </div>
       </div>
     </div>
+  );
+}
+
+/** معاينة الصورة من الملف نفسه (object URL) مع تنضيف الرابط لما تتشال — بلا رفع قبل الحفظ. */
+function PhotoThumb({ file }) {
+  const [url, setUrl] = React.useState(null);
+  React.useEffect(() => {
+    const made = URL.createObjectURL(file);
+    setUrl(made);
+    return () => URL.revokeObjectURL(made);
+  }, [file]);
+  return url ? (
+    <img src={url} alt={file.name} className="aspect-square w-full object-cover" />
+  ) : (
+    <div className="aspect-square w-full bg-muted" />
   );
 }
