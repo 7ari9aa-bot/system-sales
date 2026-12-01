@@ -222,3 +222,42 @@ async def sync_turn(
     if turn_id is not None and not messages.replayed:
         await link_turn(session, turn_id=turn_id, messages=messages)
     return messages
+
+async def record_voice_turn(
+    session: Any,
+    *,
+    tenant_id: uuid.UUID,
+    voice_session_id: uuid.UUID,
+    messages: TurnMessages,
+    state: str = "completed",
+    speaker: str = "caller",
+    completion_reason: str | None = None,
+) -> VoiceTurnRow:
+    """The turn row: which two messages a spoken turn became.
+
+    The words live in ``ai_chat_messages``; this row is the call's own record of the turn, so a
+    reader can tell a spoken turn from a typed one without parsing the conversation, and an
+    interrupted answer can keep the reason it was never heard.
+    """
+    next_seq = (
+        await session.execute(
+            select(func.coalesce(func.max(VoiceTurnRow.sequence_number), 0)).where(
+                VoiceTurnRow.session_id == voice_session_id
+            )
+        )
+    ).scalar_one() + 1
+    row = VoiceTurnRow(
+        id=uuid.uuid4(),
+        session_id=voice_session_id,
+        tenant_id=tenant_id,
+        sequence_number=next_seq,
+        speaker=speaker,
+        state=state,
+        input_modality=VOICE_MODALITY,
+        output_modality=VOICE_MODALITY,
+        user_message_id=messages.user_message_id,
+        assistant_message_id=messages.assistant_message_id,
+        completion_reason=completion_reason,
+    )
+    session.add(row)
+    return row

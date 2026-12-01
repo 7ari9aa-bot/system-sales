@@ -21,6 +21,7 @@ from app.modules.ai.assistant.contracts import LIVE_VOICE, AssistantTurnInput, A
 from app.modules.ai.assistant.service import AssistantTurnService
 from app.modules.ai.chat import service as chat_service
 from app.modules.voice.application.session_thread import ensure_session_thread
+from app.modules.voice.application.transcript_sync import TurnMessages, record_voice_turn
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +68,7 @@ async def run_voice_turn(
                 message=reply,
             )
 
-    return await AssistantTurnService().run(
+    result = await AssistantTurnService().run(
         session,
         ctx,
         thread,
@@ -78,3 +79,20 @@ async def run_voice_turn(
             voice_session_id=session_id,
         ),
     )
+    # The call's own record of the turn. A failure here must not lose the answer the caller is
+    # already hearing: the conversation is the record of what was said, this row is the call's
+    # bookkeeping of how it arrived.
+    try:
+        await record_voice_turn(
+            session,
+            tenant_id=ctx.tenant_id,
+            voice_session_id=session_id,
+            messages=TurnMessages(
+                user_message_id=user_row.id,
+                assistant_message_id=getattr(result, "assistant_message_id", None),
+            ),
+            completion_reason=getattr(result, "status", None),
+        )
+    except Exception:  # noqa: BLE001 - the answer outranks the bookkeeping
+        logger.warning("voice.turn_row_not_written session=%s", session_id, exc_info=True)
+    return result
