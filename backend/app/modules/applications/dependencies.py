@@ -15,6 +15,7 @@ workspace does not lose is the application it paid for.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
@@ -22,6 +23,8 @@ from app.core.errors import PermissionDeniedError
 from app.modules.applications.access import AccessFacts, decide_access
 from app.modules.applications.manifests import get_manifest
 from app.modules.applications.repository import gather_facts
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,5 +87,19 @@ async def workspace_gate(application_key: str, ctx) -> GateResult:
     )
     result = evaluate(facts, application_key, provisioned=bool(facts.installation_states))
     if not result.allowed:
+        # The reason never reaches the caller (it would leak which gate closed to
+        # someone who may not own the product), so it has to land somewhere: a
+        # support question is "why is this screen missing", and this line is the
+        # only answer the platform has.
+        logger.info(
+            "application gate denied: %s",
+            result.reason,
+            extra={
+                "application_key": application_key,
+                "workspace_id": str(ctx.workspace_id),
+                "tenant_id": str(ctx.tenant_id),
+                "reason": result.reason,
+            },
+        )
         raise PermissionDeniedError(result.reason)
     return result
