@@ -29,3 +29,8 @@ https://api-production-8f51.up.railway.app/api/v1/webhooks/whatsapp
 
 - أرسل رسالة واتساب للرقم المسجل → لازم تظهر في الـ Inbox.
 - عدّل بايت واحد في الجسم (replay بلمسة) → 403 invalid signature.
+
+## القوالب
+
+شوف [whatsapp-templates.md](whatsapp-templates.md) — الأشكال المدعومة وقواعد ميتا لكل شكل،
+ومنها قالب طلب إذن المكالمة.

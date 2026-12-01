@@ -40,6 +40,7 @@ class TemplateUpsertRequest(BaseModel):
     carousel: list[dict] = Field(default_factory=list, max_length=10)
     limited_time_offer: dict | None = None
     authentication: dict | None = None
+    call_permission_request: bool = False
 
 
 class TemplateRejectRequest(BaseModel):
@@ -88,6 +89,7 @@ def _template_input(body: TemplateUpsertRequest) -> TemplateInput:
         carousel=tuple(body.carousel),
         limited_time_offer=body.limited_time_offer,
         authentication=body.authentication,
+        call_permission_request=body.call_permission_request,
     )
 
 

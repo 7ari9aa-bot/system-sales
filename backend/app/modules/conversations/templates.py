@@ -78,6 +78,9 @@ class TemplateInput:
     carousel: tuple[dict, ...] = ()
     limited_time_offer: dict | None = None
     authentication: dict | None = None
+    #: A template that asks the customer for permission to be called (Meta: a required body,
+    #: MARKETING or UTILITY only, no other interactive component beside it).
+    call_permission_request: bool = False
 
 
 def _validate(data: TemplateInput) -> None:
@@ -116,6 +119,7 @@ def _components_for(data: TemplateInput) -> list[dict]:
         carousel=list(data.carousel) or None,
         limited_time_offer=data.limited_time_offer,
         authentication=data.authentication,
+        call_permission_request=data.call_permission_request,
     )
 
 

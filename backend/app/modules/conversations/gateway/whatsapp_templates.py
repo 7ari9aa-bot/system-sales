@@ -20,7 +20,10 @@ The richer component shapes follow Meta's own reference pages, not memory:
 `templates/marketing-templates/media-card-carousel-templates` (2 to 10 cards),
 `templates/marketing-templates/limited-time-offer-templates` (MARKETING only, no footer),
 `templates/authentication-templates/authentication-templates` (OTP body, footer and button),
-`catalogs/catalog-template-messages` (the catalog button).
+`catalogs/catalog-template-messages` (the catalog button) and
+`templates/marketing-templates/call-permission-request-message-template` (the
+`call_permission_request` component: a required body, MARKETING or UTILITY only, and no other
+interactive component beside it).
 """
 
 from __future__ import annotations
@@ -67,6 +70,8 @@ CAROUSEL_MAX_CARDS = 10
 CAROUSEL_MAX_BUTTONS = 2
 HEADER_MEDIA_FORMATS = frozenset({"IMAGE", "VIDEO", "GIF", "DOCUMENT"})
 OTP_TYPES = frozenset({"COPY_CODE", "ONE_TAP", "ZERO_TAP"})
+#: Meta: only a MARKETING or UTILITY template may ask permission to call.
+CALL_PERMISSION_CATEGORIES = frozenset({"MARKETING", "UTILITY"})
 CODE_EXPIRATION_MIN_MINUTES = 1
 CODE_EXPIRATION_MAX_MINUTES = 90
 
@@ -218,6 +223,7 @@ def build_components(
     carousel: list[dict] | None = None,
     limited_time_offer: dict | None = None,
     authentication: dict | None = None,
+    call_permission_request: bool = False,
 ) -> list[dict]:
     """The `components` array Meta wants, validated against its limits.
 
@@ -228,6 +234,31 @@ def build_components(
     category = (category or "").upper() or None
     if category and category not in CATEGORIES:
         raise ValidationError("category is UTILITY, MARKETING or AUTHENTICATION")
+    if call_permission_request:
+        # Meta's own limits, quoted from the call permission request page: the component needs a
+        # body, the category must be MARKETING or UTILITY, and it cannot sit beside another
+        # interactive component. Refused here, before a review is spent on a template Meta
+        # would reject.
+        if category not in CALL_PERMISSION_CATEGORIES:
+            raise ValidationError(
+                "a call permission request template must be categorized MARKETING or UTILITY"
+            )
+        if not (body or "").strip():
+            raise ValidationError("a call permission request template needs a body")
+        if authentication is not None:
+            raise ValidationError(
+                "a call permission request cannot be combined with an OTP body"
+            )
+        if carousel:
+            raise ValidationError("a call permission request cannot be combined with a carousel")
+        if limited_time_offer is not None:
+            raise ValidationError(
+                "a call permission request cannot be combined with a limited-time offer"
+            )
+        if buttons:
+            raise ValidationError(
+                "a call permission request cannot be combined with buttons"
+            )
     if authentication is not None and (body or "").strip():
         raise ValidationError(
             "an OTP template's body is written by Meta: give the authentication options, not a body"
@@ -286,6 +317,10 @@ def build_components(
 
     if body_component:
         components.append(body_component)
+
+    if call_permission_request:
+        # Meta's own spelling: lowercase type, no fields at all.
+        components.append({"type": "call_permission_request"})
 
     if limited_time_offer is not None:
         components.append(
