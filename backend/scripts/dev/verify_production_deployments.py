@@ -11,6 +11,18 @@ import time
 import urllib.error
 import urllib.request
 
+# Build statuses that mean Northflank is still working, so a deploy is not finished yet.
+IN_FLIGHT_BUILD_STATUSES = (
+    "BUILDING",
+    "QUEUED",
+    "PENDING",
+    "CLONING",
+    "STARTING",
+    "UPLOADING",
+    "PUSHING",
+    "INITIALIZING",
+)
+
 ctx = ssl.create_default_context()
 
 # Load optional local .env.deploy if present
@@ -85,7 +97,7 @@ def check_northflank(max_wait_seconds: int = 240):
             build_st = st.get("build", {}).get("status")
             deploy_st = st.get("deployment", {}).get("status")
             print(f"  - Service {name}: build={build_st}, deployment={deploy_st}")
-            if build_st in ("BUILDING", "QUEUED", "PENDING", "CLONING", "STARTING", "UPLOADING", "PUSHING", "INITIALIZING"):
+            if build_st in IN_FLIGHT_BUILD_STATUSES:
                 any_building = True
                 all_ok = False
             elif build_st not in ("SUCCESS", "COMPLETED", "RUNNING"):
