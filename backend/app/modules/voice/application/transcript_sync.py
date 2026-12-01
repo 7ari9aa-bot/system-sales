@@ -223,6 +223,7 @@ async def sync_turn(
         await link_turn(session, turn_id=turn_id, messages=messages)
     return messages
 
+
 async def record_voice_turn(
     session: Any,
     *,

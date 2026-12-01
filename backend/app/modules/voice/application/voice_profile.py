@@ -232,6 +232,7 @@ def _language_name(code: str) -> str:
         "ko": "korean",
     }.get(code, code)
 
+
 async def shop_voice_settings(session, tenant_id) -> ShopVoiceSettings:
     """What the shop already knows about itself, read once when a call opens.
 

@@ -8,8 +8,11 @@ two token guides held real credentials. These checks make the cheap ones permane
 from __future__ import annotations
 
 import re
+import shutil
 import subprocess
 from pathlib import Path
+
+import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 DOCS = REPO / "docs"
@@ -115,3 +118,26 @@ def test_module_readmes_only_list_tables_that_exist() -> None:
             if f'"{table}"' not in code and f"'{table}'" not in code:
                 wrong.append(f"{mod.name}.{table}")
     assert not wrong, f"README lists tables missing from the code: {wrong}"
+
+
+def test_the_backend_tree_is_ruff_formatted() -> None:
+    """The format gate belongs in the suite, not only in CI shard 1.
+
+    Three pushes in a row turned main red on `ruff format --check` — a missing blank line
+    between two functions and a call the formatter would have joined onto one line — because
+    that check ran only on the runner, after the commit was already on main. A developer who
+    runs the suite now sees it before pushing.
+    """
+    ruff = shutil.which("ruff")
+    if ruff is None:  # the base install without the dev extra should not fail the suite
+        pytest.skip("ruff is not installed")
+    result = subprocess.run(
+        [ruff, "format", "--check", "app", "tests", "scripts"],
+        cwd=REPO / "backend",
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, (
+        "ruff format --check failed; run `ruff format app tests scripts`:\n"
+        f"{result.stdout}{result.stderr}"
+    )

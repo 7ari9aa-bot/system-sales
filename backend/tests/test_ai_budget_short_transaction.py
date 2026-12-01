@@ -50,9 +50,7 @@ async def test_a_marked_session_reserves_on_its_own_short_transaction(monkeypatc
         return uuid.uuid4()
 
     monkeypatch.setattr(budget_module, "_reserve_in_session", fake_reserve)
-    monkeypatch.setattr(
-        "app.core.db.get_sessionmaker", lambda: (lambda: _Ctx(own)), raising=False
-    )
+    monkeypatch.setattr("app.core.db.get_sessionmaker", lambda: lambda: _Ctx(own), raising=False)
 
     await budget_module.reserve_budget(caller, uuid.uuid4(), estimated_cost=1)
 
