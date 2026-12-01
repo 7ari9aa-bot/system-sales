@@ -55,6 +55,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/voice", tags=["voice"])
 
+
 # A voice session is opened by a signed-in shop user; the capability resolver then narrows the
 # scopes to what that user already holds, so this dependency is the floor, not the ceiling.
 # Opening a voice session is opening the assistant, so it asks for the same permission the text

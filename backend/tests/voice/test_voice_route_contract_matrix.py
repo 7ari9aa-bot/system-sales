@@ -65,9 +65,7 @@ def test_the_stream_is_a_websocket_not_an_http_route() -> None:
 
     assert STREAM_PATH not in http_paths
     websockets = [
-        route
-        for route in voice_sessions.router.routes
-        if getattr(route, "path", "") == STREAM_PATH
+        route for route in voice_sessions.router.routes if getattr(route, "path", "") == STREAM_PATH
     ]
     assert len(websockets) == 1, "the audio socket is missing or duplicated"
 

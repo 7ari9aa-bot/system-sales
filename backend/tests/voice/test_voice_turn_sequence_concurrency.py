@@ -85,14 +85,18 @@ async def test_turns_are_numbered_from_one_in_order(db, tenant_ctx) -> None:
     await db.flush()
 
     numbers = (
-        await db.execute(
-            sa.text(
-                "SELECT sequence_number FROM voice_turns WHERE session_id = :s "
-                "ORDER BY sequence_number"
-            ),
-            {"s": str(record.session_id)},
+        (
+            await db.execute(
+                sa.text(
+                    "SELECT sequence_number FROM voice_turns WHERE session_id = :s "
+                    "ORDER BY sequence_number"
+                ),
+                {"s": str(record.session_id)},
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     assert numbers == [1, 2, 3]
 
 

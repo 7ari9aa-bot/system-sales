@@ -39,18 +39,14 @@ async def _live_session(db, tenant_ctx, *, expires_at: dt.datetime):
         client_key=f"tab-{uuid.uuid4().hex[:8]}",
     )
     await db.execute(
-        sa.text(
-            "UPDATE voice_sessions SET state = 'ACTIVE', expires_at = :exp WHERE id = :id"
-        ),
+        sa.text("UPDATE voice_sessions SET state = 'ACTIVE', expires_at = :exp WHERE id = :id"),
         {"state": "ACTIVE", "exp": expires_at, "id": str(record.session_id)},
     )
     return record
 
 
 @pytest.mark.asyncio
-async def test_an_expired_call_is_closed_and_announced_on_the_real_database(
-    db, tenant_ctx
-) -> None:
+async def test_an_expired_call_is_closed_and_announced_on_the_real_database(db, tenant_ctx) -> None:
     past = dt.datetime.now(dt.UTC) - dt.timedelta(minutes=5)
     record = await _live_session(db, tenant_ctx, expires_at=past)
 
@@ -80,9 +76,7 @@ async def test_an_expired_call_is_closed_and_announced_on_the_real_database(
 
 
 @pytest.mark.asyncio
-async def test_an_unbound_query_sees_nothing_which_is_why_the_sweep_binds(
-    db, tenant_ctx
-) -> None:
+async def test_an_unbound_query_sees_nothing_which_is_why_the_sweep_binds(db, tenant_ctx) -> None:
     """لو ده رجع صفوف، يبقى الكنس ما كانش محتاج bind؛ بيرجع صفر فكان محتاج."""
     past = dt.datetime.now(dt.UTC) - dt.timedelta(minutes=5)
     await _live_session(db, tenant_ctx, expires_at=past)
