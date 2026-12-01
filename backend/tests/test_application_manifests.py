@@ -226,13 +226,43 @@ def test_an_unknown_application_raises_instead_of_opening() -> None:
         evaluate(AccessFacts(application_key="nope.nope"), "nope.nope")
 
 
-def test_an_unconfigured_workspace_is_the_documented_transition_case() -> None:
-    """Every account today has zero installations; closing them all at once is
-    a lockout, not enforcement. The reason says so out loud."""
+def test_an_unprovisioned_workspace_keeps_what_it_paid_for() -> None:
+    """No installation rows means the installation gates cannot speak. The
+    application the subscription includes is not lost because onboarding has not
+    run yet, and the reason says which case this was."""
     verdict = evaluate(
-        AccessFacts(application_key="retail.core"), "retail.core", workspace_configured=False
+        AccessFacts(
+            application_key="retail.core",
+            entitled_applications=frozenset({"retail.core"}),
+        ),
+        "retail.core",
+        provisioned=False,
     )
-    assert verdict == GateResult(True, "workspace_not_configured")
+    assert verdict == GateResult(True, "allowed_unprovisioned")
+
+
+def test_an_unprovisioned_workspace_still_does_not_get_what_it_did_not_buy() -> None:
+    """The transition case skips installation rows, not the subscription."""
+    verdict = evaluate(
+        AccessFacts(application_key="retail.purchasing"), "retail.purchasing", provisioned=False
+    )
+    assert not verdict.allowed
+    assert verdict.reason == "not_entitled"
+
+
+def test_an_unprovisioned_workspace_still_needs_the_application_it_depends_on() -> None:
+    """Skipping installation rows must not skip the dependency graph: purchasing
+    without the core it sits on is not a product anyone sold."""
+    verdict = evaluate(
+        AccessFacts(
+            application_key="retail.purchasing",
+            entitled_applications=frozenset({"retail.purchasing"}),
+        ),
+        "retail.purchasing",
+        provisioned=False,
+    )
+    assert not verdict.allowed
+    assert verdict.reason == "dependency_not_entitled:retail.core"
 
 
 def test_the_dependency_fails_loudly_until_a_facts_provider_is_wired() -> None:

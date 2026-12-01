@@ -61,8 +61,15 @@ class AccessDecision:
         return self.allowed
 
 
-def decide_access(facts: AccessFacts) -> AccessDecision:
-    """Apply every gate in order and stop at the first one that closes."""
+def decide_access(facts: AccessFacts, *, provisioned: bool = True) -> AccessDecision:
+    """Apply every gate in order and stop at the first one that closes.
+
+    ``provisioned`` is false for a workspace with no installation rows at all. Such
+    a workspace has nothing to check against, so the installation gates are skipped
+    — but everything that does not depend on installations still applies. The
+    subscription is one of those: a business that never paid for an application
+    does not get it just because onboarding has not run yet.
+    """
     key = facts.application_key
     if key not in REGISTRY:
         return AccessDecision(False, f"unknown_application:{key}")
@@ -82,14 +89,18 @@ def decide_access(facts: AccessFacts) -> AccessDecision:
     if key not in facts.entitled_applications:
         return AccessDecision(False, "not_entitled")
 
-    state = facts.installation_states.get(key)
-    if state is None:
-        return AccessDecision(False, "not_installed")
-    if state not in ACTIVE_INSTALLATION_STATES:
-        return AccessDecision(False, f"installation_{state}")
+    if provisioned:
+        state = facts.installation_states.get(key)
+        if state is None:
+            return AccessDecision(False, "not_installed")
+        if state not in ACTIVE_INSTALLATION_STATES:
+            return AccessDecision(False, f"installation_{state}")
 
     for dependency in manifest.dependencies:
-        if facts.installation_states.get(dependency) not in ACTIVE_INSTALLATION_STATES:
+        if (
+            provisioned
+            and facts.installation_states.get(dependency) not in ACTIVE_INSTALLATION_STATES
+        ):
             return AccessDecision(False, f"dependency_inactive:{dependency}")
         if dependency not in facts.entitled_applications:
             return AccessDecision(False, f"dependency_not_entitled:{dependency}")
@@ -98,4 +109,4 @@ def decide_access(facts: AccessFacts) -> AccessDecision:
         if capability not in facts.enabled_capabilities:
             return AccessDecision(False, f"capability_missing:{capability}")
 
-    return AccessDecision(True, "allowed")
+    return AccessDecision(True, "allowed" if provisioned else "allowed_unprovisioned")

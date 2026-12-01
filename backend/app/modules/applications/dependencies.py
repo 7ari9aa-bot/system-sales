@@ -6,10 +6,11 @@ the seam: it turns a facts provider into a dependency, so a route says
 one place instead of in every handler.
 
 One rule is deliberate and temporary: a workspace with no installation rows at
-all is treated as not yet configured and is allowed through. Every account that
-exists today has zero rows, so enforcing first would close every paid screen in
-production at once. The moment a workspace gets its first installation row, the
-gate is real for it — and the row is what onboarding writes.
+all is treated as not yet provisioned, so the installation gates cannot speak for
+it. It is not a free pass. Everything that does not depend on installation rows is
+still enforced, entitlement above all: an application the subscription does not
+include is refused whether or not onboarding has run. What an unprovisioned
+workspace does not lose is the application it paid for.
 """
 
 from __future__ import annotations
@@ -35,18 +36,18 @@ def evaluate(
     facts: AccessFacts,
     application_key: str,
     *,
-    workspace_configured: bool = True,
+    provisioned: bool = True,
 ) -> GateResult:
     """Decide one application for one workspace.
 
-    ``workspace_configured`` is the transition switch described in the module
-    docstring: false means no installations exist yet for this workspace, so the
-    gate cannot speak for it and says so in the reason.
+    ``provisioned`` is false when the workspace has no installation rows yet: the
+    installation gates are skipped, entitlement and the rest are not. The key is
+    validated either way, so a typo never reads as "no restriction".
     """
-    if not workspace_configured:
-        return GateResult(True, "workspace_not_configured")
     get_manifest(application_key)  # raises on an unknown key: fail closed
-    decision = decide_access(replace(facts, application_key=application_key))
+    decision = decide_access(
+        replace(facts, application_key=application_key), provisioned=provisioned
+    )
     return GateResult(decision.allowed, decision.reason)
 
 
@@ -81,9 +82,7 @@ async def workspace_gate(application_key: str, ctx) -> GateResult:
         workspace_id=ctx.workspace_id,
         application_key=application_key,
     )
-    if not facts.installation_states:
-        return evaluate(facts, application_key, workspace_configured=False)
-    result = evaluate(facts, application_key)
+    result = evaluate(facts, application_key, provisioned=bool(facts.installation_states))
     if not result.allowed:
         raise PermissionDeniedError(result.reason)
     return result
