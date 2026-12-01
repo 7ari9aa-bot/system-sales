@@ -119,6 +119,32 @@ async def installed(session: AsyncSession, *, workspace_id: uuid.UUID) -> dict[s
     return {key: state for key, state in rows}
 
 
+async def shop_profile(
+    session: AsyncSession, *, tenant_id: uuid.UUID, workspace_id: uuid.UUID | None
+) -> tuple[str | None, frozenset[str]]:
+    """The shop's vertical and the capabilities switched on for this workspace.
+
+    Both were left at the dataclass defaults (no industry, no capabilities), so two of
+    the gates in ``decide_access`` could never close: an application meant for one trade
+    was offered to every trade, and an application that needs a capability was refused
+    even to the shop that had switched that capability on. They are read through the
+    same resolver the screens use, so a gate and a screen cannot disagree about what the
+    shop can do.
+
+    Imported inside the function on purpose: the settings module reaches back into
+    tenancy, and this keeps the application gate out of that cycle at import time.
+    """
+    from app.modules.settings.capabilities import shop_capabilities
+
+    profile = await shop_capabilities(session, tenant_id, workspace_id=workspace_id)
+    vertical = profile.get("vertical")
+    capabilities = profile.get("capabilities") or {}
+    return (
+        vertical if isinstance(vertical, str) and vertical else None,
+        frozenset(name for name, on in capabilities.items() if on is True),
+    )
+
+
 async def gather_facts(
     session: AsyncSession,
     *,
@@ -128,9 +154,9 @@ async def gather_facts(
 ) -> AccessFacts:
     """The facts one gate needs.
 
-    Every field ``decide_access`` reads is filled here, including the two that
-    used to be left at their optimistic defaults (account operational, workspace
-    active). A gate whose facts never arrive is not a gate.
+    Every field ``decide_access`` reads is filled here, including the four that used
+    to be left at their optimistic defaults (account operational, workspace active,
+    industry, enabled capabilities). A gate whose facts never arrive is not a gate.
     """
     operational = await tenant_operational(session, tenant_id=tenant_id)
     active = (
@@ -139,6 +165,9 @@ async def gather_facts(
         else True
     )
     states = await installed(session, workspace_id=workspace_id) if workspace_id else {}
+    industry, capabilities = await shop_profile(
+        session, tenant_id=tenant_id, workspace_id=workspace_id
+    )
     return AccessFacts(
         application_key=application_key,
         tenant_operational=operational,
@@ -147,4 +176,6 @@ async def gather_facts(
             session, tenant_id=tenant_id, workspace_id=workspace_id
         ),
         installation_states=states,
+        industry=industry,
+        enabled_capabilities=capabilities,
     )

@@ -80,8 +80,12 @@ async def test_gather_facts_carries_the_account_and_workspace_state(monkeypatch)
     async def _entitled(session, *, tenant_id, workspace_id):  # noqa: ANN001, ARG001
         return frozenset({"retail.core"})
 
+    async def _profile(session, *, tenant_id, workspace_id):  # noqa: ANN001, ARG001
+        return ("apparel", frozenset({"variant_matrix"}))
+
     monkeypatch.setattr(repository, "installed", _installed)
     monkeypatch.setattr(repository, "entitled", _entitled)
+    monkeypatch.setattr(repository, "shop_profile", _profile)
 
     facts = await repository.gather_facts(
         _Session("suspended", True),
@@ -176,3 +180,94 @@ async def test_an_account_wide_subscription_covers_every_business() -> None:
     session = _Recording([])
     await repository.entitled(session, tenant_id=uuid.uuid4(), workspace_id=None)
     assert "subscriptions.workspace_id" not in session.statements[0]
+
+
+@pytest.mark.asyncio
+async def test_gather_facts_carries_the_trade_and_the_switches(monkeypatch) -> None:
+    """The vertical and the capabilities must reach the gate, not stay at their defaults.
+
+    Left empty, two gates in ``decide_access`` could never close: an application for one
+    trade was offered to every trade, and an application that needs a capability was
+    refused to the shop that had switched it on.
+    """
+
+    async def _installed(session, *, workspace_id):  # noqa: ANN001, ARG001
+        return {"retail.core": "active"}
+
+    async def _entitled(session, *, tenant_id, workspace_id):  # noqa: ANN001, ARG001
+        return frozenset({"retail.core"})
+
+    async def _profile(session, *, tenant_id, workspace_id):  # noqa: ANN001, ARG001
+        return ("pharmacy", frozenset({"lot_expiry"}))
+
+    monkeypatch.setattr(repository, "installed", _installed)
+    monkeypatch.setattr(repository, "entitled", _entitled)
+    monkeypatch.setattr(repository, "shop_profile", _profile)
+
+    facts = await repository.gather_facts(
+        _Session("active", True),
+        tenant_id=uuid.uuid4(),
+        workspace_id=uuid.uuid4(),
+        application_key="retail.core",
+    )
+    assert facts.industry == "pharmacy"
+    assert facts.enabled_capabilities == frozenset({"lot_expiry"})
+
+
+@pytest.mark.asyncio
+async def test_only_a_switch_that_is_really_on_counts(monkeypatch) -> None:
+    """A capability row that is off, or not a boolean, must not read as enabled."""
+
+    async def _shop_capabilities(session, tenant_id, *, workspace_id=None):  # noqa: ANN001, ARG001
+        return {
+            "vertical": "apparel",
+            "capabilities": {"variant_matrix": True, "lot_expiry": False, "modifiers": "yes"},
+        }
+
+    from app.modules.settings import capabilities as settings_capabilities
+
+    monkeypatch.setattr(settings_capabilities, "shop_capabilities", _shop_capabilities)
+    vertical, enabled = await repository.shop_profile(
+        _Session(), tenant_id=uuid.uuid4(), workspace_id=uuid.uuid4()
+    )
+    assert vertical == "apparel"
+    assert enabled == frozenset({"variant_matrix"})
+
+
+@pytest.mark.asyncio
+async def test_an_unknown_trade_does_not_invent_one(monkeypatch) -> None:
+    """A missing vertical stays None so the industry gate is skipped, not guessed."""
+
+    async def _shop_capabilities(session, tenant_id, *, workspace_id=None):  # noqa: ANN001, ARG001
+        return {"vertical": "", "capabilities": {}}
+
+    from app.modules.settings import capabilities as settings_capabilities
+
+    monkeypatch.setattr(settings_capabilities, "shop_capabilities", _shop_capabilities)
+    vertical, enabled = await repository.shop_profile(
+        _Session(), tenant_id=uuid.uuid4(), workspace_id=None
+    )
+    assert vertical is None
+    assert enabled == frozenset()
+
+
+def test_the_capability_gate_opens_for_the_shop_that_switched_it_on() -> None:
+    """End to end on the decision: same application, two trades, different answer."""
+    from app.modules.applications.access import AccessFacts, decide_access
+
+    base = {
+        "application_key": "retail.inventory_advanced",
+        "entitled_applications": frozenset(
+            {"retail.core", "retail.warehouse", "retail.inventory_advanced"}
+        ),
+        "installation_states": {
+            "retail.core": "active",
+            "retail.warehouse": "active",
+            "retail.inventory_advanced": "active",
+        },
+    }
+    pharmacy = decide_access(AccessFacts(**base, enabled_capabilities=frozenset({"lot_expiry"})))
+    clothes = decide_access(AccessFacts(**base, enabled_capabilities=frozenset({"variant_matrix"})))
+
+    assert pharmacy.allowed is True, pharmacy.reason
+    assert clothes.reason == "capability_missing:lot_expiry"
