@@ -134,7 +134,7 @@ const FLOOR_FRAG = /* glsl */ `
     float line = 1.0 - min(min(grid.x, grid.y), 1.0);
     float fade = smoothstep(9.0, 1.0, length(vWorld.xz));
     float wave = 0.5 + 0.5 * sin(length(vWorld.xz) * 1.4 - uTime * 1.6);
-    vec3 color = uColor * (0.25 + uEnergy * 0.8);
+    vec3 color = uColor * (0.5 + uEnergy * 0.6);
     gl_FragColor = vec4(color, (line * fade * (0.35 + wave * 0.35)) * (0.35 + uEnergy * 0.5));
   }
 `;

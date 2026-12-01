@@ -23,8 +23,8 @@ export const ORB_STATES = {
  */
 export const WARM_PALETTE = {
   skyTop: "#8a5a35",
-  skyBottom: "#2b1a10",
-  floor: "#3a2415",
+  skyBottom: "#3d2214",
+  floor: "#6b3f22",
   stars: "#ffe3c4",
 };
 
@@ -130,8 +130,8 @@ export function cameraRig({ pointerX = 0, pointerY = 0, energy = 0, time = 0, dr
   return {
     x: px * 0.9 + dx * 1.5 + drift,
     y: 0.62 + py * 0.4 + dy * 0.8 + Math.cos(t * 0.19) * 0.05,
-    z: 8.8 - e * 0.6 - Math.abs(dx) * 0.35,
-    lookY: 1.55 + py * 0.2 - dy * 0.35,
+    z: 9.8 - e * 0.6 - Math.abs(dx) * 0.35,
+    lookY: 1.75 + py * 0.2 - dy * 0.35,
   };
 }
 
