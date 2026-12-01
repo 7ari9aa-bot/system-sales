@@ -21,9 +21,7 @@ LOG = "app.modules.applications.dependencies"
 
 
 def _ctx() -> SimpleNamespace:
-    return SimpleNamespace(
-        session=object(), tenant_id=uuid.uuid4(), workspace_id=uuid.uuid4()
-    )
+    return SimpleNamespace(session=object(), tenant_id=uuid.uuid4(), workspace_id=uuid.uuid4())
 
 
 async def _facts(monkeypatch: pytest.MonkeyPatch, facts: AccessFacts) -> SimpleNamespace:

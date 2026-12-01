@@ -160,9 +160,10 @@ async def test_a_subscription_pinned_to_another_business_does_not_count() -> Non
     """Shop B must not inherit the plan sold to shop A in the same account."""
     workspace = uuid.uuid4()
     session = _Recording([])
-    assert await repository.entitled(
-        session, tenant_id=uuid.uuid4(), workspace_id=workspace
-    ) == frozenset()
+    assert (
+        await repository.entitled(session, tenant_id=uuid.uuid4(), workspace_id=workspace)
+        == frozenset()
+    )
     assert session.statements, "no query ran"
     sql = session.statements[0]
     assert "subscriptions.workspace_id" in sql, "the subscription read is not workspace-scoped"
