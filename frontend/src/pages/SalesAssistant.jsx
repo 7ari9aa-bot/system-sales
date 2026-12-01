@@ -39,6 +39,7 @@ import {
 } from "@/components/salesAssistant/progressSteps";
 import { api } from "@/lib/api";
 import { useI18n, useT } from "@/lib/i18n";
+import { createTurnKeys } from "@/components/salesAssistant/turnKeys";
 
 /** مفاتيح الكاش دقيقة عشان الإبطال يستهدف مفتاح واحد — لا prefix invalidation
  *  (الدرس: صفحة اتحطّت لأن invalidate لاحق مفاتيح ماينتميش ليها). */
@@ -150,6 +151,10 @@ export default function SalesAssistant() {
   const [outgoing, setOutgoing] = React.useState(null);
   const [sendError, setSendError] = React.useState(null);
 
+  // مفاتيح الإرسال: مفتاح واحد لكل سؤال لحد ما يترد عليه.
+  const turnKeysRef = React.useRef(null);
+  if (!turnKeysRef.current) turnKeysRef.current = createTurnKeys();
+
   const createThread = useMutation({
     mutationFn: (payload) => api("/ai/sales-chat/threads", { method: "POST", body: payload }),
     onSuccess: (thread) => {
@@ -168,6 +173,7 @@ export default function SalesAssistant() {
       }),
     onSuccess: (_data, vars) => {
       setOutgoing(null);
+      turnKeysRef.current.release({ threadId: vars.id, content: vars.content });
       invalidateThread(vars.id);
     },
     onError: (_err, vars) => {
@@ -229,7 +235,8 @@ export default function SalesAssistant() {
     setSendError(null);
     setDrafts((d) => ({ ...d, [activeId ?? "new"]: "" }));
     setOutgoing({ threadId: activeId, content });
-    const key = `${activeId ?? "new"}:${Date.now()}`;
+    // مفتاح ثابت للسؤال عبر المحاولات: إعادة الإرسال بعد timeout هي نفس السؤال مش سؤال جديد.
+    const key = turnKeysRef.current.keyFor({ threadId: activeId, content });
     if (!activeId) {
       createThread.mutate({}, {
         onSuccess: (thread) => {
