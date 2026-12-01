@@ -12,6 +12,7 @@ from __future__ import annotations
 import pytest
 
 from app.core.errors import ValidationError
+from app.modules.ai.agents.sales_intelligence.permissions import asking_with
 from app.modules.ai.agents.sales_intelligence.tools import (
     _si_breakdown,
     _si_compare_periods,
@@ -162,3 +163,14 @@ async def test_the_registered_si_metric_explains_a_composite_metric(db, tenant_c
         db, tenant_ctx.tenant_id, mode="explain", metric_name="aov"
     )
     assert out["status"] == "ok"
+
+@pytest.fixture(autouse=True)
+def _the_owner_asking():
+    """These tests are about the numbers, not the gate: they ask as a shop owner may.
+
+    ``si_metric`` now guards money metrics with ``finance:read`` the way ``si_finance`` does, so a
+    test that reads revenue has to say who is asking. The refusal itself is pinned in
+    ``tests/test_si_money_metrics_need_finance.py``.
+    """
+    with asking_with({"analytics:read", "finance:read", "purchasing:read"}):
+        yield

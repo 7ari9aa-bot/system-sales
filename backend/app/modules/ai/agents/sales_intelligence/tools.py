@@ -127,6 +127,48 @@ def _computable_metric(name: str) -> None:
         )
 
 
+def _money_metrics() -> frozenset[str]:
+    """The registered metrics that are money, decided by each metric's own definition.
+
+    A hand-written list would drift the moment a metric is added, so the answer comes from the
+    registry the compiler already reads: ``semantic_type`` is what makes a metric money.
+    """
+    all_metrics, _, _ = _metric_registry()
+    return frozenset(
+        name for name, definition in all_metrics().items()
+        if getattr(definition, "semantic_type", None) == "money"
+    )
+
+
+def _may_read_money() -> bool:
+    from app.modules.ai.agents.sales_intelligence.permissions import held
+
+    return "finance:read" in held()
+
+
+def _guard_money_metrics(names: list[str], *, mode: str) -> None:
+    """Refuse a money metric to an asker without ``finance:read``, in the words it can relay.
+
+    ``si_metric`` reaches the same money ``si_finance`` guards, so it needs the same permission:
+    without this, a user with analytics but not finance could read revenue and refunds by asking
+    for the metric instead of the finance report. The check is per metric, from the registry, so
+    a new money metric is covered the day it is defined.
+    """
+    from app.modules.ai.agents.sales_intelligence.permissions import held
+
+    money = _money_metrics()
+    if "finance:read" in held():
+        return
+    for name in names:
+        if name in money:
+            # The permission is named, not just the refusal: the model relays this line to the
+            # owner, and "not allowed" without the code leaves them nothing to grant.
+            raise ValidationError(
+                f"reading {name} ({mode}) needs the finance:read permission, "
+                "which the owner does not hold"
+            )
+
+
 def _window_days(start: datetime, end: datetime) -> int:
     """The length of a measured window in calendar days, the way the owner counts them.
 
@@ -454,8 +496,14 @@ async def _si_metric(
         return await _si_activity(session, tenant_id, view=view, days=days, limit=limit)
     if mode in _MODES_WITH_A_METRIC and not (metric_name or "").strip():
         raise ValidationError(f"mode={mode} needs metric_name: the metric to look at")
-    names = _metric_names(metric_name) if mode in _MODES_WITH_A_METRIC else []
-    names = _with_the_core_sales_metrics(names, mode, channel=channel)
+    requested = _metric_names(metric_name) if mode in _MODES_WITH_A_METRIC else []
+    _guard_money_metrics(requested, mode=mode)
+    names = _with_the_core_sales_metrics(requested, mode, channel=channel)
+    if not _may_read_money():
+        # The bundle exists so one question costs one call, not to hand revenue to an asker who
+        # may not read it: the money members are dropped rather than failing the whole question.
+        money = _money_metrics()
+        names = [n for n in names if n not in money]
     if len(names) > 1:
         return await _several_metrics(
             session,

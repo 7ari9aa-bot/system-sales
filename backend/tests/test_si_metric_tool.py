@@ -16,6 +16,7 @@ import pytest
 
 from app.core.errors import ValidationError
 from app.modules.ai.agents.sales_intelligence import tools as T
+from app.modules.ai.agents.sales_intelligence.permissions import asking_with
 from app.modules.ai.tools import get_tool
 from app.modules.customers.models import Customer
 from app.modules.orders.models import Order
@@ -288,3 +289,14 @@ async def test_activity_still_refuses_a_wrong_view_and_names_the_valid_ones(db, 
 async def test_every_valid_focus_still_runs(db, tenant_ctx, focus):
     out = await T._si_metric(db, tenant_ctx.tenant_id, mode="why", focus=focus)
     assert isinstance(out, dict)
+
+@pytest.fixture(autouse=True)
+def _the_owner_asking():
+    """These tests are about the numbers, not the gate: they ask as a shop owner may.
+
+    ``si_metric`` now guards money metrics with ``finance:read`` the way ``si_finance`` does, so a
+    test that reads revenue has to say who is asking. The refusal itself is pinned in
+    ``tests/test_si_money_metrics_need_finance.py``.
+    """
+    with asking_with({"analytics:read", "finance:read", "purchasing:read"}):
+        yield

@@ -12,6 +12,7 @@ import pytest
 
 from app.core.errors import ValidationError
 from app.modules.ai.agents.sales_intelligence import tools as T
+from app.modules.ai.agents.sales_intelligence.permissions import asking_with
 from tests.test_si_metric_tool import _orders, _same
 
 pytestmark = pytest.mark.usefixtures("db")
@@ -198,3 +199,14 @@ async def test_a_channel_question_still_works_and_stays_one_metric(db, tenant_ct
         channel="web",
     )
     assert {f["metric"] for f in r["facts"]} == {"orders_placed"}
+
+@pytest.fixture(autouse=True)
+def _the_owner_asking():
+    """These tests are about the numbers, not the gate: they ask as a shop owner may.
+
+    ``si_metric`` now guards money metrics with ``finance:read`` the way ``si_finance`` does, so a
+    test that reads revenue has to say who is asking. The refusal itself is pinned in
+    ``tests/test_si_money_metrics_need_finance.py``.
+    """
+    with asking_with({"analytics:read", "finance:read", "purchasing:read"}):
+        yield
