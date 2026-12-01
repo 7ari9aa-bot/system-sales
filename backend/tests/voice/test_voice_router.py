@@ -221,7 +221,9 @@ class TestCallLifecycleIsAnnounced:
         ctx = _ctx()
         response = await api.start_session(ctx, api.StartSessionRequest(client_key="tab-a"))
 
-        events = [row for row in ctx.session.added if getattr(row, "stream", "") == "voice.sessions"]
+        events = [
+            row for row in ctx.session.added if getattr(row, "stream", "") == "voice.sessions"
+        ]
         assert len(events) == 1
         payload = events[0].payload
         assert payload["session_id"] == str(response.session_id)
@@ -240,7 +242,9 @@ class TestCallLifecycleIsAnnounced:
         await api.start_session(second_ctx, body)
 
         resumed = [
-            row for row in second_ctx.session.added if getattr(row, "stream", "") == "voice.sessions"
+            row
+            for row in second_ctx.session.added
+            if getattr(row, "stream", "") == "voice.sessions"
         ]
         assert len(resumed) == 1
         assert resumed[0].payload["event"] == "resumed"
@@ -251,5 +255,7 @@ class TestCallLifecycleIsAnnounced:
         ctx = _ctx()
         await api.start_session(ctx, api.StartSessionRequest())
 
-        events = [row for row in ctx.session.added if getattr(row, "stream", "") == "voice.sessions"]
+        events = [
+            row for row in ctx.session.added if getattr(row, "stream", "") == "voice.sessions"
+        ]
         assert [row.payload["event"] for row in events] == ["started"]
