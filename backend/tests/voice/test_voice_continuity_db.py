@@ -103,8 +103,15 @@ async def test_another_shops_thread_is_never_adopted(db, tenant_ctx) -> None:
     other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Shop")
     db.add(other)
     await db.flush()
+    # The row must BELONG to the other shop: voice_sessions is RLS-forced, so inserting it while
+    # bound to a different tenant is refused — and a test that only passes because the row went
+    # in under the wrong tenant proves nothing about isolation.
     await bind_tenant(db, other.id)
-    their_session = await _session(db, tenant_ctx)
+    their_session = await _session(
+        db,
+        type("Ctx", (), {"tenant_id": other.id, "user": tenant_ctx.user})(),
+    )
+    await bind_tenant(db, tenant_ctx.tenant_id)
 
     with pytest.raises(NotFoundError):
         await ensure_session_thread(

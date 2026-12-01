@@ -162,6 +162,38 @@ async def _reconcile_messenger_backfill() -> int:
     return await sweep_messenger_backfill()
 
 
+async def _sweep_voice_sessions(close_fn_name: str) -> int:
+    """Run one voice reaper over every active tenant, one bound transaction each.
+
+    voice_sessions carries ENABLE + FORCE row level security, so an app-role session with no
+    app.tenant_id set matches ZERO rows: a sweep written as a single unbound query looks healthy
+    and closes nothing, which is worse than no sweep at all because the log says it ran. The
+    enumeration therefore rides the global Tenant table (the only cross-tenant read the app role
+    is allowed) and each tenant's close runs in its own bound transaction, so one tenant's failure
+    cannot roll the others back.
+    """
+    from app.core.db import bind_tenant, get_sessionmaker
+    from app.modules.identity.models import Tenant
+    from app.modules.voice.application import session_reaper
+    from app.modules.voice.application.session_manager import VoiceSessionManager
+    from app.modules.voice.infrastructure.sql_store import SqlSessionStore
+
+    close_fn = getattr(session_reaper, close_fn_name)
+    async with get_sessionmaker()() as session:
+        tenant_ids = (
+            (await session.execute(select(Tenant.id).where(Tenant.is_active))).scalars().all()
+        )
+
+    closed = 0
+    for tenant_id in tenant_ids:
+        async with get_sessionmaker()() as session:
+            async with session.begin():
+                await bind_tenant(session, tenant_id)
+                manager = VoiceSessionManager(SqlSessionStore(session))
+                closed += await close_fn(session, manager=manager)
+    return closed
+
+
 async def _close_stale_voice_sessions() -> int:
     """A call that never reached audio must not sit open forever.
 
@@ -169,16 +201,7 @@ async def _close_stale_voice_sessions() -> int:
     live: interrupt and close ran against a call that never happened, and anything counting live
     calls counted it. Reaped by the manager itself, and announced in the same transaction.
     """
-    from app.core.db import get_sessionmaker
-    from app.modules.voice.application.session_manager import VoiceSessionManager
-    from app.modules.voice.application.session_reaper import close_stale_setup_sessions
-    from app.modules.voice.infrastructure.sql_store import SqlSessionStore
-
-    async with get_sessionmaker()() as session:
-        manager = VoiceSessionManager(SqlSessionStore(session))
-        closed = await close_stale_setup_sessions(session, manager=manager)
-        await session.commit()
-        return closed
+    return await _sweep_voice_sessions("close_stale_setup_sessions")
 
 
 async def _close_expired_voice_sessions() -> int:
@@ -188,16 +211,7 @@ async def _close_expired_voice_sessions() -> int:
     proving it is alive runs out. Closing it is what stops a dead call from counting as live and
     from keeping a session row open forever.
     """
-    from app.core.db import get_sessionmaker
-    from app.modules.voice.application.session_manager import VoiceSessionManager
-    from app.modules.voice.application.session_reaper import close_expired_live_sessions
-    from app.modules.voice.infrastructure.sql_store import SqlSessionStore
-
-    async with get_sessionmaker()() as session:
-        manager = VoiceSessionManager(SqlSessionStore(session))
-        closed = await close_expired_live_sessions(session, manager=manager)
-        await session.commit()
-        return closed
+    return await _sweep_voice_sessions("close_expired_live_sessions")
 
 
 async def _sync_whatsapp_template_status() -> int:
