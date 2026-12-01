@@ -144,7 +144,7 @@ export default function ProductsCatalogPage() {
             <Link to="/inventory/import" className={GHOST}>
               <Upload className="h-4 w-4" /> استيراد من Excel
             </Link>
-            <Link to={addHref} className={PRIMARY}>
+            <Link to={addHref} data-testid="catalog-add-product" className={PRIMARY}>
               <Plus className="h-4 w-4" /> إضافة منتج
             </Link>
           </div>
@@ -210,7 +210,7 @@ export default function ProductsCatalogPage() {
                   : "وسّع البحث أو أزل فلتر الحالة لترى المؤرشف والمسودة."}
               </p>
               <div className="flex flex-wrap justify-center gap-2">
-                <Link to={addHref} className={PRIMARY}><Plus className="h-4 w-4" /> إضافة منتج</Link>
+                <Link to={addHref} data-testid="catalog-add-product-empty" className={PRIMARY}><Plus className="h-4 w-4" /> إضافة منتج</Link>
                 <Link to="/inventory/import" className={GHOST}><Upload className="h-4 w-4" /> استيراد من Excel</Link>
               </div>
             </div>
