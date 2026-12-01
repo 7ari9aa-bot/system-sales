@@ -159,6 +159,18 @@ async function defaultWsFactory(url) {
  *  المتصفح بيسيب الطلب معلّق لو نافذة الإذن اتفتحت وما اتجاوبتش (أو التاب مش في المقدمة). */
 export const MIC_TIMEOUT_MS = 12000;
 
+/** إعادة الاتصال: هزة نت مش نهاية مكالمة.
+ *
+ *  السوكت لما بيقفل من غير أمر منّا كانت المكالمة تخلص وكل السياق يروح، مع إن الجلسة لسه
+ *  موجودة على السيرفر والتذكرة بتتصدر من جديد لنفس الجلسة. محاولتين ورا بعض كفاية لهزة
+ *  قصيرة، والتأخير بيدي الشبكة فرصة قبل ما نستسلم.
+ */
+export const RECONNECT_ATTEMPTS = 2;
+export const RECONNECT_DELAY_MS = 1200;
+
+/** أكواد القفل اللي مفيش فايدة من إعادة المحاولة فيها: صلاحية مرفوضة أو رانتايم مش مظبّط. */
+const FATAL_CLOSE_CODES = new Set([1008, 1011]);
+
 /** كل سبب فشل للمايك وترجمته لتعليمة واحدة تنفّذها. الشاشة ما بتعرضش رسالة المتصفح الإنجليزي. */
 export const MIC_ERROR_TEXT = {
   mic_denied: "المتصفح رفض إذن الميكروفون. اسمح بالوصول من أيقونة القفل ثم افتح المكالمة من جديد.",
@@ -346,6 +358,8 @@ export async function startBrowserCall({
   onMicError = () => {},
   onTranscript = () => {},
   openTimeoutMs = 8000,
+  reconnectAttempts = RECONNECT_ATTEMPTS,
+  reconnectDelayMs = RECONNECT_DELAY_MS,
 } = {}) {
   const state = { value: STREAM_STATE.IDLE };
   const setState = (next) => {
@@ -424,8 +438,7 @@ export async function startBrowserCall({
   // صوت المساعد: كل دلتا PCM16 بتتعدّ قبل ما تتشغّل. العدّاد هو الدليل إن الصوت راجع
   // فعلاً — من غيره "أنت تتحدث الآن" بتثبت إن السوكت فتح بس، مش إن حد سمع حاجة.
   const audio = { frames: 0, bytes: 0 };
-  socket.binaryType = "arraybuffer";
-  socket.onmessage = (event) => {
+  const onMessage = (event) => {
     if (typeof event?.data === "string") {
       // إطار نصي: كلام مش صوت. ما بيدخلش السمّاعة ولا بيتحسب في عدّاد الحزم.
       const line = parseTranscriptFrame(event.data);
@@ -443,6 +456,8 @@ export async function startBrowserCall({
       onLevel({ assistant: pcm16Level(event.data) });
     }
   };
+  socket.onmessage = onMessage;
+  socket.binaryType = "arraybuffer";
 
   // مكالمة "شغالة" معناها السوكت مفتوح فعلاً. قبل كده كنا بنعلن LIVE بعد ما المايك
   // يفتح، فالشاشة كانت بتقول "أنت تتحدث الآن" والسوكت لسه معلّق في الهاندشيك من غير
@@ -457,6 +472,92 @@ export async function startBrowserCall({
     clearTimeout(timer);
     resolveOpen(value);
   };
+
+  // محاولات إعادة الاتصال المتبقية. بتتصفّر لما السوكت يرجع، فمكالمة طويلة بتقدر تستحمل
+  // أكتر من هزة واحدة من غير ما تتحول لمحاولات لا نهائية.
+  let reconnectsLeft = reconnectAttempts;
+  // السوكت الأول لو قفل قبل ما يفتح، إعادة الاتصال بتشتغل بدل ما المكالمة تفشل من أول هزة.
+  let retryPending = false;
+  let resolveRetry = null;
+  const retryDone = new Promise((resolve) => {
+    resolveRetry = resolve;
+  });
+
+  /** سوكت اتقفل: يا إما إحنا اللي قفلناه، يا إما الشبكة، يا إما رفض نهائي. */
+  const onSocketClose = (from, code) => {
+    closeCode = code ?? null;
+    onSocket({ type: "close", code: closeCode });
+    if (stopped || from !== socket) return;
+    socket = null;
+    if (FATAL_CLOSE_CODES.has(closeCode) || reconnectsLeft <= 0) {
+      cleanup();
+      setState(streamStateForClose(closeCode));
+      return;
+    }
+    // نفس الجلسة: تذكرة جديدة ومسار صوت جديد، والترانسكريبت والسياق زي ما هما.
+    reconnectsLeft -= 1;
+    retryPending = true;
+    setState(STREAM_STATE.OPENING);
+    setTimeout(async () => {
+      const back = await reopen();
+      resolveRetry?.(Boolean(back) && !stopped);
+      if (stopped) return;
+      if (back) {
+        setState(STREAM_STATE.LIVE);
+        return;
+      }
+      cleanup();
+      setState(streamStateForClose(closeCode));
+    }, reconnectDelayMs);
+  };
+
+  /** فتح سوكت جديد على نفس الجلسة، بنفس المايك ونفس السمّاعة. */
+  async function reopen() {
+    let granted = null;
+    try {
+      granted = await requestStreamTicket(sessionId, { apiFn });
+    } catch {
+      return false;
+    }
+    if (!granted) return false;
+    let next;
+    try {
+      next = await wsFactory(
+        `${websocketUrl(granted.path)}?ticket=${encodeURIComponent(granted.ticket)}`
+      );
+    } catch {
+      return false;
+    }
+    socket = next;
+    next.binaryType = "arraybuffer";
+    next.onmessage = onMessage;
+    next.onerror = () => onSocket({ type: "error" });
+    next.onclose = (event) => onSocketClose(next, event?.code ?? null);
+    const isOpen = await new Promise((resolve) => {
+      const wait = setTimeout(() => resolve(next.readyState === 1), openTimeoutMs);
+      const done = (value) => {
+        clearTimeout(wait);
+        resolve(value);
+      };
+      next.onopen = () => {
+        onSocket({ type: "reopen" });
+        done(true);
+      };
+      next.onerror = () => {
+        onSocket({ type: "error" });
+        done(false);
+      };
+      if (next.readyState === 1) {
+        onSocket({ type: "reopen" });
+        done(true);
+      }
+    });
+    if (!isOpen) return false;
+    // الاتصال رجع: محاولات الإعادة بتترجع كاملة للمرة الجاية.
+    reconnectsLeft = reconnectAttempts;
+    return true;
+  }
+
   socket.onopen = () => {
     onSocket({ type: "open" });
     settle(true);
@@ -466,11 +567,8 @@ export async function startBrowserCall({
     settle(false);
   };
   socket.onclose = (event) => {
-    closeCode = event?.code ?? null;
-    onSocket({ type: "close", code: closeCode });
-    cleanup();
-    setState(streamStateForClose(closeCode));
     settle(false);
+    onSocketClose(socket, event?.code ?? null);
   };
   // سوكت اتبنى مفتوح خلاص (بينضرب في التستات وفي متصفحات نادرة): مفيش استنى.
   if (socket.readyState === 1) {
@@ -479,6 +577,44 @@ export async function startBrowserCall({
   }
 
   if (!(await opened)) {
+    // السوكت قفل قبل ما يفتح وفي محاولة إعادة مجدولة: بنستناها بدل ما نعلن الفشل.
+    if (retryPending && (await retryDone)) {
+      setState(STREAM_STATE.LIVE);
+      return {
+        stop: () => {
+          cleanup();
+          setState(STREAM_STATE.CLOSED);
+        },
+        resumeMic: async () => {
+          try {
+            await mic.resume?.();
+          } catch {
+            /* الفشل هنا معناه المايك لسه ساكت، والشاشة بتفضل تقول كده */
+          }
+          return !mic.isSuspended?.();
+        },
+        get audio() {
+          return { frames: audio.frames, bytes: audio.bytes };
+        },
+        interrupt: () => {
+          try {
+            player.stop();
+          } catch {
+            /* الصوت بيتوقف حتى لو حصل خطأ */
+          }
+          try {
+            if (socket && socket.readyState === 1) {
+              socket.send(JSON.stringify({ type: "interrupt" }));
+            }
+          } catch {
+            /* لو الإرسال فشل، المكالمة مكمّلة زي ما هي */
+          }
+        },
+        get state() {
+          return state.value;
+        },
+      };
+    }
     onSocket({ type: "unopened", code: closeCode });
     if (!stopped) setState(closeCode === null ? STREAM_STATE.FAILED : streamStateForClose(closeCode));
     cleanup();

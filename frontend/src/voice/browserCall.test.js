@@ -617,3 +617,118 @@ describe("closeVoiceSession", () => {
     expect(apiFn).not.toHaveBeenCalled();
   });
 });
+
+
+describe("reconnect — a dropped socket is not the end of the call", () => {
+  const tick = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  async function started({ sockets, notes = [], ...options } = {}) {
+    const mic = fakeMic();
+    const player = fakePlayer();
+    const apiFn = vi.fn(ticketOk);
+    const call = await startBrowserCall({
+      sessionId: SESSION,
+      apiFn,
+      wsFactory: async () => sockets.shift(),
+      micFactory: () => mic,
+      playerFactory: () => player,
+      onSocket: (event) => notes.push(event.type),
+      reconnectDelayMs: 0,
+      ...options,
+    });
+    return { call, apiFn, mic, player, notes };
+  }
+
+  it("reconnects on the same session instead of ending the call", async () => {
+    // تذكرة جديدة لنفس الجلسة: السياق والترانسكريبت ما بيروحوش مع هزة الشبكة.
+    const first = fakeSocket();
+    const second = fakeSocket();
+    const { call, apiFn, notes } = await started({ sockets: [first, second] });
+
+    first.readyState = 3;
+    first.onclose({ code: 1006 });
+    await tick();
+
+    expect(apiFn).toHaveBeenCalledTimes(2);
+    expect(apiFn).toHaveBeenLastCalledWith(`/voice/sessions/${SESSION}/stream-ticket`, {
+      method: "POST",
+    });
+    expect(call.state).toBe(STREAM_STATE.LIVE);
+    expect(notes).toContain("reopen");
+  });
+
+  it("does not reconnect a call the caller closed", async () => {
+    const first = fakeSocket();
+    const { call, apiFn, mic } = await started({ sockets: [first] });
+
+    call.stop();
+    first.onclose({ code: 1000 });
+    await tick();
+
+    expect(apiFn).toHaveBeenCalledTimes(1);
+    expect(mic.stop).toHaveBeenCalled();
+    expect(call.state).toBe(STREAM_STATE.CLOSED);
+  });
+
+  it("gives up on a refused socket instead of retrying a permission it will not get", async () => {
+    const first = fakeSocket();
+    const { call, apiFn } = await started({ sockets: [first] });
+
+    first.readyState = 3;
+    first.onclose({ code: 1008 });
+    await tick();
+
+    expect(apiFn).toHaveBeenCalledTimes(1);
+    expect(call.state).toBe(STREAM_STATE.REFUSED);
+  });
+
+  it("ends the call when the attempts are used up", async () => {
+    const first = fakeSocket();
+    const { call, apiFn } = await started({ sockets: [first], reconnectAttempts: 0 });
+
+    first.readyState = 3;
+    first.onclose({ code: 1006 });
+    await tick();
+
+    expect(apiFn).toHaveBeenCalledTimes(1);
+    expect(call.state).toBe(STREAM_STATE.CLOSED);
+  });
+
+  it("keeps the microphone it already has, and does not open a second one", async () => {
+    const first = fakeSocket();
+    const second = fakeSocket();
+    const { call, mic } = await started({ sockets: [first, second] });
+
+    first.readyState = 3;
+    first.onclose({ code: 1006 });
+    await tick();
+
+    expect(mic.start).toHaveBeenCalledTimes(1);
+    expect(mic.stop).not.toHaveBeenCalled();
+    expect(call.state).toBe(STREAM_STATE.LIVE);
+  });
+
+  it("reconnects the very first socket too, before it ever opened", async () => {
+    // السوكت الأول قفل قبل ما يفتح: المكالمة كانت بتفشل من أول محاولة. البداية نفسها
+    // لسه معلّقة على السوكت، فبنمسك الـpromise ونقفل السوكت من برّه.
+    const first = { ...fakeSocket(), readyState: 0 };
+    const second = fakeSocket();
+    const queue = [first, second];
+    const apiFn = vi.fn(ticketOk);
+    const pending = startBrowserCall({
+      sessionId: SESSION,
+      apiFn,
+      wsFactory: async () => queue.shift(),
+      micFactory: () => fakeMic(),
+      playerFactory: () => fakePlayer(),
+      reconnectDelayMs: 0,
+    });
+
+    await tick(0);
+    first.onclose({ code: 1006 });
+    const call = await pending;
+
+    expect(apiFn).toHaveBeenCalledTimes(2);
+    expect(call.state).toBe(STREAM_STATE.LIVE);
+  });
+});
