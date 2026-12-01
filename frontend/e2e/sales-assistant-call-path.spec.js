@@ -275,3 +275,29 @@ test("a socket that drops without a hang-up reopens the same call with a new tic
   await expect(page.getByTestId("voice-screen")).toBeVisible();
   await expect(page.getByTestId("voice-screen-state")).toContainText("تتحدث");
 });
+
+test("the call screen owns the whole viewport and the page underneath stops scrolling", async ({ page }) => {
+  const day = await open(page);
+  await startCall(page, day);
+
+  const screen = page.getByTestId("voice-screen");
+  const box = await screen.boundingBox();
+  const viewport = page.viewportSize();
+
+  // Full screen means the screen's own box is the viewport, not the composer's box. The old bug
+  // rendered it inside the composer, so this box was a strip at the bottom of the conversation.
+  expect(box.x).toBe(0);
+  expect(box.y).toBe(0);
+  expect(Math.abs(box.width - viewport.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(box.height - viewport.height)).toBeLessThanOrEqual(1);
+
+  // It is mounted on body itself, so no ancestor transform can clip it again.
+  expect(await screen.evaluate((node) => node.parentElement === document.body)).toBe(true);
+
+  // And the page underneath cannot be scrolled while the call is up.
+  expect(await page.evaluate(() => document.documentElement.style.overflow)).toBe("hidden");
+
+  await page.getByTestId("voice-screen-close").click();
+  await expect(screen).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.style.overflow)).not.toBe("hidden");
+});

@@ -43,8 +43,19 @@ export function orbLook({ state = "idle", mic = 0, assistant = 0, reduced = fals
   const base = ORB_STATES[mode] ?? FALLBACK;
   const energy = Math.max(clamp01(mic), clamp01(assistant));
 
+  // تقليل الحركة معناه وقف الدوران والتشويه، مش وقف الرد على الصوت: كان المتصل اللي
+  // مفعّل "تقليل الحركة" (شائع في الموبايل ووضع توفير البطارية) بيشوف دايرة ساكنة
+  // وهو بيتكلم. الحجم والإضاءة بيفضلوا يتبعوا الصوت لأنهم مش حركة مستمرة.
   if (reduced) {
-    return { mode, hue: base.hue, emissive: base.emissive, distortion: 0.02, spin: 0, scale: 1, glow: 0.35 };
+    return {
+      mode,
+      hue: base.hue,
+      emissive: clamp01(base.emissive + energy * 0.35),
+      distortion: 0.02,
+      spin: 0,
+      scale: 1 + energy * 0.06,
+      glow: clamp01(0.35 + energy * 0.6),
+    };
   }
 
   return {
@@ -106,5 +117,25 @@ export function cameraRig({ pointerX = 0, pointerY = 0, energy = 0, time = 0, dr
     y: 0.62 + py * 0.4 + dy * 0.8 + Math.cos(t * 0.19) * 0.05,
     z: 5.6 - e * 0.7 - Math.abs(dx) * 0.35,
     lookY: -0.22 + py * 0.2 - dy * 0.35,
+  };
+}
+
+/** إطار البديل اللي بيترسم لما WebGL مش متاح.
+ *
+ *  البديل كان `look` من الحالة بس، يعني دايرة ساكنة تمامًا: الصوت بيوصل والكرة
+ *  ما بتتحركش، فأي جهاز من غير WebGL (أو لما تحميل three يفشل) بيحس إن المكالمة مش
+ *  شغالة. الدالة دي بتاخد المستويات وترجّع نفس اللي الكرة الثلاثية بتعمله: الحجم
+ *  والإضاءة والوضوح.
+ */
+export function fallbackFrame({ look = {}, levels = {} } = {}) {
+  const mic = clamp01(levels.mic ?? 0);
+  const assistant = clamp01(levels.assistant ?? 0);
+  const energy = Math.max(mic, assistant);
+  return {
+    scale: 1 + energy * 0.22,
+    glow: clamp01((look.glow ?? 0.35) + energy * 0.45),
+    opacity: clamp01(0.45 + energy * 0.5),
+    halo: clamp01(energy * 1.6),
+    speaking: assistant > mic,
   };
 }

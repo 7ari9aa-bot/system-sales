@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { approach, cameraRig, clamp01, clampSigned, dragDelta, orbLook, orbMode } from "./looks";
+import { approach, cameraRig, clamp01, clampSigned, dragDelta, fallbackFrame, orbLook, orbMode } from "./looks";
 import { createLevelMeter, float32Level, pcm16Level } from "./levels";
 
 function pcm16(samples) {
@@ -182,5 +182,36 @@ describe("the page itself turns with the mouse", () => {
     expect(Number.isFinite(out.y)).toBe(true);
     expect(clampSigned(-9)).toBe(-1);
     expect(clampSigned(9)).toBe(1);
+  });
+});
+
+describe("الرد على الصوت مش رفاهية بصرية", () => {
+  it("البديل من غير WebGL بيتحرك مع الصوت", () => {
+    const rest = fallbackFrame({ look: { glow: 0.35 }, levels: { mic: 0, assistant: 0 } });
+    const loud = fallbackFrame({ look: { glow: 0.35 }, levels: { mic: 0.9, assistant: 0 } });
+    expect(loud.scale).toBeGreaterThan(rest.scale + 0.1);
+    expect(loud.glow).toBeGreaterThan(rest.glow);
+    expect(loud.opacity).toBeGreaterThan(rest.opacity);
+    expect(loud.halo).toBeGreaterThan(0.5);
+  });
+
+  it("صوت المساعد بيتفرّق عن صوت المتصل", () => {
+    expect(fallbackFrame({ levels: { mic: 0.1, assistant: 0.8 } }).speaking).toBe(true);
+    expect(fallbackFrame({ levels: { mic: 0.8, assistant: 0.1 } }).speaking).toBe(false);
+  });
+
+  it("السكوت بيرجّع الشكل لسكونه", () => {
+    const rest = fallbackFrame({ levels: { mic: 0, assistant: 0 } });
+    expect(rest.scale).toBe(1);
+    expect(rest.halo).toBe(0);
+  });
+
+  it("تقليل الحركة بيوقف الدوران والتشويه ويسيب الاستجابة للصوت", () => {
+    const quiet = orbLook({ state: "live", mic: 0, reduced: true });
+    const loud = orbLook({ state: "live", mic: 1, reduced: true });
+    expect(loud.spin).toBe(0);
+    expect(loud.distortion).toBeLessThan(0.05);
+    expect(loud.scale).toBeGreaterThan(quiet.scale);
+    expect(loud.glow).toBeGreaterThan(quiet.glow);
   });
 });

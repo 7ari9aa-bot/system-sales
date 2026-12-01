@@ -7,7 +7,7 @@
  *  كاعتماد في useEffect — وإلا كان كل تغيير حالة هيدمّر المشهد ويبنيه من أول وجديد.
  */
 import React from "react";
-import { dragDelta, orbLook } from "./looks";
+import { dragDelta, fallbackFrame, orbLook } from "./looks";
 
 /** هل المتصفح يقدر يرسم WebGL فعلاً؟ في jsdom (الاختبارات) الجواب لا، فبنقع على بديل CSS. */
 export function supportsWebgl(doc = typeof document !== "undefined" ? document : undefined) {
@@ -30,9 +30,39 @@ export function prefersReducedMotion(win = typeof window !== "undefined" ? windo
   }
 }
 
-/** بديل ثابت لما WebGL مش متاح: نفس اللون ونفس النبض، من غير GPU. */
-function OrbFallback({ look }) {
+/** بديل لما WebGL مش متاح: نفس اللون، وبيتحرك مع الصوت الحقيقي من غير GPU.
+ *
+ *  كان ثابت بالكامل (نفس الحجم ونفس الإضاءة مهما اتكلم المتصل)، فالجهاز اللي مفيهوش
+ *  WebGL كان بيشوف دايرة ميتة. دلوقتي بيقرا نفس العدّاد كل فريم ويكتب الستايل
+ *  مباشرة — من غير setState، عشان ٢٠ قراءة في الثانية ما تعيدش رسم الشجرة.
+ */
+function OrbFallback({ look, meter }) {
   const color = `hsl(${look.hue} 72% 55%)`;
+  const ref = React.useRef(null);
+
+  React.useEffect(() => {
+    const node = ref.current;
+    if (!node) return undefined;
+    if (typeof requestAnimationFrame !== "function") return undefined;
+    let raf = 0;
+    let alive = true;
+    const step = () => {
+      if (!alive) return;
+      const levels = meter?.read?.() ?? { mic: 0, assistant: 0 };
+      const frame = fallbackFrame({ look, levels });
+      node.style.transform = `scale(${frame.scale.toFixed(3)})`;
+      node.style.opacity = frame.opacity.toFixed(3);
+      node.style.boxShadow = `0 0 ${(60 + frame.glow * 90).toFixed(0)}px ${(12 + frame.halo * 28).toFixed(0)}px ${color}${frame.speaking ? "88" : "55"}`;
+      node.dataset.energy = frame.halo.toFixed(2);
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => {
+      alive = false;
+      if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
+    };
+  }, [look, meter, color]);
+
   return (
     <div
       data-testid="voice-orb-fallback"
@@ -41,6 +71,8 @@ function OrbFallback({ look }) {
       className="relative grid h-full w-full place-items-center"
     >
       <div
+        ref={ref}
+        data-testid="voice-orb-fallback-core"
         className="h-[62%] w-[62%] rounded-full"
         style={{
           background: `radial-gradient(circle at 35% 30%, ${color}, rgba(5,7,13,0.15) 72%)`,
@@ -176,7 +208,7 @@ export default function VoiceOrb({ state = "idle", meter = null, className = "",
 
   return (
     <div ref={hostRef} className={`relative ${className}`} data-testid="voice-orb" data-mode={staticLook.mode}>
-      {webgl ? <canvas ref={canvasRef} className="h-full w-full" aria-hidden /> : <OrbFallback look={staticLook} />}
+      {webgl ? <canvas ref={canvasRef} className="h-full w-full" aria-hidden /> : <OrbFallback look={staticLook} meter={meter} />}
     </div>
   );
 }
