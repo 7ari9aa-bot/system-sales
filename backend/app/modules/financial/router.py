@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
+from app.modules.applications.dependencies import workspace_gate
 from app.modules.financial import schemas
 from app.modules.financial.models import (
     ChartOfAccount,
@@ -17,9 +18,21 @@ from app.modules.financial.models import (
     FinancialTransaction,
 )
 from app.modules.financial.service import FinancialService
-from app.modules.identity.deps import TenantContext, require_permission
+from app.modules.identity.deps import TenantContext, get_tenant_ctx, require_permission
 
-router = APIRouter(prefix="/financial", tags=["financial"])
+
+async def _ledger_gate(ctx: TenantContext = Depends(get_tenant_ctx)):
+    """The ledger is the shop's own money, so it answers to the product that earns it.
+
+    ``finance:read`` already decides WHO may see the numbers; this decides WHETHER the
+    product is theirs at all. Without it a workspace whose subscription does not include
+    ``retail.core`` could still read the chart of accounts and the trial balance straight
+    from the API while every screen that shows them stayed closed.
+    """
+    return await workspace_gate("retail.core", ctx)
+
+
+router = APIRouter(prefix="/financial", tags=["financial"], dependencies=[Depends(_ledger_gate)])
 
 WriteCtx = Annotated[TenantContext, Depends(require_permission("settings:write"))]
 # The ledger and trial balance are the shop's money. The seed grants ``finance:read`` to the owner
