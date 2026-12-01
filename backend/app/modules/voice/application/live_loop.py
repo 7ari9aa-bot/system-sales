@@ -137,9 +137,11 @@ class LiveCallLoop:
     async def interrupt(self) -> None:
         """The caller talked over the model: silence our side now.
 
-        The provider is told as well (it owns the turn), but the guarantee this
-        loop makes is local and immediate: no further model audio reaches the
-        sink until the caller speaks again or a delegation is answered.
+        The provider is not asked to cancel - GPT-Live has no such frame, and it does not need
+        one: it is full-duplex, so it hears the caller's own audio and ends its turn itself. That
+        is why caller audio keeps flowing while we are muted (see ``push_audio``). What this loop
+        guarantees is local and immediate: no further model audio reaches the sink until the
+        caller speaks again or a delegation is answered.
         """
         if self._closed:
             return

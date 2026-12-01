@@ -4,9 +4,11 @@ Two facts about GPT-Live shape this adapter and are enforced here rather than do
 
 * input is audio only. A caller's microphone bytes go in as PCM16 and nothing is ever sent as if
   it were speech, because the gateway rejects a text frame outright and the session dies with it.
-* the model starts and stops its own turns. ``interrupt`` therefore stops the audio we play and
-  tells the model to stop; it does not cancel a response the way the turn-based Realtime API
-  allows. Pretending otherwise would show the caller silence we cannot actually produce.
+* the model starts and stops its own turns, and the protocol has no cancel frame. ``interrupt``
+  therefore cannot ask the provider to abandon a response: the model learns of the barge-in from
+  the caller's own audio, which keeps streaming while we stop playing. The one thing that would
+  break that is inventing a frame - the gateway rejects an unknown event and the session dies with
+  it - so this adapter sends nothing and the loop owns the silence.
 
 The transport is injected, so the whole protocol is testable without a socket.
 """
@@ -192,7 +194,12 @@ class GptLiveProvider:
         return bytes(session.spoken)
 
     async def interrupt(self, session_id: str) -> None:
-        """Stop playing, and note that the model owns the end of its own turn."""
+        """Note the barge-in locally. Nothing is sent: the protocol has no cancel frame.
+
+        GPT-Live is full-duplex, so the provider hears the caller talking over the model and ends
+        its own turn; a frame of our own invention would be rejected and kill the session. The
+        silence the caller gets comes from the loop dropping deltas, not from this call.
+        """
         self._session(session_id).interrupted = True
 
     async def close_session(self, session_id: str) -> None:
