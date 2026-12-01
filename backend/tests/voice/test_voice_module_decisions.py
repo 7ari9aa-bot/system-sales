@@ -42,6 +42,9 @@ LIVE: dict[str, str] = {
     "app.modules.voice.application.limits": (
         "the ceilings on live calls per shop and on opens per caller"
     ),
+    "app.modules.voice.application.call_health": (
+        "reads why calls closed, summed per tenant, for the platform call-failure monitor"
+    ),
     "app.modules.voice.application.session_reaper": (
         "closes calls that never reached audio, swept by the scheduler worker"
     ),

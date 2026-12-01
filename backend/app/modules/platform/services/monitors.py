@@ -251,7 +251,43 @@ async def evaluate_monitors(session: AsyncSession) -> list[Alert]:
 
     # The sweeps themselves: silence here is the outage nobody reports.
     alerts.extend(await _scheduler_health(session))
+    alerts.extend(await _call_health_alerts())
     return alerts
+
+
+async def _call_health_alerts() -> list[Alert]:
+    """Are the shop's calls finishing well, or is the call path broken?
+
+    A closed voice session records WHY it closed, and nothing read those reasons: a provider that
+    started refusing sockets, or a media path that kept dropping, looked like a quiet hour. The
+    reason is the only signal the call path produces on its own, so this turns it into the one
+    number an operator can act on — the share of finished calls that broke.
+
+    Its own failure must not take the other monitors down with it: a monitor that throws is a
+    monitor that reports nothing, so a broken read is logged and skipped.
+    """
+    from app.modules.voice.application import call_health
+
+    try:
+        health = await call_health.call_health_across_tenants()
+    except Exception as exc:  # noqa: BLE001 — a monitor must never be the outage
+        logger.warning("call_health_monitor_failed error=%s", type(exc).__name__)
+        return []
+
+    if not call_health.should_alert(health):
+        return []
+    return [
+        Alert(
+            severity="critical",
+            code="voice_call_failures",
+            detail=(
+                f"{health.failures} of {health.total} finished calls in the last "
+                f"{call_health.CALL_HEALTH_WINDOW_MINUTES} min ended because the call path broke "
+                f"({health.ratio:.0%}) — {health.summary()}"
+            ),
+            fingerprint="voice_call_failures",
+        )
+    ]
 
 
 async def run_probes() -> list[dict[str, Any]]:
