@@ -279,6 +279,10 @@ export function legacyPublicRedirects() {
 }
 
 export const APP_PATH_PREFIXES = [
+  // The apparel application's canonical prefix. It was missing while /cashier was
+  // present, so https://fihrist.world/apparel answered 404 at the host while the
+  // legacy path served the app: a canonical URL that never reached the shell.
+  'apparel',
   'dashboard', 'inbox', 'instagram', 'facebook', 'customers', 'products', 'inventory', 'pos', 'cashier', 'sales',
   'sales-assistant', 'marketing', 'ai', 'analytics', 'owner', 'usage', 'website', 'settings',
   'orders', 'login', 'register', 'forgot-password', 'reset-password', 'verify-email',

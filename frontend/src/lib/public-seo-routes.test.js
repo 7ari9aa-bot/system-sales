@@ -131,6 +131,13 @@ describe('vercel rewrites (no soft 404)', () => {
     }
   });
 
+  it('serves the canonical apparel route and its legacy cashier route', () => {
+    expect(matchesSpa('/apparel')).toBe(true);
+    expect(matchesSpa('/apparel/pos')).toBe(true);
+    expect(matchesSpa('/cashier')).toBe(true);
+    expect(matchesSpa('/cashier/pos')).toBe(true);
+  });
+
   it('keeps the API and auth proxies', () => {
     expect(config.rewrites.some((r) => r.source === '/api/v1/:path*')).toBe(true);
     expect(config.rewrites.some((r) => r.source === '/auth/:path*')).toBe(true);
