@@ -17,6 +17,7 @@ import {
 } from "@/voice/browserCall";
 import { audioDebugNote, socketDebugNote } from "@/voice/debugNotes";
 import VoiceScreen, { appendTranscript } from "@/voice/VoiceScreen";
+import { INTERRUPT_EVENTS, afterInterrupt, interruptEventForLine } from "@/voice/interruptFeedback";
 import { createLevelMeter } from "@/voice/orb/levels";
 import { createCallController } from "./callControl";
 import { callButtonAction, PRESS } from "./callButtonPress";
@@ -66,6 +67,9 @@ export default function Composer({ value, onChange, onSend, disabled, error, onC
   // الكلام اللي اتقال في المكالمة دي: بيتعرض على الشاشة عشان المتصل يشوف المساعد فهم إيه.
   // بيتبدّل مع كل مكالمة، وعمره ما بيتسرّب لمكالمة تانية.
   const [transcript, setTranscript] = React.useState([]);
+  // الضغط على المقاطعة كان بيسكّت المساعد بلا أي أثر على الشاشة، فالمتصل مش عارف إذا
+  // الضغطة وصلت. العلامة بتظهر على الزرار وبتتشال لما المساعد يبدأ يتكلم من جديد.
+  const [interrupted, setInterrupted] = React.useState(false);
 
   const onCallEndRef = React.useRef(onCallEnd);
   onCallEndRef.current = onCallEnd;
@@ -101,7 +105,10 @@ export default function Composer({ value, onChange, onSend, disabled, error, onC
             if (levels?.assistant != null) meter.setAssistant(levels.assistant);
             if (levels?.mic != null) meter.setMic(levels.mic);
           },
-          onTranscript: (line) => setTranscript((current) => appendTranscript(current, line)),
+          onTranscript: (line) => {
+            setTranscript((current) => appendTranscript(current, line));
+            setInterrupted((current) => afterInterrupt(current, interruptEventForLine(line)));
+          },
           onNeedsGesture: () => setMicPrompt(true),
           onMicError: ({ code }) => {
             setMicPrompt(false);
@@ -128,6 +135,7 @@ export default function Composer({ value, onChange, onSend, disabled, error, onC
         setMicError("");
         setAudioNote("");
         setTranscript([]);
+        setInterrupted((current) => afterInterrupt(current, INTERRUPT_EVENTS.CALL_END));
       },
     });
   }
@@ -157,6 +165,7 @@ export default function Composer({ value, onChange, onSend, disabled, error, onC
       setTranscript([]);
       setMicError("");
       setAudioNote("");
+      setInterrupted((current) => afterInterrupt(current, INTERRUPT_EVENTS.CALL_START));
       setScreenOpen(true);
     }
     controllerRef.current?.toggle();
@@ -271,6 +280,7 @@ export default function Composer({ value, onChange, onSend, disabled, error, onC
         message={callError ?? ""}
         meter={meterRef.current}
         transcript={transcript}
+        interrupted={interrupted}
         note={
           micPrompt
             ? "اضغط على الشاشة لتشغيل الميكروفون"
@@ -287,7 +297,10 @@ export default function Composer({ value, onChange, onSend, disabled, error, onC
             : null
         }
         onClose={closeScreen}
-        onInterrupt={() => controllerRef.current?.interrupt()}
+        onInterrupt={() => {
+          controllerRef.current?.interrupt();
+          setInterrupted((current) => afterInterrupt(current, INTERRUPT_EVENTS.INTERRUPT));
+        }}
       />
       {error ? (
         <p data-testid="assistant-send-error" role="alert" className="mb-2 px-3 text-center text-[12.5px] text-destructive">

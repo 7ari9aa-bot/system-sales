@@ -154,3 +154,20 @@ describe("appendTranscript", () => {
     expect(appendTranscript([], { role: "weird", text: "كلام" })).toEqual([{ role: "user", text: "كلام" }]);
   });
 });
+
+
+describe("زرار المقاطعة", () => {
+  const html = (props = {}) =>
+    renderToStaticMarkup(
+      <VoiceScreen open state="live" onClose={() => {}} onInterrupt={() => {}} {...props} />
+    );
+
+  it("قبل الضغط الزرار بيقول مقاطعة", () => {
+    expect(html()).toContain("مقاطعة");
+    expect(html()).not.toContain("تم إسكات المساعد");
+  });
+
+  it("بعد الضغط الشاشة بتأكد إن المساعد سكت", () => {
+    expect(html({ interrupted: true })).toContain("تم إسكات المساعد");
+  });
+});
