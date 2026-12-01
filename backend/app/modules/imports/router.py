@@ -23,15 +23,27 @@ from sqlalchemy import func, select
 
 from app.core.audit import write_audit_row
 from app.core.errors import ConflictError, PayloadTooLargeError, ValidationError
+from app.modules.applications.dependencies import workspace_gate
 from app.modules.catalog.models import ProductVariant as Variant
-from app.modules.identity.deps import TenantContext, require_permission
+from app.modules.identity.deps import TenantContext, get_tenant_ctx, require_permission
 from app.modules.imports import service
 from app.modules.imports.models import ImportSession
 from app.modules.imports.reader import MAX_FILE_BYTES
 from app.modules.imports.template import build_template
 from app.workers.import_runner import enqueue_import
 
-router = APIRouter(prefix="/imports", tags=["imports"])
+
+async def _imports_gate(ctx: TenantContext = Depends(get_tenant_ctx)):
+    """An import writes products and opening stock, so it is the catalogue product.
+
+    Every route here was served to every workspace: a shop whose subscription does not
+    include ``retail.core`` could create products, set opening stock and burn import
+    sessions through the API while the screens stayed hidden.
+    """
+    return await workspace_gate("retail.core", ctx)
+
+
+router = APIRouter(prefix="/imports", tags=["imports"], dependencies=[Depends(_imports_gate)])
 
 _ProductsCtx = Annotated[TenantContext, Depends(require_permission("products:write"))]
 _StockCtx = Annotated[TenantContext, Depends(require_permission("inventory:write"))]
