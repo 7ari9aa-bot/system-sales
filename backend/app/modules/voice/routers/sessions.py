@@ -350,6 +350,20 @@ async def _renew_lease(session_id: uuid.UUID) -> None:
         logger.warning("voice.lease_renew_failed session=%s", session_id, exc_info=True)
 
 
+async def _lease_heartbeat(session_id: uuid.UUID) -> None:
+    """Keep the lease alive for as long as the socket is open — not for as long as audio flows.
+
+    The first cut renewed from the audio path, which quietly tied "this call is alive" to the
+    browser's microphone pipeline: a backgrounded tab, a locked phone screen or a mic track that
+    ends all stop producing frames, and a caller who is simply listening looks exactly like a dead
+    tab. The socket is the evidence the docstring promises, so the clock lives here, next to it,
+    and the task is cancelled when the socket ends.
+    """
+    while True:
+        await asyncio.sleep(LEASE_RENEW_EVERY.total_seconds())
+        await _renew_lease(session_id)
+
+
 def control_frame(text: str) -> str | None:
     """The one control the browser may send on the audio socket: "interrupt".
 
@@ -460,7 +474,7 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
     live_calls.register(session_id, call)
     await _renew_lease(session_id)
     pump = asyncio.create_task(_pump(call, websocket))
-    last_renewed = dt.datetime.now(dt.UTC)
+    heartbeat = asyncio.create_task(_lease_heartbeat(session_id))
     try:
         while True:
             message = await websocket.receive()
@@ -476,10 +490,6 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
             chunk = message.get("bytes")
             if not chunk:
                 continue
-            moment = dt.datetime.now(dt.UTC)
-            if moment - last_renewed >= LEASE_RENEW_EVERY:
-                last_renewed = moment
-                await _renew_lease(session_id)
             try:
                 await call.push_audio(chunk)
             except GptLiveProtocolError:
@@ -488,6 +498,7 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
         pass
     finally:
         pump.cancel()
+        heartbeat.cancel()
         live_calls.unregister(session_id, call)
         await call.close()
         await _announce_media_lost(session_id, uuid.UUID(str(grant.tenant_id)))
