@@ -214,7 +214,7 @@ def build_corrective_instruction(gaps: list[str]) -> str:
 _FREE_NUMBER_PREFIX = "free number in answer: "
 
 
-def rewrite_output_budget(draft: str, ceiling: int) -> int:
+def rewrite_output_budget(draft: str, ceiling: int | None) -> int:
     """How many output tokens a rewrite of ``draft`` may spend.
 
     A rewrite says the same thing with the loose number fixed, so it cannot need more room than the
@@ -228,6 +228,12 @@ def rewrite_output_budget(draft: str, ceiling: int) -> int:
     """
     words = len(draft.split())
     needed = int(words * 1.6) + 120
+    # The agent's cap is optional in the registry, and reading it as an int crashed the whole
+    # rewrite: measured on production (58635492) every rejected draft became «الرد ما عدّاش مراجعة
+    # الأرقام» because regenerate_on_rejected_answer raised TypeError on a None ceiling
+    # (coverage.py:231, run 811dd7e4). No ceiling means the draft's own size is the ceiling.
+    if ceiling is None:
+        return max(160, needed)
     return max(160, min(int(ceiling), needed))
 
 

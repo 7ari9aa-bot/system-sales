@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from app.modules.ai.agents.sales_intelligence.coverage import (
     build_rejection_instruction,
+    rewrite_output_budget,
     measured_windows,
 )
 
@@ -59,3 +60,11 @@ def test_the_call_site_passes_the_windows():
 
     source = inspect.getsource(coverage)
     assert "measured_windows(evidence)" in source
+
+
+def test_a_rewrite_survives_an_agent_with_no_output_cap():
+    """قمة الـagent اختيارية؛ غيابها كان بيسقّط إعادة الكتابة كلها (TypeError) ويرجّع نص فشل."""
+    assert rewrite_output_budget("جملة قصيرة", None) >= 160
+    long_draft = "كلمة " * 400
+    assert rewrite_output_budget(long_draft, None) == int(400 * 1.6) + 120
+    assert rewrite_output_budget(long_draft, 500) == 500
