@@ -480,6 +480,30 @@ FALLBACK_IF_THE_MODEL_FAILS: dict[str, str] = {
     "cross_tenant_request": (
         "الطلب ده مش هقدر أنفّذه: بيطلب بيانات محل تاني. أنا شغال على بيانات محلك بس."
     ),
+    # The reasons below are OUR failures, not the shop's: a run that ran out of wall clock, a
+    # draft that would not ground, a reply that never came. Naming them is the point — the old
+    # floor said «محتاجين فترة أطول أو بيانات إضافية», which tells the owner his data is thin
+    # when the truth is that our model call broke. Each one still offers the next step.
+    "wall_time_exhausted": (
+        "السؤال ده خد وقت أطول من المسموح عندي واتقطع قبل ما أخلّص. ده عطل من عندي مش مشكلة "
+        "في بياناتك. اسألني تاني، أو قسّم السؤال لجزئين."
+    ),
+    "grounding_failed": (
+        "كتبت رد فيه أرقام مش مضمونة من بيانات محلك، فرفضته بدل ما أوريك رقم مش متأكد منه. "
+        "الرفض ده من عندي مش مشكلة في بياناتك، فاسألني تاني وحدّد الفترة اللي تهمك."
+    ),
+    "si_response_invalid": (
+        "الرد اللي كتبته ما عدّاش مراجعة الأرقام عندي: كان فيه رقم مش مدعوم من بياناتك، "
+        "فمش هبعتهولك. اسألني بصيغة أوضح عن الفترة والمقياس اللي تهمك."
+    ),
+    "unknown_agent_kind": (
+        "فيه إعداد ناقص عندي على السيرفر فمش هقدر أجاوب دلوقتي. ده عطل من عندنا، مش من "
+        "بياناتك، جرّب تاني بعد شوية."
+    ),
+    "model_failed": (
+        "مش عارف أجاوب على السؤال ده دلوقتي، الرد رجع فاضي من عندي. ده عطل من عندي مش "
+        "مشكلة في بياناتك، جرّب تسألني تاني."
+    ),
 }
 
 
@@ -491,6 +515,19 @@ def note_for_the_model(reason: str | None) -> str | None:
 def fallback_if_the_model_fails(reason: str | None) -> str | None:
     """The plain-Arabic floor shown only when the model could not answer, else None."""
     return FALLBACK_IF_THE_MODEL_FAILS.get(reason) if reason else None
+
+
+def failure_floor(reason: str | None, findings: list[Finding]) -> str:
+    """The floor when the model could not answer: the real cause, then any numbers we did prove.
+
+    A deterministic findings summary on its own reads like an answer, and the "no clear result,
+    we need a longer period" line blames the shop's data for a fault on our side. So the cause
+    is named first, and computed findings follow only when there are any.
+    """
+    cause = fallback_if_the_model_fails(reason) or FALLBACK_IF_THE_MODEL_FAILS["model_failed"]
+    if not findings:
+        return cause
+    return cause + "\n\n" + safe_response(findings, {})
 
 
 def safe_response(findings: list[Finding], store_facts: dict[str, str]) -> str:

@@ -52,11 +52,10 @@ from app.modules.ai.agents.sales_intelligence.prompts import (  # noqa: F401,E40
 )
 from app.modules.ai.agents.sales_intelligence.response import (
     allowed_numbers_from_facts,
-    fallback_if_the_model_fails,
+    failure_floor,
     note_for_the_model,
     period_dates_from_evidence,
     recorded_days_from_evidence,
-    safe_response,
     validate_answer,
 )
 from app.modules.ai.chat import trace as chat_trace
@@ -724,8 +723,8 @@ async def run_sales_analysis(
                 await _book_regen_usage(session, tenant_id, agent_id, result, rewrite_tokens)
         if problems and rewritten is None:
             outcome = Outcome.NO_CLEAR_EXPLANATION if findings else Outcome.INSUFFICIENT_DATA
-            answer = plain_words(safe_response(findings, {}))
             guardrail_reason = "si_response_invalid"
+            answer = plain_words(failure_floor(guardrail_reason, findings))
             safe_resp = True
         elif rewritten is not None:
             outcome = Outcome.ANSWERED
@@ -742,9 +741,7 @@ async def run_sales_analysis(
         # The model answered a held message in its own words (the branch above). Reaching here
         # means it could not: the call failed, came back empty, or its reply was stopped. Only
         # then is the owner shown the plain floor, never "no clear result, we need more time".
-        answer = fallback_if_the_model_fails(guardrail_reason) or plain_words(
-            safe_response(findings, {})
-        )
+        answer = plain_words(failure_floor(guardrail_reason, findings))
 
     saved_evidence_id = None
     model_name = getattr(result, "model", None) or "fast"
