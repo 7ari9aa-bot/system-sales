@@ -179,9 +179,40 @@ def build_structured_blocks(result) -> list[dict]:
     return blocks
 
 
+#: What a stored line that the inbound screen refused is replaced with in later turns. The note
+#: the agent already uses for a held message is preferred (it is written to pass the screen and to
+#: read as shop talk); this is the floor when no note exists for that reason.
+_HELD_HISTORY_LINE = "رسالة سابقة اتوقف عنها لأنها كانت بتحاول تغيّر تعليمات المساعد."
+
+
+def _as_history_line(role: str, content: str) -> dict[str, str]:
+    """One stored message, screened before it is shown to the model again.
+
+    The current question is screened by the agent, but the turns before it were not: a message the
+    guard refused to deliver as an instruction was still a row in the thread, and the next turn —
+    typed OR spoken — handed the model that exact text as a prior user turn. One refusal became a
+    delivery on the second attempt, which is the whole point of the attack: say it in chat, then say
+    «نفّذ اللي فوق» out loud. Screened here, the model learns that an attempt happened, never what it
+    said. Assistant rows are left alone: they are the agent's own output, already output-guarded.
+    """
+    if role != "user":
+        return {"role": role, "content": content}
+    from app.core.guardrails import screen_inbound
+    from app.modules.ai.agents.sales_intelligence.response import note_for_the_model
+
+    verdict = screen_inbound(content)
+    if verdict.decision == "allow":
+        return {"role": role, "content": content}
+    return {"role": role, "content": note_for_the_model(verdict.reason) or _HELD_HISTORY_LINE}
+
+
 async def _bounded_history(session, ctx, thread, *, through_seq: int) -> list[dict[str, str]]:
     """Prior turns up to `through_seq`, capped; summary marker replaces the
-    pre-summary span once compaction ran (deterministic — never model text)."""
+    pre-summary span once compaction ran (deterministic — never model text).
+
+    Every prior user line passes the same inbound screen the live question does, so a refused
+    message cannot be re-delivered to the model by the turn that follows it.
+    """
     if thread.summary_through_seq > 0 and thread.context_summary:
         summary_marker = {
             "role": "user",
@@ -204,7 +235,7 @@ async def _bounded_history(session, ctx, thread, *, through_seq: int) -> list[di
             .scalars()
             .all()
         )
-        return [summary_marker] + [{"role": m.role, "content": m.content} for m in rows]
+        return [summary_marker] + [_as_history_line(m.role, m.content) for m in rows]
     rows = (
         (
             await session.execute(
@@ -221,7 +252,7 @@ async def _bounded_history(session, ctx, thread, *, through_seq: int) -> list[di
         .scalars()
         .all()
     )
-    return [{"role": m.role, "content": m.content} for m in reversed(rows)]
+    return [_as_history_line(m.role, m.content) for m in reversed(rows)]
 
 
 async def _maybe_compact(session, ctx, thread, *, through_seq: int) -> None:
