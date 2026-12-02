@@ -191,6 +191,17 @@ async def test_reconciliation_drops_undeclared_applications_and_restores_promise
         {"tid": str(tenant_id)},
     )
 
+    # An account with no live subscription keeps undeclared rows until the purge runs,
+    # and those rows would be read by the gate the moment it subscribes.
+    await db.execute(
+        text(
+            "INSERT INTO plan_application_inclusions "
+            "(id, tenant_id, plan_id, application_key, created_at, updated_at) "
+            "VALUES (gen_random_uuid(), :tid, :pid, 'apparel.customers', now(), now())"
+        ),
+        {"tid": str(tenant_id), "pid": str(plan_id)},
+    )
+
     await reconcile_plan_inclusions(db, tenant_id=tenant_id)
 
     keys = set(
@@ -207,4 +218,5 @@ async def test_reconciliation_drops_undeclared_applications_and_restores_promise
     )
     assert keys == set(inclusions_for("starter"))
     assert "apparel.ai_support" not in keys
+    assert "apparel.customers" not in keys
     assert "retail.core" in keys

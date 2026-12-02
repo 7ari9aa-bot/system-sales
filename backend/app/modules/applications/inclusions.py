@@ -77,6 +77,7 @@ def reconcile_statements(*, tenant_id: uuid.UUID | None = None) -> list[tuple[st
         for plan_code, keys in sorted(PLAN_APPLICATIONS.items())
         for key in sorted(keys)
     ]
+    all_declared = sorted({key for keys in PLAN_APPLICATIONS.values() for key in keys})
     values = ", ".join(f"(CAST(:p{i} AS text), CAST(:k{i} AS text))" for i in range(len(wanted)))
     params: dict[str, str] = {}
     for index, (plan_code, key) in enumerate(wanted):
@@ -108,7 +109,14 @@ def reconcile_statements(*, tenant_id: uuid.UUID | None = None) -> list[tuple[st
         "WHERE i.tenant_id = l.tenant_id AND i.plan_id = l.plan_id "
         "AND i.application_key = w.application_key)"
     )
-    return [(delete, params), (insert, params)]
+    declared = ", ".join(f"CAST(:d{index} AS text)" for index in range(len(all_declared)))
+    for index, key in enumerate(all_declared):
+        params[f"d{index}"] = key
+    # An undeclared key is not a right for anyone: no manifest can grant it, and leaving
+    # it on an account that is not subscribed today hands it to that account the moment
+    # it subscribes, because starting a subscription only adds the keys it is missing.
+    purge = f"DELETE FROM plan_application_inclusions WHERE application_key NOT IN ({declared})"
+    return [(purge, params), (delete, params), (insert, params)]
 
 
 async def reconcile_plan_inclusions(
