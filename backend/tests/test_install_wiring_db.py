@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.applications.models import PlanApplicationInclusion, WorkspaceAppInstallation
@@ -119,10 +119,22 @@ async def test_a_business_on_an_account_without_a_subscription_gets_no_rows(
 async def test_the_workspace_path_installs_only_what_was_bought(
     db: AsyncSession, tenant_ctx
 ) -> None:
-    """A plan covering one application must not hand over the catalogue."""
+    """A plan covering one application must not hand over the catalogue.
+
+    Starting the subscription now writes the plan's own inclusions (basic runs a whole
+    retail operation), so the test narrows them back to one on purpose: what is being
+    proved is that the installer follows the inclusions and nothing else, not what the
+    basic plan happens to contain.
+    """
     tenant_id = tenant_ctx.tenant_id
-    await _inclusions(db, tenant_id, "retail.core")
     await BillingService.start_trial(db, tenant_id, plan_code="basic")
+    await db.execute(
+        delete(PlanApplicationInclusion).where(
+            PlanApplicationInclusion.tenant_id == tenant_id,
+            PlanApplicationInclusion.application_key != "retail.core",
+        )
+    )
+    await db.flush()
 
     created = await HierarchyService.create_workspace(
         db, tenant_id, name="Core only", slug=uuid.uuid4().hex[:12]

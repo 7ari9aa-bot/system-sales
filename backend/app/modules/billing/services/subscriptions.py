@@ -68,6 +68,13 @@ class BillingService:
                 )
             )
         await session.flush()
+        # The plan's applications, before anything is installed: an inclusion is
+        # the right behind a product, and the installer below reads them to decide
+        # what to install. Written here rather than in the migration so a plan sold
+        # today entitles its applications today.
+        from app.modules.applications.inclusions import seed_plan_inclusions
+
+        await seed_plan_inclusions(session, tenant_id=tenant_id, plan_code=plan.code)
         # A subscription licenses products; a workspace only shows one once an
         # installation row exists. Without this, every business that subscribed
         # before installations existed reads as "not provisioned" and the
