@@ -25,6 +25,42 @@ def test_a_known_name_on_its_own_becomes_the_shop_word():
     assert "عدد الأوردرات" in plain_words("orders_placed زاد")
 
 
+def test_a_name_glued_to_an_arabic_letter_is_still_translated():
+    """C-02: the model wrote "orders_placed 0 في الاتنين، وcollected_revenue 0 في الاتنين".
+
+    The same name one space later was translated and the one after the conjunction "و" was not,
+    because an Arabic letter counts as a word character: the owner read an internal identifier
+    in the middle of an Arabic sentence.
+    """
+    assert (
+        plain_words("orders_placed 0 في الاتنين، وcollected_revenue 0 في الاتنين")
+        == "عدد الأوردرات 0 في الاتنين، والفلوس المتحصّلة 0 في الاتنين"
+    )
+    assert plain_words("وchannels كلهم") == "والقنوات كلهم"
+    assert plain_words("مقارنة بـaov") == "مقارنة بمتوسط قيمة الأوردر"
+
+
+def test_a_glued_arabic_preposition_reads_as_plain_arabic():
+    """«بـorders_placed» was translated into «بـعدد الأوردرات»: the tatweel stayed behind.
+
+    A bare "الـ" is dropped entirely because the shop word already carries its own "ال", and a
+    conjunction in front of it is kept.
+    """
+    assert plain_words("بـorders_placed 5") == "بعدد الأوردرات 5"
+    assert plain_words("الـorders_placed 5") == "عدد الأوردرات 5"
+    assert plain_words("والـcollected_revenue 5") == "والفلوس المتحصّلة 5"
+    assert plain_words("بالـrefund_amount 5") == "بالمرتجعات 5"
+
+
+@pytest.mark.parametrize("name", sorted(KNOWN))
+def test_no_known_name_survives_when_an_arabic_letter_touches_it(name):
+    # a colon is left out on purpose: it is in the blocked set because "module:func" is a name,
+    # and a model does not glue a colon to an identifier without a space.
+    for glue in ("و", "بـ", "الـ", "والـ", "،"):
+        out = plain_words(f"{glue}{name} 5")
+        assert name not in out, (glue, out)
+
+
 @pytest.mark.parametrize("name", sorted(KNOWN))
 def test_no_known_name_survives_in_any_position(name):
     for text in (

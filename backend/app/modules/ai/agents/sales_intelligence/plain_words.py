@@ -28,10 +28,31 @@ KNOWN: dict[str, str] = {
     "governorate": "المحافظة",
 }
 
-_SNAKE = re.compile(r"(?<![\w@/.:-])[a-z][a-z0-9]*(?:_[a-z0-9]+)+(?![\w@/])")
-_WORD = re.compile(r"(?<![\w@/.:-])(?:channels?|fulfillment|carrier|governorate|aov)(?![\w@/])")
+# C-02: an Arabic letter is a word character to Python's `\w`, so a conjunction glued to the
+# identifier — "وcollected_revenue 0" — did not match, and the owner read the internal name
+# inside an Arabic sentence while the same name one space later was translated. Only an ASCII
+# identifier character may block a match: that is the only case where the name is part of a
+# longer identifier ("xorders_placed") and must be left alone.
+_IDENT_BEFORE = r"(?<![A-Za-z0-9_@/.:-])"
+_IDENT_AFTER = r"(?![A-Za-z0-9_@/])"
+_SNAKE = re.compile(_IDENT_BEFORE + r"[a-z][a-z0-9]*(?:_[a-z0-9]+)+" + _IDENT_AFTER)
+_WORD = re.compile(
+    _IDENT_BEFORE + r"(?:channels?|fulfillment|carrier|governorate|aov)" + _IDENT_AFTER
+)
 # "word (internal_name)": the owner already has the word, so the bracket is only noise
 _BRACKET = re.compile(r"\s*[(\[（]\s*[`*_]*([a-z][a-z0-9_]*)[`*_]*\s*[)\]）]")
+# "بـorders_placed" / "الـorders_placed": the model glues an Arabic preposition to the identifier
+# with a tatweel. The tatweel is a typographic connector, not a letter, so once the name is
+# translated the prefix has to read as plain Arabic ("بعدد الأوردرات"), and a bare "الـ" has to go
+# because the shop word already carries its own "ال".
+_GLUED_TATWEEL = re.compile(r"(?<![\u0621-\u064a\u0640])((?:[وفبلك]?ال)|[بلك])[\u0640](?=[a-z])")
+
+
+def _drop_glued_tatweel(m: re.Match[str]) -> str:
+    prefix = m.group(1)
+    return prefix[:-2] if prefix.endswith("ال") else prefix
+
+
 _TICKS = re.compile(r"[`*]+(?=[a-z][a-z0-9_]*[`*]+)|(?<=[a-z0-9])[`*]+(?=\W|$)")
 _ARTICLE = re.compile(r"\bال[ـ]\s+(?=[a-z][a-z0-9]*(?:_[a-z0-9]+)+)")
 _URL_OR_MAIL = re.compile(r"https?://\S+|\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b")
@@ -88,6 +109,7 @@ def plain_words(text: str | None) -> str:
 
     # "الـ refund_amount": the shop word already carries its own "ال"
     out = _ARTICLE.sub("", out)
+    out = _GLUED_TATWEEL.sub(_drop_glued_tatweel, out)
     out = _BRACKET.sub(_bracket, out)
     out = _TICKS.sub("", out)
     out = _SNAKE.sub(lambda m: KNOWN.get(m.group(0), _generic(m.group(0))), out)
