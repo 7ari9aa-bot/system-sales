@@ -769,6 +769,9 @@ _SHOP_VIEWS: dict[str, tuple[str, int, int, int | None]] = {
     "order": ("orders:read", 5, 10, None),
     "customer": ("customers:read", 5, 10, None),
     "top_customers": ("customers:read", 5, 20, 366),
+    # What the owner DECIDED, not what the code assumes. Its own permission: a manager who may
+    # read the shop's records is not automatically allowed to read its settings.
+    "settings": ("settings:read", 30, 60, None),
 }
 _SHOP_NEEDS_QUERY = ("order", "customer")
 
@@ -777,7 +780,14 @@ class SIShopArgs(BaseModel):
     """One read of the shop's own records. ``view`` says which."""
 
     view: Literal[
-        "products", "stock", "inventory_health", "cashier", "order", "customer", "top_customers"
+        "products",
+        "stock",
+        "inventory_health",
+        "cashier",
+        "order",
+        "customer",
+        "top_customers",
+        "settings",
     ]
     # products and cashier only: the window (products up to 90, cashier up to 366)
     days: int = Field(default=30, ge=1, le=366)
@@ -829,12 +839,117 @@ async def _si_shop(
         return await _si_inventory_health(session, tenant_id, limit=limit)
     if view == "top_customers":
         return await _si_top_customers(session, tenant_id, days=days, limit=limit)
+    if view == "settings":
+        return await _si_shop_settings(session, tenant_id, limit=limit, query=query)
     reader = _si_top_products if view == "products" else _si_cashier_summary
     return await reader(session, tenant_id, days=days, limit=limit)
 
 
 class SIStatusArgs(BaseModel):
     pass
+
+
+# The value a SENSITIVE setting shows to someone who may not read it — the same mask every
+# settings route uses, so the assistant cannot become the hole in that rule.
+_SETTING_MASKED = "******"
+
+
+async def _si_shop_settings(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    limit: int = 30,
+    query: str | None = None,
+    context: dict | None = None,
+) -> dict:
+    """What the shop has decided for itself, and which keys nobody has touched yet.
+
+    Read-only, and the owner's data rather than the code's assumption: a 14-day exchange window,
+    a return restocking rule and a receipt width are settings (settings/registry.py), so an
+    assistant that answers a policy question from memory is answering for a shop it cannot see.
+
+    Two rules carried over from the settings routes instead of re-invented here:
+    * SECRET keys are not listed at all. They live in the secrets store, and anything this tool
+      returns is text the model can repeat.
+    * a SENSITIVE value is masked unless the asker holds ``settings:read_sensitive``.
+
+    The owner's own choices sort first: a truncated list must never hide the shop's real policy
+    behind thirty defaults nobody changed. ``query`` narrows the same list by key or label, because
+    134 keys do not fit in one answer and "الاستبدال كام يوم؟" is a question about ONE of them.
+    """
+    from app.modules.ai.agents.sales_intelligence.permissions import held
+    from app.modules.settings.registry import REGISTRY, Sensitivity, SettingType
+    from app.modules.settings.service import SettingsService
+
+    keys = [key for key, defn in REGISTRY.items() if defn.sensitivity is not Sensitivity.SECRET]
+    resolved = await SettingsService(session, tenant_id).resolve_many(keys, with_history=False)
+    can_read_sensitive = "settings:read_sensitive" in held()
+
+    rows: list[dict] = []
+    for key in keys:
+        item = resolved[key]
+        defn = item.definition
+        value: object = item.value
+        if defn.sensitivity is Sensitivity.SENSITIVE and not can_read_sensitive:
+            value = _SETTING_MASKED
+        rows.append(
+            {
+                "key": key,
+                "label": defn.label_ar or defn.label_en or key,
+                "value": value,
+                "is_default": item.is_default,
+                "set_at": item.scope,
+            }
+        )
+
+    rows.sort(key=lambda row: (row["is_default"], row["key"]))
+    if (query or "").strip():
+        needle = query.strip().lower()
+        rows = [
+            row for row in rows if needle in row["key"].lower() or needle in row["label"].lower()
+        ]
+    shown = rows[:limit]
+    owner_set = [row for row in rows if not row["is_default"]]
+
+    limitations = []
+    if len(rows) > len(shown):
+        limitations.append(
+            f"showing {len(shown)} of {len(rows)} settings; the owner's own values come first"
+        )
+    limitations.append(
+        "settings are the shop's CURRENT values, not a period: is_default=true means the key "
+        "still carries the platform default and nobody chose it for this shop"
+    )
+    if (query or "").strip():
+        limitations.append(f"narrowed to settings matching {query.strip()!r}")
+    masked = [row["key"] for row in shown if row["value"] == _SETTING_MASKED]
+    if masked:
+        limitations.append(f"masked for this asker (needs settings:read_sensitive): {masked}")
+
+    # A number the model may state has to be a registered measurement, so every numeric setting
+    # that is shown is registered here with its own key in the filters.
+    window = await _resolve_window(session, tenant_id, 1)
+    numbers = [
+        (f"setting:{row['key']}", float(row["value"]), "count", {"setting": row["key"]})
+        for row in shown
+        if isinstance(row["value"], (int, float))
+        and not isinstance(row["value"], bool)
+        and REGISTRY[row["key"]].type is SettingType.NUMBER
+    ]
+    facts = _typed_facts(_evidence_store(), window, "shop_settings", numbers) if numbers else []
+
+    return {
+        "capability": "shop_settings",
+        "status": "ok",
+        "view": "settings",
+        "summary": {
+            "total": len(rows),
+            "owner_set": len(owner_set),
+            "settings": shown,
+        },
+        "facts": facts,
+        "limitations": limitations,
+    }
 
 
 # What the shop has recorded, source by source. Counts and dates only, NEVER an amount: this tool
