@@ -317,6 +317,7 @@ def validate_answer(
     period_dates: set[tuple[int, int, int]] | None = None,
     yearless_dates: set[tuple[int, int, int]] | None = None,
     recorded_dates: set[tuple[int, int, int]] | None = None,
+    item_only: set[str] | None = None,
 ) -> list[str]:
     """§10.3 v1 — the deterministic gates on the model's answer.
 
@@ -341,6 +342,7 @@ def validate_answer(
     for numeral in free_numerals(folded):
         if _is_free(numeral):
             problems.append(f"free number in answer: {numeral}")
+    problems.extend(item_figure_stated_as_total(folded, item_only or set()))
     for finding in findings:
         if finding.type == "HYPOTHESIS" and finding.confidence == "HIGH":
             problems.append("hypothesis reached HIGH confidence")
@@ -596,6 +598,81 @@ def allowed_numbers_from_facts(
             allowed.update(_digit_runs(f.statement))
 
     return allowed
+
+
+#: A figure that belongs to ONE item (a size, a sku, one product) is not the shop's total, and
+#: saying it as one is the lie the presence gate cannot see: the number IS in the facts, so it
+#: passes. Measured on production: the reply said «0 قطعة» and then «كل صنف عليه 40 قطعة» while
+#: the measured total was 200 (196 available) — 40 is one item's stock.
+_ITEM_FILTER_KEYS = ("sku", "title", "variant", "name", "id")
+
+#: Words that turn a figure into a claim about the whole shop.
+_TOTAL_MARKERS = (
+    "إجمالي",
+    "الإجمالي",
+    "اجمالي",
+    "الاجمالي",
+    "مجموع",
+    "المجموع",
+    "كل الأصناف",
+    "كل الاصناف",
+    "كل صنف",
+    "الكلي",
+    "بالكامل",
+    "total",
+    "overall",
+)
+
+_SENTENCE_SPLIT = re.compile(r"[.!؟?\n،,;؛]+")
+
+
+def item_only_numbers(facts_payload: list[dict] | dict) -> set[str]:
+    """Numbers that appear ONLY on facts about one item — never on a measured total.
+
+    Built from the facts' own ``filters``: a fact carrying a sku/title/name is about one row, a
+    fact with no filters is a shop-level measurement. A number that is also a measured total is
+    left out, so the guard can never refuse a figure the tools actually measured as a total.
+    """
+    item: set[str] = set()
+    totals: set[str] = set()
+    payloads = facts_payload.get("facts") if isinstance(facts_payload, dict) else facts_payload
+    if not isinstance(payloads, (list, tuple)):
+        return set()
+    for payload in payloads:
+        if not isinstance(payload, dict):
+            continue
+        value = payload.get("value")
+        if value is None:
+            continue
+        runs = set(_digit_runs(str(value)))
+        filters = payload.get("filters") or {}
+        scoped = isinstance(filters, dict) and any(
+            str(key).lower() in _ITEM_FILTER_KEYS and str(val or "").strip()
+            for key, val in filters.items()
+        )
+        if scoped:
+            item |= runs
+        else:
+            totals |= runs
+    return item - totals
+
+
+def item_figure_stated_as_total(text: str, item_only: set[str]) -> list[str]:
+    """Sentences that turn a one-item figure into a claim about the whole shop."""
+    if not item_only:
+        return []
+    problems: list[str] = []
+    for sentence in _SENTENCE_SPLIT.split(text):
+        folded = sentence.strip()
+        if not folded:
+            continue
+        lowered = folded.lower()
+        if not any(marker in lowered for marker in _TOTAL_MARKERS):
+            continue
+        for numeral in _digit_runs(folded):
+            if numeral in item_only:
+                problems.append(f"one item's figure stated as the shop total: {numeral}")
+    return problems
 
 
 def _digit_runs(text: str) -> list[str]:

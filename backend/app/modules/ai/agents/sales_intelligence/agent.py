@@ -53,6 +53,7 @@ from app.modules.ai.agents.sales_intelligence.prompts import (  # noqa: F401,E40
 from app.modules.ai.agents.sales_intelligence.response import (
     allowed_numbers_from_facts,
     failure_floor,
+    item_only_numbers,
     note_for_the_model,
     period_dates_from_evidence,
     recorded_days_from_evidence,
@@ -644,6 +645,9 @@ async def run_sales_analysis(
     _min_level = 3 if min_confidence >= 0.8 else (2 if min_confidence >= 0.5 else 1)
     findings = [f for f in findings if _conf_order.get(f.confidence, 0) >= _min_level]
     allowed = allowed_numbers_from_facts(evidence, findings)
+    # A figure measured on ONE item is not the shop's total. The presence gate accepts it because
+    # it IS a fact; this set lets the validator refuse it when the sentence claims the whole shop.
+    item_only = item_only_numbers(evidence)
     evidence_hash = None
     pack = None
     if facts_contracts:
@@ -699,6 +703,7 @@ async def run_sales_analysis(
             period_dates=period_dates_from_evidence(evidence),
             yearless_dates=period_dates_from_evidence(evidence, boundaries_only=True),
             recorded_dates=recorded_days_from_evidence(evidence),
+            item_only=item_only,
         )
         rewritten: str | None = None
         if problems:
