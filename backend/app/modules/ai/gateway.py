@@ -103,6 +103,12 @@ def _estimate_input_tokens(messages: list[dict], tools: list[dict] | None = None
 # a new alias is added here and nowhere else.
 ALIASES = frozenset({"fast", "strong", "cheap", "embedding", "fallback", "omni"})
 
+#: Statuses that mean "this upstream is having a moment", not "this request is wrong". Measured on
+#: production (fecc1d47): two of three questions came back to the owner as HTTP 409 because the
+#: primary model answered 503 «Service temporarily unavailable» and the turn had no second attempt,
+#: even though a healthy fallback model is configured on the same key (its own rate-limit window).
+_PROVIDER_TRANSIENT_STATUSES = frozenset({408, 429, 500, 502, 503, 504})
+
 
 # §43: PII redaction patterns. Applied to message content before sending to
 # an external AI provider when the tenant's AIProviderPolicy has
@@ -397,19 +403,39 @@ class AIGateway:
             #
             # CircuitOpenError is a DomainError and is re-raised unchanged by the
             # handler below, so an open breaker stays visible as an open breaker.
-            result = await self._provider_breaker(config).call(
-                self._provider.chat,
-                base_url=config["base_url"],
-                api_key=config["api_key"],
-                model=config["model"],
-                messages=messages,
-                tools=tools,
-                temperature=temperature,
-                max_tokens=max_tokens,
-                disable_reasoning=disable_reasoning,
-                reasoning_effort=reasoning_effort,
-                _client=_client,
-            )
+            async def _send(active: dict) -> ChatCompletionResult:
+                return await self._provider_breaker(active).call(
+                    self._provider.chat,
+                    base_url=active["base_url"],
+                    api_key=active["api_key"],
+                    model=active["model"],
+                    messages=messages,
+                    tools=tools,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    disable_reasoning=disable_reasoning,
+                    reasoning_effort=reasoning_effort,
+                    _client=_client,
+                )
+
+            try:
+                result = await _send(config)
+            except _errors.ExternalProviderError as exc:
+                status_code = int((exc.details or {}).get("status_code") or 0)
+                if status_code not in _PROVIDER_TRANSIENT_STATUSES or alias == "fallback":
+                    raise
+                fallback = await resolve_model_config(session, tenant_id, "fallback")
+                if fallback.get("model") == config.get("model"):
+                    raise
+                logger.warning(
+                    "ai.provider_failover alias=%s model=%s status=%s to=%s",
+                    alias,
+                    config.get("model"),
+                    status_code,
+                    fallback.get("model"),
+                )
+                config = fallback
+                result = await _send(config)
             return result
         except Exception:
             status = "error"
