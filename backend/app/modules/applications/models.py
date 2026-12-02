@@ -22,7 +22,11 @@ class PlanApplicationInclusion(TimestampMixin, Base):
     """An application a plan includes without buying it as an add-on."""
 
     __tablename__ = "plan_application_inclusions"
-    __table_args__ = (UniqueConstraint("plan_id", "application_key", name="uq_plan_app_inclusion"),)
+    #: The account is part of the key: an inclusion is written per account (RLS binds
+    #: tenant_id), so two accounts on the same plan each hold their own row.
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "plan_id", "application_key", name="uq_plan_app_inclusion"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     tenant_id: Mapped[uuid.UUID] = mapped_column(

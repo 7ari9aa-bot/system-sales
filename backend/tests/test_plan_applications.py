@@ -10,9 +10,13 @@ then opens the core while still closing what the plan does not include.
 
 from __future__ import annotations
 
-import pytest
-from sqlalchemy import select
+import uuid
 
+import pytest
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.db import bind_tenant
 from app.core.plan_applications import PLAN_APPLICATIONS, inclusions_for
 from app.modules.applications.access import AccessFacts
 from app.modules.applications.dependencies import evaluate
@@ -105,3 +109,50 @@ async def test_the_gate_opens_the_core_and_still_closes_what_was_not_sold(db, te
     )
     assert not denied.allowed
     assert denied.reason == "not_entitled"
+
+
+async def test_two_accounts_on_one_plan_each_hold_their_own_inclusion(
+    db: AsyncSession, tenant_ctx
+) -> None:
+    """The same plan's application for two accounts is two rows, not a collision.
+
+    The constraint that shipped with the table was (plan_id, application_key), which
+    let the first account to subscribe take the plan's slot for every other account:
+    the second one hit a unique violation. Production had already been given the
+    three-column constraint by hand, so the shipped shape only showed up when a
+    backfill ran against the live schema and the API crash-looped at boot.
+    """
+    first = tenant_ctx.tenant_id
+    second = uuid.uuid4()
+    await db.execute(
+        text(
+            "INSERT INTO tenants (id, slug, name, lifecycle_state) "
+            "VALUES (:id, :slug, :name, 'active')"
+        ),
+        {"id": str(second), "slug": f"second-{second.hex[:8]}", "name": "Second account"},
+    )
+    await db.flush()
+
+    await bind_tenant(db, first)
+    await BillingService.start_trial(db, first, plan_code="starter")
+    await bind_tenant(db, second)
+    await BillingService.start_trial(db, second, plan_code="starter")
+
+    for tenant_id in (first, second):
+        # Bound to the account being read: RLS hides the other one's rows, which is the
+        # isolation working, not a missing inclusion.
+        await bind_tenant(db, tenant_id)
+        keys = (
+            (
+                await db.execute(
+                    text(
+                        "SELECT application_key FROM plan_application_inclusions "
+                        "WHERE tenant_id = :tid"
+                    ),
+                    {"tid": str(tenant_id)},
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert set(keys) == set(inclusions_for("starter")), f"{tenant_id} lost its rights"

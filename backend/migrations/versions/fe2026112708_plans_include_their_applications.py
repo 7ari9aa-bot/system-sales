@@ -77,7 +77,7 @@ def upgrade() -> None:
                         INSERT INTO plan_application_inclusions
                             (id, tenant_id, plan_id, application_key, created_at, updated_at)
                         VALUES (gen_random_uuid(), :tenant_id, :plan_id, :key, now(), now())
-                        ON CONFLICT (plan_id, application_key) DO NOTHING
+                        ON CONFLICT DO NOTHING
                         """
                     ),
                     {"tenant_id": tenant_id, "plan_id": plan_id, "key": key},
