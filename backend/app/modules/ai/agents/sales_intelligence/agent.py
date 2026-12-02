@@ -21,6 +21,7 @@ number — they only narrow what is said.
 from __future__ import annotations
 
 import logging
+import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -58,6 +59,7 @@ from app.modules.ai.agents.sales_intelligence.response import (
     safe_response,
     validate_answer,
 )
+from app.modules.ai.chat import trace as chat_trace
 from app.modules.analytics.capabilities import (
     CapabilityContext,
     EvidenceStore,
@@ -751,6 +753,7 @@ async def run_sales_analysis(
     if pack is not None:
         from app.modules.analytics.persistence import save_analysis
 
+        _t_save = time.perf_counter()
         saved_evidence_id = await save_analysis(
             session,
             tenant_id,
@@ -766,6 +769,8 @@ async def run_sales_analysis(
             prompt_version=str(agent_ver),
         )
 
+        chat_trace.note_ms("save_analysis", (time.perf_counter() - _t_save) * 1000)
+    _t_emit = time.perf_counter()
     await emit_analysis_event(
         session,
         tenant_id,
@@ -778,6 +783,7 @@ async def run_sales_analysis(
             "safe_response": safe_resp,
         },
     )
+    chat_trace.note_ms("emit_event", (time.perf_counter() - _t_emit) * 1000)
     return AnalysisResult(
         outcome=outcome,
         answer=answer,

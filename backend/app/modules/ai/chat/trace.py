@@ -50,6 +50,10 @@ class _Turn:
     # 2.06s of a 5.03s answer sat outside the model, and the five events of a routed answer were
     # most of it. A pooled session reused across the turn keeps the same writes, one connection.
     session: object | None = None
+    # Stretches measured DEEPER than the turn can see (inside the agent), kept in memory and
+    # written once with the summary. Two extra trace events to measure would cost more than the
+    # thing being measured.
+    phases: dict[str, int] = field(default_factory=dict)
 
     def at_ms(self) -> int:
         return int((time.perf_counter() - self.started) * 1000)
@@ -145,6 +149,13 @@ async def _append(turn: _Turn, event: dict) -> None:
         logger.warning(
             "chat_trace.unwritten message=%s kind=%s", turn.message_id, event.get("kind")
         )
+
+
+def note_ms(key: str, ms: float) -> None:
+    """Record a stretch measured where the turn cannot see it. Costs nothing: one dict write."""
+    turn = _TURN.get()
+    if turn is not None:
+        turn.phases[key] = int(ms)
 
 
 async def start(kind: str, **fields) -> int | None:
@@ -303,8 +314,9 @@ async def finish(phases: dict[str, int] | None = None) -> None:
         logger.warning("chat_trace.summary_unread message=%s", turn.message_id)
         return
     summary = explain(events, total_ms)
-    if phases:
-        summary["phases"] = {k: int(v) for k, v in phases.items()}
+    named = {**turn.phases, **(phases or {})}
+    if named:
+        summary["phases"] = {k: int(v) for k, v in named.items()}
     await _append(turn, {"id": 0, **summary})
 
 
