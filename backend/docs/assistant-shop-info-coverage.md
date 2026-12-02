@@ -14,7 +14,7 @@ cube.dev/articles/what-is-a-semantic-layer). الصفوف اللي تحت بتت
 | الأداة | بتقرا إيه | الدليل |
 |---|---|---|
 | `si_metric` | 5 مقاييس قابلة للحساب: `collected_revenue`, `delivered_revenue`, `orders_placed`, `shipped_orders`, `refund_amount` | `app/modules/ai/agents/sales_intelligence/tools.py:122` |
-| `si_shop` | 10 قراءات: `products`, `stock`, `inventory_health`, `cashier`, `order`, `customer`, `top_customers`, `settings`, `branches`, `refunds` | نفس الملف، `_SHOP_VIEWS` |
+| `si_shop` | 11 قراءة: `products`, `stock`, `inventory_health`, `cashier`, `order`, `customer`, `top_customers`, `settings`, `branches`, `refunds`, `drawer` | نفس الملف، `_SHOP_VIEWS` |
 | `si_finance` | `profit`, `expenses`, `purchasing`, `suppliers` (بصلاحية `finance:read` أو `purchasing:read`) | سطر 724 |
 | `si_activity` | حركة المحل بمرور الوقت (view + نافذة) | سطر 680 |
 | `si_data_status` | وجود البيانات: مصدر، عدد، أول وآخر يوم — بلا أي مبلغ | `_DATA_SOURCES` سطر 846 |
@@ -31,7 +31,7 @@ cube.dev/articles/what-is-a-semantic-layer). الصفوف اللي تحت بتت
 | 6 | أصناف مبيعة | `si_shop(view=products)` و`view=order` | مغطى |
 | 7 | مرتجعات | `si_shop(view=refunds)` بصلاحية `finance:read` + `si_metric(refund_amount)` | مغطى (اتضاف): سطر لكل مرتجع بالصنف والمبلغ والسبب والحالة، وتقسيم بالسبب والحالة، ونسبة إرجاع مقاسة على مبيعات نفس النافذة — `tests/assistant/test_shop_refunds_view.py` |
 | 8 | زبائن وسجلاتهم | `si_shop(view=customer, top_customers)` | مغطى |
-| 9 | ورديات وخزنة | `si_shop(view=cashier)` بيقول مين على الوردية | **ناقص**: عدّ الخزنة والفرق مش موجودين في دفتر الكاشير أصلًا (مكتوب في وصف الأداة نفسه) |
+| 9 | ورديات وخزنة | `si_shop(view=cashier)` للورديات + `si_shop(view=drawer)` بصلاحية `finance:read` لعدّ الخزنة | مغطى (اتضاف): لكل وردية مقفولة المتوقع والمعدود والفرق والسبب وهل حد اعتمده، وإجمالي النواقص والزيادات منفصلين (مش صافي)، وتقسيم لكل كاشير ولكل طريقة دفع، والوردية اللي بلا عدّ بتتقال صريحة إن خزنتها مجهولة — `tests/assistant/test_shop_drawer_view.py`. الدفتر كان بيسجّل العدّ أصلًا (`pos_sessions.counted_cash/expected_cash/variance`) وكانت القراءة هي الناقصة، ووصف `cashier` اللي كان بيقول «مفيش عدّ ولا فرق» اتصلح |
 | 10 | موردين وفواتير شراء | `si_finance(report=purchasing)` للفواتير + `si_finance(report=suppliers)` بصلاحية `purchasing:read` لسجل المورد | مغطى (اتضاف): اسم وشركة وجهة اتصال وتليفون ومدينة وحالة (نشط/متوقف)، والرصيد المستحق بنفس معادلة كشف المورد، وآخر شراء وعدد الأوامر المستلمة، وبحث بالاسم أو التليفون، وتنبيه لسجل بلا تليفون ولمورد متوقف عليه رصيد — `tests/assistant/test_suppliers_report.py` |
 | 11 | إعدادات المحل وسياساته | `si_shop(view=settings)` بصلاحية `settings:read` | مغطى (اتضاف): قيمة كل مفتاح في ريجستري الإعدادات مع `is_default`، ومفاتيح SECRET متشالة والقيم الحساسة مقفولة على `settings:read_sensitive` — `tests/assistant/test_shop_settings_view.py` |
 | 12 | فروع ومخازن | `si_shop(view=branches)` | مغطى (اتضاف، نفس بند 4) |
@@ -42,7 +42,7 @@ cube.dev/articles/what-is-a-semantic-layer). الصفوف اللي تحت بتت
 2. ~~**فروع ومخازن + رصيد لكل فرع**~~ — اتقفل: `si_shop(view=branches)`، والفلتر بالفرع في قراءة المخزون لسه على مستوى المحل (الشاشة بس اللي فيها فلتر).
 3. ~~**تفصيل المرتجعات**~~ — اتقفل: `si_shop(view=refunds)`.
 4. ~~**سجل الموردين**~~ — اتقفل: `si_finance(report=suppliers)`.
-5. **عدّ الخزنة والفرق** — محتاج دفتر كاشير يسجّل العدّ الأول (مش قراءة بس). ده آخر بند مفتوح في الجرد.
+5. ~~**عدّ الخزنة والفرق**~~ — اتقفل: `si_shop(view=drawer)`. الدفتر كان بيسجّل العدّ من زمان، الناقص كان القراءة. بكده كل بنود الجرد الخمسة مقفولة.
 
 كل بند من دول بيتقفل بقراءة مضافة + اختبار على القاعدة الحقيقية يفشل قبل الإضافة وينجح بعدها.
 

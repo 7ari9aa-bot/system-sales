@@ -786,6 +786,9 @@ _SHOP_VIEWS: dict[str, tuple[str, int, int, int | None]] = {
     # What came back and why. Refund amounts are money, so this needs the money permission, not
     # the order-read one: a list of refunds is a list of amounts.
     "refunds": ("finance:read", 10, 25, 366),
+    # The cash count itself: what the drawer should have held, what was counted, and the gap.
+    # A drawer difference is money, so it needs the money permission.
+    "drawer": ("finance:read", 8, 25, 366),
 }
 _SHOP_NEEDS_QUERY = ("order", "customer")
 
@@ -804,6 +807,7 @@ class SIShopArgs(BaseModel):
         "settings",
         "branches",
         "refunds",
+        "drawer",
     ]
     # products and cashier only: the window (products up to 90, cashier up to 366)
     days: int = Field(default=30, ge=1, le=366)
@@ -861,6 +865,8 @@ async def _si_shop(
         return await _si_shop_branches(session, tenant_id, limit=limit)
     if view == "refunds":
         return await _si_shop_refunds(session, tenant_id, days=days, limit=limit)
+    if view == "drawer":
+        return await _si_shop_drawer(session, tenant_id, days=days, limit=limit)
     reader = _si_top_products if view == "products" else _si_cashier_summary
     return await reader(session, tenant_id, days=days, limit=limit)
 
@@ -964,6 +970,225 @@ async def _si_shop_branches(
         "status": "ok",
         "view": "branches",
         "summary": {"totals": totals, "branches": shown},
+        "facts": facts,
+        "limitations": limitations,
+    }
+
+
+# The cash count at close: what the drawer SHOULD have held, what the cashier counted, and the gap.
+# The till already records all of it — pos_sessions.counted_cash / expected_cash / variance /
+# variance_reason / variance_approved_at, and pos_session_reconciliations per payment method — but
+# no read exposed it, so the owner's most direct question («الخزنة ناقصة كام ومين؟») had no answer.
+#
+# Retail Dogma, "Balancing a Cash Drawer: Best Practices from Corporate Retail"
+# (retaildogma.com/balancing-a-cash-drawer/), shapes the shape of this read:
+#  * One person per till, so a variance is a CASHIER's, not the shop's — hence the per-cashier cut.
+#  * "Overs are as bad as shorts": frequent overages usually mean a cashier shorted customers on
+#    change. Netting the two would hide exactly that, so shorts and overs are summed and reported
+#    SEPARATELY and never netted into one "difference".
+#  * A blind close (counted without knowing the expected figure) is what makes the count worth
+#    reading, so the counted and expected figures are reported side by side, never merged.
+#  * A gap needs a written reason and a manager's sign-off, so an unapproved or unexplained
+#    variance is listed as an open item rather than as history.
+_DRAWER_SESSIONS_SQL = (
+    "SELECT s.id AS session_id, s.opened_at, s.closed_at, s.opening_float,"
+    " s.expected_cash, s.counted_cash, s.variance, s.variance_reason,"
+    " (s.variance_approved_at IS NOT NULL) AS approved,"
+    " u.full_name AS cashier, r.name AS register"
+    " FROM pos_sessions s"
+    " LEFT JOIN users u ON u.id = s.cashier_user_id"
+    " LEFT JOIN pos_registers r ON r.id = s.register_id"
+    " WHERE s.tenant_id = :tenant_id AND s.status = 'CLOSED'"
+    "  AND s.closed_at >= :start AND s.closed_at < :end"
+    " ORDER BY s.closed_at DESC"
+)
+
+_DRAWER_METHODS_SQL = (
+    "SELECT rec.method AS method, SUM(rec.expected_amount) AS expected,"
+    " SUM(rec.counted_amount) AS counted, SUM(rec.variance) AS variance"
+    " FROM pos_session_reconciliations rec"
+    " JOIN pos_sessions s ON s.id = rec.session_id AND s.tenant_id = rec.tenant_id"
+    " WHERE rec.tenant_id = :tenant_id AND s.status = 'CLOSED'"
+    "  AND s.closed_at >= :start AND s.closed_at < :end"
+    " GROUP BY rec.method ORDER BY rec.method"
+)
+
+
+async def _si_shop_drawer(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    days: int = 30,
+    limit: int = 8,
+    context: dict | None = None,
+) -> dict:
+    """The cash count per closed shift: expected, counted, the gap, why, and who signed it off.
+
+    Read-only. A drawer that matched has a variance of zero; a till that does not count at all has
+    no count and no variance, and is reported apart instead of looking like a perfect drawer."""
+    window = await _resolve_window(session, tenant_id, days)
+    # A drawer is counted at close, and a close happens at the end of a trading day — which the
+    # shared window has already passed (it stops at midnight and answers "nothing counted" for the
+    # shift that closed this evening). Same length of window, run up to now.
+    window = window.model_copy(
+        update={"start": window.start + timedelta(days=1), "end": datetime.now(UTC)}
+    )
+    params = {"tenant_id": str(tenant_id), "start": window.start, "end": window.end}
+    rows = (await session.execute(_sql(_DRAWER_SESSIONS_SQL), params)).all()
+    if not rows:
+        return {
+            "capability": "shop_drawer",
+            "status": "no_data",
+            "view": "drawer",
+            "summary": {
+                "totals": {
+                    "closed_shifts": 0,
+                    "counted_shifts": 0,
+                    "matched": 0,
+                    "shorts": 0,
+                    "shorts_total": "0",
+                    "overs": 0,
+                    "overs_total": "0",
+                    "unapproved": 0,
+                },
+                "shifts": [],
+                "by_cashier": [],
+                "by_method": [],
+            },
+            "limitations": [
+                f"no cashier shift was closed in the last {days} day(s), so there is no cash count"
+            ],
+            "facts": [],
+        }
+
+    counted = [r for r in rows if r.counted_cash is not None]
+    uncounted = [r for r in rows if r.counted_cash is None]
+    shorts = [r for r in counted if Decimal(str(r.variance or 0)) < 0]
+    overs = [r for r in counted if Decimal(str(r.variance or 0)) > 0]
+    matched = [r for r in counted if Decimal(str(r.variance or 0)) == 0]
+    shorts_total = sum((abs(Decimal(str(r.variance))) for r in shorts), Decimal(0))
+    overs_total = sum((Decimal(str(r.variance)) for r in overs), Decimal(0))
+    # A gap needs a reason and a sign-off. Only a real gap can be missing either.
+    gaps = [r for r in counted if Decimal(str(r.variance or 0)) != 0]
+    unapproved = [r for r in gaps if not r.approved]
+    unexplained = [r for r in gaps if not r.variance_reason]
+
+    def _shift(r) -> dict:
+        return {
+            "session_id": str(r.session_id),
+            "cashier": r.cashier,
+            "register": r.register,
+            "opened_at": r.opened_at.isoformat() if r.opened_at else None,
+            "closed_at": r.closed_at.isoformat() if r.closed_at else None,
+            "opening_float": str(r.opening_float or 0),
+            "expected_cash": str(r.expected_cash) if r.expected_cash is not None else None,
+            "counted_cash": str(r.counted_cash) if r.counted_cash is not None else None,
+            # null, not zero: a till that was never counted is not a drawer that matched.
+            "variance": str(r.variance) if r.variance is not None else None,
+            "variance_reason": r.variance_reason,
+            "approved": bool(r.approved),
+        }
+
+    per_cashier: dict[str, dict] = {}
+    for r in counted:
+        name = r.cashier or "غير معروف"
+        row = per_cashier.setdefault(
+            name, {"cashier": name, "shifts": 0, "short": Decimal(0), "over": Decimal(0)}
+        )
+        row["shifts"] += 1
+        variance = Decimal(str(r.variance or 0))
+        if variance < 0:
+            row["short"] += -variance
+        elif variance > 0:
+            row["over"] += variance
+    by_cashier = sorted(
+        (
+            {
+                "cashier": row["cashier"],
+                "shifts": row["shifts"],
+                # Short and over stay apart per cashier for the same reason they do in the totals.
+                "short_total": str(row["short"]),
+                "over_total": str(row["over"]),
+            }
+            for row in per_cashier.values()
+            if row["short"] or row["over"]
+        ),
+        key=lambda row: -(Decimal(row["short_total"]) + Decimal(row["over_total"])),
+    )[:limit]
+
+    # Every method the shop counted, including one that netted out: a method whose shorts and overs
+    # happen to cancel is not the same thing as a method that matched, and dropping the row would
+    # hide that it was counted at all.
+    # A SUM comes back as whatever scale Postgres chose ("0", "600.00"), and the owner reads these
+    # as money: two decimals, always.
+    def _sum(value) -> str:
+        return str(Decimal(str(value or 0)).quantize(Decimal("0.01")))
+
+    by_method = [
+        {
+            "method": m.method,
+            "expected": _sum(m.expected),
+            "counted": _sum(m.counted),
+            "variance": _sum(m.variance),
+        }
+        for m in (await session.execute(_sql(_DRAWER_METHODS_SQL), params)).all()
+    ]
+
+    limitations = [
+        "the window includes today up to now: a drawer is counted when the shift closes",
+        "shorts and overs are reported separately, never netted: an over is usually a cashier "
+        "shorting a customer on change, not the opposite of a short",
+        "a shift with no count has no variance and is not treated as a drawer that matched",
+    ]
+    if uncounted:
+        limitations.append(
+            f"{len(uncounted)} closed shift(s) have no cash count, so their drawer is unknown"
+        )
+    if unapproved:
+        limitations.append(f"{len(unapproved)} drawer gap(s) have no manager sign-off yet")
+    if unexplained:
+        limitations.append(f"{len(unexplained)} drawer gap(s) have no reason written down")
+    if any(r.cashier is None for r in counted):
+        limitations.append("some shifts have no cashier recorded, listed as غير معروف")
+    if not gaps:
+        limitations.append("every counted drawer in this window matched exactly")
+
+    facts = _typed_facts(
+        _evidence_store(),
+        window,
+        "shop_drawer",
+        [
+            ("drawer_closed_shifts", len(rows), "count", {}),
+            ("drawer_counted_shifts", len(counted), "count", {}),
+            ("drawer_matched", len(matched), "count", {}),
+            ("drawer_shorts", len(shorts), "count", {}),
+            ("drawer_shorts_total", shorts_total, "money", {}),
+            ("drawer_overs", len(overs), "count", {}),
+            ("drawer_overs_total", overs_total, "money", {}),
+        ],
+    )
+
+    return {
+        "capability": "shop_drawer",
+        "status": "ok",
+        "view": "drawer",
+        "summary": {
+            "totals": {
+                "closed_shifts": len(rows),
+                "counted_shifts": len(counted),
+                "uncounted_shifts": len(uncounted),
+                "matched": len(matched),
+                "shorts": len(shorts),
+                "shorts_total": str(shorts_total),
+                "overs": len(overs),
+                "overs_total": str(overs_total),
+                "unapproved_gaps": len(unapproved),
+                "unexplained_gaps": len(unexplained),
+            },
+            "shifts": [_shift(r) for r in rows[:limit]],
+            "by_cashier": by_cashier,
+            "by_method": by_method,
+        },
         "facts": facts,
         "limitations": limitations,
     }
@@ -2381,8 +2606,8 @@ async def _si_cashier_summary(
     closed = sum(1 for sh in shifts if sh.status == "CLOSED")
 
     limitations = [
-        "the cashier records sales and returns only: it keeps no payment method, no cash count "
-        "and no drawer difference, so none of those can be reported",
+        "this view reports till sales and returns only: the cash count and the drawer difference "
+        "are recorded at close and are reported by the drawer view, not here",
         "net sales is sales minus returns made in the window, including returns of older sales",
         "the window includes today up to now: a till sale is recorded the moment it happens",
     ]

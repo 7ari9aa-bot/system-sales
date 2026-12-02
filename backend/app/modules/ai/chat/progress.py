@@ -54,6 +54,7 @@ STEP_TEXT: dict[str, str] = {
     "status": "بتأكد من حالة البيانات",
     "settings": "بقرا إعدادات المحل",
     "returns": "بشوف المرتجعات",
+    "drawer": "بقرا عدّ الخزنة",
 }
 
 # The owner assistant's tools, by the step each one is. One tool now covers several reads, so the
@@ -86,6 +87,7 @@ TOOL_STEP_BY: dict[str, tuple[str, dict[str, str]]] = {
             "branches": "stock",
             "settings": "settings",
             "refunds": "returns",
+            "drawer": "drawer",
         },
     ),
     "si_finance": (
