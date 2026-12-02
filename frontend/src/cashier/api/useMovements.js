@@ -10,9 +10,14 @@ import { STOCK_LIMIT, stockQuery, stockRowFromApi } from "./stockAdapter";
 
 export const MOVEMENTS_KEY = ["cashier", "movements"];
 
-/** The stock ledger of one variant, newest first. Only runs once a variant is chosen. */
-export function useVariantMovements(variantId) {
-  const query = movementsQuery({ variantId });
+/**
+ * The stock ledger of one variant, newest first. Only runs once a variant is chosen.
+ *
+ * Pass the branch the grid is filtered to: the row the owner clicked says that branch's pieces, so
+ * a ledger summing every branch would not add up to it.
+ */
+export function useVariantMovements(variantId, warehouseId = "") {
+  const query = movementsQuery({ variantId, warehouseId });
   return useQuery({
     queryKey: [...MOVEMENTS_KEY, query],
     queryFn: async () => movementsFromApi(await posApi.movements(query)),

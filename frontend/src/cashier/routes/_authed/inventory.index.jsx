@@ -298,6 +298,8 @@ export default function InventoryPage() {
         open={!!movementsOf}
         onOpenChange={(open) => !open && setMovementsOf(null)}
         variant={movementsOf}
+        warehouseId={warehouse}
+        warehouseName={(warehouses.data ?? []).find((w) => w.id === warehouse)?.name ?? ""}
       />
     </div>
   );

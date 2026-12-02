@@ -9,11 +9,12 @@ from uuid import UUID
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.errors import ValidationError
+from app.modules.errors import NotFoundError, ValidationError
 from app.modules.inventory.models import (
     InventoryBalance,
     InventoryMovement,
     InventoryReservation,
+    Warehouse,
 )
 
 from ._common import (
@@ -331,6 +332,23 @@ class MovementServiceMixin:
         return None
 
     @staticmethod
+    async def ensure_warehouse(session: AsyncSession, tenant_id: UUID, warehouse_id: UUID) -> UUID:
+        """A branch id from the screen must be one of THIS shop's branches.
+
+        Same rule as the stock view: an id that is not ours is NOT FOUND, never an empty ledger.
+        """
+        found = (
+            await session.execute(
+                select(Warehouse.id).where(
+                    Warehouse.tenant_id == tenant_id, Warehouse.id == warehouse_id
+                )
+            )
+        ).scalar_one_or_none()
+        if found is None:
+            raise NotFoundError("warehouse not found")
+        return found
+
+    @staticmethod
     async def list_movements(
         session: AsyncSession,
         tenant_id: UUID,
@@ -338,13 +356,22 @@ class MovementServiceMixin:
         *,
         reason: str | None = None,
         reservation_id: UUID | None = None,
+        warehouse_id: UUID | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> list[InventoryMovement]:
-        """Ledger, newest first — one variant, or the whole tenant's when None."""
+        """Ledger, newest first — one variant, or the whole tenant's when None.
+
+        `warehouse_id` scopes it to one branch, so a row read under a branch filter has a ledger
+        that adds up to that row: without it the grid said 5 and the ledger beside it summed every
+        branch and said 8.
+        """
         stmt = select(InventoryMovement).where(InventoryMovement.tenant_id == tenant_id)
         if variant_id is not None:
             stmt = stmt.where(InventoryMovement.variant_id == variant_id)
+        if warehouse_id is not None:
+            await MovementServiceMixin.ensure_warehouse(session, tenant_id, warehouse_id)
+            stmt = stmt.where(InventoryMovement.warehouse_id == warehouse_id)
         if reason is not None:
             if reason not in MOVEMENT_REASONS:
                 raise ValidationError(

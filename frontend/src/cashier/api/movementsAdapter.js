@@ -78,9 +78,10 @@ export function movementsFromApi(raw) {
 }
 
 /** Query string for the ledger of one variant, or one page of the whole ledger. */
-export function movementsQuery({ variantId, reason, limit = 200, offset = 0 } = {}) {
+export function movementsQuery({ variantId, reason, warehouseId, limit = 200, offset = 0 } = {}) {
   const q = new URLSearchParams();
   if (variantId) q.set("variant_id", variantId);
+  if (warehouseId) q.set("warehouse_id", warehouseId);
   if (reason && reason in REASON_LABEL) q.set("reason", reason);
   q.set("limit", String(Math.max(1, Math.min(Number(limit) || 200, 500))));
   if (offset) q.set("offset", String(Math.max(0, Number(offset) || 0)));

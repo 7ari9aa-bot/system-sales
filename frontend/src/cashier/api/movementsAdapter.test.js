@@ -99,6 +99,15 @@ describe("labels and query", () => {
     expect(new URLSearchParams(movementsQuery({ offset: 0 })).has("offset")).toBe(false);
     expect(new URLSearchParams(movementsQuery({ offset: 500 })).get("offset")).toBe("500");
   });
+  it("scopes the ledger to the branch the grid is filtered to", () => {
+    const q = new URLSearchParams(movementsQuery({ variantId: "v1", warehouseId: "w2" }));
+    expect(q.get("warehouse_id")).toBe("w2");
+    expect(q.get("variant_id")).toBe("v1");
+  });
+  it("leaves the branch out when the whole shop is shown", () => {
+    expect(new URLSearchParams(movementsQuery({ variantId: "v1" })).has("warehouse_id")).toBe(false);
+    expect(new URLSearchParams(movementsQuery({ warehouseId: "" })).has("warehouse_id")).toBe(false);
+  });
 });
 
 describe("fetchAllMovements — the whole ledger, not the newest window", () => {

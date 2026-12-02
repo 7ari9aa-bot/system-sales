@@ -31,7 +31,9 @@ export function useStockSummary(warehouseId = "") {
   return useQuery({
     queryKey: [...STOCK_KEY, "summary", warehouseId || "all"],
     queryFn: async () => stockSummaryFromApi(await posApi.stockSummary(warehouseId)),
-    placeholderData: (previous) => previous,
+    // No placeholder here on purpose: keeping the previous answer meant the cards showed the old
+    // branch's (or the whole chain's) totals under a grid that had already moved to another shelf.
+    // A dash for the moment it takes is honest; a wrong number is not.
   });
 }
 

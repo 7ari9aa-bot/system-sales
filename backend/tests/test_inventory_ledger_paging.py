@@ -115,3 +115,80 @@ def test_movement_rows_are_ordered_newest_first_so_pages_are_stable() -> None:
     assert "order_by(" in source
     assert "created_at.desc()" in source
     assert InventoryMovement.__tablename__ == "inventory_movements"
+
+
+# --------------------------------------------------------------------------- one branch's ledger
+
+
+async def test_a_branch_ledger_holds_that_branch_only(db, tenant_ctx):
+    """The grid can read one branch, so the ledger behind a row must too.
+
+    A row read under a branch filter says 5 while a whole-shop ledger adds to 8: the owner cannot
+    reconcile the number with the history, and the history is what he opens the dialog to check.
+    """
+    tenant_id = tenant_ctx.tenant_id
+    variant = await _variant_with_movements(db, tenant_id, count=2)
+    other = Warehouse(
+        tenant_id=tenant_id, name="Second WH", code=f"PG-{uuid.uuid4().hex[:6].upper()}"
+    )
+    db.add(other)
+    await db.flush()
+    await InventoryService.move(
+        db, tenant_id, variant.id, other.id, direction="in", quantity=3, reason="purchase"
+    )
+
+    whole = await InventoryService.list_movements(db, tenant_id, variant.id, limit=50)
+    assert len(whole) == 3
+
+    # The two 1-piece purchases are the first branch; the 3-piece one is the second.
+    original = {m.warehouse_id for m in whole if m.quantity == 1}
+    assert len(original) == 1
+    original = original.pop()
+
+    first_branch = await InventoryService.list_movements(
+        db, tenant_id, variant.id, warehouse_id=original, limit=50
+    )
+    assert {m.warehouse_id for m in first_branch} == {original}
+    assert len(first_branch) == 2
+
+    second_branch = await InventoryService.list_movements(
+        db, tenant_id, variant.id, warehouse_id=other.id, limit=50
+    )
+    assert [m.warehouse_id for m in second_branch] == [other.id]
+    assert sum(m.quantity for m in second_branch) == 3
+
+
+async def test_a_foreign_warehouse_is_not_found_not_an_empty_ledger(db, tenant_ctx):
+    """Another shop's id must not read as "this branch never moved anything"."""
+    tenant_id = tenant_ctx.tenant_id
+    variant = await _variant_with_movements(db, tenant_id, count=1)
+    from app.modules.errors import NotFoundError
+
+    try:
+        await InventoryService.list_movements(
+            db, tenant_id, variant.id, warehouse_id=uuid.uuid4(), limit=50
+        )
+    except NotFoundError:
+        return
+    raise AssertionError("a warehouse that is not this shop's must be not-found")
+
+
+async def test_the_route_hands_warehouse_id_to_the_service(monkeypatch) -> None:
+    captured: dict = {}
+
+    async def _fake_list(session, tenant_id, variant_id=None, **kw):
+        captured.update(kw)
+        return []
+
+    async def _no_names(session, ids):
+        return {}
+
+    monkeypatch.setattr(InventoryService, "list_movements", _fake_list)
+    from app.modules.identity.service import UserService
+
+    monkeypatch.setattr(UserService, "names", _no_names)
+
+    warehouse_id = uuid.uuid4()
+    ctx = SimpleNamespace(session=None, tenant_id=uuid.uuid4())
+    assert await list_movements_route(ctx=ctx, warehouse_id=warehouse_id) == []
+    assert captured["warehouse_id"] == warehouse_id

@@ -16,8 +16,8 @@ function docLabel(m) {
 }
 
 // حركات متغير واحد (لون / مقاس) مع الرصيد بعد كل حركة.
-export default function VariantMovementsDialog({ open, onOpenChange, variant }) {
-  const ledger = useVariantMovements(open ? variant?.id : null);
+export default function VariantMovementsDialog({ open, onOpenChange, variant, warehouseId = "", warehouseName = "" }) {
+  const ledger = useVariantMovements(open ? variant?.id : null, warehouseId);
   if (!variant) return null;
   // Reservation hold/release rows are availability bookkeeping, not goods moving: keep them out of
   // the in/out table so the running balance reads cleanly.
@@ -36,6 +36,11 @@ export default function VariantMovementsDialog({ open, onOpenChange, variant }) 
               الرصيد المتوفر: {fmtInt(variant.available ?? variant.stock)} قطعة
               {Number(variant.reserved) > 0 ? ` (${fmtInt(variant.reserved)} محجوز من ${fmtInt(variant.stock)})` : ""}
             </span>
+            {warehouseId ? (
+              <span className="text-xs text-muted-foreground">
+                حركات {warehouseName || "الفرع"} فقط
+              </span>
+            ) : null}
           </DialogDescription>
         </DialogHeader>
 

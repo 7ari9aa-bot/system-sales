@@ -81,6 +81,7 @@ async def list_movements(
     variant_id: uuid.UUID | None = None,
     reason: Annotated[str | None, Query(pattern=MOVEMENT_REASON_FILTER_PATTERN)] = None,
     reservation_id: uuid.UUID | None = None,
+    warehouse_id: uuid.UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ):
@@ -96,6 +97,9 @@ async def list_movements(
     searched and date-filtered what it had already loaded — showed an empty month
     to any shop past that count and totalled only the window. The service always
     paged; the route simply never said so.
+
+    `warehouse_id` scopes the ledger to one branch. The stock grid filters by branch, so a ledger
+    that kept summing every branch would contradict the row it was opened from.
     """
     rows = await InventoryService.list_movements(
         ctx.session,
@@ -103,6 +107,7 @@ async def list_movements(
         variant_id=variant_id,
         reason=reason,
         reservation_id=reservation_id,
+        warehouse_id=warehouse_id,
         limit=limit,
         offset=offset,
     )
