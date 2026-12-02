@@ -1,0 +1,94 @@
+{
+  "callButtonFound": 1,
+  "callButtonLabel": "Talk to me",
+  "voice5s": {
+    "canvases": [
+      {
+        "w": 1440,
+        "h": 900,
+        "top": 0
+      }
+    ],
+    "bigSvgs": [],
+    "labels": [
+      "FIHRIST",
+      "Collapse sidebar",
+      "Account menu",
+      "Open navigation menu",
+      "Drag to resize the chat list",
+      "Chats",
+      "Hide the chat list",
+      "Attach a text file",
+      "End the call",
+      "Cut in",
+      "Dictate with your voice",
+      "Send",
+      "Notifications (F8)",
+      "Voice call"
+    ],
+    "ariaLive": 1,
+    "text": "FIHRIST\nCOCKPIT\nWORKSPACE\nHome\nENGAGE\nInbox\nCustomers\nSALES\nالكاشير\nالمرتجع\nالاستبدال\nسجل المبيعات\nالورديات والخزنة\nالمنتجات\nالمنتجات\nإضافة منتج\nطباعة باركود\nالمخزون\nالمخزون\nSUPPLIERS & PURCHASING\nالموردون\nالمشتريات\nمرتجعات الموردين\nالمصروفات\nREPORTS & OPERATIONS\nالتقارير\nسجل العمليات\nGROW\nFihrist Agent\nAnalytics\nMy Website\nما\ndemo@salesos-demo.com\nNew chat\nمحادثة صوتية\nthis minute\nمبيعات الشهر ده\n1 min. ago\nمبيعات الشهر ده\n3 min. ago\nكام مبيعات الشهر ده\n3 min. ago\nمبيعات الشهر ده\n5 min. ago\nUnt",
+    "bg": "rgb(243, 245, 241)",
+    "primary": "174 62% 26%"
+  },
+  "voice12s": {
+    "canvases": [
+      {
+        "w": 1440,
+        "h": 900,
+        "top": 0
+      }
+    ],
+    "bigSvgs": [],
+    "labels": [
+      "FIHRIST",
+      "Collapse sidebar",
+      "Account menu",
+      "Open navigation menu",
+      "Drag to resize the chat list",
+      "Chats",
+      "Hide the chat list",
+      "Attach a text file",
+      "End the call",
+      "Cut in",
+      "Dictate with your voice",
+      "Send",
+      "Notifications (F8)",
+      "Voice call"
+    ],
+    "ariaLive": 1,
+    "text": "FIHRIST\nCOCKPIT\nWORKSPACE\nHome\nENGAGE\nInbox\nCustomers\nSALES\nالكاشير\nالمرتجع\nالاستبدال\nسجل المبيعات\nالورديات والخزنة\nالمنتجات\nالمنتجات\nإضافة منتج\nطباعة باركود\nالمخزون\nالمخزون\nSUPPLIERS & PURCHASING\nالموردون\nالمشتريات\nمرتجعات الموردين\nالمصروفات\nREPORTS & OPERATIONS\nالتقارير\nسجل العمليات\nGROW\nFihrist Agent\nAnalytics\nMy Website\nما\ndemo@salesos-demo.com\nNew chat\nمحادثة صوتية\nthis minute\nمبيعات الشهر ده\n1 min. ago\nمبيعات الشهر ده\n3 min. ago\nكام مبيعات الشهر ده\n3 min. ago\nمبيعات الشهر ده\n5 min. ago\nUnt",
+    "bg": "rgb(243, 245, 241)",
+    "primary": "174 62% 26%"
+  },
+  "voiceReduced": {
+    "canvases": [
+      {
+        "w": 1440,
+        "h": 900,
+        "top": 0
+      }
+    ],
+    "bigSvgs": [],
+    "labels": [
+      "FIHRIST",
+      "Collapse sidebar",
+      "Account menu",
+      "Open navigation menu",
+      "Drag to resize the chat list",
+      "Chats",
+      "Hide the chat list",
+      "Attach a text file",
+      "End the call",
+      "Cut in",
+      "Dictate with your voice",
+      "Send",
+      "Notifications (F8)",
+      "Voice call"
+    ],
+    "ariaLive": 1,
+    "text": "FIHRIST\nCOCKPIT\nWORKSPACE\nHome\nENGAGE\nInbox\nCustomers\nSALES\nالكاشير\nالمرتجع\nالاستبدال\nسجل المبيعات\nالورديات والخزنة\nالمنتجات\nالمنتجات\nإضافة منتج\nطباعة باركود\nالمخزون\nالمخزون\nSUPPLIERS & PURCHASING\nالموردون\nالمشتريات\nمرتجعات الموردين\nالمصروفات\nREPORTS & OPERATIONS\nالتقارير\nسجل العمليات\nGROW\nFihrist Agent\nAnalytics\nMy Website\nما\ndemo@salesos-demo.com\nNew chat\nمحادثة صوتية\nthis minute\nمحادثة صوتية\nthis minute\nمبيعات الشهر ده\n2 min. ago\nمبيعات الشهر ده\n3 min. ago\nكام مبيعات الشهر ده\n3 min. ago\nمبيعا",
+    "bg": "rgb(243, 245, 241)",
+    "primary": "174 62% 26%"
+  }
+}

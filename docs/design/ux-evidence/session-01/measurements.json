@@ -1,0 +1,209 @@
+{
+  "desktop": {
+    "scrollWidth": 1440,
+    "clientWidth": 1440,
+    "bodyFont": "\"IBM Plex Sans Arabic\", Inter, system-ui, sans-serif",
+    "plexLoaded": true,
+    "smallTargets": [
+      {
+        "tag": "INPUT",
+        "text": "",
+        "w": 13,
+        "h": 13
+      }
+    ],
+    "smallTargetCount": 1,
+    "iconOnlyNoLabel": [
+      {
+        "aria": null,
+        "title": "Rename",
+        "cls": "rounded-lg p-1.5 text-muted-foreground h"
+      },
+      {
+        "aria": null,
+        "title": "Archive",
+        "cls": "rounded-lg p-1.5 text-muted-foreground h"
+      },
+      {
+        "aria": null,
+        "title": "Delete",
+        "cls": "rounded-lg p-1.5 text-muted-foreground h"
+      },
+      {
+        "aria": null,
+        "title": "Rename",
+        "cls": "rounded-lg p-1.5 text-muted-foreground h"
+      },
+      {
+        "aria": null,
+        "title": "Archive",
+        "cls": "rounded-lg p-1.5 text-muted-foreground h"
+      },
+      {
+        "aria": null,
+        "title": "Delete",
+        "cls": "rounded-lg p-1.5 text-muted-foreground h"
+      },
+      {
+        "aria": null,
+        "title": "Rename",
+        "cls": "rounded-lg p-1.5 text-muted-foreground h"
+      },
+      {
+        "aria": null,
+        "title": "Archive",
+        "cls": "rounded-lg p-1.5 text-muted-foreground h"
+      },
+      {
+        "aria": null,
+        "title": "Delete",
+        "cls": "rounded-lg p-1.5 text-muted-foreground h"
+      },
+      {
+        "aria": null,
+        "title": "Rename",
+        "cls": "rounded-lg p-1.5 text-muted-foreground h"
+      }
+    ],
+    "iconOnlyNoLabelCount": 150,
+    "englishLabels": [
+      "FIHRIST",
+      "Cockpit",
+      "Workspace",
+      "Home",
+      "Engage",
+      "Inbox",
+      "Customers",
+      "Sales",
+      "Suppliers & Purchasing",
+      "Reports & Operations",
+      "Grow",
+      "Fihrist Agent",
+      "Analytics",
+      "My Website",
+      "demo@salesos-demo.com",
+      "Untitled chat",
+      "yesterday",
+      "2 days ago",
+      "4 days ago",
+      "8 days ago",
+      "post-recovery",
+      "14 days ago",
+      "v11 measure",
+      "15 days ago",
+      "settle check"
+    ],
+    "ariaLive": 0,
+    "composerVisible": {
+      "top": 766,
+      "bottom": 794,
+      "inView": true
+    }
+  },
+  "firstFeedbackSeconds": 3.306,
+  "focus": {
+    "outlineStyle": "none",
+    "outlineWidth": "3px",
+    "boxShadow": "none"
+  },
+  "mobile360": {
+    "scrollWidth": 360,
+    "clientWidth": 360,
+    "bodyFont": "\"IBM Plex Sans Arabic\", Inter, system-ui, sans-serif",
+    "plexLoaded": true,
+    "smallTargets": [],
+    "smallTargetCount": 0,
+    "iconOnlyNoLabel": [],
+    "iconOnlyNoLabelCount": 0,
+    "englishLabels": [
+      "FIHRIST",
+      "Cockpit",
+      "Workspace",
+      "Home",
+      "Engage",
+      "Inbox",
+      "Customers",
+      "Sales",
+      "Suppliers & Purchasing",
+      "Reports & Operations",
+      "Grow",
+      "Fihrist Agent",
+      "Analytics",
+      "My Website",
+      "demo@salesos-demo.com",
+      "Untitled chat",
+      "this minute",
+      "yesterday",
+      "2 days ago",
+      "4 days ago",
+      "8 days ago",
+      "post-recovery",
+      "14 days ago",
+      "v11 measure",
+      "15 days ago"
+    ],
+    "ariaLive": 0,
+    "composerVisible": {
+      "top": 586,
+      "bottom": 614,
+      "inView": true
+    }
+  },
+  "voice": {
+    "canvases": [],
+    "buttons": [
+      {
+        "label": "Collapse sidebar",
+        "w": 36
+      },
+      {
+        "label": "Account menu",
+        "w": 227
+      },
+      {
+        "label": "New chat",
+        "w": 255
+      },
+      {
+        "label": "Untitled chat\nthis minute",
+        "w": 115
+      },
+      {
+        "label": "",
+        "w": 26
+      },
+      {
+        "label": "",
+        "w": 26
+      },
+      {
+        "label": "",
+        "w": 26
+      },
+      {
+        "label": "مبيعات الشهر ده\n2 min. ago",
+        "w": 115
+      },
+      {
+        "label": "",
+        "w": 26
+      },
+      {
+        "label": "",
+        "w": 26
+      },
+      {
+        "label": "",
+        "w": 26
+      },
+      {
+        "label": "كام مبيعات الشهر ده\n2 min. ago",
+        "w": 115
+      }
+    ],
+    "text": "FIHRIST\nCOCKPIT\nWORKSPACE\nHome\nENGAGE\nInbox\nCustomers\nSALES\nالكاشير\nالمرتجع\nالاستبدال\nسجل المبيعات\nالورديات والخزنة\nالمنتجات\nالمنتجات\nإضافة منتج\nطباعة باركود\nالمخزون\nالمخزون\nSUPPLIERS & PURCHASING\nالموردون\nالمشتريات\nمرتجعات الموردين\nالمصروفات\nREPORTS & OPERATIONS\nالتقارير\nسجل العمليات\nGROW\nFihrist Agent\nAnalytics\nMy Website\nما\ndemo@salesos-demo.com\nNew chat\nUntitled chat\nthis minute\nمبيعات الشهر ده\n2 min. ago\nكام مبيعات الشهر ده\n2 min. ago\nمبيعات الشهر ده\n3 min. ago\nUntitled chat\n4 min. ago\nUntitled chat\n5 min. ago\nمبيعات الشهر ده\n15 min. ago\nمبيعات الشهر ده\n17 min. ago\nمبيعات الشهر ده\n18 min.",
+    "scrollWidth": 1440,
+    "clientWidth": 1440,
+    "bg": "rgb(243, 245, 241)"
+  }
+}
