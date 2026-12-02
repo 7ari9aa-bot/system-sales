@@ -296,17 +296,16 @@ class AIProvider:
                         await asyncio.sleep(2)
                         continue
                     raise ExternalProviderError(f"chat request failed: {exc}") from exc
-                if response.status_code in (429, 502, 503) and attempt == 0:
+                if response.status_code in (502, 503) and attempt == 0:
                     await asyncio.sleep(2)
                     continue
-                if response.status_code == 409 and attempt < 2:
-                    # The Vercel AI gateway answers a rate-limited key with 409, not 429: the
-                    # earlier production trace showed ``x-ratelimit-limit-requests: 5`` with a
-                    # 60s reset and ``tokens_in: 0`` — a refusal, not a conflict. Retrying only
-                    # 429/502/503 meant the one status the gateway actually uses failed the whole
-                    # turn after the tools had already run, which is exactly the wasted round the
-                    # owner sees as a lost answer. The wait honours the gateway's own reset
-                    # header and stays bounded so a hard limit cannot hang the reply.
+                if response.status_code in (429, 409) and attempt < 2:
+                    # A rate-limited key: the gateway states its own reset
+                    # (``x-ratelimit-limit-requests: 5``, ``Retry-After: 60``, and sometimes the
+                    # 409 status this deployment used to answer with). Treating 429 as a generic
+                    # retry — two seconds, once — is what lost the third answer inside a minute
+                    # after its tools had already run: the wait must honour the stated reset, and
+                    # the learned window must cover the calls behind it.
                     wait = _rate_limit_wait(response)
                     if wait is None:
                         break
