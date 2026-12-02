@@ -240,8 +240,12 @@ def explain(events: list[dict], total_ms: int) -> dict:
     }
 
 
-async def finish() -> None:
-    """Append the summary of this answer's time. Call while the row is still ``generating``."""
+async def finish(phases: dict[str, int] | None = None) -> None:
+    """Append the summary of this answer's time. Call while the row is still ``generating``.
+
+    ``phases`` names the stretches OUTSIDE the model, measured by the caller where they happen.
+    Without them «other» is one lump and the only honest next step is a guess; with them the
+    lump is attributed and the cut can be aimed."""
     turn = _TURN.get()
     if turn is None:
         return
@@ -256,7 +260,10 @@ async def finish() -> None:
     except Exception:  # noqa: BLE001
         logger.warning("chat_trace.summary_unread message=%s", turn.message_id)
         return
-    await _append(turn, {"id": 0, **explain(events, total_ms)})
+    summary = explain(events, total_ms)
+    if phases:
+        summary["phases"] = {k: int(v) for k, v in phases.items()}
+    await _append(turn, {"id": 0, **summary})
 
 
 # What each reason code is called in the shop report: the same causes, without one answer's numbers.

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -322,6 +323,10 @@ async def run_chat_turn(session, ctx, thread) -> AIChatMessage:
     # the transaction, and with it the transaction-local RLS binding — every
     # query below would run tenant-less. Re-bind first, then again after the
     # mid-turn commit below.
+    # Where the wait outside the model goes. Measured here, at the points it happens, so the
+    # summary can name it instead of lumping it into one «other» (see chat/trace.py).
+    phases: dict[str, int] = {}
+    _mark = time.perf_counter()
     await bind_tenant(session, ctx.tenant_id)
     user_rows = (
         (
@@ -375,6 +380,8 @@ async def run_chat_turn(session, ctx, thread) -> AIChatMessage:
         assistant.content = ""
         assistant.structured_content = None
     await session.commit()  # durable BEFORE the model call (§lease lesson)
+    phases["open"] = int((time.perf_counter() - _mark) * 1000)
+    _mark = time.perf_counter()
     await bind_tenant(session, ctx.tenant_id)
     assistant_id = assistant.id
 
@@ -419,7 +426,11 @@ async def run_chat_turn(session, ctx, thread) -> AIChatMessage:
             raise ConflictError("assistant turn failed; retry is available") from exc
         return assistant
 
+    phases["before_model"] = int((time.perf_counter() - _mark) * 1000)
+    _mark = time.perf_counter()
     history = await _bounded_history(session, ctx, thread, through_seq=user_row.sequence_no - 1)
+    phases["history"] = int((time.perf_counter() - _mark) * 1000)
+    _mark = time.perf_counter()
     try:
         from app.modules.ai.agents.sales_intelligence.agent import run_sales_analysis
 
@@ -443,7 +454,7 @@ async def run_chat_turn(session, ctx, thread) -> AIChatMessage:
                 user_id=getattr(getattr(ctx, "user", None), "id", None),
             )
             # the summary is written while the row is still generating, before it is completed
-            await chat_trace.finish()
+            await chat_trace.finish(phases)
     except Exception as exc:  # noqa: BLE001 — the row must land `failed`
         # The reason was swallowed into a bare 409, so a failure before any model call (or a
         # provider refusal) left no trace anywhere. Log the exception type and text, never the
@@ -457,6 +468,8 @@ async def run_chat_turn(session, ctx, thread) -> AIChatMessage:
         await _mark_turn_failed(session, ctx.tenant_id, thread, assistant_id)
         raise ConflictError("assistant turn failed; retry is available") from exc
 
+    phases["answer"] = int((time.perf_counter() - _mark) * 1000)
+    _mark = time.perf_counter()
     try:
         assistant.content = result.answer
         assistant.structured_content = build_structured_blocks(result)
@@ -477,6 +490,7 @@ async def run_chat_turn(session, ctx, thread) -> AIChatMessage:
     # puts it plainly («Each sequential model or tool call adds another wait») and calls streaming
     # or backgrounding the non-essential work «Make your users wait less», so the label is written
     # after the reply is delivered, in its own session, and failing to write it changes nothing.
+    phases["save"] = int((time.perf_counter() - _mark) * 1000)
     _schedule_title_upgrade(ctx, thread, user_row)
     return assistant
 
