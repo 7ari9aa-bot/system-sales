@@ -26,6 +26,7 @@ from app.modules.ai.agents.sales_intelligence.response import (
     item_only_numbers,
     period_dates_from_evidence,
     recorded_days_from_evidence,
+    stock_scope_totals,
     validate_answer,
 )
 from app.modules.ai.chat import trace as chat_trace
@@ -423,6 +424,7 @@ async def regenerate_on_rejected_answer(
         # 40 قطعة» (true, 5×40=200), the guard refused it, and the rewrite repeated it because
         # this call never passed the scope set — so the refusal only cost a model call.
         item_only=item_only_numbers(evidence),
+        stock_totals=stock_scope_totals(evidence),
     ):
         return None, tokens
     if coverage_gaps(question, candidate, evidence):
@@ -547,6 +549,7 @@ async def regenerate_on_coverage_gap(
         # 40 قطعة» (true, 5×40=200), the guard refused it, and the rewrite repeated it because
         # this call never passed the scope set — so the refusal only cost a model call.
         item_only=item_only_numbers(evidence),
+        stock_totals=stock_scope_totals(evidence),
     ):
         return None, note, regen_tokens
     if coverage_gaps(question, candidate, evidence):

@@ -318,6 +318,7 @@ def validate_answer(
     yearless_dates: set[tuple[int, int, int]] | None = None,
     recorded_dates: set[tuple[int, int, int]] | None = None,
     item_only: set[str] | None = None,
+    stock_totals: set[str] | None = None,
 ) -> list[str]:
     """§10.3 v1 — the deterministic gates on the model's answer.
 
@@ -343,6 +344,7 @@ def validate_answer(
         if _is_free(numeral):
             problems.append(f"free number in answer: {numeral}")
     problems.extend(item_figure_stated_as_total(folded, item_only or set()))
+    problems.extend(stock_total_contradiction(folded, stock_totals or set()))
     for finding in findings:
         if finding.type == "HYPOTHESIS" and finding.confidence == "HIGH":
             problems.append("hypothesis reached HIGH confidence")
@@ -624,6 +626,51 @@ _TOTAL_MARKERS = (
 )
 
 _SENTENCE_SPLIT = re.compile(r"[.!؟?\n،,;؛]+")
+
+
+#: A claimed TOTAL has to match a measured total. Measured on production (ba00a75d): «كام صنف
+#: عندي في المخزون؟» answered «عدد القطع الإجمالي وقيمتها ظاهرين 0» while the stock read measured
+#: 200 on hand / 195 available. The zero passed the number gate because OTHER facts in the same
+#: reply were zero (sales), so "the number exists" was never the same as "the number is right".
+_STOCK_TOTAL_IDS = ("stock_total_on_hand", "stock_total_available")
+_STOCK_WORDS = ("قطعة", "قطعة", "قطع", "مخزون", "المخزون", "units", "stock")
+_TOTAL_WORDS = ("إجمالي", "الإجمالي", "اجمالي", "الاجمالي", "مجموع", "المجموع", "الكلي", "total")
+
+
+def stock_scope_totals(facts_payload: list[dict] | dict) -> set[str]:
+    """The stock totals measured for the WHOLE shop (facts with no per-item filters)."""
+    payloads = facts_payload.get("facts") if isinstance(facts_payload, dict) else facts_payload
+    if not isinstance(payloads, (list, tuple)):
+        return set()
+    totals: set[str] = set()
+    for payload in payloads:
+        if not isinstance(payload, dict):
+            continue
+        if str(payload.get("id") or "") not in _STOCK_TOTAL_IDS:
+            continue
+        for run in _digit_runs(str(payload.get("value") or "")):
+            totals.add(run)
+    return totals
+
+
+def stock_total_contradiction(text: str, totals: set[str]) -> list[str]:
+    """Sentences that state a stock TOTAL with a number no stock total measured."""
+    if not totals:
+        return []
+    problems: list[str] = []
+    for sentence in _SENTENCE_SPLIT.split(text):
+        folded = sentence.strip()
+        if not folded:
+            continue
+        lowered = folded.lower()
+        if not any(word in lowered for word in _TOTAL_WORDS):
+            continue
+        if not any(word in lowered for word in _STOCK_WORDS):
+            continue
+        for run in _digit_runs(folded):
+            if run not in totals:
+                problems.append(f"a stock total no tool measured: {run}")
+    return problems
 
 
 def item_only_numbers(facts_payload: list[dict] | dict) -> set[str]:

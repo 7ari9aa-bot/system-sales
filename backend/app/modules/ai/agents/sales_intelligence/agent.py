@@ -57,6 +57,7 @@ from app.modules.ai.agents.sales_intelligence.response import (
     note_for_the_model,
     period_dates_from_evidence,
     recorded_days_from_evidence,
+    stock_scope_totals,
     validate_answer,
 )
 from app.modules.ai.chat import trace as chat_trace
@@ -648,6 +649,7 @@ async def run_sales_analysis(
     # A figure measured on ONE item is not the shop's total. The presence gate accepts it because
     # it IS a fact; this set lets the validator refuse it when the sentence claims the whole shop.
     item_only = item_only_numbers(evidence)
+    stock_totals = stock_scope_totals(evidence)
     evidence_hash = None
     pack = None
     if facts_contracts:
@@ -704,6 +706,7 @@ async def run_sales_analysis(
             yearless_dates=period_dates_from_evidence(evidence, boundaries_only=True),
             recorded_dates=recorded_days_from_evidence(evidence),
             item_only=item_only,
+            stock_totals=stock_totals,
         )
         rewritten: str | None = None
         if problems:

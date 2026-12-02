@@ -13,6 +13,8 @@
 from __future__ import annotations
 
 from app.modules.ai.agents.sales_intelligence.response import (
+    stock_scope_totals,
+    stock_total_contradiction,
     allowed_numbers_from_facts,
     item_figure_stated_as_total,
     item_only_numbers,
@@ -96,3 +98,67 @@ def test_every_rewrite_is_checked_with_the_same_scope():
     source = inspect.getsource(coverage)
     calls = source.count("item_only=item_only_numbers(evidence)")
     assert calls == 2, f"expected both validate_answer calls to pass the scope, found {calls}"
+
+
+# ---------------------------------------------------------------------------
+# A claimed TOTAL must match a measured total (F-10)
+# ---------------------------------------------------------------------------
+
+STOCK_EVIDENCE = {
+    "facts": [
+        {"id": "stock_tracked_variants", "value": "5", "filters": {}},
+        {"id": "stock_total_on_hand", "value": "200", "filters": {}},
+        {"id": "stock_total_available", "value": "195", "filters": {}},
+        {"id": "delivered_revenue", "value": "0", "filters": {}},
+        *[
+            {"id": "stock_available", "value": "40", "filters": {"sku": f"S{i}", "title": "صنف"}}
+            for i in range(5)
+        ],
+    ]
+}
+
+
+def test_the_live_contradiction_is_refused():
+    """الرد الحقيقي: «عدد القطع الإجمالي وقيمتها ظاهرين 0» والأرضية 200/195."""
+    totals = stock_scope_totals(STOCK_EVIDENCE)
+    assert totals == {"200", "195"}
+    problems = stock_total_contradiction(
+        "بس عدد القطع الإجمالي وقيمتها ظاهرين 0، يعني الكميات مش مدخلة.", totals
+    )
+    assert problems, "إجمالي مخالف للأرضية لازم يترفض"
+    assert "0" in problems[0]
+
+
+def test_the_measured_total_passes():
+    totals = stock_scope_totals(STOCK_EVIDENCE)
+    assert stock_total_contradiction("عندك إجمالي 200 قطعة في المخزون.", totals) == []
+    assert stock_total_contradiction("المتاح للبيع 195 قطعة.", totals) == []
+
+
+def test_a_true_per_item_sentence_is_not_a_total_claim():
+    totals = stock_scope_totals(STOCK_EVIDENCE)
+    assert stock_total_contradiction("عندك 5 أصناف، كل صنف منه 40 قطعة.", totals) == []
+
+
+def test_without_a_stock_read_the_guard_stays_silent():
+    assert stock_scope_totals({"facts": [{"id": "delivered_revenue", "value": "0"}]}) == set()
+    assert stock_total_contradiction("إجمالي المبيعات 0 جنيه", set()) == []
+
+
+def test_the_gate_reports_the_contradiction_through_validate_answer():
+    problems = validate_answer(
+        "بس عدد القطع الإجمالي وقيمتها ظاهرين 0.",
+        {"0", "200", "195", "5", "40"},
+        [],
+        stock_totals=stock_scope_totals(STOCK_EVIDENCE),
+    )
+    assert any("stock total" in p for p in problems), problems
+
+
+def test_every_rewrite_is_checked_for_a_stock_total_too():
+    import inspect
+
+    from app.modules.ai.agents.sales_intelligence import coverage
+
+    source = inspect.getsource(coverage)
+    assert source.count("stock_totals=stock_scope_totals(evidence)") == 2
