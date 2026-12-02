@@ -1,6 +1,6 @@
 # Settings Registry Specification
 
-> Source of truth: `backend/app/modules/settings/registry.py` — 134 settings.
+> Source of truth: `backend/app/modules/settings/registry.py` — 136 settings.
 > This document is **generated** from the code by `backend/scripts/dev/gen_registry_spec.py`.
 > If the code and this table disagree, the code wins; run the script to regenerate.
 
@@ -211,7 +211,7 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 | `branch.notify_manager_on_variance` | bool | true | TENANT, BRANCH | normal | validated | — | — | ✅ | — | all |
 | `branch.allow_independent_purchasing` | bool | false | TENANT, BRANCH | normal | validated | — | — | ✅ | — | all |
 
-## Catalog (5 settings)
+## Catalog (6 settings)
 
 | Key | Type | Default | Scopes | Sens. | Apply | Min | Max | Enforced | Allowed | Segments |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -220,6 +220,7 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 | `catalog.default_tax_rate` | number | 0 | TENANT | normal | validated | 0 | 100 | ✅ | — | all |
 | `catalog.show_out_of_stock` | bool | true | TENANT | normal | validated | — | — | ✅ | — | all |
 | `catalog.max_variants_per_product` | number | 100 | TENANT | normal | validated | 1 | 10000 | ✅ | — | all |
+| `catalog.max_images_per_sku` | number | 10 | TENANT | normal | validated | 1 | 100 | ✅ | — | all |
 
 ## Team (4 settings)
 
@@ -246,6 +247,12 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 | `billing.auto_renew` | bool | true | TENANT | sensitive | approval_required | — | — | ✅ | — | all |
 | `billing.currency` | enum | `EGP` | TENANT | sensitive | approval_required | — | — | ✅ | EGP, USD, SAR, AED | all |
 | `billing.notify_before_renewal_days` | number | 7 | TENANT | sensitive | approval_required | 0 | 30 | ✅ | — | all |
+
+## Analytics (1 settings)
+
+| Key | Type | Default | Scopes | Sens. | Apply | Min | Max | Enforced | Allowed | Segments |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `analytics.default_window_days` | number | 30 | TENANT | normal | validated | 1 | 365 | ✅ | — | all |
 
 ---
 

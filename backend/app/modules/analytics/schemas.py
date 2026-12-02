@@ -420,3 +420,24 @@ class ReportRunOut(BaseModel):
 
 class ReportRunListOut(ItemList):
     items: list[ReportRunOut]
+
+
+class AnalysisSettingsOut(BaseModel):
+    """What the analytics engine will do when the caller names no window or rule.
+
+    Every figure here is a READ: the window is edited on this page's key
+    (``analytics.default_window_days``) and the stock rule on its single home in
+    section 09. The model carries the source beside each value so the page can say
+    "30, default" instead of implying the owner chose it, which is the difference
+    between a setting and a constant that happens to be displayed.
+    """
+
+    window_days: int = Field(ge=1, le=365)
+    window_days_source: str = Field(description="The scope that answered, or 'default'.")
+    window_days_key: str
+    low_stock_threshold: int = Field(ge=0)
+    low_stock_threshold_source: str = Field(description="The scope that answered, or 'default'.")
+    low_stock_key: str
+    timezone: str
+    timezone_source: str
+    timezone_stored: str | None = None

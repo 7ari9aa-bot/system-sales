@@ -9,19 +9,14 @@ from fastapi import Query
 
 from app.modules.analytics import schemas
 from app.modules.analytics import service as analytics_service
+from app.modules.analytics.services.analysis_settings import AnalysisSettingsService
 from app.modules.analytics.timekit import resolve_timezone
 
-
-async def _resolve_tenant_currency(session, tenant_id):
-    from app.modules.analytics import router as analytics_router
-
-    return await analytics_router.resolve_tenant_currency(session, tenant_id)
-
-
-from ._deps import (  # noqa: E402
+from ._deps import (
     _SINCE_DOC,
     _UNTIL_DOC,
     MAX_LOW_STOCK_THRESHOLD,
+    AnalyticsReadCtx,
     TenantCtxDep,
     _bind_window,
     _money_json,
@@ -29,6 +24,12 @@ from ._deps import (  # noqa: E402
     _zone_source,
     router,
 )
+
+
+async def _resolve_tenant_currency(session, tenant_id):
+    from app.modules.analytics import router as analytics_router
+
+    return await analytics_router.resolve_tenant_currency(session, tenant_id)
 
 
 @router.get("/revenue/summary", response_model=schemas.RevenueSummaryOut)
@@ -98,39 +99,56 @@ async def daily_series(
 async def stock_health(
     ctx: TenantCtxDep,
     low_stock_threshold: Annotated[
-        int,
+        int | None,
         Query(
             ge=0,
             le=MAX_LOW_STOCK_THRESHOLD,
             description=(
-                "Available units at which a variant counts as low. Bound on both "
-                "sides because it reaches SQL as `available <= :threshold`."
+                "Available units at which a variant counts as low. Omitted, it is the "
+                "shop's own rule (`inventory.safety_stock_default`, section 09) rather "
+                "than a second number chosen here. Bound on both sides because it "
+                "reaches SQL as `available <= :threshold`."
             ),
         ),
-    ] = analytics_service.LOW_STOCK_THRESHOLD,
+    ] = None,
 ) -> dict[str, Any]:
     """Replenishment signal with empty shelves split out of 'low stock'."""
+    if low_stock_threshold is None:
+        low_stock_threshold = await AnalysisSettingsService.low_stock_threshold(
+            ctx.session, ctx.tenant_id
+        )
     health = await analytics_service.stock_health(
         ctx.session, ctx.tenant_id, low_stock_threshold=low_stock_threshold
     )
     return health
 
 
+@router.get("/analysis-settings", response_model=schemas.AnalysisSettingsOut)
+async def analysis_settings(ctx: AnalyticsReadCtx) -> dict[str, Any]:
+    """The defaults the engine applies, and the layer that decided each one.
+
+    Read-only on purpose: the window is edited in section 14 and the stock rule in
+    section 09, and a write path here would be the second editor the map forbids.
+    """
+    return await AnalysisSettingsService.read(ctx.session, ctx.tenant_id)
+
+
 @router.get("/overview", response_model=schemas.AnalyticsOverviewOut)
 async def analytics_overview(
     ctx: TenantCtxDep,
     days: Annotated[
-        int,
+        int | None,
         Query(
             ge=1,
             le=365,
             description=(
                 "Trailing window in days; ignored when `since` is given. Counted "
                 "back from `until`, which is an instant, so the window it describes "
-                "is the same one on every connection."
+                "is the same one on every connection. Omitted, it is the shop's "
+                "`analytics.default_window_days`."
             ),
         ),
-    ] = 30,
+    ] = None,
     since: Annotated[
         datetime | None, Query(description=f"{_SINCE_DOC} When given, overrides `days`.")
     ] = None,
@@ -145,20 +163,27 @@ async def analytics_overview(
         ),
     ] = None,
     low_stock_threshold: Annotated[
-        int,
+        int | None,
         Query(
             ge=0,
             le=MAX_LOW_STOCK_THRESHOLD,
             description=(
-                "Available units at which a variant counts as low. The same bound "
-                "the standalone stock-health route carries."
+                "Available units at which a variant counts as low. Omitted, it is the "
+                "shop's `inventory.safety_stock_default`. The same bound the standalone "
+                "stock-health route carries."
             ),
         ),
-    ] = analytics_service.LOW_STOCK_THRESHOLD,
+    ] = None,
 ) -> dict[str, Any]:
     """One call for the analytics screen: money, orders, AOV, days, stock."""
     since, until = _bind_window(since, until)
     zone = resolve_timezone(timezone)
+    if days is None:
+        days = await AnalysisSettingsService.window_days(ctx.session, ctx.tenant_id)
+    if low_stock_threshold is None:
+        low_stock_threshold = await AnalysisSettingsService.low_stock_threshold(
+            ctx.session, ctx.tenant_id
+        )
     start, end = _window(days, since, until)
     summary = _money_json(
         await analytics_service.revenue_summary(

@@ -336,6 +336,7 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         "pos.variance_reason_required",  # pos/service.py::close_session
         "pos.variance_approval_threshold",  # pos/service.py::close_session
         "purchasing.allow_partial_receipt",  # purchasing/service.py::GoodsReceiptService.create
+        "analytics.default_window_days",  # analytics/services/analysis_settings.py::window_days
         "inventory.safety_stock_default",  # inventory/services/replenishment.py::set_policy
         "inventory.show_warehouse_transfers",  # inventory/services/screens.py::visible_screens
         "inventory.show_channel_allocation",  # inventory/services/screens.py::visible_screens
@@ -2564,6 +2565,37 @@ _reg(
     )
 )
 
+# ======================== ANALYTICS DEFAULTS ==============================
+
+# Two numbers decide what a report MEANS before a single row is counted. The trailing
+# window used to be the literal ``days=30`` on the overview route and the low-stock unit
+# count a constant in the stock read model, which is how the analytics screen and the
+# replenishment engine could answer the same shop with two different rules. The window
+# now lives here; the stock rule keeps its one home in section 09
+# (``inventory.safety_stock_default``) and analytics READS it instead of repeating it.
+_reg(
+    SettingDef(
+        key="analytics.default_window_days",
+        page="analysis-settings",
+        domain="analytics",
+        type=SettingType.NUMBER,
+        default=30,
+        scopes=(Scope.TENANT,),
+        min_value=1,
+        max_value=365,
+        label_ar="الفترة الافتراضية للتقارير",
+        label_en="Default report window",
+        description_ar=(
+            "عدد الأيام التي يغطيها التقرير عندما لا يطلب المستخدم فترة محددة. "
+            "الفترة التي يطلبها المستخدم صراحةً تتقدّم على هذه القيمة دائماً."
+        ),
+        description_en=(
+            "The number of trailing days a report covers when the caller names no window. "
+            "A window the caller states explicitly always wins over this value."
+        ),
+    )
+)
+
 # ======================== NOTIFICATIONS (existing, continued) =============
 
 # The Settings Center map (docs/settings/center-map.md) in one table: which section and page a
@@ -2590,6 +2622,9 @@ _DOMAIN_HOME: dict[str, tuple[str, str]] = {
     "security": ("security", "security-policies"),
     "billing": ("billing", "current-plan"),
     "imports": ("data", "import"),
+    # Section 14. The report window is a reporting default, not an agent behaviour: the
+    # Analytics Agent's own keys stay in section 13.
+    "analytics": ("analytics", "analysis-settings"),
 }
 
 # The business domain spans six pages in the map, but its domain default is one page. These

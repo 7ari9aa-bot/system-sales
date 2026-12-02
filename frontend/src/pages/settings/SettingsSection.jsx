@@ -28,6 +28,7 @@ import ReturnWindowPanel from "@/components/settings/ReturnWindowPanel";
 import { MetricsPanel, OverviewPanel, ReportsPanel } from "@/components/settings/AnalyticsPanels";
 import ExecutionsPanel from "@/components/settings/AutomationPanels";
 import ScheduledReportsPanel from "@/components/settings/ScheduledReportsPanel";
+import AnalysisSettingsPanel from "@/components/settings/AnalysisSettingsPanel";
 import ApprovalsPanel from "@/components/settings/ApprovalsPanel";
 import SchedulesPanel from "@/components/settings/SchedulePanel";
 import ChannelLinkCard from "@/components/settings/NotificationPanels";
@@ -183,6 +184,7 @@ const SECTION_PAGES = {
     "metrics-and-indicators",
     "reports",
     "scheduled-reports",
+    "analysis-settings",
   ],
   data: [
     "import",
@@ -282,6 +284,9 @@ const PANEL_PAGES = new Set([
   // Section 14: scheduled reports are stored rows (a schedule and the runs it produced), so the
   // page is a panel over them rather than a list of registry keys.
   "analytics/scheduled-reports",
+  // Section 14: the defaults the engine applies before a row is counted — the report window
+  // (edited here) and the stock rule (one home in section 09, shown here and linked).
+  "analytics/analysis-settings",
   // Section 15: the automation engine keeps workflows, versions and executions. A "rule" here is a
   // workflow with a trigger event, so the pages read the engine rather than inventing a rule table.
   "automation/rules",
@@ -988,6 +993,11 @@ export default function SettingsSection({ section }) {
           schedule and reads the runs. The next run is the server's own instant, never a second
           cron parser in the browser. */}
       {`${section}/${page}` === "analytics/scheduled-reports" && <ScheduledReportsPanel />}
+
+      {/* The window is the one control on this page, and it is a real one: the overview route
+          resolves it instead of the literal days=30 it used to carry. The stock rule is shown
+          with its source and linked to its single editor in section 09, never edited twice. */}
+      {`${section}/${page}` === "analytics/analysis-settings" && <AnalysisSettingsPanel />}
 
       {/* Section 15: automation. The engine's own rows — workflows with their trigger event, status
           and version, plus the executions it recorded — so nothing here claims a capability the

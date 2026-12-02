@@ -277,3 +277,31 @@ def test_the_money_pricing_keys_are_high_impact() -> None:
     by_key = {d.key: d for d in list_definitions()}
     assert by_key["pricing.allow_price_below_cost"].impact_level == "high"
     assert by_key["pricing.max_order_discount_pct"].impact_level == "high"
+
+
+def test_the_report_window_is_a_setting_and_not_a_constant_on_the_route() -> None:
+    """Section 14's analysis-settings page owns the one number the overview used to hard-code.
+
+    The route carried ``days=30`` and the stock read model carried ``LOW_STOCK_THRESHOLD``, so
+    the analytics screen and the replenishment engine could answer the same shop with two
+    different rules. The window now resolves from this key, and the stock rule keeps its single
+    home in section 09 — which is why this key must NOT also declare a stock threshold.
+    """
+    by_key = {d.key: d for d in list_definitions()}
+    window = by_key["analytics.default_window_days"]
+    assert window.home == ("analytics", "analysis-settings")
+    assert window.enforced, "a window no code reads is the defect this flag exists to prevent"
+    assert window.default == 30
+    assert (window.min_value, window.max_value) == (1, 365)
+
+    # The stock rule already has an editor, so section 14 reads it rather than copying it.
+    assert by_key["inventory.safety_stock_default"].home[1] == "stock-limits"
+    assert not any(d.domain == "analytics" and "stock" in d.key for d in list_definitions()), (
+        "the stock rule must not gain a second editor in section 14"
+    )
+
+
+def test_the_analytics_section_has_exactly_one_key_and_it_is_the_window() -> None:
+    """A section that grew a key per page would be the duplicate-editor defect in bulk."""
+    keys = [d.key for d in list_definitions(section="analytics")]
+    assert keys == ["analytics.default_window_days"]
