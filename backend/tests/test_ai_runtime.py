@@ -623,7 +623,10 @@ async def test_a_prefetched_read_removes_the_tool_selection_round(db, tenant_ctx
 
     assert calls["count"] == 1, "the model must be called once: the read already happened"
     roles = [message["role"] for message in calls["messages"]]
-    assert roles[-2:] == ["assistant", "tool"], f"the read is in hand before the answer: {roles}"
+    assert ["assistant", "tool"] == roles[2:4], f"the read is in hand before the answer: {roles}"
+    assert "tool" in roles and calls["tools"] is None, (
+        "the answer round offers no tools: a known question must not pay for a second round"
+    )
     assert result.tool_calls_made, "the prefetched read is recorded like any other tool call"
     assert "25.5" in (result.content or "")
 

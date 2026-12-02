@@ -1145,6 +1145,7 @@ class AgentRunner:
         # the step budget ran out mid-tool-loop (the max_steps timeout, §134).
         exhausted = True
         tool_results_seen = False
+        prefetched_ok = False
         # Prefetch: the question's shape was already decided in code, so its reads run NOW and
         # the model's first turn is the answer turn — the tool-selection round is gone.
         # OpenAI's latency guide (developers.openai.com/api/docs/guides/latency-optimization):
@@ -1199,6 +1200,10 @@ class AgentRunner:
                     }
                 )
             tool_results_seen = True
+            prefetched_ok = all(
+                str(outcome.get("status") or "") not in {"awaiting_approval", "error"}
+                for outcome in tool_calls_made
+            )
         for _iteration in range(limits["max_steps"]):
             elapsed = datetime.now(UTC) - started_at
             if elapsed > max_wall_time:
@@ -1214,7 +1219,12 @@ class AgentRunner:
             # budget, never write a word, and the run would end as a silent handover.
             # With tools withdrawn it has to tell the customer what it found, which for an
             # empty search is exactly the right answer ("we don't carry that").
-            final_step = _iteration == limits["max_steps"] - 1 and _iteration > 0
+            # After the router's reads landed, the first model turn IS the answer turn: offering
+            # the tools again is how a known question paid for a second round anyway (measured:
+            # 10.7s and two rounds against 7.1s and one round for the same shape).
+            final_step = (_iteration == limits["max_steps"] - 1 and _iteration > 0) or (
+                prefetched_ok and _iteration == 0
+            )
             if final_step:
                 messages.append({"role": "system", "content": _FINAL_STEP_INSTRUCTION})
             try:
