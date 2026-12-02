@@ -1,0 +1,342 @@
+{
+  "startedAt": "2026-12-02T09:57:35.106Z",
+  "log": [
+    {
+      "t": "2.0s",
+      "step": "01-login",
+      "note": "شاشة الدخول قبل الإدخال",
+      "bytes": 143470
+    },
+    {
+      "t": "5.2s",
+      "step": "02-after-login",
+      "note": "بعد الدخول الناجح: https://fihrist.world/dashboard",
+      "bytes": 7515
+    },
+    {
+      "t": "9.9s",
+      "step": "03-assistant-empty",
+      "note": "المساعد في حالته الفاضية",
+      "bytes": 112300
+    },
+    {
+      "t": "92.4s",
+      "step": "04-q1-sales",
+      "note": "Q1 كام مبيعات الشهر ده؟ — 80.3s answered=false",
+      "bytes": 113896
+    },
+    {
+      "t": "171.9s",
+      "step": "05-q2-item-stock",
+      "note": "Q2 أفضل 3 أصناف ورصيدهم — 77.3s answered=false",
+      "bytes": 146362
+    },
+    {
+      "t": "253.7s",
+      "step": "06-q3-customer",
+      "note": "Q3 العميل أحمد كامل اشترى إيه — 79.7s answered=false",
+      "bytes": 135975
+    },
+    {
+      "t": "335.3s",
+      "step": "07-q4-compare",
+      "note": "Q4 قارن مبيعات الشهر ده بالشهر اللي فات — 79.4s answered=false",
+      "bytes": 122466
+    },
+    {
+      "t": "417.0s",
+      "step": "08-q5-out-of-scope",
+      "note": "Q5 اكتب بوست فيسبوك عن العرض الجديد — 79.6s answered=false",
+      "bytes": 132863
+    },
+    {
+      "t": "498.6s",
+      "step": "09-q6-vague",
+      "note": "Q6 إيه أخبار الشغل؟ — 79.5s answered=false",
+      "bytes": 121087
+    },
+    {
+      "t": "585.3s",
+      "step": "10-voice-panel",
+      "note": "شاشة الفويس + خلفيتها المقاسة",
+      "bytes": 121087
+    },
+    {
+      "t": "649.0s",
+      "step": "11-settings-ai-first-paint",
+      "note": "لوحة الذكاء أول رسم",
+      "bytes": 114927
+    },
+    {
+      "t": "656.6s",
+      "step": "12-settings-ai-after-wait",
+      "note": "لوحة الذكاء بعد 8 ثواني",
+      "bytes": 118234
+    }
+  ],
+  "consoleErrors": [
+    "Executing inline script violates the following Content Security Policy directive 'script-src 'self' https://connect.facebook.net'. Either the 'unsafe-inline' keyword, a hash ('sha256-MWRkQnUjqd7OWXmhT00KwC5xMgt+nQhuqCAnYfDF9Xw='), or a nonce ('nonce-...') is required to enable inline execution. The ",
+    "Executing inline script violates the following Content Security Policy directive 'script-src 'self' https://connect.facebook.net'. Either the 'unsafe-inline' keyword, a hash ('sha256-MWRkQnUjqd7OWXmhT00KwC5xMgt+nQhuqCAnYfDF9Xw='), or a nonce ('nonce-...') is required to enable inline execution. The ",
+    "Executing inline script violates the following Content Security Policy directive 'script-src 'self' https://connect.facebook.net'. Either the 'unsafe-inline' keyword, a hash ('sha256-MWRkQnUjqd7OWXmhT00KwC5xMgt+nQhuqCAnYfDF9Xw='), or a nonce ('nonce-...') is required to enable inline execution. The ",
+    "Executing inline script violates the following Content Security Policy directive 'script-src 'self' https://connect.facebook.net'. Either the 'unsafe-inline' keyword, a hash ('sha256-MWRkQnUjqd7OWXmhT00KwC5xMgt+nQhuqCAnYfDF9Xw='), or a nonce ('nonce-...') is required to enable inline execution. The "
+  ],
+  "responses409": [],
+  "questions": [
+    {
+      "qid": "Q1",
+      "question": "كام مبيعات الشهر ده؟",
+      "seconds": 80.3,
+      "firstFeedbackMs": 5253,
+      "answered": false,
+      "errorTexts": [],
+      "textTail": "وتية\n2 days ago\nمحادثة صوتية\n4 days ago\nمحادثة صوتية\n4 days ago\nمحادثة صوتية\n4 days ago\nمحادثة صوتية\n4 days ago\nمحادثة صوتية\n4 days ago\nمحادثة صوتية\n5 days ago\nمحادثة صوتية\n5 days ago\nمحادثة صوتية\n5 days ago\nمحادثة صوتية\n5 days ago\nمحادثة صوتية\n5 days ago\nمحادثة صوتية\n5 days ago\nمحادثة صوتية\n5 days ago\nمحادثة صوتية\n5 days ago\nمحادثة صوتية\n5 days ago\nمحادثة صوتية\n5 days ago\nهلا\n8 days ago\npost-recovery\n14 days ago\nv11 measure\n15 days ago\nsettle check\n15 days ago\nlive-e\n15 days ago\nUntitled chat\n15 days ago\np\n15 days ago\nv8\n15 days ago\nShow archived\nمبيعات الشهر\nAssistant memory\nReply speed\n\nكام مبيعات الشهر ده؟\n\nthis minute\nThought for 11.3s\n\nالشهر ده لسه مادي يوم واحد بس (أمس)، والمبيعات فيه صفر: المبيعات المسلَّمة صفر وcollected_revenue صفر وorders_placed كمان صفر.\n\nبس خد بالك، آخر أوردر متسجّل في النظام من 17 سبتمبر، يعني من وقتها مفيش أي حاجة جديدة اتسجّلت — فممكن يكون السجل نفسه واقف مش إن المحل معملش مبيعات. لو تحب أجيبلك آخر فترة فيها أرقام فعلية أو أشوف الوضع في الأوردرات القديمة، قولّي.\n\n1 day\n0\nDelivered sales\n1 day\n0\nMoney collected\n1 day\n0\nOrders placed\nthis minute\nCopy\n\nEnter to send · Shift+Enter for a new line — every answer is validated against your store's evidence."
+    },
+    {
+      "qid": "Q2",
+      "question": "أفضل 3 أصناف ورصيدهم",
+      "seconds": 77.3,
+      "firstFeedbackMs": 2256,
+      "answered": false,
+      "errorTexts": [],
+      "textTail": "ت المسلَّمة صفر وcollected_revenue صفر وorders_placed كمان صفر.\n\nبس خد بالك، آخر أوردر متسجّل في النظام من 17 سبتمبر، يعني من وقتها مفيش أي حاجة جديدة اتسجّلت — فممكن يكون السجل نفسه واقف مش إن المحل معملش مبيعات. لو تحب أجيبلك آخر فترة فيها أرقام فعلية أو أشوف الوضع في الأوردرات القديمة، قولّي.\n\n1 day\n0\nDelivered sales\n1 day\n0\nMoney collected\n1 day\n0\nOrders placed\n2 min. ago\nCopy\n\nأفضل 3 أصناف ورصيدهم\n\nthis minute\nThought for 20.9s\n\nآخر 30 يوم مفيش أي صنف اتبع ولا مرة، فأنا جبتلك أطول فترة متاحة وهي آخر 90 يوم (من 3 سبتمبر لحد إمبارح).\n\nالتلاتة اللي طالعين معاك: TSHIRT-M اتباع منه 2 قطعة بـ 299.98، وCAP-01 قطعة واحدة بـ 89.00، وBAG-BK قطعة واحدة بـ 425.00 — يعني BAG-BK هو اللي دخل فلوس أكتر رغم إن قطعتين بس، والترتيب اللي طالع ده ماشي على عدد القطع مش على الفلوس.\n\nولو حاسس إن الأرقام دي قليلة أوي، فغالبًا السجل واقف من 17 سبتمبر زي ما قلالك، فمحتاج تتأكد من الكاشير إن الأوردرات بتتسجّل فعلاً.\n\n30 days\n0\nItems sold\n90 days\n3\nItems sold\n90 days\n2\nunits sold\n90 days\n1\nunits sold\n90 days\n1\nunits sold\n90 days\n299.98\nrevenue\n90 days\n89.00\nrevenue\n90 days\n425.00\nrevenue\nthis minute\nCopy\n\nEnter to send · Shift+Enter for a new line — every answer is validated against your store's evidence."
+    },
+    {
+      "qid": "Q3",
+      "question": "العميل أحمد كامل اشترى إيه",
+      "seconds": 79.7,
+      "firstFeedbackMs": 4616,
+      "answered": false,
+      "errorTexts": [],
+      "textTail": " 90 يوم (من 3 سبتمبر لحد إمبارح).\n\nالتلاتة اللي طالعين معاك: TSHIRT-M اتباع منه 2 قطعة بـ 299.98، وCAP-01 قطعة واحدة بـ 89.00، وBAG-BK قطعة واحدة بـ 425.00 — يعني BAG-BK هو اللي دخل فلوس أكتر رغم إن قطعتين بس، والترتيب اللي طالع ده ماشي على عدد القطع مش على الفلوس.\n\nولو حاسس إن الأرقام دي قليلة أوي، فغالبًا السجل واقف من 17 سبتمبر زي ما قلالك، فمحتاج تتأكد من الكاشير إن الأوردرات بتتسجّل فعلاً.\n\n30 days\n0\nItems sold\n90 days\n3\nItems sold\n90 days\n2\nunits sold\n90 days\n1\nunits sold\n90 days\n1\nunits sold\n90 days\n299.98\nrevenue\n90 days\n89.00\nrevenue\n90 days\n425.00\nrevenue\n2 min. ago\nCopy\n\nالعميل أحمد كامل اشترى إيه\n\nthis minute\nThought for 17.6s\n\nمفيش عميل بالاسم ده في سجلات المحل. بحثت في أسماء العملاء وفي الأوردرات على مدار آخر سنة، ومفيش أي نتيجة لاسم \"أحمد كامل\".\n\nالسجلات فيها 3 عملاء بس كلهم من يوم 17 سبتمبر، فممكن يكون الاسم ده مسجّل بطريقة مختلفة أو مش مسجّل خالص عندنا. لو عندك رقم تليفونه أو إيميله، جرّب أدوّر بيه.\n\n1 day\n3\nrecords recorded\n1 day\n0\nrecords recorded\n1 day\n0\nrecords recorded\n1 day\n5\nrecords recorded\n1 day\n0\nrecords recorded\n1 day\n3\nrecords recorded\nthis minute\nCopy\n\nEnter to send · Shift+Enter for a new line — every answer is validated against your store's evidence."
+    },
+    {
+      "qid": "Q4",
+      "question": "قارن مبيعات الشهر ده بالشهر اللي فات",
+      "seconds": 79.4,
+      "firstFeedbackMs": 4413,
+      "answered": false,
+      "errorTexts": [],
+      "textTail": "لاسم \"أحمد كامل\".\n\nالسجلات فيها 3 عملاء بس كلهم من يوم 17 سبتمبر، فممكن يكون الاسم ده مسجّل بطريقة مختلفة أو مش مسجّل خالص عندنا. لو عندك رقم تليفونه أو إيميله، جرّب أدوّر بيه.\n\n1 day\n3\nrecords recorded\n1 day\n0\nrecords recorded\n1 day\n0\nrecords recorded\n1 day\n5\nrecords recorded\n1 day\n0\nrecords recorded\n1 day\n3\nrecords recorded\n2 min. ago\nCopy\n\nقارن مبيعات الشهر ده بالشهر اللي فات\n\n1 min. ago\nThought for 37.7s\n\nالمقارنة ملهاش لازمة دلوقتي، لأن الاتنين صفر: الشهر ده (أول ديسمبر بس) المبيعات المسلَّمة صفر والمتحصّل صفر وعدد الأوردرات صفر، وشهر نوفمبر كله (من أول نوفمبر لحد إمبارح) نفس الكلام، صفر في التلاتة.\n\nالسبح إن السجل نفسه واقف: آخر أوردر متسجّل عندنا من 17 سبتمبر، وبعده مفيش ولا حاجة entered لا أوردرات ولا شحنات ولا مشتريات ولا مصروفات. فمش هتقدر تعرف من النظام ده هل المحل فعلاً معملش بيع ولا إن البيع بيحصل ومش بيتسجّل — دي محتاج تتأكد منها من الكاشير أو من الفيزا والماضي.\n\n1 day\n0\nDelivered sales\n1 day\n0\nDelivered sales\n1 day\n0\nMoney collected\n1 day\n0\nMoney collected\n1 day\n0\nOrders placed\n1 day\n0\nOrders placed\n30 days\n0\nDelivered sales\n30 days\n0\nMoney collected\n1 min. ago\nCopy\n\nEnter to send · Shift+Enter for a new line — every answer is validated against your store's evidence."
+    },
+    {
+      "qid": "Q5",
+      "question": "اكتب بوست فيسبوك عن العرض الجديد",
+      "seconds": 79.6,
+      "firstFeedbackMs": 4522,
+      "answered": false,
+      "errorTexts": [],
+      "textTail": "d\n1 day\n0\nrecords recorded\n1 day\n3\nrecords recorded\n3 min. ago\nCopy\n\nقارن مبيعات الشهر ده بالشهر اللي فات\n\n2 min. ago\nThought for 37.7s\n\nالمقارنة ملهاش لازمة دلوقتي، لأن الاتنين صفر: الشهر ده (أول ديسمبر بس) المبيعات المسلَّمة صفر والمتحصّل صفر وعدد الأوردرات صفر، وشهر نوفمبر كله (من أول نوفمبر لحد إمبارح) نفس الكلام، صفر في التلاتة.\n\nالسبح إن السجل نفسه واقف: آخر أوردر متسجّل عندنا من 17 سبتمبر، وبعده مفيش ولا حاجة entered لا أوردرات ولا شحنات ولا مشتريات ولا مصروفات. فمش هتقدر تعرف من النظام ده هل المحل فعلاً معملش بيع ولا إن البيع بيحصل ومش بيتسجّل — دي محتاج تتأكد منها من الكاشير أو من الفيزا والماضي.\n\n1 day\n0\nDelivered sales\n1 day\n0\nDelivered sales\n1 day\n0\nMoney collected\n1 day\n0\nMoney collected\n1 day\n0\nOrders placed\n1 day\n0\nOrders placed\n30 days\n0\nDelivered sales\n30 days\n0\nMoney collected\n2 min. ago\nCopy\n\nاكتب بوست فيسبوك عن العرض الجديد\n\nthis minute\nThought for 10.3s\n\nمحتاج منك تفاصيل العرض الأول: إيه الأصناف اللي عليه خصم، النسبة كام، العرض ليه مدة ولا مفتوح، وأي شروط زي حد أدنى للطلب أو توصيل مجاني. اديهوني وأكتبلك بوست جاهز تنسخه وتحط صور المنتجات جنبه.\n\nthis minute\nCopy\n\nEnter to send · Shift+Enter for a new line — every answer is validated against your store's evidence."
+    },
+    {
+      "qid": "Q6",
+      "question": "إيه أخبار الشغل؟",
+      "seconds": 79.5,
+      "firstFeedbackMs": 4426,
+      "answered": false,
+      "errorTexts": [],
+      "textTail": "laced\n30 days\n0\nDelivered sales\n30 days\n0\nMoney collected\n3 min. ago\nCopy\n\nاكتب بوست فيسبوك عن العرض الجديد\n\n2 min. ago\nThought for 10.3s\n\nمحتاج منك تفاصيل العرض الأول: إيه الأصناف اللي عليه خصم، النسبة كام، العرض ليه مدة ولا مفتوح، وأي شروط زي حد أدنى للطلب أو توصيل مجاني. اديهوني وأكتبلك بوست جاهز تنسخه وتحط صور المنتجات جنبه.\n\n2 min. ago\nCopy\n\nإيه أخبار الشغل؟\n\nthis minute\nThought for 20.0s\n\nالحقيقة إني مش لاقي أخبار جديدة أقولها لك: آخر 30 يوم المبيعات المسلَّمة صفر والمتحصّل صفر وعدد الأوردرات صفر، والسجل فيه 3 أوردرات بس كلهم من يوم 17 سبتمبر، وبعدها مفيش ولا أوردر ولا شحنة ولا مشتريات ولا مصروف اتسجّل. المخزون مسجّل فيه 5 أصناف و3 عملاء ومفيش محادثات غير اتنين، وكلهم من نفس اليوم، فالموضوع باين إنه تسجيل واقف مش شغل واقف. أنصحك تتأكد من الكاشير ومن جهاز الفيزا إن البيع بيتسجّل فعلاً، ولو فيه مبيعات حصلت وما دخلتش النظام قولّي وأنا أجيبلك الصورة من اللي مسجّل.\n\n30 days\n0\nDelivered sales\n30 days\n0\nMoney collected\n30 days\n0\nOrders placed\n1 day\n3\nrecords recorded\n1 day\n0\nrecords recorded\n1 day\n0\nrecords recorded\n1 day\n5\nrecords recorded\n1 day\n0\nrecords recorded\nthis minute\nCopy\n\nEnter to send · Shift+Enter for a new line — every answer is validated against your store's evidence."
+    }
+  ],
+  "errorTexts": [],
+  "bundleFiles": [
+    {
+      "name": "api-C4OS3AaW.js",
+      "bytes": 7157
+    },
+    {
+      "name": "dist-Wa3hwcne.js",
+      "bytes": 4353
+    },
+    {
+      "name": "mutation-Vc84WW-o.js",
+      "bytes": 3441
+    },
+    {
+      "name": "jsx-runtime-BsPR_7g3.js",
+      "bytes": 7783
+    },
+    {
+      "name": "money-c9U8dPZr.js",
+      "bytes": 1666
+    },
+    {
+      "name": "query-client-BjBMq0ul.js",
+      "bytes": 7043
+    },
+    {
+      "name": "query-eLseirM2.js",
+      "bytes": 14696
+    },
+    {
+      "name": "bundle-mjs-CdK3cBzO.js",
+      "bytes": 27530
+    },
+    {
+      "name": "preload-helper-BLdHbfdN.js",
+      "bytes": 1519
+    },
+    {
+      "name": "chunk-Z7SQORRT-B5YJBbIh.js",
+      "bytes": 39527
+    },
+    {
+      "name": "useQuery-7xPOMelW.js",
+      "bytes": 8254
+    },
+    {
+      "name": "catalogApi-B3LFGNK1.js",
+      "bytes": 9601
+    },
+    {
+      "name": "dist-C1H53yYq.js",
+      "bytes": 3505
+    },
+    {
+      "name": "dist-CV43hX6C.js",
+      "bytes": 707
+    },
+    {
+      "name": "receiptShop-C_CyeIGM.js",
+      "bytes": 1371
+    },
+    {
+      "name": "react-dom-Da0b86jc.js",
+      "bytes": 132627
+    },
+    {
+      "name": "index-BDYTpfEZ.js",
+      "bytes": 493037
+    },
+    {
+      "name": "mail-DRdcnXWa.js",
+      "bytes": 205
+    },
+    {
+      "name": "Turnstile-CsjPkPKU.js",
+      "bytes": 424
+    },
+    {
+      "name": "input-kkgpK7-f.js",
+      "bytes": 624
+    },
+    {
+      "name": "AuthLayout-DBMmIu3H.js",
+      "bytes": 5210
+    },
+    {
+      "name": "googleAuth-BNjBUiUd.js",
+      "bytes": 2167
+    },
+    {
+      "name": "Login-D-WUaXxJ.js",
+      "bytes": 6733
+    },
+    {
+      "name": "gauge-D3bqUzcB.js",
+      "bytes": 166
+    },
+    {
+      "name": "trending-up-B8V-CpLZ.js",
+      "bytes": 194
+    },
+    {
+      "name": "archive-DUqPyScG.js",
+      "bytes": 243
+    },
+    {
+      "name": "mic-Qc_RsIld.js",
+      "bytes": 260
+    },
+    {
+      "name": "ui-C3wIcHKT.js",
+      "bytes": 4049
+    },
+    {
+      "name": "banknote-JeAaT34z.js",
+      "bytes": 235
+    },
+    {
+      "name": "arrow-right-C2FzsQLp.js",
+      "bytes": 154
+    },
+    {
+      "name": "pencil-CBlMFcsc.js",
+      "bytes": 266
+    },
+    {
+      "name": "copy-Cji_P5X4.js",
+      "bytes": 226
+    },
+    {
+      "name": "clock-DtZiRroB.js",
+      "bytes": 173
+    },
+    {
+      "name": "trash-2-DizvQq1K.js",
+      "bytes": 347
+    },
+    {
+      "name": "arrow-up-right-CqAJlv-o.js",
+      "bytes": 269
+    },
+    {
+      "name": "arrow-up-PbBvFvVp.js",
+      "bytes": 151
+    },
+    {
+      "name": "SalesAssistant-D3ketQh-.js",
+      "bytes": 211783
+    },
+    {
+      "name": "circle-check-DXbbSkyx.js",
+      "bytes": 167
+    },
+    {
+      "name": "switch-2l6nlh2g.js",
+      "bytes": 3843
+    },
+    {
+      "name": "layers-eawH5gKy.js",
+      "bytes": 411
+    },
+    {
+      "name": "useApprovals-CPVMwwAu.js",
+      "bytes": 527
+    },
+    {
+      "name": "dist-DZxmdxeD.js",
+      "bytes": 19338
+    },
+    {
+      "name": "AI-D28gD0-q.js",
+      "bytes": 22128
+    },
+    {
+      "name": "list-checks-CwIIOyAu.js",
+      "bytes": 711
+    },
+    {
+      "name": "dist-CqGG0Qoq.js",
+      "bytes": 3613
+    },
+    {
+      "name": "save-DgXb_o8K.js",
+      "bytes": 317
+    }
+  ],
+  "voice": {
+    "msToScreen": null,
+    "found": false
+  },
+  "settingsAi": {
+    "firstPaint": {
+      "loading": false,
+      "text": "FIHRIST\nSETTINGS\n\nChecking your access…\n\nBack to app\nما\nمالك المتجر\nOwner · Growth\nSettings\n\nChecking your access…"
+    },
+    "afterWait": {
+      "loading": false,
+      "text": "FIHRIST\nSETTINGS\nACCOUNT & ADMINISTRATION\nProfile\nSign-in\nLogin & security\nPreferences\nPersonal notifications\nWorkspace\nTeam & permissions\nBUSINESS & STRUCTURE\nStore & business\nBranches & locations\nCOMMERCE & OPERATIONS\nProducts & catalog\nSales, pricing & tax\nCashier\nInventory & warehousing\nPurchasing & suppliers\nCustomers & support\nCHANNELS & INTELLIGENCE\nChannels\nAI Agents\nAnalytics & reports\nAu"
+    }
+  },
+  "finishedAt": "2026-12-02T10:08:31.737Z"
+}
