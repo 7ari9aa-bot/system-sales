@@ -93,6 +93,21 @@ export function unitLabel(unit) {
   return u;
 }
 
+/** The server's own English label for a metric, when the table above does not know it.
+ *
+ *  The card used to print `block.label` straight through, so a metric missing from the table
+ *  showed "units sold" / "records recorded" under an Arabic answer. A name this table does not
+ *  know is never shown raw: on an Arabic surface only a label that is already Arabic survives,
+ *  and the card falls back to the table's neutral word instead.
+ */
+export function labelLabel(label, lang) {
+  const text = typeof label === "string" ? label.trim() : "";
+  if (!text) return "";
+  const arabic = /[\u0600-\u06FF]/.test(text);
+  if (arabic) return text;
+  return lang === "ar" ? "" : text;
+}
+
 /** "15d" -> "15 days" in the owner's language; anything else is shown as it came. */
 export function windowLabel(window, t) {
   const w = typeof window === "string" ? window.trim() : "";

@@ -220,6 +220,7 @@ export default {
   "salesAssistant.sidebarShow": "Show the chat list",
   "salesAssistant.sidebarResize": "Drag to resize the chat list",
   "kpi.metric.orders_placed": "Orders placed",
+  "kpi.metric.unnamed": "Number",
   "kpi.metric.delivered_revenue": "Delivered sales",
   "kpi.metric.shipped_orders": "Shipped orders",
   "kpi.metric.collected_revenue": "Money collected",

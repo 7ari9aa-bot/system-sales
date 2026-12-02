@@ -18,8 +18,8 @@ import {
   Users,
 } from "lucide-react";
 import { Badge } from "@/components/dashboard/ui";
-import { useT } from "@/lib/i18n";
-import { metricLabel, noticeText, unitLabel, windowLabel } from "./kpiWords";
+import { useI18n, useT } from "@/lib/i18n";
+import { labelLabel, metricLabel, noticeText, unitLabel, windowLabel } from "./kpiWords";
 
 const METRIC_ICONS = [
   ["revenue", Banknote],
@@ -52,6 +52,7 @@ function metricIcon(metric) {
 
 function KpiCard({ block }) {
   const t = useT();
+  const { lang } = useI18n();
   const Icon = metricIcon(block.metric);
   const unit = unitLabel(block.unit);
   const windowText = windowLabel(block.window, t);
@@ -68,7 +69,7 @@ function KpiCard({ block }) {
         {unit ? <span className="text-[12px] font-medium text-muted-foreground"> {unit}</span> : null}
       </div>
       <div className="mt-1.5 text-[11.5px] text-muted-foreground leading-tight truncate">
-        {metricLabel(block.metric, t) || block.label}
+        {metricLabel(block.metric, t) || labelLabel(block.label, lang) || t("kpi.metric.unnamed")}
       </div>
     </div>
   );

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import ar from "@/lib/i18n/ar.js";
 import en from "@/lib/i18n/en.js";
 import { readFileSync } from "node:fs";
-import { KNOWN_METRICS, metricLabel, noticeText, unitLabel, windowLabel } from "./kpiWords";
+import { KNOWN_METRICS, labelLabel, metricLabel, noticeText, unitLabel, windowLabel } from "./kpiWords";
 
 const tr = (dict) => (key, vars) => {
   let s = dict[key] ?? key;
@@ -130,5 +130,23 @@ describe("noticeText", () => {
   it("leaves an ordinary notice as it is, and copes with empty input", () => {
     expect(noticeText("الفترة قصيرة", tAr)).toBe("الفترة قصيرة");
     for (const bad of ["", "  ", null, undefined, 4]) expect(noticeText(bad, tAr)).toBe("");
+  });
+});
+
+describe("a number card never prints the server's English under an Arabic answer", () => {
+  it("keeps an English label only on an English surface", () => {
+    expect(labelLabel("units sold", "en")).toBe("units sold");
+    expect(labelLabel("units sold", "ar")).toBe("");
+  });
+
+  it("keeps a label that is already Arabic, whichever surface", () => {
+    expect(labelLabel("الوحدات المباعة", "ar")).toBe("الوحدات المباعة");
+    expect(labelLabel("الوحدات المباعة", "en")).toBe("الوحدات المباعة");
+  });
+
+  it("an empty label stays empty so the card can use its own word", () => {
+    expect(labelLabel("", "ar")).toBe("");
+    expect(labelLabel(null, "ar")).toBe("");
+    expect(labelLabel("   ", "en")).toBe("");
   });
 });

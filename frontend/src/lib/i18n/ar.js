@@ -220,6 +220,7 @@ export default {
   "salesAssistant.sidebarShow": "إظهار قائمة المحادثات",
   "salesAssistant.sidebarResize": "اسحب لتغيير عرض قائمة المحادثات",
   "kpi.metric.orders_placed": "عدد الأوردرات",
+  "kpi.metric.unnamed": "رقم",
   "kpi.metric.delivered_revenue": "المبيعات المسلَّمة",
   "kpi.metric.shipped_orders": "الأوردرات المشحونة",
   "kpi.metric.collected_revenue": "الفلوس المتحصّلة",
