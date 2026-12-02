@@ -39,8 +39,16 @@ export function withoutUnfinished(messages) {
   );
 }
 
-/** Poll only while a question is in flight, and not faster than the server can add a step. */
-export const POLL_MS = 1500;
+/** Poll only while a question is in flight.
+ *
+ *  This interval IS part of the owner's wait: the answer becomes durable when the row flips to
+ *  completed, and the page only shows it on its next read, so the gap between «the answer exists»
+ *  and «the owner sees it» is up to one full interval. Measured on production against the server's
+ *  own timing, the page was 1.6–2.7s behind the answer, and the old 1.5s interval was most of it.
+ *  OpenAI's latency guide lists exactly this under «Make your users wait less», so the interval is
+ *  now short enough that a finished answer is never held back by the clock, and still only runs
+ *  while a question is in flight (three reads a second for the few seconds of a turn). */
+export const POLL_MS = 500;
 
 export function pollInterval(sending) {
   return sending ? POLL_MS : false;

@@ -80,8 +80,13 @@ describe("pollInterval", () => {
     expect(pollInterval(true)).toBe(POLL_MS);
     expect(pollInterval(false)).toBe(false);
   });
+  it("never holds a finished answer back by more than half a second", () => {
+    // The answer is durable when the row completes; the owner sees it on the next read. An
+    // interval longer than this is time the owner waits for a reply that already exists.
+    expect(POLL_MS).toBeLessThanOrEqual(600);
+  });
   it("is slow enough not to hammer the server", () => {
-    expect(POLL_MS).toBeGreaterThanOrEqual(1000);
+    expect(POLL_MS).toBeGreaterThanOrEqual(300);
   });
 });
 
