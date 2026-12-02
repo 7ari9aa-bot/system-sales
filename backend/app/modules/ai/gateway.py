@@ -76,6 +76,28 @@ settle_reservation = _budget.settle_reservation
 
 logger = logging.getLogger(__name__)
 
+#: Rough characters per token for the reservation estimate. The provider bills exact tokens;
+#: this only has to be honest about the ORDER of the input, because it is what the hard cap
+#: holds before the call.
+_CHARS_PER_TOKEN = 4
+
+
+def _estimate_input_tokens(messages: list[dict], tools: list[dict] | None = None) -> int:
+    """Everything that goes over the wire as input, not just the messages.
+
+    The tool schemas ride in the same request as the messages and are billed as input on
+    EVERY call of the turn — measured at 6644 characters (~1661 tokens) for the three
+    assistant tools, against ~950 tokens of messages for a real turn. The reservation used to
+    count only the messages, so each call held roughly a third of what it was about to spend
+    and a shop could pass the hard cap by that factor before the gate noticed. The estimate is
+    deliberately generous in the same direction the old one was not: a reservation that is
+    too small is a cap that does not hold, and a reservation that is too big is released by
+    settle_reservation the moment the call returns.
+    """
+    payload = len(str(messages)) + len(str(tools or ()))
+    return payload // _CHARS_PER_TOKEN
+
+
 # Single source of truth for gateway model aliases. Registry validation
 # (core/registry.py) and the runtime's _alias_for both import THIS set —
 # a new alias is added here and nowhere else.
@@ -269,7 +291,7 @@ class AIGateway:
         # stops N concurrent runs from all passing the same read-only preflight
         # and overshooting the cap.
         estimated = estimate_cost(
-            tokens_in=len(str(messages)) // 4,  # ~4 chars per token
+            tokens_in=_estimate_input_tokens(messages, tools),
             tokens_out=max_tokens or 1024,
         )
         reservation_id = await reserve_budget(
