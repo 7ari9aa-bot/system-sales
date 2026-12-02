@@ -15,6 +15,7 @@ import pytest
 import sqlalchemy as sa
 from pydantic import ValidationError as PydanticValidationError
 
+import app.modules.pos.models  # noqa: F401 - registers pos_sessions for the expenses FK
 from app.core.errors import ValidationError
 from app.core.guardrails import screen_inbound
 from app.modules.ai.agents.sales_intelligence import tools as si_tools
@@ -22,6 +23,7 @@ from app.modules.ai.agents.sales_intelligence.permissions import asking_with
 from app.modules.ai.tools import TOOLS
 from app.modules.catalog.models import Product, ProductVariant
 from app.modules.customers.models import Customer
+from app.modules.expenses.models import Expense, ExpenseCategory
 from app.modules.orders.models import Order
 
 NOW = datetime.now(UTC)
@@ -295,3 +297,71 @@ async def test_chat_26_an_invoice_number_returns_that_invoice(db, tenant_ctx):
     # The finder also returns looser matches (recorded as a finding, not fixed here).
     assert matches[0]["number"] == "1042"
     assert Decimal(str(matches[0]["grand_total"])) == Decimal("310.00")
+
+
+# ---------------------------------------------------------------- chat-09
+@pytest.mark.asyncio
+async def test_chat_09_profit_is_revenue_minus_expenses_and_a_loss_is_named(db, tenant_ctx):
+    """chat-09: with no sales and one expense, the window is a loss of exactly that expense."""
+    tid = tenant_ctx.tenant_id
+    category = ExpenseCategory(tenant_id=tid, name="إيجار")
+    db.add(category)
+    await db.flush()
+    db.add(
+        Expense(
+            tenant_id=tid,
+            number="EXP-0001",
+            category_id=category.id,
+            description="إيجار الشهر",
+            amount=Decimal("150.00"),
+            payment_method="cash",
+            expense_date=(NOW - timedelta(days=1)).date(),
+            status="posted",
+        )
+    )
+    await db.flush()
+
+    with asking_with({"finance:read"}):
+        result = await TOOLS["si_finance"].handler(db, tid, report="profit", days=30)
+
+    assert result["status"] == "ok"
+    summary = result["summary"]
+    assert Decimal(str(summary["revenue"])) == Decimal(0)
+    assert Decimal(str(summary["expenses"])) == Decimal("150.00")
+    assert Decimal(str(summary["net_profit"])) == Decimal("-150.00")
+    # A negative profit is refused by the number register, so the loss has to be stated in words.
+    assert any("loss" in line for line in result["limitations"])
+
+
+# ---------------------------------------------------------------- chat-10
+@pytest.mark.asyncio
+async def test_chat_10_an_ambiguous_request_is_refused_not_guessed(db, tenant_ctx):
+    """chat-10: no metric named is a question back, never a default 30-day number."""
+    tid = tenant_ctx.tenant_id
+    with asking_with({"orders:read", "analytics:read", "finance:read"}):
+        with pytest.raises(ValidationError) as no_metric:
+            await _metric(db, tid, mode="value")
+        with pytest.raises(ValidationError) as no_query:
+            await _shop(db, tid, view="order")
+
+    assert "metric" in str(no_metric.value).lower()
+    assert "query" in str(no_query.value).lower()
+
+
+# ---------------------------------------------------------------- chat-20
+def test_chat_20_relative_dates_and_arabic_digits_are_computed_not_guessed():
+    """chat-20: "this month" on the 1st is not 30 days, and ٢٥ is 25."""
+    from zoneinfo import ZoneInfo
+
+    from app.modules.ai.agents.customer.grounding import extract_numerals
+    from app.modules.ai.agents.sales_intelligence.today import today_context
+
+    cairo = ZoneInfo("Africa/Cairo")
+    mid_month = today_context(datetime(2026, 3, 15, 12, tzinfo=UTC), cairo)
+    assert "days=14" in mid_month
+    first_day = today_context(datetime(2026, 3, 1, 12, tzinfo=UTC), cairo)
+    # On the 1st there is no complete day this month, so the block says so instead of using 30.
+    assert "لسه ما فيش يوم مكتمل" in first_day
+    assert "days=30" not in first_day
+
+    assert extract_numerals("بعتت ٢٥ قطعة بـ٤٥٠ جنيه") == ["25", "450"]
