@@ -22,6 +22,8 @@ from app.modules.voice.application.session_thread import ensure_session_thread
 from app.modules.voice.application.transcript_sync import (
     SPOKEN_MODALITY,
     TurnMessages,
+    plan_turn,
+    record_turn,
     record_voice_turn,
     spoken_message_modalities,
 )
@@ -261,3 +263,96 @@ async def _orders(db, tenant_id) -> int:
             sa.text("SELECT count(*) FROM orders WHERE tenant_id = :t"), {"t": str(tenant_id)}
         )
     ).scalar_one()
+
+
+# --------------------------------------------------------------- both-05
+@pytest.mark.asyncio
+async def test_both_05_a_reconnect_keeps_the_thread_in_order_and_never_twice(db, tenant_ctx):
+    """both-05: the line drops mid-call, the tab comes back, and the conversation is still one.
+
+    The merchant must not see their question twice, must not see the answer before the question,
+    and must not lose the turn that was in flight when the socket died. The reconnect is the same
+    browser key, so the platform resumes the same call instead of opening a second one.
+    """
+    await _agent(db, tenant_ctx.tenant_id)
+    thread = await chat_service.create_thread(db, tenant_ctx, title="محادثة")
+    manager = VoiceSessionManager(SqlSessionStore(db))
+    client_key = f"tab-{uuid.uuid4().hex[:8]}"
+
+    async def open_call():
+        return await manager.start(
+            principal_type=PrincipalType.MERCHANT_USER,
+            principal_id=tenant_ctx.user.id,
+            tenant_id=tenant_ctx.tenant_id,
+            held_scopes=SCOPES,
+            client_key=client_key,
+        )
+
+    first = await open_call()
+    await ensure_session_thread(db, tenant_ctx, session_id=first.session_id, thread_id=thread.id)
+
+    # The first spoken turn, under the key the worker uses for it.
+    asked_1, _ = await chat_service.append_user_message(
+        db, tenant_ctx, thread, content="مبيعات النهاردة كام؟", idempotency_key="turn-1"
+    )
+    answered_1 = await _reply(db, tenant_ctx, thread, after=asked_1.sequence_no, text="٥٠٠ ج")
+    await record_voice_turn(
+        db,
+        tenant_id=tenant_ctx.tenant_id,
+        voice_session_id=first.session_id,
+        messages=TurnMessages(user_message_id=asked_1.id, assistant_message_id=answered_1.id),
+    )
+    await db.flush()
+
+    # The media drops. The browser reconnects with the key it already had.
+    resumed = await open_call()
+    assert resumed.session_id == first.session_id, (
+        "a reconnect resumes the call, it does not clone it"
+    )
+
+    # The worker was unsure whether that turn reached the database, so it replays it verbatim.
+    replayed_line, created = await chat_service.append_user_message(
+        db, tenant_ctx, thread, content="مبيعات النهاردة كام؟", idempotency_key="turn-1"
+    )
+    assert created is False and replayed_line.id == asked_1.id
+
+    replayed_turn = await record_turn(
+        db,
+        tenant_id=tenant_ctx.tenant_id,
+        voice_session_id=first.session_id,
+        plan=plan_turn(thread_id=thread.id, user_text="مبيعات النهاردة كام؟"),
+        idempotency_key="turn-1",
+    )
+    assert replayed_turn.replayed is True
+    assert replayed_turn.user_message_id == asked_1.id, "the replay points at the line that exists"
+
+    # The conversation continues on the far side of the drop.
+    asked_2, _ = await chat_service.append_user_message(
+        db, tenant_ctx, thread, content="وأكبر صنف إيه؟", idempotency_key="turn-2"
+    )
+    answered_2 = await _reply(db, tenant_ctx, thread, after=asked_2.sequence_no, text="قميص")
+    await record_voice_turn(
+        db,
+        tenant_id=tenant_ctx.tenant_id,
+        voice_session_id=resumed.session_id,
+        messages=TurnMessages(user_message_id=asked_2.id, assistant_message_id=answered_2.id),
+    )
+
+    # The call ends and the merchant keeps going by typing.
+    typed, _ = await chat_service.append_user_message(
+        db, tenant_ctx, thread, content="وكمّل اللي كنا فيه", idempotency_key=None
+    )
+    await db.flush()
+
+    lines = list(reversed(await chat_service.list_messages(db, tenant_ctx, thread, limit=50)))
+    ids = [line.id for line in lines]
+    assert len(set(ids)) == len(ids), "no line appears twice after the reconnect"
+    assert ids == [asked_1.id, answered_1.id, asked_2.id, answered_2.id, typed.id], (
+        "the thread reads in the order it happened, across the drop"
+    )
+
+    numbers = [line.sequence_no for line in lines]
+    assert numbers == sorted(numbers), "the numbers only ever go up"
+    assert numbers == list(range(1, len(numbers) + 1)), (
+        "the replayed turn took no number of its own: the sequence has no gap and no duplicate"
+    )
