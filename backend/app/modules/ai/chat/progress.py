@@ -52,6 +52,8 @@ STEP_TEXT: dict[str, str] = {
     "activity": "بشوف نشاط العملاء والقنوات",
     "why": "بحلل الأسباب",
     "status": "بتأكد من حالة البيانات",
+    "settings": "بقرا إعدادات المحل",
+    "returns": "بشوف المرتجعات",
 }
 
 # The owner assistant's tools, by the step each one is. One tool now covers several reads, so the
@@ -80,11 +82,20 @@ TOOL_STEP_BY: dict[str, tuple[str, dict[str, str]]] = {
             "order": "orders",
             "customer": "customers",
             "top_customers": "customers",
+            # A per-branch balance is the same fact as a per-variant one, cut a different way.
+            "branches": "stock",
+            "settings": "settings",
+            "refunds": "returns",
         },
     ),
     "si_finance": (
         "report",
-        {"expenses": "finance", "profit": "finance", "purchasing": "purchasing"},
+        {
+            "expenses": "finance",
+            "profit": "finance",
+            "purchasing": "purchasing",
+            "suppliers": "purchasing",
+        },
     ),
 }
 

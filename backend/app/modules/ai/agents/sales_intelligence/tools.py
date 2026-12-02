@@ -706,7 +706,7 @@ async def _si_activity(
     return await _si_social_comments(session, tenant_id, days=days, limit=limit)
 
 
-_FINANCE_REPORTS = ("expenses", "profit", "purchasing")
+_FINANCE_REPORTS = ("expenses", "profit", "purchasing", "suppliers")
 # Expenses and purchasing keep the default and ceiling they always had; profit has no list to cap.
 _EXPENSES_LIMIT = (8, 25)
 
@@ -714,11 +714,13 @@ _EXPENSES_LIMIT = (8, 25)
 class SIFinanceArgs(BaseModel):
     """The shop's own money. ``report`` says which side of it."""
 
-    report: Literal["expenses", "profit", "purchasing"]
+    report: Literal["expenses", "profit", "purchasing", "suppliers"]
     # a year, not 90 like the sales reads: the originals allowed it and owners ask "this year"
     days: int = Field(default=30, ge=1, le=366)
     # only for expenses and purchasing (default 8, at most 25): how many items to list
     limit: int | None = Field(default=None, ge=1, le=25)
+    # suppliers only: a name, company, contact or phone to narrow the list to
+    query: str | None = Field(default=None, max_length=120)
 
 
 async def _si_finance(
@@ -728,6 +730,7 @@ async def _si_finance(
     report: str,
     days: int = 30,
     limit: int | None = None,
+    query: str | None = None,
     context: dict | None = None,
 ) -> dict:
     """A thin router: each report runs the same tested read it always did.
@@ -741,7 +744,10 @@ async def _si_finance(
     """
     from app.modules.ai.agents.sales_intelligence.permissions import require
 
-    require("purchasing:read" if report == "purchasing" else "finance:read", what=f"the {report}")
+    require(
+        "purchasing:read" if report in ("purchasing", "suppliers") else "finance:read",
+        what=f"the {report}",
+    )
     if report not in _FINANCE_REPORTS:
         raise ValidationError(
             f"report must be one of: {', '.join(_FINANCE_REPORTS)} (got {report!r})"
@@ -755,6 +761,8 @@ async def _si_finance(
         raise ValidationError(f"limit for {report} can be at most {ceiling} (got {limit})")
     if report == "purchasing":
         return await _si_purchasing_summary(session, tenant_id, days=days, limit=limit)
+    if report == "suppliers":
+        return await _si_suppliers_summary(session, tenant_id, limit=limit, query=query)
     return await _si_expenses_summary(session, tenant_id, days=days, limit=limit)
 
 
@@ -2019,6 +2027,143 @@ _OWED_SQL = (
     "  AND sr.status = 'accepted' AND sr.settlement = 'credit'), 0) AS owed "
     "FROM suppliers s WHERE s.tenant_id = :tenant_id"
 )
+
+
+# The supplier RECORD itself — who they are, how to reach them, and whether they are still active.
+# The purchasing report answers "what did we buy and what do we owe"; it never answered "مين المورد
+# ورقمه إيه؟", which is the question the owner asks when a delivery is late.
+#
+# SourceDay, "Vendor Master Data" (sourceday.com/blog/vendor-master-data/): a supplier record is
+# name, location, contacts and STATUS (active / inactive / blocked), contacts are OPERATIONAL data
+# not admin detail (the wrong contact means a delayed order), and the record only becomes useful
+# when execution data sits next to it — so the row carries the last purchase and the order count,
+# not just the phone number. Workhint's vendor-master guide adds the other half: an inactive
+# supplier must be blocked from new work, which is why an inactive record that still carries a
+# balance is reported as a limitation rather than left for someone to notice.
+_SUPPLIERS_SQL = (
+    "SELECT s.id AS supplier_id, s.name AS name, s.company AS company,"
+    " s.contact_name AS contact_name, s.phone AS phone, s.city AS city, s.status AS status,"
+    " COALESCE((SELECT SUM(po.total) FROM purchase_orders po"
+    "  WHERE po.supplier_id = s.id AND po.tenant_id = s.tenant_id"
+    "  AND po.status = 'received'), 0) AS purchases_total,"
+    " (SELECT COUNT(*) FROM purchase_orders po"
+    "  WHERE po.supplier_id = s.id AND po.tenant_id = s.tenant_id"
+    "  AND po.status = 'received') AS received_orders,"
+    " (SELECT MAX(po.received_at) FROM purchase_orders po"
+    "  WHERE po.supplier_id = s.id AND po.tenant_id = s.tenant_id"
+    "  AND po.status = 'received') AS last_purchase_at,"
+    " COALESCE((SELECT SUM(po.total) FROM purchase_orders po"
+    "  WHERE po.supplier_id = s.id AND po.tenant_id = s.tenant_id"
+    "  AND po.status = 'received'), 0)"
+    " - COALESCE((SELECT SUM(CASE WHEN sp.reverses_payment_id IS NULL"
+    "  THEN sp.amount ELSE -sp.amount END) FROM supplier_payments sp"
+    "  WHERE sp.supplier_id = s.id AND sp.tenant_id = s.tenant_id), 0)"
+    " - COALESCE((SELECT SUM(sr.total) FROM supplier_returns sr"
+    "  WHERE sr.supplier_id = s.id AND sr.tenant_id = s.tenant_id"
+    "  AND sr.status = 'accepted' AND sr.settlement = 'credit'), 0) AS owed"
+    " FROM suppliers s WHERE s.tenant_id = :tenant_id"
+    " ORDER BY purchases_total DESC, s.name"
+)
+
+
+async def _si_suppliers_summary(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    limit: int = 8,
+    query: str | None = None,
+    context: dict | None = None,
+) -> dict:
+    """The shop's suppliers: who they are, how to reach them, and what each one owes.
+
+    Read-only, and no window: a supplier is a record, not a period. ``owed`` uses the same formula
+    as the purchasing report and the supplier statement, so the three never disagree; negative
+    means the supplier owes the shop."""
+    from app.modules.ai.agents.sales_intelligence.permissions import require
+
+    require("purchasing:read", what="the suppliers")
+    params = {"tenant_id": str(tenant_id)}
+    rows = (await session.execute(_sql(_SUPPLIERS_SQL), params)).all()
+    if query:
+        needle = query.strip().casefold()
+        rows = [
+            r
+            for r in rows
+            if needle
+            in " ".join(
+                str(v or "") for v in (r.name, r.company, r.contact_name, r.phone, r.city)
+            ).casefold()
+        ]
+
+    total = len(rows)
+    active = sum(1 for r in rows if r.status == "active")
+    inactive = sum(1 for r in rows if r.status != "active")
+    with_balance = [r for r in rows if Decimal(str(r.owed or 0)) > 0]
+    owed_total = sum((Decimal(str(r.owed or 0)) for r in with_balance), Decimal(0))
+    no_phone = [r for r in rows if not r.phone]
+    inactive_with_balance = [r for r in with_balance if r.status != "active"]
+
+    def _row(r) -> dict:
+        return {
+            "supplier_id": str(r.supplier_id),
+            "name": r.name,
+            "company": r.company,
+            "contact_name": r.contact_name,
+            "phone": r.phone,
+            "city": r.city,
+            "status": r.status,
+            # The two things the owner acts on, said plainly instead of left to be noticed.
+            "missing_phone": not r.phone,
+            "inactive_but_owes": r.status != "active" and Decimal(str(r.owed or 0)) > 0,
+            "purchases_total": str(r.purchases_total or 0),
+            "received_orders": int(r.received_orders or 0),
+            "last_purchase_at": r.last_purchase_at.isoformat() if r.last_purchase_at else None,
+            "owed": str(r.owed or 0),
+        }
+
+    limitations = []
+    if not total:
+        limitations.append("no suppliers are recorded yet")
+    elif query:
+        limitations.append(f"the list is narrowed to «{query}»")
+    if no_phone:
+        limitations.append(
+            f"{len(no_phone)} supplier(s) have no phone recorded, so they cannot be called"
+        )
+    if inactive_with_balance:
+        limitations.append(
+            f"{len(inactive_with_balance)} inactive supplier(s) still carry a balance owed"
+        )
+    limitations.append("purchases and owed are all-time, not limited to a period")
+
+    window = await _resolve_window(session, tenant_id, 30)
+    numbers = [
+        ("suppliers_total", total, "count", {}),
+        ("suppliers_active", active, "count", {}),
+        ("suppliers_inactive", inactive, "count", {}),
+        ("suppliers_owed_total", owed_total, "money", {}),
+        ("suppliers_with_balance", len(with_balance), "count", {}),
+    ]
+    facts = _typed_facts(_evidence_store(), window, "finance_suppliers", numbers)
+
+    return {
+        "capability": "suppliers_summary",
+        "status": "ok" if total else "no_data",
+        "report": "suppliers",
+        "summary": {
+            "totals": {
+                "suppliers": total,
+                "active": active,
+                "inactive": inactive,
+                "with_balance": len(with_balance),
+                "owed": str(owed_total),
+                "missing_phone": len(no_phone),
+            },
+            "suppliers": [_row(r) for r in rows[:limit]],
+        },
+        "facts": facts,
+        "limitations": limitations,
+    }
 
 
 async def _si_purchasing_summary(

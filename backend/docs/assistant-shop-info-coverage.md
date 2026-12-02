@@ -15,7 +15,7 @@ cube.dev/articles/what-is-a-semantic-layer). الصفوف اللي تحت بتت
 |---|---|---|
 | `si_metric` | 5 مقاييس قابلة للحساب: `collected_revenue`, `delivered_revenue`, `orders_placed`, `shipped_orders`, `refund_amount` | `app/modules/ai/agents/sales_intelligence/tools.py:122` |
 | `si_shop` | 10 قراءات: `products`, `stock`, `inventory_health`, `cashier`, `order`, `customer`, `top_customers`, `settings`, `branches`, `refunds` | نفس الملف، `_SHOP_VIEWS` |
-| `si_finance` | `profit`, `expenses`, `purchasing` (بصلاحية `finance:read` أو `purchasing:read`) | سطر 724 |
+| `si_finance` | `profit`, `expenses`, `purchasing`, `suppliers` (بصلاحية `finance:read` أو `purchasing:read`) | سطر 724 |
 | `si_activity` | حركة المحل بمرور الوقت (view + نافذة) | سطر 680 |
 | `si_data_status` | وجود البيانات: مصدر، عدد، أول وآخر يوم — بلا أي مبلغ | `_DATA_SOURCES` سطر 846 |
 
@@ -32,7 +32,7 @@ cube.dev/articles/what-is-a-semantic-layer). الصفوف اللي تحت بتت
 | 7 | مرتجعات | `si_shop(view=refunds)` بصلاحية `finance:read` + `si_metric(refund_amount)` | مغطى (اتضاف): سطر لكل مرتجع بالصنف والمبلغ والسبب والحالة، وتقسيم بالسبب والحالة، ونسبة إرجاع مقاسة على مبيعات نفس النافذة — `tests/assistant/test_shop_refunds_view.py` |
 | 8 | زبائن وسجلاتهم | `si_shop(view=customer, top_customers)` | مغطى |
 | 9 | ورديات وخزنة | `si_shop(view=cashier)` بيقول مين على الوردية | **ناقص**: عدّ الخزنة والفرق مش موجودين في دفتر الكاشير أصلًا (مكتوب في وصف الأداة نفسه) |
-| 10 | موردين وفواتير شراء | `si_finance(report=purchasing)` | مغطى للفواتير، **ناقص** لسجل الموردين نفسه |
+| 10 | موردين وفواتير شراء | `si_finance(report=purchasing)` للفواتير + `si_finance(report=suppliers)` بصلاحية `purchasing:read` لسجل المورد | مغطى (اتضاف): اسم وشركة وجهة اتصال وتليفون ومدينة وحالة (نشط/متوقف)، والرصيد المستحق بنفس معادلة كشف المورد، وآخر شراء وعدد الأوامر المستلمة، وبحث بالاسم أو التليفون، وتنبيه لسجل بلا تليفون ولمورد متوقف عليه رصيد — `tests/assistant/test_suppliers_report.py` |
 | 11 | إعدادات المحل وسياساته | `si_shop(view=settings)` بصلاحية `settings:read` | مغطى (اتضاف): قيمة كل مفتاح في ريجستري الإعدادات مع `is_default`، ومفاتيح SECRET متشالة والقيم الحساسة مقفولة على `settings:read_sensitive` — `tests/assistant/test_shop_settings_view.py` |
 | 12 | فروع ومخازن | `si_shop(view=branches)` | مغطى (اتضاف، نفس بند 4) |
 
@@ -41,13 +41,18 @@ cube.dev/articles/what-is-a-semantic-layer). الصفوف اللي تحت بتت
 1. ~~**إعدادات المحل وسياساته**~~ — اتقفل: `si_shop(view=settings)`.
 2. ~~**فروع ومخازن + رصيد لكل فرع**~~ — اتقفل: `si_shop(view=branches)`، والفلتر بالفرع في قراءة المخزون لسه على مستوى المحل (الشاشة بس اللي فيها فلتر).
 3. ~~**تفصيل المرتجعات**~~ — اتقفل: `si_shop(view=refunds)`.
-4. **سجل الموردين** — الفواتير مقروءة، وبيانات المورد نفسه لأ.
-5. **عدّ الخزنة والفرق** — محتاج دفتر كاشير يسجّل العدّ الأول (مش قراءة بس).
+4. ~~**سجل الموردين**~~ — اتقفل: `si_finance(report=suppliers)`.
+5. **عدّ الخزنة والفرق** — محتاج دفتر كاشير يسجّل العدّ الأول (مش قراءة بس). ده آخر بند مفتوح في الجرد.
 
 كل بند من دول بيتقفل بقراءة مضافة + اختبار على القاعدة الحقيقية يفشل قبل الإضافة وينجح بعدها.
 
 ## عيوب إنتاج اتكشفت واتصلحت وأنا بضيف القراءات
 
+- **حارس خطوات التقدّم كان أحمر على main من ساعة ما اتضاف view الإعدادات.** `tests/test_chat_progress_steps.py`
+  بيتأكد إن كل قراءة في مخطط الأداة ليها خطوة بالعربي، و`settings` و`branches` و`refunds` اتضافوا
+  للأداة من غير خطوة، فالمالك كان بيشوف نقط بتحرك بس من غير جملة تقول بيعمل إيه. اتصلح: خطوة
+  «بقرا إعدادات المحل» و«بشوف المرتجعات»، و`branches` على خطوة المخزون، و`suppliers` على خطوة
+  المشتريات. الحارس كان أحمر قبل الإصلاح (اتأكدت بـgit stash) وأخضر بعده.
 - **`available` في قراءة المخزون كان يطرح المحجوز وينسى المحتجز للفحص.** `inventory/models.py` بيقول
   القاعدة مرة واحدة: `available = on_hand - quarantined - reserved`، لأن الوحدات المحتجزَة موجودة
   فعليًا ومش قابلة للبيع. الاستعلام طبّق نصها، فأي فرع فيه بضاعة محتجزة كان بيقول عنها متاحة
