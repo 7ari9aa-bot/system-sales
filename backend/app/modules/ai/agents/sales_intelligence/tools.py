@@ -924,6 +924,11 @@ async def _si_finance(
 # Each read the shop tool can run: (the permission THAT read needs, default limit, highest limit,
 # highest days or None when the read has no window). The ceilings are the originals' own, so folding
 # five tools into one widens nothing.
+# Which shop reads carry a season at all: it is the product's label, and only the shelf and the
+# catalog join the product row. Sales lines do not, so asking for a season on them is refused
+# loudly rather than silently ignored.
+_SEASON_VIEWS = ("products", "stock")
+
 _SHOP_VIEWS: dict[str, tuple[str, int, int, int | None]] = {
     "products": ("orders:read", 5, 20, 90),
     "stock": ("inventory:read", 10, 25, None),
@@ -972,6 +977,10 @@ class SIShopArgs(BaseModel):
     query: str | None = Field(default=None, max_length=120)
     # stock only: an item that has not sold for this many days counts as stagnant
     stagnant_days: int = Field(default=30, ge=7, le=365)
+    # products and stock only: the shop's own season label (SS26, FW26…), case-insensitive.
+    # The season is an attribute of the product, so it filters what is on the shelf or in the
+    # catalog — not sales, which carry no season of their own.
+    season: str | None = Field(default=None, max_length=40)
 
 
 async def _si_shop(
@@ -983,6 +992,7 @@ async def _si_shop(
     limit: int | None = None,
     query: str | None = None,
     stagnant_days: int = 30,
+    season: str | None = None,
     context: dict | None = None,
 ) -> dict:
     """A thin router over the five reads it replaces; each runs exactly as it always did.
@@ -1008,8 +1018,15 @@ async def _si_shop(
             raise ValidationError(f"view={view} needs a query: the name, number or phone to find")
         finder = _si_find_order if view == "order" else _si_find_customer
         return await finder(session, tenant_id, query=query, limit=limit)
+    if season is not None and view not in _SEASON_VIEWS:
+        raise ValidationError(
+            f"season filters the shelf, so it only applies to: {', '.join(_SEASON_VIEWS)} "
+            f"(got view={view})"
+        )
     if view == "stock":
-        return await _si_stock_status(session, tenant_id, limit=limit, stagnant_days=stagnant_days)
+        return await _si_stock_status(
+            session, tenant_id, limit=limit, stagnant_days=stagnant_days, season=season
+        )
     if view == "inventory_health":
         return await _si_inventory_health(session, tenant_id, limit=limit)
     if view == "top_customers":
@@ -1022,8 +1039,9 @@ async def _si_shop(
         return await _si_shop_refunds(session, tenant_id, days=days, limit=limit)
     if view == "drawer":
         return await _si_shop_drawer(session, tenant_id, days=days, limit=limit)
-    reader = _si_top_products if view == "products" else _si_cashier_summary
-    return await reader(session, tenant_id, days=days, limit=limit)
+    if view == "products":
+        return await _si_top_products(session, tenant_id, days=days, limit=limit, season=season)
+    return await _si_cashier_summary(session, tenant_id, days=days, limit=limit)
 
 
 class SIStatusArgs(BaseModel):
@@ -1673,13 +1691,19 @@ async def _si_top_products(
     *,
     days: int = 30,
     limit: int = 5,
+    season: str | None = None,
     context: dict | None = None,
 ) -> dict:
     """What actually sold: units and revenue per variant, with the size/color
-    the buyer chose — read from the store's own order-item snapshots."""
+    the buyer chose — read from the store's own order-item snapshots.
+
+    ``season`` narrows it to the items the shop labelled with that season (SS26, FW26…), which is
+    how a clothing shop asks "how did the summer collection do". The label lives on the product,
+    so the join is the only way a sales line can carry it."""
     from app.modules.analytics.capabilities import EvidenceStore
 
     current = await _resolve_window(session, tenant_id, days)
+    wanted_season = (season or "").strip() or None
     rows = (
         await session.execute(
             _sql(
@@ -1692,10 +1716,13 @@ async def _si_top_products(
                 "JOIN orders o ON o.id = oi.order_id AND o.tenant_id = oi.tenant_id "
                 "LEFT JOIN product_variants v "
                 "ON v.id = oi.variant_id AND v.tenant_id = oi.tenant_id "
+                "LEFT JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id "
                 "WHERE oi.tenant_id = :tenant_id "
                 "AND o.deleted_at IS NULL "
                 "AND COALESCE(o.placed_at, o.created_at) >= :start "
                 "AND COALESCE(o.placed_at, o.created_at) < :end "
+                "AND (CAST(:season AS text) IS NULL "
+                "OR lower(TRIM(p.season)) = lower(TRIM(CAST(:season AS text)))) "
                 "GROUP BY oi.variant_id, v.option_values "
                 "ORDER BY units DESC "
                 "LIMIT :limit"
@@ -1705,6 +1732,7 @@ async def _si_top_products(
                 "start": current.start,
                 "end": current.end,
                 "limit": limit,
+                "season": wanted_season,
             },
         )
     ).all()
@@ -1785,6 +1813,11 @@ _STOCK_SQL = (
     " LEFT JOIN inventory_balances b ON b.variant_id = v.id AND b.tenant_id = v.tenant_id"
     " LEFT JOIN variant_stock_settings s ON s.variant_id = v.id AND s.tenant_id = v.tenant_id"
     " WHERE v.tenant_id = :tenant_id AND v.is_active AND p.status = 'active'"
+    # The season is the shop's own label on the product (SS26, FW26…), compared the way the
+    # inventory screen compares it: case and surrounding spaces ignored. A shop that keeps no
+    # season on its products passes no season and reads the whole shelf as before.
+    "  AND (CAST(:season AS text) IS NULL"
+    "   OR lower(TRIM(p.season)) = lower(TRIM(CAST(:season AS text))))"
     " GROUP BY v.id, p.title, v.title, v.sku, v.option_values"
     "), sold AS ("
     " SELECT DISTINCT oi.variant_id FROM order_items oi"
@@ -1825,6 +1858,7 @@ async def _si_stock_status(
     *,
     limit: int = 10,
     stagnant_days: int = 30,
+    season: str | None = None,
     context: dict | None = None,
 ) -> dict:
     """What is left in the shop: out, running low, sitting unsold, and not tracked at all.
@@ -1834,8 +1868,12 @@ async def _si_stock_status(
     never "sold out"."""
     window = await _resolve_window(session, tenant_id, 1)
     since = datetime.now(UTC) - timedelta(days=stagnant_days)
+    wanted_season = (season or "").strip() or None
     rows = (
-        await session.execute(_sql(_STOCK_SQL), {"tenant_id": str(tenant_id), "since": since})
+        await session.execute(
+            _sql(_STOCK_SQL),
+            {"tenant_id": str(tenant_id), "since": since, "season": wanted_season},
+        )
     ).all()
 
     items = [_stock_row(r) for r in rows if r.tracked]
@@ -3803,8 +3841,9 @@ def register_si_tools() -> None:
                 "The shop's own records (use for 'what sells, what is left, what did the "
                 "cashier sell, find this order or customer'). Pick view: "
                 "products = best sellers with units, revenue, options chosen "
-                "(days max 90, limit max 20); "
-                "stock = what is out, low or unsold (stagnant_days, limit max 25); "
+                "(days max 90, limit max 20; season narrows it to one season label); "
+                "stock = what is out, low or unsold (stagnant_days, limit max 25; season filters "
+                "it to one season label the shop uses, e.g. SS26); "
                 "inventory_health = stock value per warehouse, dead stock and its tied-up capital, "
                 "low stock, expiring lots, reorders (limit max 25); "
                 "branches = the same balance as one row per branch (limit max 25); "
