@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { api, getWorkspaceScope, invalidateCache, setWorkspaceScope } from "@/lib/api";
 import { activeTenantId } from "@/lib/activeTenant";
 import SettingsShell, { SettingCard, SettingRow } from "@/components/settings/SettingsShell";
+import WorkspaceApplicationsCard from "./WorkspaceApplicationsCard";
 import { Button } from "@/components/ui/button";
 
 /** Every workspace this person belongs to, and the way into another one.
@@ -119,6 +120,8 @@ export default function WorkspaceSwitchSection() {
           );
         })}
       </SettingCard>
+      {/* اللي اتدفع له النشاط ده: القرار من الخادم، والشاشة بتعرض الحكم وسببه. */}
+      <WorkspaceApplicationsCard />
       <p className="mt-4 text-[11.5px] leading-relaxed text-muted-foreground">{t("workspace.switch.note")}</p>
     </SettingsShell>
   );
