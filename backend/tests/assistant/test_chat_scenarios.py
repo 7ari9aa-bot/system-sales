@@ -698,3 +698,76 @@ async def test_chat_06_a_split_adds_up_to_the_total_it_splits(db, tenant_ctx):
     summed = sum(Decimal(str(row["value"])) for row in rows)
     assert abs(summed - total) < Decimal("0.01"), f"{summed} != {total}"
     assert summed == Decimal(3)
+
+
+# ---------------------------------------------------------------- chat-25
+@pytest.mark.asyncio
+async def test_chat_25_todays_shift_reports_the_receipts_it_actually_rang(db, tenant_ctx):
+    """chat-25: the shift figure is the till's own receipts for today, not a wider window."""
+    from app.modules.inventory.models import Warehouse
+    from app.modules.pos.models import PosReceipt, PosRegister, PosSession
+
+    tid = tenant_ctx.tenant_id
+    warehouse = Warehouse(tenant_id=tid, name="المخزن", code="WH1")
+    db.add(warehouse)
+    await db.flush()
+    register = PosRegister(tenant_id=tid, name="كاشير ١", code="R1", warehouse_id=warehouse.id)
+    db.add(register)
+    await db.flush()
+    shift = PosSession(
+        tenant_id=tid,
+        register_id=register.id,
+        status="OPEN",
+        opened_at=NOW - timedelta(hours=3),
+        opening_float=Decimal("500.00"),
+    )
+    db.add(shift)
+    await db.flush()
+
+    buyer = Customer(tenant_id=tid, name="زبون الكاشير")
+    db.add(buyer)
+    await db.flush()
+    rung_today = Decimal("0")
+    for number, total, issued in (
+        ("RC-1", "150.00", NOW - timedelta(hours=2)),
+        ("RC-2", "250.00", NOW - timedelta(hours=1)),
+        # yesterday's receipt: the shift question is about today, so it must not be counted
+        ("RC-3", "900.00", NOW - timedelta(days=2)),
+    ):
+        order = Order(
+            tenant_id=tid,
+            number=number,
+            customer_id=buyer.id,
+            status="delivered",
+            grand_total=Decimal(total),
+            tax_total=Decimal("0"),
+            channel="pos",
+            placed_at=issued,
+        )
+        db.add(order)
+        await db.flush()
+        db.add(
+            PosReceipt(
+                tenant_id=tid,
+                order_id=order.id,
+                session_id=shift.id,
+                number=number,
+                kind="sale",
+                issued_at=issued,
+            )
+        )
+        if issued > NOW - timedelta(days=1):
+            rung_today += Decimal(total)
+    await db.flush()
+
+    with asking_with({"orders:read", "pos:read", "finance:read"}):
+        result = await si_tools._si_cashier_summary(db, tid, days=1)
+
+    assert result["status"] in {"ok", "partial"}, result.get("limitations")
+    summary = result["summary"]
+    assert summary["invoice_count"] == 2
+    assert Decimal(str(summary["sales_total"])) == rung_today
+    # One drawer is open, and it says for how long: the till is a ledger, not a cash count.
+    assert len(summary["open_shifts"]) == 1
+    assert summary["open_shifts"][0]["open_hours"] >= 2
+    assert summary["closed_shifts"] == 0
