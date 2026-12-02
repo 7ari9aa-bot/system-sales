@@ -775,6 +775,9 @@ _SHOP_VIEWS: dict[str, tuple[str, int, int, int | None]] = {
     # Where the stock actually sits. Same permission as the other stock reads: a per-branch
     # balance is the same fact as a per-variant one, cut a different way.
     "branches": ("inventory:read", 10, 25, None),
+    # What came back and why. Refund amounts are money, so this needs the money permission, not
+    # the order-read one: a list of refunds is a list of amounts.
+    "refunds": ("finance:read", 10, 25, 366),
 }
 _SHOP_NEEDS_QUERY = ("order", "customer")
 
@@ -792,6 +795,7 @@ class SIShopArgs(BaseModel):
         "top_customers",
         "settings",
         "branches",
+        "refunds",
     ]
     # products and cashier only: the window (products up to 90, cashier up to 366)
     days: int = Field(default=30, ge=1, le=366)
@@ -847,6 +851,8 @@ async def _si_shop(
         return await _si_shop_settings(session, tenant_id, limit=limit, query=query)
     if view == "branches":
         return await _si_shop_branches(session, tenant_id, limit=limit)
+    if view == "refunds":
+        return await _si_shop_refunds(session, tenant_id, days=days, limit=limit)
     reader = _si_top_products if view == "products" else _si_cashier_summary
     return await reader(session, tenant_id, days=days, limit=limit)
 
@@ -950,6 +956,152 @@ async def _si_shop_branches(
         "status": "ok",
         "view": "branches",
         "summary": {"totals": totals, "branches": shown},
+        "facts": facts,
+        "limitations": limitations,
+    }
+
+
+# What came back, line by line: the returned item, the money, WHY it came back and the state it
+# came back in. The till already records both (pos_return_lines.reason / .condition), and a returns
+# report that shows only a total cannot answer the one question the owner asks — «رجع ليه؟».
+_REFUND_LINES_SQL = (
+    "SELECT rl.id AS line_id, r.issued_at AS returned_at, r.number AS return_number,"
+    " o.number AS order_number, o.id AS order_id,"
+    " p.title AS product_title, v.title AS variant_title, v.sku, v.option_values,"
+    " rl.quantity, rl.unit_price, rl.refund_total, rl.reason, rl.condition"
+    " FROM pos_return_lines rl"
+    " JOIN pos_receipts r ON r.id = rl.receipt_id AND r.tenant_id = rl.tenant_id"
+    " JOIN orders o ON o.id = rl.order_id AND o.tenant_id = rl.tenant_id"
+    " JOIN product_variants v ON v.id = rl.variant_id AND v.tenant_id = rl.tenant_id"
+    " JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id"
+    " WHERE rl.tenant_id = :tenant_id"
+    "  AND r.issued_at >= :start AND r.issued_at < :end"
+    " ORDER BY r.issued_at DESC"
+)
+
+
+def _refund_row(row) -> dict:
+    options = dict(row.option_values or {})
+    return {
+        "line_id": str(row.line_id),
+        "returned_at": row.returned_at.isoformat() if row.returned_at else None,
+        "return_number": row.return_number,
+        "order_number": row.order_number,
+        "order_id": str(row.order_id),
+        "title": row.product_title or row.variant_title,
+        "sku": row.sku,
+        "size": options.get("size"),
+        "color": options.get("color"),
+        "quantity": int(row.quantity or 0),
+        "unit_price": str(row.unit_price),
+        "refunded": str(row.refund_total),
+        # An old return recorded before reasons existed says so, instead of looking like
+        # "the customer gave no reason".
+        "reason": row.reason or "غير مسجل",
+        "reason_recorded": row.reason is not None,
+        "condition": row.condition or "غير مسجل",
+    }
+
+
+async def _si_shop_refunds(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    days: int = 30,
+    limit: int = 10,
+    context: dict | None = None,
+) -> dict:
+    """What came back in the window: each returned line, and the totals by reason and by state.
+
+    Read-only. Answers «إيه اللي رجع وليه؟» — the per-line detail plus a measured return rate
+    against the same window's sales, because a refund total alone cannot tell the owner whether
+    returns are a problem or a rounding error.
+    """
+    from app.modules.ai.agents.sales_intelligence.permissions import require
+
+    require("finance:read", what="the refunds")
+    window = await _resolve_window(session, tenant_id, days)
+    # A till receipt and a return exist the moment they happen, so there is nothing immature about
+    # today. The shared window stops at midnight and would answer "nothing came back" for a day
+    # that had returns, so this runs the same length of window up to now (same as the cashier read).
+    window = window.model_copy(
+        update={"start": window.start + timedelta(days=1), "end": datetime.now(UTC)}
+    )
+    win = {"tenant_id": str(tenant_id), "start": window.start, "end": window.end}
+    rows = (await session.execute(_sql(_REFUND_LINES_SQL), win)).all()
+    sales = (await session.execute(_sql(_CASHIER_SALES_SQL), win)).all()
+
+    refunded_total = sum((Decimal(str(r.refund_total or 0)) for r in rows), Decimal(0))
+    gross = sum((Decimal(str(r.total or 0)) for r in sales), Decimal(0))
+    returns_count = len({str(r.return_number) for r in rows})
+
+    by_reason: dict[str, list] = {}
+    by_condition: dict[str, list] = {}
+    for r in rows:
+        reason = r.reason or "غير مسجل"
+        cond = r.condition or "غير مسجل"
+        for bucket, key in ((by_reason, reason), (by_condition, cond)):
+            slot = bucket.setdefault(key, [0, Decimal(0)])
+            slot[0] += 1
+            slot[1] += Decimal(str(r.refund_total or 0))
+
+    def _top(bucket: dict[str, list]) -> list[dict]:
+        ordered = sorted(bucket.items(), key=lambda kv: (-kv[1][1], kv[0]))
+        return [
+            {"name": name, "lines": lines, "refunded": str(amount)}
+            for name, (lines, amount) in ordered[:5]
+        ]
+
+    # Return rate is measured here, not left for the model to divide: a rate no tool produced is
+    # a number the gate refuses.
+    rate = None
+    if gross > 0:
+        rate = (refunded_total / gross * 100).quantize(Decimal("0.1"))
+
+    limitations = []
+    if not rows:
+        limitations.append(f"no returns recorded in the last {days} days")
+    if rate is None and rows:
+        limitations.append("no sales in this window, so a return rate cannot be computed")
+    limitations.append(
+        "amounts are the refunded value of each returned line, as priced at the sale"
+    )
+    missing_reason = sum(1 for r in rows if r.reason is None)
+    if missing_reason:
+        limitations.append(f"{missing_reason} returned line(s) have no reason recorded")
+
+    shown = [_refund_row(r) for r in rows[:limit]]
+    totals = {
+        "refunded": str(refunded_total),
+        "return_lines": len(rows),
+        "returns": returns_count,
+        "gross_sales": str(gross),
+        "return_rate_pct": str(rate) if rate is not None else None,
+    }
+    numbers = [
+        ("refunded_total", refunded_total, "money", {}),
+        ("refund_lines", len(rows), "count", {}),
+        ("refund_returns", returns_count, "count", {}),
+        ("refund_gross_sales", gross, "money", {}),
+    ]
+    if rate is not None:
+        numbers.append(("refund_rate_pct", rate, "pct", {}))
+    numbers.extend(
+        (f"refunded:{name}", amount, "money", {"reason": name})
+        for name, (lines, amount) in sorted(by_reason.items())
+    )
+    facts = _typed_facts(_evidence_store(), window, "shop_refunds", numbers)
+
+    return {
+        "capability": "shop_refunds",
+        "status": "ok" if rows else "no_data",
+        "view": "refunds",
+        "summary": {
+            "totals": totals,
+            "by_reason": _top(by_reason),
+            "by_condition": _top(by_condition),
+            "returns": shown,
+        },
         "facts": facts,
         "limitations": limitations,
     }
