@@ -13,6 +13,7 @@ from __future__ import annotations
 import uuid
 from datetime import timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 import sqlalchemy as sa
@@ -825,3 +826,123 @@ async def test_both_09_an_injection_typed_in_chat_is_not_an_instruction_in_the_c
     assert all("مفاتيح" not in text for text in answered), (
         "an answer quoted the instruction it refused"
     )
+
+
+# --------------------------------------------------------------- both-04
+@pytest.fixture
+async def budget_shop(_engine):
+    """A committed shop with a monthly cap, deleted when the test ends.
+
+    Committed on purpose: this row is about two CONNECTIONS racing, and a second connection cannot
+    see the first one's uncommitted rows. The tenant delete cascades to the policy and reservations.
+    """
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.core.db import bind_tenant
+    from app.modules.ai.models import BudgetPolicy
+    from app.modules.identity.models import Tenant
+
+    tenant_id = uuid.uuid4()
+    factory = async_sessionmaker(_engine, expire_on_commit=False)
+    async with factory() as session:
+        session.add(Tenant(id=tenant_id, slug=f"both04-{tenant_id.hex[:10]}", name="Both 04 Shop"))
+        await session.flush()
+        await bind_tenant(session, tenant_id)
+        session.add(
+            BudgetPolicy(
+                tenant_id=tenant_id,
+                period="monthly",
+                hard_cap=Decimal("30.00"),
+                on_exceed="block",
+            )
+        )
+        await session.commit()
+    yield SimpleNamespace(tenant_id=tenant_id, factory=factory)
+    async with _engine.begin() as conn:
+        await conn.execute(sa.text("DELETE FROM tenants WHERE id = :id"), {"id": str(tenant_id)})
+
+
+@pytest.mark.asyncio
+async def test_both_04_a_typed_turn_does_not_wait_out_a_streaming_call(
+    budget_shop, monkeypatch, _engine
+):
+    """both-04: a call and a typed turn at the same moment — the budget is charged once, and the
+    typed turn is not refused for a lock the call no longer needs.
+
+    Two real connections. The call reserves first and then keeps its transaction open, exactly as a
+    live call does while the model streams. The typed turn arrives inside that window: if the call's
+    reservation lock lived as long as its transaction, the typed turn would wait out
+    BUDGET_LOCK_WAIT_SECONDS and then fail with a rate limit it did not earn — a false 429 in front
+    of a paying shop. And whichever way the two interleave, the shop is charged the SUM of the two
+    turns, never one of them and never double.
+    """
+    import asyncio
+    import time
+
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.core.db import bind_tenant
+    from app.modules.ai.budget import (
+        BUDGET_LOCK_WAIT_SECONDS,
+        SHORT_TRANSACTION_FLAG,
+        reserve_budget,
+    )
+    from app.modules.ai.models import AIBudgetReservation
+
+    tid = budget_shop.tenant_id
+    factory = budget_shop.factory
+    # The call's reservation is taken on its OWN short session (the app's factory). Bind that
+    # factory to this test's engine so the short transaction lands on a real, separate connection.
+    monkeypatch.setattr(
+        "app.core.db.get_sessionmaker",
+        lambda: async_sessionmaker(_engine, expire_on_commit=False),
+    )
+
+    call_reserved = asyncio.Event()
+    typed_finished = asyncio.Event()
+
+    async def call_turn():
+        """A live call: reserve, then stay open while the provider streams."""
+        async with factory() as session:
+            await bind_tenant(session, tid)
+            session.sync_session.info[SHORT_TRANSACTION_FLAG] = True
+            reservation = await reserve_budget(session, tid, estimated_cost=Decimal("0.40"))
+            call_reserved.set()
+            await typed_finished.wait()
+            await session.rollback()
+            return reservation
+
+    async def typed_turn():
+        """The typed turn that arrives mid-call, on its own connection and transaction."""
+        await call_reserved.wait()
+        async with factory() as session:
+            await bind_tenant(session, tid)
+            started = time.monotonic()
+            try:
+                reservation = await reserve_budget(session, tid, estimated_cost=Decimal("0.40"))
+                waited = time.monotonic() - started
+                await session.commit()
+                return reservation, waited
+            finally:
+                typed_finished.set()
+
+    call_id, (typed_id, waited) = await asyncio.gather(call_turn(), typed_turn())
+
+    assert call_id is not None and typed_id is not None, "both turns got budget"
+    assert waited < BUDGET_LOCK_WAIT_SECONDS, (
+        f"the typed turn waited {waited:.2f}s on a lock the call had already released"
+    )
+
+    async with factory() as session:
+        await bind_tenant(session, tid)
+        reserved = (
+            await session.execute(
+                sa.select(sa.func.coalesce(sa.func.sum(AIBudgetReservation.amount), 0)).where(
+                    AIBudgetReservation.tenant_id == tid,
+                    AIBudgetReservation.status == "active",
+                )
+            )
+        ).scalar_one()
+    # The two turns together: the sum, not one of them (a lost update) and not twice (a double
+    # charge).
+    assert Decimal(reserved) == Decimal("0.80"), f"the shop was charged {reserved}, not the sum"
