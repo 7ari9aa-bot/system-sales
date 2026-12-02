@@ -338,14 +338,18 @@ class AIProvider:
                     # after its tools had already run: the wait must honour the stated reset, and
                     # the learned window must cover the calls behind it.
                     wait = _rate_limit_wait(response)
+                    # A second lane answers NOW; waiting only makes sense when there is none. The
+                    # shop asked a question, not for a queue ticket — 60 seconds of spinner to
+                    # save a retry is the same defect as the failure it replaced.
+                    if lane and not on_fallback:
+                        _remember_window(api_key, wait or _KEY_WINDOW_MAX_WAIT_SECONDS)
+                        api_key, lane_model = lane
+                        if lane_model:
+                            model = lane_model
+                            payload["model"] = lane_model
+                        on_fallback = True
+                        continue
                     if wait is None:
-                        if lane and not on_fallback:
-                            api_key, lane_model = lane
-                            if lane_model:
-                                model = lane_model
-                                payload["model"] = lane_model
-                            on_fallback = True
-                            continue
                         break
                     _remember_window(api_key, wait)
                     attempt += 1

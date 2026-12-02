@@ -132,3 +132,37 @@ async def test_a_second_lane_equal_to_the_primary_is_ignored(monkeypatch):
             )
 
     assert calls == 1
+
+
+async def test_a_short_wait_still_prefers_the_second_lane(monkeypatch):
+    """A lane that answers now beats a queue ticket, even when the reset is only a few seconds.
+
+    Production shape: the third question waited 44.5s for the primary window and the fourth failed
+    outright. With an open lane the question must be answered on it immediately instead.
+    """
+    monkeypatch.setenv("AI_GATEWAY_FALLBACK_KEY", "second-key")
+    short_reset = httpx.Response(429, headers={"retry-after": "5"})
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers["authorization"])
+        return (
+            short_reset
+            if request.headers["authorization"] == "Bearer primary"
+            else _ok("من المسار التاني")
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        started = __import__("time").monotonic()
+        result = await AIProvider().chat(
+            base_url=BASE_URL,
+            api_key="primary",
+            model="gpt-test",
+            messages=[{"role": "user", "content": "hi"}],
+            _client=client,
+        )
+        elapsed = __import__("time").monotonic() - started
+
+    assert result.content == "من المسار التاني"
+    assert elapsed < 2  # it did not sit out the 5-second reset
+    assert seen == ["Bearer primary", "Bearer second-key"]
