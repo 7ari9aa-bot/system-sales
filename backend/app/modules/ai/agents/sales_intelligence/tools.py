@@ -251,6 +251,50 @@ class SIGetMetricArgs(BaseModel):
     channel: str | None = None
 
 
+async def _shop_record_note(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    start: datetime,
+    end: datetime,
+    days: int,
+) -> dict | None:
+    """What the shop's own order record holds, when the window being reported holds nothing.
+
+    F-08: «أعلى يوم مبيعات عندي» و«متوسط الأوردر» اتردوا من نافذة 30 يوم بـ«مفيش»، والسجل فيه
+    يوم 2026-09-17 بـ1,112.98. النافذة الفاضية كانت بتتقال كأن المحل فاضي. الدالة دي بتقرا
+    السجل كله استعلام واحد مفهرس، وبترجّع النطاق الحقيقي لما النافذة تطلع فاضية والسجل مليان،
+    فالنموذج يقدر يقول «آخر 30 يوم مفيش، والسجل فيه أوردرات من X لـY» بدل «مفيش» لوحدها.
+    """
+    row = (
+        await session.execute(
+            _sql(
+                "SELECT COUNT(*) FILTER (WHERE placed_at >= :start AND placed_at < :end) "
+                "AS in_window, "
+                "COUNT(*) AS total, MIN(placed_at) AS first, MAX(placed_at) AS last "
+                "FROM orders WHERE tenant_id = :tenant_id AND deleted_at IS NULL"
+            ),
+            {"tenant_id": str(tenant_id), "start": start, "end": end},
+        )
+    ).one()
+    total = int(row.total or 0)
+    in_window = int(row.in_window or 0)
+    if not total or in_window:
+        return None
+    first = _iso_day(row.first)
+    last = _iso_day(row.last)
+    return {
+        "orders_outside_the_window": total,
+        "record_first_day": first,
+        "record_last_day": last,
+        "note": (
+            f"no orders at all in the last {days} day(s); the shop's own record holds {total} "
+            f"order(s) placed between {first} and {last}. Say the window you measured AND this "
+            "range: never report an empty window as an empty shop."
+        ),
+    }
+
+
 async def _si_get_metric(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -275,13 +319,20 @@ async def _si_get_metric(
         channel=channel,
     )
 
-    return {
+    payload = {
         "capability": result.capability,
         "status": result.status,
         "summary": result.summary,
         "limitations": result.limitations,
         "facts": [_fact_payload(store.facts[eid]) for eid in result.evidence_ids],
     }
+    note = await _shop_record_note(
+        session, tenant_id, start=period.start, end=period.end, days=days
+    )
+    if note:
+        payload["outside_the_window"] = note
+        payload["limitations"] = [*payload["limitations"], note["note"]]
+    return payload
 
 
 class SIComparePeriodsArgs(BaseModel):
@@ -303,7 +354,7 @@ async def _si_compare_periods(
     store = EvidenceStore()
     ctx = await _context(session, tenant_id)
     result = await compare_periods(session, ctx, store, metric_name=metric_name, days=days)
-    return {
+    payload = {
         "capability": result.capability,
         "status": result.status,
         "summary": result.summary,
@@ -321,6 +372,15 @@ async def _si_compare_periods(
             for c in store.comparisons.values()
         ],
     }
+    # المقارنة على نافذتين فاضيتين كانت بتتقال «الاتنين صفر» كأن المحل فاضي.
+    period = await _resolve_window(session, tenant_id, days)
+    note = await _shop_record_note(
+        session, tenant_id, start=period.start, end=period.end, days=days
+    )
+    if note:
+        payload["outside_the_window"] = note
+        payload["limitations"] = [*(payload.get("limitations") or []), note["note"]]
+    return payload
 
 
 class SIBreakdownArgs(BaseModel):
