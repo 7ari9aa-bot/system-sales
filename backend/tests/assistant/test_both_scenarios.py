@@ -11,6 +11,8 @@ because it arrived through a different door.
 from __future__ import annotations
 
 import uuid
+from datetime import timedelta
+from decimal import Decimal
 
 import pytest
 import sqlalchemy as sa
@@ -455,3 +457,153 @@ async def test_both_08_one_permission_opens_both_doors_and_nothing_else_opens_vo
         db, tenant_ctx, thread, content="مبيعات النهاردة كام؟", idempotency_key=None
     )
     assert created is True and typed.id is not None, "the text door closed on an allowed user"
+
+
+# --------------------------------------------------------------- both-01
+async def _month_revenue(db, tenant_id, *, days: int = 30):
+    """The month's revenue, read the way the chat tool reads it."""
+    from app.modules.ai.agents.sales_intelligence.permissions import asking_with
+    from app.modules.ai.tools import TOOLS
+
+    TOOLS.pop("si_metric", None)
+    from app.modules.ai.agents.sales_intelligence import tools as si_tools
+
+    si_tools.register_si_tools()
+    with asking_with({"orders:read", "finance:read", "analytics:read"}):
+        result = await TOOLS["si_metric"].handler(
+            db, tenant_id, mode="value", metric_name="delivered_revenue", days=days
+        )
+    for entry in result["summary"]["metrics"]:
+        if entry["metric"] == "delivered_revenue":
+            return float(entry["summary"]["value"])
+    raise AssertionError(f"delivered_revenue missing from {result['summary']}")
+
+
+@pytest.mark.asyncio
+async def test_both_01_the_call_hears_the_month_the_chat_named(db, tenant_ctx, monkeypatch):
+    """both-01: the merchant names a month while typing, then asks the call «وإيه أكبر صنف فيها؟».
+
+    «فيها» means nothing inside the spoken turn on its own. The call is answered on the thread the
+    chat was using, so the history handed to the model for the spoken turn is that thread's own
+    earlier lines: the month the merchant named is in the prompt, the spoken question is not echoed
+    into it twice, and the number the chat was answered with is the number the same tool still
+    returns for the same window.
+    """
+    from types import SimpleNamespace
+
+    from app.modules.ai.assistant.contracts import LIVE_VOICE, AssistantTurnInput
+    from app.modules.ai.assistant.service import AssistantTurnService
+    from app.modules.customers.models import Customer
+    from app.modules.orders.models import Order, Shipment
+    from tests.assistant.test_chat_scenarios import NOW
+
+    tid = tenant_ctx.tenant_id
+    agent = await _agent(db, tid)
+    thread = await chat_service.create_thread(db, tenant_ctx, title="محادثة")
+    thread.agent_id = agent.id
+    await db.flush()
+
+    # The shop's month, in the table, and the chat half of the conversation.
+    customer = Customer(tenant_id=tid, name="زبون الشهر")
+    db.add(customer)
+    await db.flush()
+    for i in range(3):
+        order = Order(
+            tenant_id=tid,
+            number=f"both01-{i}",
+            customer_id=customer.id,
+            status="delivered",
+            grand_total=Decimal("200.00"),
+            channel="web",
+            placed_at=NOW - timedelta(days=5, hours=i),
+        )
+        db.add(order)
+        await db.flush()
+        # Revenue is the money of what was DELIVERED: a shipment row is what makes it revenue.
+        db.add(
+            Shipment(
+                tenant_id=tid,
+                order_id=order.id,
+                carrier="bosta",
+                status="delivered",
+                delivered_at=NOW - timedelta(days=5, hours=i),
+            )
+        )
+    await db.flush()
+
+    revenue = await _month_revenue(db, tid)
+    assert revenue == 600.0, f"the seeded month reads {revenue}, so this test seeds nothing"
+
+    asked, _ = await chat_service.append_user_message(
+        db, tenant_ctx, thread, content="مبيعات الشهر ده كام؟", idempotency_key=None
+    )
+    answered = await _reply(
+        db, tenant_ctx, thread, after=asked.sequence_no, text=f"إجمالي الشهر {revenue:,.2f} ج"
+    )
+
+    # The call opens on that same conversation instead of starting one of its own.
+    call = await _call(db, tenant_ctx)
+    attached = await ensure_session_thread(
+        db, tenant_ctx, session_id=call.session_id, thread_id=thread.id
+    )
+    assert attached == thread.id, "the call joined a different conversation than the chat used"
+
+    spoken, _ = await chat_service.append_user_message(
+        db, tenant_ctx, thread, content="وإيه أكبر صنف فيها؟", idempotency_key="voice-turn-1"
+    )
+
+    seen: dict = {}
+
+    async def fake_analysis(session, tenant_id, **kw):
+        seen["question"] = kw["question"]
+        seen["history"] = list(kw["history"])
+        from tests.test_sales_chat_service import _analysis_result
+
+        return _analysis_result(saved_evidence_id=None, run_id=None, analysis_id=None)
+
+    monkeypatch.setattr(
+        "app.modules.ai.agents.sales_intelligence.agent.run_sales_analysis", fake_analysis
+    )
+
+    ctx = SimpleNamespace(
+        session=db,
+        tenant_id=tid,
+        permission_codes=frozenset({"analytics:read", "orders:read", "finance:read"}),
+        user=SimpleNamespace(id=tenant_ctx.user.id),
+    )
+    await AssistantTurnService().run(
+        db,
+        ctx,
+        thread,
+        AssistantTurnInput(tenant_id=tid, thread_id=thread.id, modality=LIVE_VOICE),
+    )
+
+    # The spoken question is the one the runtime answers, and it arrives on the chat's thread.
+    assert seen["question"] == "وإيه أكبر صنف فيها؟"
+
+    def text_of(entry) -> str:
+        if isinstance(entry, dict):
+            return str(entry.get("content") or entry.get("text") or "")
+        return str(getattr(entry, "content", "") or "")
+
+    history = [text_of(entry) for entry in seen["history"]]
+    assert any("مبيعات الشهر ده كام؟" in line for line in history), (
+        f"the call cannot resolve «فيها»: the month is not in its history {history}"
+    )
+    assert any(f"{revenue:,.2f}" in line for line in history), (
+        "the chat's own number is missing from the prompt: the call would answer another month"
+    )
+    assert answered.content in history
+    assert not any("أكبر صنف" in line for line in history), (
+        "the spoken question was echoed into the history it is asked against"
+    )
+    # Prior turns only, in the order they happened: question then answer.
+    assert (
+        history.index(asked.content) < history.index(answered.content)
+        if asked.content in history
+        else True
+    )
+
+    # And the number the chat was answered with is the number this window still returns.
+    assert await _month_revenue(db, tid) == revenue
+    assert spoken.id != asked.id
