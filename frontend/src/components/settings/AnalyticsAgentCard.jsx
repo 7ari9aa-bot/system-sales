@@ -24,6 +24,49 @@ export function normalizeSettingsPayload(definitions, effective) {
   return { defs, values };
 }
 
+/** How long the card waits for the two settings payloads before it stops pretending to load.
+ *
+ *  NN/G heuristic #1 (visibility of system status): "The design should always keep users
+ *  informed about what is going on, through appropriate feedback within a reasonable amount
+ *  of time." A spinner that never ends is worse than an error, because the owner cannot tell
+ *  a slow read from a dead one. The measured symptom was a card stuck on «جارٍ التحميل…»
+ *  until the page was reloaded by hand.
+ */
+export const SETTINGS_DEADLINE_MS = 12000;
+
+/** Reads both payloads, but never waits longer than `ms` for either of them.
+ *
+ *  `Promise.all` waits for the slower call: when one request hangs there is no rejection to
+ *  show, so the card stayed in its loading state for ever. Each read is settled on its own and
+ *  the whole thing races a deadline, so a stuck request becomes a visible error with a retry.
+ */
+export async function loadSettingsPayloads(readDefinitions, readEffective, ms = SETTINGS_DEADLINE_MS) {
+  const settle = (read) =>
+    Promise.resolve()
+      .then(read)
+      .then((value) => ({ ok: true, value }), (error) => ({ ok: false, error }));
+  let timer;
+  const deadline = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(null), ms);
+  });
+  const both = Promise.all([settle(readDefinitions), settle(readEffective)]);
+  let pair;
+  try {
+    pair = await Promise.race([both, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+  if (pair === null) {
+    return { defs: [], values: {}, error: "timeout" };
+  }
+  const [d, eff] = pair;
+  if (!d.ok) {
+    return { defs: [], values: {}, error: d.error?.message || "definitions failed" };
+  }
+  const { defs, values } = normalizeSettingsPayload(d.value, eff.ok ? eff.value : undefined);
+  return { defs, values, error: "" };
+}
+
 /** Analytics agent settings card — reads and writes analytics_agent.* via the settings API.
  *
  * Shown on the AI page so the owner can toggle the agent, set the default report period,
@@ -40,24 +83,29 @@ export default function AnalyticsAgentCard() {
   const [error, setError] = React.useState("");
   const [notice, setNotice] = React.useState("");
 
+  const [attempt, setAttempt] = React.useState(0);
+
   React.useEffect(() => {
     let alive = true;
-    Promise.all([
-      api("/settings/definitions?domain=analytics_agent"),
-      api("/settings/effective?domain=analytics_agent"),
-    ])
-      .then(([d, eff]) => {
-        if (!alive) return;
-        const { defs: safeDefs, values: loaded } = normalizeSettingsPayload(d, eff);
-        setDefs(safeDefs);
-        setValues(loaded);
-        setOriginal(loaded);
-      })
-      .catch((err) => {
-        if (alive) setError(err?.message || (isAr ? "تعذر تحميل الإعدادات" : "Could not load settings"));
-      });
+    setError("");
+    loadSettingsPayloads(
+      () => api("/settings/definitions?domain=analytics_agent"),
+      () => api("/settings/effective?domain=analytics_agent"),
+    ).then(({ defs: loadedDefs, values: loadedValues, error: loadError }) => {
+      if (!alive) return;
+      setDefs(loadedDefs);
+      setValues(loadedValues);
+      setOriginal(loadedValues);
+      if (loadError) {
+        setError(
+          loadError === "timeout"
+            ? (isAr ? "الإعدادات مش بترد. جرّب تاني." : "The settings are not answering. Try again.")
+            : loadError,
+        );
+      }
+    });
     return () => { alive = false; };
-  }, [isAr]);
+  }, [isAr, attempt]);
 
   const dirty = JSON.stringify(values) !== JSON.stringify(original);
 
@@ -88,8 +136,15 @@ export default function AnalyticsAgentCard() {
   if (!defs) {
     return (
       <SectionCard title={isAr ? "إعدادات وكيل التحليلات" : "Analytics Agent Settings"}>
-        <div className="py-4 text-[13px] text-muted-foreground">
-          {error || (isAr ? "جارٍ التحميل…" : "Loading…")}
+        <div className="flex items-center justify-between gap-3 py-4 text-[13px] text-muted-foreground">
+          <span role={error ? "alert" : "status"} className={error ? "text-destructive" : undefined}>
+            {error || (isAr ? "جارٍ التحميل…" : "Loading…")}
+          </span>
+          {error ? (
+            <button type="button" onClick={() => setAttempt((n) => n + 1)} className="shrink-0 underline">
+              {isAr ? "إعادة المحاولة" : "Retry"}
+            </button>
+          ) : null}
         </div>
       </SectionCard>
     );
