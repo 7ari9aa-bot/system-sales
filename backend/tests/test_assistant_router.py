@@ -88,6 +88,13 @@ def test_the_metric_it_names_is_always_one_the_tool_computes():
         "كام أوردر النهاردة؟",
         "مبيعات النهاردة كام؟",
         "how many orders today?",
+        # a named season: sales lines carry no season, so the metric route cannot honour the
+        # word and silently answered a 30-day window instead (measured live: «مبيعات موسم SS26
+        # كانت كام؟» → «مفيش أي مبيعات مسجلة في آخر 30 يوم»).
+        "مبيعات موسم SS26 كانت كام؟",
+        "كام قطعة عندي في موسم FW26؟",
+        "sales for the SS25 season",
+        "مبيعات الموسم ده كام؟",
     ],
 )
 def test_it_declines_what_it_cannot_read_exactly(question):

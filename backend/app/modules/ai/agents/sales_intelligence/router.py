@@ -134,6 +134,14 @@ _NEEDS_THE_MODEL: tuple[str, ...] = (
     "worst",
 )
 
+#: The shop's own season labels (SS26, FW26, SS25…). A season is an attribute of the PRODUCT:
+#: sales lines carry none, so no ``days`` window can answer a season question and the metric
+#: route has no way to honour the word. Measured live on c1f422d8: «مبيعات موسم SS26 كانت كام؟»
+#: was routed to ``si_metric(value, sales, days=30)`` — the label silently dropped — and the
+#: owner was told «مفيش أي مبيعات مسجلة في آخر 30 يوم» about a season the shelf read can name.
+#: The router therefore refuses any season question and lets the ordinary path read the shelf.
+_SEASON_LABEL = re.compile(r"(?<![a-z])(?:ss|fw|aw|pre[- ]?fall|resort)\s?\d{2}(?![0-9])")
+
 _ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 _WINDOW = re.compile(
     r"(?:اخر|آخر|أخر|خلال|فى|في|last|past)\s*(\d{1,3})\s*(?:يوم|أيام|ايام|day|days)"
@@ -229,6 +237,8 @@ def route(question: str, *, today: date, default_days: int = 30) -> list[dict] |
     if not text:
         return None
     if any(word in text for word in _NEEDS_THE_MODEL_N):
+        return None
+    if _SEASON_LABEL.search(text) or "موسم" in text or "season" in text:
         return None
     metric = _metric(text)
     if metric is None:
