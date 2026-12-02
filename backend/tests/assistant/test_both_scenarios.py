@@ -11,7 +11,7 @@ because it arrived through a different door.
 from __future__ import annotations
 
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -946,3 +946,93 @@ async def test_both_04_a_typed_turn_does_not_wait_out_a_streaming_call(
     # The two turns together: the sum, not one of them (a lost update) and not twice (a double
     # charge).
     assert Decimal(reserved) == Decimal("0.80"), f"the shop was charged {reserved}, not the sum"
+
+
+# --------------------------------------------------------------- both-06
+@pytest.mark.asyncio
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "both-06 مفتوح على عيب حقيقي: قراءات المساعد كلها tenant-wide، فالقراءة مش بتشوف "
+        "الـworkspace النشط خالص (مفيش workspace_id في أي استعلام تحليلات). النتيجة إن تبديل "
+        "النشاط بيرجّع إجمالي الحساب كله، وأرقام النشاط التاني بتتسرّب. متسجل P1 في مراجعة "
+        "الثغرات، والصف ده بيتقفل أول ما التحليلات تتحاسب على الـworkspace."
+    ),
+)
+async def test_both_06_switching_the_business_switches_the_numbers(db, tenant_ctx):
+    """both-06: the owner switches to the second business, and only that business's numbers come
+    back.
+
+    Two businesses inside one account, each with its own sales: the Cairo shop has two delivered
+    orders, the Alexandria shop has one. The request then carries the Alexandria workspace, and the
+    assistant is asked for the order count — the same question it answers in chat and in a call.
+
+    What the row demands is 1. What the assistant returns is the account's total, because no
+    analytics query reads the active workspace at all: `workspace_id` exists on every commerce
+    table (nullable = tenant-wide, set from the request scope on write) but nothing on the read path
+    filters on it. Strict xfail, not skip: the day the read path is scoped this test turns XPASS and
+    fails the suite, which is the reminder to close the row properly instead of leaving a defect
+    marked "known".
+    """
+    from app.core.tenancy import reset_current_scope, set_current_scope
+    from app.modules.ai.agents.sales_intelligence.permissions import asking_with
+    from app.modules.ai.tools import TOOLS
+    from app.modules.identity.models import Workspace
+
+    TOOLS.pop("si_metric", None)
+    from app.modules.ai.agents.sales_intelligence import tools as si_tools
+
+    si_tools.register_si_tools()
+
+    businesses = {}
+    for name, slug in (("Cairo shop", "cairo"), ("Alex shop", "alex")):
+        workspace = Workspace(tenant_id=tenant_ctx.tenant_id, name=name, slug=slug)
+        db.add(workspace)
+        await db.flush()
+        businesses[slug] = workspace
+
+    await _orders_in(db, tenant_ctx.tenant_id, businesses["cairo"].id, count=2, tag="cairo")
+    await _orders_in(db, tenant_ctx.tenant_id, businesses["alex"].id, count=1, tag="alex")
+
+    token = set_current_scope(businesses["alex"].id, None)
+    try:
+        with asking_with({"orders:read", "finance:read", "analytics:read"}):
+            result = await TOOLS["si_metric"].handler(
+                db, tenant_ctx.tenant_id, mode="value", metric_name="orders_placed"
+            )
+    finally:
+        reset_current_scope(token)
+
+    reported = None
+    for entry in result["summary"]["metrics"]:
+        if entry["metric"] == "orders_placed":
+            reported = float(entry["summary"]["value"])
+    assert reported is not None, f"orders_placed missing from {result['summary']}"
+    assert reported == 1.0, (
+        f"the Alexandria shop's own delivered orders are 1; the assistant answered {reported}, "
+        "so the other business's orders leaked into the answer"
+    )
+
+
+async def _orders_in(db, tenant_id, workspace_id, *, count, tag):
+    """Delivered orders pinned to one business, the shape a scoped writer stamps."""
+    from app.modules.customers.models import Customer
+    from app.modules.orders.models import Order
+
+    customer = Customer(tenant_id=tenant_id, workspace_id=workspace_id, name=f"c-{tag}")
+    db.add(customer)
+    await db.flush()
+    for i in range(count):
+        db.add(
+            Order(
+                tenant_id=tenant_id,
+                workspace_id=workspace_id,
+                number=f"{tag}-{i}",
+                customer_id=customer.id,
+                status="delivered",
+                grand_total=Decimal("500.00"),
+                channel="web",
+                placed_at=datetime.now(UTC) - timedelta(days=1, hours=i),
+            )
+        )
+    await db.flush()

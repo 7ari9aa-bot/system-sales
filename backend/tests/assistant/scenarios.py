@@ -43,6 +43,10 @@ class Scenario:
     data: str
     acceptance: str
     covers: tuple[str, ...] = ()  # tools, routes or modules the row exercises
+    # Why a row is not green yet, in the row itself. Empty means the row is either green or
+    # plainly missing; a deferral is only honest when the reason is written here AND the row's
+    # test is a strict xfail, so it cannot become a quiet "known issue" nobody revisits.
+    deferred: str = ""
 
 
 CHAT = "chat"
@@ -644,6 +648,13 @@ SCENARIOS: tuple[Scenario, ...] = (
             "والسياق القديم ما اتسرّبش."
         ),
         covers=("si_metric",),
+        deferred=(
+            "قراءات المساعد tenant-wide: مساحة العمل موجودة على كل جدول تجاري "
+            "(workspace_id، NULL = على مستوى الحساب) وبتتكتب من نطاق الطلب، لكن مفيش استعلام "
+            "واحد في طبقة التحليلات بيقراها — فتبديل النشاط بيرجّع إجمالي الحساب وبيسرّب أرقام "
+            "النشاط التاني. الاختبار strict xfail: يبقى XPASS (ويسقّط الحزمة) أول ما القراءة "
+            "تتحاسب على الـworkspace، وده التنبيه إن الصف يتقفل صح. متسجل P1 في مراجعة الثغرات."
+        ),
     ),
     Scenario(
         id="both-07",

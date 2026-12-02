@@ -75,3 +75,31 @@ def test_the_row_reads_as_one_situation(scenario) -> None:
     """One row, one situation: the title is short and the acceptance is concrete."""
     assert len(scenario.title) <= 60, scenario.id
     assert scenario.category in REQUIRED_CATEGORIES
+
+
+def test_a_deferred_row_states_its_reason_and_is_a_strict_xfail() -> None:
+    """A row that is not green must say why, and its test must fail the day it is fixed.
+
+    Without this, ``deferred`` is a place to park an unfinished row where nobody looks again.
+    """
+    from pathlib import Path
+
+    tests_root = Path(__file__).resolve().parents[1]
+    deferred = [row for row in SCENARIOS if row.deferred]
+    assert deferred, "no row is deferred — drop this guard if that is now true forever"
+
+    for row in deferred:
+        assert row.deferred.strip(), f"{row.id} is deferred with an empty reason"
+
+        owning = [
+            path
+            for path in tests_root.rglob("test_*.py")
+            if path.name != "test_scenario_coverage.py"
+            and row.id in path.read_text(errors="ignore")
+        ]
+        assert owning, f"{row.id} is deferred and no test names it"
+        text = "".join(path.read_text(errors="ignore") for path in owning)
+        assert "xfail" in text and "strict=True" in text, (
+            f"{row.id} is deferred, so its test must be xfail(strict=True) — otherwise nothing "
+            "tells us when the defect is gone"
+        )
