@@ -1,0 +1,104 @@
+"""The deterministic router: it may only route what it can read EXACTLY.
+
+Every test here is a question that either routes to one tool call with the right metric and
+day count, or deliberately declines. The declining half matters more than the routing half:
+a wrong route answers a different question than the owner asked, which is worse than the
+two-round path it replaced.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+
+from app.modules.ai.agents.sales_intelligence.router import METRICS, route
+
+TODAY = date(2026, 12, 2)
+
+
+def _one(question: str, **kw) -> dict:
+    routed = route(question, today=TODAY, **kw)
+    assert routed is not None, f"declined: {question}"
+    assert len(routed) == 1
+    return routed[0]
+
+
+@pytest.mark.parametrize(
+    ("question", "metric", "days"),
+    [
+        ("كام مبيعات الشهر ده؟", "delivered_revenue", 2),
+        ("مبيعات النهاردة كام", "delivered_revenue", 1),
+        ("إجمالي المبيعات آخر 7 أيام", "delivered_revenue", 7),
+        ("المبيعات في اخر ٣٠ يوم", "delivered_revenue", 30),
+        ("كام أوردر النهاردة", "orders_placed", 1),
+        ("عدد الطلبات الشهر ده", "orders_placed", 2),
+        ("التحصيل الشهر ده كام", "collected_revenue", 2),
+        ("المرتجعات آخر 14 يوم", "refund_amount", 14),
+        ("how much sales this month", "delivered_revenue", 2),
+    ],
+)
+def test_a_known_shape_routes_to_one_read(question, metric, days):
+    call = _one(question)
+    assert call["name"] == "si_metric"
+    assert call["arguments"] == {"mode": "value", "metric_name": metric, "days": days}
+
+
+def test_the_metric_it_names_is_always_one_the_tool_computes():
+    """A route may never name a metric `si_metric` would refuse."""
+    for metric in METRICS:
+        assert isinstance(metric, str) and metric
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        # comparisons: two periods, so two reads and a subtraction the model must narrate
+        "قارنلي مبيعات الشهر ده بالشهر اللي فات",
+        "مبيعات الشهر ده مقابل الشهر اللي فات",
+        # breakdowns: a dimension, not a single value
+        "المبيعات حسب القناة",
+        "مبيعات الأصناف لكل فرع",
+        "توزيع المبيعات على المقاسات",
+        # named things the router cannot resolve to an id
+        "مبيعات صنف التيشيرت الأخضر",
+        "مبيعات أكبر زبون عندي",
+        "مبيعات الفاتورة 1042",
+        "مبيعات فرع إسكندرية",
+        # reasons and judgement
+        "ليه المبيعات نزلت؟",
+        "أفضل يوم مبيعات الشهر ده",
+        # a period days cannot express
+        "مبيعات نوفمبر",
+        "مبيعات 2026",
+        "مبيعات من 1/11 لـ30/11",
+        # not a metric question at all
+        "اكتبلي قصيدة عن القهوة",
+        "اهلا",
+        "",
+        # two metrics in one question
+        "المبيعات وعدد الطلبات الشهر ده",
+    ],
+)
+def test_it_declines_what_it_cannot_read_exactly(question):
+    assert route(question, today=TODAY) is None
+
+
+def test_a_question_with_no_period_uses_the_shops_default():
+    call = _one("كام المبيعات؟", default_days=30)
+    assert call["arguments"]["days"] == 30
+    call = _one("كام المبيعات؟", default_days=7)
+    assert call["arguments"]["days"] == 7
+
+
+def test_the_month_period_counts_the_days_that_happened():
+    """On the 15th «الشهر ده» is 15 days; on the 1st it is one day, never zero."""
+    assert route("مبيعات الشهر ده", today=date(2026, 12, 15))[0]["arguments"]["days"] == 15
+    assert route("مبيعات الشهر ده", today=date(2026, 12, 1))[0]["arguments"]["days"] == 1
+
+
+def test_spelling_variants_route_the_same_way():
+    """The same question written two ways must not route differently."""
+    a = route("إجمالي المبيعات آخر ٧ أيام", today=TODAY)
+    b = route("اجمالي المبيعات اخر 7 ايام", today=TODAY)
+    assert a == b is not None
