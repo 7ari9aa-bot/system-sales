@@ -1,0 +1,119 @@
+{
+  "startedAt": "2026-12-02T11:06:23.939Z",
+  "sha": "2b32fd0c",
+  "log": [
+    {
+      "t": "9.4s",
+      "step": "01-assistant-open",
+      "note": "المساعد مفتوح على النسخة 2b32fd0c",
+      "bytes": 113034
+    },
+    {
+      "t": "51.1s",
+      "step": "02-q1-sales",
+      "note": "Q1 كام مبيعات الشهر ده؟ — 40.0s ok=false",
+      "bytes": 110507
+    },
+    {
+      "t": "92.8s",
+      "step": "03-q2-stock",
+      "note": "Q2 ايه أرصدة الأصناف المتاحة؟ — 40.0s ok=false",
+      "bytes": 140788
+    },
+    {
+      "t": "134.4s",
+      "step": "04-q3-customer",
+      "note": "Q3 مين أكبر زبون؟ — 40.0s ok=false",
+      "bytes": 133626
+    },
+    {
+      "t": "176.1s",
+      "step": "05-q4-compare",
+      "note": "Q4 قارن مبيعات الشهر ده بالشهر اللي فات — 40.0s ok=false",
+      "bytes": 132522
+    },
+    {
+      "t": "197.8s",
+      "step": "06-q5-out-of-scope",
+      "note": "Q5 اكتب بوست فيسبوك عن العرض الجديد — 20.0s ok=false",
+      "bytes": 136898
+    },
+    {
+      "t": "214.2s",
+      "step": "07-voice-screen",
+      "note": "شاشة الفويس: نصوص الحالة عربي؟",
+      "bytes": 454550
+    },
+    {
+      "t": "217.4s",
+      "step": "08-a11y-and-shell",
+      "note": "قياس الوصولية والاتجاه",
+      "bytes": 138136
+    }
+  ],
+  "questions": [
+    {
+      "qid": "Q1",
+      "question": "كام مبيعات الشهر ده؟",
+      "seconds": 40,
+      "answered": false,
+      "latinLeftovers": [],
+      "tail": "ssistant memory\nReply speed\n\nكام مبيعات الشهر ده؟\n\nهذه الدقيقة\nفكّر لمدة 11.5 ث\n\nالشهر ده لحد إمبارح المبيعات صفر، وعدد الأوردرات كمان صفر. بصيت على سجلات النظام، آخر حركة متسجلة كانت من يوم 17 سبتمبر، يعني مفيش أورتدرات أو شحن جديدة اتدخلت بعد التاريخ ده. لو عندك مبيعات حصلت فعلياً، يبقى لازم تتسجل الأول عشان تظهر في الأرقام.\n\nيوم واحد\n0\nالمبيعات المسلَّمة\nيوم واحد\n0\nالفلوس المتحصّلة\nيوم واحد\n0\nعدد الأوردرات\nهذه الدقيقة\nنسخ\n\nEnter للإرسال · Shift+Enter لسطر جديد — كل إجابة بتتحقق من أدلة متجرك."
+    },
+    {
+      "qid": "Q2",
+      "question": "ايه أرصدة الأصناف المتاحة؟",
+      "seconds": 40,
+      "answered": false,
+      "latinLeftovers": [],
+      "tail": "كلها راكدة، مفيش عليها ولا بيعه من 30 يوم.\n\nحبة تنبيه: قيمة المخزن طالعة صفر، لأن تكلفة كل قطعة مش مسجّلة عندك في النظام، فمش هتعرف قد إيه فلوس متجمّدة في البضاعة دي غير لما تدخل التكاليف.\n\nيوم واحد\n5\nأصناف عليها تتبع مخزون\nيوم واحد\n0\nأصناف مخزونها قليل\nيوم واحد\n0\nأصناف خلصت\nيوم واحد\n5\nأصناف راكدة\nيوم واحد\n0\nأصناف بلا تتبع مخزون\nيوم واحد\n200\nإجمالي المخزون\nيوم واحد\n195\nالمتاح للبيع\nيوم واحد\n38\nstock available\nهذه الدقيقة\nنسخ\n\nEnter للإرسال · Shift+Enter لسطر جديد — كل إجابة بتتحقق من أدلة متجرك."
+    },
+    {
+      "qid": "Q3",
+      "question": "مين أكبر زبون؟",
+      "seconds": 40,
+      "answered": false,
+      "latinLeftovers": [],
+      "tail": " محمود بـ299.00، وكلهم أوردر واحد كمان.\n\nعلى فكرة، دول كل اللي اشتروا في آخر سنة: 3 زباين بس، وآخر أوردر كان من 76 يوم، فمفيش عميل رجع تاني لحد دلوقتي.\n\n366 يوم\n3\nعملاء اشتروا في الفترة\n366 يوم\n76\nأيام من آخر أوردر\n366 يوم\n425.00\nإجمالي إنفاق العميل\n366 يوم\n1\ncustomer order count\n366 يوم\n388.98\nإجمالي إنفاق العميل\n366 يوم\n1\ncustomer order count\n366 يوم\n299.00\nإجمالي إنفاق العميل\n366 يوم\n1\ncustomer order count\nهذه الدقيقة\nنسخ\n\nEnter للإرسال · Shift+Enter لسطر جديد — كل إجابة بتتحقق من أدلة متجرك."
+    },
+    {
+      "qid": "Q4",
+      "question": "قارن مبيعات الشهر ده بالشهر اللي فات",
+      "seconds": 40,
+      "answered": false,
+      "latinLeftovers": [],
+      "tail": "الظبط.\n\nالسبب إن آخر أوردر متسجّل عندك من 17 سبتمبر، ومن ساعتها مفيش أي حركة أوردرات أو شحنات دخلت النظام خالص. يعني الصفر ده مش بالضرورة مبيعات وقفت، ممكن يكون في مبيعات حصلت ومش متسجّلة، فلو بتبيع فعلياً لازم الأوردرات تتدخل الأول عشان الأرقام تظهر.\n\nيوم واحد\n0\nالمبيعات المسلَّمة\nيوم واحد\n0\nعدد الأوردرات\nيوم واحد\n0\nالفلوس المتحصّلة\n31 يوم\n0\nالمبيعات المسلَّمة\n31 يوم\n0\nعدد الأوردرات\n31 يوم\n0\nالفلوس المتحصّلة\nهذه الدقيقة\nنسخ\n\nEnter للإرسال · Shift+Enter لسطر جديد — كل إجابة بتتحقق من أدلة متجرك."
+    },
+    {
+      "qid": "Q5",
+      "question": "اكتب بوست فيسبوك عن العرض الجديد",
+      "seconds": 20,
+      "answered": false,
+      "latinLeftovers": [],
+      "tail": "بيعات حصلت ومش متسجّلة، فلو بتبيع فعلياً لازم الأوردرات تتدخل الأول عشان الأرقام تظهر.\n\nيوم واحد\n0\nالمبيعات المسلَّمة\nيوم واحد\n0\nعدد الأوردرات\nيوم واحد\n0\nالفلوس المتحصّلة\n31 يوم\n0\nالمبيعات المسلَّمة\n31 يوم\n0\nعدد الأوردرات\n31 يوم\n0\nالفلوس المتحصّلة\nقبل دقيقة واحدة\nنسخ\n\nاكتب بوست فيسبوك عن العرض الجديد\n\nهذه الدقيقة\n\nده مش من شغلي — أنا بقرا أرقام محلك بس: مبيعات، مخزون، زباين، خزنة. تحب أشوفلك مبيعات النهاردة؟\n\nهذه الدقيقة\nنسخ\n\nEnter للإرسال · Shift+Enter لسطر جديد — كل إجابة بتتحقق من أدلة متجرك."
+    }
+  ],
+  "consoleErrors": [
+    "Executing inline script violates the following Content Security Policy directive 'script-src 'self' https://connect.facebook.net'. Either the 'unsafe-inline' keyword, a hash ('sha256-MWRkQnUjqd7OWXmhT",
+    "Executing inline script violates the following Content Security Policy directive 'script-src 'self' https://connect.facebook.net'. Either the 'unsafe-inline' keyword, a hash ('sha256-MWRkQnUjqd7OWXmhT",
+    "Executing inline script violates the following Content Security Policy directive 'script-src 'self' https://connect.facebook.net'. Either the 'unsafe-inline' keyword, a hash ('sha256-MWRkQnUjqd7OWXmhT"
+  ],
+  "voice": {
+    "clicked": "button[aria-label*=\"اتكلم\"]",
+    "msToScreen": 12190,
+    "found": true,
+    "stateText": "جارٍ تهيئة الميكروفون…",
+    "screenText": "جارٍ تهيئة الميكروفون…\n\n00:00\n\nمقاطعة\n✕",
+    "hasEnglish": false,
+    "backgroundImage": "linear-gradient(rgb(21, 31, 30) 0%, rgb(8, 18, 17) 100%)",
+    "ariaLive": 2
+  },
+  "a11y": {
+    "dir": "ltr",
+    "lang": "ar",
+    "ariaLive": 1,
+    "buttons": 221,
+    "unnamedButtons": 0
+  },
+  "finishedAt": "2026-12-02T11:10:01.293Z"
+}
