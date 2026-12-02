@@ -151,7 +151,52 @@ def _reasoning_text(message: dict) -> str | None:
     return None
 
 
-def _rate_limit_wait(response: httpx.Response, *, cap: float = 15.0) -> float | None:
+#: The provider key's request ceiling, learned from the provider itself. The Vercel AI gateway
+#: refuses a rate-limited key with 409 and ``x-ratelimit-reset``, while one assistant answer costs
+#: 1-3 calls — so a shop asking three questions inside a minute used to lose the third answer
+#: after its tools had already run. A retry that waits only for itself still lets the NEXT call
+#: walk straight into the same closed window. So the reset the provider states is remembered per
+#: key: the rest of the window is waited out once, and every call behind it waits instead of
+#: collecting another 409. Nothing is learned in tests or in a healthy window, so a call that is
+#: not rate limited never waits.
+_KEY_WINDOW: dict[str, float] = {}
+#: A hard limit must not hang a reply: past this the call fails fast and says why.
+_KEY_WINDOW_MAX_WAIT_SECONDS = 60.0
+
+
+def _remember_window(api_key: str, seconds: float) -> None:
+    """Record that this key is refused until ``seconds`` from now."""
+    if not api_key or seconds <= 0:
+        return
+    loop = asyncio.get_running_loop()
+    until = loop.time() + seconds
+    if until > _KEY_WINDOW.get(api_key, 0.0):
+        _KEY_WINDOW[api_key] = until
+
+
+def forget_key_windows() -> None:
+    """Test hook: drop what the provider told us about every key."""
+    _KEY_WINDOW.clear()
+
+
+async def _wait_for_open_window(api_key: str) -> bool:
+    """Wait out a window the provider already told us about. False if it is too long."""
+    until = _KEY_WINDOW.get(api_key)
+    if not until:
+        return True
+    loop = asyncio.get_running_loop()
+    remaining = until - loop.time()
+    if remaining <= 0:
+        _KEY_WINDOW.pop(api_key, None)
+        return True
+    if remaining > _KEY_WINDOW_MAX_WAIT_SECONDS:
+        return False
+    await asyncio.sleep(remaining)
+    _KEY_WINDOW.pop(api_key, None)
+    return True
+
+
+def _rate_limit_wait(response: httpx.Response, *, cap: float = 60.0) -> float | None:
     """How long to wait before retrying a rate-limited call, or None if the wait is too long.
 
     The provider states its own reset. Honouring a SHORT reset turns a lost answer into a real
@@ -232,6 +277,14 @@ class AIProvider:
             response = None
             dropped_thinking = False
             for attempt in range(3):  # transient load, and the gateway's 409 rate limit
+                # Take a slot in the key's rolling window BEFORE the call: a burst is spread into
+                # a queue here instead of being refused with a 409 after the tools already ran.
+                if not await _wait_for_open_window(api_key):
+                    # The provider's own reset is longer than a reply can wait. Fail fast and say
+                    # why, instead of stacking another doomed call on top of a hard limit.
+                    raise ExternalProviderError(
+                        "provider key is rate limited for longer than a reply can wait"
+                    )
                 try:
                     response = await client.post(url, json=payload, headers=_auth_headers(api_key))
                 except httpx.HTTPError as exc:
@@ -253,6 +306,7 @@ class AIProvider:
                     wait = _rate_limit_wait(response)
                     if wait is None:
                         break
+                    _remember_window(api_key, wait)
                     await asyncio.sleep(wait)
                     continue
                 if (
