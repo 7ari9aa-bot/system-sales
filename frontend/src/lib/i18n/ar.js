@@ -303,6 +303,8 @@ export default {
   "salesAssistant.threads": "المحادثات",
   "salesAssistant.showArchived": "اعرض المؤرشفة",
   "salesAssistant.rename": "إعادة تسمية",
+  "salesAssistant.cancelDelete": "إلغاء حذف المحادثة",
+  "salesAssistant.cancelRename": "إلغاء تغيير اسم المحادثة",
   "salesAssistant.archive": "أرشفة",
   "salesAssistant.restore": "استرجاع",
   "salesAssistant.delete": "حذف",

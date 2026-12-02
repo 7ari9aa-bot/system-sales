@@ -99,6 +99,7 @@ export default function ThreadListPanel({
                         type="button"
                         onClick={() => commitRename(th)}
                         title={t("salesAssistant.rename")}
+                        aria-label={t("salesAssistant.rename")}
                         className="rounded-lg p-1.5 text-success hover:bg-card"
                       >
                         <Check className="h-3.5 w-3.5" />
@@ -106,6 +107,7 @@ export default function ThreadListPanel({
                       <button
                         type="button"
                         onClick={() => setRenamingId(null)}
+                        aria-label={t("salesAssistant.cancelRename")}
                         className="rounded-lg p-1.5 text-muted-foreground hover:bg-card"
                       >
                         <X className="h-3.5 w-3.5" />
@@ -130,6 +132,7 @@ export default function ThreadListPanel({
                         <button
                           type="button"
                           onClick={() => setConfirmingId(null)}
+                          aria-label={t("salesAssistant.cancelDelete")}
                           className="rounded-lg p-1.5 text-muted-foreground hover:bg-card"
                         >
                           <X className="h-3.5 w-3.5" />
@@ -172,6 +175,7 @@ export default function ThreadListPanel({
                         <button
                           type="button"
                           title={t("salesAssistant.rename")}
+                          aria-label={t("salesAssistant.rename")}
                           onClick={() => {
                             setRenamingId(th.id);
                             setDraft(th.title || "");
@@ -184,6 +188,7 @@ export default function ThreadListPanel({
                           <button
                             type="button"
                             title={t("salesAssistant.restore")}
+                            aria-label={t("salesAssistant.restore")}
                             onClick={() => onRestore(th)}
                             className="rounded-lg p-1.5 text-muted-foreground hover:bg-card"
                           >
@@ -193,6 +198,7 @@ export default function ThreadListPanel({
                           <button
                             type="button"
                             title={t("salesAssistant.archive")}
+                            aria-label={t("salesAssistant.archive")}
                             onClick={() => onArchive(th)}
                             className="rounded-lg p-1.5 text-muted-foreground hover:bg-card"
                           >
@@ -202,6 +208,7 @@ export default function ThreadListPanel({
                         <button
                           type="button"
                           title={t("salesAssistant.delete")}
+                          aria-label={t("salesAssistant.delete")}
                           onClick={() => setConfirmingId(th.id)}
                           className="rounded-lg p-1.5 text-muted-foreground hover:bg-card hover:text-destructive"
                         >

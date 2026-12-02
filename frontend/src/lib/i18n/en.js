@@ -303,6 +303,8 @@ export default {
   "salesAssistant.threads": "Chats",
   "salesAssistant.showArchived": "Show archived",
   "salesAssistant.rename": "Rename",
+  "salesAssistant.cancelDelete": "Cancel deleting the conversation",
+  "salesAssistant.cancelRename": "Cancel renaming the conversation",
   "salesAssistant.archive": "Archive",
   "salesAssistant.restore": "Restore",
   "salesAssistant.delete": "Delete",
