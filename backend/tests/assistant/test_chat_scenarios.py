@@ -771,3 +771,123 @@ async def test_chat_25_todays_shift_reports_the_receipts_it_actually_rang(db, te
     assert len(summary["open_shifts"]) == 1
     assert summary["open_shifts"][0]["open_hours"] >= 2
     assert summary["closed_shifts"] == 0
+
+
+# ---------------------------------------------------------------- chat-14
+@pytest.mark.asyncio
+async def test_chat_14_a_tool_that_throws_is_contained_and_correlated(
+    db, tenant_ctx, monkeypatch, caplog
+):
+    """chat-14: a failing tool gives the model a fixed outcome, no figure, and a row to trace."""
+    import uuid as _uuid
+
+    from pydantic import BaseModel
+
+    from app.modules.ai.gateway import AIGateway
+    from app.modules.ai.models import Agent, AgentTool, ToolCall
+    from app.modules.ai.providers import ChatCompletionResult, ToolCallRequest
+    from app.modules.ai.runtime import AgentRunner
+    from app.modules.ai.tools import ToolSpec, register_tool
+
+    name = f"chat14_boom_{_uuid.uuid4().hex[:6]}"
+    secret = "SELECT * FROM order_payments WHERE token_hash = $1"
+
+    class _Empty(BaseModel):
+        pass
+
+    def _boom(_session, _tenant_id, **_kwargs):
+        raise RuntimeError(secret)
+
+    register_tool(
+        ToolSpec(
+            name=name,
+            description="a read that fails",
+            args_schema=_Empty,
+            handler=_boom,
+            risk_level="LOW",
+        ),
+        allow_override=True,
+    )
+
+    from app.modules.ai.core.registry import AgentDefinition, AgentRegistry
+
+    kind = f"chat14-kind-{_uuid.uuid4().hex[:6]}"
+    AgentRegistry.register(
+        AgentDefinition(
+            kind=kind,
+            name="Chat 14",
+            description="test-only kind authorised for the failing read",
+            allowed_tools=[name],
+        )
+    )
+    agent = Agent(
+        tenant_id=tenant_ctx.tenant_id,
+        kind=kind,
+        name="المساعد",
+        model="fast",
+        system_prompt="You answer the shop owner.",
+    )
+    db.add(agent)
+    await db.flush()
+    db.add(AgentTool(tenant_id=tenant_ctx.tenant_id, agent_id=agent.id, name=name, policy={}))
+    await db.flush()
+
+    seen: list[list[dict]] = []
+
+    async def fake_chat(self, session, tenant_id, *, alias, messages, tools=None, **kwargs):
+        seen.append(list(messages))
+        if len(seen) == 1:
+            return ChatCompletionResult(
+                content=None,
+                tool_calls=[ToolCallRequest(id="c1", name=name, arguments={})],
+                tokens_in=1,
+                tokens_out=1,
+                raw_model="m",
+            )
+        return ChatCompletionResult(
+            content="مش قادر أجيب الرقم دلوقتي",
+            tool_calls=[],
+            tokens_in=1,
+            tokens_out=1,
+            raw_model="m",
+        )
+
+    monkeypatch.setattr(AIGateway, "chat", fake_chat)
+
+    with caplog.at_level("ERROR", logger="app.modules.ai.runtime"):
+        result = await AgentRunner(gateway=AIGateway()).run(
+            db,
+            tenant_ctx.tenant_id,
+            agent_id=agent.id,
+            user_message="كام بعت النهاردة؟",
+        )
+
+    # The model saw a fixed outcome with nothing in it to quote as a figure, and the run finished
+    # so it could say it cannot answer right now instead of the turn dying.
+    tool_messages = [m["content"] for m in seen[1] if m.get("role") == "tool"]
+    payload = " ".join(tool_messages)
+    assert "tool failed unexpectedly" in payload
+    assert not any(ch.isdigit() for ch in payload), f"a figure reached the model: {payload}"
+    assert secret not in payload
+    assert result.content
+
+    # The failure is recorded against the run, so a support question can be traced by correlation.
+    row = (
+        (
+            await db.execute(
+                sa.select(ToolCall).where(
+                    ToolCall.tenant_id == tenant_ctx.tenant_id,
+                    ToolCall.name == name,
+                )
+            )
+        )
+        .scalars()
+        .one()
+    )
+    assert row.status == "error"
+    assert row.run_id is not None
+    assert row.error == "tool failed unexpectedly"
+    logged = " ".join(str(r.__dict__.get("run_id")) for r in caplog.records)
+    assert str(row.run_id) in logged or any(
+        getattr(r, "run_id", None) == str(row.run_id) for r in caplog.records
+    ), "the failure log carries no run id to correlate with"
