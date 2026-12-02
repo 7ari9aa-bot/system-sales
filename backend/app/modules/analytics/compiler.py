@@ -128,32 +128,68 @@ def compile_metric(
     return sql, params
 
 
-_BREAKDOWN_STATEMENTS: dict[str, tuple[str, str]] = {
-    # name → (statement, dimension column) — v1: channel only.
-    "orders_placed": (
-        "SELECT COALESCE(o.channel, 'unknown') AS channel_key, "
+_DELIVERED_ORDERS = (
+    "o.id IN ("
+    "  SELECT DISTINCT s.order_id FROM shipments s "
+    "  WHERE s.tenant_id = :tenant_id AND s.status = 'delivered' "
+    "  AND s.delivered_at >= :start AND s.delivered_at < :end"
+    ") "
+)
+
+
+def _garment_breakdown(option: str) -> str:
+    """delivered_revenue split by one garment option (size or colour).
+
+    A clothing shop's first question is "which size sells", and until this existed the only
+    dimensions the compiler could group by were channel, product, governorate and carrier — none
+    of which is a size. The option lives on the variant (`product_variants.option_values`), so the
+    split reads the delivered orders' lines and joins the variant.
+
+    Two honest limits, both in the returned rows rather than in a footnote:
+      * money is the LINE net (`order_items.total`), so the sizes add up to the goods sold and not
+        to `delivered_revenue`, which is the order grand total including shipping;
+      * a variant whose option was never filled in lands in `unspecified` instead of being dropped,
+        so the buckets always account for every line.
+    """
+    return (
+        "SELECT COALESCE(NULLIF(TRIM(v.option_values->>'" + option + "'), ''), 'unspecified') "
+        "AS dimension_key, "
+        "COALESCE(SUM(oi.quantity), 0) AS value, "
+        "COALESCE(SUM(oi.total), 0) AS money_value "
+        "FROM order_items oi "
+        "JOIN orders o ON o.id = oi.order_id AND o.tenant_id = :tenant_id "
+        "AND o.deleted_at IS NULL "
+        "JOIN product_variants v ON v.id = oi.variant_id AND v.tenant_id = :tenant_id "
+        "WHERE oi.tenant_id = :tenant_id AND " + _DELIVERED_ORDERS + "GROUP BY dimension_key"
+    )
+
+
+# (metric, dimension) → (statement, dimension column). Keyed by the pair because one metric can
+# legitimately have more than one breakdown path, and keying by the metric alone meant the second
+# path silently overwrote the first.
+_BREAKDOWN_STATEMENTS: dict[tuple[str, str], tuple[str, str]] = {
+    ("orders_placed", "channel"): (
+        "SELECT COALESCE(o.channel, 'unknown') AS dimension_key, "
         "COUNT(*) AS value, 0 AS money_value "
         "FROM orders o "
         "WHERE o.tenant_id = :tenant_id AND o.deleted_at IS NULL "
         "AND COALESCE(o.placed_at, o.created_at) >= :start "
         "AND COALESCE(o.placed_at, o.created_at) < :end "
-        "GROUP BY channel_key",
+        "GROUP BY dimension_key",
         "channel",
     ),
-    "delivered_revenue": (
-        "SELECT COALESCE(o.channel, 'unknown') AS channel_key, "
+    ("delivered_revenue", "channel"): (
+        "SELECT COALESCE(o.channel, 'unknown') AS dimension_key, "
         "COUNT(DISTINCT o.id) AS value, "
         "COALESCE(SUM(o.grand_total), 0) AS money_value "
         "FROM orders o "
         "WHERE o.tenant_id = :tenant_id AND o.deleted_at IS NULL "
-        "AND o.id IN ("
-        "  SELECT DISTINCT s.order_id FROM shipments s "
-        "  WHERE s.tenant_id = :tenant_id AND s.status = 'delivered' "
-        "  AND s.delivered_at >= :start AND s.delivered_at < :end"
-        ") "
-        "GROUP BY channel_key",
+        "AND " + _DELIVERED_ORDERS + "GROUP BY dimension_key",
         "channel",
     ),
+    # The clothing dimensions: which size and which colour actually sold.
+    ("delivered_revenue", "size"): (_garment_breakdown("size"), "size"),
+    ("delivered_revenue", "color"): (_garment_breakdown("color"), "color"),
 }
 
 
@@ -168,9 +204,9 @@ def compile_breakdown(
     definition = metric(name)
     if dimension not in definition.dimensions_allowed:
         raise UnsupportedFilter(f"metric {name} cannot break down by {dimension}")
-    if name not in _BREAKDOWN_STATEMENTS:
+    if (name, dimension) not in _BREAKDOWN_STATEMENTS:
         raise UnsupportedFilter(f"metric {name} has no {dimension} breakdown path")
-    sql, column = _BREAKDOWN_STATEMENTS[name]
+    sql, column = _BREAKDOWN_STATEMENTS[(name, dimension)]
     _assert_scoped(sql)
     params: dict = {
         "tenant_id": str(tenant_id),
@@ -196,7 +232,7 @@ async def compute_breakdown(
     is_money = definition.semantic_type == "money"
     return [
         (
-            row.channel_key,
+            row.dimension_key,
             Decimal(str(row.money_value if is_money else row.value)),
             int(row.value),
         )

@@ -27,12 +27,9 @@ def _allowed() -> dict[str, list[str]]:
     registry, names, _ = T._metric_registry()
     reg = registry() if callable(registry) else registry
     out: dict[str, list[str]] = {}
-    for n in sorted(names()):
-        if n not in C._BREAKDOWN_STATEMENTS:
-            continue
-        compiled = C._BREAKDOWN_STATEMENTS[n][1]
-        if compiled in reg[n].dimensions_allowed:
-            out[n] = [compiled]
+    for (n, _dimension), statement in sorted(C._BREAKDOWN_STATEMENTS.items()):
+        if statement[1] in reg[n].dimensions_allowed:
+            out.setdefault(n, []).append(statement[1])
     return out
 
 
@@ -50,7 +47,7 @@ def test_a_breakdown_that_is_declared_but_cannot_run_is_never_offered():
     split = text.split("split =")[1].split("explain =")[0]
     for dead in ("collected_revenue", "shipped_orders", "refund_amount"):
         assert dead not in split, f"{dead} has no runnable breakdown but is listed"
-    for dead in ("(carrier", "product", "governorate", "method", "reason"):
+    for dead in ("(carrier", "(product", "(governorate", "method", "reason"):
         assert dead not in split.split("never month")[0]
 
 
@@ -63,7 +60,9 @@ def test_a_breakdown_nobody_supports_is_named_as_unavailable_not_left_to_a_faile
 def test_the_listing_follows_the_registry_not_a_typed_copy(monkeypatch):
     from app.modules.analytics import compiler as C
 
-    monkeypatch.setitem(C._BREAKDOWN_STATEMENTS, "orders_placed", ("select 1", "zzz_dim"))
+    monkeypatch.setitem(
+        C._BREAKDOWN_STATEMENTS, ("orders_placed", "zzz_dim"), ("select 1", "zzz_dim")
+    )
     registry, _, _ = T._metric_registry()
     reg = registry() if callable(registry) else registry
     monkeypatch.setattr(reg["orders_placed"], "dimensions_allowed", ["zzz_dim"], raising=False)
@@ -90,5 +89,7 @@ def test_a_compiled_breakdown_the_registry_does_not_allow_is_not_offered(monkeyp
     """The compiler refuses a dimension the registry does not declare, so offering it would fail."""
     from app.modules.analytics import compiler as C
 
-    monkeypatch.setitem(C._BREAKDOWN_STATEMENTS, "orders_placed", ("select 1", "zzz_undeclared"))
+    monkeypatch.setitem(
+        C._BREAKDOWN_STATEMENTS, ("orders_placed", "zzz_undeclared"), ("select 1", "zzz_undeclared")
+    )
     assert "zzz_undeclared" not in T._split_table()

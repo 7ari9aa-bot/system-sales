@@ -83,7 +83,7 @@ _register(
         attribution_timestamp="shipments.delivered_at",
         lifecycle_filter=["shipment_status=delivered"],
         maturity_policy=MaturityPolicy(kind="carrier_curve", settle_days=7),
-        dimensions_allowed=["product", "channel", "governorate", "carrier"],
+        dimensions_allowed=["product", "channel", "governorate", "carrier", "size", "color"],
         source="orders+shipments",
         version=METRIC_REGISTRY_VERSION,
     )

@@ -3590,10 +3590,13 @@ def _split_table() -> str:
     registry, names, _ = _metric_registry()
     reg = registry() if callable(registry) else registry
     parts = []
-    for name in sorted(names()):
-        statement = compiler._BREAKDOWN_STATEMENTS.get(name)
-        if statement and statement[1] in (getattr(reg[name], "dimensions_allowed", None) or []):
-            parts.append(f"{name}({statement[1]})")
+    per_metric: dict[str, list[str]] = {}
+    for (name, dimension), statement in sorted(compiler._BREAKDOWN_STATEMENTS.items()):
+        if statement[1] in (getattr(reg[name], "dimensions_allowed", None) or []):
+            per_metric.setdefault(name, []).append(dimension)
+    # One entry per metric, dimensions slashed together: a metric with three runnable breakdowns
+    # must not cost three copies of its name in a description the model reads on every call.
+    parts = [f"{name}({'/'.join(dims)})" for name, dims in per_metric.items()]
     return ", ".join(parts)
 
 
