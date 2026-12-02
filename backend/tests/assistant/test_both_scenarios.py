@@ -607,3 +607,118 @@ async def test_both_01_the_call_hears_the_month_the_chat_named(db, tenant_ctx, m
     # And the number the chat was answered with is the number this window still returns.
     assert await _month_revenue(db, tid) == revenue
     assert spoken.id != asked.id
+
+
+# --------------------------------------------------------------- both-02
+@pytest.mark.asyncio
+async def test_both_02_typing_after_the_call_continues_the_call_s_conversation(
+    db, tenant_ctx, monkeypatch
+):
+    """both-02: the call ends on a question, the merchant types «وكمّل اللي كنا فيه», and the answer
+    is written on the same conversation with the call's own turns in front of it.
+
+    Two things could go wrong here and both are invisible from one channel alone: the typed turn
+    could start a conversation of its own (the merchant then repeats themselves), or the call's
+    turns could be stored twice — once as transcript and once as chat — so the same question shows
+    up twice and each answer twice. The call is also really closed: a hangup that only looks closed
+    leaves a paid session live while the merchant keeps typing.
+    """
+    from types import SimpleNamespace
+
+    from app.modules.ai.assistant.contracts import TEXT, AssistantTurnInput
+    from app.modules.ai.assistant.service import AssistantTurnService
+    from app.modules.voice.domain.states import VoiceSessionState
+    from tests.test_sales_chat_service import _analysis_result
+
+    await _agent(db, tenant_ctx.tenant_id)
+    thread = await chat_service.create_thread(db, tenant_ctx, title="محادثة")
+    manager = VoiceSessionManager(SqlSessionStore(db))
+    client_key = f"tab-{uuid.uuid4().hex[:8]}"
+    call = await manager.start(
+        principal_type=PrincipalType.MERCHANT_USER,
+        principal_id=tenant_ctx.user.id,
+        tenant_id=tenant_ctx.tenant_id,
+        held_scopes=SCOPES,
+        client_key=client_key,
+    )
+    await ensure_session_thread(db, tenant_ctx, session_id=call.session_id, thread_id=thread.id)
+
+    # The call: two spoken turns, each recorded once under the key its worker uses.
+    said = [
+        ("مبيعات النهاردة كام؟", "٥٠٠ ج"),
+        ("وأكبر صنف إيه؟", "قميص"),
+    ]
+    spoken_ids: list[uuid.UUID] = []
+    for index, (question, answer) in enumerate(said, start=1):
+        asked, _ = await chat_service.append_user_message(
+            db, tenant_ctx, thread, content=question, idempotency_key=f"turn-{index}"
+        )
+        answered = await _reply(db, tenant_ctx, thread, after=asked.sequence_no, text=answer)
+        await record_voice_turn(
+            db,
+            tenant_id=tenant_ctx.tenant_id,
+            voice_session_id=call.session_id,
+            messages=TurnMessages(user_message_id=asked.id, assistant_message_id=answered.id),
+        )
+        spoken_ids += [asked.id, answered.id]
+    await db.flush()
+
+    # The merchant hangs up, then keeps talking by typing.
+    closed = await manager.close(call.session_id)
+    assert closed.state is VoiceSessionState.CLOSED
+    assert await manager.find_open(tenant_ctx.tenant_id, client_key) is None, (
+        "the call is over: nothing live is left holding the mic or the budget"
+    )
+
+    typed, _ = await chat_service.append_user_message(
+        db, tenant_ctx, thread, content="وكمّل اللي كنا فيه", idempotency_key=None
+    )
+
+    seen: dict = {}
+
+    async def fake_analysis(session, tenant_id, **kw):
+        seen["question"] = kw["question"]
+        seen["history"] = list(kw["history"])
+        return _analysis_result(saved_evidence_id=None, run_id=None, analysis_id=None)
+
+    monkeypatch.setattr(
+        "app.modules.ai.agents.sales_intelligence.agent.run_sales_analysis", fake_analysis
+    )
+
+    ctx = SimpleNamespace(
+        session=db,
+        tenant_id=tenant_ctx.tenant_id,
+        permission_codes=frozenset({"analytics:read", "orders:read", "finance:read"}),
+        user=SimpleNamespace(id=tenant_ctx.user.id),
+    )
+    answer = await AssistantTurnService().run(
+        db,
+        ctx,
+        thread,
+        AssistantTurnInput(tenant_id=tenant_ctx.tenant_id, thread_id=thread.id, modality=TEXT),
+    )
+
+    # The typed turn is answered on the conversation the call used, not a new one.
+    assert answer.thread_id == thread.id
+    assert seen["question"] == "وكمّل اللي كنا فيه"
+
+    history = [str(entry.get("content") or "") for entry in seen["history"]]
+    # What was said out loud is in front of the typed turn, in the order it was said.
+    for question, spoken_answer in said:
+        assert question in history, f"the call's own question is missing: {question!r}"
+        assert spoken_answer in history, f"the call's own answer is missing: {spoken_answer!r}"
+    assert history.index(said[0][0]) < history.index(said[1][0]), "the call's turns were reordered"
+    assert "وكمّل اللي كنا فيه" not in history, "the typed question was echoed into its own prompt"
+
+    # The thread reads once: four spoken lines, then the typed question and its answer.
+    lines = list(reversed(await chat_service.list_messages(db, tenant_ctx, thread, limit=50)))
+    ids = [line.id for line in lines]
+    assert ids == [*spoken_ids, typed.id, answer.assistant_message_id]
+    assert len(set(ids)) == len(ids), "a turn was stored twice"
+
+    spoken = await spoken_message_modalities(db, tenant_id=tenant_ctx.tenant_id, message_ids=ids)
+    assert set(spoken) == set(spoken_ids)
+    assert set(spoken.values()) == {SPOKEN_MODALITY}
+    assert typed.id not in spoken, (
+        "the typed line was labelled as something the merchant said aloud"
+    )
