@@ -397,6 +397,12 @@ async def analyze_drivers(
         data_as_of=current.data_as_of,
     )
     revenue_name = context.profile.primary_sales_metric
+    # The decomposition is orders x average, so the metric it averages must be money.
+    # A count here would make the average 1 and every contribution zero, and the store
+    # would be told "no change" on a real drop — so a non-money setting falls back.
+    not_money = metric(revenue_name).semantic_type != "money"
+    if not_money:
+        revenue_name = "delivered_revenue"
 
     orders_now = await compute_fact(
         session, context.tenant_id, "orders_placed", current, fact_id="F0"
@@ -440,6 +446,14 @@ async def analyze_drivers(
         },
         data_quality=DataQuality(status=DataQualityStatus.COMPLETE),
         assumptions=[context.profile.as_assumption()],
+        limitations=(
+            [
+                f"{context.profile.primary_sales_metric} ليست مبلغًا، فالتفكيك "
+                "استخدم delivered_revenue"
+            ]
+            if not_money
+            else []
+        ),
         cost=CapabilityCost(duration_ms=int((time.monotonic() - started) * 1000)),
     )
 

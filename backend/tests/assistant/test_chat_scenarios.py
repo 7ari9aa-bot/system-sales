@@ -24,7 +24,7 @@ from app.modules.ai.tools import TOOLS
 from app.modules.catalog.models import Product, ProductVariant
 from app.modules.customers.models import Customer
 from app.modules.expenses.models import Expense, ExpenseCategory
-from app.modules.orders.models import Order, OrderItem
+from app.modules.orders.models import Order, OrderItem, Shipment
 
 NOW = datetime.now(UTC)
 
@@ -954,3 +954,62 @@ async def test_chat_16_one_shop_never_reads_another_shops_numbers(db, tenant_ctx
 
     assert float(_fact(b_result, "orders_placed")) == 3.0
     assert float(_fact(a_result, "orders_placed")) == 1.0
+
+
+# ---------------------------------------------------------------- chat-07
+@pytest.mark.asyncio
+async def test_chat_07_the_cause_named_is_measured_on_money_not_on_order_count(db, tenant_ctx):
+    """chat-07: "why did sales drop" is a revenue question, so the split must be on money.
+
+    Two months with the same order count and different baskets: the cause can only be the
+    average basket, and the drop has to come back as a real figure. Analysing the order count
+    as if it were revenue reported 0.00 for every part and told the shop nothing changed.
+    """
+    tid = tenant_ctx.tenant_id
+    buyer = Customer(tenant_id=tid, name="زبون التحليل")
+    db.add(buyer)
+    await db.flush()
+
+    for number, total, days_ago in (
+        ("WY-1", "1000.00", 40),
+        ("WY-2", "900.00", 42),
+        ("WY-3", "300.00", 5),
+        ("WY-4", "200.00", 7),
+    ):
+        order = Order(
+            tenant_id=tid,
+            number=number,
+            customer_id=buyer.id,
+            status="delivered",
+            grand_total=Decimal(total),
+            channel="web",
+            placed_at=NOW - timedelta(days=days_ago + 1),
+        )
+        db.add(order)
+        await db.flush()
+        db.add(
+            Shipment(
+                tenant_id=tid,
+                order_id=order.id,
+                carrier="Bosta",
+                status="delivered",
+                shipped_at=NOW - timedelta(days=days_ago),
+                delivered_at=NOW - timedelta(days=days_ago),
+            )
+        )
+    await db.flush()
+
+    with asking_with({"orders:read", "analytics:read"}):
+        result = await si_tools._si_why(db, tid, focus="drivers", days=30)
+
+    top = result["drivers"][0]
+    assert top["kind"] == "orders_vs_aov"
+    delta = Decimal(str(top["total_delta"]))
+    # 2 orders x 250 now against 2 orders x 950 before: the whole move is the basket.
+    assert delta == Decimal("-1400.00"), f"the drop was not measured: {top}"
+    assert Decimal(str(top["orders_contribution"])) == Decimal("0.00"), top
+    assert Decimal(str(top["aov_contribution"])) == Decimal("-1400.00"), top
+    # The parts are the whole, to the piastre.
+    parts = sum((Decimal(str(v)) for k, v in top.items() if k.endswith("_contribution")))
+    assert parts == delta, f"{parts} != {delta}"
+    assert result["summary"]["primary_metric"] == "delivered_revenue", result["summary"]

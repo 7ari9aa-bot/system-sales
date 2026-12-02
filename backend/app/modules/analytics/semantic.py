@@ -168,7 +168,11 @@ _register(
 #: Until onboarding captures it, D15's fallback applies and every answer
 #: surfaces it as an assumption: non-cancelled ordered revenue by placed_at
 #: (earliest available, least exposed to maturity lag).
-DEFAULT_PRIMARY_SALES_METRIC = "orders_placed"
+#: Revenue is money. A count cannot decompose a revenue move: dividing orders by
+#: orders makes the "average" 1 and every contribution zero, so a store that never
+#: chose a metric was told "no change" on a real drop. The golden harness already
+#: pins delivered_revenue for exactly this reason.
+DEFAULT_PRIMARY_SALES_METRIC = "delivered_revenue"
 
 
 class StoreMetricProfile:
