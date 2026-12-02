@@ -122,6 +122,18 @@ def render_answer(
     return rendered, problems
 
 
+#: A label is not a measurement. «SS26» is a season, «FW25» a collection, «TSHIRT-M» a size —
+#: their digits are part of a name the shop itself uses. Measured on production (c678df60):
+#: «مبيعات موسم SS26 كانت كام؟» was answered with the failure floor because the answer repeated
+#: the season label and the gate read the «26» as a number nobody measured.
+_LABEL_RE = re.compile(r"[A-Za-z][A-Za-z0-9._/-]*\d[A-Za-z0-9._/-]*|\d+[A-Za-z][A-Za-z0-9._/-]*")
+
+
+def strip_labels(text: str) -> str:
+    """Remove alphanumeric identifiers (SS26, FW25, TSHIRT-M, SKU-1234) before scanning numerals."""
+    return _LABEL_RE.sub(" ", text)
+
+
 def free_numerals(
     rendered_text: str, allowlist: tuple[str, ...] = LINGUISTIC_ALLOWLIST
 ) -> list[str]:
@@ -131,7 +143,7 @@ def free_numerals(
     a free number the model slipped in. Number WORDS on the allowlist
     ("يومين") are linguistic, not measuring. Returns the offending strings.
     """
-    cleaned = rendered_text
+    cleaned = strip_labels(rendered_text)
     for token in allowlist:
         cleaned = cleaned.replace(token, "")
     return [run for run in NUMERAL_RE.findall(cleaned) if run not in (".", ",", "%")]
