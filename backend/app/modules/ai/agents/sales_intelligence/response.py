@@ -133,6 +133,51 @@ def recorded_days_from_evidence(evidence: dict) -> set[tuple[int, int, int]]:
     return found
 
 
+#: A day count the answer states as a PERIOD («آخر 30 يوم», «30 days») rather than as a
+#: measurement. The unit is the tell: a figure the tools produced is never glued to «يوم».
+_WINDOW_IN_TEXT = re.compile(r"(?<![0-9])(\d{1,3})\s*(?:يوم|أيام|ايام|يومًا|days?|d)(?![0-9a-z])")
+
+
+def window_days_from_evidence(evidence: dict) -> set[str]:
+    """The window lengths the tools actually measured (the ``window`` field, e.g. ``"30d"``).
+
+    Measured live on 9edff266: «كام مبيعات النهاردة؟» was answered with «آخر 30 يوم» and the
+    number gate rejected it with ``free number in answer: 30``, twice, so the owner got the
+    refusal text instead of an answer. The 30 was the period the tool itself measured — a
+    measurement of time, not a data claim — and the fact payload already carries it in
+    ``window`` (tools.py:254). Reading it here lets the answer name its own period without
+    opening the gate to any other number.
+    """
+    found: set[str] = set()
+
+    def _walk(obj: object) -> None:
+        if isinstance(obj, dict):
+            for key, value in obj.items():
+                if key == "window" and isinstance(value, str):
+                    match = re.fullmatch(r"(\d{1,3})d", value.strip())
+                    if match:
+                        found.add(match.group(1))
+                else:
+                    _walk(value)
+        elif isinstance(obj, (list, tuple)):
+            for item in obj:
+                _walk(item)
+
+    _walk(evidence)
+    return found
+
+
+def _strip_window_lengths(text: str, window_days: set[str]) -> str:
+    """Drop the digit of a period the tools measured, keeping the unit word."""
+
+    def _replace(match: re.Match) -> str:
+        if match.group(1) in window_days:
+            return match.group(0)[match.end(1) - match.start() :]
+        return match.group(0)
+
+    return _WINDOW_IN_TEXT.sub(_replace, text)
+
+
 def period_dates_from_evidence(
     evidence: dict, *, boundaries_only: bool = False
 ) -> set[tuple[int, int, int]]:
@@ -319,6 +364,7 @@ def validate_answer(
     recorded_dates: set[tuple[int, int, int]] | None = None,
     item_only: set[str] | None = None,
     stock_totals: set[str] | None = None,
+    window_days: set[str] | None = None,
 ) -> list[str]:
     """§10.3 v1 — the deterministic gates on the model's answer.
 
@@ -335,6 +381,10 @@ def validate_answer(
         recorded_dates or set(),
     )
     folded = _strip_list_markers(folded)
+    if window_days:
+        # «آخر 30 يوم» is the period the tool measured, not a data claim (see
+        # window_days_from_evidence). Stripped before the gate so the answer can name it.
+        folded = _strip_window_lengths(folded, window_days)
     numeric_allowed = _numeric_forms(allowed_numbers)
 
     def _is_free(numeral: str) -> bool:

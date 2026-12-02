@@ -59,6 +59,7 @@ from app.modules.ai.agents.sales_intelligence.response import (
     recorded_days_from_evidence,
     stock_scope_totals,
     validate_answer,
+    window_days_from_evidence,
 )
 from app.modules.ai.chat import trace as chat_trace
 from app.modules.analytics.capabilities import (
@@ -707,6 +708,7 @@ async def run_sales_analysis(
             recorded_dates=recorded_days_from_evidence(evidence),
             item_only=item_only,
             stock_totals=stock_totals,
+            window_days=window_days_from_evidence(evidence),
         )
         rewritten: str | None = None
         if problems:
