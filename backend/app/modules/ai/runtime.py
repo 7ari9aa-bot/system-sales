@@ -64,18 +64,6 @@ _FINAL_STEP_INSTRUCTION = (
     "لقيته بس. لو بحثت ومفيش نتيجة، قول له بصراحة إن اللي سأل عنه مش موجود "
     "دلوقتي واعرض اللي المتجر بيبيعه. متحوّلش ومتسكتش."
 )
-# Appended in code rather than stored in each shop's prompt so it reaches every shop
-# without a migration, and so it can be reverted in one place. It exists because the
-# private reasoning pass is switched off on tool-offering rounds to cut the wait: with
-# reasoning off the model will answer a shop question from general knowledge unless it is
-# told it has none. Measured through the production gateway, this line keeps the tool call
-# (tool_calls present, 40 output tokens, 1.1s) while the same request without it answered
-# with no tool at all.
-_TOOL_MANDATE = (
-    "أنت مش عارف أرقام المحل ده من دماغك خالص: أي سؤال عن مبيعات أو أوردرات أو "
-    "زباين أو مخزون أو فلوس لازم تقراه من أداة الأول. متجاوبش رقم ولا حقيقة عن "
-    "المحل قبل ما نتيجة الأداة تكون معاك."
-)
 HISTORY_MESSAGES = 10
 
 # Outbound rows whose send did not land: "failed" is terminal and "unknown" is
@@ -1169,11 +1157,6 @@ class AgentRunner:
             final_step = _iteration == limits["max_steps"] - 1 and _iteration > 0
             if final_step:
                 messages.append({"role": "system", "content": _FINAL_STEP_INSTRUCTION})
-            elif not tool_results_seen:
-                # Only the first look needs it: once a tool result is in the conversation
-                # the model is answering from measured figures, and repeating the line
-                # would push it to call another tool for a figure it already has.
-                messages.append({"role": "system", "content": _TOOL_MANDATE})
             try:
                 chat_result = await asyncio.wait_for(
                     self.gateway.chat(
@@ -1191,13 +1174,15 @@ class AgentRunner:
                         # against 68 tokens and 2.1s with reasoning off. Tool-offer rounds keep
                         # their reasoning, because switching it off there stopped the model
                         # calling any tool at all.
-                        # Reasoning off on every round of this loop, not just the answer
-                        # round: the model's private pass was costing 9.5s of a 17s reply
-                        # (production trace, 200 output tokens on the tool round alone).
-                        # Safe for tool choice because _TOOL_MANDATE tells it it knows no
-                        # shop figures; measured through the gateway, the tool call still
-                        # comes back in 1.1s with 40 output tokens.
-                        disable_reasoning=True,
+                        # Reasoning off as soon as a tool result is in the conversation, and
+                        # never on the first look. Measured on production (6b82b1f1): with the
+                        # switch off on the first round the model answered a sales question
+                        # with no tool call at all, the figures gate rejected the draft and the
+                        # owner got the canned «مفيش نتيجة واضحة» reply in 2.6s. Fast and empty
+                        # is worse than slow and right. The first round keeps its reasoning so
+                        # the tool choice and its arguments are correct; the round that only
+                        # writes the answer out pays nothing for a pass it has nothing to decide.
+                        disable_reasoning=tool_results_seen,
                         agent_id=agent.id,
                         run_id=run.id,
                     ),

@@ -126,21 +126,19 @@ async def test_a_400_about_something_else_is_not_retried():
     assert calls["n"] == 1
 
 
-def test_every_round_of_the_loop_drops_reasoning_and_carries_the_tool_mandate():
+def test_reasoning_is_dropped_only_once_measured_figures_are_in_hand():
     """Guard on the wiring, because the runner itself needs a seeded database to drive.
 
-    The pair has to travel together: reasoning off makes the tool round fast (measured
-    9.5s -> 1.1s through the production gateway), and reasoning off also lets the model
-    answer a shop question from general knowledge unless it is told it knows no shop
-    figures. Removing either half alone is a silent regression, so both are pinned here;
-    the live measurement on production is what proves the effect.
+    Measured on production (6b82b1f1): switching reasoning off on the first round made the
+    model answer a sales question without calling any tool, so the figures gate rejected the
+    draft and the owner got the canned «مفيش نتيجة واضحة» reply in 2.6s. The switch therefore
+    keys off whether a tool result is already in the conversation, and never off a step count.
     """
     from pathlib import Path
 
     src = (Path(__file__).resolve().parents[1] / "app/modules/ai/runtime.py").read_text("utf-8")
-    assert "disable_reasoning=True," in src
-    assert src.count("disable_reasoning=") == 3, "the loop call plus the two answer-only calls"
-    assert "_TOOL_MANDATE = (" in src
-    assert 'messages.append({"role": "system", "content": _TOOL_MANDATE})' in src
-    # the mandate is only appended while no tool result is in the conversation yet
-    assert "elif not tool_results_seen:" in src
+    assert "disable_reasoning=tool_results_seen," in src
+    assert "tool_results_seen = True" in src, "set where tool results are appended"
+    assert "_TOOL_MANDATE" not in src, "the unproven mandate line was removed"
+    # the two answer-only calls keep it on unconditionally
+    assert src.count("disable_reasoning=True,") == 2
