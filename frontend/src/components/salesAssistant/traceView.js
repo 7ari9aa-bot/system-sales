@@ -1,12 +1,14 @@
-/** How to present an answer's measured timeline: each thinking round and each read, how long it
- *  took, what the model thought, and why the whole answer took what it took.
+/** How to present an answer's measured timeline: which steps actually ran, from which source,
+ *  when, and how each ended, plus why the whole answer took what it took.
  *
- *  The server appends events while the answer is written (backend chat/trace.py): a ``start`` when
- *  a round or a read begins and an ``end`` with its measured duration (and, for a round, the
- *  model's own thinking), joined here by ``id``, plus one ``summary`` at the end. Nothing here is
- *  estimated: a duration shows only once the server measured it, and an open step says so.
+ *  The server appends events while the answer is written (backend chat/trace.py) and serialises
+ *  them through backend chat/trace_view.py, which DROPS the model's own thinking and attaches the
+ *  safe execution step to every event. So nothing here reads a reasoning field: the panel shows
+ *  what ran, never what the model was thinking while it ran.
  *  Plain functions so the rules are testable without a browser.
  */
+
+const STATUSES = new Set(["done", "running", "failed"]);
 
 /** One row per step, oldest first, with its end merged in. The summary is not a step. */
 export function traceSteps(trace) {
@@ -28,8 +30,6 @@ export function traceSteps(trace) {
       row.ms = Number.isFinite(ev.ms) ? ev.ms : null;
       row.ok = ev.ok !== false;
       if (ev.kind === "model") {
-        row.reasoning = typeof ev.reasoning === "string" && ev.reasoning.trim() ? ev.reasoning : null;
-        row.reasoningCut = ev.reasoning_cut === true;
         row.tokensOut = Number.isFinite(ev.tokens_out) ? ev.tokens_out : null;
         row.answered = ev.answered === true;
       }
@@ -64,17 +64,90 @@ export function seconds(ms) {
   return (ms / 1000).toFixed(1);
 }
 
-/** What a step is called. Rounds are numbered among the ordinary rounds only, so a rewrite is
- *  named a rewrite instead of taking the next number. */
-export function stepLabel(step, steps, t) {
-  if (step.kind === "tool") return step.step || t("salesAssistant.trace.read");
-  if (step.purpose === "rewrite") return t("salesAssistant.trace.rewrite");
-  if (step.purpose === "fill_gap") return t("salesAssistant.trace.fill");
-  const n = steps.filter((s) => s.kind === "model" && (s.purpose ?? "answer") === "answer" && s.id <= step.id).length;
-  return t("salesAssistant.trace.round").replace("{n}", String(n));
+/** The step code of an event, from the server's own code when it sent one.
+ *
+ *  A row written before the codes existed carries only the tool's Arabic step line; it is shown
+ *  as the read it was, under the generic "read shop data" wording, rather than dropped.
+ */
+function stepCode(ev) {
+  if (typeof ev.step === "string" && /^[a-z][a-z0-9_]*$/.test(ev.step.trim())) return ev.step.trim();
+  if (ev.kind === "summary") return "report_complete";
+  if (ev.kind === "tool") return "reading_data";
+  if (ev.purpose === "rewrite") return "model_rewrite";
+  if (ev.purpose === "fill_gap") return "model_fill_gap";
+  return "model_answer";
 }
 
-/** Whether a step has thinking the owner can open. */
-export function canOpen(step) {
-  return step.kind === "model" && step.done && !!step.reasoning;
+const SOURCE_BY_STEP = {
+  sales: "sales", stock: "inventory", finance: "finance", purchasing: "purchasing",
+  cashier: "cashier", orders: "orders", customers: "customers", activity: "customers",
+  why: "analysis", status: "data", settings: "settings", returns: "returns", drawer: "cashier",
+  reading_data: "data", model_answer: "model", model_rewrite: "model", model_fill_gap: "model",
+  report_complete: "assistant",
+};
+
+/** The execution steps the panel renders: what ran, from where, when, and how it ended.
+ *
+ *  The server sends one event per phase of a step (a `start` and an `end`) carrying the SAME step
+ *  code, source, timestamp and status; the later event is the one that knows the measured time, so
+ *  the last event of each id is the row. A step the server never ended stays `running`.
+ */
+export function executionSteps(trace) {
+  const byId = new Map();
+  let seen = 0;
+  for (const ev of Array.isArray(trace) ? trace : []) {
+    if (!ev || typeof ev !== "object") continue;
+    if (ev.kind !== "model" && ev.kind !== "tool" && ev.kind !== "summary") continue;
+    if (ev.kind === "summary" && !Number.isFinite(ev.total_ms)) continue;
+    const key = ev.id ?? `anon-${seen}`;
+    seen += 1;
+    const code = stepCode(ev);
+    const previous = byId.get(key);
+    const status = STATUSES.has(ev.status)
+      ? ev.status
+      : (previous?.status ?? (ev.phase === "start" ? "running" : "done"));
+    const legacyLabel =
+      typeof ev.step === "string" && !/^[a-z][a-z0-9_]*$/.test(ev.step.trim()) ? ev.step.trim() : "";
+    byId.set(key, {
+      id: key,
+      kind: ev.kind,
+      step: code,
+      label: typeof ev.label === "string" && ev.label.trim() ? ev.label.trim() : (previous?.label || legacyLabel),
+      source: typeof ev.source === "string" && ev.source.trim() ? ev.source.trim() : (SOURCE_BY_STEP[code] ?? "data"),
+      timestamp: typeof ev.timestamp === "string" && ev.timestamp.trim() ? ev.timestamp : (previous?.timestamp ?? null),
+      status,
+      ms: Number.isFinite(ev.ms) ? ev.ms : (previous?.ms ?? null),
+      atMs: Number.isFinite(ev.at_ms) ? ev.at_ms : (previous?.atMs ?? null),
+    });
+  }
+  return [...byId.values()];
+}
+
+/** What a step is called, in the reader's language. The server sends a stable code plus an
+ *  English label; the label is only the fallback for a code this build does not know yet. */
+export function stepText(step, t) {
+  if (!step) return "";
+  return t(`salesAssistant.trace.step.${step.step}`, { _fallback: step.label || step.step });
+}
+
+/** Where the step read from ("sales", "inventory", "model", …), in the reader's language. */
+export function sourceText(step, t) {
+  if (!step) return "";
+  return t(`salesAssistant.trace.source.${step.source}`, { _fallback: step.source });
+}
+
+/** How the step ended ("done", "running", "failed"), in the reader's language. */
+export function statusText(step, t) {
+  if (!step) return "";
+  return t(`salesAssistant.trace.status.${step.status}`, { _fallback: step.status });
+}
+
+/** The clock time a step ran at, "14:02:07", from the server's ISO timestamp. Latin digits and
+ *  LTR always, because a timestamp read right-to-left is unreadable. Empty when unparseable. */
+export function clockTime(timestamp) {
+  if (typeof timestamp !== "string" || !timestamp) return "";
+  const at = new Date(timestamp);
+  if (Number.isNaN(at.getTime())) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`;
 }

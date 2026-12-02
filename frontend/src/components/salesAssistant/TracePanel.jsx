@@ -1,44 +1,79 @@
-/** "Thought for N s": the answer's measured steps, each opening to the model's own thinking, and
- *  why the answer took what it took. While the answer is written it is open and live; once done it
- *  folds into one line above the reply, like ChatGPT. All logic is in traceView.js. */
-import React, { useEffect, useRef, useState } from "react";
-import { Brain, Check, ChevronDown, Clock, Database, PenLine, X } from "lucide-react";
+/** "Steps for N s": what the answer actually did, each step showing the source it read, the clock
+ *  time it ran at and how it ended, plus why the answer took what it took.
+ *
+ *  The model's own thinking is never part of this: the server strips every reasoning field before
+ *  the trace leaves it (backend chat/trace_view.py), so the panel renders the safe execution log
+ *  instead. While the answer is written it is open and live; once done it folds into one line above
+ *  the reply. All logic is in traceView.js. */
+import React, { useEffect, useState } from "react";
+import { Check, ChevronDown, Clock, Database, PenLine, Sparkles, X } from "lucide-react";
 import { useT } from "@/lib/i18n";
-import { canOpen, seconds, stepLabel, thinkingMs, traceSteps, traceSummary } from "./traceView";
-
-/** Ticks while something is open, so a running step shows its seconds going up. */
-function useNow(active) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return undefined;
-    const id = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(id);
-  }, [active]);
-  return now;
-}
+import {
+  clockTime,
+  executionSteps,
+  seconds,
+  sourceText,
+  statusText,
+  stepText,
+  thinkingMs,
+  traceSummary,
+} from "./traceView";
 
 function StepIcon({ step }) {
   const cls = "h-3.5 w-3.5 shrink-0";
-  if (!step.done) return <span className="mx-[3px] h-2 w-2 shrink-0 rounded-full bg-primary animate-pulse" />;
-  if (step.ok === false) return <X className={`${cls} text-destructive`} />;
+  if (step.status === "running") return <span className="mx-[3px] h-2 w-2 shrink-0 rounded-full bg-primary animate-pulse" />;
+  if (step.status === "failed") return <X className={`${cls} text-destructive`} />;
   if (step.kind === "tool") return <Database className={`${cls} text-muted-foreground`} />;
-  if (step.purpose === "rewrite" || step.purpose === "fill_gap") return <PenLine className={`${cls} text-amber-600`} />;
-  return <Brain className={`${cls} text-primary/80`} />;
+  if (step.step === "model_rewrite" || step.step === "model_fill_gap") {
+    return <PenLine className={`${cls} text-amber-600`} />;
+  }
+  if (step.step === "report_complete") return <Check className={`${cls} text-primary/70`} />;
+  return <Sparkles className={`${cls} text-primary/80`} />;
+}
+
+/** One row: what ran, from where, when, and how long it took. */
+function StepRow({ step, t }) {
+  const meta = [sourceText(step, t), clockTime(step.timestamp)].filter(Boolean).join(" · ");
+  return (
+    <li
+      data-testid="assistant-trace-step"
+      data-kind={step.kind}
+      data-step={step.step}
+      data-status={step.status}
+      data-done={step.status === "done" ? "true" : "false"}
+      className="flex items-center gap-2 rounded-md px-1 py-0.5 text-muted-foreground"
+    >
+      <StepIcon step={step} />
+      <span className="min-w-0 flex-1 truncate">{stepText(step, t)}</span>
+      {meta ? (
+        <span
+          data-testid="assistant-trace-step-meta"
+          dir="ltr"
+          className="shrink-0 truncate text-[11px] text-muted-foreground/70"
+        >
+          {meta}
+        </span>
+      ) : null}
+      {step.status !== "done" ? (
+        <span
+          data-testid="assistant-trace-step-status"
+          className={`shrink-0 text-[11px] ${step.status === "failed" ? "text-destructive" : "text-primary"}`}
+        >
+          {statusText(step, t)}
+        </span>
+      ) : null}
+      <span className="num shrink-0 tabular-nums text-[11.5px] text-muted-foreground/80">
+        {step.ms == null ? "…" : seconds(step.ms)} {t("salesAssistant.trace.sec")}
+      </span>
+    </li>
+  );
 }
 
 export default function TracePanel({ trace, live = false }) {
   const t = useT();
-  const steps = traceSteps(trace);
+  const steps = executionSteps(trace);
   const summary = traceSummary(trace);
   const [open, setOpen] = useState(live);
-  const [opened, setOpened] = useState(() => new Set());
-  // when the page first saw each running step: the server's clock is not the browser's, so a
-  // running step's seconds are counted from when it appeared here, and replaced by the measured
-  // value as soon as the server writes it
-  const firstSeen = useRef(new Map());
-  const running = steps.some((s) => !s.done);
-  const now = useNow(live && running);
-  for (const s of steps) if (!s.done && !firstSeen.current.has(s.id)) firstSeen.current.set(s.id, Date.now());
 
   useEffect(() => {
     if (live) setOpen(true);
@@ -46,17 +81,11 @@ export default function TracePanel({ trace, live = false }) {
 
   if (steps.length === 0 && !summary) return null;
 
-  const toggle = (id) =>
-    setOpened((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-
+  const measured = steps.filter((s) => Number.isFinite(s.ms)).reduce((sum, s) => sum + s.ms, 0);
+  const total = summary && Number.isFinite(summary.total_ms) ? summary.total_ms : measured;
   const header = live
-    ? t("salesAssistant.trace.thinkingNow")
-    : t("salesAssistant.trace.thoughtFor").replace("{s}", seconds(thinkingMs(trace)));
+    ? t("salesAssistant.trace.workingNow")
+    : t("salesAssistant.trace.stepsFor").replace("{s}", seconds(total || thinkingMs(trace)));
 
   return (
     <div data-testid="assistant-trace" className="mb-2 text-[12.5px]">
@@ -75,43 +104,9 @@ export default function TracePanel({ trace, live = false }) {
       {open && (
         <div className="mt-1.5 border-s-2 border-border ps-3 space-y-1">
           <ul data-testid="assistant-trace-steps" className="space-y-0.5">
-            {steps.map((s) => {
-              const ms = s.done ? s.ms : now - (firstSeen.current.get(s.id) ?? now);
-              const expandable = canOpen(s);
-              const isOpen = opened.has(s.id);
-              return (
-                <li key={s.id} data-testid="assistant-trace-step" data-kind={s.kind} data-done={s.done ? "true" : "false"}>
-                  <button
-                    type="button"
-                    disabled={!expandable}
-                    aria-expanded={expandable ? isOpen : undefined}
-                    onClick={() => expandable && toggle(s.id)}
-                    className={`flex w-full items-center gap-2 rounded-md px-1 py-0.5 text-start ${
-                      expandable ? "hover:bg-surface cursor-pointer" : "cursor-default"
-                    } ${s.done ? "text-muted-foreground" : "text-foreground"}`}
-                  >
-                    <StepIcon step={s} />
-                    <span className="min-w-0 flex-1 truncate">{stepLabel(s, steps, t)}</span>
-                    <span className="num shrink-0 tabular-nums text-[11.5px] text-muted-foreground/80">
-                      {seconds(ms)} {t("salesAssistant.trace.sec")}
-                    </span>
-                    {expandable && (
-                      <ChevronDown className={`h-3 w-3 shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`} />
-                    )}
-                  </button>
-                  {expandable && isOpen && (
-                    <div
-                      data-testid="assistant-trace-reasoning"
-                      dir="auto"
-                      className="ms-6 mt-1 mb-1.5 max-h-64 overflow-y-auto scroll-slim whitespace-pre-wrap break-words rounded-lg bg-surface px-2.5 py-2 text-[11.5px] leading-5 text-muted-foreground"
-                    >
-                      {s.reasoning}
-                      {s.reasoningCut ? <span className="block mt-1 italic">{t("salesAssistant.trace.cut")}</span> : null}
-                    </div>
-                  )}
-                </li>
-              );
-            })}
+            {steps.map((s) => (
+              <StepRow key={s.id} step={s} t={t} />
+            ))}
           </ul>
 
           {summary && (
