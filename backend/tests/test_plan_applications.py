@@ -20,7 +20,10 @@ from app.core.db import bind_tenant
 from app.core.plan_applications import PLAN_APPLICATIONS, inclusions_for
 from app.modules.applications.access import AccessFacts
 from app.modules.applications.dependencies import evaluate
-from app.modules.applications.inclusions import seed_plan_inclusions
+from app.modules.applications.inclusions import (
+    reconcile_plan_inclusions,
+    seed_plan_inclusions,
+)
 from app.modules.applications.manifests import REGISTRY
 from app.modules.applications.models import PlanApplicationInclusion
 from app.modules.applications.repository import entitled
@@ -156,3 +159,52 @@ async def test_two_accounts_on_one_plan_each_hold_their_own_inclusion(
             .all()
         )
         assert set(keys) == set(inclusions_for("starter")), f"{tenant_id} lost its rights"
+
+
+async def test_reconciliation_drops_undeclared_applications_and_restores_promised_ones(
+    db: AsyncSession, tenant_ctx
+) -> None:
+    """A live account's rows become exactly its plan's promise.
+
+    Production carried seven `apparel.*` keys per plan — a sector, not an application —
+    and every plan carried the same set, so a free account held the paid applications.
+    `growth.marketing` was missing from plans that promise it. The gate reads these rows,
+    so the drift is a wrong answer on the applications screen, not cosmetic data.
+    """
+    tenant_id = tenant_ctx.tenant_id
+    await BillingService.start_trial(db, tenant_id, plan_code="starter")
+    plan_id = (await db.execute(text("SELECT id FROM plans WHERE code = 'starter'"))).scalar_one()
+
+    await db.execute(
+        text(
+            "INSERT INTO plan_application_inclusions "
+            "(id, tenant_id, plan_id, application_key, created_at, updated_at) "
+            "VALUES (gen_random_uuid(), :tid, :pid, 'apparel.ai_support', now(), now())"
+        ),
+        {"tid": str(tenant_id), "pid": str(plan_id)},
+    )
+    await db.execute(
+        text(
+            "DELETE FROM plan_application_inclusions "
+            "WHERE tenant_id = :tid AND application_key = 'retail.core'"
+        ),
+        {"tid": str(tenant_id)},
+    )
+
+    await reconcile_plan_inclusions(db, tenant_id=tenant_id)
+
+    keys = set(
+        (
+            await db.execute(
+                text(
+                    "SELECT application_key FROM plan_application_inclusions WHERE tenant_id = :tid"
+                ),
+                {"tid": str(tenant_id)},
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert keys == set(inclusions_for("starter"))
+    assert "apparel.ai_support" not in keys
+    assert "retail.core" in keys
