@@ -432,21 +432,46 @@ async def reserve_budget(
     and nothing else. Every other caller keeps the exact behaviour it had.
     """
     if _wants_short_transaction(session):
-        from app.core.db import bind_tenant, get_sessionmaker
+        return await _reserve_on_its_own_session(
+            tenant_id, agent_id=agent_id, estimated_cost=estimated_cost
+        )
+    try:
+        return await _reserve_in_session(
+            session, tenant_id, agent_id=agent_id, estimated_cost=estimated_cost
+        )
+    except RateLimitExceededError:
+        # The lock is still held after BUDGET_LOCK_WAIT_SECONDS. The holder can be the
+        # caller's own transaction: a turn that reserved once before it knew it was long
+        # (or any path that forgot the flag) keeps the transaction-scoped lock on its own
+        # connection, so waiting on the same connection is waiting for itself, and the
+        # turn dies with a 409 the shop did not earn. Retrying on a dedicated session
+        # leaves that lock behind and contends only with a real concurrent writer.
+        logger.warning("ai.budget_lock_contended_retry tenant=%s agent=%s", tenant_id, agent_id)
+        return await _reserve_on_its_own_session(
+            tenant_id, agent_id=agent_id, estimated_cost=estimated_cost
+        )
 
-        async with get_sessionmaker()() as budget_session:
-            # A fresh connection carries no tenant GUC, and every budget table is tenant
-            # isolated: without this bind the reservation is refused by RLS on the one path
-            # that exists to keep a live call from holding the lock.
-            await bind_tenant(budget_session, tenant_id)
-            reservation_id = await _reserve_in_session(
-                budget_session, tenant_id, agent_id=agent_id, estimated_cost=estimated_cost
-            )
-            await budget_session.commit()
-        return reservation_id
-    return await _reserve_in_session(
-        session, tenant_id, agent_id=agent_id, estimated_cost=estimated_cost
-    )
+
+async def _reserve_on_its_own_session(
+    tenant_id: UUID,
+    *,
+    agent_id: UUID | None = None,
+    estimated_cost: Decimal | float = 0,
+) -> UUID | None:
+    """Reserve inside a transaction of our own, committed at once.
+
+    A fresh connection carries no tenant GUC, and every budget table is tenant isolated:
+    without the bind the reservation is refused by RLS.
+    """
+    from app.core.db import bind_tenant, get_sessionmaker
+
+    async with get_sessionmaker()() as budget_session:
+        await bind_tenant(budget_session, tenant_id)
+        reservation_id = await _reserve_in_session(
+            budget_session, tenant_id, agent_id=agent_id, estimated_cost=estimated_cost
+        )
+        await budget_session.commit()
+    return reservation_id
 
 
 def _wants_short_transaction(session: AsyncSession) -> bool:
