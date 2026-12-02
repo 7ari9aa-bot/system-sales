@@ -27,7 +27,7 @@ import ProductDetailsDialog from "@/cashier/components/inventory/ProductDetailsD
 import VariantMovementsDialog from "@/cashier/components/inventory/VariantMovementsDialog";
 import SeasonMarkdownDialog from "@/cashier/components/inventory/SeasonMarkdownDialog";
 import { costLabel } from "@/cashier/api/stockAdapter";
-import { useStock, useStockCategories, useStockMaterials, useStockSeasons, useStockSummary } from "@/cashier/api/useStock";
+import { useStock, useStockCategories, useStockMaterials, useStockSeasons, useStockSummary, useStockWarehouses } from "@/cashier/api/useStock";
 import { useBrands } from "@/cashier/api/useCatalogWrite";
 import { INVENTORY_STATUS, fmtInt, fmtMoneyShort } from "@/cashier/lib/format";
 import { resolveOpenProduct } from "@/cashier/lib/inventoryGroups";
@@ -65,8 +65,9 @@ export default function InventoryPage() {
     season: "",
     material: "",
     status: statusFromSearch(search),
+    warehouse: "",
   });
-  const { term, category, brand, season, material, status } = filters;
+  const { term, category, brand, season, material, status, warehouse } = filters;
   const [movementsOf, setMovementsOf] = useState(null);
   const [detailsOf, setDetailsOf] = useState(null);
   const [markdownOpen, setMarkdownOpen] = useState(false);
@@ -93,12 +94,15 @@ export default function InventoryPage() {
     });
   };
 
-  const stock = useStock({ term, categoryId: category, brandId: brand, season, material, status });
-  const summary = useStockSummary();
+  // الفرع بيحدد رف مين: بلا اختيار الرقم مجموع كل الفروع، وده صح لمحل بفرع واحد وغلط أول ما يبقى
+  // فيه فرع تاني — الرقم بيبقى إجمالي السلسلة والمالك فاكره رصيد الفرع اللي قدامه.
+  const stock = useStock({ term, categoryId: category, brandId: brand, season, material, status, warehouseId: warehouse });
+  const summary = useStockSummary(warehouse);
   const categories = useStockCategories();
   const brands = useBrands();
   const seasons = useStockSeasons();
   const materials = useStockMaterials();
+  const warehouses = useStockWarehouses();
   const rows = stock.data ?? [];
   const totals = summary.data;
   const openProduct = resolveOpenProduct(detailsOf, rows);
@@ -234,6 +238,7 @@ export default function InventoryPage() {
           brands={brands.data ?? []}
           seasons={seasons.data ?? []}
           materials={materials.data ?? []}
+          warehouses={warehouses.data ?? []}
         />
         <div className="flex items-center gap-1 rounded-xl border border-border bg-white p-1 shrink-0 self-start mt-1">
           <Button

@@ -22,11 +22,32 @@ export function useStock(filters) {
   });
 }
 
-/** Totals over EVERY active variant (not the visible page): pieces, alerts, shelf value at cost/retail. */
-export function useStockSummary() {
+/**
+ * Totals over EVERY active variant (not the visible page): pieces, alerts, shelf value at cost/retail.
+ * Pass a warehouse to read THAT branch's totals, so the cards above a filtered grid describe the
+ * same shelf the grid does.
+ */
+export function useStockSummary(warehouseId = "") {
   return useQuery({
-    queryKey: [...STOCK_KEY, "summary"],
-    queryFn: async () => stockSummaryFromApi(await posApi.stockSummary()),
+    queryKey: [...STOCK_KEY, "summary", warehouseId || "all"],
+    queryFn: async () => stockSummaryFromApi(await posApi.stockSummary(warehouseId)),
+    placeholderData: (previous) => previous,
+  });
+}
+
+/**
+ * The shop's branches, for the warehouse filter. One warehouse is the normal case and the filter is
+ * hidden then (it would be a dropdown with a single answer); it appears with the second branch.
+ * Cached like the categories: a branch is created in settings, not on the stock screen.
+ */
+export function useStockWarehouses() {
+  return useQuery({
+    queryKey: [...STOCK_KEY, "warehouses"],
+    queryFn: async () =>
+      (await catalogApi.warehouses())
+        .filter((w) => w && w.id && w.is_active !== false)
+        .map((w) => ({ id: w.id, name: w.name || w.code || "فرع" })),
+    staleTime: 5 * 60 * 1000,
   });
 }
 

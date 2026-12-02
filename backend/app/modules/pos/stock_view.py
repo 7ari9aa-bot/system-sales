@@ -6,9 +6,11 @@ next to the quantity. They are joined HERE (pos is already the read-model adapte
 catalog / orders / inventory) and the status is decided by `inventory.stock_view.stock_status`,
 once, so the grid, the CSV export and the dashboard alert count cannot drift apart.
 
-on_hand is summed over warehouses (one shop first); reserved is reported on its own. The cost is
-the moving average. An UNKNOWN cost stays null (never 0): a zero would value the shelf at nothing
-and make every margin look like 100%.
+on_hand is summed over warehouses (one shop first); reserved is reported on its own. When the
+screen picks ONE warehouse, the same rows are read with the balance subquery scoped to it, so a
+branch's shelf is never the sum of the other branches'. The cost is the moving average. An UNKNOWN
+cost stays null (never 0): a zero would value the shelf at nothing and make every margin look
+like 100%.
 """
 
 from __future__ import annotations
@@ -21,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.sql import arabic_regex
 from app.modules.catalog.models import Category, Product, ProductIdentifier, ProductVariant
-from app.modules.errors import ValidationError
+from app.modules.errors import NotFoundError, ValidationError
 from app.modules.inventory.stock_view import (
     DEFAULT_REORDER_LEVEL,
     StockLevelService,
@@ -48,6 +50,7 @@ InventoryBalance = table(  # noqa: N816
     "inventory_balances",
     column("tenant_id"),
     column("variant_id"),
+    column("warehouse_id"),
     column("on_hand"),
     column("reserved"),
     column("quarantined"),
@@ -57,6 +60,14 @@ VariantStockSetting = table(  # noqa: N816
     column("tenant_id"),
     column("variant_id"),
     column("reorder_level"),
+)
+# inventory's warehouses, declared light for the same reason: a warehouse id typed into the filter
+# has to be checked against THIS shop's branches, and that is not worth a pos -> inventory.models
+# edge. Only the columns the check reads are declared.
+Warehouse = table(  # noqa: N816
+    "warehouses",
+    column("id"),
+    column("tenant_id"),
 )
 
 # A scan code a person would print on a label: prefer a retail code over an internal token.
@@ -114,29 +125,27 @@ class StockViewService:
         await StocktakeGateway.cancel(session, tenant_id, stocktake_id, user_id=user_id)
 
     @staticmethod
-    def _stock_query(
-        tenant_id: UUID,
-        *,
-        term: str | None = None,
-        category_id: UUID | None = None,
-        brand_id: UUID | None = None,
-        season: str | None = None,
-        material: str | None = None,
-        status: str | None = None,
-        default_reorder_level: int = DEFAULT_REORDER_LEVEL,
-    ):
-        """The filtered stock view, UNBOUNDED.
+    async def ensure_warehouse(session: AsyncSession, tenant_id: UUID, warehouse_id: UUID) -> UUID:
+        """A warehouse id from the screen must be one of THIS shop's warehouses.
 
-        One builder feeds the page, the count and the summary, so a filter typed on screen narrows
-        the export and the totals exactly as it narrows the grid. The old summary called the page
-        reader with ``limit=1000``: a shop with 2,500 variants read totals for the first 1,000 and
-        exported the same 1,000, with nothing on screen saying the rest existed.
+        Without this, a stale link or another shop's id would read as an empty shelf: every row
+        still appears, every quantity is zero, and the owner is told the stock is gone. Not found
+        is the honest answer. An inactive warehouse is still allowed: its history is real.
         """
-        if status is not None and status not in {"in", "low", "out"}:
-            raise ValidationError("status must be one of in, low, out")
-        wanted_season = (season or "").strip()
-        wanted_material = (material or "").strip()
+        found = (
+            await session.execute(
+                select(Warehouse.c.id).where(
+                    Warehouse.c.tenant_id == tenant_id, Warehouse.c.id == warehouse_id
+                )
+            )
+        ).scalar_one_or_none()
+        if found is None:
+            raise NotFoundError("warehouse not found")
+        return found
 
+    @staticmethod
+    def _held(tenant_id: UUID, warehouse_id: UUID | None):
+        """On-hand/reserved/quarantined per variant, scoped to one warehouse when one is picked."""
         held = (
             select(
                 InventoryBalance.c.variant_id.label("variant_id"),
@@ -146,8 +155,39 @@ class StockViewService:
             )
             .where(InventoryBalance.c.tenant_id == tenant_id)
             .group_by(InventoryBalance.c.variant_id)
-            .subquery()
         )
+        if warehouse_id is not None:
+            held = held.where(InventoryBalance.c.warehouse_id == warehouse_id)
+        return held.subquery()
+
+    @staticmethod
+    def _stock_query(
+        tenant_id: UUID,
+        *,
+        term: str | None = None,
+        category_id: UUID | None = None,
+        brand_id: UUID | None = None,
+        season: str | None = None,
+        material: str | None = None,
+        status: str | None = None,
+        warehouse_id: UUID | None = None,
+        default_reorder_level: int = DEFAULT_REORDER_LEVEL,
+    ):
+        """The filtered stock view, UNBOUNDED.
+
+        One builder feeds the page, the count and the summary, so a filter typed on screen narrows
+        the export and the totals exactly as it narrows the grid. ``warehouse_id`` narrows the
+        BALANCE subquery, not the rows: a variant with no stock in the picked branch still shows,
+        at zero, so the branch's shelf is complete and its "out" list is honest. The old summary
+        called the page reader with ``limit=1000``: a shop with 2,500 variants read totals for the
+        first 1,000 and exported the same 1,000, with nothing on screen saying the rest existed.
+        """
+        if status is not None and status not in {"in", "low", "out"}:
+            raise ValidationError("status must be one of in, low, out")
+        wanted_season = (season or "").strip()
+        wanted_material = (material or "").strip()
+
+        held = StockViewService._held(tenant_id, warehouse_id)
         level = func.coalesce(VariantStockSetting.c.reorder_level, default_reorder_level)
         on_hand = func.coalesce(held.c.on_hand, 0)
         quarantined = func.coalesce(held.c.quarantined, 0)
@@ -231,12 +271,15 @@ class StockViewService:
         season: str | None = None,
         material: str | None = None,
         status: str | None = None,
+        warehouse_id: UUID | None = None,
         limit: int = 500,
         offset: int = 0,
         default_reorder_level: int = DEFAULT_REORDER_LEVEL,
     ) -> list[dict]:
         limit = max(1, min(int(limit), 1000))
         offset = max(0, int(offset))
+        if warehouse_id is not None:
+            await StockViewService.ensure_warehouse(session, tenant_id, warehouse_id)
         query = StockViewService._stock_query(
             tenant_id,
             term=term,
@@ -245,6 +288,7 @@ class StockViewService:
             season=season,
             material=material,
             status=status,
+            warehouse_id=warehouse_id,
             default_reorder_level=default_reorder_level,
         )
         rows = (await session.execute(query.limit(limit).offset(offset))).all()
@@ -262,8 +306,11 @@ class StockViewService:
         season: str | None = None,
         material: str | None = None,
         status: str | None = None,
+        warehouse_id: UUID | None = None,
     ) -> int:
         """How many rows the SAME filters match, without reading them."""
+        if warehouse_id is not None:
+            await StockViewService.ensure_warehouse(session, tenant_id, warehouse_id)
         query = StockViewService._stock_query(
             tenant_id,
             term=term,
@@ -272,6 +319,7 @@ class StockViewService:
             season=season,
             material=material,
             status=status,
+            warehouse_id=warehouse_id,
         )
         stmt = select(func.count()).select_from(query.order_by(None).subquery())
         return int((await session.execute(stmt)).scalar_one())
@@ -287,6 +335,7 @@ class StockViewService:
         season: str | None = None,
         material: str | None = None,
         status: str | None = None,
+        warehouse_id: UUID | None = None,
         limit: int = 500,
         offset: int = 0,
     ) -> dict:
@@ -304,6 +353,7 @@ class StockViewService:
             "season": season,
             "material": material,
             "status": status,
+            "warehouse_id": warehouse_id,
         }
         total = await StockViewService.count_stock(session, tenant_id, **filters)
         items = await StockViewService.list_stock(
@@ -408,25 +458,21 @@ class StockViewService:
         session: AsyncSession,
         tenant_id: UUID,
         *,
+        warehouse_id: UUID | None = None,
         default_reorder_level: int = DEFAULT_REORDER_LEVEL,
     ) -> dict:
         """Totals over EVERY active variant, in ONE aggregate.
 
         This used to sum ``list_stock(limit=1000)``: the docstring said "every variant" but the
         number was the first 1,000, so a 2,500-variant shop read shelf values and alert counts for
-        40% of its stock with no hint that the rest was missing. The aggregate runs over the same
-        joins with no page, and the status rule is the same CASE as ``stock_status``.
+        40% of its stock with no hint that the rest was missing. With ``warehouse_id`` the totals
+        are that branch's: the card above a filtered grid must not describe the whole chain. The
+        aggregate runs over the same joins with no page, and the status rule is the same CASE as
+        ``stock_status``.
         """
-        held = (
-            select(
-                InventoryBalance.c.variant_id.label("variant_id"),
-                func.coalesce(func.sum(InventoryBalance.c.on_hand), 0).label("on_hand"),
-                func.coalesce(func.sum(InventoryBalance.c.quarantined), 0).label("quarantined"),
-            )
-            .where(InventoryBalance.c.tenant_id == tenant_id)
-            .group_by(InventoryBalance.c.variant_id)
-            .subquery()
-        )
+        if warehouse_id is not None:
+            await StockViewService.ensure_warehouse(session, tenant_id, warehouse_id)
+        held = StockViewService._held(tenant_id, warehouse_id)
         on_hand = func.coalesce(held.c.on_hand, 0)
         quarantined = func.coalesce(held.c.quarantined, 0)
         sellable = func.greatest(0, on_hand - quarantined)

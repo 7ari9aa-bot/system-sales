@@ -1279,6 +1279,7 @@ async def count_stock(
     season: Annotated[str | None, Query(max_length=40)] = None,
     material: Annotated[str | None, Query(max_length=60)] = None,
     status: Annotated[str | None, Query(pattern="^(in|low|out)$")] = None,
+    warehouse_id: UUID | None = None,
 ):
     """How many variants match the same filters as GET /stock.
 
@@ -1295,6 +1296,7 @@ async def count_stock(
             season=season,
             material=material,
             status=status,
+            warehouse_id=warehouse_id,
         )
     }
 
@@ -1308,10 +1310,15 @@ async def list_stock(
     season: Annotated[str | None, Query(max_length=40)] = None,
     material: Annotated[str | None, Query(max_length=60)] = None,
     status: Annotated[str | None, Query(pattern="^(in|low|out)$")] = None,
+    warehouse_id: UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=1000)] = 500,
     offset: Annotated[int, Query(ge=0)] = 0,
 ):
-    """One joined row per active variant: names, options, barcode, price, cost, on-hand, level."""
+    """One joined row per active variant: names, options, barcode, price, cost, on-hand, level.
+
+    ``warehouse_id`` scopes the quantities to ONE branch. Left out, the row is the whole shop's,
+    which is right for a shop with a single warehouse and wrong the moment it opens a second one.
+    """
     return await StockViewService.list_stock(
         ctx.session,
         ctx.tenant_id,
@@ -1321,15 +1328,16 @@ async def list_stock(
         season=season,
         material=material,
         status=status,
+        warehouse_id=warehouse_id,
         limit=limit,
         offset=offset,
     )
 
 
 @router.get("/stock/summary", response_model=StockSummary)
-async def stock_summary(ctx: PosStockReadCtx):
+async def stock_summary(ctx: PosStockReadCtx, warehouse_id: UUID | None = None):
     """Totals over every active variant, not over the page the screen shows."""
-    return await StockViewService.summary(ctx.session, ctx.tenant_id)
+    return await StockViewService.summary(ctx.session, ctx.tenant_id, warehouse_id=warehouse_id)
 
 
 @router.put("/stock/{variant_id}/reorder-level", response_model=ReorderLevelRequest)

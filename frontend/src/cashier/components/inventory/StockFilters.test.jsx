@@ -59,7 +59,43 @@ describe("the stock filters", () => {
     expect(draw({ ...empty, brand: "b1", season: "SS26", material: "قطن", term: "قميص", status: "low", category: "c1" })).toMatch(/num rounded-full[^>]*>6</);
   });
   it("works before the lists have loaded", () => {
-    expect(() => draw(empty, { categories: undefined, brands: undefined, seasons: undefined, materials: undefined })).not.toThrow();
+    expect(() => draw(empty, { categories: undefined, brands: undefined, seasons: undefined, materials: undefined, warehouses: undefined })).not.toThrow();
+  });
+});
+
+describe("the branch filter", () => {
+  const one = [{ id: "w1", name: "المحل" }];
+  const two = [{ id: "w1", name: "المحل" }, { id: "w2", name: "فرع المعادي" }];
+
+  it("stays hidden for a shop with one branch: a dropdown with one answer is noise", () => {
+    const labels = picksOf(collect(StockFilters({ values: empty, onChange: () => {}, categories, brands, seasons, materials, warehouses: one }).props.children)).map((n) => n.props.label);
+    expect(labels).not.toContain("الفرع");
+  });
+
+  it("appears with the second branch, listing the shop's own branches", () => {
+    const nodes = collect(StockFilters({ values: empty, onChange: () => {}, categories, brands, seasons, materials, warehouses: two }).props.children);
+    const branch = picksOf(nodes).find((n) => n.props.label === "الفرع").props;
+    expect(branch.allLabel).toBe("كل الفروع");
+    expect(branch.options).toEqual([
+      { value: "w1", label: "المحل" },
+      { value: "w2", label: "فرع المعادي" },
+    ]);
+  });
+
+  it("picking a branch changes only the branch and keeps the other filters", () => {
+    const seen = [];
+    const nodes = collect(StockFilters({ values: { ...empty, term: "قميص", status: "low" }, onChange: (v) => seen.push(v), categories, brands, seasons, materials, warehouses: two }).props.children);
+    picksOf(nodes).find((n) => n.props.label === "الفرع").props.onChange("w2");
+    expect(seen.at(-1)).toEqual({ ...empty, term: "قميص", status: "low", warehouse: "w2" });
+  });
+
+  it("counts the branch as a filter in use, and only while it can be chosen", () => {
+    const drawn = (values, warehouses) =>
+      renderToStaticMarkup(
+        <StockFilters values={values} onChange={() => {}} categories={categories} brands={brands} seasons={seasons} materials={materials} warehouses={warehouses} />,
+      );
+    expect(drawn({ ...empty, warehouse: "w2" }, two)).toMatch(/num rounded-full[^>]*>1</);
+    expect(drawn({ ...empty, warehouse: "w2" }, one)).not.toMatch(/num rounded-full/);
   });
 });
 
@@ -117,7 +153,7 @@ describe("changing a filter", () => {
       materials,
     });
     root.props.onReset();
-    expect(seen.at(-1)).toEqual({ term: "", category: "", brand: "", season: "", material: "", status: "" });
+    expect(seen.at(-1)).toEqual({ term: "", category: "", brand: "", season: "", material: "", status: "", warehouse: "" });
   });
   it("the category list is still the shop's categories", () => {
     expect(byLabel(panel(empty, () => {}), "التصنيف").props.options).toEqual([{ value: "c1", label: "قمصان" }]);

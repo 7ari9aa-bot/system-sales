@@ -77,12 +77,18 @@ export function stockSummaryFromApi(raw) {
   };
 }
 
-/** Query string for GET /pos/stock. Empty filters are left out; the server rejects a bad status. */
-export function stockQuery({ term = "", categoryId = "", brandId = "", season = "", material = "", status = "", offset = 0, limit = STOCK_LIMIT } = {}) {
+/**
+ * Query string for GET /pos/stock. Empty filters are left out; the server rejects a bad status.
+ *
+ * `warehouseId` scopes the quantities to ONE branch. Left out, every warehouse is summed: right for
+ * a shop with a single branch, and the chain total (not this branch's shelf) the moment there are two.
+ */
+export function stockQuery({ term = "", categoryId = "", brandId = "", season = "", material = "", status = "", warehouseId = "", offset = 0, limit = STOCK_LIMIT } = {}) {
   const p = new URLSearchParams();
   if (term.trim()) p.set("term", term.trim());
   if (categoryId) p.set("category_id", categoryId);
   if (brandId) p.set("brand_id", brandId);
+  if (warehouseId) p.set("warehouse_id", warehouseId);
   if (season.trim()) p.set("season", season.trim());
   // الخامة بتتبعت مشذّبة، والفاضية (أو النص "null") مش بتتبعت: "كل الخامات" يعني مفيش فلتر.
   if (materialText(material)) p.set("material", materialText(material));

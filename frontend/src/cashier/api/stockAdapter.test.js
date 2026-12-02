@@ -96,6 +96,14 @@ describe("stockQuery", () => {
   it("never sends a status the server would reject", () => {
     expect(new URLSearchParams(stockQuery({ status: "broken" })).has("status")).toBe(false);
   });
+
+  it("scopes the quantities to one branch only when a branch is picked", () => {
+    expect(new URLSearchParams(stockQuery()).has("warehouse_id")).toBe(false);
+    const q = new URLSearchParams(stockQuery({ warehouseId: "w2" }));
+    expect(q.get("warehouse_id")).toBe("w2");
+    // the branch narrows the numbers, not the other filters
+    expect(new URLSearchParams(stockQuery({ warehouseId: "w2", status: "out" })).get("status")).toBe("out");
+  });
 });
 
 describe("stockRowFromApi season and brand", () => {
