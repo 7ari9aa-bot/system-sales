@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.ai.agents.sales_intelligence.response import (
+    item_only_numbers,
     period_dates_from_evidence,
     recorded_days_from_evidence,
     validate_answer,
@@ -387,6 +388,11 @@ async def regenerate_on_rejected_answer(
         period_dates=period_dates_from_evidence(evidence),
         yearless_dates=period_dates_from_evidence(evidence, boundaries_only=True),
         recorded_dates=recorded_days_from_evidence(evidence),
+        # The rewrite is a DRAFT like any other: a one-item figure stated as the shop total is
+        # refused here too. Measured on production (ba9470a3): the first draft said «كل صنف منه
+        # 40 قطعة» (true, 5×40=200), the guard refused it, and the rewrite repeated it because
+        # this call never passed the scope set — so the refusal only cost a model call.
+        item_only=item_only_numbers(evidence),
     ):
         return None, tokens
     if coverage_gaps(question, candidate, evidence):
@@ -506,6 +512,11 @@ async def regenerate_on_coverage_gap(
         period_dates=period_dates_from_evidence(evidence),
         yearless_dates=period_dates_from_evidence(evidence, boundaries_only=True),
         recorded_dates=recorded_days_from_evidence(evidence),
+        # The rewrite is a DRAFT like any other: a one-item figure stated as the shop total is
+        # refused here too. Measured on production (ba9470a3): the first draft said «كل صنف منه
+        # 40 قطعة» (true, 5×40=200), the guard refused it, and the rewrite repeated it because
+        # this call never passed the scope set — so the refusal only cost a model call.
+        item_only=item_only_numbers(evidence),
     ):
         return None, note, regen_tokens
     if coverage_gaps(question, candidate, evidence):

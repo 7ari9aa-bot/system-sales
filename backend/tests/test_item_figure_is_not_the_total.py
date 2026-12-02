@@ -79,3 +79,20 @@ def test_facts_without_filters_scope_nothing():
     only_totals = {"facts": [{"id": "x", "value": "40", "filters": {}}]}
     assert item_only_numbers(only_totals) == set()
     assert item_figure_stated_as_total("إجمالي 40", item_only_numbers(only_totals)) == []
+
+
+def test_every_rewrite_is_checked_with_the_same_scope():
+    """إعادة الكتابة مسودة زي أي مسودة، ولازم تعدي على نفس الحارس.
+
+    القياس الحي (ba9470a3): المسودة الأولى «كل صنف منه 40 قطعة» اترفضت، وإعادة الكتابة
+    كررتها لأن نداء التحقق جوه coverage.py مكانش بيبعت نطاق الصنف — فالرفض كلّف نداء
+    موديل زيادة ورد برقم صنف كإجمالي. الحارس ده بيقرا المصدر ويثبت إن النداءين (إعادة
+    الكتابة وتغطية الفجوات) بيمرّروا النطاق.
+    """
+    import inspect
+
+    from app.modules.ai.agents.sales_intelligence import coverage
+
+    source = inspect.getsource(coverage)
+    calls = source.count("item_only=item_only_numbers(evidence)")
+    assert calls == 2, f"expected both validate_answer calls to pass the scope, found {calls}"
