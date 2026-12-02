@@ -210,6 +210,10 @@ class CapabilityContext:
 
     tenant_id: uuid.UUID
     profile: StoreMetricProfile = field(default_factory=StoreMetricProfile)
+    # The business the question was asked inside. None means the caller had no scope bound (a
+    # worker, a scheduled job) and the read stays account-wide, which is the pre-existing meaning
+    # of an unbound scope — the same rule the rest of the request layer follows.
+    workspace_id: uuid.UUID | None = None
 
 
 async def get_metric(
@@ -230,6 +234,7 @@ async def get_metric(
         metric_name,
         period,
         channel=channel,
+        workspace_id=context.workspace_id,
         fact_id="F0",
     )
     fact_id = store.add_fact(fact)
@@ -281,10 +286,20 @@ async def compare_periods(
         data_as_of=current.data_as_of,
     )
     current_fact = await compute_fact(
-        session, context.tenant_id, metric_name, current, fact_id="F0"
+        session,
+        context.tenant_id,
+        metric_name,
+        current,
+        workspace_id=context.workspace_id,
+        fact_id="F0",
     )
     previous_fact = await compute_fact(
-        session, context.tenant_id, metric_name, previous, fact_id="F0"
+        session,
+        context.tenant_id,
+        metric_name,
+        previous,
+        workspace_id=context.workspace_id,
+        fact_id="F0",
     )
     current_id = store.add_fact(current_fact)
     previous_id = store.add_fact(previous_fact)
@@ -325,7 +340,12 @@ async def breakdown_metric(
     started = time.monotonic()
     period = _period_window(datetime.now(UTC), days=days)
     rows = await compute_breakdown(
-        session, context.tenant_id, metric_name, period, dimension=dimension
+        session,
+        context.tenant_id,
+        metric_name,
+        period,
+        dimension=dimension,
+        workspace_id=context.workspace_id,
     )
     is_money = metric(metric_name).semantic_type == "money"
     summary = {key: str(value if is_money else count) for key, value, count in rows}
@@ -405,16 +425,36 @@ async def analyze_drivers(
         revenue_name = "delivered_revenue"
 
     orders_now = await compute_fact(
-        session, context.tenant_id, "orders_placed", current, fact_id="F0"
+        session,
+        context.tenant_id,
+        "orders_placed",
+        current,
+        workspace_id=context.workspace_id,
+        fact_id="F0",
     )
     orders_prev = await compute_fact(
-        session, context.tenant_id, "orders_placed", previous, fact_id="F0"
+        session,
+        context.tenant_id,
+        "orders_placed",
+        previous,
+        workspace_id=context.workspace_id,
+        fact_id="F0",
     )
     revenue_now = await compute_fact(
-        session, context.tenant_id, revenue_name, current, fact_id="F0"
+        session,
+        context.tenant_id,
+        revenue_name,
+        current,
+        workspace_id=context.workspace_id,
+        fact_id="F0",
     )
     revenue_prev = await compute_fact(
-        session, context.tenant_id, revenue_name, previous, fact_id="F0"
+        session,
+        context.tenant_id,
+        revenue_name,
+        previous,
+        workspace_id=context.workspace_id,
+        fact_id="F0",
     )
     for fact in (orders_now, orders_prev, revenue_now, revenue_prev):
         store.add_fact(fact)

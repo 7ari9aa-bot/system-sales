@@ -70,12 +70,24 @@ async def _resolve_window(
 
 
 async def _context(session: AsyncSession, tenant_id: uuid.UUID):
-    """P1-18: Loads the tenant's real StoreMetricProfile instead of a blank default."""
+    """P1-18: Loads the tenant's real StoreMetricProfile instead of a blank default.
+
+    P1-20 (A-01): the read is bound to the business the question was asked inside. A shop can run
+    more than one business under one account, and until this existed every assistant number was
+    the whole account's — both-06 measured 3.0 where the active business had 1.0. The scope comes
+    from the same request context the rest of the API uses (`current_scope`), so the assistant
+    answers with exactly the numbers the screen behind it shows. An unbound scope (a worker, a
+    scheduled job) stays account-wide, which is what an unbound scope has always meant here.
+    """
+    from app.core.tenancy import current_scope
     from app.modules.analytics.capabilities import CapabilityContext
     from app.modules.analytics.semantic import load_store_metric_profile
 
     profile = await load_store_metric_profile(session, tenant_id)
-    return CapabilityContext(tenant_id=tenant_id, profile=profile)
+    workspace_id, _location_id = current_scope()
+    return CapabilityContext(
+        tenant_id=tenant_id, profile=profile, workspace_id=workspace_id
+    )
 
 
 def _metric_registry():

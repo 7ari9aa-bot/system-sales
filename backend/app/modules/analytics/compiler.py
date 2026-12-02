@@ -41,8 +41,15 @@ def _assert_scoped(sql: str) -> None:
         raise RuntimeError("compiled SQL is not tenant-scoped — refusing to run")
 
 
-# name → (statement, alias carrying the channel column or None)
-_STATEMENTS: dict[str, tuple[str, str | None]] = {
+# name → (statement, alias carrying the channel column or None, alias carrying workspace_id)
+#
+# The third element exists because a shop can run more than one business under one account
+# (a clothing shop and a distribution arm), and every one of these tables is workspace-scoped.
+# Reading without it answers "the whole account" to a question asked inside one business, which
+# is how both-06 measured 3.0 where the active business had 1.0. The alias is recorded here,
+# next to the statement, so a new metric cannot be added without saying which row's workspace
+# decides it.
+_STATEMENTS: dict[str, tuple[str, str | None, str]] = {
     # orders_placed: COALESCE(placed_at, created_at) is the declared
     # attribution timestamp (placed_at is NULLABLE in the real schema).
     "orders_placed": (
@@ -51,6 +58,7 @@ _STATEMENTS: dict[str, tuple[str, str | None]] = {
         "WHERE o.tenant_id = :tenant_id AND o.deleted_at IS NULL "
         "AND COALESCE(o.placed_at, o.created_at) >= :start "
         "AND COALESCE(o.placed_at, o.created_at) < :end",
+        "o",
         "o",
     ),
     "delivered_revenue": (
@@ -64,6 +72,7 @@ _STATEMENTS: dict[str, tuple[str, str | None]] = {
         "  AND s.delivered_at >= :start AND s.delivered_at < :end"
         ")",
         "o",
+        "o",
     ),
     "shipped_orders": (
         "SELECT COUNT(*) AS value, 0 AS money_value "
@@ -72,6 +81,7 @@ _STATEMENTS: dict[str, tuple[str, str | None]] = {
         "AND s.status IN ('picked_up', 'in_transit', 'delivered') "
         "AND s.shipped_at >= :start AND s.shipped_at < :end",
         None,
+        "s",
     ),
     "collected_revenue": (
         "SELECT COUNT(*) AS value, COALESCE(SUM(p.amount), 0) AS money_value "
@@ -79,6 +89,7 @@ _STATEMENTS: dict[str, tuple[str, str | None]] = {
         "WHERE p.tenant_id = :tenant_id AND p.paid_at IS NOT NULL "
         "AND p.paid_at >= :start AND p.paid_at < :end",
         None,
+        "p",
     ),
     "refund_amount": (
         "SELECT COUNT(*) AS value, COALESCE(SUM(r.amount), 0) AS money_value "
@@ -86,6 +97,7 @@ _STATEMENTS: dict[str, tuple[str, str | None]] = {
         "WHERE r.tenant_id = :tenant_id AND r.processed_at IS NOT NULL "
         "AND r.processed_at >= :start AND r.processed_at < :end",
         None,
+        "r",
     ),
 }
 
@@ -105,6 +117,7 @@ def compile_metric(
     period: AnalysisPeriod,
     *,
     channel: str | None = None,
+    workspace_id: uuid.UUID | None = None,
 ) -> tuple[str, dict]:
     """Compile one metric's statement; tenant-scoped or it does not compile."""
     definition: MetricDefinition = metric(name)
@@ -112,12 +125,11 @@ def compile_metric(
         raise UnsupportedFilter(f"{name} is composite — compute from its components")
     if name not in _STATEMENTS:
         raise UnsupportedFilter(f"metric {name} has no compiled path")
-    sql, channel_alias = _STATEMENTS[name]
+    sql, channel_alias, workspace_alias = _STATEMENTS[name]
     if channel is not None:
         if "channel" not in definition.dimensions_allowed or channel_alias is None:
             raise UnsupportedFilter(f"metric {name} cannot filter by channel")
         sql += f" AND {channel_alias}.channel = :channel"
-    _assert_scoped(sql)
     params: dict = {
         "tenant_id": str(tenant_id),
         "start": period.start,
@@ -125,6 +137,10 @@ def compile_metric(
     }
     if channel is not None:
         params["channel"] = channel
+    if workspace_id is not None:
+        sql += f" AND {workspace_alias}.workspace_id = :workspace_id"
+        params["workspace_id"] = str(workspace_id)
+    _assert_scoped(sql)
     return sql, params
 
 
@@ -164,10 +180,11 @@ def _garment_breakdown(option: str) -> str:
     )
 
 
-# (metric, dimension) → (statement, dimension column). Keyed by the pair because one metric can
-# legitimately have more than one breakdown path, and keying by the metric alone meant the second
-# path silently overwrote the first.
-_BREAKDOWN_STATEMENTS: dict[tuple[str, str], tuple[str, str]] = {
+# (metric, dimension) → (statement, dimension column, alias carrying workspace_id). Keyed by the
+# pair because one metric can legitimately have more than one breakdown path, and keying by the
+# metric alone meant the second path silently overwrote the first. The workspace alias is here for
+# the same reason as in _STATEMENTS: a breakdown read inside one business must not count another.
+_BREAKDOWN_STATEMENTS: dict[tuple[str, str], tuple[str, str, str]] = {
     ("orders_placed", "channel"): (
         "SELECT COALESCE(o.channel, 'unknown') AS dimension_key, "
         "COUNT(*) AS value, 0 AS money_value "
@@ -177,6 +194,7 @@ _BREAKDOWN_STATEMENTS: dict[tuple[str, str], tuple[str, str]] = {
         "AND COALESCE(o.placed_at, o.created_at) < :end "
         "GROUP BY dimension_key",
         "channel",
+        "o",
     ),
     ("delivered_revenue", "channel"): (
         "SELECT COALESCE(o.channel, 'unknown') AS dimension_key, "
@@ -186,10 +204,11 @@ _BREAKDOWN_STATEMENTS: dict[tuple[str, str], tuple[str, str]] = {
         "WHERE o.tenant_id = :tenant_id AND o.deleted_at IS NULL "
         "AND " + _DELIVERED_ORDERS + "GROUP BY dimension_key",
         "channel",
+        "o",
     ),
     # The clothing dimensions: which size and which colour actually sold.
-    ("delivered_revenue", "size"): (_garment_breakdown("size"), "size"),
-    ("delivered_revenue", "color"): (_garment_breakdown("color"), "color"),
+    ("delivered_revenue", "size"): (_garment_breakdown("size"), "size", "o"),
+    ("delivered_revenue", "color"): (_garment_breakdown("color"), "color", "o"),
 }
 
 
@@ -199,6 +218,7 @@ def compile_breakdown(
     period: AnalysisPeriod,
     *,
     dimension: str,
+    workspace_id: uuid.UUID | None = None,
 ) -> tuple[str, dict]:
     """Compile a GROUP-BY breakdown; unknown dimensions refuse loudly."""
     definition = metric(name)
@@ -206,13 +226,25 @@ def compile_breakdown(
         raise UnsupportedFilter(f"metric {name} cannot break down by {dimension}")
     if (name, dimension) not in _BREAKDOWN_STATEMENTS:
         raise UnsupportedFilter(f"metric {name} has no {dimension} breakdown path")
-    sql, column = _BREAKDOWN_STATEMENTS[(name, dimension)]
-    _assert_scoped(sql)
+    sql, column, workspace_alias = _BREAKDOWN_STATEMENTS[(name, dimension)]
     params: dict = {
         "tenant_id": str(tenant_id),
         "start": period.start,
         "end": period.end,
     }
+    if workspace_id is not None:
+        # A split's statement ends in GROUP BY, so the predicate goes into the WHERE — appending it
+        # after the grouping is a syntax error, and "it compiled" is not a property this module
+        # gets to assume (the first version of this line did exactly that and only the split test
+        # caught it).
+        predicate = f" AND {workspace_alias}.workspace_id = :workspace_id"
+        if "GROUP BY" in sql:
+            head, tail = sql.split("GROUP BY", 1)
+            sql = head + predicate + " GROUP BY" + tail
+        else:
+            sql += predicate
+        params["workspace_id"] = str(workspace_id)
+    _assert_scoped(sql)
     return sql, params
 
 
@@ -223,11 +255,14 @@ async def compute_breakdown(
     period: AnalysisPeriod,
     *,
     dimension: str,
+    workspace_id: uuid.UUID | None = None,
 ) -> list[tuple[str, Decimal, int]]:
     """(key, money_or_count_value, count) rows — values are money when the
     metric is money-valued, else raw counts."""
     definition = metric(name)
-    sql, params = compile_breakdown(name, tenant_id, period, dimension=dimension)
+    sql, params = compile_breakdown(
+        name, tenant_id, period, dimension=dimension, workspace_id=workspace_id
+    )
     rows = (await session.execute(text(sql), params)).all()
     is_money = definition.semantic_type == "money"
     return [
@@ -255,11 +290,14 @@ async def compute_fact(
     period: AnalysisPeriod,
     *,
     channel: str | None = None,
+    workspace_id: uuid.UUID | None = None,
     fact_id: str,
 ) -> MetricFact:
     """Run the compiled statement and return the fact with its provenance."""
     definition = metric(name)
-    sql, params = compile_metric(name, tenant_id, period, channel=channel)
+    sql, params = compile_metric(
+        name, tenant_id, period, channel=channel, workspace_id=workspace_id
+    )
     row = (await session.execute(text(sql), params)).one()
     is_money = definition.semantic_type == "money"
     value = Decimal(str(row.money_value if is_money else row.value))

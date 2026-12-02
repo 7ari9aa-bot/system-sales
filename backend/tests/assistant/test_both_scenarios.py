@@ -949,16 +949,12 @@ async def test_both_04_a_typed_turn_does_not_wait_out_a_streaming_call(
 
 
 # --------------------------------------------------------------- both-06
+# CLOSED (A-01): this row used to carry a strict xfail. The compiler now filters every statement
+# by `workspace_id` when the request bound one, and the tool reads that scope from the same
+# `current_scope()` the rest of the API uses — so the marker is gone and the row is an ordinary
+# assertion. The xfail was strict on purpose: the day the fix landed, leaving the marker would
+# have failed the suite (XPASS) rather than quietly hiding a green row.
 @pytest.mark.asyncio
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "both-06 مفتوح على عيب حقيقي: قراءات المساعد كلها tenant-wide، فالقراءة مش بتشوف "
-        "الـworkspace النشط خالص (مفيش workspace_id في أي استعلام تحليلات). النتيجة إن تبديل "
-        "النشاط بيرجّع إجمالي الحساب كله، وأرقام النشاط التاني بتتسرّب. متسجل P1 في مراجعة "
-        "الثغرات، والصف ده بيتقفل أول ما التحليلات تتحاسب على الـworkspace."
-    ),
-)
 async def test_both_06_switching_the_business_switches_the_numbers(db, tenant_ctx):
     """both-06: the owner switches to the second business, and only that business's numbers come
     back.
