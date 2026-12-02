@@ -281,7 +281,24 @@ def _allowed_for_the_prompt(allowed: set[str]) -> list[str] | None:
     return shown if 0 < len(shown) <= _ALLOWED_LIST_MAX else None
 
 
-def build_rejection_instruction(numbers: list[str], allowed: list[str] | None = None) -> str:
+def measured_windows(evidence: dict) -> list[str]:
+    """The windows the tools actually measured, as the facts state them ("1d", "30d")."""
+    payloads = evidence.get("facts") if isinstance(evidence, dict) else None
+    if not isinstance(payloads, (list, tuple)):
+        return []
+    seen: list[str] = []
+    for payload in payloads:
+        if not isinstance(payload, dict):
+            continue
+        window = str(payload.get("window") or "").strip()
+        if window and window not in seen:
+            seen.append(window)
+    return seen
+
+
+def build_rejection_instruction(
+    numbers: list[str], allowed: list[str] | None = None, windows: list[str] | None = None
+) -> str:
     """The instruction for writing again an answer the number gate rejected.
 
     Names the numbers that were not measured so the model removes them, and says nothing else
@@ -292,8 +309,17 @@ def build_rejection_instruction(numbers: list[str], allowed: list[str] | None = 
     # in its answer, doubting even ones the evidence holds, because it was told only what was
     # wrong and never what is allowed. The allowed figures are stated once, as a closed list.
     permitted = f"الأرقام المسموحة بالظبط: {'، '.join(allowed)}. " if allowed else ""
+    # Measured on production (386e55bd): «كام مبيعات النهاردة؟» and «كام صنف عندي في المخزون؟»
+    # both came back as the failure floor because the model named a window it never measured
+    # («آخر 30 يوم» while the tool measured 1d). Naming the measured window is what makes the
+    # rewrite possible without inventing a period.
+    measured = (
+        f"الفترة اللي اتقاست فعلًا: {'، '.join(windows)}. أي رقم فترة غير كده مرفوض. "
+        if windows
+        else ""
+    )
     return (
-        f"إجابتك السابقة فيها أرقام ما طلعتش من نتيجة أي أداة: {listed}. {permitted}"
+        f"إجابتك السابقة فيها أرقام ما طلعتش من نتيجة أي أداة: {listed}. {permitted}{measured}"
         "أعد كتابة الإجابة كاملة وامسح من الإجابة أي جملة فيها الأرقام دي، بدل ما تحاول تعيد "
         "صياغتها. متحسبش رقم جديد ومتقرّبش رقم من دماغك. اكتب الإجابة نفسها بس: صاحب المحل "
         "هيقرأ اللي هتكتبه زي ما هو، فمتبدأش بتمام أو تصحيح ومتذكرش إنك بتعيد الكتابة."
@@ -349,7 +375,11 @@ async def regenerate_on_rejected_answer(
     ]
     messages.extend(_turn_so_far(history, question, draft))
     evidence_text = build_evidence_message(evidence)
-    instruction = build_rejection_instruction(numbers, _allowed_for_the_prompt(allowed_numbers))
+    instruction = build_rejection_instruction(
+        numbers,
+        _allowed_for_the_prompt(allowed_numbers),
+        measured_windows(evidence),
+    )
     messages.append(
         {
             "role": "user",
