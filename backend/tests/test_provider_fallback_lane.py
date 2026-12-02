@@ -10,6 +10,8 @@ second lane is configured.
 
 from __future__ import annotations
 
+import asyncio
+
 import httpx
 import pytest
 
@@ -166,3 +168,50 @@ async def test_a_short_wait_still_prefers_the_second_lane(monkeypatch):
     assert result.content == "من المسار التاني"
     assert elapsed < 2  # it did not sit out the 5-second reset
     assert seen == ["Bearer primary", "Bearer second-key"]
+
+
+async def test_a_second_model_on_the_same_key_is_a_real_lane(monkeypatch):
+    """WaveSpeed's LLM service states its ceiling per MODEL (5/min on Bronze, 500 on Silver), so
+    another model on the SAME key is genuine capacity — not a duplicate lane.
+
+    Before this, a lane required a different credential, which hid the cheapest fix available:
+    ``openai/gpt-6-luna`` closed, ``qwen/qwen3.8-omni-flash`` open, one key, two windows.
+    """
+    monkeypatch.setenv("AI_MODEL_FALLBACK", "second-model")
+    models: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        import json as _json
+
+        models.append(_json.loads(request.content)["model"])
+        return RATE_LIMITED if models[-1] == "first-model" else _ok("من الموديل التاني")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        result = await AIProvider().chat(
+            base_url=BASE_URL,
+            api_key="only-key",
+            model="first-model",
+            messages=[{"role": "user", "content": "hi"}],
+            _client=client,
+        )
+
+    assert result.content == "من الموديل التاني"
+    assert models == ["first-model", "second-model"]
+
+
+def test_the_same_key_and_same_model_is_not_a_lane(monkeypatch):
+    """Nothing to move to: the identical window would only repeat the same refusal."""
+    monkeypatch.setenv("AI_MODEL_FALLBACK", "first-model")
+    assert providers._fallback_lane("only-key", "first-model") is None
+
+
+def test_each_model_on_a_key_keeps_its_own_window():
+    async def scenario():
+        providers._remember_window("key-a", "model-one", 30)
+        # A different model on the same key is a different ceiling, so it is not waiting.
+        open_other = await providers._wait_for_open_window("key-a", "model-two")
+        # The first model is still closed.
+        still_closed = ("key-a", "model-one") in providers._KEY_WINDOW
+        return open_other, still_closed
+
+    assert asyncio.run(scenario()) == (True, True)

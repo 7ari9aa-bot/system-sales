@@ -159,7 +159,10 @@ def _reasoning_text(message: dict) -> str | None:
 #: key: the rest of the window is waited out once, and every call behind it waits instead of
 #: collecting another 409. Nothing is learned in tests or in a healthy window, so a call that is
 #: not rate limited never waits.
-_KEY_WINDOW: dict[str, float] = {}
+#: Keyed by (api_key, model): the ceiling is per MODEL, not per key — WaveSpeed's LLM service
+#: states 5 LLM requests/min per model on Bronze and 500 on Silver, and the Vercel gateway is
+#: per model too. Keying by the key alone made a second model on the same key look closed.
+_KEY_WINDOW: dict[tuple[str, str], float] = {}
 #: Providers state the reset either bare ("42") or with a unit ("60s"), and a value the parser
 #: refuses silently became a 2-second retry against a 60-second window — three attempts, then a
 #: failed answer. Read the number, ignore the unit.
@@ -168,14 +171,15 @@ _RESET_SECONDS = re.compile(r"^\s*([0-9]+(?:\.[0-9]+)?)")
 _KEY_WINDOW_MAX_WAIT_SECONDS = 60.0
 
 
-def _remember_window(api_key: str, seconds: float) -> None:
-    """Record that this key is refused until ``seconds`` from now."""
+def _remember_window(api_key: str, model: str, seconds: float) -> None:
+    """Record that this key is refused FOR THIS MODEL until ``seconds`` from now."""
     if not api_key or seconds <= 0:
         return
     loop = asyncio.get_running_loop()
     until = loop.time() + seconds
-    if until > _KEY_WINDOW.get(api_key, 0.0):
-        _KEY_WINDOW[api_key] = until
+    slot = (api_key, model)
+    if until > _KEY_WINDOW.get(slot, 0.0):
+        _KEY_WINDOW[slot] = until
 
 
 def forget_key_windows() -> None:
@@ -183,24 +187,25 @@ def forget_key_windows() -> None:
     _KEY_WINDOW.clear()
 
 
-async def _wait_for_open_window(api_key: str) -> bool:
+async def _wait_for_open_window(api_key: str, model: str) -> bool:
     """Wait out a window the provider already told us about. False if it is too long."""
-    until = _KEY_WINDOW.get(api_key)
+    slot = (api_key, model)
+    until = _KEY_WINDOW.get(slot)
     if not until:
         return True
     loop = asyncio.get_running_loop()
     remaining = until - loop.time()
     if remaining <= 0:
-        _KEY_WINDOW.pop(api_key, None)
+        _KEY_WINDOW.pop(slot, None)
         return True
     if remaining > _KEY_WINDOW_MAX_WAIT_SECONDS:
         return False
     await asyncio.sleep(remaining)
-    _KEY_WINDOW.pop(api_key, None)
+    _KEY_WINDOW.pop(slot, None)
     return True
 
 
-def _fallback_lane(primary_key: str) -> tuple[str, str | None] | None:
+def _fallback_lane(primary_key: str, primary_model: str) -> tuple[str, str | None] | None:
     """A second key (and optionally model) with its OWN provider window, from the deployment env.
 
     The provider's ceiling is per key and per model, so waiting can never create capacity: a
@@ -211,10 +216,14 @@ def _fallback_lane(primary_key: str) -> tuple[str, str | None] | None:
     """
     import os
 
-    key = (os.environ.get("AI_GATEWAY_FALLBACK_KEY") or "").strip()
-    if not key or key == primary_key:
-        return None
+    key = (os.environ.get("AI_GATEWAY_FALLBACK_KEY") or "").strip() or primary_key
     model = (os.environ.get("AI_MODEL_FALLBACK") or "").strip() or None
+    # A lane needs a DIFFERENT window from the primary's: either another credential, or another
+    # model on the same credential (the ceiling is per model, so a second model is real capacity).
+    if not key:
+        return None
+    if key == primary_key and (not model or model == primary_model):
+        return None
     return key, model
 
 
@@ -298,13 +307,13 @@ class AIProvider:
         try:
             response = None
             dropped_thinking = False
-            lane = _fallback_lane(api_key)
+            lane = _fallback_lane(api_key, model)
             on_fallback = False
             attempt = 0
             while attempt < 3:  # transient load, and the gateway's rate limit
                 # Take a slot in the key's rolling window BEFORE the call: a burst is spread into
                 # a queue here instead of being refused after the tools already ran.
-                if not await _wait_for_open_window(api_key):
+                if not await _wait_for_open_window(api_key, model):
                     # This lane is closed for longer than a reply can wait. A second lane is the
                     # only way to serve the question now — waiting cannot create capacity — so the
                     # identical request moves to it, once. With no lane, fail fast and say why.
@@ -342,7 +351,7 @@ class AIProvider:
                     # shop asked a question, not for a queue ticket — 60 seconds of spinner to
                     # save a retry is the same defect as the failure it replaced.
                     if lane and not on_fallback:
-                        _remember_window(api_key, wait or _KEY_WINDOW_MAX_WAIT_SECONDS)
+                        _remember_window(api_key, model, wait or _KEY_WINDOW_MAX_WAIT_SECONDS)
                         api_key, lane_model = lane
                         if lane_model:
                             model = lane_model
@@ -351,7 +360,7 @@ class AIProvider:
                         continue
                     if wait is None:
                         break
-                    _remember_window(api_key, wait)
+                    _remember_window(api_key, model, wait)
                     attempt += 1
                     await asyncio.sleep(wait)
                     continue

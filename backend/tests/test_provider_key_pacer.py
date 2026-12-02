@@ -29,7 +29,7 @@ def _clean_windows():
 def test_a_healthy_key_never_waits():
     async def scenario():
         started = time.monotonic()
-        assert await providers._wait_for_open_window("key-a") is True
+        assert await providers._wait_for_open_window("key-a", "model-x") is True
         return time.monotonic() - started
 
     assert asyncio.run(scenario()) < 0.1
@@ -37,9 +37,9 @@ def test_a_healthy_key_never_waits():
 
 def test_the_calls_behind_a_learned_window_wait_instead_of_asking_again():
     async def scenario():
-        providers._remember_window("key-a", 0.5)
+        providers._remember_window("key-a", "model-x", 0.5)
         started = time.monotonic()
-        allowed = await providers._wait_for_open_window("key-a")
+        allowed = await providers._wait_for_open_window("key-a", "model-x")
         return allowed, time.monotonic() - started
 
     allowed, waited = asyncio.run(scenario())
@@ -49,27 +49,27 @@ def test_the_calls_behind_a_learned_window_wait_instead_of_asking_again():
 
 def test_a_window_longer_than_a_reply_can_wait_is_refused():
     async def scenario():
-        providers._remember_window("key-a", providers._KEY_WINDOW_MAX_WAIT_SECONDS + 30)
-        return await providers._wait_for_open_window("key-a")
+        providers._remember_window("key-a", "model-x", providers._KEY_WINDOW_MAX_WAIT_SECONDS + 30)
+        return await providers._wait_for_open_window("key-a", "model-x")
 
     assert asyncio.run(scenario()) is False
 
 
 def test_keys_are_tracked_independently():
     async def scenario():
-        providers._remember_window("key-a", 30)
-        return await providers._wait_for_open_window("key-b")
+        providers._remember_window("key-a", "model-x", 30)
+        return await providers._wait_for_open_window("key-b", "model-x")
 
     assert asyncio.run(scenario()) is True
 
 
 def test_the_longest_window_wins():
     async def scenario():
-        providers._remember_window("key-a", 5)
-        providers._remember_window("key-a", 20)
-        providers._remember_window("key-a", 1)
+        providers._remember_window("key-a", "model-x", 5)
+        providers._remember_window("key-a", "model-x", 20)
+        providers._remember_window("key-a", "model-x", 1)
         loop = asyncio.get_running_loop()
-        return providers._KEY_WINDOW["key-a"] - loop.time()
+        return providers._KEY_WINDOW[("key-a", "model-x")] - loop.time()
 
     assert asyncio.run(scenario()) > 18
 
