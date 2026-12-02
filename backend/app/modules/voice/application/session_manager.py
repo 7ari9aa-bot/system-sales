@@ -43,6 +43,15 @@ from app.modules.voice.security.capabilities import (
     resolve_capability,
 )
 
+#: How long a session may sit without a socket ever attaching. A call is opened by POST /sessions
+#: and only becomes live when the browser's audio socket connects; a tab that was closed, a
+#: refused microphone or a provider that was down left the row in CONFIGURING with the default
+#: one-hour capability, so three abandoned attempts counted as three live calls and the shop's
+#: call ceiling refused every new call with a 429 for the next hour (measured on production: live=3
+#: from three sessions that never carried audio). The ticket that opens the socket lives 60 s, so
+#: two minutes is longer than any real connect and shorter than anyone's patience.
+CONFIGURING_LEASE = dt.timedelta(minutes=2)
+
 #: How long a live call may go without proving it is still there. Every (re)connect and every
 #: stretch of audio extends it, so only a call whose media really vanished ever runs out.
 LIVE_LEASE = dt.timedelta(hours=1)
@@ -107,8 +116,12 @@ class SessionStore(Protocol):
         self, tenant_id: uuid.UUID, client_key: str
     ) -> VoiceSessionRecord | None: ...
 
-    async def count_live(self, tenant_id: uuid.UUID) -> int:
-        """How many calls this shop has open right now, in the caller's own scope."""
+    async def count_live(self, tenant_id: uuid.UUID, *, now: dt.datetime | None = None) -> int:
+        """How many calls this shop has open right now, in the caller's own scope.
+
+        ``now`` is the manager's clock: a lease that has run out is not a live call, and the
+        ceiling must not be spent on sessions whose socket never came.
+        """
         ...
 
 
@@ -147,11 +160,14 @@ class InMemorySessionStore:
                 return record
         return None
 
-    async def count_live(self, tenant_id: uuid.UUID) -> int:
+    async def count_live(self, tenant_id: uuid.UUID, *, now: dt.datetime | None = None) -> int:
+        moment = now or dt.datetime.now(dt.UTC)
         return sum(
             1
             for record in self._records.values()
-            if record.tenant_id == tenant_id and record.state in _LIVE_STATES
+            if record.tenant_id == tenant_id
+            and record.state in _LIVE_STATES
+            and (record.capability.expires_at is None or record.capability.expires_at > moment)
         )
 
 
@@ -209,6 +225,9 @@ class VoiceSessionManager:
             authentication_level=authentication_level,
             agent_version_id=agent_version_id,
             issued_at=self._clock(),
+            # Until a socket attaches, the lease is short: an unconnected session must stop
+            # counting against the shop's call ceiling instead of blocking it for an hour.
+            ttl_seconds=int(CONFIGURING_LEASE.total_seconds()),
         )
         now = self._clock()
         record = VoiceSessionRecord(
@@ -228,7 +247,7 @@ class VoiceSessionManager:
 
     async def live_count(self, tenant_id: uuid.UUID) -> int:
         """How many calls this shop has open, for the ceiling on simultaneous calls."""
-        return await self._store.count_live(tenant_id)
+        return await self._store.count_live(tenant_id, now=self._clock())
 
     async def find_open(
         self, tenant_id: uuid.UUID, client_key: str | None

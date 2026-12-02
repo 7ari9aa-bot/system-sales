@@ -104,9 +104,9 @@ class SqlSessionStore:
             return None
         return _to_record(row)
 
-    async def count_live(self, tenant_id: uuid.UUID) -> int:
+    async def count_live(self, tenant_id: uuid.UUID, *, now: datetime | None = None) -> int:
         """Count this shop's open calls, ignoring leases the sweeper is about to collect."""
-        now = datetime.now(UTC)
+        now = now or datetime.now(UTC)
         return int(
             (
                 await self._session.execute(

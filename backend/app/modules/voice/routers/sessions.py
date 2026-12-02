@@ -453,8 +453,16 @@ def control_frame(text: str) -> str | None:
     return "interrupt" if payload.get("type") == "interrupt" else None
 
 
-async def _transcript_sender(websocket: WebSocket):
-    """One line of the spoken conversation as a JSON text frame on the audio socket."""
+def _transcript_sender(websocket: WebSocket):
+    """One line of the spoken conversation as a JSON text frame on the audio socket.
+
+    Plain, not async: the caller needs the ``send`` callable itself, and an async version of this
+    returned a coroutine the call then tried to CALL — every transcript raised «coroutine object
+    is not callable» inside the turn runner, so a live call opened, connected and never said a
+    word (seen in production as «coroutine '_transcript_sender' was never awaited» at hang-up).
+    """
+    if not callable(getattr(websocket, "send_text", None)):
+        return None
 
     async def send(event: dict) -> None:
         await websocket.send_text(json.dumps(event, ensure_ascii=False))
