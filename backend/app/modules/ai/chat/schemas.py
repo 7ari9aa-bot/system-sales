@@ -12,8 +12,9 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.modules.ai.chat.trace_view import client_trace
 from app.modules.analytics.contracts import Finding
 
 
@@ -96,12 +97,26 @@ class MessageOut(BaseModel):
     error_code: str | None
     # what the assistant has really started on this answer, while it is still `generating`
     progress: list[str] | None = None
-    # measured timing and the model's thinking for this answer (chat/trace.py)
+    # measured timing, and the SAFE execution steps of this answer (chat/trace.py): what ran,
+    # from which source, when, and whether it finished. The model's own thinking is stored on the
+    # row but never serialised here — see chat/trace_view.py.
     trace: list[dict] | None = None
     # "live_voice" when this line was spoken in a call, null when it was typed. The voice turn
     # row is what knows, so a reader can mark spoken lines without parsing the conversation.
     modality: str | None = None
     created_at: datetime
+
+    @model_validator(mode="after")
+    def _trace_without_reasoning(self) -> MessageOut:
+        """Strip the thinking HERE, not only where it was written.
+
+        The row keeps the model's reasoning for the owner's own timing report, so a payload that
+        still carries a ``reasoning`` field (an older row, a provider's new field name, a tool
+        that echoed a message dict) must lose it on the way out. Doing it in the contract means
+        every route that returns a message — list, send, retry, replay — is covered at once.
+        """
+        self.trace = client_trace(self.trace, started_at=self.created_at)
+        return self
 
 
 class MessageSendRequest(BaseModel):
