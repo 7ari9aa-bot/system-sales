@@ -179,6 +179,7 @@ class AIProvider:
         temperature: float = 0.7,
         max_tokens: int | None = None,
         disable_reasoning: bool = False,
+        reasoning_effort: str | None = None,
         _client: httpx.AsyncClient | None = None,
     ) -> ChatCompletionResult:
         # S6 egress guard FIRST: the URL is built from it, so a blocked host
@@ -193,15 +194,16 @@ class AIProvider:
             payload["max_tokens"] = max_tokens
         if tools:
             payload["tools"] = tools
-        if disable_reasoning:
-            # A thinking model spends most of its output tokens before the first visible word.
-            # Measured on the production model through its gateway, with the tools offered:
-            # 162 output tokens and 3.8s with reasoning against 68 tokens and 2.1s with
-            # ``reasoning.effort=none``. ``enable_thinking`` is NOT the working switch here: it is
-            # silently ignored once tools are in the request, which is why the first attempt at
-            # this changed nothing. The effort field is sent instead, and dropped again below if
-            # a provider refuses it by name.
-            payload["reasoning"] = {"effort": "none"}
+        # A thinking model spends most of its output tokens before the first visible word.
+        # Measured on the production model through its gateway, with the tools offered: 162
+        # output tokens and 3.8s with the default effort, 90 tokens and 1.7s at "minimal",
+        # 68 tokens and 2.1s at "none". ``enable_thinking`` is NOT the working switch here: it
+        # is silently ignored once tools are in the request, which is why the first attempt at
+        # this changed nothing. The effort field is sent instead, and dropped again below if a
+        # provider refuses it by name.
+        effort = "none" if disable_reasoning else reasoning_effort
+        if effort:
+            payload["reasoning"] = {"effort": effort}
 
         client, owned = _acquire_client(_client)
         try:

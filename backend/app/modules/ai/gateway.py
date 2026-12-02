@@ -282,6 +282,7 @@ class AIGateway:
         temperature: float = 0.7,
         max_tokens: int | None = None,
         disable_reasoning: bool = False,
+        reasoning_effort: str | None = None,
         agent_id: UUID | None = None,
         run_id: UUID | None = None,
         _client: Any | None = None,
@@ -406,6 +407,7 @@ class AIGateway:
                 temperature=temperature,
                 max_tokens=max_tokens,
                 disable_reasoning=disable_reasoning,
+                reasoning_effort=reasoning_effort,
                 _client=_client,
             )
             return result

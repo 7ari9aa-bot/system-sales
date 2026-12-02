@@ -13,6 +13,7 @@ a provider that refuses it by name still answers instead of failing the whole tu
 
 from __future__ import annotations
 
+import json
 import httpx
 
 from app.modules.ai.providers import AIProvider
@@ -142,3 +143,40 @@ def test_reasoning_is_dropped_only_once_measured_figures_are_in_hand():
     assert "_TOOL_MANDATE" not in src, "the unproven mandate line was removed"
     # the two answer-only calls keep it on unconditionally
     assert src.count("disable_reasoning=True,") == 2
+
+
+async def test_the_first_look_asks_for_minimal_effort_and_the_answer_round_none():
+    """The effort ladder is what keeps the tool round fast without losing the tool call.
+
+    Measured through the production gateway with the tools offered: 3.8s and 162 output tokens
+    at the default effort, 1.7s and 90 tokens at "minimal", and at "none" the tool call survives
+    in a synthetic prompt but not in the real one, where the model answered with no tool and the
+    figures gate threw the draft away. So the first look asks for "minimal", never "none".
+    """
+    import httpx
+
+    seen: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "model": "m",
+                "choices": [{"message": {"content": "تم"}}],
+                "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+            },
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    call = {
+        "base_url": "https://example.test/v1",
+        "api_key": "k",
+        "model": "m",
+        "messages": [{"role": "user", "content": "hi"}],
+        "_client": client,
+    }
+    await AIProvider().chat(**call, reasoning_effort="minimal")
+    await AIProvider().chat(**call, disable_reasoning=True, reasoning_effort="minimal")
+    assert seen[0]["reasoning"] == {"effort": "minimal"}
+    assert seen[1]["reasoning"] == {"effort": "none"}, "disabling wins over a level"

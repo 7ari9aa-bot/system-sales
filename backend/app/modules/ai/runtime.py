@@ -1183,6 +1183,10 @@ class AgentRunner:
                         # the tool choice and its arguments are correct; the round that only
                         # writes the answer out pays nothing for a pass it has nothing to decide.
                         disable_reasoning=tool_results_seen,
+                        # The first look keeps a private pass, but at the lowest effort: on
+                        # production it was 9.5s of a 17s reply, and the effort ladder measures
+                        # 3.8s at the default against 1.7s at "minimal" for the same tool call.
+                        reasoning_effort=None if tool_results_seen else "minimal",
                         agent_id=agent.id,
                         run_id=run.id,
                     ),
