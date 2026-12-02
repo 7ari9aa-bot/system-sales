@@ -200,6 +200,24 @@ async def _wait_for_open_window(api_key: str) -> bool:
     return True
 
 
+def _fallback_lane(primary_key: str) -> tuple[str, str | None] | None:
+    """A second key (and optionally model) with its OWN provider window, from the deployment env.
+
+    The provider's ceiling is per key and per model, so waiting can never create capacity: a
+    burst of questions in one minute needs a second lane. This is the same shape the gateway
+    vendors ship — Vercel AI Gateway model fallbacks and LiteLLM's router fallbacks both retry
+    the identical request on another credential/model when the first is rate limited. Absent, or
+    identical to the primary, means no lane and the previous behaviour is unchanged.
+    """
+    import os
+
+    key = (os.environ.get("AI_GATEWAY_FALLBACK_KEY") or "").strip()
+    if not key or key == primary_key:
+        return None
+    model = (os.environ.get("AI_MODEL_FALLBACK") or "").strip() or None
+    return key, model
+
+
 def _rate_limit_wait(response: httpx.Response, *, cap: float = 60.0) -> float | None:
     """How long to wait before retrying a rate-limited call, or None if the wait is too long.
 
@@ -280,12 +298,23 @@ class AIProvider:
         try:
             response = None
             dropped_thinking = False
-            for attempt in range(3):  # transient load, and the gateway's 409 rate limit
+            lane = _fallback_lane(api_key)
+            on_fallback = False
+            attempt = 0
+            while attempt < 3:  # transient load, and the gateway's rate limit
                 # Take a slot in the key's rolling window BEFORE the call: a burst is spread into
-                # a queue here instead of being refused with a 409 after the tools already ran.
+                # a queue here instead of being refused after the tools already ran.
                 if not await _wait_for_open_window(api_key):
-                    # The provider's own reset is longer than a reply can wait. Fail fast and say
-                    # why, instead of stacking another doomed call on top of a hard limit.
+                    # This lane is closed for longer than a reply can wait. A second lane is the
+                    # only way to serve the question now — waiting cannot create capacity — so the
+                    # identical request moves to it, once. With no lane, fail fast and say why.
+                    if lane and not on_fallback:
+                        api_key, lane_model = lane
+                        if lane_model:
+                            model = lane_model
+                            payload["model"] = lane_model
+                        on_fallback = True
+                        continue
                     raise ExternalProviderError(
                         "provider key is rate limited for longer than a reply can wait"
                     )
@@ -293,10 +322,12 @@ class AIProvider:
                     response = await client.post(url, json=payload, headers=_auth_headers(api_key))
                 except httpx.HTTPError as exc:
                     if attempt == 0:
+                        attempt += 1
                         await asyncio.sleep(2)
                         continue
                     raise ExternalProviderError(f"chat request failed: {exc}") from exc
                 if response.status_code in (502, 503) and attempt == 0:
+                    attempt += 1
                     await asyncio.sleep(2)
                     continue
                 if response.status_code in (429, 409) and attempt < 2:
@@ -308,8 +339,16 @@ class AIProvider:
                     # the learned window must cover the calls behind it.
                     wait = _rate_limit_wait(response)
                     if wait is None:
+                        if lane and not on_fallback:
+                            api_key, lane_model = lane
+                            if lane_model:
+                                model = lane_model
+                                payload["model"] = lane_model
+                            on_fallback = True
+                            continue
                         break
                     _remember_window(api_key, wait)
+                    attempt += 1
                     await asyncio.sleep(wait)
                     continue
                 if (
