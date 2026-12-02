@@ -178,7 +178,7 @@ class AIProvider:
         tools: list[dict] | None = None,
         temperature: float = 0.7,
         max_tokens: int | None = None,
-        disable_thinking: bool = False,
+        disable_reasoning: bool = False,
         _client: httpx.AsyncClient | None = None,
     ) -> ChatCompletionResult:
         # S6 egress guard FIRST: the URL is built from it, so a blocked host
@@ -193,13 +193,15 @@ class AIProvider:
             payload["max_tokens"] = max_tokens
         if tools:
             payload["tools"] = tools
-        if disable_thinking:
-            # A thinking model spends most of its output tokens before the first visible word:
-            # measured on the production model, a four-word answer cost 126 output tokens and
-            # 4.1s with thinking against 56 tokens and 1.8s without. Output tokens are the wait
-            # (the timing report put 1,733 tokens in one round at 29.2s), so the flag is sent and
-            # dropped again below if this provider does not accept it.
-            payload["enable_thinking"] = False
+        if disable_reasoning:
+            # A thinking model spends most of its output tokens before the first visible word.
+            # Measured on the production model through its gateway, with the tools offered:
+            # 162 output tokens and 3.8s with reasoning against 68 tokens and 2.1s with
+            # ``reasoning.effort=none``. ``enable_thinking`` is NOT the working switch here: it is
+            # silently ignored once tools are in the request, which is why the first attempt at
+            # this changed nothing. The effort field is sent instead, and dropped again below if
+            # a provider refuses it by name.
+            payload["reasoning"] = {"effort": "none"}
 
         client, owned = _acquire_client(_client)
         try:
@@ -219,16 +221,16 @@ class AIProvider:
                 if (
                     response.status_code == 400
                     and not dropped_thinking
-                    and "enable_thinking" in payload
-                    and "enable_thinking" in response.text
+                    and "reasoning" in payload
+                    and "reasoning" in response.text
                 ):
                     # This provider refuses the field by name. A model that cannot switch its
                     # thinking off still has to answer, so the flag is dropped and the same
                     # request goes again rather than the whole turn failing on an optimisation.
                     logger.warning(
-                        "ai.thinking_flag_refused model=%s body=%s", model, response.text[:200]
+                        "ai.reasoning_flag_refused model=%s body=%s", model, response.text[:200]
                     )
-                    payload.pop("enable_thinking", None)
+                    payload.pop("reasoning", None)
                     dropped_thinking = True
                     continue
                 break

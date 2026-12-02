@@ -1,19 +1,20 @@
-"""The private reasoning pass is switched off for the model that spends its wait in it.
+"""The private reasoning pass is switched off where the answer is only being written out.
 
-Measured against the production gateway (alibaba/qwen3.8-omni-flash, Vercel AI Gateway): the
-same one-line answer cost 126 output tokens and 4.1s with thinking, and 56 tokens and 1.8s with
-``enable_thinking: false``. The chat timing report showed a real turn writing 1,733 output tokens
-in 29.2s for a three-sentence answer, so the owner waits on tokens he never sees.
+Measured against the production gateway (alibaba/qwen3.8-omni-flash, Vercel AI Gateway) WITH the
+tools offered, which is the real shape of the call: 162 output tokens and 3.8s with reasoning,
+68 tokens and 2.1s with ``reasoning.effort=none``. ``enable_thinking`` is not the working switch —
+it is silently ignored once tools are in the request, so the first attempt changed nothing in
+production — and switching reasoning off while tools are offered makes the model skip the tools
+altogether. That is why the switch is only used on the rounds where no tools are offered.
 
-Two things must hold, and each has its own test below: the flag actually reaches the request, and
-a provider that refuses the field by name still answers instead of failing the whole turn.
+Two things must hold, and each has its own test below: the field actually reaches the request, and
+a provider that refuses it by name still answers instead of failing the whole turn.
 """
 
 from __future__ import annotations
 
 import httpx
 
-from app.modules.ai.gateway import _skips_private_thinking
 from app.modules.ai.providers import AIProvider
 
 BASE_URL = "https://api.test/v1"
@@ -42,11 +43,11 @@ async def test_the_flag_reaches_a_qwen3_request():
             api_key="k",
             model="alibaba/qwen3.8-omni-flash",
             messages=[{"role": "user", "content": "hi"}],
-            disable_thinking=True,
+            disable_reasoning=True,
             _client=client,
         )
 
-    assert seen[0]["enable_thinking"] is False
+    assert seen[0]["reasoning"] == {"effort": "none"}
 
 
 async def test_no_flag_unless_asked():
@@ -67,11 +68,11 @@ async def test_no_flag_unless_asked():
             _client=client,
         )
 
-    assert "enable_thinking" not in seen[0]
+    assert "reasoning" not in seen[0]
 
 
 async def test_a_provider_that_refuses_the_field_still_answers():
-    """A 400 that names enable_thinking drops the flag and retries, instead of failing the turn."""
+    """A 400 that names reasoning drops the field and retries, instead of failing the turn."""
     payloads: list[dict] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -79,10 +80,10 @@ async def test_a_provider_that_refuses_the_field_still_answers():
 
         payload = json.loads(request.content)
         payloads.append(payload)
-        if "enable_thinking" in payload:
+        if "reasoning" in payload:
             return httpx.Response(
                 400,
-                json={"error": {"message": "Unrecognized request argument: enable_thinking"}},
+                json={"error": {"message": "Unrecognized request argument: reasoning"}},
             )
         return httpx.Response(200, json=_body("رد عادي"))
 
@@ -92,13 +93,13 @@ async def test_a_provider_that_refuses_the_field_still_answers():
             api_key="k",
             model="alibaba/qwen3.8-omni-flash",
             messages=[{"role": "user", "content": "hi"}],
-            disable_thinking=True,
+            disable_reasoning=True,
             _client=client,
         )
 
     assert result.content == "رد عادي"
-    assert "enable_thinking" in payloads[0]
-    assert "enable_thinking" not in payloads[1]
+    assert "reasoning" in payloads[0]
+    assert "reasoning" not in payloads[1]
 
 
 async def test_a_400_about_something_else_is_not_retried():
@@ -116,7 +117,7 @@ async def test_a_400_about_something_else_is_not_retried():
                 api_key="k",
                 model="alibaba/qwen3.8-omni-flash",
                 messages=[{"role": "user", "content": "hi"}],
-                disable_thinking=True,
+                disable_reasoning=True,
                 _client=client,
             )
         except Exception:
@@ -125,8 +126,21 @@ async def test_a_400_about_something_else_is_not_retried():
     assert calls["n"] == 1
 
 
-def test_only_the_qwen3_family_is_switched():
-    assert _skips_private_thinking("alibaba/qwen3.8-omni-flash") is True
-    assert _skips_private_thinking("Qwen3-Max") is True
-    assert _skips_private_thinking("gpt-4.1") is False
-    assert _skips_private_thinking(None) is False
+def test_the_answer_round_is_the_only_one_that_drops_reasoning():
+    """Guard on the wiring, because the runner itself needs a database to drive.
+
+    The rule is narrow and easy to undo by accident: reasoning goes off exactly where the tools
+    are withdrawn. Turning it off on a tool-offering round makes the model answer with no data;
+    leaving it on in the answer round is the wait the owner feels. A real runner test needs a
+    seeded database, so this guard pins the call sites instead, and the live measurement on
+    production is what proves the effect.
+    """
+    from pathlib import Path
+
+    src = (Path(__file__).resolve().parents[1] / "app/modules/ai/runtime.py").read_text("utf-8")
+    assert "disable_reasoning=final_step," in src
+    assert src.count("disable_reasoning=True,") == 2, "the two answer-only calls carry it"
+    # no tool-offering call may switch reasoning off
+    for line_no, line in enumerate(src.splitlines(), 1):
+        if "disable_reasoning=" in line and "final_step" not in line and "True" not in line:
+            raise AssertionError(f"unexpected reasoning switch at runtime.py:{line_no}")

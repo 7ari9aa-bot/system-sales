@@ -104,21 +104,6 @@ def _estimate_input_tokens(messages: list[dict], tools: list[dict] | None = None
 ALIASES = frozenset({"fast", "strong", "cheap", "embedding", "fallback", "omni"})
 
 
-def _skips_private_thinking(model: str | None) -> bool:
-    """Whether this model should be asked to answer without its private reasoning pass.
-
-    Measured on the production model (alibaba/qwen3.8-omni-flash): the same one-line answer cost
-    126 output tokens and 4.1s with thinking, 56 tokens and 1.8s with ``enable_thinking: false``.
-    The chat timing report put a real turn at 1,733 output tokens in 29.2s while the visible
-    answer is three sentences, so the wait is almost entirely tokens the owner never sees.
-
-    Only the Qwen3 family is switched: other providers either have no such flag or spell it
-    differently, and ``providers.chat`` drops the flag again if a provider refuses it by name.
-    """
-    name = (model or "").lower()
-    return "qwen3" in name
-
-
 # §43: PII redaction patterns. Applied to message content before sending to
 # an external AI provider when the tenant's AIProviderPolicy has
 # pii_redaction_required=True. The redactor is deliberately conservative — it
@@ -296,6 +281,7 @@ class AIGateway:
         tools: list[dict] | None = None,
         temperature: float = 0.7,
         max_tokens: int | None = None,
+        disable_reasoning: bool = False,
         agent_id: UUID | None = None,
         run_id: UUID | None = None,
         _client: Any | None = None,
@@ -419,7 +405,7 @@ class AIGateway:
                 tools=tools,
                 temperature=temperature,
                 max_tokens=max_tokens,
-                disable_thinking=_skips_private_thinking(config["model"]),
+                disable_reasoning=disable_reasoning,
                 _client=_client,
             )
             return result

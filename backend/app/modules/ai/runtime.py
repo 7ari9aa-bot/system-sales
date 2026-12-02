@@ -1166,6 +1166,14 @@ class AgentRunner:
                         tools=None if final_step else tools_schema,
                         temperature=float(agent.temperature),
                         max_tokens=agent.max_output_tokens,
+                        # With no tools offered there is nothing left to decide: the answer is
+                        # written from the results already in hand. Asking for the private
+                        # reasoning pass here costs the owner the whole wait — measured through
+                        # the production gateway with tools offered, 162 output tokens and 3.8s
+                        # against 68 tokens and 2.1s with reasoning off. Tool-offer rounds keep
+                        # their reasoning, because switching it off there stopped the model
+                        # calling any tool at all.
+                        disable_reasoning=final_step,
                         agent_id=agent.id,
                         run_id=run.id,
                     ),
@@ -1255,6 +1263,7 @@ class AgentRunner:
                             tools=None,
                             temperature=float(agent.temperature),
                             max_tokens=agent.max_output_tokens,
+                            disable_reasoning=True,
                             agent_id=agent.id,
                             run_id=run.id,
                         ),
@@ -1444,6 +1453,7 @@ class AgentRunner:
                             tools=None,  # the correction must reuse gathered facts only
                             temperature=float(agent.temperature),
                             max_tokens=agent.max_output_tokens,
+                            disable_reasoning=True,
                             agent_id=agent.id,
                             run_id=run.id,
                         ),
