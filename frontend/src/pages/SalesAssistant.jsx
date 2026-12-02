@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import Logo from "@/components/dashboard/Logo";
 import Composer from "@/components/salesAssistant/Composer";
+import { sendErrorMessageKey } from "@/lib/assistantSendError";
 import MemoryPanel from "@/components/salesAssistant/MemoryPanel";
 import TimingPanel from "@/components/salesAssistant/TimingPanel";
 import MessageList from "@/components/salesAssistant/MessageList";
@@ -150,7 +151,7 @@ export default function SalesAssistant() {
 
   // what the owner just asked, shown at once while the server works; and the last send error
   const [outgoing, setOutgoing] = React.useState(null);
-  const [sendError, setSendError] = React.useState(null);
+  const [sendError, setSendError] = React.useState(null); // سبب الفشل نفسه، مش true/false
 
   // مفاتيح الإرسال: مفتاح واحد لكل سؤال لحد ما يترد عليه.
   const turnKeysRef = React.useRef(null);
@@ -178,10 +179,11 @@ export default function SalesAssistant() {
       turnKeysRef.current.release({ threadId: vars.id, content: vars.content });
       invalidateThread(vars.id);
     },
-    onError: (_err, vars) => {
-      // the server refused: give the text back and say so, never swallow the question
+    onError: (err, vars) => {
+      // the server refused: give the text back and say so, never swallow the question.
+      // السبب الحقيقي بيسيب معانا: 409 معناها الدور فشل عندنا، مش إن نت المستخدم واقع.
       setOutgoing((cur) => clearOutgoingFor(cur, vars.id));
-      setSendError(true);
+      setSendError(err ?? {});
       setDrafts((d) => ({ ...d, [vars.id ?? "new"]: vars.content, ...(vars.fromNew ? { new: vars.content } : {}) }));
       invalidateThread(vars.id);
     },
@@ -256,9 +258,9 @@ export default function SalesAssistant() {
           setOutgoing({ threadId: thread.id, content });
           sendTurn.mutate({ id: thread.id, content, idempotency_key: key, fromNew: true });
         },
-        onError: () => {
+        onError: (err) => {
           setOutgoing(null);
-          setSendError(true);
+          setSendError(err ?? {});
           setDrafts((d) => ({ ...d, new: content }));
         },
       });
@@ -387,7 +389,7 @@ export default function SalesAssistant() {
           if (sendError) setSendError(null);
           setDrafts((d) => ({ ...d, [activeId ?? "new"]: v }));
         }}
-        error={sendError ? t("salesAssistant.sendFailed") : null}
+        error={sendError ? t(sendErrorMessageKey(sendError)) : null}
         onSend={send}
         disabled={busyHere}
         // المكالمة بتحصل في نفس المحادثة المفتوحة
