@@ -79,3 +79,15 @@ def test_the_reset_header_is_honoured_up_to_a_minute_and_refused_beyond():
     long = httpx.Response(409, headers={"x-ratelimit-reset": "120"})
     assert providers._rate_limit_wait(short) == 42.0
     assert providers._rate_limit_wait(long) is None
+
+
+def test_a_reset_stated_with_its_unit_is_still_read():
+    """The gateway really answers ``Retry-After: 60`` and ``X-Ratelimit-Reset-Requests: 60s``.
+
+    The bare-number parser refused the suffixed form, fell back to its 2-second default, and the
+    answer failed three attempts later — the production 409. Both spellings must mean 60.
+    """
+    suffixed = httpx.Response(429, headers={"x-ratelimit-reset": "60s"})
+    spaced = httpx.Response(429, headers={"retry-after": " 30 "})
+    assert providers._rate_limit_wait(suffixed) == 60.0
+    assert providers._rate_limit_wait(spaced) == 30.0

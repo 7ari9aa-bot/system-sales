@@ -160,6 +160,10 @@ def _reasoning_text(message: dict) -> str | None:
 #: collecting another 409. Nothing is learned in tests or in a healthy window, so a call that is
 #: not rate limited never waits.
 _KEY_WINDOW: dict[str, float] = {}
+#: Providers state the reset either bare ("42") or with a unit ("60s"), and a value the parser
+#: refuses silently became a 2-second retry against a 60-second window — three attempts, then a
+#: failed answer. Read the number, ignore the unit.
+_RESET_SECONDS = re.compile(r"^\s*([0-9]+(?:\.[0-9]+)?)")
 #: A hard limit must not hang a reply: past this the call fails fast and says why.
 _KEY_WINDOW_MAX_WAIT_SECONDS = 60.0
 
@@ -208,8 +212,8 @@ def _rate_limit_wait(response: httpx.Response, *, cap: float = 60.0) -> float | 
         if not raw:
             continue
         try:
-            seconds = float(raw.strip())
-        except ValueError:
+            seconds = float(_RESET_SECONDS.search(raw.strip()).group(1))
+        except (AttributeError, ValueError):
             continue
         if seconds > cap:
             return None
