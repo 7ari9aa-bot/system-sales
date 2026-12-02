@@ -68,8 +68,10 @@ def test_the_hints_stay_short_because_every_tool_is_paid_for_on_every_message() 
         + len(json.dumps(get_tool(n).args_schema.model_json_schema(), ensure_ascii=False))
         for n in T.SI_TOOLS
     )
-    # 7962 with eleven tools, 4988 with three; growing past this is a decision, not drift
-    assert chars < 5600, f"the tool descriptions and schemas grew to {chars} characters"
+    # 7962 with eleven tools, 4988 with three, 5838 once the three inventory ledger views
+    # (stock_movements, reservations, transfers) were added. Growing past this is a decision,
+    # not drift, so the ceiling moves with the views and by no more than they cost.
+    assert chars < 5900, f"the tool descriptions and schemas grew to {chars} characters"
 
 
 def test_the_shop_tool_never_invites_a_guessed_lookup():
