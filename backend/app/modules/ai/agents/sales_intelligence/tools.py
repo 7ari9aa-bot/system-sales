@@ -2092,8 +2092,23 @@ async def _si_inventory_health(
 
     # 1. Valuation by warehouse
     val_rows = (await session.execute(_sql(_VALUATION_SQL), params)).all()
-    total_units = sum(int(r.units) for r in val_rows)
+    valued_units = sum(int(r.units) for r in val_rows)
     total_value = sum(Decimal(str(r.value)) for r in val_rows)
+    # The cost layers only cover units whose cost was recorded, so summing them is NOT "how many
+    # pieces I have". Measured on production (fda0dbc4): a shop holding 200 pieces answered
+    # «الإجمالي المسجّل عندك في المخزون 0 قطعة» because every layer was missing a cost. The
+    # on-hand figure comes from the balances; the layered figure is named for what it is.
+    total_units = int(
+        (
+            await session.execute(
+                _sql(
+                    "SELECT COALESCE(SUM(b.on_hand), 0) AS units FROM inventory_balances b"
+                    " WHERE b.tenant_id = :tenant_id"
+                ),
+                {"tenant_id": str(tenant_id)},
+            )
+        ).scalar_one()
+    )
     valuation_by_warehouse = [
         {"warehouse": r.warehouse, "units": int(r.units), "value": str(Decimal(str(r.value)))}
         for r in val_rows[:limit]
@@ -2170,6 +2185,12 @@ async def _si_inventory_health(
         "dead stock = no sale in 90 days; low stock = at or under policy min_stock; "
         "expiring = lots expiring within 30 days; valuation = FIFO cost layers"
     )
+    if valued_units < total_units:
+        limitations.append(
+            f"units = every piece on hand ({total_units}); the valuation covers only the "
+            f"{valued_units} pieces that have a recorded cost, so a zero value is a missing "
+            "cost, not missing stock"
+        )
 
     store = _evidence_store()
     facts = _typed_facts(
@@ -2178,6 +2199,7 @@ async def _si_inventory_health(
         "inventory_health",
         [
             ("inventory_total_units", total_units, "count", {}),
+            ("inventory_valued_units", valued_units, "count", {}),
             ("inventory_total_value", total_value, "money", {}),
             ("inventory_dead_stock_count", len(dead_rows), "count", {}),
             ("inventory_dead_stock_value", total_dead_value, "money", {}),
@@ -2192,6 +2214,7 @@ async def _si_inventory_health(
         "summary": {
             "valuation": {
                 "total_units": total_units,
+                "valued_units": valued_units,
                 "total_value": str(total_value),
                 "by_warehouse": valuation_by_warehouse,
             },

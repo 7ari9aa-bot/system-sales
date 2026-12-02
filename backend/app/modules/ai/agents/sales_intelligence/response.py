@@ -646,7 +646,10 @@ def stock_scope_totals(facts_payload: list[dict] | dict) -> set[str]:
     for payload in payloads:
         if not isinstance(payload, dict):
             continue
-        if str(payload.get("id") or "") not in _STOCK_TOTAL_IDS:
+        # Facts carry the metric under "metric" and a per-call id with a random suffix
+        # (``stock_total_on_hand_a286e947``), so matching the id alone found nothing on production.
+        metric = str(payload.get("metric") or payload.get("id") or "")
+        if not metric.startswith(_STOCK_TOTAL_IDS):
             continue
         for run in _digit_runs(str(payload.get("value") or "")):
             totals.add(run)

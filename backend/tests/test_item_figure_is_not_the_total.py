@@ -155,6 +155,28 @@ def test_the_gate_reports_the_contradiction_through_validate_answer():
     assert any("stock total" in p for p in problems), problems
 
 
+def test_the_fact_shape_on_production_is_read():
+    """الحقائق بتحمل المقياس في "metric" والـid برقم عشوائي — الحارس لازم يقرا الشكل الحقيقي."""
+    live_shape = {
+        "facts": [
+            {
+                "id": "stock_total_on_hand_a286e947",
+                "metric": "stock_total_on_hand",
+                "value": "200",
+                "filters": {},
+            },
+            {
+                "id": "stock_total_available_ff784c88",
+                "metric": "stock_total_available",
+                "value": "195",
+                "filters": {},
+            },
+        ]
+    }
+    assert stock_scope_totals(live_shape) == {"200", "195"}
+    assert stock_total_contradiction("الإجمالي المسجّل عندك في المخزون 0 قطعة.", {"200", "195"})
+
+
 def test_every_rewrite_is_checked_for_a_stock_total_too():
     import inspect
 
