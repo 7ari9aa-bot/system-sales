@@ -9,6 +9,11 @@ import { createPortal } from "react-dom";
 import { useOptionalLang, useOptionalT } from "@/lib/i18n";
 import VoiceStage from "./agent/VoiceStage";
 import { prefersReducedMotion } from "./orb/VoiceOrb";
+import { SCENE_PALETTE } from "./orb/palette";
+
+// خلفية الشاشة تدرّج من توكنز theme.css بعد التحويل (skyTop = خطوة نغمية واحدة فوق
+// الخلفية، skyBottom = الخلفية نفسها) — مش درجتين مكتوبين بالإيد.
+const SCREEN_BACKGROUND = `linear-gradient(180deg, ${SCENE_PALETTE.skyTop} 0%, ${SCENE_PALETTE.skyBottom} 100%)`;
 
 const RING = "voice-ring";
 const BLOB = "voice-blob";
@@ -199,7 +204,8 @@ export default function VoiceScreen({
       aria-label={t("voice.dialog", "مكالمة صوتية")}
       onClick={onGesture ?? undefined}
       dir={direction}
-      className="fixed inset-0 z-[80] flex h-[100dvh] w-screen flex-col items-center justify-center overflow-hidden bg-[linear-gradient(180deg,#0e1b1a_0%,#0b1514_45%,#081211_100%)] text-white"
+      style={{ backgroundImage: SCREEN_BACKGROUND }}
+      className="fixed inset-0 z-[80] flex h-[100dvh] w-screen flex-col items-center justify-center overflow-hidden text-white"
     >
       <style>{`
         @keyframes ${RING} { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
