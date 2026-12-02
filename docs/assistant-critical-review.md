@@ -159,3 +159,21 @@
 **القياس بعد النشر (`5fcfd1f835` على الخدمتين، `/readyz` 200):** صفر 409 في 3 أسئلة ورا بعض — كان 409 على التالت والرابع. لكن الزمن بقى 67.6 و8.4 و72.6 ثانية لما الاتنين يكونوا مقفولين، والانتظار ده **وقت ضايع بلا شغل**، مش تحليل.
 
 **القيد الحسابي اللي مش كود:** الحد 5 نداءات/دقيقة **لكل موديل لكل مزوّد**، والرد الواحد بياخد نداءين (جولة أداة + جولة إجابة). مسارين = 10 نداءات/دقيقة = **5 إجابات في الدقيقة كحد أقصى**، وأي سؤال زيادة بيستنى. الحل مش انتظار أطول ولا مسار تالت ضعيف في الاستدعاء: إما **باقة أعلى على الـgateway**، أو **مفتاح حساب تاني** (نفس المفتاح اللي في الإنتاج هو اللي في الساندبوكس — مفيش مسار مجاني تاني)، أو **تقليل النداءات لنداء واحد لكل إجابة** (الراوتر الحتمي اللي اتبني قبل كده: 5.5 ث بنداء واحد).
+
+### F-02b — «GPT Luna 6»: الموديل موجود، والقيد على حساب الـgateway مش على الموديل
+
+`openai/gpt-6-luna` (0.10/0.50 دولار لكل مليون توكن، 1.1M context، Tool Use، Vision) موجود في كتالوج Vercel AI Gateway، **ومش في WaveSpeed**. النداء الحقيقي بمفتاح الإنتاج:
+
+```
+POST https://ai-gateway.vercel.sh/v1/chat/completions   model=openai/gpt-6-luna
+→ HTTP 403 {"message":"Free tier users do not have access to this model.
+   Buy AI Gateway Credit at https://vercel.com/d?to=/[team]/~/ai-gateway?modal=top-up"}
+```
+
+مسح للموديلات على نفس المفتاح: `openai/gpt-6-luna` 403، `anthropic/claude-fable-5` 403، `google/gemini-2.5-flash` 200، `openai/gpt-4.1-mini` 200، `alibaba/qwen3.8-omni-flash` 200. يعني المفتاح سليم والقيد على الباقة.
+
+**من وثائق Vercel نفسها** (`vercel.com/docs/ai-gateway/pricing`):
+- Free tier = 5 دولار/شهر، **«a subset of models, not the full catalog»**، و**«rate limited per model, with lower limits than the paid tier»**، وBYOK «not available».
+- Paid tier = شراء AI Gateway Credits → **كل الموديلات + حدود أعلى + BYOK**.
+
+**الخلاصة اللي بتغيّر التشخيص:** الـ5 نداءات/دقيقة **حد Free tier لكل موديل**، مش سقف المزوّد ولا سقف الموديل. شراء أي رصيد على الـgateway بيرفع الحد ويفتح luna ويفتح BYOK (يعني نقدر نحط مفتاح OpenAI بتاعنا ونشيل الوسيط). ده أرخص وأسرع من أي التفاف كود.
