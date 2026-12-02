@@ -891,3 +891,66 @@ async def test_chat_14_a_tool_that_throws_is_contained_and_correlated(
     assert str(row.run_id) in logged or any(
         getattr(r, "run_id", None) == str(row.run_id) for r in caplog.records
     ), "the failure log carries no run id to correlate with"
+
+
+# --------------------------------------------------------------- chat-16
+@pytest.mark.asyncio
+async def test_chat_16_one_shop_never_reads_another_shops_numbers(db, tenant_ctx):
+    """chat-16: a session bound to shop B sees B's figures, and only B's."""
+    from app.core.db import bind_tenant
+    from app.modules.identity.models import Tenant
+
+    shop_a = tenant_ctx.tenant_id
+    shop_b = Tenant(slug=f"t-{NOW.timestamp():.0f}-b", name="متجر ب")
+    db.add(shop_b)
+    await db.flush()
+
+    async def _seed(tenant_id, count: int, each: str) -> None:
+        tag = str(tenant_id)[-4:]
+        buyer = Customer(tenant_id=tenant_id, name=f"مشتري {tag}")
+        db.add(buyer)
+        await db.flush()
+        for index in range(count):
+            db.add(
+                Order(
+                    tenant_id=tenant_id,
+                    number=f"{tag}-{index}",
+                    customer_id=buyer.id,
+                    status="delivered",
+                    grand_total=Decimal(each),
+                    placed_at=NOW - timedelta(days=3),
+                )
+            )
+        await db.flush()
+
+    async def _count(tenant_id) -> int:
+        return int(
+            (
+                await db.execute(
+                    sa.text(
+                        "SELECT count(*) FROM orders WHERE tenant_id = :t AND deleted_at IS NULL"
+                    ),
+                    {"t": tenant_id},
+                )
+            ).scalar_one()
+        )
+
+    await _seed(shop_a, 1, "100.00")
+    assert await _count(shop_a) == 1
+
+    # RLS refuses B's rows on a session bound to A, so each shop is seeded under its own binding.
+    await bind_tenant(db, shop_b.id)
+    await _seed(shop_b.id, 3, "200.00")
+    # Even a plain count sees only the bound shop's rows: the difference the test insists on.
+    assert await _count(shop_b.id) == 3
+
+    with asking_with({"orders:read", "analytics:read"}):
+        b_result = await _metric(db, shop_b.id, mode="value", metric_name="orders_placed", days=30)
+
+    await bind_tenant(db, shop_a)
+    assert await _count(shop_a) == 1
+    with asking_with({"orders:read", "analytics:read"}):
+        a_result = await _metric(db, shop_a, mode="value", metric_name="orders_placed", days=30)
+
+    assert float(_fact(b_result, "orders_placed")) == 3.0
+    assert float(_fact(a_result, "orders_placed")) == 1.0
