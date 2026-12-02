@@ -517,8 +517,16 @@ def _schedule_title_upgrade(ctx, thread, user_row) -> None:
 
     async def _run() -> None:
         from app.core.db import get_sessionmaker
+        from app.modules.ai.budget import SHORT_TRANSACTION_FLAG
 
         async with get_sessionmaker()() as background:
+            # The title is written by a model call, and that call reserves budget. This
+            # session is not a turn, so nothing marked it long-lived: the reservation took
+            # the shop's advisory lock inside this transaction and held it for the whole
+            # title call. Measured in production: question two asked right after question one
+            # waited out BUDGET_LOCK_WAIT_SECONDS and died with RateLimitExceededError while
+            # the only other work in the shop was writing a title nobody waits for.
+            background.sync_session.info[SHORT_TRANSACTION_FLAG] = True
             await _upgrade_title(background, ctx, thread, user_row)
 
     task = asyncio.create_task(_run(), name="si.chat_title")
