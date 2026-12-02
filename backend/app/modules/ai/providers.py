@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 from dataclasses import dataclass, field
 
@@ -24,6 +25,8 @@ import httpx
 
 from app.core.errors import ExternalProviderError, ValidationError
 from app.core.net_guard import assert_public_url as _net_guard_assert_public_url
+
+logger = logging.getLogger(__name__)
 
 _TIMEOUT_SECONDS = 120.0  # reasoning models with tool schemas can be slow
 _VISION_TIMEOUT_SECONDS = 15.0  # the image tool budget (§19) is 8s; transport headroom
@@ -175,6 +178,7 @@ class AIProvider:
         tools: list[dict] | None = None,
         temperature: float = 0.7,
         max_tokens: int | None = None,
+        disable_thinking: bool = False,
         _client: httpx.AsyncClient | None = None,
     ) -> ChatCompletionResult:
         # S6 egress guard FIRST: the URL is built from it, so a blocked host
@@ -189,10 +193,18 @@ class AIProvider:
             payload["max_tokens"] = max_tokens
         if tools:
             payload["tools"] = tools
+        if disable_thinking:
+            # A thinking model spends most of its output tokens before the first visible word:
+            # measured on the production model, a four-word answer cost 126 output tokens and
+            # 4.1s with thinking against 56 tokens and 1.8s without. Output tokens are the wait
+            # (the timing report put 1,733 tokens in one round at 29.2s), so the flag is sent and
+            # dropped again below if this provider does not accept it.
+            payload["enable_thinking"] = False
 
         client, owned = _acquire_client(_client)
         try:
             response = None
+            dropped_thinking = False
             for attempt in range(2):  # one retry for transient provider load
                 try:
                     response = await client.post(url, json=payload, headers=_auth_headers(api_key))
@@ -203,6 +215,21 @@ class AIProvider:
                     raise ExternalProviderError(f"chat request failed: {exc}") from exc
                 if response.status_code in (429, 502, 503) and attempt == 0:
                     await asyncio.sleep(2)
+                    continue
+                if (
+                    response.status_code == 400
+                    and not dropped_thinking
+                    and "enable_thinking" in payload
+                    and "enable_thinking" in response.text
+                ):
+                    # This provider refuses the field by name. A model that cannot switch its
+                    # thinking off still has to answer, so the flag is dropped and the same
+                    # request goes again rather than the whole turn failing on an optimisation.
+                    logger.warning(
+                        "ai.thinking_flag_refused model=%s body=%s", model, response.text[:200]
+                    )
+                    payload.pop("enable_thinking", None)
+                    dropped_thinking = True
                     continue
                 break
             assert response is not None
