@@ -513,3 +513,38 @@ async def test_a_rate_limited_gateway_is_waited_out_not_turned_into_a_lost_answe
     assert result.content == "بعتذر، ثانية واحدة"
     assert len(calls) == 2, "the rate-limited call must be retried, not surfaced"
     assert slept == [1.0], "the wait must honour the gateway's own reset header"
+
+
+async def test_a_long_rate_limit_reset_is_refused_instead_of_parking_the_owner(
+    db, tenant_ctx, monkeypatch
+):
+    """A 40-second reset would leave the owner watching a spinner for nothing: fail fast."""
+    monkeypatch.setattr(ai_gateway, "get_settings", lambda: _StubSettings())
+    calls: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(
+            409,
+            json={"error": {"message": "rate limited"}},
+            headers={"x-ratelimit-reset": "40"},
+        )
+
+    slept: list[float] = []
+
+    async def _fake_sleep(seconds: float) -> None:
+        slept.append(seconds)
+
+    monkeypatch.setattr("app.modules.ai.providers.asyncio.sleep", _fake_sleep)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(ExternalProviderError):
+            await AIGateway().chat(
+                db,
+                tenant_ctx.tenant_id,
+                alias="fast",
+                messages=[{"role": "user", "content": "كام مبيعات الشهر؟"}],
+                _client=client,
+            )
+
+    assert len(calls) == 1 and slept == [], "a reset beyond the cap must not be waited out"
