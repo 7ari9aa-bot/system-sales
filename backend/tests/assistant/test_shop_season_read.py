@@ -166,3 +166,31 @@ async def test_a_season_on_a_read_that_has_none_is_refused(tenant_ctx, db):
     with asking_with(OWNER), pytest.raises(ValidationError) as caught:
         await _si_shop(db, tenant_ctx.tenant_id, view="refunds", season="SS26")
     assert "SS26" not in str(caught.value) or "stock" in str(caught.value)
+
+
+async def test_a_season_the_shop_never_used_says_so_instead_of_zero(tenant_ctx, db):
+    """موسم مش مسجّل مش «صفر مبيعات»: الرد لازم يقول الموسومات اللي موجودة فعلًا.
+
+    القياس الحي على الإنتاج: «مبيعات موسم SS26 كانت كام؟» رجع نص «الرد ما عدّاش مراجعة
+    الأرقام» لأن قراءة الموسم رجعت فاضية بلا حقيقة، فالنموذج ما لقاش رقم يستند عليه.
+    الحقيقة الناقصة هي نفسها اللي لازم تتقال: المحل مفيهوش حاجة باللافتة دي.
+    """
+    await _seed(db, tenant_ctx.tenant_id)
+
+    with asking_with(OWNER):
+        shelf = await _si_shop(db, tenant_ctx.tenant_id, view="stock", season="FW25")
+        sales = await _si_shop(db, tenant_ctx.tenant_id, view="products", season="FW25")
+
+    for payload in (shelf, sales):
+        note = " ".join(payload["limitations"])
+        assert "FW25" in note
+        assert "SS26" in note and "FW26" in note, "الموسومات المسجلة لازم تتسمى"
+        assert "not a zero sale" in note, "ممنوع تتقال صفر مبيعات"
+
+
+async def test_a_season_that_matches_says_what_it_left_out(tenant_ctx, db):
+    await _seed(db, tenant_ctx.tenant_id)
+    with asking_with(OWNER):
+        shelf = await _si_shop(db, tenant_ctx.tenant_id, view="stock", season="SS26")
+    note = " ".join(shelf["limitations"])
+    assert "SS26" in note and "other seasons are not included" in note

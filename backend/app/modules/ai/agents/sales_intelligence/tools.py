@@ -1751,6 +1751,10 @@ async def _si_top_products(
                 "revenue": str(row.revenue),
             }
         )
+    limitations = [f"showing at most {limit} variants in this window"]
+    if wanted_season:
+        seasons = await _shop_seasons(session, tenant_id)
+        limitations.append(_season_note(wanted_season, seasons, bool(products)))
     store = EvidenceStore()
     facts = _typed_facts(
         store,
@@ -1782,7 +1786,7 @@ async def _si_top_products(
         "capability": "top_products",
         "status": "ok",
         "summary": {"entries": products},
-        "limitations": [f"showing at most {limit} variants in this window"],
+        "limitations": limitations,
         "facts": facts,
     }
 
@@ -1852,6 +1856,37 @@ def _stock_row(row) -> dict:
     }
 
 
+#: The season labels the shop actually uses. A season read that matches nothing is a real answer
+#: ("this shop has no SS26"), and the only honest way to say it is with the labels that DO exist —
+#: otherwise the model has no number to stand on and the number gate refuses its draft.
+_SEASONS_SQL = (
+    "SELECT DISTINCT TRIM(p.season) AS season FROM products p"
+    " WHERE p.tenant_id = :tenant_id AND p.status = 'active'"
+    "  AND p.season IS NOT NULL AND TRIM(p.season) <> ''"
+    " ORDER BY season LIMIT 24"
+)
+
+
+async def _shop_seasons(session: AsyncSession, tenant_id: uuid.UUID) -> list[str]:
+    rows = (await session.execute(_sql(_SEASONS_SQL), {"tenant_id": str(tenant_id)})).all()
+    return [r.season for r in rows if r.season]
+
+
+def _season_note(wanted: str, seasons: list[str], matched: bool) -> str:
+    """What to tell the model when a season was asked for: what matched, and what exists."""
+    if matched:
+        return f"filtered to the season the shop labels {wanted!r}; other seasons are not included"
+    if seasons:
+        return (
+            f"the shop has no active product labelled {wanted!r} — the seasons it does label are: "
+            f"{', '.join(seasons)}. This is not a zero sale: nothing carries that label."
+        )
+    return (
+        "the shop labels no season on any product, so a season cannot be filtered: the owner can "
+        "set a season per product. Nothing was measured for the season asked for."
+    )
+
+
 async def _si_stock_status(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -1900,6 +1935,9 @@ async def _si_stock_status(
     shown_items = sorted(items, key=lambda x: x["available"])[:limit]
 
     limitations = []
+    if wanted_season:
+        seasons = await _shop_seasons(session, tenant_id)
+        limitations.append(_season_note(wanted_season, seasons, bool(items)))
     for name, total, shown in (
         ("running low", len(low), shown_low),
         ("out of stock", len(out), shown_out),
