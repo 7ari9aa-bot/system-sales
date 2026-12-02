@@ -7,18 +7,29 @@ const STORAGE_KEY = "salesos.lang";
 
 const I18nContext = createContext(null);
 
-export function I18nProvider({ children }) {
-  const [lang, setLang] = useState(() => {
+/** @param {object} props
+ *  @param {string} [props.forceLang] pin the content language for a subtree. The assistant uses
+ *  this: the model answers in the shop's language (Arabic), so an English shell around an Arabic
+ *  answer reads as two products on one screen (Nielsen Norman heuristic #2, match between the
+ *  system and the real world). A pinned subtree never writes the stored preference.
+ */
+export function I18nProvider({ children, forceLang }) {
+  const [storedLang, setStoredLang] = useState(() => {
     if (typeof window === "undefined") return "en";
     return localStorage.getItem(STORAGE_KEY) || "en";
   });
+  const lang = forceLang || storedLang;
+  const setLang = useCallback((next) => {
+    if (!forceLang) setStoredLang(next);
+  }, [forceLang]);
 
   useEffect(() => {
+    if (forceLang) return;
     localStorage.setItem(STORAGE_KEY, lang);
     document.documentElement.setAttribute("data-lang", lang);
     // Layout direction is ALWAYS LTR by product decision. Only content language changes.
     document.documentElement.setAttribute("dir", "ltr");
-  }, [lang]);
+  }, [lang, forceLang]);
 
   const t = useCallback(
     (key, varsOrFallback) => {

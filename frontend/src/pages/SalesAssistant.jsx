@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import Logo from "@/components/dashboard/Logo";
+import { I18nProvider } from "@/lib/i18n";
 import Composer from "@/components/salesAssistant/Composer";
 import { sendErrorMessageKey } from "@/lib/assistantSendError";
 import MemoryPanel from "@/components/salesAssistant/MemoryPanel";
@@ -440,7 +441,8 @@ export default function SalesAssistant() {
   );
 
   return (
-    <div
+    <I18nProvider forceLang="ar">
+      <div
       data-testid="assistant-workspace"
       className={`flex h-full min-h-0 w-full overflow-hidden bg-background ${dragging ? "select-none" : ""}`}
     >
@@ -540,5 +542,6 @@ export default function SalesAssistant() {
           </>
         )}
     </div>
+      </I18nProvider>
   );
 }
