@@ -77,7 +77,7 @@ def test_the_row_reads_as_one_situation(scenario) -> None:
     assert scenario.category in REQUIRED_CATEGORIES
 
 
-def test_a_deferred_row_states_its_reason_and_is_a_strict_xfail() -> None:
+def test_a_deferred_row_states_its_reason_and_is_a_strict_xfail() -> None:  # noqa: D401
     """A row that is not green must say why, and its test must fail the day it is fixed.
 
     Without this, ``deferred`` is a place to park an unfinished row where nobody looks again.
@@ -85,8 +85,11 @@ def test_a_deferred_row_states_its_reason_and_is_a_strict_xfail() -> None:
     from pathlib import Path
 
     tests_root = Path(__file__).resolve().parents[1]
+    # The matrix has no deferred row today: both-06 was the last one and it closed when the
+    # analytics reads were bound to the active workspace. The guard stays because ``deferred`` is
+    # still a field a future row can use — it just no longer demands that something be parked in
+    # it. Demanding one would push the next person to defer a row that is actually green.
     deferred = [row for row in SCENARIOS if row.deferred]
-    assert deferred, "no row is deferred — drop this guard if that is now true forever"
 
     for row in deferred:
         assert row.deferred.strip(), f"{row.id} is deferred with an empty reason"

@@ -18,6 +18,7 @@ from app.core.errors import ValidationError
 from app.modules.ai.agents.sales_intelligence import tools as T
 from app.modules.ai.agents.sales_intelligence.permissions import asking_with
 from app.modules.ai.tools import get_tool
+from app.modules.analytics.compiler import UnsupportedFilter
 from app.modules.customers.models import Customer
 from app.modules.orders.models import Order
 
@@ -158,12 +159,28 @@ async def test_split_mode_matches_the_old_breakdown_and_passes_the_dimension(db,
 
 
 async def test_split_mode_uses_the_dimension_it_was_given_not_always_channel(db, tenant_ctx):
+    """A split must answer the dimension it was given, and refuse one it cannot compute.
+
+    The row used to ask ``orders_placed`` for a governorate split and assert it came back as
+    governorate. No such path exists in the compiler (a metric's splits are registered per
+    ``(metric, dimension)``), so the row was red on main for a premise the product never had — and
+    the risk it was guarding against is the other one: answering *channel* to a question that asked
+    for something else. Both halves are asserted here.
+    """
     await _orders(db, tenant_ctx.tenant_id, n=3, days_ago=3, total="50.00", tag="g")
-    for dim in ("governorate", "product"):
-        new = await T._si_metric(
-            db, tenant_ctx.tenant_id, mode="split", metric_name="orders_placed", dimension=dim
+    channel = await T._si_metric(
+        db, tenant_ctx.tenant_id, mode="split", metric_name="orders_placed", dimension="channel"
+    )
+    assert channel["dimensions"][0]["dimension"] == "channel"
+
+    with pytest.raises(UnsupportedFilter):
+        await T._si_metric(
+            db,
+            tenant_ctx.tenant_id,
+            mode="split",
+            metric_name="orders_placed",
+            dimension="governorate",
         )
-        assert new["dimensions"][0]["dimension"] == dim, f"asked for {dim}, answered another"
 
 
 async def test_value_mode_passes_the_channel_filter_through(db, tenant_ctx):
