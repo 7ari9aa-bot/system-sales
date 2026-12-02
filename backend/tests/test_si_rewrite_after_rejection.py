@@ -18,6 +18,7 @@ from app.modules.ai.agents.sales_intelligence.agent import run_sales_analysis
 from app.modules.ai.agents.sales_intelligence.coverage import (
     build_rejection_instruction,
     free_numbers_in,
+    rewrite_output_budget,
 )
 from app.modules.ai.gateway import AIGateway
 from app.modules.ai.models import AgentRun
@@ -35,7 +36,7 @@ def _model(monkeypatch, replies, *, explode_on: int | None = None):
     calls: list[dict] = []
 
     async def fake(self, session, tenant_id, *, alias, messages, tools=None, **kwargs):
-        calls.append({"messages": messages, "tools": tools})
+        calls.append({"messages": messages, "tools": tools, "max_tokens": kwargs.get("max_tokens")})
         if explode_on is not None and len(calls) == explode_on:
             raise RuntimeError("boom")
         text = replies[min(len(calls), len(replies)) - 1]
@@ -284,3 +285,30 @@ def test_the_instruction_passes_the_shared_inbound_guard():
     from app.modules.ai.agents.sales_intelligence.coverage import build_rejection_instruction
 
     assert screen_inbound(build_rejection_instruction(["17"], ["0", "5"])).decision == "allow"
+
+
+def test_the_rewrite_is_not_handed_more_output_room_than_the_draft_needs():
+    """Output tokens are generated one after another, so their count is the wait itself.
+
+    The second call used to carry the agent's whole output ceiling for a two-line answer. OpenAI's
+    latency guide and Anthropic's latency page both name output length as the lever: generating
+    fewer tokens shortens the wait roughly in proportion. The budget is derived from the draft, so
+    it can never cut a rewrite short that legitimately grows a little.
+    """
+    assert rewrite_output_budget("", 2000) == 160
+    assert rewrite_output_budget("كلمة", 2000) == 160
+    short = rewrite_output_budget(" ".join(["كلمة"] * 40), 2000)
+    assert 160 <= short < 2000
+    long = rewrite_output_budget(" ".join(["كلمة"] * 2000), 2000)
+    assert long == 2000  # the agent's own cap still wins
+    assert rewrite_output_budget(" ".join(["كلمة"] * 2000), 300) == 300
+
+
+async def test_the_second_call_spends_less_room_than_the_first(db, tenant_ctx, monkeypatch):
+    calls = _model(monkeypatch, [LOOSE, CLEAN])
+    await _ask(db, tenant_ctx)
+    assert len(calls) == 2, calls
+    first, second = calls[0]["max_tokens"], calls[1]["max_tokens"]
+    assert second is not None and first is not None
+    assert second <= rewrite_output_budget(LOOSE, first)
+    assert second < first

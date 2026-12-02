@@ -212,6 +212,23 @@ def build_corrective_instruction(gaps: list[str]) -> str:
 _FREE_NUMBER_PREFIX = "free number in answer: "
 
 
+def rewrite_output_budget(draft: str, ceiling: int) -> int:
+    """How many output tokens a rewrite of ``draft`` may spend.
+
+    A rewrite says the same thing with the loose number fixed, so it cannot need more room than the
+    draft it replaces plus slack. Sending the agent's whole output ceiling made the second call pay
+    for room it never uses: output tokens are generated one after another, so they are what the
+    owner waits for. OpenAI's latency guide puts it plainly — generating fewer tokens is one of the
+    highest-impact latency moves, and halving the output can roughly halve the wait; Anthropic's
+    latency page says the same (trim output, not just the prompt).
+
+    ``ceiling`` is the agent's own cap and is never exceeded.
+    """
+    words = len(draft.split())
+    needed = int(words * 1.6) + 120
+    return max(160, min(int(ceiling), needed))
+
+
 def _turn_so_far(
     history: list[dict[str, str]] | None, question: str, draft: str
 ) -> list[dict[str, str]]:
@@ -347,7 +364,7 @@ async def regenerate_on_rejected_answer(
                 messages=messages,
                 tools=None,  # the rewrite reuses the gathered evidence only
                 temperature=float(agent.temperature),
-                max_tokens=agent.max_output_tokens,
+                max_tokens=rewrite_output_budget(draft, agent.max_output_tokens),
                 agent_id=agent_id,
                 run_id=run_id,
             )
