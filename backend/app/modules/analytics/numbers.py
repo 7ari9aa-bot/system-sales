@@ -29,6 +29,14 @@ _FORMATS = frozenset(
     {"int", "money", "pct", "pct_points", "date", "date_range", "delta_money", "delta_pct", "count"}
 )
 
+#: A numeral as it appears in prose, sign included. The minus is part of the
+#: number: a loss of 1400 and a gain of 1400 are different measurements, and a
+#: gate that reads them as one lets an answer flip the sign of a real fact. The
+#: lookbehind keeps the hyphen inside "2026-09-17" or "12-14" from becoming a
+#: second numeral.
+_DIGIT = r"[0-9\u0660-\u0669]"
+NUMERAL_RE = re.compile(rf"(?<!{_DIGIT})[-\u2212]?{_DIGIT}[{_DIGIT[1:-1]}.,%]*")
+
 #: Non-measuring expressions that may contain number WORDS without a fact.
 #: Counting expressions ("3 قطع") are NOT here — those need a fact.
 LINGUISTIC_ALLOWLIST = ("يومين", "موديلين", "أول", "أسبوعين", "شهرين", "نص")
@@ -126,5 +134,4 @@ def free_numerals(
     cleaned = rendered_text
     for token in allowlist:
         cleaned = cleaned.replace(token, "")
-    digit_runs = re.findall(r"[0-9٠-٩][0-9٠-٩.,%]*", cleaned)
-    return [run for run in digit_runs if run not in (".", ",", "%")]
+    return [run for run in NUMERAL_RE.findall(cleaned) if run not in (".", ",", "%")]

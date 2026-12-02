@@ -9,16 +9,13 @@ wrongly, measured directly against `validate_answer`:
 3. a percentage passes only when its digit run is a measured fact,
 4. a rounded measurement is rejected (a rounded figure is a different number),
 5. Arabic-Indic digits are read as the same measurement,
-6. a negative fact loses its sign — logged here as the open defect F-03.3.
+6. a negative fact keeps its sign, so a loss never reads as a gain (F-03.3).
 
-The last one is written as the behaviour the gate *should* have and marked
-xfail(strict=True): the day the sign is carried, this file turns red and the
-marker has to come off.
+The sixth used to be xfail(strict=True) against the open defect; the marker is
+gone because the sign is now part of the numeral on both sides of the gate.
 """
 
 from __future__ import annotations
-
-import pytest
 
 from app.modules.ai.agents.sales_intelligence.response import (
     allowed_numbers_from_facts,
@@ -59,10 +56,6 @@ def test_arabic_indic_digits_are_the_same_measurement():
     assert validate_answer("مبيعاتك ١١١٢.٩٨ جنيه.", _allowed(), []) == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="F-03.3: allowed_numbers_from_facts drops the minus, so a loss reads as a gain",
-)
 def test_a_negative_fact_does_not_allow_its_positive_twin():
     allowed = allowed_numbers_from_facts({"revenue_delta": "-1400"})
     assert validate_answer("الفرق -1400 جنيه.", allowed, []) == []

@@ -19,7 +19,7 @@ import re
 from decimal import Decimal, InvalidOperation
 
 from app.modules.analytics.contracts import AnswerDraft, Finding
-from app.modules.analytics.numbers import free_numerals
+from app.modules.analytics.numbers import NUMERAL_RE, free_numerals
 from app.modules.analytics.validators import validate_response
 
 _SAFE_HEADER = "ده اللي البيانات بتقوله دلوقتي:"
@@ -562,4 +562,5 @@ def allowed_numbers_from_facts(
 
 
 def _digit_runs(text: str) -> list[str]:
-    return re.findall(r"[0-9٠-٩][0-9٠-٩.,%]*", text)
+    """The numerals in ``text``, sign included — the same reading the gate applies to answers."""
+    return NUMERAL_RE.findall(text)
