@@ -567,3 +567,134 @@ async def test_chat_03_a_customer_by_name_returns_their_own_invoices(db, tenant_
     assert "مريم" in str(match)
     # The other customer's invoice is not part of her record.
     assert "999" not in str(match)
+
+
+# ---------------------------------------------------------------- chat-02
+@pytest.mark.asyncio
+async def test_chat_02_a_product_balance_equals_the_balance_table(db, tenant_ctx):
+    """chat-02: what the assistant says is left of an item is what the balance rows say."""
+    from app.modules.inventory.models import InventoryBalance, Warehouse
+
+    tid = tenant_ctx.tenant_id
+    warehouse = Warehouse(tenant_id=tid, name="المخزن", code="WH1")
+    db.add(warehouse)
+    await db.flush()
+    expected = {"SH-1": 7, "SH-2": 3}
+    for sku, on_hand in expected.items():
+        product = Product(tenant_id=tid, title=f"قميص {sku}", slug=sku.lower(), status="active")
+        db.add(product)
+        await db.flush()
+        variant = ProductVariant(
+            tenant_id=tid,
+            product_id=product.id,
+            sku=sku,
+            price=Decimal("200.00"),
+            is_active=True,
+        )
+        db.add(variant)
+        await db.flush()
+        db.add(
+            InventoryBalance(
+                tenant_id=tid,
+                warehouse_id=warehouse.id,
+                variant_id=variant.id,
+                on_hand=on_hand,
+                reserved=1,
+            )
+        )
+    await db.flush()
+
+    with asking_with({"orders:read", "inventory:read"}):
+        result = await _shop(db, tid, view="stock", limit=25)
+
+    assert result["status"] in {"ok", "partial"}
+    items = {row["sku"]: row for row in result["summary"]["items"]}
+    for sku, on_hand in expected.items():
+        # available = on_hand - reserved: one unit of each is held, so the shelf says so.
+        assert items[sku]["available"] == on_hand - 1
+        assert items[sku]["on_hand"] == on_hand
+
+
+# ---------------------------------------------------------------- chat-22
+@pytest.mark.asyncio
+async def test_chat_22_an_exhausted_budget_refuses_before_any_provider_call(
+    db, tenant_ctx, monkeypatch
+):
+    """chat-22: at the cap the request is refused with a reason the user can read."""
+    import app.modules.ai.budget as budget_module
+    from app.core.errors import RateLimitExceededError
+    from app.modules.ai.budget import AIBudgetExhaustedError, reserve_budget
+    from app.modules.ai.models import BudgetPolicy
+
+    policy = BudgetPolicy(
+        tenant_id=tenant_ctx.tenant_id,
+        period="monthly",
+        hard_cap=Decimal("10"),
+        on_exceed="block",
+    )
+    db.add(policy)
+    await db.flush()
+
+    async def _at_the_cap(_session, _tenant_id, *, agent_id=None):
+        return Decimal("10")
+
+    monkeypatch.setattr(budget_module, "_month_spend", _at_the_cap)
+    monkeypatch.setattr(budget_module, "_reserved_spend", _at_the_cap)
+
+    with pytest.raises(AIBudgetExhaustedError) as refused:
+        await reserve_budget(db, tenant_ctx.tenant_id, estimated_cost=Decimal("0.01"))
+
+    # The refusal has to reach the user as a stated reason, not a 500: the API layer maps this
+    # error type to a rate-limit answer with its message.
+    assert isinstance(refused.value, RateLimitExceededError)
+    assert str(refused.value).strip(), "a refusal without a reason is not a user-facing refusal"
+
+    # And the stop is durable: the second attempt is refused without asking the spend again.
+    async def _zero(_session, _tenant_id, *, agent_id=None):
+        return Decimal("0")
+
+    monkeypatch.setattr(budget_module, "_month_spend", _zero)
+    monkeypatch.setattr(budget_module, "_reserved_spend", _zero)
+    with pytest.raises(AIBudgetExhaustedError):
+        await reserve_budget(db, tenant_ctx.tenant_id, estimated_cost=Decimal("0.01"))
+
+
+# ---------------------------------------------------------------- chat-06
+@pytest.mark.asyncio
+async def test_chat_06_a_split_adds_up_to_the_total_it_splits(db, tenant_ctx):
+    """chat-06: the parts of a breakdown sum to the same window's total, to the piastre."""
+    tid = tenant_ctx.tenant_id
+    buyer = Customer(tenant_id=tid, name="مشتري التقسيم")
+    db.add(buyer)
+    await db.flush()
+    for number, channel, total in (
+        ("SP-1", "pos", "120.00"),
+        ("SP-2", "pos", "80.00"),
+        ("SP-3", "web", "300.00"),
+    ):
+        db.add(
+            Order(
+                tenant_id=tid,
+                number=number,
+                customer_id=buyer.id,
+                status="delivered",
+                grand_total=Decimal(total),
+                channel=channel,
+                placed_at=NOW - timedelta(days=5),
+            )
+        )
+    await db.flush()
+
+    with asking_with({"orders:read", "analytics:read"}):
+        total_result = await _metric(db, tid, mode="value", metric_name="orders_placed", days=30)
+        split_result = await _metric(
+            db, tid, mode="split", metric_name="orders_placed", dimension="channel", days=30
+        )
+
+    total = Decimal(str(_fact(total_result, "orders_placed")))
+    parts = split_result["dimensions"]
+    assert len(parts) == 1
+    rows = parts[0]["entries"]
+    summed = sum(Decimal(str(row["value"])) for row in rows)
+    assert abs(summed - total) < Decimal("0.01"), f"{summed} != {total}"
+    assert summed == Decimal(3)
