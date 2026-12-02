@@ -73,9 +73,34 @@ class require_ai_entitlement:
 
 
 AIEntitledCtx = Annotated[TenantContext, Depends(require_ai_entitlement())]
+
+
+class require_analytics_ai:
+    """``analytics:read`` AND the AI plan entitlement, as ONE dependency.
+
+    Two ``Depends`` on a single ``Annotated`` alias is not two gates. FastAPI keeps only the
+    LAST dependency of an annotated parameter (``fastapi/dependencies/utils.py`` →
+    ``analyze_param`` → ``fastapi_specific_annotations[-1]``), so the alias below — written as
+    ``Depends(require_permission("analytics:read"))`` followed by
+    ``Depends(require_ai_entitlement())`` — enforced the plan gate and silently dropped the
+    permission. An entitled member with no ``analytics:read`` could therefore read the
+    sales analysis and post to the assistant, which the single-permission ``AnalyticsCtx``
+    beside it refuses.
+
+    Composing the two checks in one callable puts both back in the route's dependency tree.
+    The order is deliberate: a caller without the permission is refused for the permission,
+    not told about the plan, which is what the plain permission routes already answer.
+    ``code`` and ``capability`` stay introspectable so a route test can see both gates.
+    """
+
+    code = "analytics:read"
+    capability = "CanUseAI"
+
+    async def __call__(self, ctx: TenantCtxDep) -> TenantContext:
+        await require_permission(self.code)(ctx)
+        await require_ai_entitlement()(ctx)
+        return ctx
+
+
 # Analytics permission AND the AI plan entitlement in one dependency.
-AnalyticsAICtx = Annotated[
-    TenantContext,
-    Depends(require_permission("analytics:read")),
-    Depends(require_ai_entitlement()),
-]
+AnalyticsAICtx = Annotated[TenantContext, Depends(require_analytics_ai())]
