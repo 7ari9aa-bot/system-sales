@@ -59,6 +59,9 @@ LIVE: dict[str, str] = {
     "app.modules.voice.infrastructure.sql_store": "voice session persistence",
     "app.modules.voice.infrastructure.stream_grants": "grants for a stream ticket",
     "app.modules.voice.security.capabilities": "channel capabilities and the VOICE_TOOLS table",
+    "app.modules.voice.security.data_egress": (
+        "what may leave as audio; enforced by GptLiveConfig (runtime/gpt_live.py) on every session"
+    ),
     "app.modules.voice.domain.models": "session and turn models",
     "app.modules.voice.domain.states": "session states and the legal moves between them",
     "app.modules.voice.domain.personas": "persona defaults for a shop",
@@ -100,7 +103,6 @@ DEFERRED: dict[str, str] = {
     "app.modules.voice.domain.resilience": "resilience policy, unwired",
     "app.modules.voice.domain.routing": "call routing, unwired",
     "app.modules.voice.security.channel_identity": "channel identity resolution, unwired",
-    "app.modules.voice.security.data_egress": "egress policy, unwired",
     "app.modules.voice.security.identity_verification": "caller verification, unwired",
 }
 

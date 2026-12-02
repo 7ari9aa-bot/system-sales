@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from app.modules.voice.runtime.gpt_live import (
+    DEFAULT_MODEL,
     PCM_RATE,
     GptLiveConfig,
     GptLiveProtocolError,
@@ -179,7 +180,9 @@ async def test_an_async_transport_factory_is_awaited():
         return transport
 
     provider = GptLiveProvider(
-        GptLiveConfig(api_key="k", url="wss://example.test/live", model="m", voice="marin"),
+        GptLiveConfig(
+            api_key="k", url="wss://example.test/live", model=DEFAULT_MODEL, voice="marin"
+        ),
         factory,
     )
 

@@ -105,7 +105,6 @@ KNOWN_DEAD_MODULES: dict[str, str] = {
     "app.modules.voice.runtime.providers": _VOICE_UNWIRED_WHY,
     "app.modules.voice.runtime.recovery": _VOICE_UNWIRED_WHY,
     "app.modules.voice.security.channel_identity": _VOICE_UNWIRED_WHY,
-    "app.modules.voice.security.data_egress": _VOICE_UNWIRED_WHY,
     "app.modules.voice.security.identity_verification": _VOICE_UNWIRED_WHY,
     # Deliberately not wired yet: the mapping from route group to product, kept and coverage-tested
     # so that enforcement has no undecided route when the installation tables land. Its own

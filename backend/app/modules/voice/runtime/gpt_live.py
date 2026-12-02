@@ -30,7 +30,9 @@ DEFAULT_VOICE = "marin"
 
 
 class GptLiveUnavailable(Exception):
-    """No gateway credentials, so no voice session can be opened."""
+    """Voice cannot open with this configuration: no gateway credentials, or a provider/model the
+    egress policy does not approve. Either way there is no session to start, so callers release the
+    call slot and close rather than degrade to a different vendor."""
 
 
 class GptLiveProtocolError(Exception):
@@ -51,6 +53,25 @@ class GptLiveConfig:
             raise GptLiveUnavailable("a gateway key is required to open a voice session")
         if not self.model or not self.voice:
             raise GptLiveProtocolError("model and voice are both required")
+        # What leaves as audio goes to a third party that keeps it on its own terms. The policy in
+        # voice/security/data_egress.py is a reviewed decision, but a reviewed decision that nobody
+        # consults is a comment: `gpt_live_model` is an environment setting, so before this line a
+        # Northflank edit could point the caller's audio at a vendor and a model the policy never
+        # approved, and nothing would say a word. The check runs here because every session builds
+        # its config here, so no path can open one without passing it.
+        from app.modules.voice.security.data_egress import (
+            DataClass,
+            EgressDenied,
+            require_egress,
+        )
+
+        try:
+            # INTERNAL is the highest class the merchant assistant is approved to carry (the shop's
+            # own aggregate numbers). PII and CONFIDENTIAL stay denied by the policy table, so this
+            # is the strictest check the approved path can pass, not a relaxed one.
+            require_egress(provider="gpt_live", data_class=DataClass.INTERNAL, model=self.model)
+        except EgressDenied as denied:
+            raise GptLiveUnavailable(str(denied)) from denied
 
     @classmethod
     def from_settings(cls) -> GptLiveConfig | None:
