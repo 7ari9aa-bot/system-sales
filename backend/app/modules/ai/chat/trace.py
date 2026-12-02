@@ -132,27 +132,15 @@ async def _append(turn: _Turn, event: dict) -> None:
         if session is None:
             session = core_db.get_sessionmaker()()
             turn.session = session
-        # The bind and the write travel as ONE statement. Production measured ~60ms per round
-        # trip to the database, so binding, updating and committing separately cost ~180ms for
-        # every step of every answer; the timeline of a real turn shows 180-400ms between
-        # consecutive events that the model never spent. MATERIALIZED forces the setting to be
-        # applied before the UPDATE is executed, so the row-level policy still sees the tenant.
+        await bind_tenant(session, turn.tenant_id)
         await session.execute(
             text(
-                "WITH bound AS MATERIALIZED ("
-                "  SELECT set_config('app.tenant_id', :tid, true)"
-                ") "
                 "UPDATE ai_chat_messages "
                 "   SET trace = COALESCE(trace, '[]'::jsonb) "
                 "               || jsonb_build_array(CAST(:ev AS jsonb)) "
-                "  FROM bound "
                 " WHERE id = :id AND status = 'generating'"
             ),
-            {
-                "id": turn.message_id,
-                "ev": json.dumps(event, ensure_ascii=False),
-                "tid": str(turn.tenant_id),
-            },
+            {"id": turn.message_id, "ev": json.dumps(event, ensure_ascii=False)},
         )
         await session.commit()
     except Exception:  # noqa: BLE001 — a missed trace line must never cost the owner the answer
