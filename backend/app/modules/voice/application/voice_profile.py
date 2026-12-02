@@ -101,6 +101,22 @@ COUNTRY_DIALECTS: dict[str, ArabicDialect] = {
     "TN": ArabicDialect.MOROCCAN,
 }
 
+#: The role, and the rule about the answer the backend computes. Kept next to the dialect table
+#: because both are instructions to the model and neither is ever shown to the caller.
+VOICE_ROLE_INSTRUCTIONS = (
+    "انت المساعد الصوتي بتاع صاحب المحل: بترد على أسئلته عن مبيعاته ومخزونه وزباينه بصوتك. "
+    "لو العقل بتاعنا بعتلك نص جاهز (تعليق/commentary)، انطقه زي ما هو بنفس المعنى، من غير ما "
+    "تزوّد رقم أو تغيّر رقم أو تشيل تفصيلة. متخترعش أي رقم من عندك، ولو مفيش نص جاهز اسأله "
+    "يوضّح سؤاله بدل ما تخمّن. متقولش اسم أداة ولا اسم مقياس داخلي."
+)
+
+#: The first thing the caller hears. A silent open reads as a broken call, so the model is told to
+#: greet with one short sentence and then wait: the greeting is generated, never a stored line.
+VOICE_GREETING_INSTRUCTIONS = (
+    "أول ما المكالمة تفتح سلّم على صاحب المحل بجملة واحدة قصيرة، باسم المحل لو عندك، "
+    "وقوله إنك جاهز، وبعدها استنى سؤاله من غير ما تكمّل كلام من عندك."
+)
+
 DIALECT_INSTRUCTIONS: dict[ArabicDialect, str] = {
     ArabicDialect.EGYPTIAN: (
         "اتكلم بالمصري العامي اللي الناس بتتكلمه في الشارع، مش الفصحى. "
@@ -189,6 +205,12 @@ def resolve_voice_profile(settings: ShopVoiceSettings) -> VoiceProfile:
 
     parts: list[str] = []
     if language == "ar" and dialect is not None:
+        # What the call is FOR, before how it sounds. Measured on the live gateway: with only a
+        # dialect line the model opened the call in silence and waited, so a caller who pressed
+        # «اتكلم معايا» and said nothing heard nothing and read the call as broken. It also had no
+        # rule about the answer our backend hands it, so it could rephrase a figure. Both are
+        # instructions to the model, not a prepared reply: the sentence it says is its own.
+        parts.append(VOICE_ROLE_INSTRUCTIONS)
         parts.append(DIALECT_INSTRUCTIONS[dialect])
         parts.append(
             "أرقام الطلبات والأسعار انطقها زي ما العميل بيقولها في بلده، "
@@ -201,6 +223,8 @@ def resolve_voice_profile(settings: ShopVoiceSettings) -> VoiceProfile:
             )
     if settings.shop_name.strip():
         parts.append(f"اسم المحل: {settings.shop_name.strip()}.")
+    if language == "ar" and dialect is not None:
+        parts.append(VOICE_GREETING_INSTRUCTIONS)
     return VoiceProfile(
         voice_id=voice.voice_id,
         language=language,
