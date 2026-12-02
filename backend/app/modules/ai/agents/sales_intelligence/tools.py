@@ -85,9 +85,7 @@ async def _context(session: AsyncSession, tenant_id: uuid.UUID):
 
     profile = await load_store_metric_profile(session, tenant_id)
     workspace_id, _location_id = current_scope()
-    return CapabilityContext(
-        tenant_id=tenant_id, profile=profile, workspace_id=workspace_id
-    )
+    return CapabilityContext(tenant_id=tenant_id, profile=profile, workspace_id=workspace_id)
 
 
 def _metric_registry():
