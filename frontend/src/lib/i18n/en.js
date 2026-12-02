@@ -2272,6 +2272,7 @@ export default {
   "voice.state.live": "You're speaking now",
   "voice.state.failed": "The call could not start",
   "voice.state.opening": "Preparing the microphone…",
+  "voice.state.dropped": "The call dropped before it finished. Tap call again to continue.",
   "voice.interrupt": "Interrupt",
   "voice.interrupted": "Assistant muted",
   "voice.end": "End the call",

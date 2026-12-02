@@ -11,6 +11,8 @@ const ENDED = new Set([
   STREAM_STATE.NOT_FOUND,
   STREAM_STATE.FAILED,
   STREAM_STATE.CLOSED,
+  // انقطاع وسط المكالمة: رسالته بتوصل للمتصل، مش زي CLOSED اللي معناها إنه هو اللي قفل.
+  STREAM_STATE.DROPPED,
 ]);
 
 /** سبب القفل اللي بيتسجّل على الجلسة، من الحالة اللي وصلت ومن مسار المكالمة. */

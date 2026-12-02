@@ -19,6 +19,9 @@ export const STREAM_STATE = {
   NOT_FOUND: "not_found",
   FAILED: "failed",
   CLOSED: "closed",
+  // المكالمة كانت شغالة واتقطعت (شبكة، تاب اتقفل، المزوّد قطع). مش زي CLOSED اللي
+  // معناها المتصل هو اللي قفل، ومش زي FAILED اللي معناها ما بدأتش.
+  DROPPED: "dropped",
 };
 
 const MESSAGES = {
@@ -29,6 +32,7 @@ const MESSAGES = {
   [STREAM_STATE.NOT_FOUND]: "الجلسة غير موجودة أو لا تخص حسابك.",
   [STREAM_STATE.FAILED]: "تعذّر فتح الميكروفون أو الاتصال بالخادم.",
   [STREAM_STATE.CLOSED]: "تم إنهاء المكالمة.",
+  [STREAM_STATE.DROPPED]: "المكالمة اتقطعت قبل ما تخلص. اضغط اتصال تاني عشان تكمل.",
 };
 
 export function describeStreamState(state) {
@@ -41,6 +45,17 @@ export function streamStateForStatus(status) {
   if (status === 404) return STREAM_STATE.NOT_FOUND;
   if (status === 503) return STREAM_STATE.UNAVAILABLE;
   return STREAM_STATE.FAILED;
+}
+
+/** الحالة لما السوكت يقفل من غير ما حد يطلبه.
+ *
+ *  المكالمة اللي كانت شغالة ووقعت مش "تعذّر بدء المكالمة": المتصل كان بيتكلم وسمع رد
+ *  وفجأة سكت كل حاجة. قبل كده الحالة كانت بترجع CLOSED، والكومبوزر بيمسح رسالة CLOSED
+ *  عشان دي معناها إن المتصل هو اللي قفل — فاللي بيقع وسط المكالمة ما كانش بيشوف أي نص.
+ */
+export function stateForUnexpectedClose({ code = null, wasLive = false } = {}) {
+  if (FATAL_CLOSE_CODES.has(code)) return streamStateForClose(code);
+  return wasLive ? STREAM_STATE.DROPPED : streamStateForClose(code);
 }
 
 /** close codes من الـwebsocket: 1008 رفض صلاحية، 1011 الرانتايم مش مظبّط. */
@@ -492,6 +507,8 @@ export async function startBrowserCall({
   // محاولات إعادة الاتصال المتبقية. بتتصفّر لما السوكت يرجع، فمكالمة طويلة بتقدر تستحمل
   // أكتر من هزة واحدة من غير ما تتحول لمحاولات لا نهائية.
   let reconnectsLeft = reconnectAttempts;
+  // الصوت كان شغال فعلًا قبل القفل؟ بيفرق بين "المكالمة وقعت" و"ما بدأتش".
+  let wasLive = false;
   // السوكت الأول لو قفل قبل ما يفتح، إعادة الاتصال بتشتغل بدل ما المكالمة تفشل من أول هزة.
   let retryPending = false;
   let resolveRetry = null;
@@ -507,7 +524,7 @@ export async function startBrowserCall({
     socket = null;
     if (FATAL_CLOSE_CODES.has(closeCode) || reconnectsLeft <= 0) {
       cleanup();
-      setState(streamStateForClose(closeCode));
+      setState(stateForUnexpectedClose({ code: closeCode, wasLive }));
       return;
     }
     // نفس الجلسة: تذكرة جديدة ومسار صوت جديد، والترانسكريبت والسياق زي ما هما.
@@ -519,11 +536,12 @@ export async function startBrowserCall({
       resolveRetry?.(Boolean(back) && !stopped);
       if (stopped) return;
       if (back) {
+        wasLive = true;
         setState(STREAM_STATE.LIVE);
         return;
       }
       cleanup();
-      setState(streamStateForClose(closeCode));
+      setState(stateForUnexpectedClose({ code: closeCode, wasLive }));
     }, reconnectDelayMs);
   };
 
@@ -595,6 +613,7 @@ export async function startBrowserCall({
   if (!(await opened)) {
     // السوكت قفل قبل ما يفتح وفي محاولة إعادة مجدولة: بنستناها بدل ما نعلن الفشل.
     if (retryPending && (await retryDone)) {
+      wasLive = true;
       setState(STREAM_STATE.LIVE);
       return {
         stop: () => {
@@ -641,6 +660,7 @@ export async function startBrowserCall({
   // الإشارة دي بتخلّي الشاشة تطلب دوسة بدل ما تعلن إن المكالمة شغالة وصوت المستخدم مش واصل.
   if (mic.isSuspended?.()) onNeedsGesture({ reason: "suspended" });
 
+  wasLive = true;
   setState(STREAM_STATE.LIVE);
   return {
     stop: () => {

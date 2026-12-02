@@ -42,6 +42,8 @@ const FAILED_STATES = [
   "not_found",
   "failed",
   "closed",
+  // المكالمة اللي وقعت وسط الكلام: الشاشة كانت بتقول "تعذّر بدء المكالمة" وهي كانت شغالة.
+  "dropped",
 ];
 
 /** الحالة زي ما بتتعرض: النص، وهل القاطع مسموح، وهل هي حالة فشل. */
@@ -54,9 +56,11 @@ export function screenView({
   const fallback =
     state === "live"
       ? (labels.live ?? "أنت تتحدث الآن")
-      : FAILED_STATES.includes(state)
-        ? (labels.failed ?? "تعذّر بدء المكالمة")
-        : (labels.opening ?? "جارٍ تهيئة الميكروفون…");
+      : state === "dropped"
+        ? (labels.dropped ?? "المكالمة اتقطعت قبل ما تخلص. اضغط اتصال تاني عشان تكمل.")
+        : FAILED_STATES.includes(state)
+          ? (labels.failed ?? "تعذّر بدء المكالمة")
+          : (labels.opening ?? "جارٍ تهيئة الميكروفون…");
   return {
     text: message || fallback,
     failed: FAILED_STATES.includes(state),
@@ -119,6 +123,7 @@ export default function VoiceScreen({
     live: t("voice.state.live", "أنت تتحدث الآن"),
     failed: t("voice.state.failed", "تعذّر بدء المكالمة"),
     opening: t("voice.state.opening", "جارٍ تهيئة الميكروفون…"),
+    dropped: t("voice.state.dropped", "المكالمة اتقطعت قبل ما تخلص. اضغط اتصال تاني عشان تكمل."),
     ...labels,
   };
   const view = screenView({ state, message, labels: text });

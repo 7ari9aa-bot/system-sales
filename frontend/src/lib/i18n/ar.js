@@ -2270,6 +2270,7 @@ export default {
   "voice.state.live": "أنت تتحدث الآن",
   "voice.state.failed": "تعذّر بدء المكالمة",
   "voice.state.opening": "جارٍ تهيئة الميكروفون…",
+  "voice.state.dropped": "المكالمة اتقطعت قبل ما تخلص. اضغط اتصال تاني عشان تكمل.",
   "voice.interrupt": "مقاطعة",
   "voice.interrupted": "تم إسكات المساعد",
   "voice.end": "إنهاء المكالمة",

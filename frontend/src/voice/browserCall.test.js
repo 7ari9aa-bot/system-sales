@@ -713,7 +713,7 @@ describe("reconnect — a dropped socket is not the end of the call", () => {
     expect(call.state).toBe(STREAM_STATE.REFUSED);
   });
 
-  it("ends the call when the attempts are used up", async () => {
+  it("ends the call when the attempts are used up, and names it a drop", async () => {
     const first = fakeSocket();
     const { call, apiFn } = await started({ sockets: [first], reconnectAttempts: 0 });
 
@@ -722,7 +722,9 @@ describe("reconnect — a dropped socket is not the end of the call", () => {
     await tick();
 
     expect(apiFn).toHaveBeenCalledTimes(1);
-    expect(call.state).toBe(STREAM_STATE.CLOSED);
+    // المكالمة دي كانت شغالة (started() بيمرّ بـLIVE) فقفلها انقطاع مش إنهاء من المتصل:
+    // CLOSED معناها «هو اللي قفل» والكومبوزر بيمسح رسالتها، فالمتصل ما كانش بيشوف نص.
+    expect(call.state).toBe(STREAM_STATE.DROPPED);
   });
 
   it("keeps the microphone it already has, and does not open a second one", async () => {
