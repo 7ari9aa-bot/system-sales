@@ -772,6 +772,9 @@ _SHOP_VIEWS: dict[str, tuple[str, int, int, int | None]] = {
     # What the owner DECIDED, not what the code assumes. Its own permission: a manager who may
     # read the shop's records is not automatically allowed to read its settings.
     "settings": ("settings:read", 30, 60, None),
+    # Where the stock actually sits. Same permission as the other stock reads: a per-branch
+    # balance is the same fact as a per-variant one, cut a different way.
+    "branches": ("inventory:read", 10, 25, None),
 }
 _SHOP_NEEDS_QUERY = ("order", "customer")
 
@@ -788,6 +791,7 @@ class SIShopArgs(BaseModel):
         "customer",
         "top_customers",
         "settings",
+        "branches",
     ]
     # products and cashier only: the window (products up to 90, cashier up to 366)
     days: int = Field(default=30, ge=1, le=366)
@@ -841,12 +845,114 @@ async def _si_shop(
         return await _si_top_customers(session, tenant_id, days=days, limit=limit)
     if view == "settings":
         return await _si_shop_settings(session, tenant_id, limit=limit, query=query)
+    if view == "branches":
+        return await _si_shop_branches(session, tenant_id, limit=limit)
     reader = _si_top_products if view == "products" else _si_cashier_summary
     return await reader(session, tenant_id, days=days, limit=limit)
 
 
 class SIStatusArgs(BaseModel):
     pass
+
+
+# One row per branch, with the same availability rule every other stock read uses:
+# available = on_hand - quarantined - reserved, summed per branch. A branch with no balance rows
+# is reported as zero, not omitted: "الفرع ده فيه إيه؟" has an answer even when it is "مفيش".
+_BRANCH_STOCK_SQL = (
+    "SELECT w.id AS warehouse_id, w.name, w.code, w.is_active,"
+    " COUNT(b.variant_id) AS tracked_variants,"
+    " COALESCE(SUM(b.on_hand), 0) AS on_hand,"
+    " COALESCE(SUM(b.reserved), 0) AS reserved,"
+    " COALESCE(SUM(COALESCE(b.quarantined, 0)), 0) AS quarantined,"
+    " COALESCE(SUM(GREATEST(b.on_hand - COALESCE(b.quarantined, 0) - b.reserved, 0)), 0)"
+    "   AS available,"
+    " COALESCE(SUM(CASE WHEN GREATEST(b.on_hand - COALESCE(b.quarantined, 0)"
+    "   - b.reserved, 0) <= 0 THEN 1 ELSE 0 END), 0) AS out_variants"
+    " FROM warehouses w"
+    " LEFT JOIN inventory_balances b"
+    "   ON b.warehouse_id = w.id AND b.tenant_id = w.tenant_id"
+    " WHERE w.tenant_id = :tenant_id"
+    " GROUP BY w.id, w.name, w.code, w.is_active"
+    " ORDER BY available DESC, w.name"
+)
+
+
+async def _si_shop_branches(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    limit: int = 10,
+    context: dict | None = None,
+) -> dict:
+    """Where the shop's stock sits: one row per branch, and the shop total.
+
+    Read-only. The per-branch figure answers a question the tenant-wide stock view cannot: two
+    branches with 5 units each and one branch with 10 look identical to a total, and only the
+    second can serve a walk-in. ``available`` follows the one documented rule
+    (``on_hand - quarantined - reserved``), so held-for-inspection units never read as sellable.
+
+    The shop total is measured here, not left for the model to add up: a total no tool produced is
+    a number the gate refuses, rightly.
+    """
+    from app.modules.ai.agents.sales_intelligence.permissions import require
+
+    require("inventory:read", what="the branches' stock")
+    rows = (await session.execute(_sql(_BRANCH_STOCK_SQL), {"tenant_id": str(tenant_id)})).all()
+
+    branches = [
+        {
+            "branch_id": str(r.warehouse_id),
+            "name": r.name,
+            "code": r.code,
+            "is_active": bool(r.is_active),
+            "tracked_variants": int(r.tracked_variants or 0),
+            "on_hand": int(r.on_hand or 0),
+            "reserved": int(r.reserved or 0),
+            "quarantined": int(r.quarantined or 0),
+            "available": int(r.available or 0),
+            "out_variants": int(r.out_variants or 0),
+        }
+        for r in rows
+    ]
+    shown = branches[:limit]
+    totals = {
+        "branches": len(branches),
+        "on_hand": sum(b["on_hand"] for b in branches),
+        "reserved": sum(b["reserved"] for b in branches),
+        "quarantined": sum(b["quarantined"] for b in branches),
+        "available": sum(b["available"] for b in branches),
+    }
+
+    limitations = []
+    if len(branches) > len(shown):
+        limitations.append(f"showing {len(shown)} of {len(branches)} branches, fullest first")
+    if not branches:
+        limitations.append("the shop has no branches/warehouses recorded yet")
+    limitations.append(
+        "available = on hand - quarantined - reserved, per branch; the totals cover every branch"
+    )
+
+    window = await _resolve_window(session, tenant_id, 1)
+    facts = _typed_facts(
+        _evidence_store(),
+        window,
+        "shop_branches",
+        [
+            ("branches_total", totals["branches"], "count", {}),
+            ("branches_on_hand", totals["on_hand"], "count", {}),
+            ("branches_available", totals["available"], "count", {}),
+            ("branches_quarantined", totals["quarantined"], "count", {}),
+            *(("branch_available", b["available"], "count", {"branch": b["name"]}) for b in shown),
+        ],
+    )
+    return {
+        "capability": "shop_branches",
+        "status": "ok",
+        "view": "branches",
+        "summary": {"totals": totals, "branches": shown},
+        "facts": facts,
+        "limitations": limitations,
+    }
 
 
 # The value a SENSITIVE setting shows to someone who may not read it — the same mask every
@@ -1127,8 +1233,12 @@ _STOCK_SQL = (
     "  COUNT(b.id) AS balance_rows,"
     "  COALESCE(SUM(b.on_hand), 0) AS on_hand,"
     "  COALESCE(SUM(b.reserved), 0) AS reserved,"
-    # per warehouse, then summed: an oversold warehouse must not eat another one's stock
-    "  COALESCE(SUM(GREATEST(b.on_hand - b.reserved, 0)), 0) AS available,"
+    # per warehouse, then summed: an oversold warehouse must not eat another one's stock.
+    # quarantined units are on_hand but held for inspection and NOT sellable, so the documented
+    # rule (inventory/models.py: available = on_hand - quarantined - reserved) has to be applied
+    # here too: without it a warehouse full of held stock reported itself as sellable.
+    "  COALESCE(SUM(GREATEST(b.on_hand - COALESCE(b.quarantined, 0) - b.reserved, 0)), 0)"
+    "   AS available,"
     "  COALESCE(MAX(s.reorder_level), 0) AS reorder_level"
     " FROM product_variants v"
     " JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id"
