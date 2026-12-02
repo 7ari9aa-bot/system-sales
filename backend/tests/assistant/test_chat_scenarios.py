@@ -24,7 +24,7 @@ from app.modules.ai.tools import TOOLS
 from app.modules.catalog.models import Product, ProductVariant
 from app.modules.customers.models import Customer
 from app.modules.expenses.models import Expense, ExpenseCategory
-from app.modules.orders.models import Order
+from app.modules.orders.models import Order, OrderItem
 
 NOW = datetime.now(UTC)
 
@@ -419,3 +419,151 @@ async def test_chat_21_thirty_turns_stay_bounded_and_keep_the_newest(db, tenant_
     after = await _bounded_history(db, tenant_ctx, thread, through_seq=30)
     assert after[0]["content"].startswith("[Prior conversation summary]")
     assert len(after) <= HISTORY_MESSAGE_LIMIT + 1
+
+
+# ---------------------------------------------------------------- chat-08
+@pytest.mark.asyncio
+async def test_chat_08_stagnant_stock_names_only_what_stopped_selling(db, tenant_ctx):
+    """chat-08: an item that sold this week is not reported as sitting unsold."""
+    from app.modules.inventory.models import InventoryBalance, Warehouse
+
+    tid = tenant_ctx.tenant_id
+    warehouse = Warehouse(tenant_id=tid, name="المخزن", code="WH1")
+    db.add(warehouse)
+    await db.flush()
+
+    moving = Product(tenant_id=tid, title="قميص بيتحرك", slug="moving", status="active")
+    dead = Product(tenant_id=tid, title="جاكيت واقف", slug="dead", status="active")
+    db.add_all([moving, dead])
+    await db.flush()
+    moving_v = ProductVariant(
+        tenant_id=tid, product_id=moving.id, sku="MV-1", price=Decimal("100.00"), is_active=True
+    )
+    dead_v = ProductVariant(
+        tenant_id=tid, product_id=dead.id, sku="DV-1", price=Decimal("100.00"), is_active=True
+    )
+    db.add_all([moving_v, dead_v])
+    await db.flush()
+    for variant in (moving_v, dead_v):
+        db.add(
+            InventoryBalance(
+                tenant_id=tid, warehouse_id=warehouse.id, variant_id=variant.id, on_hand=10
+            )
+        )
+    await db.flush()
+
+    # One sale of the moving item three days ago; the jacket has not sold at all.
+    customer = Customer(tenant_id=tid, name="مشتري")
+    db.add(customer)
+    await db.flush()
+    order = Order(
+        tenant_id=tid,
+        number="MV-9",
+        customer_id=customer.id,
+        status="delivered",
+        grand_total=Decimal("100.00"),
+        channel="pos",
+        placed_at=NOW - timedelta(days=3),
+    )
+    db.add(order)
+    await db.flush()
+    db.add(
+        OrderItem(
+            tenant_id=tid,
+            order_id=order.id,
+            variant_id=moving_v.id,
+            title="قميص بيتحرك",
+            sku="MV-1",
+            quantity=1,
+            unit_price=Decimal("100.00"),
+            total=Decimal("100.00"),
+        )
+    )
+    await db.flush()
+
+    with asking_with({"orders:read", "inventory:read"}):
+        result = await _shop(db, tid, view="stock", limit=25, stagnant_days=30)
+
+    assert result["status"] in {"ok", "partial"}
+    stagnant = result["summary"]["stagnant"]
+    skus = {row["sku"] for row in stagnant}
+    assert skus == {"DV-1"}
+
+
+# ---------------------------------------------------------------- chat-04
+@pytest.mark.asyncio
+async def test_chat_04_top_customers_are_ranked_by_the_money_they_paid(db, tenant_ctx):
+    """chat-04: the biggest five are the five biggest in the table, in that order."""
+    tid = tenant_ctx.tenant_id
+    spent = {"مريم": "900.00", "أحمد": "600.00", "سارة": "300.00"}
+    for name, total in spent.items():
+        customer = Customer(tenant_id=tid, name=name)
+        db.add(customer)
+        await db.flush()
+        db.add(
+            Order(
+                tenant_id=tid,
+                number=f"TC-{name}",
+                customer_id=customer.id,
+                status="delivered",
+                grand_total=Decimal(total),
+                channel="web",
+                placed_at=NOW - timedelta(days=4),
+            )
+        )
+    await db.flush()
+
+    with asking_with({"customers:read", "orders:read", "analytics:read"}):
+        result = await _shop(db, tid, view="top_customers", days=30, limit=5)
+
+    assert result["status"] in {"ok", "partial"}
+    entries = result["summary"]["entries"]
+    totals = [Decimal(str(row["total_spent"])) for row in entries]
+    assert totals == sorted(totals, reverse=True), "ranked highest first"
+    assert totals[0] == Decimal("900.00")
+    assert len(entries) == 3
+
+
+# ---------------------------------------------------------------- chat-03
+@pytest.mark.asyncio
+async def test_chat_03_a_customer_by_name_returns_their_own_invoices(db, tenant_ctx):
+    """chat-03: the name finds that customer, and the invoices are theirs."""
+    tid = tenant_ctx.tenant_id
+    maryam = Customer(tenant_id=tid, name="مريم إبراهيم", phone="01000000001")
+    other = Customer(tenant_id=tid, name="حد تاني", phone="01000000002")
+    db.add_all([maryam, other])
+    await db.flush()
+    db.add_all(
+        [
+            Order(
+                tenant_id=tid,
+                number="M-1",
+                customer_id=maryam.id,
+                status="delivered",
+                grand_total=Decimal("250.00"),
+                channel="web",
+                placed_at=NOW - timedelta(days=6),
+            ),
+            Order(
+                tenant_id=tid,
+                number="O-1",
+                customer_id=other.id,
+                status="delivered",
+                grand_total=Decimal("999.00"),
+                channel="web",
+                placed_at=NOW - timedelta(days=6),
+            ),
+        ]
+    )
+    await db.flush()
+
+    with asking_with({"customers:read"}):
+        result = await _shop(db, tid, view="customer", query="مريم إبراهيم")
+
+    assert result["status"] == "ok"
+    assert result["capability"] == "find_customer"
+    assert len(result["matches"]) == 1
+    match = result["matches"][0]
+    assert "مريم" in str(match)
+    # The other customer's invoice is not part of her record.
+    assert "999" not in str(match)
