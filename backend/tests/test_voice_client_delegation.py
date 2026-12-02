@@ -96,9 +96,11 @@ async def test_a_failed_turn_is_told_to_the_model_instead_of_vanishing():
     outcome = await service.on_event(SESSION, _created(), transcript="كام مبيعات النهاردة؟")
 
     assert outcome == "failed"
-    # Acknowledged, then a note the model can say — and never a commentary frame
-    # that would claim an answer we do not have.
-    assert provider.frames == [("thinking", "item_1", ""), ("thinking", "item_1", FAILURE_NOTE)]
+    # Acknowledged with an empty thinking frame, then the apology as COMMENTARY so the caller
+    # hears it. A thinking frame is a fact the model may use without saying it, so sending the
+    # apology that way left the caller in silence after a question he asked. The apology claims
+    # no figure, so it cannot pass off an answer we never computed.
+    assert provider.frames == [("thinking", "item_1", ""), ("commentary", "item_1", FAILURE_NOTE)]
 
 
 async def test_an_empty_answer_is_not_spoken():
@@ -108,7 +110,10 @@ async def test_an_empty_answer_is_not_spoken():
     outcome = await service.on_event(SESSION, _created(), transcript="كام مبيعات النهاردة؟")
 
     assert outcome == "failed"
+    # The blank answer itself is never spoken (no commentary carrying "   "), but the caller is
+    # not left in silence either: the apology goes out as commentary.
     assert ("commentary", "item_1", "   ") not in provider.frames
+    assert ("commentary", "item_1", FAILURE_NOTE) in provider.frames
 
 
 async def test_other_events_and_malformed_delegations_are_left_alone():

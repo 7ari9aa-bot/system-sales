@@ -32,8 +32,16 @@ DELEGATION_CREATED = "session.delegation.created"
 #: from even reaching the turn.
 REMEMBERED_DELEGATIONS = 256
 
-#: What the caller hears when the backend could not finish. Never a silent hole:
-#: the model is told something went wrong so it can say so and keep listening.
+#: What the caller hears when the backend could not finish. Never a silent hole.
+#:
+#: It travels as a COMMENTARY frame, not a thinking one. The protocol draws the line
+#: precisely: ``thinking`` is "a fact it may use later without saying it now", so an apology
+#: sent that way is a note the model is free to stay silent on, and the caller is left with
+#: dead air after a question he actually asked. ``commentary`` is "something it should say,
+#: paraphrased in its own voice" — which is what an apology is. It claims no figure, so it
+#: cannot pass off an answer we never computed. (Pipecat's error-handling guidance: a failed
+#: turn is surfaced to the user, not only logged; silence is the failure users report as a
+#: dead agent.)
 FAILURE_NOTE = "حصلت مشكلة وأنا بجيب البيانات، هحاول تاني."
 
 #: A turn runner answers one spoken delegation and returns the text to speak.
@@ -112,7 +120,7 @@ class ClientDelegationService:
                 session_id,
                 request.delegation_id,
             )
-            await self._provider.append_thinking(
+            await self._provider.append_commentary(
                 session_id, delegation_id=request.delegation_id, content=FAILURE_NOTE
             )
             return "failed"
@@ -120,7 +128,7 @@ class ClientDelegationService:
         if not (answer or "").strip():
             # An empty answer is not an answer: say nothing rather than let the
             # model fill the silence with something we never verified.
-            await self._provider.append_thinking(
+            await self._provider.append_commentary(
                 session_id, delegation_id=request.delegation_id, content=FAILURE_NOTE
             )
             return "failed"
