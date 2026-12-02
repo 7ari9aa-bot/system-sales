@@ -292,6 +292,10 @@ class AgentRunner:
         # A fixed style line chosen by the server from a closed list (never shop-typed text), added
         # after the persona. ``None`` (every caller but the owner assistant) changes nothing.
         style_directive: str | None = None,
+        # The deterministic router's already-decided reads (`name` + `arguments`), executed
+        # BEFORE the first model call. ``None`` (every caller but the owner assistant) keeps
+        # the model choosing its own tools exactly as before.
+        prefetched_tool_calls: list[dict] | None = None,
     ) -> AgentRunResult:
         agent = await self._load_agent(session, tenant_id, agent_id)
         # Fail BEFORE the first paid model call when the kind has no definition:
@@ -473,6 +477,7 @@ class AgentRunner:
                 history=history,
                 vision_state=vision_state,
                 style_directive=style_directive,
+                prefetched_tool_calls=prefetched_tool_calls,
             )
         except Exception as exc:
             run.status = "failed"
@@ -967,6 +972,7 @@ class AgentRunner:
         history: list[dict[str, str]] | None = None,
         vision_state: dict | None = None,
         style_directive: str | None = None,
+        prefetched_tool_calls: list[dict] | None = None,
     ) -> AgentRunResult:
         # §41 input side: what the model is ABOUT to be shown is judged before
         # it is shown. The output chain cannot cover this — it only ever sees
@@ -1139,6 +1145,60 @@ class AgentRunner:
         # the step budget ran out mid-tool-loop (the max_steps timeout, §134).
         exhausted = True
         tool_results_seen = False
+        # Prefetch: the question's shape was already decided in code, so its reads run NOW and
+        # the model's first turn is the answer turn — the tool-selection round is gone.
+        # OpenAI's latency guide (developers.openai.com/api/docs/guides/latency-optimization):
+        # «Each sequential model or tool call adds another wait», and «Don't default to an
+        # LLM. Use application code when you already know the answer… Each of these can remove
+        # a model call from the user's wait». A prefetched call that suspends for approval, or
+        # that the limit refuses, is dropped here and the model still decides for itself.
+        _prefetch_names = {str(call.get("name") or "") for call in (prefetched_tool_calls or [])}
+        _agent_tool_names = {tool.name for tool in agent_tools if getattr(tool, "is_active", True)}
+        if (
+            prefetched_tool_calls
+            and len(prefetched_tool_calls) <= max_tool_calls
+            # A read the agent does not actually hold is not prefetched: the run keeps the
+            # model's own choice rather than handing it a tool-error it never asked for.
+            and _prefetch_names <= _agent_tool_names
+        ):
+            _prefetched = [
+                ToolCallRequest(
+                    id=f"prefetch_{index}",
+                    name=str(call.get("name") or ""),
+                    arguments=dict(call.get("arguments") or {}),
+                )
+                for index, call in enumerate(prefetched_tool_calls)
+            ]
+            messages.append(
+                {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [_assistant_tool_call(tc) for tc in _prefetched],
+                }
+            )
+            for tc in _prefetched:
+                outcome = await self._execute_tool(
+                    session,
+                    tenant_id,
+                    run=run,
+                    agent=agent,
+                    agent_tools=agent_tools,
+                    request=tc,
+                    customer_id=customer_id,
+                    conversation_id=conversation_id,
+                    inbound_message_id=inbound_message_id,
+                    customer_image_url=customer_image_url,
+                    vision_state=vision_state,
+                )
+                tool_calls_made.append(outcome)
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": tc.id,
+                        "content": json.dumps(outcome.get("result") or {}),
+                    }
+                )
+            tool_results_seen = True
         for _iteration in range(limits["max_steps"]):
             elapsed = datetime.now(UTC) - started_at
             if elapsed > max_wall_time:

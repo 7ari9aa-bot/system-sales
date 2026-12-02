@@ -546,6 +546,22 @@ async def run_sales_analysis(
     held = _screen_inbound(question)
     note = note_for_the_model(held.reason) if held.decision != "allow" else None
     message_for_the_model = note or question
+    # The deterministic router (OpenAI's «Don't default to an LLM»): a question that names one
+    # metric and one period does not need a model round to decide what to read. The read runs
+    # BEFORE the first model call, so the model's first turn is the answer turn. Any question
+    # whose shape the router cannot read exactly comes back None and keeps the old path.
+    from zoneinfo import ZoneInfo
+
+    from app.modules.ai.agents.sales_intelligence.router import route as route_question
+
+    routed = (
+        None
+        if note
+        else route_question(
+            question,
+            today=datetime.now(ZoneInfo(merchant_tz)).date(),
+        )
+    )
     result = None
     try:
         # A tool that covers several reads checks the permission of the read it was asked for, and
@@ -573,6 +589,7 @@ async def run_sales_analysis(
                 # The dialect is trusted wording the server picked from a closed list, so it goes
                 # in the system prompt; the notes above are free text and never do.
                 style_directive=style_directive,
+                prefetched_tool_calls=routed,
             )
     except Exception:
         # A started event with no counterpart reads as "stuck forever" to
