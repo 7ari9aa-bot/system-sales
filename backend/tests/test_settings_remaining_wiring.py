@@ -81,6 +81,58 @@ async def test_analytics_agent_disabled_returns_unsupported():
         settings_mod.SettingsService = saved  # type: ignore[assignment]
 
 
+async def test_disabled_answer_is_arabic_and_names_the_way_back_on():
+    """The gate's refusal is the shop's first impression, so it speaks the shop's language.
+
+    On production the owner typed «كام مبيعات الشهر ده؟» into the assistant and got
+    "The analytics agent is disabled in settings." — English, inside an Arabic RTL chat,
+    with no number, no reason and no next step. This pins both halves of the fix: the
+    sentence is Arabic and it tells the merchant where the switch is."""
+    from app.modules.ai.agents.sales_intelligence.agent import run_sales_analysis
+    from app.modules.analytics.contracts import Outcome
+
+    class FakeSettingsService:
+        def __init__(self, session, tid):
+            pass
+
+        async def value(self, key):
+            if key == "analytics_agent.enabled":
+                return False
+            return None
+
+    import app.modules.settings.service as settings_mod
+
+    saved = settings_mod.SettingsService
+    settings_mod.SettingsService = FakeSettingsService  # type: ignore[assignment]
+    try:
+        result = await run_sales_analysis(
+            None,
+            uuid.uuid4(),
+            agent_id=uuid.uuid4(),
+            question="كام مبيعات الشهر ده؟",
+        )
+    finally:
+        settings_mod.SettingsService = saved  # type: ignore[assignment]
+
+    assert result.outcome == Outcome.UNSUPPORTED_ANALYSIS
+    answer = result.answer
+    english = [ch for ch in answer if "a" <= ch.lower() <= "z"]
+    assert not english, f"English leaked into the answer: {answer!r}"
+    assert "الإعدادات" in answer, "the merchant is not told where the switch is"
+    assert "متوقف" in answer or "مقفول" in answer
+
+
+def test_a_fresh_shop_is_not_switched_off():
+    """analytics_agent.enabled ships on, so a shop that never opened settings still answers.
+
+    The default was False, which meant the product's front door greeted every new shop with
+    a refusal. Whether the assistant runs is an owner setting, but the value it starts from
+    is a product decision, and this is that decision."""
+    from app.modules.settings.registry import REGISTRY
+
+    assert REGISTRY["analytics_agent.enabled"].default is True
+
+
 def test_low_stock_alerts_job_registered():
     """The low_stock_alerts handler is registered with the scheduler."""
     from app.workers import scheduler_worker

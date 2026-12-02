@@ -1983,7 +1983,13 @@ _reg(
         key="analytics_agent.enabled",
         domain="analytics_agent",
         type=SettingType.BOOL,
-        default=False,
+        # Opt-out, not opt-in. This flag gates the shop's entire assistant, and while it
+        # defaulted to False a merchant who never opened settings typed "كام مبيعات الشهر
+        # ده؟" into the product's front door and got "The analytics agent is disabled in
+        # settings." — in English, inside an Arabic RTL chat, with no number and no next
+        # step. The assistant is the reason the tab exists; a fresh shop answers from its
+        # own data unless the owner turns it off (owner settings, never a code constant).
+        default=True,
         scopes=(Scope.TENANT,),
         label_ar="تفعيل وكيل التحليلات",
         label_en="Analytics Agent Enabled",

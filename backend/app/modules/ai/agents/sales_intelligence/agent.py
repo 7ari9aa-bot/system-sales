@@ -458,9 +458,16 @@ async def run_sales_analysis(
     _settings = SettingsService(session, tenant_id)
     agent_enabled = await _settings.value("analytics_agent.enabled")
     if not agent_enabled:
+        # The owner turned the assistant off. Say so in the shop's language and name the
+        # way back on: the earlier English line ("The analytics agent is disabled in
+        # settings.") landed inside an Arabic RTL chat and left the merchant with no
+        # number, no reason and no next step.
         return AnalysisResult(
             outcome=Outcome.UNSUPPORTED_ANALYSIS,
-            answer="The analytics agent is disabled in settings.",
+            answer=(
+                "مساعد التحليلات متوقف من إعدادات المحل. "
+                "فعّله من الإعدادات ← وكيل التحليلات، وبعدها اسألني تاني وهأجاوب من بيانات متجرك."
+            ),
             findings=[],
             run_id=None,
         )
