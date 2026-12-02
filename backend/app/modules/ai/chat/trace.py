@@ -17,6 +17,7 @@ A failed write is logged and dropped: a missing trace line must never cost the o
 
 from __future__ import annotations
 
+import asyncio
 import itertools
 import json
 import logging
@@ -44,6 +45,11 @@ class _Turn:
     message_id: uuid.UUID
     started: float = field(default_factory=time.perf_counter)
     ids: itertools.count = field(default_factory=lambda: itertools.count(1))
+    # ONE session for every event of this answer. Opening a fresh one per event meant a pool
+    # checkout, a tenant bind, the update and the commit for each step: measured on production,
+    # 2.06s of a 5.03s answer sat outside the model, and the five events of a routed answer were
+    # most of it. A pooled session reused across the turn keeps the same writes, one connection.
+    session: object | None = None
 
     def at_ms(self) -> int:
         return int((time.perf_counter() - self.started) * 1000)
@@ -59,11 +65,16 @@ _PURPOSE: ContextVar[str] = ContextVar("chat_trace_purpose", default="answer")
 @contextmanager
 def tracing(tenant_id: uuid.UUID, message_id: uuid.UUID):
     """Within this block, model calls and tools are timed onto ``message_id``."""
-    token = _TURN.set(_Turn(tenant_id, message_id))
+    turn = _Turn(tenant_id, message_id)
+    token = _TURN.set(turn)
     try:
         yield
     finally:
         _TURN.reset(token)
+        if turn.session is not None:
+            # The caller is a chat turn, so a loop is running; hand the connection back without
+            # making the answer wait for it.
+            asyncio.get_event_loop().create_task(_close(turn))
 
 
 @contextmanager
@@ -92,21 +103,45 @@ def clip_reasoning(reasoning: str | None) -> tuple[str | None, bool]:
     return reasoning[:REASONING_MAX_CHARS].rstrip(), True
 
 
+async def _close(turn: _Turn) -> None:
+    """Give the turn's connection back. Never raises: a lost trace must not cost the answer."""
+    session, turn.session = turn.session, None
+    if session is not None:
+        try:
+            await session.aclose()
+        except Exception:  # noqa: BLE001
+            logger.warning("chat_trace.session_unclosed")
+
+
+async def _drop(turn: _Turn) -> None:
+    session, turn.session = turn.session, None
+    if session is not None:
+        try:
+            await session.aclose()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 async def _append(turn: _Turn, event: dict) -> None:
     try:
-        async with core_db.get_sessionmaker()() as session:
-            await bind_tenant(session, turn.tenant_id)
-            await session.execute(
-                text(
-                    "UPDATE ai_chat_messages "
-                    "   SET trace = COALESCE(trace, '[]'::jsonb) "
-                    "               || jsonb_build_array(CAST(:ev AS jsonb)) "
-                    " WHERE id = :id AND status = 'generating'"
-                ),
-                {"id": turn.message_id, "ev": json.dumps(event, ensure_ascii=False)},
-            )
-            await session.commit()
+        session = turn.session
+        if session is None:
+            session = core_db.get_sessionmaker()()
+            turn.session = session
+        await bind_tenant(session, turn.tenant_id)
+        await session.execute(
+            text(
+                "UPDATE ai_chat_messages "
+                "   SET trace = COALESCE(trace, '[]'::jsonb) "
+                "               || jsonb_build_array(CAST(:ev AS jsonb)) "
+                " WHERE id = :id AND status = 'generating'"
+            ),
+            {"id": turn.message_id, "ev": json.dumps(event, ensure_ascii=False)},
+        )
+        await session.commit()
     except Exception:  # noqa: BLE001 — a missed trace line must never cost the owner the answer
+        # A failed write leaves the transaction unusable; the next event starts on a clean one.
+        await _drop(turn)
         logger.warning(
             "chat_trace.unwritten message=%s kind=%s", turn.message_id, event.get("kind")
         )
@@ -251,12 +286,19 @@ async def finish(phases: dict[str, int] | None = None) -> None:
         return
     total_ms = turn.at_ms()
     try:
-        async with core_db.get_sessionmaker()() as session:
+        session = turn.session
+        own = session is None
+        if own:
+            session = core_db.get_sessionmaker()()
+        try:
             await bind_tenant(session, turn.tenant_id)
             row = await session.execute(
                 text("SELECT trace FROM ai_chat_messages WHERE id = :id"), {"id": turn.message_id}
             )
             events = row.scalar_one_or_none() or []
+        finally:
+            if own:
+                await session.aclose()
     except Exception:  # noqa: BLE001
         logger.warning("chat_trace.summary_unread message=%s", turn.message_id)
         return
