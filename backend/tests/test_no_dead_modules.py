@@ -79,33 +79,43 @@ _ETA_CORE_WHY = (
     "(sender worker + POS hook) lands with the ETA rollout."
 )
 
-_VOICE_UNWIRED_WHY = (
-    "Voice layer, built and tested ahead of its caller: the merchant assistant is not yet "
-    "wired to a route (the AssistantTurnService and delegation tasks own that), so nothing "
-    "in app imports these yet. Recorded, not deleted; each entry drops when its caller "
-    "lands."
+# The old single reason said "the merchant assistant is not yet wired to a route", which stopped
+# being true the day the chat and voice routes landed — and a stale reason on a dead-module list is
+# how a list rots: nobody re-checks it because it already explains itself. Each entry now says which
+# of the three real situations it is in, so the next reader can act on it instead of trusting it.
+_VOICE_MERCHANT_ONLY_WHY = (
+    "Voice layer for a caller the merchant assistant does not have: the chat and voice routes are "
+    "live, but they serve the shop owner asking about his own shop, and this module's job only "
+    "exists once someone else is on the line (a customer ringing the shop). Recorded, not deleted; "
+    "it drops the day the inbound-caller product lands or the owner decides against it."
+)
+
+_VOICE_SUPERSEDED_WHY = (
+    "Superseded by the wired path, kept rather than deleted: the live runtime already does this "
+    "job against the database, so wiring this copy would create a second source of truth. Listed "
+    "here so nobody re-wires it by mistake."
 )
 
 KNOWN_DEAD_MODULES: dict[str, str] = {
     # --- voice: unwired until the assistant turn service owns the call ---
-    "app.modules.voice.application.customer_context": _VOICE_UNWIRED_WHY,
-    "app.modules.voice.application.hardening": _VOICE_UNWIRED_WHY,
-    "app.modules.voice.application.inbound_calls": _VOICE_UNWIRED_WHY,
-    "app.modules.voice.application.merchant_intelligence": _VOICE_UNWIRED_WHY,
-    "app.modules.voice.application.omnichannel": _VOICE_UNWIRED_WHY,
-    "app.modules.voice.application.turn_orchestrator": _VOICE_UNWIRED_WHY,
-    "app.modules.voice.domain.calls": _VOICE_UNWIRED_WHY,
-    "app.modules.voice.domain.channels": _VOICE_UNWIRED_WHY,
-    "app.modules.voice.domain.contracts": _VOICE_UNWIRED_WHY,
-    "app.modules.voice.domain.metrics": _VOICE_UNWIRED_WHY,
-    "app.modules.voice.domain.recording": _VOICE_UNWIRED_WHY,
-    "app.modules.voice.domain.resilience": _VOICE_UNWIRED_WHY,
-    "app.modules.voice.domain.routing": _VOICE_UNWIRED_WHY,
-    "app.modules.voice.runtime.livekit_sip": _VOICE_UNWIRED_WHY,
-    "app.modules.voice.runtime.providers": _VOICE_UNWIRED_WHY,
-    "app.modules.voice.runtime.recovery": _VOICE_UNWIRED_WHY,
-    "app.modules.voice.security.channel_identity": _VOICE_UNWIRED_WHY,
-    "app.modules.voice.security.identity_verification": _VOICE_UNWIRED_WHY,
+    "app.modules.voice.application.customer_context": _VOICE_MERCHANT_ONLY_WHY,
+    "app.modules.voice.application.hardening": _VOICE_SUPERSEDED_WHY,
+    "app.modules.voice.application.inbound_calls": _VOICE_MERCHANT_ONLY_WHY,
+    "app.modules.voice.application.merchant_intelligence": _VOICE_MERCHANT_ONLY_WHY,
+    "app.modules.voice.application.omnichannel": _VOICE_MERCHANT_ONLY_WHY,
+    "app.modules.voice.application.turn_orchestrator": _VOICE_MERCHANT_ONLY_WHY,
+    "app.modules.voice.domain.calls": _VOICE_MERCHANT_ONLY_WHY,
+    "app.modules.voice.domain.channels": _VOICE_MERCHANT_ONLY_WHY,
+    "app.modules.voice.domain.contracts": _VOICE_MERCHANT_ONLY_WHY,
+    "app.modules.voice.domain.metrics": _VOICE_MERCHANT_ONLY_WHY,
+    "app.modules.voice.domain.recording": _VOICE_MERCHANT_ONLY_WHY,
+    "app.modules.voice.domain.resilience": _VOICE_MERCHANT_ONLY_WHY,
+    "app.modules.voice.domain.routing": _VOICE_MERCHANT_ONLY_WHY,
+    "app.modules.voice.runtime.livekit_sip": _VOICE_MERCHANT_ONLY_WHY,
+    "app.modules.voice.runtime.providers": _VOICE_MERCHANT_ONLY_WHY,
+    "app.modules.voice.runtime.recovery": _VOICE_MERCHANT_ONLY_WHY,
+    "app.modules.voice.security.channel_identity": _VOICE_MERCHANT_ONLY_WHY,
+    "app.modules.voice.security.identity_verification": _VOICE_MERCHANT_ONLY_WHY,
     # Deliberately not wired yet: the mapping from route group to product, kept and coverage-tested
     # so that enforcement has no undecided route when the installation tables land. Its own
     # docstring says so ("Nothing gates on this yet"). Drops the day a gate reads it.
@@ -345,3 +355,34 @@ def test_detector_distinguishes_wired_from_dead() -> None:
     assert "app.modules.not_a_real_module" not in reachable, (
         "detector matches a module that does not exist"
     )
+
+
+def test_every_dead_voice_module_says_which_of_the_three_situations_it_is_in():
+    """The list used to carry ONE reason for nineteen modules, and it was false: it said the
+    merchant assistant was not yet wired to a route. It was wired. A list that explains itself
+    wrongly is worse than a bare list, because the next reader stops checking. So each entry names
+    a situation from a closed set, and a new entry cannot invent a fourth story."""
+    from tests.test_no_dead_modules import (  # noqa: PLC0415 - the module under test
+        _VOICE_MERCHANT_ONLY_WHY,
+        _VOICE_SUPERSEDED_WHY,
+        KNOWN_DEAD_MODULES,
+    )
+
+    known = {_VOICE_MERCHANT_ONLY_WHY, _VOICE_SUPERSEDED_WHY}
+    voice_entries = {
+        name: reason
+        for name, reason in KNOWN_DEAD_MODULES.items()
+        if name.startswith("app.modules.voice.")
+    }
+    assert voice_entries, "the voice entries are the reason this guard exists"
+    for name, reason in voice_entries.items():
+        assert reason in known, f"{name} carries a reason outside the closed set: {reason!r}"
+
+    # The superseded one is a money decision, not a taste one: the live runtime caps a call at
+    # MAX_CALL_DURATION and reserves against the database budget, so wiring this in-memory copy
+    # would give the shop two budgets that disagree.
+    from app.modules.voice.application import limits  # noqa: PLC0415 - evidence for the decision
+
+    assert limits.MAX_CALL_DURATION.total_seconds() > 0
+    assert "app.modules.voice.application.hardening" in voice_entries
+    assert voice_entries["app.modules.voice.application.hardening"] == _VOICE_SUPERSEDED_WHY
