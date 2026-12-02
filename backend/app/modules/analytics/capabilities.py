@@ -271,13 +271,27 @@ async def compare_periods(
     *,
     metric_name: str,
     days: int = 30,
+    current: AnalysisPeriod | None = None,
 ) -> CapabilityResult:
-    """This window vs the immediately preceding window of the SAME length."""
+    """This window vs the immediately preceding window of the SAME length.
+
+    ``current`` lets the caller name the window itself (a calendar month, the day before
+    yesterday) instead of a trailing day count: «قارنه بالشهر اللي فات» is November against
+    October, not two rolling windows of 30 days that both straddle the two months.
+    """
     started = time.monotonic()
-    reference = datetime.now(UTC)
-    current = _period_window(reference, days=days)
+    if current is None:
+        current = _period_window(datetime.now(UTC), days=days)
+        span = timedelta(days=days)
+        label = f"{metric_name}: last {days}d vs prior {days}d"
+    else:
+        span = current.end - current.start
+        label = (
+            f"{metric_name}: {current.start.date().isoformat()}.."
+            f"{(current.end - timedelta(days=1)).date().isoformat()} vs the window before it"
+        )
     previous = AnalysisPeriod(
-        start=current.start - timedelta(days=days),
+        start=current.start - span,
         end=current.start,
         timezone=current.timezone,
         attribution_basis=current.attribution_basis,
@@ -304,7 +318,7 @@ async def compare_periods(
     current_id = store.add_fact(current_fact)
     previous_id = store.add_fact(previous_fact)
     comparison = Comparison(
-        label=f"{metric_name}: last {days}d vs prior {days}d",
+        label=label,
         left_fact_id=current_id,
         right_fact_id=previous_id,
         delta=_q(current_fact.value - previous_fact.value),

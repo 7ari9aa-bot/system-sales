@@ -64,7 +64,8 @@ def today_context(now: datetime, zone: ZoneInfo | None = None) -> str:
         )
     rows.append(
         f"الشهر اللي فات ({first_last.isoformat()} لحد {last_month_end.isoformat()}): "
-        f"days={last_month_back} (بيشمل كمان أيام من هذا الشهر، فقول الفترة الفعلية)."
+        f"days={last_month_back}، واطلبه بـstart_date={first_last.isoformat()} "
+        f"وend_date={last_month_end.isoformat()} (days متدحرجة مش شهر تقويمي)."
     )
     return "\n".join(rows)
 

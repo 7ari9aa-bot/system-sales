@@ -14,7 +14,7 @@ from __future__ import annotations
 import logging
 import re
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Literal
 
@@ -26,9 +26,13 @@ from app.core.errors import ValidationError
 from app.core.guardrails import screen_inbound
 from app.modules.ai.chat.progress import with_progress
 from app.modules.ai.tools import ToolSpec, register_tool
-from app.modules.analytics.contracts import AnalysisPeriod
+from app.modules.analytics.contracts import AnalysisPeriod, MaturityPolicy, MaturityStatus
 
 logger = logging.getLogger(__name__)
+
+# A range the model names itself is capped: the ledger is small today, but an unbounded span is
+# one typo away from a full-table scan on the live database.
+MAX_WINDOW_DAYS = 400
 
 
 async def _shop_timezone(session: AsyncSession, tenant_id: uuid.UUID):
@@ -66,6 +70,48 @@ async def _resolve_window(
         maturity_policy=period.maturity_policy,
         maturity_status=period.maturity_status,
         data_as_of=ref.astimezone(UTC),
+    )
+
+
+async def _resolve_explicit_window(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    start_date: date,
+    end_date: date,
+) -> AnalysisPeriod:
+    """A window the model named itself, in the shop's timezone, end-inclusive.
+
+    Every analytics tool used to take only `days`, a trailing count ending NOW, so a calendar
+    month could not be measured at all: «الشهر اللي فات» became «آخر 31 يوم» and a real November
+    figure was reported as a rolling window that straddled two months (C-01). The owner names
+    months and days, so the tool takes them and resolves them here.
+
+    Bounds are the tool's, not the model's: an end after today is clamped to now (a shop cannot
+    have a future figure), an empty or reversed range is refused loudly, and a span longer than
+    MAX_WINDOW_DAYS is refused rather than scanning the whole ledger by accident.
+    """
+    # The date checks come first, before the timezone read: a malformed range must be refused
+    # without touching the database, and it stays testable without one.
+    if end_date < start_date:
+        raise ValidationError("end_date is before start_date — name the range the right way round")
+    if (end_date - start_date).days + 1 > MAX_WINDOW_DAYS:
+        raise ValidationError(f"that range is longer than {MAX_WINDOW_DAYS} days")
+    zone = await _shop_timezone(session, tenant_id)
+    now = datetime.now(zone)
+    start = datetime.combine(start_date, time.min, tzinfo=zone)
+    end = datetime.combine(end_date + timedelta(days=1), time.min, tzinfo=zone)
+    if start >= now:
+        raise ValidationError("that range has not started yet")
+    if end > now:
+        end = now
+    return AnalysisPeriod(
+        start=start.astimezone(UTC),
+        end=end.astimezone(UTC),
+        timezone=str(zone),
+        attribution_basis="placed_at",
+        maturity_policy=MaturityPolicy(kind="immediate"),
+        maturity_status=MaturityStatus.MATURE,
+        data_as_of=now.astimezone(UTC),
     )
 
 
@@ -249,6 +295,8 @@ class SIGetMetricArgs(BaseModel):
     metric_name: str
     days: int = Field(default=30, ge=1, le=90)
     channel: str | None = None
+    start_date: date | None = None
+    end_date: date | None = None
 
 
 async def _shop_record_note(
@@ -302,6 +350,8 @@ async def _si_get_metric(
     metric_name: str,
     days: int = 30,
     channel: str | None = None,
+    start_date: date | None = None,
+    end_date: date | None = None,
     context: dict | None = None,
 ) -> dict:
     from app.modules.analytics.capabilities import EvidenceStore, get_metric
@@ -309,7 +359,11 @@ async def _si_get_metric(
     _computable_metric(metric_name)  # refused with the names the model may use
     store = EvidenceStore()
     ctx = await _context(session, tenant_id)
-    period = await _resolve_window(session, tenant_id, days)
+    period = (
+        await _resolve_explicit_window(session, tenant_id, start_date, end_date)
+        if start_date and end_date
+        else await _resolve_window(session, tenant_id, days)
+    )
     result = await get_metric(
         session,
         ctx,
@@ -338,6 +392,8 @@ async def _si_get_metric(
 class SIComparePeriodsArgs(BaseModel):
     metric_name: str
     days: int = Field(default=30, ge=1, le=90)
+    start_date: date | None = None
+    end_date: date | None = None
 
 
 async def _si_compare_periods(
@@ -346,6 +402,8 @@ async def _si_compare_periods(
     *,
     metric_name: str,
     days: int = 30,
+    start_date: date | None = None,
+    end_date: date | None = None,
     context: dict | None = None,
 ) -> dict:
     from app.modules.analytics.capabilities import EvidenceStore, compare_periods
@@ -353,7 +411,14 @@ async def _si_compare_periods(
     _computable_metric(metric_name)
     store = EvidenceStore()
     ctx = await _context(session, tenant_id)
-    result = await compare_periods(session, ctx, store, metric_name=metric_name, days=days)
+    current = (
+        await _resolve_explicit_window(session, tenant_id, start_date, end_date)
+        if start_date and end_date
+        else None
+    )
+    result = await compare_periods(
+        session, ctx, store, metric_name=metric_name, days=days, current=current
+    )
     payload = {
         "capability": result.capability,
         "status": result.status,
@@ -511,6 +576,11 @@ class SIMetricArgs(BaseModel):
     # once per metric, five to eight rounds of 6 to 10 s each.
     metric_name: str | None = None
     days: int = Field(default=30, ge=1, le=90)
+    # A window the owner named by its dates (a calendar month, «يوم 17 سبتمبر»). `days` is a
+    # trailing count ending now and CANNOT express a past month: «الشهر اللي فات» became «آخر 31
+    # يوم» and a real November figure was reported as a rolling window across two months (C-01).
+    start_date: date | None = None
+    end_date: date | None = None
     dimension: str = "channel"
     channel: str | None = None
     # why only: drivers, seasonality, customers or fulfillment. A plain string on purpose: the model
@@ -533,6 +603,8 @@ async def _si_metric(
     mode: str,
     metric_name: str | None = None,
     days: int = 30,
+    start_date: date | None = None,
+    end_date: date | None = None,
     dimension: str = "channel",
     channel: str | None = None,
     focus: str | None = None,
@@ -589,10 +661,23 @@ async def _si_metric(
         metric_name = names[0]
     if mode == "value":
         return await _si_get_metric(
-            session, tenant_id, metric_name=metric_name, days=days, channel=channel
+            session,
+            tenant_id,
+            metric_name=metric_name,
+            days=days,
+            channel=channel,
+            start_date=start_date,
+            end_date=end_date,
         )
     if mode == "compare":
-        return await _si_compare_periods(session, tenant_id, metric_name=metric_name, days=days)
+        return await _si_compare_periods(
+            session,
+            tenant_id,
+            metric_name=metric_name,
+            days=days,
+            start_date=start_date,
+            end_date=end_date,
+        )
     if mode == "split":
         return await _si_breakdown(
             session, tenant_id, metric_name=metric_name, dimension=dimension, days=days
@@ -3702,7 +3787,10 @@ def register_si_tools() -> None:
                 "means nothing was recorded in the system, not that the number is zero. "
                 "metric_name (value, compare, split, explain only): several in ONE call, comma "
                 "separated; orders_placed, delivered_revenue, collected_revenue come together. "
-                "days 1-90, default 30. "
+                "days 1-90, default 30, always counting back from today. When the owner names a "
+                "month or a date («الشهر اللي فات», «من 1 نوفمبر»), pass start_date and end_date "
+                "(YYYY-MM-DD, both inclusive) instead of days: a trailing count cannot be a past "
+                "month. "
                 f"Metrics: {metrics}."
             ),
             args_schema=SIMetricArgs,
