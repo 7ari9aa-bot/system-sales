@@ -78,6 +78,11 @@ def test_the_metric_it_names_is_always_one_the_tool_computes():
         "",
         # two metrics in one question
         "المبيعات وعدد الطلبات الشهر ده",
+        # a single past day: `days` counts back from today, so 2 would include today and the
+        # default of 30 answered a yesterday question with a month — refused, not guessed
+        "كام أوردر امبارح؟",
+        "كام مبيعات أمس؟",
+        "how many orders yesterday?",
     ],
 )
 def test_it_declines_what_it_cannot_read_exactly(question):

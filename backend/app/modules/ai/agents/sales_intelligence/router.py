@@ -143,6 +143,10 @@ _WINDOW = re.compile(
 #: range) returns None: `days` is the only period the tool takes, and guessing it would
 #: answer about a different period than the one asked about.
 _TODAY = ("النهاردة", "النهارده", "اليوم", "today")
+#: «امبارح» is a single past day, and ``days`` counts back from today, so no count expresses it
+#: (2 includes today). Left to the default it silently became a 30-day answer to a yesterday
+#: question, so the router refuses it and the ordinary path states its assumption instead.
+_YESTERDAY = ("امبارح", "إمبارح", "امبارحه", "أمس", "امس", "yesterday")
 _THIS_MONTH = ("الشهر ده", "الشهر دا", "هذا الشهر", "الشهر الحالي", "this month")
 _THIS_WEEK = ("الأسبوع ده", "الاسبوع ده", "هذا الأسبوع", "this week")
 
@@ -188,6 +192,8 @@ def _days(text: str, today: date, default_days: int) -> int | None:
         return max(1, min(int(found.group(1)), 90))
     if any(_normalise(word) in text for word in _TODAY):
         return 1
+    if any(_normalise(word) in text for word in _YESTERDAY):
+        return None
     if any(_normalise(word) in text for word in _THIS_MONTH):
         # The owner counts a month as the days that have happened in it: on the 2nd the
         # question is about the 2nd. Day 1 has no completed day, and one day is the honest
