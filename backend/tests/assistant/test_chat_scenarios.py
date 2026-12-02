@@ -365,3 +365,57 @@ def test_chat_20_relative_dates_and_arabic_digits_are_computed_not_guessed():
     assert "days=30" not in first_day
 
     assert extract_numerals("بعتت ٢٥ قطعة بـ٤٥٠ جنيه") == ["25", "450"]
+
+
+# ---------------------------------------------------------------- chat-21
+@pytest.mark.asyncio
+async def test_chat_21_thirty_turns_stay_bounded_and_keep_the_newest(db, tenant_ctx):
+    """chat-21: a 20+ turn conversation cannot grow the prompt without limit."""
+    from app.modules.ai import models as ai_models
+    from app.modules.ai.chat.turns import (
+        HISTORY_MESSAGE_LIMIT,
+        _bounded_history,
+        _maybe_compact,
+    )
+
+    agent = ai_models.Agent(tenant_id=tenant_ctx.tenant.id, name="si", kind="merchant")
+    db.add(agent)
+    await db.flush()
+    thread = ai_models.AIChatThread(
+        tenant_id=tenant_ctx.tenant.id,
+        agent_id=agent.id,
+        created_by_user_id=tenant_ctx.user.id,
+        title="long",
+    )
+    db.add(thread)
+    await db.flush()
+    for i in range(1, 31):
+        db.add(
+            ai_models.AIChatMessage(
+                tenant_id=tenant_ctx.tenant.id,
+                thread_id=thread.id,
+                sequence_no=i,
+                role="user" if i % 2 else "assistant",
+                status="completed",
+                content=f"رسالة {i}",
+            )
+        )
+    await db.flush()
+
+    history = await _bounded_history(db, tenant_ctx, thread, through_seq=30)
+    assert len(history) <= HISTORY_MESSAGE_LIMIT
+    # The newest turn is the one that must never fall out of the window.
+    assert history[-1]["content"] == "رسالة 30"
+
+    await _maybe_compact(db, tenant_ctx, thread, through_seq=30)
+    await db.flush()
+    assert thread.summary_through_seq == 30
+    # Compaction is deterministic: one line per old assistant turn, and no number that was
+    # not measured — a summary may never invent a figure the tools did not return.
+    lines = thread.context_summary.splitlines()
+    assert len(lines) == sum(1 for i in range(1, 31) if i % 2 == 0)
+    assert all(line.startswith("turn ") for line in lines)
+
+    after = await _bounded_history(db, tenant_ctx, thread, through_seq=30)
+    assert after[0]["content"].startswith("[Prior conversation summary]")
+    assert len(after) <= HISTORY_MESSAGE_LIMIT + 1
