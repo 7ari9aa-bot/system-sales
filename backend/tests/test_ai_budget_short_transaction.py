@@ -131,3 +131,35 @@ async def test_a_typed_turn_does_not_mark_its_session():
     assert "SHORT_TRANSACTION_FLAG" not in source, (
         "only a long-lived turn (the voice call) may ask for the short transaction"
     )
+
+
+@pytest.mark.asyncio
+async def test_the_chat_turn_marks_its_session_for_a_short_budget_transaction(monkeypatch):
+    """The chat turn's transaction is as long-lived as a spoken turn's, and it was not marked.
+
+    Production fact this pins: four questions asked back to back inside a minute, and from the
+    second one on the budget reservation timed out after BUDGET_LOCK_WAIT_SECONDS and the turn
+    died with ``RateLimitExceededError`` — a limit the owner never earned, on questions nobody
+    else was asking. The mark has to be set BEFORE anything else touches the turn.
+    """
+    from app.modules.ai.chat import turns as turns_module
+
+    class _Session:
+        sync_session = type("S", (), {"info": {}})()
+
+    session = _Session()
+
+    class _Stop(Exception):
+        """Raised by the first await so the turn stops right after the mark."""
+
+    async def stop_here(*_args, **_kwargs):
+        raise _Stop
+
+    class _Ctx:
+        tenant_id = uuid.uuid4()
+
+    monkeypatch.setattr(turns_module, "bind_tenant", stop_here, raising=False)
+    with pytest.raises(_Stop):
+        await turns_module.run_chat_turn(session, ctx=_Ctx(), thread=object())
+
+    assert session.sync_session.info[budget_module.SHORT_TRANSACTION_FLAG] is True

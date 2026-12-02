@@ -327,6 +327,16 @@ async def run_chat_turn(session, ctx, thread) -> AIChatMessage:
     # summary can name it instead of lumping it into one «other» (see chat/trace.py).
     phases: dict[str, int] = {}
     _mark = time.perf_counter()
+    # A chat turn's transaction stays open for the whole model + tools + answer flow, and the
+    # budget reservation takes an advisory lock that lives until that transaction ends. Measured
+    # in production: four questions asked back to back inside a minute, and from the second one on
+    # the reservation timed out after BUDGET_LOCK_WAIT_SECONDS and the turn died with
+    # RateLimitExceededError — a limit the owner never earned, on questions nobody else was
+    # asking. The mark makes the reservation take its own short transaction (the same fix the
+    # spoken path already carries), so the lock covers the read-modify-write it exists for.
+    from app.modules.ai.budget import SHORT_TRANSACTION_FLAG
+
+    session.sync_session.info[SHORT_TRANSACTION_FLAG] = True
     await bind_tenant(session, ctx.tenant_id)
     user_rows = (
         (
