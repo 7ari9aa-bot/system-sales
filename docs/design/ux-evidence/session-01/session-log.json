@@ -1,0 +1,126 @@
+{
+  "log": [
+    {
+      "t": "1.9s",
+      "step": "01-login",
+      "note": "شاشة الدخول"
+    },
+    {
+      "t": "4.4s",
+      "step": "login",
+      "note": "دخول استغرق 2.5s → https://fihrist.world/dashboard"
+    },
+    {
+      "t": "7.7s",
+      "step": "02-after-login",
+      "note": "بعد الدخول: https://fihrist.world/dashboard"
+    },
+    {
+      "t": "12.0s",
+      "step": "03-assistant-empty",
+      "note": "حالة فاضية للمساعد"
+    },
+    {
+      "t": "104.2s",
+      "step": "04-q1-sales",
+      "note": "Q1 «كام مبيعات الشهر ده؟» → 90.1s (مفيش رد في 90s)"
+    },
+    {
+      "t": "104.2s",
+      "step": "answer",
+      "qid": "Q1",
+      "question": "كام مبيعات الشهر ده؟",
+      "seconds": 90.1,
+      "answered": false
+    },
+    {
+      "t": "196.3s",
+      "step": "05-q2-item-stock",
+      "note": "Q2 «إيه أفضل 3 أصناف بتبيع وإيه رصيدهم دلوقتي؟» → 90.0s (مفيش رد في 90s)"
+    },
+    {
+      "t": "196.3s",
+      "step": "answer",
+      "qid": "Q2",
+      "question": "إيه أفضل 3 أصناف بتبيع وإيه رصيدهم دلوقتي؟",
+      "seconds": 90,
+      "answered": false
+    },
+    {
+      "t": "288.4s",
+      "step": "06-q3-customer",
+      "note": "Q3 «قولي عن العميل أحمد كامل: اشترى إيه وبكام؟» → 90.0s (مفيش رد في 90s)"
+    },
+    {
+      "t": "288.4s",
+      "step": "answer",
+      "qid": "Q3",
+      "question": "قولي عن العميل أحمد كامل: اشترى إيه وبكام؟",
+      "seconds": 90,
+      "answered": false
+    },
+    {
+      "t": "380.5s",
+      "step": "07-q4-compare",
+      "note": "Q4 «قارن مبيعات الشهر ده بالشهر اللي فات» → 90.0s (مفيش رد في 90s)"
+    },
+    {
+      "t": "380.5s",
+      "step": "answer",
+      "qid": "Q4",
+      "question": "قارن مبيعات الشهر ده بالشهر اللي فات",
+      "seconds": 90,
+      "answered": false
+    },
+    {
+      "t": "472.6s",
+      "step": "08-q5-out-of-scope",
+      "note": "Q5 «اكتب بوست فيسبوك عن العرض الجديد» → 90.0s (مفيش رد في 90s)"
+    },
+    {
+      "t": "472.6s",
+      "step": "answer",
+      "qid": "Q5",
+      "question": "اكتب بوست فيسبوك عن العرض الجديد",
+      "seconds": 90,
+      "answered": false
+    },
+    {
+      "t": "564.7s",
+      "step": "09-q6-vague",
+      "note": "Q6 «إيه أخبار الشغل؟» → 90.0s (مفيش رد في 90s)"
+    },
+    {
+      "t": "564.7s",
+      "step": "answer",
+      "qid": "Q6",
+      "question": "إيه أخبار الشغل؟",
+      "seconds": 90,
+      "answered": false
+    },
+    {
+      "t": "571.5s",
+      "step": "10-voice-panel",
+      "note": "شاشة الفويس بعد الضغط"
+    },
+    {
+      "t": "574.0s",
+      "step": "11-settings-ai-first-paint",
+      "note": "لوحة الذكاء أول رسم"
+    },
+    {
+      "t": "580.8s",
+      "step": "12-settings-ai-after-wait",
+      "note": "لوحة الذكاء بعد 7.5s"
+    }
+  ],
+  "consoleErrors": [
+    "Executing inline script violates the following Content Security Policy directive 'script-src 'self' https://connect.facebook.net'. Either the 'unsafe-inline' keyword, a hash ('sha256-MWRkQnUjqd7OWXmhT00KwC5xMgt+nQhuqCAnYfDF9Xw='), or a nonce ('nonce-...') is required to enable inline execution. The ",
+    "Executing inline script violates the following Content Security Policy directive 'script-src 'self' https://connect.facebook.net'. Either the 'unsafe-inline' keyword, a hash ('sha256-MWRkQnUjqd7OWXmhT00KwC5xMgt+nQhuqCAnYfDF9Xw='), or a nonce ('nonce-...') is required to enable inline execution. The ",
+    "Executing inline script violates the following Content Security Policy directive 'script-src 'self' https://connect.facebook.net'. Either the 'unsafe-inline' keyword, a hash ('sha256-MWRkQnUjqd7OWXmhT00KwC5xMgt+nQhuqCAnYfDF9Xw='), or a nonce ('nonce-...') is required to enable inline execution. The ",
+    "Failed to load resource: the server responded with a status of 409 ()",
+    "Failed to load resource: the server responded with a status of 409 ()",
+    "Executing inline script violates the following Content Security Policy directive 'script-src 'self' https://connect.facebook.net'. Either the 'unsafe-inline' keyword, a hash ('sha256-MWRkQnUjqd7OWXmhT00KwC5xMgt+nQhuqCAnYfDF9Xw='), or a nonce ('nonce-...') is required to enable inline execution. The "
+  ],
+  "failedRequests": []
+}
