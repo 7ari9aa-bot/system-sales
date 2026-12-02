@@ -30,6 +30,7 @@ from app.modules.voice.application.transcript_sync import (
 from app.modules.voice.domain.metrics import METRIC_REGISTRY, NO_LIVE_EQUIVALENT
 from app.modules.voice.domain.personas import PrincipalType
 from app.modules.voice.infrastructure.sql_store import SqlSessionStore
+from app.modules.voice.security.capabilities import ChannelType
 
 SCOPES = frozenset({"assistant:use"})
 
@@ -356,3 +357,101 @@ async def test_both_05_a_reconnect_keeps_the_thread_in_order_and_never_twice(db,
     assert numbers == list(range(1, len(numbers) + 1)), (
         "the replayed turn took no number of its own: the sequence has no gap and no duplicate"
     )
+
+
+# --------------------------------------------------------------- both-08
+def _permission_codes(route) -> set[str]:
+    """Every permission code a route declares, read from its dependency tree."""
+    found: set[str] = set()
+
+    def walk(dependant) -> None:
+        for dep in dependant.dependencies:
+            code = getattr(dep.call, "code", None)
+            if isinstance(code, str):
+                found.add(code)
+            walk(dep)
+
+    walk(route.dependant)
+    return found
+
+
+def _route(router, *, path_ends: str, method: str):
+    for route in router.routes:
+        if getattr(route, "path", "").endswith(path_ends) and method in getattr(
+            route, "methods", set()
+        ):
+            return route
+    raise AssertionError(f"the route ending {path_ends!r} is gone")
+
+
+@pytest.mark.asyncio
+async def test_both_08_one_permission_opens_both_doors_and_nothing_else_opens_voice(db, tenant_ctx):
+    """both-08: there is no second door. Speaking and typing ask the same permission.
+
+    The row was written as "a chat permission must not open the call", which assumes a separate
+    voice permission the product does not have: the voice router says, in so many words, that
+    opening a call is opening the assistant and asks the same ``analytics:read`` the text door
+    asks, because one assistant behind two doors was the old bug. What must still hold is the
+    real risk the row was reaching for: nobody reaches the paid door without that permission, a
+    refusal creates no session and reserves no budget, and the person who does hold it gets both
+    doors narrowed to what the permission actually allows.
+    """
+    from app.core.errors import PermissionDeniedError
+    from app.modules.ai.models import AIBudgetReservation
+    from app.modules.ai.routers import sales as chat_router
+    from app.modules.voice.domain.models import VoiceSessionRow
+    from app.modules.voice.routers import sessions as voice_router
+    from app.modules.voice.security.capabilities import resolve_capability
+
+    await _agent(db, tenant_ctx.tenant_id)
+
+    # 1. The same permission on both doors, declared, not implied.
+    chat_codes = _permission_codes(_route(chat_router.router, path_ends="/messages", method="POST"))
+    voice_codes = _permission_codes(
+        _route(voice_router.router, path_ends="/voice/sessions", method="POST")
+    )
+    assert "analytics:read" in chat_codes, f"the chat door lost its permission: {chat_codes}"
+    assert "analytics:read" in voice_codes, f"the voice door asks something else: {voice_codes}"
+
+    # 2. A user holding nothing is refused before anything paid exists.
+    with pytest.raises(PermissionDeniedError):
+        resolve_capability(
+            principal_type=PrincipalType.MERCHANT_USER,
+            principal_id=tenant_ctx.user.id,
+            tenant_id=tenant_ctx.tenant_id,
+            workspace_id=None,
+            held_scopes=frozenset(),
+            channel=ChannelType.WEB_VOICE,
+        )
+    await db.flush()
+
+    sessions = await db.execute(
+        sa.select(sa.func.count())
+        .select_from(VoiceSessionRow)
+        .where(VoiceSessionRow.tenant_id == tenant_ctx.tenant_id)
+    )
+    assert sessions.scalar_one() == 0, "a refused caller still got a session row"
+    reservations = await db.execute(
+        sa.select(sa.func.count())
+        .select_from(AIBudgetReservation)
+        .where(AIBudgetReservation.tenant_id == tenant_ctx.tenant_id)
+    )
+    assert reservations.scalar_one() == 0, "a refused caller still reserved budget"
+
+    # 3. The person who holds it gets the call, narrowed to that permission, and can still type.
+    capability = resolve_capability(
+        principal_type=PrincipalType.MERCHANT_USER,
+        principal_id=tenant_ctx.user.id,
+        tenant_id=tenant_ctx.tenant_id,
+        workspace_id=None,
+        held_scopes=frozenset({"analytics:read"}),
+        channel=ChannelType.WEB_VOICE,
+    )
+    assert capability.scopes, "an allowed caller got a session with nothing to read"
+    assert "finance:read" not in capability.scopes, "the call reads money it was not granted"
+
+    thread = await chat_service.create_thread(db, tenant_ctx, title="محادثة")
+    typed, created = await chat_service.append_user_message(
+        db, tenant_ctx, thread, content="مبيعات النهاردة كام؟", idempotency_key=None
+    )
+    assert created is True and typed.id is not None, "the text door closed on an allowed user"

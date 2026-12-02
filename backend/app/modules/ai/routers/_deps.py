@@ -73,9 +73,24 @@ class require_ai_entitlement:
 
 
 AIEntitledCtx = Annotated[TenantContext, Depends(require_ai_entitlement())]
+
+
+async def _analytics_and_ai(
+    ctx: Annotated[TenantContext, Depends(require_permission("analytics:read"))],
+    _entitled: Annotated[None, Depends(require_ai_entitlement())] = None,
+) -> TenantContext:
+    """The analytics permission AND the AI plan entitlement, composed into one dependency.
+
+    Declared as two ``Depends`` on one ``Annotated`` alias, FastAPI kept only one of them, so the
+    dependency tree of every route on this alias carried ``CanUseAI`` and no permission gate at
+    all: a signed-in user of a shop with the AI plan could post to the sales chat, spend model
+    budget and read the answers without ever holding ``analytics:read``. A test that walks the
+    route's dependency tree is what caught it; composing the two gates puts both back in the tree,
+    where the same walk can see them. The voice door hit this exact bug first and is written the
+    same way (``_voice_gate`` in app/modules/voice/routers/sessions.py).
+    """
+    return ctx
+
+
 # Analytics permission AND the AI plan entitlement in one dependency.
-AnalyticsAICtx = Annotated[
-    TenantContext,
-    Depends(require_permission("analytics:read")),
-    Depends(require_ai_entitlement()),
-]
+AnalyticsAICtx = Annotated[TenantContext, Depends(_analytics_and_ai)]
