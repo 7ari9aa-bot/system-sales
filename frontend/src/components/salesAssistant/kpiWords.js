@@ -9,6 +9,7 @@ const METRIC_KEYS = {
   shipped_orders: "kpi.metric.shipped_orders",
   collected_revenue: "kpi.metric.collected_revenue",
   refund_amount: "kpi.metric.refund_amount",
+  discount_amount: "kpi.metric.discount_amount",
   net_revenue: "kpi.metric.net_revenue",
   aov: "kpi.metric.aov",
   pos_sales_total: "kpi.metric.pos_sales_total",

@@ -105,6 +105,21 @@ _register(
 )
 _register(
     MetricDefinition(
+        name="discount_amount",
+        description="Discount given on orders placed in the period (orders.discount_total).",
+        semantic_type="money",
+        value_definition="sum of orders.discount_total",
+        attribution_event="order created",
+        attribution_timestamp=_PLACED_TS,
+        lifecycle_filter=_PLACED_LIFECYCLE,
+        maturity_policy=MaturityPolicy(kind="immediate"),
+        dimensions_allowed=["channel", "product", "governorate"],
+        source="orders",
+        version=METRIC_REGISTRY_VERSION,
+    )
+)
+_register(
+    MetricDefinition(
         name="collected_revenue",
         description="Payments captured in the period (paid_at set).",
         semantic_type="money",

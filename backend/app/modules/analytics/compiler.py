@@ -91,6 +91,17 @@ _STATEMENTS: dict[str, tuple[str, str | None, str]] = {
         None,
         "p",
     ),
+    # A clothing shop discounts constantly (season clearance, second piece), and the column has
+    # been on the order all along while nothing read it, so «الخصومات كام؟» had no answer.
+    "discount_amount": (
+        "SELECT COUNT(*) AS value, COALESCE(SUM(o.discount_total), 0) AS money_value "
+        "FROM orders o "
+        "WHERE o.tenant_id = :tenant_id AND o.deleted_at IS NULL "
+        "AND COALESCE(o.placed_at, o.created_at) >= :start "
+        "AND COALESCE(o.placed_at, o.created_at) < :end",
+        "o",
+        "o",
+    ),
     "refund_amount": (
         "SELECT COUNT(*) AS value, COALESCE(SUM(r.amount), 0) AS money_value "
         "FROM refunds r "

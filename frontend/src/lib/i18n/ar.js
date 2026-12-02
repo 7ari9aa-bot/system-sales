@@ -225,6 +225,7 @@ export default {
   "kpi.metric.shipped_orders": "الأوردرات المشحونة",
   "kpi.metric.collected_revenue": "الفلوس المتحصّلة",
   "kpi.metric.refund_amount": "المرتجعات",
+  "kpi.metric.discount_amount": "الخصومات",
   "kpi.metric.net_revenue": "صافي المبيعات",
   "kpi.metric.aov": "متوسط قيمة الأوردر",
   "kpi.metric.pos_sales_total": "مبيعات الكاشير",

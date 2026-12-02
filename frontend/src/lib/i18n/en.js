@@ -225,6 +225,7 @@ export default {
   "kpi.metric.shipped_orders": "Shipped orders",
   "kpi.metric.collected_revenue": "Money collected",
   "kpi.metric.refund_amount": "Refunds",
+  "kpi.metric.discount_amount": "Discounts",
   "kpi.metric.net_revenue": "Net sales",
   "kpi.metric.aov": "Average order value",
   "kpi.metric.pos_sales_total": "Till sales",

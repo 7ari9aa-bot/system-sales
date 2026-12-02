@@ -18,6 +18,7 @@ KNOWN: dict[str, str] = {
     "shipped_orders": "الأوردرات المشحونة",
     "collected_revenue": "الفلوس المتحصّلة",
     "refund_amount": "المرتجعات",
+    "discount_amount": "الخصومات",
     "net_revenue": "صافي المبيعات",
     "aov": "متوسط قيمة الأوردر",
     # single words the model also copies next to the Arabic word
