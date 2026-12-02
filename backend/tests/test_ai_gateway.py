@@ -469,3 +469,47 @@ def test_the_worker_binds_the_tenant_context_before_the_ai_phase():
     call = source.index("maybe_auto_reply(")
     assert guard < call, "the AI phase runs without the tenant context bound"
     assert "reset_current_tenant()" in source
+
+
+async def test_a_rate_limited_gateway_is_waited_out_not_turned_into_a_lost_answer(
+    db, tenant_ctx, monkeypatch
+):
+    """The gateway answers a rate-limited key with 409, and that refusal must not cost the turn.
+
+    Measured on production: a second question inside the same minute came back 409 with
+    ``x-ratelimit-limit-requests: 5`` and ``tokens_in: 0`` — the tools had already run and the
+    owner got a failed bubble. Retrying only 429/502/503 never fired on the status the gateway
+    actually sends.
+    """
+    monkeypatch.setattr(ai_gateway, "get_settings", lambda: _StubSettings())
+    calls: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        if len(calls) == 1:
+            return httpx.Response(
+                409,
+                json={"error": {"message": "rate limited"}},
+                headers={"x-ratelimit-limit-requests": "5", "x-ratelimit-reset": "1"},
+            )
+        return httpx.Response(200, json=_ok_chat_response("بعتذر، ثانية واحدة"))
+
+    slept: list[float] = []
+
+    async def _fake_sleep(seconds: float) -> None:
+        slept.append(seconds)
+
+    monkeypatch.setattr("app.modules.ai.providers.asyncio.sleep", _fake_sleep)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        result = await AIGateway().chat(
+            db,
+            tenant_ctx.tenant_id,
+            alias="fast",
+            messages=[{"role": "user", "content": "كام مبيعات الشهر؟"}],
+            _client=client,
+        )
+
+    assert result.content == "بعتذر، ثانية واحدة"
+    assert len(calls) == 2, "the rate-limited call must be retried, not surfaced"
+    assert slept == [1.0], "the wait must honour the gateway's own reset header"

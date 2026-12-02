@@ -151,6 +151,21 @@ def _reasoning_text(message: dict) -> str | None:
     return None
 
 
+def _rate_limit_wait(response: httpx.Response, *, cap: float = 6.0) -> float:
+    """How long to wait before retrying a rate-limited call: the provider's own number, capped."""
+    for header in ("retry-after", "x-ratelimit-reset"):
+        raw = response.headers.get(header)
+        if not raw:
+            continue
+        try:
+            seconds = float(raw.strip())
+        except ValueError:
+            continue
+        if seconds > 0:
+            return min(seconds, cap)
+    return 2.0
+
+
 def _auth_headers(api_key: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
 
@@ -219,6 +234,16 @@ class AIProvider:
                     raise ExternalProviderError(f"chat request failed: {exc}") from exc
                 if response.status_code in (429, 502, 503) and attempt == 0:
                     await asyncio.sleep(2)
+                    continue
+                if response.status_code == 409 and attempt == 0:
+                    # The Vercel AI gateway answers a rate-limited key with 409, not 429: the
+                    # earlier production trace showed ``x-ratelimit-limit-requests: 5`` with a
+                    # 60s reset and ``tokens_in: 0`` — a refusal, not a conflict. Retrying only
+                    # 429/502/503 meant the one status the gateway actually uses failed the whole
+                    # turn after the tools had already run, which is exactly the wasted round the
+                    # owner sees as a lost answer. The wait honours the gateway's own reset
+                    # header and stays bounded so a hard limit cannot hang the reply.
+                    await asyncio.sleep(_rate_limit_wait(response))
                     continue
                 if (
                     response.status_code == 400
