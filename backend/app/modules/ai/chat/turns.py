@@ -9,6 +9,7 @@ never a silently missing answer.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from collections.abc import AsyncIterator
@@ -470,8 +471,35 @@ async def run_chat_turn(session, ctx, thread) -> AIChatMessage:
     except Exception as exc:  # noqa: BLE001 — same poison rule as the call itself
         await _mark_turn_failed(session, ctx.tenant_id, thread, assistant_id)
         raise ConflictError("assistant turn failed; retry is available") from exc
-    await _upgrade_title(session, ctx, thread, user_row)
+    # The title is a label in a list, not the answer. Waiting for it here put a whole extra model
+    # call on the owner's critical path: measured on production, 3.0s of a 13.2s reply was spent
+    # outside the runner, and this was the only model call in that stretch. OpenAI's latency guide
+    # puts it plainly («Each sequential model or tool call adds another wait») and calls streaming
+    # or backgrounding the non-essential work «Make your users wait less», so the label is written
+    # after the reply is delivered, in its own session, and failing to write it changes nothing.
+    _schedule_title_upgrade(ctx, thread, user_row)
     return assistant
+
+
+# Strong references: asyncio keeps only a weak one, so an unreferenced task can be garbage
+# collected mid-flight and the title would silently never arrive.
+_TITLE_TASKS: set[asyncio.Task] = set()
+
+
+def _schedule_title_upgrade(ctx, thread, user_row) -> None:
+    """Write the model title in the background, on its own session and its own budget."""
+    if user_row.sequence_no != 1 or thread.title != fallback_title(user_row.content):
+        return
+
+    async def _run() -> None:
+        from app.core.db import get_sessionmaker
+
+        async with get_sessionmaker()() as background:
+            await _upgrade_title(background, ctx, thread, user_row)
+
+    task = asyncio.create_task(_run(), name="si.chat_title")
+    _TITLE_TASKS.add(task)
+    task.add_done_callback(_TITLE_TASKS.discard)
 
 
 async def _upgrade_title(session, ctx, thread, user_row) -> None:
