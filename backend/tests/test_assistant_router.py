@@ -27,15 +27,15 @@ def _one(question: str, **kw) -> dict:
 @pytest.mark.parametrize(
     ("question", "metric", "days"),
     [
-        ("كام مبيعات الشهر ده؟", "delivered_revenue", 2),
-        ("مبيعات النهاردة كام", "delivered_revenue", 1),
+        # Dec 2: one completed day in December (the 1st). The window ends at midnight today,
+        # so a month-to-date read is the days that have finished, never today itself.
+        ("كام مبيعات الشهر ده؟", "delivered_revenue", 1),
         ("إجمالي المبيعات آخر 7 أيام", "delivered_revenue", 7),
         ("المبيعات في اخر ٣٠ يوم", "delivered_revenue", 30),
-        ("كام أوردر النهاردة", "orders_placed", 1),
-        ("عدد الطلبات الشهر ده", "orders_placed", 2),
-        ("التحصيل الشهر ده كام", "collected_revenue", 2),
+        ("عدد الطلبات الشهر ده", "orders_placed", 1),
+        ("التحصيل الشهر ده كام", "collected_revenue", 1),
         ("المرتجعات آخر 14 يوم", "refund_amount", 14),
-        ("how much sales this month", "delivered_revenue", 2),
+        ("how much sales this month", "delivered_revenue", 1),
     ],
 )
 def test_a_known_shape_routes_to_one_read(question, metric, days):
@@ -83,6 +83,11 @@ def test_the_metric_it_names_is_always_one_the_tool_computes():
         "كام أوردر امبارح؟",
         "كام مبيعات أمس؟",
         "how many orders yesterday?",
+        # today: the metric window ends at midnight, so no day count means today. Routing it
+        # gave the owner yesterday's number under today's name (measured live twice).
+        "كام أوردر النهاردة؟",
+        "مبيعات النهاردة كام؟",
+        "how many orders today?",
     ],
 )
 def test_it_declines_what_it_cannot_read_exactly(question):
@@ -96,10 +101,15 @@ def test_a_question_with_no_period_uses_the_shops_default():
     assert call["arguments"]["days"] == 7
 
 
-def test_the_month_period_counts_the_days_that_happened():
-    """On the 15th «الشهر ده» is 15 days; on the 1st it is one day, never zero."""
-    assert route("مبيعات الشهر ده", today=date(2026, 12, 15))[0]["arguments"]["days"] == 15
-    assert route("مبيعات الشهر ده", today=date(2026, 12, 1))[0]["arguments"]["days"] == 1
+def test_the_month_period_counts_the_completed_days_only():
+    """On the 15th «الشهر ده» is the 14 finished days (1..14); on the 1st there are none.
+
+    The old reading counted today as a finished day (15 on the 15th, 1 on the 1st) while the
+    metric window ends at midnight today, so every month answer carried one extra day that the
+    read never covered — and on the 1st it answered a whole month with yesterday's numbers.
+    """
+    assert route("مبيعات الشهر ده", today=date(2026, 12, 15))[0]["arguments"]["days"] == 14
+    assert route("مبيعات الشهر ده", today=date(2026, 12, 1)) is None
 
 
 def test_spelling_variants_route_the_same_way():
