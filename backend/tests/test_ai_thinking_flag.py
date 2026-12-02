@@ -126,21 +126,21 @@ async def test_a_400_about_something_else_is_not_retried():
     assert calls["n"] == 1
 
 
-def test_the_answer_round_is_the_only_one_that_drops_reasoning():
-    """Guard on the wiring, because the runner itself needs a database to drive.
+def test_every_round_of_the_loop_drops_reasoning_and_carries_the_tool_mandate():
+    """Guard on the wiring, because the runner itself needs a seeded database to drive.
 
-    The rule is narrow and easy to undo by accident: reasoning goes off exactly where the tools
-    are withdrawn. Turning it off on a tool-offering round makes the model answer with no data;
-    leaving it on in the answer round is the wait the owner feels. A real runner test needs a
-    seeded database, so this guard pins the call sites instead, and the live measurement on
-    production is what proves the effect.
+    The pair has to travel together: reasoning off makes the tool round fast (measured
+    9.5s -> 1.1s through the production gateway), and reasoning off also lets the model
+    answer a shop question from general knowledge unless it is told it knows no shop
+    figures. Removing either half alone is a silent regression, so both are pinned here;
+    the live measurement on production is what proves the effect.
     """
     from pathlib import Path
 
     src = (Path(__file__).resolve().parents[1] / "app/modules/ai/runtime.py").read_text("utf-8")
-    assert "disable_reasoning=final_step," in src
-    assert src.count("disable_reasoning=True,") == 2, "the two answer-only calls carry it"
-    # no tool-offering call may switch reasoning off
-    for line_no, line in enumerate(src.splitlines(), 1):
-        if "disable_reasoning=" in line and "final_step" not in line and "True" not in line:
-            raise AssertionError(f"unexpected reasoning switch at runtime.py:{line_no}")
+    assert "disable_reasoning=True," in src
+    assert src.count("disable_reasoning=") == 3, "the loop call plus the two answer-only calls"
+    assert "_TOOL_MANDATE = (" in src
+    assert 'messages.append({"role": "system", "content": _TOOL_MANDATE})' in src
+    # the mandate is only appended while no tool result is in the conversation yet
+    assert "elif not tool_results_seen:" in src
