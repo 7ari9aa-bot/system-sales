@@ -140,6 +140,59 @@ async def test_both_10_a_typed_line_after_the_call_is_not_marked_spoken(db, tena
     assert typed.id not in spoken
 
 
+# --------------------------------------------------------------- both-07
+@pytest.mark.asyncio
+async def test_both_07_the_call_stops_at_what_the_typed_turns_left(
+    db, tenant_ctx, app_sessions_on_test_connection
+):
+    """both-07: the budget is the shop's, not the channel's — the call gets the remainder."""
+    from decimal import Decimal
+
+    from app.modules.ai.budget import (
+        SHORT_TRANSACTION_FLAG,
+        AIBudgetExhaustedError,
+        reserve_budget,
+    )
+    from app.modules.ai.models import AIBudgetReservation, BudgetPolicy
+
+    db.add(
+        BudgetPolicy(
+            tenant_id=tenant_ctx.tenant_id,
+            period="monthly",
+            hard_cap=Decimal("30.00"),
+            on_exceed="block",
+        )
+    )
+    await db.flush()
+
+    # A typed turn spends half of the day's ceiling and settles like any completed request.
+    await reserve_budget(db, tenant_ctx.tenant_id, estimated_cost=Decimal("0.50"))
+    await db.flush()
+
+    db.sync_session.info[SHORT_TRANSACTION_FLAG] = True
+    try:
+        spent_in_call = await reserve_budget(
+            db, tenant_ctx.tenant_id, estimated_cost=Decimal("0.30")
+        )
+        assert spent_in_call is not None, "the call must get what is left, not nothing"
+
+        with pytest.raises(AIBudgetExhaustedError):
+            await reserve_budget(db, tenant_ctx.tenant_id, estimated_cost=Decimal("0.30"))
+    finally:
+        db.sync_session.info.pop(SHORT_TRANSACTION_FLAG, None)
+
+    reserved = (
+        await db.execute(
+            sa.select(sa.func.coalesce(sa.func.sum(AIBudgetReservation.amount), 0)).where(
+                AIBudgetReservation.tenant_id == tenant_ctx.tenant_id,
+                AIBudgetReservation.status == "active",
+            )
+        )
+    ).scalar_one()
+    assert Decimal(reserved) == Decimal("0.80"), "the refused turn reserved nothing"
+    assert Decimal(reserved) < Decimal("1.00"), "the two channels together stayed under the cap"
+
+
 # --------------------------------------------------------------- both-03
 def test_both_03_every_spoken_metric_is_a_metric_the_chat_tool_can_read():
     """both-03: the voice vocabulary has no arithmetic of its own, only names of chat metrics."""
