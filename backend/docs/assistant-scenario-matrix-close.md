@@ -19,18 +19,19 @@
 ## التشغيل الكامل
 
 ```
-pytest tests/assistant tests/voice \
-       tests/test_si_comparison_driver_tools.py tests/test_si_permissions_per_read.py \
-       tests/test_si_tool_choice_hints.py tests/test_si_split_dimensions_in_description.py \
-       tests/test_si_prompt_vendor_guidance.py tests/test_si_cashier_tool.py \
-       tests/test_sales_chat_api.py tests/test_ai_usage_partition_shape.py \
-       tests/test_si_tool_choice_eval_script.py
-→ 805 passed, 4 skipped, 1 xfailed
+DATABASE_URL_ADMIN=postgresql+asyncpg://postgres@127.0.0.1:55440/sales \
+pytest tests/assistant tests/voice tests/test_ai_*.py tests/test_si_*.py
+→ 2343 passed, 0 skipped, 1 xfailed
 ```
 
-الـ4 المتخطّية هي اختبارات الميجريشن اللي بتشتغل بدور الميجريشن (`DATABASE_URL_ADMIN`) وبتتخطّى
-بره CI. ومعاهم حزم التحليلات اللي كانت حمرا قبل كده: `test_analytics_window_binding.py` 48 أخضر
-و`test_analytics_metric_parity.py` 14 أخضر.
+الفرق عن التشغيل اللي قبله: كنت بشغّل من غير `DATABASE_URL_ADMIN`، فـ98 اختبار كانوا بيتخطّوا
+«مفيش دور الميجريشن». دور الميجريشن موجود على القاعدة المحلية، وبعد ما اتحط: **صفر متخطّي**،
+واختبارات الميجريشن (41) بتشتغل فعلًا وبتعدّي. يعني الصفوف اللي كانت بتتحسب «مش منفّذة» بقت
+منفّذة بالطريقة الصح مش متخطّاة.
+
+ومعاهم حزم التحليلات اللي كانت حمرا قبل كده: `test_analytics_window_binding.py` 48 أخضر
+و`test_analytics_metric_parity.py` 14 أخضر، و`ruff check` و`ruff format --check` نضيفين على كل
+ملف اتلمس.
 
 ## حراس كانوا حمر على main واتصلحوا في الخطوة دي
 
