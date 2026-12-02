@@ -69,6 +69,26 @@ class _NoQueriesSession:
         raise AssertionError("a query ran for a request that must be refused first")
 
 
+@pytest.fixture(autouse=True)
+def _the_gate_says_yes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The analytics routes sit behind ``retail.core``, and the gate reads the subscription on the
+    request session before the metric name is validated. Without this the two end-to-end refusals
+    below never reached their own validation: the sealed session saw a gate query first and the
+    test read it as "a query ran for a request that must be refused first". The gate has its own
+    tests; this file pins parity and refusal shape."""
+
+    from app.modules.applications.access import AccessFacts
+
+    async def _facts(session, *, tenant_id, workspace_id=None, application_key):  # noqa: ANN001
+        return AccessFacts(
+            application_key=application_key,
+            entitled_applications=frozenset({"retail.core"}),
+            installation_states={"retail.core": "active"},
+        )
+
+    monkeypatch.setattr("app.modules.applications.dependencies.gather_facts", _facts)
+
+
 def _app() -> FastAPI:
     app = create_app()
 

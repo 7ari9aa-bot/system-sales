@@ -149,6 +149,30 @@ class _NoSqlSession:
         )
 
 
+@pytest.fixture(autouse=True)
+def _the_gate_says_yes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These routes are behind ``retail.core`` (``analytics/routers/_deps.py``).
+
+    The gate runs ``gather_facts`` on the request session BEFORE the window is validated, so every
+    boundary case in this file met a 403 instead of the 422 it is about — and the ``_NoSqlSession``
+    below turned "no query may run" into "the gate cannot answer", which is why 21 of them went red
+    together when the gate was wired in. The gate itself is covered by
+    ``tests/test_application_gate_db.py``; this file pins the window, so it is told the shop owns
+    the core product and left to prove what it is actually about.
+    """
+
+    from app.modules.applications.access import AccessFacts
+
+    async def _facts(session, *, tenant_id, workspace_id=None, application_key):  # noqa: ANN001
+        return AccessFacts(
+            application_key=application_key,
+            entitled_applications=frozenset({"retail.core"}),
+            installation_states={"retail.core": "active"},
+        )
+
+    monkeypatch.setattr("app.modules.applications.dependencies.gather_facts", _facts)
+
+
 def _app() -> FastAPI:
     app = create_app()
 

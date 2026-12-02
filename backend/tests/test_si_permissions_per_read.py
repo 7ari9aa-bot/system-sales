@@ -23,6 +23,7 @@ READS = [
     ("si_finance", "report", "expenses", {}, "finance:read"),
     ("si_finance", "report", "profit", {}, "finance:read"),
     ("si_finance", "report", "purchasing", {}, "purchasing:read"),
+    ("si_finance", "report", "suppliers", {"query": "النور"}, "purchasing:read"),
     ("si_shop", "view", "products", {}, "orders:read"),
     ("si_shop", "view", "stock", {}, "inventory:read"),
     ("si_shop", "view", "inventory_health", {}, "inventory:read"),
@@ -30,8 +31,20 @@ READS = [
     ("si_shop", "view", "order", {"query": "1001"}, "orders:read"),
     ("si_shop", "view", "customer", {"query": "ahmed"}, "customers:read"),
     ("si_shop", "view", "top_customers", {}, "customers:read"),
+    # the reads added while closing the shop-info coverage report
+    ("si_shop", "view", "branches", {}, "inventory:read"),
+    ("si_shop", "view", "refunds", {}, "finance:read"),
+    ("si_shop", "view", "drawer", {}, "finance:read"),
+    ("si_shop", "view", "settings", {}, "settings:read"),
 ]
-EVERY_CODE = {"finance:read", "purchasing:read", "orders:read", "inventory:read", "customers:read"}
+EVERY_CODE = {
+    "finance:read",
+    "purchasing:read",
+    "orders:read",
+    "inventory:read",
+    "customers:read",
+    "settings:read",
+}
 
 
 @pytest.fixture(autouse=True)

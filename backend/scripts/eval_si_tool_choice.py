@@ -97,6 +97,12 @@ CASES: tuple[Case, ...] = (
         {"mode": "why", "focus": "customers"},
         "not a lookup",
     ),
+    # the reads added while closing the shop-info coverage report
+    Case("الرصيد في كل فرع كام؟", ("si_shop",), {"view": "branches"}),
+    Case("الخزنة ناقصة كام امبارح؟", ("si_shop",), {"view": "drawer"}),
+    Case("الهدوم رجعت ليه الأسبوع ده؟", ("si_shop",), {"view": "refunds"}),
+    Case("الاستبدال عندي كام يوم؟", ("si_shop",), {"view": "settings"}),
+    Case("رقم تليفون مورد النور إيه؟", ("si_finance",), {"report": "suppliers"}),
 )
 
 

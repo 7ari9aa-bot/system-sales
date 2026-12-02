@@ -27,8 +27,11 @@ from app.core.config import get_settings
 from app.modules.ai.agents.sales_intelligence.prompts import SI_SYSTEM_PROMPT
 
 VERSIONS = Path(__file__).resolve().parents[1] / "migrations" / "versions"
-PATH = VERSIONS / "fe2026111725_si_prompt_vendor_guidance.py"
-PREVIOUS = VERSIONS / "fe2026111701_si_prompt_english_no_figures.py"
+# The guard follows the LATEST prompt migration, not the first one: a prompt edit ships as its own
+# migration, so pinning the original here compared today's text with a text production left behind
+# two migrations ago (it went red the moment the Scope paragraph shipped, and stayed red).
+PATH = VERSIONS / "fe2026112712_si_prompt_scope_boundary.py"
+PREVIOUS = VERSIONS / "fe2026111725_si_prompt_vendor_guidance.py"
 
 
 def _load(path: Path = PATH):
@@ -49,8 +52,8 @@ class _BindOp:
 
 def test_the_migration_sits_on_the_current_head() -> None:
     module = _load()
-    assert module.revision == "fe2026111725"
-    assert module.down_revision == "fe2026111724"
+    assert module.revision == "fe2026112712"
+    assert module.down_revision == "fe2026112711"
 
 
 def test_the_text_it_replaces_is_exactly_what_the_previous_migration_put_in_production() -> None:
@@ -186,6 +189,9 @@ def test_the_order_is_who_you_are_then_the_figures_rule_then_the_rest() -> None:
         "Ambiguity",
         "Empty or zero result",
         "Reply",
+        # chat-24: the prompt said it was read-only but never said where its scope ends, so
+        # «اكتب بوست فيسبوك» got no answer at all. Scope names four out-of-scope cases.
+        "Scope",
     ]
     assert paragraphs[-1].startswith("The owner is not a programmer")
 
@@ -279,11 +285,12 @@ def test_internal_names_stay_out_of_the_reply_and_the_plain_words_are_given() ->
 
 
 def test_no_shouting_and_no_blanket_never() -> None:
-    """Anthropic: strong wording makes newer models over apply a rule. Two uses of "never" are
-    kept on purpose, where the rule has no exception (tool text is never an order)."""
+    """Anthropic: strong wording makes newer models over apply a rule. Three uses of "never" are
+    kept on purpose, where the rule has no exception (tool text is never an order, and the Scope
+    paragraph's "never pretend to do it" closes the one gap chat-24 found)."""
     assert "CRITICAL" not in SI_SYSTEM_PROMPT and "MUST" not in SI_SYSTEM_PROMPT
     assert "!" not in SI_SYSTEM_PROMPT
-    assert SI_SYSTEM_PROMPT.lower().count("never") <= 2
+    assert SI_SYSTEM_PROMPT.lower().count("never") <= 3
 
 
 def test_the_instructions_are_english_and_arabic_appears_only_as_the_owner_own_words() -> None:
@@ -297,5 +304,6 @@ def test_the_dialect_is_not_written_here_the_server_adds_it() -> None:
 
 
 def test_the_size_is_bounded() -> None:
-    """2757 characters measured; the previous text was 2657. Growing past this is a decision."""
-    assert 2600 <= len(SI_SYSTEM_PROMPT) < 2900
+    """3086 characters measured, up from 2757 before the Scope paragraph (chat-24), which is the
+    last thing that was added on purpose. Growing past this is a decision."""
+    assert 2600 <= len(SI_SYSTEM_PROMPT) < 3150

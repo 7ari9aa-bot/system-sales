@@ -17,25 +17,37 @@ from app.modules.ai.agents.sales_intelligence.tools import (
     _si_compare_periods,
 )
 from app.modules.customers.models import Customer
-from app.modules.orders.models import Order
+from app.modules.orders.models import Order, Shipment
 
 NOW = datetime.now(UTC)
 
 
 async def _orders(db, tenant_id, *, count: int, days_ago: int, total: str, tag: str) -> None:
+    """Each order also gets its delivery: the default metric is delivered_revenue, which reads
+    shipments with status delivered (an order row alone is not money that arrived)."""
     customer = Customer(tenant_id=tenant_id, name=f"c-{tag}")
     db.add(customer)
     await db.flush()
     for i in range(count):
+        placed = NOW - timedelta(days=days_ago, hours=i)
+        order = Order(
+            tenant_id=tenant_id,
+            number=f"{tag}-{i}",
+            customer_id=customer.id,
+            status="delivered",
+            grand_total=Decimal(total),
+            channel="web",
+            placed_at=placed,
+        )
+        db.add(order)
+        await db.flush()
         db.add(
-            Order(
+            Shipment(
                 tenant_id=tenant_id,
-                number=f"{tag}-{i}",
-                customer_id=customer.id,
+                order_id=order.id,
                 status="delivered",
-                grand_total=Decimal(total),
-                channel="web",
-                placed_at=NOW - timedelta(days=days_ago, hours=i),
+                shipped_at=placed,
+                delivered_at=placed,
             )
         )
     await db.flush()
@@ -68,9 +80,17 @@ async def test_analyze_drivers_returns_the_driver_rows(db, tenant_ctx):
     row = out["drivers"][0]
     assert set(row) == {"kind", "orders_contribution", "aov_contribution", "total_delta"}
     assert isinstance(row["kind"], str) and row["kind"]
-    # The shop's default primary sales metric is orders_placed, so the "total" being
-    # decomposed is the order count: 6 now against 3 before.
-    assert Decimal(row["total_delta"]) == Decimal("3")
+    # The default primary sales metric is delivered_revenue, not orders_placed (chat-07: a count
+    # cannot be decomposed — dividing it by the order count always gives 1, so every contribution
+    # came out zero and a real drop read as "no change"). The total decomposed here is money:
+    # 6 x 200 = 1200 now against 3 x 100 = 300 before, so 900.
+    assert Decimal(row["total_delta"]) == Decimal("900.00")
+    # Midpoint decomposition (analytics/drivers.py): ΔN x avg(AOV) + ΔAOV x avg(N), which is exact
+    # to the cent. 3 extra orders at the 150 average basket = 450, and a 100 bigger basket over the
+    # 4.5 average order count = 450. Reading it as "3 x 100 plus 6 x 100" is the naive split; the
+    # midpoint one is what the store is actually told, and it adds up to the same 900.
+    assert Decimal(row["orders_contribution"]) == Decimal("450.00")
+    assert Decimal(row["aov_contribution"]) == Decimal("450.00")
     assert Decimal(row["orders_contribution"]) + Decimal(row["aov_contribution"]) == Decimal(
         row["total_delta"]
     )

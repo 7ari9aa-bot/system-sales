@@ -348,19 +348,48 @@ async def test_partitions_are_monthly_bounds_plus_a_default(db: AsyncSession) ->
         )
 
 
-async def test_this_month_and_the_next_quarter_already_exist(db: AsyncSession) -> None:
-    """Partitions are created AHEAD of time, which is the only reason the
-    recurring job exists: it must find nothing to do on a healthy month.
-    """
-    present = {n for n, _ in await _children(db)}
-    now = datetime.now(UTC).date()
-    for offset in range(0, 4):
+def _months_ahead(now: date, count: int) -> list[tuple[int, int]]:
+    out = []
+    for offset in range(count):
         year, month = now.year, now.month + offset
         year += (month - 1) // 12
         month = ((month - 1) % 12) + 1
+        out.append((year, month))
+    return out
+
+
+async def test_the_daily_sweep_keeps_this_month_and_the_next_quarter_ahead(
+    db: AsyncSession,
+) -> None:
+    """The sweep is what makes the horizon real, so this runs the sweep.
+
+    This used to read the catalog and demand the four months, which measured the AGE OF THE TEST
+    DATABASE rather than the product: a database migrated in November holds November plus three
+    (through February), so on 2 December the test went red for a horizon nobody had asked the
+    sweep to extend yet. What the product promises is that the daily job — months_ahead=3, see
+    ``scheduler_worker.SCHEDULES`` — puts this month plus the next quarter in place, and that a
+    second run creates nothing. That is what is measured here.
+    """
+    created = await partitioning.ensure_month_partitions(db, months_ahead=3)
+    present = {n for n, _ in await _children(db)}
+    for year, month in _months_ahead(datetime.now(UTC).date(), 4):
         assert f"ai_usage_{year:04d}_{month:02d}" in present, (
-            f"month {year}-{month:02d} has no partition; inserts would land in DEFAULT"
+            f"month {year}-{month:02d} has no partition after the sweep; "
+            "inserts for it would land in DEFAULT"
         )
+    assert await partitioning.ensure_month_partitions(db, months_ahead=3) == [], (
+        f"the sweep is not idempotent: a healthy month created {created}"
+    )
+
+
+async def test_this_month_exists_without_running_anything(db: AsyncSession) -> None:
+    """A healthy database serves today's writes before any job has to run: the migration
+    pre-creates a horizon, and the sweep only ever extends it."""
+    present = {n for n, _ in await _children(db)}
+    year, month = datetime.now(UTC).date().year, datetime.now(UTC).date().month
+    assert f"ai_usage_{year:04d}_{month:02d}" in present, (
+        f"this month {year}-{month:02d} has no partition; inserts would land in DEFAULT"
+    )
 
 
 async def test_every_partition_is_row_level_security_isolated(db: AsyncSession) -> None:

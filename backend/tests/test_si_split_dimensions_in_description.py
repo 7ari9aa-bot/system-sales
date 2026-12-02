@@ -72,15 +72,13 @@ def test_the_listing_follows_the_registry_not_a_typed_copy(monkeypatch):
 
 
 def test_the_listing_stays_inside_the_size_bound():
-    import json
+    """The split listing is generated, not typed, so it can grow with the metric registry. The
+    budget itself lives in one place (test_si_tool_choice_hints.hint_chars/read_count) so the two
+    guards cannot drift apart or both need raising by hand."""
+    from tests.test_si_tool_choice_hints import hint_chars, read_count
 
     T.register_si_tools()
-    chars = sum(
-        len(get_tool(n).description)
-        + len(json.dumps(get_tool(n).args_schema.model_json_schema(), ensure_ascii=False))
-        for n in T.SI_TOOLS
-    )
-    assert chars < 5600
+    assert hint_chars() / read_count() < 340
 
 
 def test_the_metrics_are_separated_so_one_cannot_run_into_the_next():

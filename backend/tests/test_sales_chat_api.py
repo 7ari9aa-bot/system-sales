@@ -220,6 +220,9 @@ async def test_send_message_happy_path_returns_assistant_turn(monkeypatch):
     session = _FakeSession(
         [
             _FakeResult(thread),  # get_thread
+            # append_user_message takes the per-thread advisory lock before it reads anything:
+            # one writer at a time is what keeps two submits from computing the same sequence_no.
+            _FakeResult(None),  # pg_advisory_xact_lock
             _FakeResult(None),  # idempotency lookup
             _FakeResult(0),  # max sequence_no
             _FakeResult(rows=[user_row]),  # run_chat_turn: last user message
@@ -263,6 +266,7 @@ async def test_duplicate_idempotency_key_returns_same_reply_without_rerun(monkey
     session = _FakeSession(
         [
             _FakeResult(thread),  # get_thread
+            _FakeResult(None),  # pg_advisory_xact_lock
             _FakeResult(user_row),  # idempotency lookup -> existing user turn
             _FakeResult(reply),  # assistant reply for seq 2
         ]
