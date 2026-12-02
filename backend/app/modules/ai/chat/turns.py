@@ -21,6 +21,7 @@ from app.core.db import bind_tenant
 from app.core.errors import ConflictError
 from app.modules.ai.chat import trace as chat_trace
 from app.modules.ai.chat.progress import announcing_to
+from app.modules.ai.chat.scope import out_of_scope_reply
 from app.modules.ai.chat.titles import fallback_title, model_title
 from app.modules.ai.models import AIChatMessage
 
@@ -393,6 +394,24 @@ async def run_chat_turn(session, ctx, thread) -> AIChatMessage:
             assistant.status = "completed"
             if thread.title == "" and user_row.sequence_no == 1:
                 thread.title = "الذاكرة"
+            await session.commit()
+        except Exception as exc:  # noqa: BLE001
+            await _mark_turn_failed(session, ctx.tenant_id, thread, assistant_id)
+            raise ConflictError("assistant turn failed; retry is available") from exc
+        return assistant
+
+    scope_reply = out_of_scope_reply(user_row.content)
+    if scope_reply is not None:
+        # Refused BEFORE the model call, on purpose. The prompt's Scope paragraph reaches
+        # only the model, so «اكتبلي قصيدة» still paid for a whole analysis and was in fact
+        # written (11.1s in the measured session). A deterministic refusal costs nothing,
+        # answers instantly, and cannot be talked around.
+        try:
+            assistant.content = scope_reply
+            assistant.structured_content = [{"type": "text", "body": scope_reply}]
+            assistant.status = "completed"
+            if thread.title == "" and user_row.sequence_no == 1:
+                thread.title = "خارج النطاق"
             await session.commit()
         except Exception as exc:  # noqa: BLE001
             await _mark_turn_failed(session, ctx.tenant_id, thread, assistant_id)
