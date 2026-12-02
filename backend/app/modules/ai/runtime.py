@@ -898,7 +898,15 @@ class AgentRunner:
             if defn and defn.default_model in ALIASES:
                 return defn.default_model
         except Exception:
-            pass
+            # Swallowing this turned a registration failure into a silent "fast": the shop paid
+            # for the cheap model and nobody could see why. The fallback stays (a reply is better
+            # than a dead turn) but it is now a line in the log with the kind that failed.
+            logger.warning(
+                "ai.alias_resolution_failed agent=%s kind=%r falling back to fast",
+                getattr(agent, "id", None),
+                getattr(agent, "kind", None),
+                exc_info=True,
+            )
         return "fast"
 
     @staticmethod
@@ -1392,7 +1400,16 @@ class AgentRunner:
 
             defn = AgentRegistry.get(agent.kind)
         except Exception:
-            pass
+            # This lookup decides whether the reply's numerals must trace to a tool fact. Swallowing
+            # it meant a registry hiccup silently switched grounding OFF for the run — the one check
+            # that stops the model from stating a number nobody measured. It cannot fail closed
+            # (there is no definition to read the flag from), so it fails loudly instead.
+            logger.warning(
+                "ai.grounding_definition_unavailable run=%s kind=%r: grounding not enforced",
+                run.id,
+                agent.kind,
+                exc_info=True,
+            )
 
         if content and tool_calls_made and defn and getattr(defn, "enforce_grounding", False):
             from app.modules.ai.agents.customer import grounding, ledger

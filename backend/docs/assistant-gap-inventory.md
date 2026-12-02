@@ -194,3 +194,45 @@ lease بيسقطها. الطبقات دي هي اللي بنى عليها الج
 - Anthropic **prompt caching** — الترتيب بيفرق: أي محتوى متغيّر (تاريخ/وقت) قبل الـprefix
   الثابت بيكسر الكاش ويخلّي الفاتورة أغلى من غير كاش (تحليل bi.net/bugster على تكلفة الـcache
   hit rate في حلقات الوكلاء).
+
+---
+
+# قسم إقفال P1 (close-p0-p1): A-02 وA-05
+
+## A-02 — اتقفل بالقياس مش بالكلام (كان مسجّل «si_why بيرد 0.00»)
+
+الادعاء في الجرد كان مبني على قياس قبل إصلاح المقياس الأساسي. القياس الجديد على القاعدة
+الحقيقية بنفس سيناريو الانخفاض بالظبط (طلبتين بـ250 النهاردة مقابل طلبتين بـ950 قبل 40 يوم،
+نفس عدد الطلبات): `_si_why(focus="drivers")` بيرجّع
+`orders_contribution=0.00`, `aov_contribution=-1400.00`, `total_delta=-1400.00`,
+`primary_metric=delivered_revenue`.
+
+يعني الـ-1400 بيتقال صح، والمساهمة صفر على الطلبات لأن عددهم مااتغيرش، وده التفكيك الصح
+(نفس النمط اللي `tests/test_si_comparison_driver_tools.py` بيثبته بحالة 900 = 450 + 450).
+
+اللي كان ناقص فعلًا هو **حارس الانحدار**: الاختبار القديم `test_si_why_tool` اتشال لأنه كان
+بيتحقق إن القايمة مش فاضية بس. بقى مكانه `tests/test_si_why_reports_a_real_drop.py` اللي
+بيتحقق من التلات أرقام بنفس السيناريو المقاس. **A-02 مقفول.**
+
+## A-05 — `except Exception: pass` حوالين حل الموديل وحل البرومبت (اتصلح)
+
+`app/modules/ai/runtime.py`:
+
+- `_alias_for` (`:892`): فشل قراءة الريجستري كان بيتحول بصمت لـ`fast`. يعني المحل بيدفع
+  الموديل الرخيص ومحدش يعرف ليه. لسه بيرجع `fast` (رد أرخص أحسن من دور ميت)، بس بقى بيسجّل
+  `ai.alias_resolution_failed agent=… kind=… falling back to fast` مع الـtraceback.
+- فحص الـgrounding (`:1399`): الـlookup ده هو اللي بيقرر إذا كان كل رقم في الرد لازم يتتبّع
+  لحقيقة أداة. بلعه كان معناه إن أي hiccup في الريجستري **بيطفي الفحص بصمت** — وده بالظبط
+  الفحص اللي بيمنع الموديل يقول رقم محدش قاسه. مش ممكن يفشل مقفول (مفيش تعريف تقرا منه
+  العَلم)، فبقى يفشل **بصوت**: `ai.grounding_definition_unavailable run=… kind=…: grounding
+  not enforced`.
+
+**الاختبار:** `tests/test_ai_resolution_failures_are_visible.py` بيخلّي
+`AgentRegistry.get_or_none` يرمي ويتحقق إن الـwarning بيتكتب ومعاه الـkind، وإن الـfallback
+لسه بيحصل. **الطفرة:** رجوع `except Exception: pass` أسقط الاختبار وحده (1 failed)، والرجوع
+خلّاه أخضر؛ 131 أخضر + 1 xfailed على حزم المساعد والشات، وruff/format نضيفين.
+
+المصدر اللي اتبني عليه (ديب سيرش مطلوب): قاعدة **fail loudly, not silently** في
+OWASP GenAI LLM09 (Misinformation) وLLM06 (Excessive Agency) — الفحص اللي بيطفي نفسه بصمت
+مش فحص؛ وNIST AI 600-1 (information integrity) لأن الـgrounding هو الضابط اللي بيمنع رقم
+غير مقاس من الوصول للمالك.
