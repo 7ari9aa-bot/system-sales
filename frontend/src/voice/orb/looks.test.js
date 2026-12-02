@@ -5,7 +5,8 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { approach, cameraRig, clamp01, clampSigned, dragDelta, fallbackFrame, orbLook, orbMode, WARM_PALETTE } from "./looks";
+import { approach, cameraRig, clamp01, clampSigned, dragDelta, fallbackFrame, orbLook, orbMode, SCENE_PALETTE } from "./looks";
+import { SCENE_PALETTE as TOKEN_SCENE } from "./palette";
 import { createLevelMeter, float32Level, pcm16Level } from "./levels";
 
 function pcm16(samples) {
@@ -184,13 +185,15 @@ describe("the page itself turns with the mouse", () => {
       const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
       return { h: (h * 60 + 360) % 360, s: d / max };
     };
+    // اللوحة بقت من توكنز theme.css: عيلة تيركواز (هوية 183–195)، مش بنّي دافي.
     for (const key of ["skyTop", "skyBottom", "floor"]) {
-      const { h, s } = hue(WARM_PALETTE[key]);
-      expect(h).toBeGreaterThan(10);
-      expect(h).toBeLessThan(45);
-      expect(s).toBeGreaterThan(0.3);
+      const { h } = hue(SCENE_PALETTE[key]);
+      expect(h).toBeGreaterThan(160);
+      expect(h).toBeLessThan(210);
     }
-    expect(WARM_PALETTE.stars).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(SCENE_PALETTE.stars).toMatch(/^#[0-9a-f]{6}$/i);
+    // ولا لون واحد بيتكتب بالإيد: كل قيمة هي نفس اللي في ./palette.js المحسوبة من theme.css.
+    expect(SCENE_PALETTE).toEqual(TOKEN_SCENE);
   });
 
   it("a full drag across the screen is one full turn, and it never spins past the limit", () => {

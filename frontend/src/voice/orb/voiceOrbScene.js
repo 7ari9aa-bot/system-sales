@@ -8,7 +8,8 @@
  */
 import * as THREE from "three";
 
-import { approach, cameraRig, WARM_PALETTE } from "./looks";
+import { approach, cameraRig } from "./looks";
+import { SCENE_PALETTE } from "./palette";
 
 const VERT = /* glsl */ `
   uniform float uTime;
@@ -242,8 +243,8 @@ export function createOrbScene({ canvas, width, height, reducedMotion = false })
 
   // سماء متدرجة بدل خلفية CSS: الكرة بقت جوه عالم، مش لزقة على شاشة سوداء.
   const skyUniforms = {
-    uTop: { value: new THREE.Color(WARM_PALETTE.skyTop) },
-    uBottom: { value: new THREE.Color(WARM_PALETTE.skyBottom) },
+    uTop: { value: new THREE.Color(SCENE_PALETTE.skyTop) },
+    uBottom: { value: new THREE.Color(SCENE_PALETTE.skyBottom) },
     uEnergy: { value: 0 },
   };
   const sky = new THREE.Mesh(
@@ -266,7 +267,7 @@ export function createOrbScene({ canvas, width, height, reducedMotion = false })
 
   // أرضية بتلمع تحت الكرة: بتثبت إن فيه أرض وإن الكرة طايرة فوقها.
   const floorUniforms = {
-    uColor: { value: new THREE.Color(WARM_PALETTE.floor) },
+    uColor: { value: new THREE.Color(SCENE_PALETTE.floor) },
     uEnergy: { value: 0 },
     uTime: { value: 0 },
   };
@@ -423,7 +424,7 @@ export function createOrbScene({ canvas, width, height, reducedMotion = false })
       stars.rotation.y += dt * (0.01 + state.spin * 0.05);
       stars.position.x = -state.pointer.x * 0.6;
       stars.position.y = state.pointer.y * 0.35;
-      stars.material.color.lerp(new THREE.Color(WARM_PALETTE.stars), 0.05);
+      stars.material.color.lerp(new THREE.Color(SCENE_PALETTE.stars), 0.05);
       stars.material.opacity = 0.45 + uniforms.uEnergy.value * 0.35;
 
       rings.rotation.y += dt * (0.12 + state.spin * 0.5);
@@ -435,7 +436,7 @@ export function createOrbScene({ canvas, width, height, reducedMotion = false })
 
       floorUniforms.uTime.value = state.time;
       floorUniforms.uEnergy.value = uniforms.uEnergy.value;
-      floorUniforms.uColor.value.lerp(new THREE.Color(WARM_PALETTE.floor), 0.06);
+      floorUniforms.uColor.value.lerp(new THREE.Color(SCENE_PALETTE.floor), 0.06);
 
       renderer.render(scene, camera);
     },
