@@ -314,6 +314,7 @@ export default {
   "salesAssistant.thinking": "بحلّل بيانات متجرك…",
   "salesAssistant.retry": "إعادة المحاولة",
   "salesAssistant.copy": "نسخ",
+  "salesAssistant.logLabel": "الأسئلة والأجوبة في المحادثة دي",
   "salesAssistant.copied": "اتنسخ",
   "salesAssistant.composing": "بجهّز الرد",
   "salesAssistant.trace.thinkingNow": "يفكر الآن",

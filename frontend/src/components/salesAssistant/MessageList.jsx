@@ -50,7 +50,13 @@ function Thinking({ steps = [], trace = null }) {
   // finished round opens to what the model thought
   const timed = traceSteps(trace).length > 0;
   return (
-    <div data-testid="assistant-pending" className="space-y-1.5 py-1">
+    <div
+      data-testid="assistant-pending"
+      role="status"
+      aria-live="polite"
+      aria-atomic="false"
+      className="space-y-1.5 py-1"
+    >
       {timed && <TracePanel trace={trace} live />}
       {!timed && steps.length > 0 && (
         <ul data-testid="assistant-steps" className="space-y-1">
@@ -106,7 +112,14 @@ export default function MessageList({ messages, outgoing, pending, onRetry }) {
     items.push({ id: "pending", role: "assistant", status: "generating", content: "", steps, trace: live?.trace ?? null });
   }
   return (
-    <div data-testid="assistant-column" className="space-y-6">
+    <div
+      data-testid="assistant-column"
+      role="log"
+      aria-live="polite"
+      aria-relevant="additions text"
+      aria-label={t("salesAssistant.logLabel")}
+      className="space-y-6"
+    >
       {items.map((m) => {
         const isUser = m.role === "user";
         const isGenerating = m.status === "generating" || m.status === "pending";

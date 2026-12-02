@@ -314,6 +314,7 @@ export default {
   "salesAssistant.thinking": "Analyzing your store data…",
   "salesAssistant.retry": "Retry",
   "salesAssistant.copy": "Copy",
+  "salesAssistant.logLabel": "Answers and questions in this conversation",
   "salesAssistant.copied": "Copied",
   "salesAssistant.composing": "Putting the reply together",
   "salesAssistant.trace.thinkingNow": "Thinking now",
