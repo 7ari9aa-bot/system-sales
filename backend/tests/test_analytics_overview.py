@@ -582,3 +582,42 @@ async def test_overview_reports_seeded_money_in_its_named_families(
     # bind. CI run 35959902953 got `DataError: invalid input for query argument
     # $1: Query(2)` here; an int is what comes back.
     assert payload["stock"]["low_stock_threshold"] == analytics_service.LOW_STOCK_THRESHOLD
+
+
+@pytest.mark.asyncio
+async def test_overview_lets_the_tenant_decide_the_zone_when_the_caller_names_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A shop that set its own zone is bucketed in it, not in the deployment's.
+
+    The route used to resolve the zone itself (caller -> deployment -> UTC) and hand
+    the result to both money readers, so ``tenants.timezone`` was never consulted:
+    a Cairo shop that had declared ``Africa/Cairo`` still got UTC days on this
+    screen while its till counted Cairo days. Measured live on fihrist.world the
+    overview answered ``timezone: UTC, timezone_source: fallback``.
+    """
+    calls: list[tuple] = []
+    _stub_readers(monkeypatch, calls)
+
+    await analytics_router.analytics_overview(
+        _ctx(), days=30, since=None, until=UNTIL, timezone=None
+    )
+
+    zones = {zone for _name, _tenant, _since, _until, zone in _money_calls(calls)}
+    assert zones == {None}, "the route pinned a zone instead of letting the tenant decide"
+
+
+@pytest.mark.asyncio
+async def test_overview_still_forwards_the_callers_own_zone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When the caller DOES name a zone it wins, normalised, and both readers agree."""
+    calls: list[tuple] = []
+    _stub_readers(monkeypatch, calls)
+
+    await analytics_router.analytics_overview(
+        _ctx(), days=30, since=None, until=UNTIL, timezone="Africa/Cairo"
+    )
+
+    zones = {zone for _name, _tenant, _since, _until, zone in _money_calls(calls)}
+    assert zones == {"Africa/Cairo"}

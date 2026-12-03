@@ -158,15 +158,22 @@ async def analytics_overview(
 ) -> dict[str, Any]:
     """One call for the analytics screen: money, orders, AOV, days, stock."""
     since, until = _bind_window(since, until)
-    zone = resolve_timezone(timezone)
+    # The caller's own zone is validated here so a name that does not exist is refused
+    # before any query runs. When the caller names no zone the value stays None: the
+    # readers resolve it themselves in the order caller -> tenants.timezone ->
+    # deployment -> UTC. Resolving it HERE first skipped the tenant's own column and
+    # answered with the deployment zone, so a Cairo shop that had set Africa/Cairo was
+    # still bucketed in UTC on this screen while its till counted Cairo days.
+    if timezone is not None:
+        timezone = str(resolve_timezone(timezone))
     start, end = _window(days, since, until)
     summary = _money_json(
         await analytics_service.revenue_summary(
-            ctx.session, ctx.tenant_id, since=start, until=end, timezone=zone
+            ctx.session, ctx.tenant_id, since=start, until=end, timezone=timezone
         )
     )
     series = await analytics_service.daily_revenue_series(
-        ctx.session, ctx.tenant_id, since=start, until=end, timezone=zone
+        ctx.session, ctx.tenant_id, since=start, until=end, timezone=timezone
     )
     stock = await analytics_service.stock_health(
         ctx.session, ctx.tenant_id, low_stock_threshold=low_stock_threshold
