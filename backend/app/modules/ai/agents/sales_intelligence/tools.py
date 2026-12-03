@@ -960,6 +960,9 @@ _SHOP_VIEWS: dict[str, tuple[str, int, int, int | None]] = {
     # The cash count itself: what the drawer should have held, what was counted, and the gap.
     # A drawer difference is money, so it needs the money permission.
     "drawer": ("finance:read", 8, 25, 366),
+    # Who owes the shop money, and how much of their limit is left. A debt is a money amount, so
+    # it carries the money permission like refunds and the drawer, not the customer-read one.
+    "receivables": ("finance:read", 5, 25, None),
 }
 _SHOP_NEEDS_QUERY = ("order", "customer")
 
@@ -979,6 +982,7 @@ class SIShopArgs(BaseModel):
         "branches",
         "refunds",
         "drawer",
+        "receivables",
     ]
     # products and cashier only: the window (products up to 90, cashier up to 366)
     days: int = Field(default=30, ge=1, le=366)
@@ -1050,6 +1054,8 @@ async def _si_shop(
         return await _si_shop_refunds(session, tenant_id, days=days, limit=limit)
     if view == "drawer":
         return await _si_shop_drawer(session, tenant_id, days=days, limit=limit)
+    if view == "receivables":
+        return await _si_shop_receivables(session, tenant_id, limit=limit)
     if view == "products":
         return await _si_top_products(session, tenant_id, days=days, limit=limit, season=season)
     return await _si_cashier_summary(session, tenant_id, days=days, limit=limit)
@@ -1368,6 +1374,110 @@ async def _si_shop_drawer(
             "shifts": [_shift(r) for r in rows[:limit]],
             "by_cashier": by_cashier,
             "by_method": by_method,
+        },
+        "facts": facts,
+        "limitations": limitations,
+    }
+
+
+# Who owes the shop, read from the customer ledger — the balance is never a column, it is the sum
+# of the entries (customer_accounts/models.py), so this read cannot drift from the ledger the way a
+# cached balance can. Only a positive balance is a debt: a customer who paid in advance has credit
+# with the shop, which is a different question and not an amount owed to it.
+_RECEIVABLES_SQL = (
+    "SELECT c.id AS customer_id, c.name, c.phone,"
+    " COALESCE(SUM(l.amount), 0) AS owed,"
+    " MAX(a.credit_limit) AS credit_limit"
+    " FROM customers c"
+    " LEFT JOIN customer_ledger l"
+    "   ON l.customer_id = c.id AND l.tenant_id = c.tenant_id"
+    " LEFT JOIN customer_accounts a"
+    "   ON a.customer_id = c.id AND a.tenant_id = c.tenant_id"
+    " WHERE c.tenant_id = :tenant_id AND c.deleted_at IS NULL"
+    "  AND c.merged_into_customer_id IS NULL"
+    " GROUP BY c.id, c.name, c.phone"
+    " HAVING COALESCE(SUM(l.amount), 0) > 0"
+    " ORDER BY owed DESC, c.name"
+    " LIMIT :limit"
+)
+
+
+async def _si_shop_receivables(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    limit: int = 5,
+    context: dict | None = None,
+) -> dict:
+    """Who owes the shop money right now: the balance, the limit, and what is left of it.
+
+    Read-only, customers only — a supplier balance is a different ledger and a different question,
+    so this view cannot answer it. The balance is the ledger's own sum, as of now: it is not a
+    windowed figure, and the window is only carried so the numbers have a period to sit in.
+    """
+    window = await _resolve_window(session, tenant_id, 1)
+    rows = (
+        await session.execute(
+            _sql(_RECEIVABLES_SQL), {"tenant_id": str(tenant_id), "limit": limit}
+        )
+    ).all()
+
+    def _money(value) -> str:
+        return str(Decimal(str(value or 0)).quantize(Decimal("0.01")))
+
+    debtors = []
+    total_owed = Decimal(0)
+    over_limit = 0
+    for row in rows:
+        owed = Decimal(str(row.owed or 0)).quantize(Decimal("0.01"))
+        total_owed += owed
+        limit_value = None if row.credit_limit is None else Decimal(str(row.credit_limit))
+        available = None if limit_value is None else limit_value - owed
+        if limit_value is not None and owed > limit_value:
+            over_limit += 1
+        debtors.append(
+            {
+                "customer_id": str(row.customer_id),
+                "name": row.name,
+                "owed": str(owed),
+                "credit_limit": None if limit_value is None else _money(limit_value),
+                # null, not zero: a customer with no limit set has no "remaining" figure to read.
+                "available": None if available is None else _money(available),
+                "over_limit": bool(limit_value is not None and owed > limit_value),
+            }
+        )
+
+    limitations = [
+        "the balance is the customer ledger summed as of now, not a figure for the window",
+        "only a positive balance is listed: a customer in credit is not a debt",
+        "a customer with no credit limit set has no remaining figure (available is null)",
+        "supplier balances live in a different ledger and are never listed here",
+    ]
+    if not debtors:
+        limitations.append("no customer owes the shop money")
+
+    facts = _typed_facts(
+        _evidence_store(),
+        window,
+        "shop_receivables",
+        [
+            ("receivables_debtors", len(debtors), "count", {}),
+            ("receivables_total_owed", total_owed, "money", {}),
+            ("receivables_over_limit", over_limit, "count", {}),
+        ],
+    )
+
+    return {
+        "capability": "shop_receivables",
+        "status": "ok" if debtors else "no_match",
+        "view": "receivables",
+        "summary": {
+            "totals": {
+                "debtors": len(debtors),
+                "total_owed": _money(total_owed),
+                "over_limit": over_limit,
+            },
+            "customers": debtors,
         },
         "facts": facts,
         "limitations": limitations,
