@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { Input } from "@/cashier/components/ui/input";
 import { MAX_REORDER_LEVEL } from "@/cashier/api/posApi";
 import { useSetReorderLevel } from "@/cashier/api/useStock";
+import { INVENTORY_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
 
 /** Parse what was typed. Only a whole number from 0 up is a level; everything else is null. */
 export function parseLevel(text) {
@@ -20,12 +21,21 @@ export function levelErrorMessage(error) {
 }
 
 // خلية تعديل حد إعادة الطلب: تحفظ عند الخروج من الحقل أو بالضغط على Enter، ولا ترسل شيئًا إن لم تتغير القيمة.
-export default function ReorderLevelCell({ variantId, value }) {
+export default function ReorderLevelCell({ variantId, value, access: injectedAccess }) {
   const [text, setText] = useState(String(value));
   const [bad, setBad] = useState(false);
   const save = useSetReorderLevel();
+  // حد الطلب بيتكتب بـPUT /stock/{variant}/reorder-level وده محتاج inventory:write في الخادم.
+  // الموظف اللي معاه قراءة بس بيشوف الرقم زي ما هو، والحقل بيتقفل بدل ما يكتب وياخد 403.
+  const liveAccess = usePermissions();
+  const access = injectedAccess ?? liveAccess;
+  const canWrite = mayWrite(access, INVENTORY_WRITE);
 
   function commit() {
+    if (!canWrite) {
+      setText(String(value)); // ما فيش كتابة: نرجّع الرقم المخزّن بدل ما نسيب رقم اتكتب وضاع
+      return;
+    }
     const level = parseLevel(text);
     if (level === null) {
       setBad(true);
@@ -50,7 +60,8 @@ export default function ReorderLevelCell({ variantId, value }) {
       inputMode="numeric"
       dir="ltr"
       value={text}
-      disabled={save.isPending}
+      disabled={save.isPending || !canWrite}
+      title={canWrite ? undefined : "حد الطلب محتاج صلاحية inventory:write"}
       aria-invalid={bad}
       aria-label="حد إعادة الطلب"
       onChange={(e) => {

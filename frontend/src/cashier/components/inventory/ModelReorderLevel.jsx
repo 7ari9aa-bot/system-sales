@@ -4,6 +4,7 @@ import { Button } from "@/cashier/components/ui/button";
 import { Input } from "@/cashier/components/ui/input";
 import { useSetProductReorderLevel } from "@/cashier/api/useStock";
 import { levelErrorMessage, parseLevel } from "@/cashier/components/inventory/ReorderLevelCell";
+import { INVENTORY_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
 
 /**
  * حد طلب واحد للموديل كله.
@@ -12,12 +13,17 @@ import { levelErrorMessage, parseLevel } from "@/cashier/components/inventory/Re
  * model ends up with no low-stock alert at all. One number here, then every size of the model
  * carries it. Sizes that are archived are left alone by the server.
  */
-export default function ModelReorderLevel({ productId, sizes = 0 }) {
+export default function ModelReorderLevel({ productId, sizes = 0, access: injectedAccess }) {
   const [text, setText] = useState("");
   const [bad, setBad] = useState(false);
   const save = useSetProductReorderLevel();
+  // نفس المسار اللي بيتحكم فيه الخادم بـinventory:write، فالزر والحقل بيقفلوا معاه.
+  const liveAccess = usePermissions();
+  const access = injectedAccess ?? liveAccess;
+  const canWrite = mayWrite(access, INVENTORY_WRITE);
 
   function apply() {
+    if (!canWrite) return;
     const level = parseLevel(text);
     if (level === null) {
       setBad(true);
@@ -44,7 +50,8 @@ export default function ModelReorderLevel({ productId, sizes = 0 }) {
         inputMode="numeric"
         dir="ltr"
         value={text}
-        disabled={save.isPending}
+        disabled={save.isPending || !canWrite}
+        title={canWrite ? undefined : "حد الطلب محتاج صلاحية inventory:write"}
         aria-invalid={bad}
         aria-label="حد إعادة الطلب لكل مقاسات الموديل"
         placeholder="0"
@@ -59,7 +66,8 @@ export default function ModelReorderLevel({ productId, sizes = 0 }) {
         type="button"
         size="sm"
         className="h-8"
-        disabled={save.isPending || !String(text).trim()}
+        disabled={save.isPending || !canWrite || !String(text).trim()}
+        title={canWrite ? undefined : "حد الطلب محتاج صلاحية inventory:write"}
         onClick={apply}
       >
         {save.isPending ? "جارٍ الحفظ…" : "تطبيق على الموديل"}
