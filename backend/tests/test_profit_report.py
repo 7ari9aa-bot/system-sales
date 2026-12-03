@@ -1064,7 +1064,7 @@ async def test_the_margin_never_counts_an_uncosted_unit_as_pure_profit(db, tenan
     tid = tenant_ctx.tenant_id
     wh = await _wh(db, tid)
     _, v = await _variant(db, tid)
-    order = await _sale(db, tenant_ctx, wh, v, qty=4, net="400", cost="300")
+    order = await _sale(db, tenant_ctx, wh, v, qty=4, net="400", cost="200")
     db.add(
         InventoryMovement(
             tenant_id=tid,
@@ -1086,7 +1086,8 @@ async def test_the_margin_never_counts_an_uncosted_unit_as_pure_profit(db, tenan
     assert totals["units_without_cost"] == 1
     assert totals["revenue_with_known_cost"] == "300.00"
     assert totals["revenue_without_cost"] == "100.00"
-    # 100 profit over the 300 whose cost is known = 33.33%, not 100/400 = 25% (which would
+    # 100 profit over the 300 whose cost is known = 33.33%, not 200/400 = 50% (which would
     # hide that a quarter of the revenue has no cost behind it at all).
+    assert totals["profit_with_known_cost"] == "100.00"
     assert totals["margin_pct"] == "33.33"
     assert totals["margin_pct_basis"] == "known_cost_revenue"

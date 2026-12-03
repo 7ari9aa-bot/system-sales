@@ -344,6 +344,7 @@ class ProfitReportService:
                     "_revenue": revenue,
                     "_cost": cost,
                     "_revenue_costed": revenue_costed,
+                    "_profit_costed": revenue_costed - cost,
                 }
             )
         rows.sort(key=lambda row: (-row["_profit"], row["model"] or "", row["size"] or ""))
@@ -352,10 +353,13 @@ class ProfitReportService:
         tot_cost = sum((r["_cost"] for r in rows), _ZERO)
         tot_profit = tot_rev - tot_cost
         tot_rev_costed = sum((r["_revenue_costed"] for r in rows), _ZERO)
-        # Profit over the revenue that carries a cost. Same profit, honest denominator: the
+        tot_profit_costed = sum((r["_profit_costed"] for r in rows), _ZERO)
+        # Profit over the revenue that carries a cost, and the profit of that revenue only: the
         # units nobody priced are counted and shown, never averaged in as if they were free.
+        # (Dividing the whole profit by the costed revenue alone reads as 301% — the uncosted
+        # revenue is still profit in the numerator, which is the same lie with a new divisor.)
         margin_pct = (
-            _s(tot_profit / tot_rev_costed * 100) if tot_rev_costed > 0 else None
+            _s(tot_profit_costed / tot_rev_costed * 100) if tot_rev_costed > 0 else None
         )
         no_cost = sum(r["units_without_cost"] for r in rows)
         tot_conditions: dict[str, int] = {}
@@ -363,7 +367,7 @@ class ProfitReportService:
             for state, units in r["returned_by_condition"].items():
                 tot_conditions[state] = tot_conditions.get(state, 0) + units
         for r in rows:
-            for k in ("_profit", "_revenue", "_cost", "_revenue_costed"):
+            for k in ("_profit", "_revenue", "_cost", "_revenue_costed", "_profit_costed"):
                 r.pop(k)
         return {
             "period": {"start": lo.isoformat(), "end": hi.isoformat()},
@@ -374,6 +378,7 @@ class ProfitReportService:
                 "cost": _s(tot_cost),
                 "gross_profit": _s(tot_profit),
                 "margin_pct": margin_pct,
+                "profit_with_known_cost": _s(tot_profit_costed),
                 # The margin is profit over the revenue whose cost is known. The rest is named
                 # here so nobody reads it as profit.
                 "margin_pct_basis": "known_cost_revenue",
