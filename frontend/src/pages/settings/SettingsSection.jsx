@@ -908,7 +908,7 @@ export default function SettingsSection({ section }) {
 
       {`${section}/${page}` === "automation/rules" && (
         <InventoryRecordsPanel
-          endpoint="/automation"
+          endpoint="/workflows"
           titleKey="settings.automation.rules.title"
           descKey="settings.automation.rules.desc"
           emptyKey="settings.automation.rules.empty"
@@ -925,7 +925,7 @@ export default function SettingsSection({ section }) {
 
       {`${section}/${page}` === "automation/workflows" && (
         <InventoryRecordsPanel
-          endpoint="/automation"
+          endpoint="/workflows"
           titleKey="settings.automation.workflows.title"
           descKey="settings.automation.workflows.desc"
           emptyKey="settings.automation.workflows.empty"
@@ -942,7 +942,7 @@ export default function SettingsSection({ section }) {
 
       {`${section}/${page}` === "automation/triggers-and-events" && (
         <InventoryRecordsPanel
-          endpoint="/automation"
+          endpoint="/workflows"
           titleKey="settings.automation.triggers.title"
           descKey="settings.automation.triggers.desc"
           emptyKey="settings.automation.triggers.empty"
