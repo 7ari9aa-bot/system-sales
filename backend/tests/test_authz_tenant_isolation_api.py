@@ -190,3 +190,81 @@ async def test_settings_written_by_b_never_change_a(db, tenant_ctx, owner_passwo
     after = await _call(ctx_a, "GET", f"/api/v1/settings/effective/{key}")
     assert after.status_code == 200, after.text[:200]
     assert after.json()["value"] == a_value, "B's write reached A's shop"
+
+
+# ── financial: the shop's own money ───────────────────────────────────────────────────────────
+
+
+async def _seed_a_account(db, tenant_ctx, code: str) -> uuid.UUID:
+    from app.modules.financial.service import FinancialService
+
+    await bind_tenant(db, tenant_ctx.tenant_id)
+    acc = await FinancialService.create_account(
+        db, tenant_ctx.tenant_id, code=code, name="حساب أ", account_type="ASSET", currency="SAR"
+    )
+    return acc.account_id
+
+
+async def test_financial_routes_refuse_the_unauthenticated_and_the_wrong_role(
+    db, tenant_ctx
+) -> None:
+    ctx_owner = await ctx_for(db, tenant_ctx, "owner")
+    for method, path in (
+        ("GET", "/api/v1/financial/accounts"),
+        ("GET", "/api/v1/financial/transactions"),
+        ("GET", "/api/v1/financial/trial-balance"),
+    ):
+        r = await _call(ctx_owner, method, path, authenticated=False)
+        assert r.status_code in (401, 403), f"{method} {path} answered {r.status_code}"
+
+    # A cashier holds neither finance:read nor settings:write: reads and writes are both refused.
+    ctx_staff = await ctx_for(db, tenant_ctx, "staff")
+    assert "finance:read" not in ctx_staff.permission_codes
+    for method, path, body in (
+        ("GET", "/api/v1/financial/accounts", None),
+        ("GET", "/api/v1/financial/trial-balance", None),
+        (
+            "POST",
+            "/api/v1/financial/accounts",
+            {"code": "9999", "name": "x", "account_type": "ASSET", "currency": "SAR"},
+        ),
+    ):
+        r = await _call(ctx_staff, method, path, body=body)
+        assert r.status_code == 403, f"staff {method} {path} answered {r.status_code}"
+
+
+async def test_tenant_b_cannot_see_or_post_against_tenant_a_accounts(
+    db, tenant_ctx, owner_password_hash
+) -> None:
+    a_account = await _seed_a_account(db, tenant_ctx, f"A{uuid.uuid4().hex[:6]}")
+    ctx_b = await _second_tenant(db, owner_password_hash)
+
+    # B's chart of accounts must not list A's account.
+    listing = await _call(ctx_b, "GET", "/api/v1/financial/accounts")
+    assert listing.status_code == 200, listing.text[:200]
+    assert all(
+        str(row["account_id"]) != str(a_account) for row in listing.json()["items"]
+    ), "B's chart of accounts lists A's account"
+
+    # F-C-219: B posts a balanced entry using A's account id. The ledger must refuse it and must
+    # not echo A's account code back.
+    await _call(ctx_b, "POST", "/api/v1/financial/accounts/seed-default")
+    own = await _call(ctx_b, "GET", "/api/v1/financial/accounts")
+    own_id = own.json()["items"][0]["account_id"]
+    r = await _call(
+        ctx_b,
+        "POST",
+        "/api/v1/financial/transactions",
+        body={
+            "reference_type": "manual",
+            "currency": "SAR",
+            "entries": [
+                {"account_id": str(a_account), "entry_type": "DEBIT", "amount": "10.0000"},
+                {"account_id": own_id, "entry_type": "CREDIT", "amount": "10.0000"},
+            ],
+        },
+    )
+    assert r.status_code in (400, 404, 422), (
+        f"B posted into A's account: {r.status_code} {r.text[:300]}"
+    )
+    assert a_account.hex not in r.text.replace("-", "")
