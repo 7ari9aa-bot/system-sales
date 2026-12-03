@@ -34,6 +34,11 @@ from app.workers.job_runner import register_job_handler
 logger = logging.getLogger(__name__)
 
 JOB_KIND = "import.run"
+# How many consecutive batches may take ZERO rows before the session is called failed instead of
+# quietly queueing another follow-up. A batch takes nothing when a twin run holds every valid row
+# (the SELECT uses SKIP LOCKED) or when the pending rows are not in a sheet this runner applies;
+# one or two empty rounds are normal, an endless run of them is a stuck session.
+MAX_EMPTY_BATCHES = 5
 _WAREHOUSE_BY_CODE = text(
     "SELECT id FROM warehouses WHERE tenant_id = :t AND code = :code AND is_active"
 )
@@ -613,7 +618,7 @@ async def run_batch(session: AsyncSession, job: Job, *, limit: int = BATCH_LIMIT
         totals[key] = int(totals.get(key, 0)) + getattr(batch, key)
     totals["remaining"] = batch.remaining
 
-    if batch.remaining > 0 and batch.taken > 0:
+    async def queue_next() -> None:
         nxt = await JobService.create(
             session,
             job.tenant_id,
@@ -624,8 +629,33 @@ async def run_batch(session: AsyncSession, job: Job, *, limit: int = BATCH_LIMIT
         await session.execute(
             update(ImportSession).where(ImportSession.id == session_id).values(job_id=nxt.id)
         )
-    else:
+
+    if batch.remaining == 0:
+        # Every valid row has been applied or refused: the import really is finished.
         imp.status = "completed"
+        totals.pop("empty_batches", None)
+    elif batch.taken == 0:
+        # Nothing was ours to take, yet rows are still pending. That is NOT "nothing left": a
+        # twin run holds those rows (``skip_locked`` hands them to it) or they sit in a sheet this
+        # runner never applies. Completing here would leave every pending row behind a session
+        # nothing picks up again (F-C-226), so stay running and let a follow-up retry once the
+        # twin's transaction ends; give up loudly if empty rounds keep piling up.
+        empty = int(totals.get("empty_batches", 0)) + 1
+        totals["empty_batches"] = empty
+        if empty >= MAX_EMPTY_BATCHES:
+            imp.status = "failed"
+            totals["reason"] = "no rows could be taken while rows are still pending"
+            logger.warning(
+                "import.run session=%s took 0 rows %s times with %s still pending",
+                session_id,
+                empty,
+                batch.remaining,
+            )
+        else:
+            await queue_next()
+    else:
+        totals.pop("empty_batches", None)
+        await queue_next()
     imp.stats = totals
     await session.flush()
     logger.info("import.run session=%s %s", session_id, batch.as_dict())
