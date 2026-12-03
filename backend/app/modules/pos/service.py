@@ -224,9 +224,7 @@ class PosService(PosReceiptReads):
         if open_now is not None:
             raise ConflictError(f"register {register.code} already has an open session")
 
-        allowed_methods = (
-            set(profile.allowed_payment_methods or []) if profile is not None else {"cash"}
-        )
+        allowed_methods = await PosService._enabled_methods(session, tenant_id, None, profile)
         floats: dict[str, Decimal] = {}
         if floats_by_method:
             unknown = set(map(str, floats_by_method)) - allowed_methods
@@ -998,8 +996,28 @@ class PosService(PosReceiptReads):
             )
 
     @staticmethod
+    async def _enabled_methods(
+        session: AsyncSession, tenant_id: UUID, pos_session: PosSession | None, profile
+    ) -> set[str]:
+        """The payment methods this till may take, as the shop decides them.
+
+        `pos.payment_methods` is the shop's own list and wins wherever it is set; the till profile's
+        `allowed_payment_methods` is only the fallback for a shop that never configured it, so a
+        branch that opens card payments does not need every profile edited. A shop with neither
+        takes cash only, which is what an unconfigured till did before.
+        """
+        configured = await PosService._setting(
+            session, tenant_id, "pos.payment_methods", pos_session
+        )
+        methods = {str(m) for m in (configured or []) if str(m).strip()}
+        if methods:
+            return methods
+        if profile is not None and profile.allowed_payment_methods:
+            return set(profile.allowed_payment_methods)
+        return {"cash"}
+
     async def _setting(
-        session: AsyncSession, tenant_id: UUID, key: str, pos_session: PosSession
+        session: AsyncSession, tenant_id: UUID, key: str, pos_session: PosSession | None
     ) -> object:
         """The effective value of ``key`` for the till this shift ran on.
 
@@ -1009,7 +1027,7 @@ class PosService(PosReceiptReads):
         from app.modules.settings.service import SettingsService
 
         svc = SettingsService(session, tenant_id)
-        if pos_session.profile_id is None:
+        if pos_session is None or pos_session.profile_id is None:
             return await svc.value(key)
         return await svc.value(key, scope="pos_profile", scope_id=pos_session.profile_id)
 
@@ -1030,7 +1048,9 @@ class PosService(PosReceiptReads):
             if pos_session.profile_id is not None
             else None
         )
-        methods = list(profile.allowed_payment_methods or []) if profile is not None else ["cash"]
+        methods = sorted(
+            await PosService._enabled_methods(session, tenant_id, pos_session, profile)
+        )
         required = await PosService._setting(
             session, tenant_id, "pos.reference_required_methods", pos_session
         )
@@ -1598,8 +1618,8 @@ class PosService(PosReceiptReads):
         )
         tender = None
         if take_payments:
-            allowed = (
-                set(profile.allowed_payment_methods or []) if profile is not None else {"cash"}
+            allowed = await PosService._enabled_methods(
+                session, tenant_id, pos_session, profile
             )
             tender = settle(
                 tender_lines,
@@ -5167,7 +5187,9 @@ class PosService(PosReceiptReads):
             "terminal_only": [],
         }
         if take_payments and net > 0:
-            allowed = set(profile.allowed_payment_methods or []) if profile is not None else set()
+            allowed = await PosService._enabled_methods(
+                session, tenant_id, pos_session, profile
+            )
             reference_required = [
                 str(m)
                 for m in (

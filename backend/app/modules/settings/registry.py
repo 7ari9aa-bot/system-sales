@@ -1094,6 +1094,30 @@ _reg(
 )
 _reg(
     SettingDef(
+        key="pos.payment_methods",
+        domain="pos",
+        type=SettingType.LIST,
+        default=["cash", "card", "wallet", "bank_transfer"],
+        scopes=(Scope.TENANT, Scope.BRANCH, Scope.POS_PROFILE),
+        audit=True,
+        branch_delegable=False,
+        segments=("retail",),
+        label_ar="وسائل الدفع المقبولة في المحل",
+        label_en="Payment Methods the Shop Accepts",
+        description_ar=(
+            "وسائل الدفع التي يقبلها المحل كله. كل كاشير يقدر يضيّق القائمة في ملفه لكن ما يقدرش "
+            "يفتح وسيلة أوقفها صاحب المحل. إيقاف وسيلة هنا يمنعها على كل الكاشير فوراً."
+        ),
+        description_en=(
+            "The payment methods the whole shop accepts. A till profile may narrow this list but "
+            "cannot add a method the owner switched off. Turning a method off here stops it on "
+            "every till at once."
+        ),
+        impact_level="high",
+    )
+)
+_reg(
+    SettingDef(
         key="pos.allow_record_only_sales",
         domain="pos",
         type=SettingType.BOOL,
@@ -1113,6 +1137,31 @@ _reg(
             "An apparel shop that skipped its setup would sell without recording any payment, so "
             "no money reaches the drawer or the books. This switch is the explicit yes to running "
             "that way. Without it the till refuses the sale and asks for the collection setup."
+        ),
+    )
+)
+_reg(
+    SettingDef(
+        key="pos.payment_methods",
+        domain="pos",
+        type=SettingType.LIST,
+        default=[],
+        scopes=(Scope.TENANT, Scope.BRANCH, Scope.POS_PROFILE),
+        audit=True,
+        branch_delegable=True,
+        segments=("retail",),
+        label_ar="وسائل الدفع المسموحة في الكاشير",
+        label_en="Payment Methods the Till Accepts",
+        description_ar=(
+            "الوسائل اللي الكاشير يقبلها (كاش، كارت، محفظة، تحويل). القائمة دي هي المرجع: لو "
+            "فاضية يبقى النظام بياخد وسائل بروفايل الكاشير زي الأول، ولو فيها وسيلة مش مسموحة "
+            "في البروفايل بترفض برسالة بتسمّيها. تتفعّل لكل المحل أو لفرع أو لبروفايل لوحده."
+        ),
+        description_en=(
+            "The methods the till accepts (cash, card, wallet, bank_transfer). This list is the "
+            "authority: when it is empty the till falls back to the cashier profile's own methods, "
+            "and a method the profile does not allow is still refused by name. Settable per shop, "
+            "per branch or per profile."
         ),
     )
 )
@@ -1168,7 +1217,7 @@ _reg(
         key="pos.reference_required_methods",
         domain="pos",
         type=SettingType.LIST,
-        default=["card", "bank_transfer", "wallet"],
+        default=[],
         scopes=(Scope.TENANT, Scope.BRANCH, Scope.POS_PROFILE),
         audit=True,
         branch_delegable=False,
@@ -1177,11 +1226,13 @@ _reg(
         label_en="Payment Methods That Need a Reference",
         description_ar=(
             "وسائل الدفع التي يجب أن يكتب الكاشير معها رقم العملية أو الموافقة "
-            "(مثل رقم إيصال ماكينة الكارت أو رقم تحويل إنستاباي)."
+            "(مثل رقم إيصال ماكينة الكارت أو رقم تحويل إنستاباي). القائمة فاضية افتراضياً: "
+            "المحل اللي مش طالب رقم مرجعي ما بيتوقفش عندها بيع."
         ),
         description_en=(
             "Payment methods that need an approval or transfer number typed by the cashier "
-            "(a card terminal slip number, an instant-transfer reference)."
+            "(a card terminal slip number, an instant-transfer reference). Empty by default: a "
+            "shop that has not asked for a reference never has a sale refused for lacking one."
         ),
     )
 )
@@ -2617,6 +2668,7 @@ _PAGE_OVERRIDES: dict[str, str] = {
     # The till domain is fourteen keys over five pages. What a new product defaults to is not the
     # same question as who may take money, so the payment, variance and cash keys name their pages.
     "pos.take_payments": "collection-methods",
+    "pos.payment_methods": "collection-methods",
     "pos.settle_payment_methods": "collection-methods",
     "pos.allow_sale_on_account": "collection-methods",
     "pos.reference_required_methods": "collection-methods",

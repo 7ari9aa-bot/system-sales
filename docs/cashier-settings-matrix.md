@@ -49,6 +49,7 @@
 | `pos.return_reasons` | 2 | 0 | 2 | `app/modules/pos/service.py:1057` | منطق |
 | `pos.take_payments` | 10 | 0 | 10 | `app/modules/pos/service.py:397` | منطق |
 | `pos.allow_record_only_sales` | 1 | 0 | 1 | `app/modules/pos/service.py:3906` | منطق |
+| `pos.payment_methods` | 1 | 0 | 3 | `app/modules/pos/service.py:_enabled_methods` | منطق |
 | `pos.settle_payment_methods` | 3 | 0 | 3 | `app/modules/pos/service.py:1879` | منطق |
 | `pos.allow_sale_on_account` | 3 | 0 | 3 | `app/modules/pos/service.py:1026` | منطق |
 | `pos.reference_required_methods` | 3 | 0 | 3 | `app/modules/pos/service.py:1035` | منطق |
