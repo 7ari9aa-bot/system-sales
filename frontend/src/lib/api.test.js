@@ -125,6 +125,45 @@ describe("api() existing behaviour is preserved", () => {
     expect(fetchMock.mock.calls[1][0]).toContain("/auth/refresh");
   });
 
+  it("refreshes when the refusal carries an auth code, whatever the message says", async () => {
+    // The message the merchant reads is Arabic now, so the old prose match
+    // ("missing bearer token") never fires. The code is the contract.
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json(403, {
+        error: { code: "unauthenticated", message: "يلزم تسجيل الدخول للمتابعة." },
+      }))
+      .mockResolvedValueOnce(json(200, { access_token: "t" })) // /auth/refresh
+      .mockResolvedValueOnce(json(200, { data: 1 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { api } = await load();
+    await expect(api("/auth/me")).resolves.toEqual({ data: 1 });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls[1][0]).toContain("/auth/refresh");
+  });
+
+  it("treats a revoked session as renewable, not as a permission denial", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json(403, {
+        error: { code: "session_revoked", message: "أُنهيت الجلسة بعد إعادة تعيين كلمة المرور." },
+      }))
+      .mockResolvedValueOnce(json(200, { access_token: "t" }))
+      .mockResolvedValueOnce(json(200, { data: 1 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { api } = await load();
+    await expect(api("/auth/me")).resolves.toEqual({ data: 1 });
+  });
+
+  it("never refreshes for a closed account: a new token would not help", async () => {
+    const fetchMock = vi.fn(async () =>
+      json(403, { error: { code: "account_inactive", message: "هذا الحساب غير نشط حاليًا." } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { api } = await load();
+    const err = await api("/auth/me").catch((e) => e);
+    expect(err.code).toBe("unauthorized");
+    expect(err.status).toBe(401);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("does NOT refresh on a real 403 permission denial", async () => {
     const fetchMock = vi.fn(async () =>
       json(403, { error: { code: "permission_denied", message: "settings:write required" } }));

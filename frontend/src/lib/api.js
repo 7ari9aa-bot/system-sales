@@ -213,9 +213,18 @@ function csrfToken() {
 
 let refreshInFlight = null;
 
-// The production API currently serializes missing/invalid bearer credentials
-// as 403 `permission_denied`. Keep this compatibility mapping narrow so real
-// role/permission denials remain 403 and do not trigger a token refresh.
+// A credential problem is not a permission problem: the first is answered by
+// renewing the session and retrying, the second must never refresh. The server
+// says which with a stable code (errors.py: UnauthenticatedError,
+// SessionRevokedError, AccountInactiveError). The old English message set is
+// kept only for a server that predates the codes — never match on prose alone:
+// the message a merchant reads is Arabic now, so prose matching stops matching.
+const AUTHENTICATION_DENIAL_CODES = new Set([
+  "unauthenticated",
+  "session_revoked",
+  "account_inactive",
+]);
+
 const AUTHENTICATION_DENIAL_MESSAGES = new Set([
   "missing bearer token",
   "wrong token type",
@@ -226,6 +235,7 @@ const AUTHENTICATION_DENIAL_MESSAGES = new Set([
 
 function isAuthenticationFailure(status, code, message) {
   if (status === 401 || code === "unauthorized") return true;
+  if (AUTHENTICATION_DENIAL_CODES.has(String(code ?? ""))) return true;
   return status === 403
     && code === "permission_denied"
     && AUTHENTICATION_DENIAL_MESSAGES.has(String(message ?? "").trim().toLowerCase());
@@ -344,7 +354,9 @@ export async function api(path, {
   }
 
   const authenticationFailure = isAuthenticationFailure(res.status, errorCode, errorMessage);
-  const inactiveAccount = errorMessage.trim().toLowerCase() === "account is inactive";
+  const inactiveAccount =
+    errorCode === "account_inactive"
+    || errorMessage.trim().toLowerCase() === "account is inactive";
 
   if (authenticationFailure && retry && !inactiveAccount) {
     let ok;

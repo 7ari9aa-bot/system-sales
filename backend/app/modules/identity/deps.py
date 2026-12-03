@@ -21,7 +21,13 @@ from sqlalchemy import text as sa_text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import bind_scope, bind_tenant
-from app.core.errors import NotFoundError, PermissionDeniedError
+from app.core.errors import (
+    AccountInactiveError,
+    NotFoundError,
+    PermissionDeniedError,
+    SessionRevokedError,
+    UnauthenticatedError,
+)
 from app.core.routing import _mark_write
 from app.core.security import decode_token
 from app.core.tenancy import DEFAULT_CURRENCY, set_current_scope, set_current_tenant
@@ -157,7 +163,7 @@ def _extract_access_token(request: Request, authorization: str | None) -> tuple[
     cookie_token = request.cookies.get(cookies.ACCESS_COOKIE)
     if cookie_token:
         return cookie_token, True
-    raise PermissionDeniedError("missing bearer token")
+    raise UnauthenticatedError("missing bearer token")
 
 
 async def get_current_user(
@@ -171,7 +177,7 @@ async def get_current_user(
     try:
         payload = decode_token(token)
         if payload.get("type") != "access":
-            raise PermissionDeniedError("wrong token type")
+            raise UnauthenticatedError("wrong token type")
         user_id = uuid.UUID(str(payload["sub"]))
         # S9: an access token used to be trusted for its full 30-minute life
         # without ever consulting the database, so deactivating (or deleting) a
@@ -186,9 +192,9 @@ async def get_current_user(
             )
         ).one_or_none()
         if auth_state is None or not auth_state.is_active:
-            raise PermissionDeniedError("account is inactive")
+            raise AccountInactiveError("account is inactive")
         if int(payload.get("auth_version", 0)) != int(auth_state.auth_version or 0):
-            raise PermissionDeniedError("session revoked by password reset")
+            raise SessionRevokedError("session revoked by password reset")
         # The platform-admin flag as a transaction-local GUC: RLS policies on
         # the system tables (security_events NULL-tenant rows) read it. It is
         # verified against the users row on EVERY request — a demoted admin
@@ -227,7 +233,7 @@ async def get_current_user(
         # transient connection blip.
         raise
     except Exception as exc:  # malformed/expired tokens → 401, never a 500
-        raise PermissionDeniedError("invalid token") from exc
+        raise UnauthenticatedError("invalid token") from exc
 
 
 CurrentUserDep = Annotated[AuthedUser, Depends(get_current_user)]

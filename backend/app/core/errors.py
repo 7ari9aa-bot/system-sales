@@ -120,6 +120,37 @@ class PermissionDeniedError(DomainError):
     default_message = "Permission denied"
 
 
+class UnauthenticatedError(PermissionDeniedError):
+    """No usable credential on the request: none sent, the wrong kind, or a
+    malformed/expired access token.
+
+    A subclass of PermissionDeniedError on purpose, so the status stays 403 for
+    every caller that already handles it. The distinct ``code`` exists because a
+    client must be able to tell "your session needs renewing" (refresh, then
+    retry) from "you are not allowed to do this" (do not retry, and never
+    refresh): matching the human message cannot carry that, and the message is
+    now Arabic, so prose matching silently stops working.
+    """
+
+    code = "unauthenticated"
+    default_message = "missing bearer token"
+
+
+class SessionRevokedError(PermissionDeniedError):
+    """The access token is well formed but its session was ended (a password
+    change, a reset, or "sign out everywhere" moved ``auth_version``)."""
+
+    code = "session_revoked"
+    default_message = "session revoked by password reset"
+
+
+class AccountInactiveError(PermissionDeniedError):
+    """The account is deactivated or closed. Refreshing cannot help."""
+
+    code = "account_inactive"
+    default_message = "account is inactive"
+
+
 class RateLimitExceededError(DomainError):
     code = "rate_limit_exceeded"
     http_status = 429
