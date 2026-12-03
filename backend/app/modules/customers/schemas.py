@@ -46,6 +46,22 @@ class CustomerUpdate(BaseModel):
     extra: dict | None = None
 
 
+class CustomerCreate(BaseModel):
+    """``POST /customers`` — the merchant adds a customer BEFORE selling to them.
+
+    S-01: the only way a customer row used to come into being was implicitly,
+    from a till sale carrying ``customer_phone``. A shop owner who wants to
+    register a regular (and open their credit account) first had no route at
+    all. The body is deliberately the same vocabulary as ``CustomerUpdate``:
+    one create, one edit, one set of names to learn.
+    """
+
+    name: str = Field(min_length=1, max_length=255)
+    phone: str | None = Field(default=None, max_length=31)
+    email: str | None = Field(default=None, max_length=320)
+    locale: str | None = Field(default=None, max_length=15)
+
+
 class ArchiveBody(BaseModel):
     reason: str | None = Field(default=None, max_length=255)
 

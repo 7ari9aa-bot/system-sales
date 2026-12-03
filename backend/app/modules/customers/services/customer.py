@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import delete, func, or_, select, tuple_
+from sqlalchemy import case, delete, func, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -160,6 +160,17 @@ class CustomerService:
             clauses = []
             for column in (Customer.name, Customer.phone, Customer.email):
                 clauses.extend(column.ilike(pattern, escape=LIKE_ESCAPE) for pattern in patterns)
+            # S-02: a number typed in FULL must land on the row that HOLDS it.
+            # The clauses above are substring matches, and the page is ordered
+            # by created_at — so a shop with a customer called "0100" (or a
+            # legacy row holding the same digits with different separators)
+            # could answer a phone search with somebody else, and the credit
+            # account the client opens next goes to that row. Ranking the exact
+            # candidates first makes the right row the FIRST item without
+            # dropping the fuzzy matches a name search still needs.
+            exact_phone = phone_candidates(term)
+            if exact_phone:
+                stmt = stmt.order_by(case((Customer.phone.in_(exact_phone), 0), else_=1))
             stmt = stmt.where(or_(*clauses))
         if tag:
             stmt = stmt.where(
@@ -498,6 +509,61 @@ class CustomerService:
         if found.is_blocked:
             return None, "customer_unavailable"
         return found, None
+
+    @staticmethod
+    async def create_customer(
+        session: AsyncSession,
+        tenant_id: UUID,
+        *,
+        name: str,
+        phone: str | None = None,
+        email: str | None = None,
+        locale: str | None = None,
+        source: str = "manual",
+    ) -> Customer:
+        """``POST /customers`` — the merchant registers a customer up front (S-01).
+
+        Until now a customer row could only come into being implicitly, from a
+        till sale carrying ``customer_phone``; a shop owner who wanted a regular
+        in the book (and a credit account for them) had no route, so
+        ``POST /customers`` answered 405 and the UI could not add one.
+
+        This is a HUMAN write and it goes through the very same intake as the
+        CSV import: ``create_from_import`` canonicalises the handles, resolves
+        a live holder through ``_resolve_live_by_contact`` (canonical AND the
+        raw spelling legacy rows kept) and refuses a collision with
+        ``ConflictError`` (409) instead of cloning the person. An unparseable
+        phone raises ``ContactNormalizationError`` (400) rather than storing a
+        fabricated ``+…`` that would poison the uniqueness key.
+        """
+        clean_name = (name or "").strip()
+        if not clean_name:
+            raise ValidationError("customer name must not be blank")
+        customer = await CustomerService.create_from_import(
+            session, tenant_id, name=clean_name, phone=phone, email=email, source=source
+        )
+        if locale:
+            customer.locale = locale
+            await session.flush()
+        return customer
+
+    @staticmethod
+    async def find_by_phone(
+        session: AsyncSession, tenant_id: UUID, phone: str | None
+    ) -> Customer | None:
+        """The ONE live customer holding this number, or ``None`` (S-02).
+
+        ``GET /customers/lookup?phone=`` answers with a single row or a 404 —
+        never a fuzzy list a client can mis-pick from. Matching goes through
+        ``phone_candidates`` (Egyptian ``+20``/``0020``/leading zero, separators
+        and spaces), so the spelling a merchant types and the canonical value a
+        row stores are the same number. Tombstoned and merged rows never adopt
+        an identity (M2), which is why this delegates to the resolver rather
+        than querying the column itself.
+        """
+        if phone is None or not phone.strip():
+            return None
+        return await CustomerService._resolve_by_phone(session, tenant_id, phone)
 
     @staticmethod
     async def update_customer(

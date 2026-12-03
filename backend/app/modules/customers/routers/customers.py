@@ -19,6 +19,7 @@ from app.modules.customers import schemas
 from app.modules.customers.schemas import (
     ArchiveBody,
     ContactIssueResolution,
+    CustomerCreate,
     CustomerUpdate,
     MergeBody,
     NoteBody,
@@ -26,6 +27,7 @@ from app.modules.customers.schemas import (
 )
 from app.modules.customers.service import CustomerService
 from app.modules.customers.timeline import Customer360Service
+from app.modules.errors import NotFoundError
 from app.modules.identity.deps import TenantContext, get_tenant_ctx
 
 from ._deps import (
@@ -76,6 +78,56 @@ async def list_customers(
         "items": [_customer_summary(c, permission_codes=ctx.permission_codes) for c in page],
         "next_cursor": next_cursor,
     }
+
+
+@router.post("/customers", status_code=201, response_model=schemas.CustomerSummary)
+async def create_customer(body: CustomerCreate, ctx: WriteCtx, response: Response):
+    """S-01: register a customer before selling to them.
+
+    The only way a row used to appear was implicitly, from a till sale carrying
+    a phone number — so an owner who wanted a regular in the book, and a credit
+    account opened against them, got 405 from this path. ``customers:write``,
+    the same gate as every other human write in this module.
+
+    Refusals are the service's, not invented here: a number another live
+    customer already holds is 409 (never a second row for the same person, the
+    rule the CSV intake already enforces), and a number that cannot be
+    canonicalised is 400 rather than a fabricated ``+…``.
+    """
+    customer = await CustomerService.create_customer(
+        ctx.session,
+        ctx.tenant_id,
+        name=body.name,
+        phone=body.phone,
+        email=body.email,
+        locale=body.locale,
+    )
+    response.headers["Location"] = f"/api/v1/customers/{customer.id}"
+    return _customer_summary(customer, permission_codes=ctx.permission_codes)
+
+
+@router.get("/customers/lookup", response_model=schemas.CustomerSummary)
+async def lookup_customer_by_phone(
+    ctx: ReadCtx,
+    phone: Annotated[str, Query(min_length=3, max_length=31)],
+):
+    """S-02: the ONE customer holding this number, or 404.
+
+    Registered BEFORE ``/customers/{customer_id}`` — a literal path under that
+    route name would be swallowed by the UUID parameter (422), the same trap the
+    contact-data-issues queue documents.
+
+    The list's ``search=`` is a fuzzy, paginated thing: a client that takes its
+    first item to open a credit account can land on the wrong person when a
+    name or a partial number matches first. This answers exactly one row, with
+    the Egyptian spellings (``+20``/``0020``/leading zero, spaces, dashes)
+    resolved to the same number, and 404 when nobody holds it — so "who is this
+    number" has a single, checkable answer.
+    """
+    customer = await CustomerService.find_by_phone(ctx.session, ctx.tenant_id, phone)
+    if customer is None:
+        raise NotFoundError(f"no customer holds the phone number '{phone}'")
+    return _customer_summary(customer, permission_codes=ctx.permission_codes)
 
 
 @router.get("/customers/contact-data-issues", response_model=schemas.ContactIssueList)
