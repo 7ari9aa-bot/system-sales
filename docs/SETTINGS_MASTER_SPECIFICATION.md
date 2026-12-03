@@ -246,10 +246,10 @@ tenant (النطاق الجذري — لا scope_id)
 | المفتاح | النوع | الافتراضي | النطاقات | Mood | موصّل؟ | المستهلك |
 |---|---|---|---|---|---|---|
 | `organization.multi_branch` | bool | `False` | tenant | validated | ✅ | (عبر استعلام مباشر) |
-| `organization.max_branches` | number | `1` | tenant | validated | ✅ | (عبر استعلام مباشر) |
+| `organization.max_branches` | number | `0` | tenant | validated | ✅ | (عبر استعلام مباشر) |
 | `organization.fiscal_year_start_month` | number | `1` | tenant | immediate | ✅ | core/organization_settings.py:25 |
 | `organization.default_language` | enum | `"ar"` | tenant | immediate | ✅ | core/organization_settings.py:23, OrganizationBranchCard |
-| `organization.brand_color` | string | `"#4F46E5"` | tenant | immediate | ✅ | core/organization_settings.py:24, BrandColorCard |
+| `organization.brand_color` | string | `""` | tenant | immediate | ✅ | core/organization_settings.py:24, BrandColorCard |
 
 > **Note:** 3 مفاتيح غير موصّلة: `fiscal_year_start_month` (للتقارير المالية)،
 > `default_language` (للـi18n)، `brand_color` (للـCSS العام).
@@ -293,11 +293,11 @@ tenant (النطاق الجذري — لا scope_id)
 | `einvoice.eta_enabled` | bool | `False` | tenant | ✅ | pos/eta_adapter |
 | `einvoice.settings_confirmed` | bool | `False` | tenant | ✅ | pos/eta_adapter |
 | `einvoice.prices_include_vat` | bool | `False` | tenant | ✅ | pos/eta_adapter |
-| `einvoice.default_payment_method` | enum | `"cash"` | tenant | ✅ | pos/eta_adapter |
-| `einvoice.split_payment_rule` | enum | `"auto"` | tenant | ✅ | pos/eta_adapter |
-| `einvoice.vat_category` | enum | `"standard"` | tenant | ✅ | pos/eta_adapter |
+| `einvoice.default_payment_method` | enum | `"C"` | tenant | ✅ | pos/eta_adapter |
+| `einvoice.split_payment_rule` | enum | `"largest"` | tenant | ✅ | pos/eta_adapter |
+| `einvoice.vat_category` | enum | `"taxable"` | tenant | ✅ | pos/eta_adapter |
 | `einvoice.unit_code` | string | `"EA"` | tenant | ✅ | pos/eta_adapter |
-| `einvoice.delivery_mode` | enum | `"supply"` | tenant | ✅ | pos/eta_adapter |
+| `einvoice.delivery_mode` | enum | `"FC"` | tenant | ✅ | pos/eta_adapter |
 | `einvoice.warn_hours_before_deadline` | number | `24` | tenant | ✅ | einvoice/delivery |
 | `einvoice.branch_code` | string | `""` | tenant, branch | ✅ | pos/eta_adapter |
 | `einvoice.activity_code` | string | `""` | tenant, branch | ✅ | pos/eta_adapter |
@@ -345,11 +345,11 @@ tenant (النطاق الجذري — لا scope_id)
 
 | المفتاح | النوع | الافتراضي | النطاقات | موصّل؟ | المستهلك |
 |---|---|---|---|---|---|
-| `catalog.sku_format` | string | `"{brand}-{seq}"` | tenant | ✅ | catalog/services |
-| `catalog.barcode_auto_generate` | bool | `True` | tenant | ✅ | catalog/services |
+| `catalog.sku_format` | string | `"{category}-{number}"` | tenant | ✅ | catalog/services |
+| `catalog.barcode_auto_generate` | bool | `False` | tenant | ✅ | catalog/services |
 | `catalog.default_tax_rate` | number | `14` | tenant | ✅ | catalog/services |
 | `catalog.show_out_of_stock` | bool | `True` | tenant | ✅ | (AI search visibility) |
-| `catalog.max_variants_per_product` | number | `50` | tenant | ✅ | catalog/services |
+| `catalog.max_variants_per_product` | number | `100` | tenant | ✅ | catalog/services |
 
 ### 5.10 مجال `print` — الطباعة والإيصالات (8 مفاتيح)
 
@@ -362,7 +362,7 @@ tenant (النطاق الجذري — لا scope_id)
 | `print.copies` | number | `1` | ✅ | pos/receipt_settings |
 | `print.show_tax_detail` | bool | `True` | ✅ | pos/receipt_settings |
 | `print.barcode_format` | enum | `"code128"` | ✅ | pos/receipt_settings.py:36, PrintAndBarcodeSettings |
-| `print.invoice_prefix` | string | `""` | ✅ | pos/receipt_settings.py:37, PrintAndBarcodeSettings |
+| `print.invoice_prefix` | string | `"INV"` | ✅ | pos/receipt_settings.py:37, PrintAndBarcodeSettings |
 
 ### 5.11 مجال `customer_agent` — وكيل الذكاء الاصطناعي للعملاء (8 مفاتيح)
 
@@ -371,8 +371,8 @@ tenant (النطاق الجذري — لا scope_id)
 | `customer_agent.enabled` | bool | `True` | ✅ | ai/agents/customer |
 | `customer_agent.show_prices` | bool | `False` | ✅ | ai/agents/customer/tools |
 | `customer_agent.show_stock` | bool | `False` | ✅ | ai/agents/customer/tools |
-| `customer_agent.dialect` | enum | `"generic"` | ✅ | ai/runtime (style_directive) |
-| `customer_agent.formality` | enum | `"standard"` | ✅ | ai/runtime (style_directive) |
+| `customer_agent.dialect` | enum | `"egyptian"` | ✅ | ai/runtime (style_directive) |
+| `customer_agent.formality` | enum | `"friendly"` | ✅ | ai/runtime (style_directive) |
 | `customer_agent.response_language` | enum | `"ar"` | ✅ | ai/runtime (style_directive) |
 | `customer_agent.handoff_enabled` | bool | `True` | ✅ | ai/agents/customer |
 | `customer_agent.max_turns_before_handoff` | number | `5` | ✅ | ai/agents/customer |
@@ -381,10 +381,10 @@ tenant (النطاق الجذري — لا scope_id)
 
 | المفتاح | النوع | الافتراضي | موصّل؟ | المستهلك |
 |---|---|---|---|---|
-| `analytics_agent.enabled` | bool | `False` | ✅ | ai/agents/analytics |
+| `analytics_agent.enabled` | bool | `True` | ✅ | ai/agents/analytics |
 | `analytics_agent.min_confidence` | number | `0.7` | ✅ | ai/agents/analytics |
-| `analytics_agent.default_period` | enum | `"month"` | ✅ | ai/agents/analytics |
-| `analytics_agent.include_branches` | bool | `False` | ✅ | ai/agents/analytics |
+| `analytics_agent.default_period` | enum | `"30d"` | ✅ | ai/agents/analytics |
+| `analytics_agent.include_branches` | list | `[]` | ✅ | ai/agents/analytics |
 
 ### 5.13 مجال `notifications` — الإشعارات (7 مفاتيح)
 
@@ -394,7 +394,7 @@ tenant (النطاق الجذري — لا scope_id)
 | `notifications.order_received` | bool | `True` | ✅ | workers/notifications |
 | `notifications.quiet_hours_start` | string | `""` | ✅ | workers/notifications |
 | `notifications.quiet_hours_end` | string | `""` | ✅ | workers/notifications |
-| `notifications.digest_mode` | bool | `False` | ✅ | notifications/digest.py |
+| `notifications.digest_mode` | enum | `"realtime"` | ✅ | notifications/digest.py |
 | `notifications.email_enabled` | bool | `False` | ✅ | notifications/service.py:340-345 |
 | `notifications.push_enabled` | bool | `True` | ✅ | notifications/service.py:340-349 |
 
@@ -707,3 +707,52 @@ SecretStore:     ✅ منفّذ في `app/core/secrets.py` (EnvelopeSecretStore,
 أي مفتاح إعدادات — استدعاءاتها كلها `/integrations/*` و`/tenants/{id}/lifecycle`، أي أفعال تكامل
 ودورة حياة. تحويلها إلى `/settings/effective` كان سيكون خطأً لا إصلاحًا.
 
+
+---
+
+## ملحق المطابقة — تدقيق 2026-12-03 (F-M-300)
+
+مطابقة آلية بين `backend/app/modules/settings/registry.py` (135 مفتاحًا) وهذا الملف (127 صفًّا) كشفت
+20 اختلافًا حقيقيًا في القيمة الافتراضية أو النوع. صُحّح **16 صفًّا** في الجدول أعلاه لأن الوثيقة كانت
+متأخرة عن الكود، وبقيت **4** حالات تحتاج قرار المالك لأن كلا القيمتين صالحة وتغيير الافتراضي يغيّر سلوك
+كل tenants التي لم تضع override.
+
+### ما صُحّح في هذا الملف (الوثيقة كانت متأخرة)
+
+| المفتاح | كان في الوثيقة | الصحيح (الكود) | لماذا الكود هو المرجع |
+|---|---|---|---|
+| `organization.max_branches` | `1` | `0` | 0 = بلا حد؛ `hierarchy.py:129` يفحص `> 0` |
+| `organization.brand_color` | `"#4F46E5"` | `""` | اللون الفعلي fallback من `core/organization_settings.py:46` |
+| `einvoice.default_payment_method` | `"cash"` | `"C"` | قيم ETA هي أكواد ZATCA؛ `"cash"` تُرفض |
+| `einvoice.split_payment_rule` | `"auto"` | `"largest"` | `"auto"` ليست في `allowed_values` |
+| `einvoice.vat_category` | `"standard"` | `"taxable"` | `"standard"` ليست في `allowed_values` |
+| `einvoice.delivery_mode` | `"supply"` | `"FC"` | `"supply"` ليست في `allowed_values` |
+| `catalog.sku_format` | `"{brand}-{seq}"` | `"{category}-{number}"` | الكود يستبدل `{category}`/`{number}` فقط |
+| `catalog.barcode_auto_generate` | `True` | `False` | قرار موثّق في الـregistry: المسار التلقائي يكتب باركود غير EAN-13 |
+| `catalog.max_variants_per_product` | `50` | `100` | القيمة المشحونة والمفروضة في `catalog/services/variants.py` |
+| `print.invoice_prefix` | `""` | `"INV"` | يُطبع على الفاتورة؛ `""` يغيّر شكل الترقيم |
+| `customer_agent.dialect` | `"generic"` | `"egyptian"` | `"generic"` ليست في `allowed_values` |
+| `customer_agent.formality` | `"standard"` | `"friendly"` | `"standard"` ليست في `allowed_values` |
+| `analytics_agent.enabled` | `False` | `True` | قرار منتج مُثبَّت باختبار (`test_a_fresh_shop_is_not_switched_off`) |
+| `analytics_agent.default_period` | `"month"` | `"30d"` | `"month"` ليست في `allowed_values` |
+| `analytics_agent.include_branches` | bool `False` | list `[]` | خطأ نوع: قائمة IDs فروع |
+| `notifications.digest_mode` | bool `False` | enum `"realtime"` | خطأ نوع: `realtime | hourly | daily` |
+
+### مفتوحة — تحتاج قرار المالك (لم تُغيَّر لا في الكود ولا في هذا الجدول)
+
+| المفتاح | الكود الآن | الوثيقة | الأثر إن بقي الكود | الأثر إن اتُّبعت الوثيقة |
+|---|---|---|---|---|
+| `catalog.default_tax_rate` | `0` | `14` | المنتجات الجديدة تُنشأ بضريبة 0% حتى يضبطها المالك (خطر نقص تحصيل) | 14% (VAT مصر) تُطبَّق افتراضيًا على كل منتج جديد |
+| `einvoice.prices_include_vat` | `True` | `False` | سعر الرف شامل الضريبة وتُستخرج في الإيصال (الإيراد الصافي أقل) | الضريبة تُضاف فوق سعر الرف (العميل يدفع أكثر) |
+| `customer_agent.show_prices` | `True` | `False` | الوكيل يجيب عن الأسعار من أول رسالة | الوكيل يمتنع عن الأسعار حتى يفعّلها المالك |
+| `customer_agent.show_stock` | `True` | `False` | الوكيل يجيب عن التوفر من أول رسالة | الوكيل يمتنع عن التوفر حتى يفعّلها المالك |
+
+### مفاتيح خارج النطاق
+
+`security.require_strong_passwords`, `security.api_key_rotation_days`, `security.audit_retention_days`,
+`security.ip_allowlist`, `team.session_timeout_minutes` — لا تُختبر ولا تُعدَّل من هذا التدقيق (طبقة الهوية).
+
+### مفاتيح في الـregistry وليست في هذا الملف (8)
+
+`pos.payment_methods` و`pricing.*` السبعة — مضافة بعد آخر تحديث للوثيقة؛ لم تُدرج هنا لأن مصير `pricing.*`
+قيد المراجعة (قارئها `PricingService` غير موصول بأي مسار إنتاجي — F-C-100/101).
