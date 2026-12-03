@@ -278,7 +278,12 @@ class ValuationService:
         warehouse_id: UUID | None = None,
         variant_id: UUID | None = None,
     ) -> dict[str, Any]:
-        """Deterministic FIFO stock valuation report."""
+        """Stock valuation report on the shop's own basis.
+
+        Each variant is valued at its moving average (the figure the inventory screen
+        shows); a variant with no moving average falls back to its FIFO layers. The
+        FIFO ledger is returned as its own figure so it is never lost.
+        """
         q = select(InventoryCostLayer).where(
             InventoryCostLayer.tenant_id == tenant_id,
             InventoryCostLayer.remaining_quantity > 0,
@@ -289,18 +294,24 @@ class ValuationService:
             q = q.where(InventoryCostLayer.variant_id == variant_id)
 
         layers = list((await session.execute(q)).scalars())
-        total_units = sum(lyr.remaining_quantity for lyr in layers)
-        total_val = sum((lyr.remaining_quantity * lyr.unit_cost) for lyr in layers)
 
-        # FIFO layers only cover what a purchase put on the shelf. Stock that arrived
-        # any other way (an intake, an opening balance, a manual adjustment) has a real
-        # quantity and no layer, so a layer-only total reported 12,044 for a shop holding
-        # 205,205 of goods. Anything the layers do not cover is valued at the variant's
-        # moving average, which is the same number the inventory screen shows.
-        covered: dict[str, int] = {}
+        # A variant is valued at the moving average the shop actually keeps — the same
+        # number its inventory screen shows — because that is the cost of the goods on
+        # the shelf today. FIFO layers are the fallback for a variant that has no moving
+        # average yet, and they stay visible as their own figure so the FIFO ledger is
+        # never hidden. Before this, the report read purchase layers only, so stock that
+        # arrived by intake, opening balance or adjustment carried no value at all: the
+        # shop held 205,205.67 of goods and the report said 12,044.00.
+        fifo_by_variant: dict[str, Decimal] = {}
+        fifo_qty_by_variant: dict[str, int] = {}
         for lyr in layers:
             key = str(lyr.variant_id)
-            covered[key] = covered.get(key, 0) + lyr.remaining_quantity
+            fifo_by_variant[key] = fifo_by_variant.get(key, Decimal("0")) + (
+                lyr.remaining_quantity * lyr.unit_cost
+            )
+            fifo_qty_by_variant[key] = (
+                fifo_qty_by_variant.get(key, 0) + lyr.remaining_quantity
+            )
 
         bal_q = select(InventoryBalance.variant_id, InventoryBalance.on_hand).where(
             InventoryBalance.tenant_id == tenant_id,
@@ -311,51 +322,66 @@ class ValuationService:
         if variant_id:
             bal_q = bal_q.where(InventoryBalance.variant_id == variant_id)
 
-        uncovered: dict[str, int] = {}
+        on_hand_by_variant: dict[str, int] = {}
         for vid, on_hand in (await session.execute(bal_q)).all():
-            gap = int(on_hand or 0) - covered.get(str(vid), 0)
-            if gap > 0:
-                uncovered[str(vid)] = uncovered.get(str(vid), 0) + gap
+            on_hand_by_variant[str(vid)] = (
+                on_hand_by_variant.get(str(vid), 0) + int(on_hand or 0)
+            )
 
-        uncovered_units = sum(uncovered.values())
-        uncovered_value = Decimal("0")
-        unpriced_units = 0
-        if uncovered:
+        avg_costs: dict[str, Decimal] = {}
+        if on_hand_by_variant:
             cost_rows = (
                 await session.execute(
                     text(
                         "SELECT variant_id, avg_cost FROM variant_costs "
-                        "WHERE tenant_id = :tid AND variant_id = ANY(:ids)"
+                        "WHERE tenant_id = :tid AND variant_id = ANY(:ids) "
+                        "AND avg_cost IS NOT NULL"
                     ),
-                    {"tid": str(tenant_id), "ids": list(uncovered.keys())},
+                    {"tid": str(tenant_id), "ids": list(on_hand_by_variant.keys())},
                 )
             ).all()
             avg_costs = {str(r[0]): Decimal(str(r[1])) for r in cost_rows}
-            for vid, gap in uncovered.items():
-                cost = avg_costs.get(vid)
-                if cost is None:
-                    # No moving average yet: the quantity is real but cannot be priced,
-                    # and it is reported instead of being silently valued at zero.
-                    unpriced_units += gap
-                    continue
-                uncovered_value += cost * gap
-            total_units += uncovered_units
-            total_val += uncovered_value
-        avg_cost = (
+
+        total_units = 0
+        total_val = Decimal("0")
+        unpriced_units = 0
+        unpriced_by_fifo = Decimal("0")
+        for vid, qty in on_hand_by_variant.items():
+            total_units += qty
+            cost = avg_costs.get(vid)
+            if cost is not None:
+                total_val += cost * qty
+                continue
+            # No moving average: fall back to what the purchase layers say, and only
+            # what they actually cover. Anything left over is reported as unpriced
+            # rather than being valued at a silent zero.
+            covered = fifo_qty_by_variant.get(vid, 0)
+            if covered:
+                valued_qty = min(covered, qty)
+                total_val += fifo_by_variant[vid] * Decimal(valued_qty) / Decimal(covered)
+                unpriced_by_fifo += Decimal(max(qty - covered, 0))
+            else:
+                unpriced_by_fifo += Decimal(qty)
+        unpriced_units = int(unpriced_by_fifo)
+
+        average_unit_cost = (
             (total_val / Decimal(total_units)).quantize(Decimal("0.0001"))
             if total_units > 0
             else Decimal("0.0000")
         )
 
+        fifo_total = sum(fifo_by_variant.values(), Decimal("0"))
+        fifo_units = sum(fifo_qty_by_variant.values())
+
         return {
             "total_quantity": total_units,
             "total_valuation": Decimal(total_val).quantize(Decimal("0.0001")),
-            "average_unit_cost": avg_cost,
+            "average_unit_cost": average_unit_cost,
             "layer_count": len(layers),
-            # Named, never hidden: quantity that had no FIFO layer and was valued at the
-            # moving average, and quantity that could not be priced at all.
-            "uncovered_quantity": uncovered_units,
-            "uncovered_valuation": Decimal(uncovered_value).quantize(Decimal("0.0001")),
+            # The FIFO ledger as its own figure, and the quantity that has no moving
+            # average and no layer to price it — named, never folded into zero.
+            "fifo_valuation": Decimal(fifo_total).quantize(Decimal("0.0001")),
+            "fifo_quantity": fifo_units,
             "unpriced_quantity": unpriced_units,
         }
 

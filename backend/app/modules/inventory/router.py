@@ -869,6 +869,12 @@ async def get_valuation(ctx: TenantCtxDep, warehouse_id: uuid.UUID | None = None
         "total_quantity": res["total_quantity"],
         "average_unit_cost": f"{res['average_unit_cost']:.4f}",
         "layer_count": res["layer_count"],
+        # The FIFO ledger as its own figure, and the quantity that has neither a moving
+        # average nor a layer to price it, so the screen can show what is unpriced
+        # instead of the report quietly counting it as zero.
+        "fifo_valuation": f"{res['fifo_valuation']:.4f}",
+        "fifo_quantity": res["fifo_quantity"],
+        "unpriced_quantity": res["unpriced_quantity"],
     }
 
 
