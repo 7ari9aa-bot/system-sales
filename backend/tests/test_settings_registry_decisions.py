@@ -25,6 +25,10 @@ def registry_keys() -> list[str]:
     return re.findall(r'key="([^"]+)"', src)
 
 
+_BRANCH = re.compile(
+    r"\b(if|elif|else|while|and|or|not|in|is)\b|==|!=|>=|<=|<|>|raise|assert|min\(|max\(|any\(|all\("
+)
+
 _INDEX: dict[tuple[Path, str], list[str]] = {}
 
 
@@ -85,3 +89,50 @@ def test_matrix_counts_match_the_code() -> None:
                 f"{(backend_expected, frontend_expected)}"
             )
     assert stale == [], "مصفوفة قديمة: " + "; ".join(stale)
+
+
+def _branch_counts(root: Path) -> dict[str, int]:
+    """لكل مفتاح: كام **موقع قراءة** القيمة فيه بتدخل شرط (يعني الإعداد بيغيّر مسار التنفيذ).
+
+    العدّ بالمواقع مش بالأسطر: السطر الواحد ممكن يذكر المفتاح مرتين، والموقع الواحد
+    بيتحسب مرة واحدة زي ما المصفوفة بتتحسب.
+    """
+    sites: dict[str, set[str]] = {}
+    branches: dict[str, set[str]] = {}
+    for path in sorted(root.rglob("*.py")):
+        rel = str(path.relative_to(BACKEND.parent))
+        if rel.endswith(NOT_BUSINESS):
+            continue
+        lines = path.read_text(encoding="utf-8", errors="ignore").split("\n")
+        for number, line in enumerate(lines):
+            for match in re.finditer(r'"([a-z_]+\.[a-z0-9_.]+)"|\'([a-z_]+\.[a-z0-9_.]+)\'', line):
+                key = match.group(1) or match.group(2)
+                site = f"{rel}:{number + 1}"
+                sites.setdefault(key, set()).add(site)
+                window = "\n".join(lines[max(0, number - 3): number + 9])
+                if _BRANCH.search(window):
+                    branches.setdefault(key, set()).add(site)
+    return {key: len(branches.get(key, ())) for key in sites}
+
+
+def test_matrix_verdict_column_matches_the_code() -> None:
+    """عمود الحكم في المصفوفة لازم يطابق القياس: منطق (فيه شرط) مقابل مخرج (بلا شرط)."""
+    matrix = MATRIX.read_text(encoding="utf-8")
+    branches = _branch_counts(BACKEND / "app")
+    stale: list[str] = []
+    for key in registry_keys():
+        row = re.search(rf"^\| `{re.escape(key)}` \| \d+ \| \d+ \| (\d+) \|", matrix, re.MULTILINE)
+        assert row is not None, f"صف {key} بصيغة غير مفهومة"
+        expected = branches.get(key, 0)
+        if int(row.group(1)) != expected:
+            stale.append(f"{key}: المصفوفة {row.group(1)} والكود {expected}")
+    assert stale == [], "عمود الشرط قديم: " + "; ".join(stale)
+
+
+def test_every_output_only_setting_has_a_written_reason() -> None:
+    """الإعداد اللي بيقراه الخادم بلا شرط لازم يبقى مسجّل بسبب مكتوب، مش سايب بلا حكم."""
+    matrix = MATRIX.read_text(encoding="utf-8")
+    branches = _branch_counts(BACKEND / "app")
+    output_only = [key for key in registry_keys() if branches.get(key, 0) == 0]
+    unexplained = [key for key in output_only if f"- `{key}` (" not in matrix]
+    assert unexplained == [], "إعدادات بتدخل مخرج بلا سبب مكتوب: " + ", ".join(unexplained)

@@ -1,137 +1,148 @@
 # مصفوفة قرارات إعدادات المحل — كل مفتاح في registry.py
 
-مولّدة بالقياس على الكود مش بالرأي: لكل مفتاح، مواقع القراءة الفعلية في الخادم (ملف:سطر) ومواقع القراءة في الواجهة.
-الحارس `tests/test_settings_registry_decisions.py` بيفشل لو مفتاح جديد دخل الـregistry من غير قراءة في الخادم أو من غير صف هنا.
+مولّدة بالقياس على الكود مش بالرأي. لكل مفتاح: مواقع القراءة في الخادم، مواقع القراءة في الواجهة، وعدد القراءات اللي القيمة فيها بتدخل **شرط** (if/مقارنة/raise/min/max) — يعني الإعداد بيغيّر مسار التنفيذ.
 
-**العمود «الواجهة»**: عدد مواقع القراءة في `frontend/src` — صفر معناه الإعداد بيتقرا في الخادم وبس (API/إيصال/فاتورة إلكترونية) ومش معروض للتحكم من شاشة.
+**الحكم** مشروع من القياس: `منطق` = القيمة بتدخل شرط فبتغيّر السلوك؛ `مخرج` = القيمة بتدخل مخرج (مستند/برومبت/إيصال) وده أثر حقيقي برضه، ومسجّل بسبب مكتوب تحت. `+ واجهة` = ليها قراءة في `frontend/src`.
 
-إجمالي المفاتيح: **126** · لها قراءة في الخادم: **126** · لها قراءة في الواجهة: **56**
+إجمالي المفاتيح: **126** · لها قراءة في الخادم: **126** · بتغيّر مسار التنفيذ: **119** · بتدخل مخرج بس: **7** · ليها قراءة في الواجهة: **56**
 
-| المفتاح | قراءات الخادم | الواجهة | أول موقع قراءة |
-|---|---|---|---|
-| `business.legal_name` | 3 | 9 | `app/modules/pos/eta_adapter.py:99` |
-| `business.trade_name` | 3 | 13 | `app/modules/pos/eta_adapter.py:99` |
-| `business.tax_id` | 3 | 16 | `app/modules/pos/eta_adapter.py:100` |
-| `business.commercial_register` | 2 | 2 | `app/modules/pos/receipt_settings.py:28` |
-| `business.phone` | 2 | 21 | `app/modules/pos/receipt_settings.py:24` |
-| `business.email` | 2 | 3 | `app/modules/pos/receipt_settings.py:26` |
-| `business.website` | 2 | 6 | `app/modules/pos/receipt_settings.py:27` |
-| `business.address.line1` | 2 | 3 | `app/modules/pos/receipt_settings.py:22` |
-| `business.address.city` | 2 | 3 | `app/modules/pos/receipt_settings.py:23` |
-| `business.address.postal_code` | 2 | 3 | `app/modules/pos/receipt_settings.py:29` |
-| `business.type` | 3 | 1 | `app/modules/settings/presets.py:60` |
-| `business.vertical` | 8 | 5 | `app/modules/pos/service.py:405` |
-| `business.setup_state` | 1 | 0 | `app/core/activity_setup.py:40` |
-| `reports.managers_see_profit` | 1 | 4 | `app/core/profit_report.py:432` |
-| `business.terms_accepted_at` | 1 | 0 | `app/core/activity_setup.py:41` |
-| `pos.require_customer` | 3 | 0 | `app/modules/pos/service.py:1731` |
-| `einvoice.eta_enabled` | 1 | 11 | `app/modules/pos/eta_adapter.py:66` |
-| `einvoice.settings_confirmed` | 1 | 10 | `app/modules/pos/eta_adapter.py:74` |
-| `einvoice.prices_include_vat` | 1 | 2 | `app/modules/pos/eta_adapter.py:67` |
-| `einvoice.default_payment_method` | 1 | 7 | `app/modules/pos/eta_adapter.py:68` |
-| `einvoice.split_payment_rule` | 1 | 4 | `app/modules/pos/eta_adapter.py:73` |
-| `einvoice.vat_category` | 1 | 9 | `app/modules/pos/eta_adapter.py:69` |
-| `einvoice.unit_code` | 1 | 4 | `app/modules/pos/eta_adapter.py:70` |
-| `einvoice.delivery_mode` | 1 | 6 | `app/modules/pos/eta_adapter.py:71` |
-| `einvoice.warn_hours_before_deadline` | 2 | 5 | `app/modules/pos/eta_adapter.py:72` |
-| `einvoice.branch_code` | 1 | 13 | `app/modules/pos/eta_adapter.py:84` |
-| `einvoice.activity_code` | 1 | 9 | `app/modules/pos/eta_adapter.py:85` |
-| `einvoice.branch_governate` | 1 | 6 | `app/modules/pos/eta_adapter.py:87` |
-| `einvoice.branch_region_city` | 1 | 6 | `app/modules/pos/eta_adapter.py:88` |
-| `einvoice.branch_street` | 1 | 8 | `app/modules/pos/eta_adapter.py:89` |
-| `einvoice.branch_building_number` | 1 | 6 | `app/modules/pos/eta_adapter.py:90` |
-| `pos.cash_movement_limit` | 1 | 3 | `app/modules/pos/service.py:488` |
-| `pos.max_discount_pct` | 3 | 5 | `app/modules/pos/service.py:1165` |
-| `pos.allow_hold_cart` | 2 | 0 | `app/modules/pos/service.py:3294` |
-| `pos.return_max_days` | 7 | 8 | `app/modules/pos/receipt_settings.py:39` |
-| `pos.exchange_max_days` | 4 | 1 | `app/modules/pos/receipt_settings.py:38` |
-| `pos.return_restock_default` | 3 | 0 | `app/modules/pos/service.py:1056` |
-| `pos.refund_cash_only` | 1 | 0 | `app/modules/pos/service.py:4329` |
-| `pos.return_reasons` | 2 | 0 | `app/modules/pos/service.py:1057` |
-| `pos.take_payments` | 10 | 0 | `app/modules/pos/service.py:397` |
-| `pos.allow_record_only_sales` | 1 | 0 | `app/modules/pos/service.py:3906` |
-| `pos.settle_payment_methods` | 3 | 0 | `app/modules/pos/service.py:1879` |
-| `pos.allow_sale_on_account` | 3 | 0 | `app/modules/pos/service.py:1026` |
-| `pos.reference_required_methods` | 3 | 0 | `app/modules/pos/service.py:1035` |
-| `pos.variance_reason_required` | 3 | 1 | `app/modules/pos/service.py:1924` |
-| `imports.legacy_csv_endpoint` | 1 | 0 | `app/modules/catalog/routers/imports.py:57` |
-| `pos.variance_approval_threshold` | 2 | 1 | `app/modules/pos/service.py:1930` |
-| `inventory.auto_reserve` | 5 | 0 | `app/modules/orders/service.py:658` |
-| `inventory.expiry_alert_days` | 1 | 0 | `app/modules/inventory/services/expiry.py:57` |
-| `inventory.dead_stock_days` | 1 | 0 | `app/core/dead_stock_report.py:80` |
-| `inventory.reserve_ttl_minutes` | 3 | 0 | `app/modules/orders/service.py:98` |
-| `inventory.fifo_enabled` | 5 | 0 | `app/modules/inventory/services/valuation.py:224` |
-| `inventory.track_locations` | 3 | 0 | `app/modules/inventory/services/locations.py:72` |
-| `inventory.show_warehouse_transfers` | 2 | 0 | `app/modules/inventory/services/screens.py:21` |
-| `inventory.show_channel_allocation` | 2 | 0 | `app/modules/inventory/services/screens.py:22` |
-| `inventory.show_units_of_measure` | 2 | 0 | `app/modules/inventory/services/screens.py:23` |
-| `inventory.quality_check_on_receipt` | 3 | 0 | `app/modules/purchasing/service.py:595` |
-| `inventory.stocktake_approval_required` | 3 | 0 | `app/modules/inventory/services/stocktakes.py:349` |
-| `inventory.safety_stock_default` | 1 | 0 | `app/modules/inventory/services/replenishment.py:64` |
-| `purchasing.approval_required` | 3 | 0 | `app/modules/purchasing/service.py:501` |
-| `purchasing.approval_threshold` | 2 | 0 | `app/modules/purchasing/service.py:503` |
-| `purchasing.allow_partial_receipt` | 2 | 0 | `app/modules/purchasing/service.py:1187` |
-| `purchasing.allow_over_receipt` | 1 | 0 | `app/modules/purchasing/service.py:1184` |
-| `purchasing.centralized` | 3 | 0 | `app/modules/purchasing/service.py:504` |
-| `orders.reserve_on` | 4 | 0 | `app/modules/orders/service.py:659` |
-| `orders.allow_backorder` | 4 | 0 | `app/modules/orders/service.py:660` |
-| `orders.deduct_stock_on` | 5 | 0 | `app/modules/orders/service.py:1187` |
-| `pricing.price_lists_enabled` | 2 | 0 | `app/modules/pricing/service.py:48` |
-| `pricing.quantity_tiers_enabled` | 3 | 0 | `app/modules/pricing/service.py:49` |
-| `pricing.round_prices_to` | 2 | 0 | `app/modules/pricing/service.py:50` |
-| `pricing.allow_price_below_cost` | 2 | 0 | `app/modules/pricing/service.py:51` |
-| `pricing.auto_apply_offers` | 2 | 0 | `app/modules/pricing/service.py:52` |
-| `pricing.stacked_discounts` | 2 | 0 | `app/modules/pricing/service.py:53` |
-| `pricing.max_order_discount_pct` | 2 | 0 | `app/modules/pricing/service.py:54` |
-| `print.paper_width` | 3 | 3 | `app/modules/pos/receipt_settings.py:30` |
-| `print.show_logo` | 2 | 4 | `app/modules/pos/receipt_settings.py:31` |
-| `print.header_text` | 2 | 2 | `app/modules/pos/receipt_settings.py:32` |
-| `print.footer_text` | 2 | 2 | `app/modules/pos/receipt_settings.py:33` |
-| `print.copies` | 3 | 8 | `app/modules/pos/receipt_settings.py:34` |
-| `print.show_tax_detail` | 2 | 2 | `app/modules/pos/receipt_settings.py:35` |
-| `print.barcode_format` | 2 | 2 | `app/modules/pos/receipt_settings.py:36` |
-| `print.invoice_prefix` | 2 | 2 | `app/modules/pos/receipt_settings.py:37` |
-| `notifications.low_stock_alert` | 2 | 0 | `app/modules/settings/presets.py:72` |
-| `notifications.order_received` | 4 | 0 | `app/modules/orders/service.py:831` |
-| `customer_agent.enabled` | 1 | 0 | `app/modules/ai/hooks.py:186` |
-| `customer_agent.dialect` | 1 | 0 | `app/modules/ai/hooks.py:505` |
-| `customer_agent.formality` | 1 | 0 | `app/modules/ai/hooks.py:506` |
-| `customer_agent.response_language` | 1 | 0 | `app/modules/ai/hooks.py:507` |
-| `customer_agent.handoff_enabled` | 3 | 0 | `app/modules/ai/hooks.py:555` |
-| `customer_agent.max_turns_before_handoff` | 1 | 0 | `app/modules/ai/hooks.py:536` |
-| `customer_agent.show_prices` | 2 | 0 | `app/modules/ai/agents/customer/tools/catalog.py:329` |
-| `customer_agent.show_stock` | 2 | 0 | `app/modules/ai/agents/customer/tools/catalog.py:330` |
-| `analytics_agent.enabled` | 1 | 12 | `app/modules/ai/agents/sales_intelligence/agent.py:463` |
-| `analytics_agent.default_period` | 1 | 6 | `app/modules/ai/agents/sales_intelligence/agent.py:500` |
-| `analytics_agent.include_branches` | 1 | 0 | `app/modules/ai/agents/sales_intelligence/agent.py:513` |
-| `analytics_agent.min_confidence` | 1 | 5 | `app/modules/ai/agents/sales_intelligence/agent.py:624` |
-| `organization.fiscal_year_start_month` | 2 | 0 | `app/core/organization_settings.py:25` |
-| `organization.multi_branch` | 2 | 1 | `app/modules/identity/services/hierarchy.py:109` |
-| `organization.max_branches` | 2 | 1 | `app/modules/identity/services/hierarchy.py:109` |
-| `organization.default_language` | 2 | 1 | `app/core/organization_settings.py:23` |
-| `organization.brand_color` | 2 | 0 | `app/core/organization_settings.py:24` |
-| `branch.auto_close_shift` | 1 | 1 | `app/workers/scheduler_worker.py:1126` |
-| `branch.shift_end_time` | 1 | 1 | `app/workers/scheduler_worker.py:1130` |
-| `branch.notify_manager_on_variance` | 1 | 1 | `app/modules/pos/service.py:1980` |
-| `branch.allow_independent_purchasing` | 1 | 1 | `app/modules/purchasing/service.py:514` |
-| `catalog.sku_format` | 1 | 0 | `app/modules/catalog/services/variants.py:186` |
-| `catalog.barcode_auto_generate` | 2 | 0 | `app/modules/catalog/services/variants.py:142` |
-| `catalog.default_tax_rate` | 1 | 0 | `app/modules/catalog/services/products.py:104` |
-| `catalog.show_out_of_stock` | 1 | 0 | `app/modules/ai/agents/customer/tools/catalog.py:334` |
-| `catalog.max_variants_per_product` | 2 | 0 | `app/modules/catalog/services/variants.py:78` |
-| `team.default_role` | 2 | 8 | `app/modules/identity/services/tenant.py:67` |
-| `team.require_2fa` | 1 | 10 | `app/modules/identity/services/auth.py:403` |
-| `team.session_timeout_minutes` | 1 | 5 | `app/modules/identity/services/auth.py:957` |
-| `team.allow_member_invites` | 2 | 5 | `app/modules/identity/services/tenant.py:67` |
-| `security.require_strong_passwords` | 3 | 0 | `app/modules/identity/services/auth.py:97` |
-| `security.api_key_rotation_days` | 2 | 0 | `app/modules/settings/router.py:518` |
-| `security.audit_retention_days` | 2 | 0 | `app/modules/settings/router.py:519` |
-| `security.ip_allowlist` | 2 | 0 | `app/modules/identity/deps.py:209` |
-| `billing.auto_renew` | 1 | 0 | `app/modules/billing/services/trial_expiry.py:81` |
-| `billing.currency` | 2 | 0 | `app/modules/billing/services/trial_expiry.py:102` |
-| `billing.notify_before_renewal_days` | 2 | 0 | `app/modules/billing/services/trial_expiry.py:103` |
-| `notifications.quiet_hours_start` | 2 | 0 | `app/modules/notifications/digest.py:149` |
-| `notifications.quiet_hours_end` | 2 | 0 | `app/modules/notifications/digest.py:149` |
-| `notifications.digest_mode` | 1 | 0 | `app/modules/notifications/digest.py:135` |
-| `notifications.email_enabled` | 5 | 0 | `app/modules/notifications/router.py:180` |
-| `notifications.push_enabled` | 5 | 0 | `app/modules/notifications/router.py:180` |
+| المفتاح | قراءات الخادم | الواجهة | قراءات فيها شرط | أول موقع قراءة | الحكم |
+|---|---|---|---|---|---|
+| `business.legal_name` | 3 | 9 | 2 | `app/modules/pos/eta_adapter.py:99` | منطق + واجهة |
+| `business.trade_name` | 3 | 13 | 2 | `app/modules/pos/eta_adapter.py:99` | منطق + واجهة |
+| `business.tax_id` | 3 | 16 | 2 | `app/modules/pos/eta_adapter.py:100` | منطق + واجهة |
+| `business.commercial_register` | 2 | 2 | 1 | `app/modules/pos/receipt_settings.py:28` | منطق + واجهة |
+| `business.phone` | 2 | 21 | 1 | `app/modules/pos/receipt_settings.py:24` | منطق + واجهة |
+| `business.email` | 2 | 3 | 1 | `app/modules/pos/receipt_settings.py:26` | منطق + واجهة |
+| `business.website` | 2 | 6 | 1 | `app/modules/pos/receipt_settings.py:27` | منطق + واجهة |
+| `business.address.line1` | 2 | 3 | 1 | `app/modules/pos/receipt_settings.py:22` | منطق + واجهة |
+| `business.address.city` | 2 | 3 | 1 | `app/modules/pos/receipt_settings.py:23` | منطق + واجهة |
+| `business.address.postal_code` | 2 | 3 | 1 | `app/modules/pos/receipt_settings.py:29` | منطق + واجهة |
+| `business.type` | 3 | 1 | 2 | `app/modules/settings/presets.py:60` | منطق + واجهة |
+| `business.vertical` | 8 | 5 | 8 | `app/modules/pos/service.py:405` | منطق + واجهة |
+| `business.setup_state` | 1 | 0 | 1 | `app/core/activity_setup.py:40` | منطق |
+| `reports.managers_see_profit` | 1 | 4 | 1 | `app/core/profit_report.py:432` | منطق + واجهة |
+| `business.terms_accepted_at` | 1 | 0 | 1 | `app/core/activity_setup.py:41` | منطق |
+| `pos.require_customer` | 3 | 0 | 1 | `app/modules/pos/service.py:1731` | منطق |
+| `einvoice.eta_enabled` | 1 | 11 | 0 | `app/modules/pos/eta_adapter.py:66` | مخرج + واجهة |
+| `einvoice.settings_confirmed` | 1 | 10 | 1 | `app/modules/pos/eta_adapter.py:74` | منطق + واجهة |
+| `einvoice.prices_include_vat` | 1 | 2 | 0 | `app/modules/pos/eta_adapter.py:67` | مخرج + واجهة |
+| `einvoice.default_payment_method` | 1 | 7 | 0 | `app/modules/pos/eta_adapter.py:68` | مخرج + واجهة |
+| `einvoice.split_payment_rule` | 1 | 4 | 1 | `app/modules/pos/eta_adapter.py:73` | منطق + واجهة |
+| `einvoice.vat_category` | 1 | 9 | 0 | `app/modules/pos/eta_adapter.py:69` | مخرج + واجهة |
+| `einvoice.unit_code` | 1 | 4 | 1 | `app/modules/pos/eta_adapter.py:70` | منطق + واجهة |
+| `einvoice.delivery_mode` | 1 | 6 | 1 | `app/modules/pos/eta_adapter.py:71` | منطق + واجهة |
+| `einvoice.warn_hours_before_deadline` | 2 | 5 | 2 | `app/modules/pos/eta_adapter.py:72` | منطق + واجهة |
+| `einvoice.branch_code` | 1 | 13 | 1 | `app/modules/pos/eta_adapter.py:84` | منطق + واجهة |
+| `einvoice.activity_code` | 1 | 9 | 1 | `app/modules/pos/eta_adapter.py:85` | منطق + واجهة |
+| `einvoice.branch_governate` | 1 | 6 | 1 | `app/modules/pos/eta_adapter.py:87` | منطق + واجهة |
+| `einvoice.branch_region_city` | 1 | 6 | 1 | `app/modules/pos/eta_adapter.py:88` | منطق + واجهة |
+| `einvoice.branch_street` | 1 | 8 | 1 | `app/modules/pos/eta_adapter.py:89` | منطق + واجهة |
+| `einvoice.branch_building_number` | 1 | 6 | 1 | `app/modules/pos/eta_adapter.py:90` | منطق + واجهة |
+| `pos.cash_movement_limit` | 1 | 3 | 1 | `app/modules/pos/service.py:488` | منطق + واجهة |
+| `pos.max_discount_pct` | 3 | 5 | 2 | `app/modules/pos/service.py:1165` | منطق + واجهة |
+| `pos.allow_hold_cart` | 2 | 0 | 1 | `app/modules/pos/service.py:3294` | منطق |
+| `pos.return_max_days` | 7 | 8 | 3 | `app/modules/pos/receipt_settings.py:39` | منطق + واجهة |
+| `pos.exchange_max_days` | 4 | 1 | 3 | `app/modules/pos/receipt_settings.py:38` | منطق + واجهة |
+| `pos.return_restock_default` | 3 | 0 | 3 | `app/modules/pos/service.py:1056` | منطق |
+| `pos.refund_cash_only` | 1 | 0 | 1 | `app/modules/pos/service.py:4329` | منطق |
+| `pos.return_reasons` | 2 | 0 | 2 | `app/modules/pos/service.py:1057` | منطق |
+| `pos.take_payments` | 10 | 0 | 10 | `app/modules/pos/service.py:397` | منطق |
+| `pos.allow_record_only_sales` | 1 | 0 | 1 | `app/modules/pos/service.py:3906` | منطق |
+| `pos.settle_payment_methods` | 3 | 0 | 3 | `app/modules/pos/service.py:1879` | منطق |
+| `pos.allow_sale_on_account` | 3 | 0 | 3 | `app/modules/pos/service.py:1026` | منطق |
+| `pos.reference_required_methods` | 3 | 0 | 3 | `app/modules/pos/service.py:1035` | منطق |
+| `pos.variance_reason_required` | 3 | 1 | 3 | `app/modules/pos/service.py:1924` | منطق + واجهة |
+| `imports.legacy_csv_endpoint` | 1 | 0 | 1 | `app/modules/catalog/routers/imports.py:57` | منطق |
+| `pos.variance_approval_threshold` | 2 | 1 | 2 | `app/modules/pos/service.py:1930` | منطق + واجهة |
+| `inventory.auto_reserve` | 5 | 0 | 3 | `app/modules/orders/service.py:658` | منطق |
+| `inventory.expiry_alert_days` | 1 | 0 | 1 | `app/modules/inventory/services/expiry.py:57` | منطق |
+| `inventory.dead_stock_days` | 1 | 0 | 1 | `app/core/dead_stock_report.py:80` | منطق |
+| `inventory.reserve_ttl_minutes` | 3 | 0 | 2 | `app/modules/orders/service.py:98` | منطق |
+| `inventory.fifo_enabled` | 5 | 0 | 2 | `app/modules/inventory/services/valuation.py:224` | منطق |
+| `inventory.track_locations` | 3 | 0 | 1 | `app/modules/inventory/services/locations.py:72` | منطق |
+| `inventory.show_warehouse_transfers` | 2 | 0 | 2 | `app/modules/inventory/services/screens.py:21` | منطق |
+| `inventory.show_channel_allocation` | 2 | 0 | 2 | `app/modules/inventory/services/screens.py:22` | منطق |
+| `inventory.show_units_of_measure` | 2 | 0 | 2 | `app/modules/inventory/services/screens.py:23` | منطق |
+| `inventory.quality_check_on_receipt` | 3 | 0 | 1 | `app/modules/purchasing/service.py:595` | منطق |
+| `inventory.stocktake_approval_required` | 3 | 0 | 2 | `app/modules/inventory/services/stocktakes.py:349` | منطق |
+| `inventory.safety_stock_default` | 1 | 0 | 1 | `app/modules/inventory/services/replenishment.py:64` | منطق |
+| `purchasing.approval_required` | 3 | 0 | 2 | `app/modules/purchasing/service.py:501` | منطق |
+| `purchasing.approval_threshold` | 2 | 0 | 2 | `app/modules/purchasing/service.py:503` | منطق |
+| `purchasing.allow_partial_receipt` | 2 | 0 | 1 | `app/modules/purchasing/service.py:1187` | منطق |
+| `purchasing.allow_over_receipt` | 1 | 0 | 1 | `app/modules/purchasing/service.py:1184` | منطق |
+| `purchasing.centralized` | 3 | 0 | 3 | `app/modules/purchasing/service.py:504` | منطق |
+| `orders.reserve_on` | 4 | 0 | 2 | `app/modules/orders/service.py:659` | منطق |
+| `orders.allow_backorder` | 4 | 0 | 2 | `app/modules/orders/service.py:660` | منطق |
+| `orders.deduct_stock_on` | 5 | 0 | 4 | `app/modules/orders/service.py:1187` | منطق |
+| `pricing.price_lists_enabled` | 2 | 0 | 1 | `app/modules/pricing/service.py:48` | منطق |
+| `pricing.quantity_tiers_enabled` | 3 | 0 | 2 | `app/modules/pricing/service.py:49` | منطق |
+| `pricing.round_prices_to` | 2 | 0 | 1 | `app/modules/pricing/service.py:50` | منطق |
+| `pricing.allow_price_below_cost` | 2 | 0 | 1 | `app/modules/pricing/service.py:51` | منطق |
+| `pricing.auto_apply_offers` | 2 | 0 | 2 | `app/modules/pricing/service.py:52` | منطق |
+| `pricing.stacked_discounts` | 2 | 0 | 2 | `app/modules/pricing/service.py:53` | منطق |
+| `pricing.max_order_discount_pct` | 2 | 0 | 2 | `app/modules/pricing/service.py:54` | منطق |
+| `print.paper_width` | 3 | 3 | 1 | `app/modules/pos/receipt_settings.py:30` | منطق + واجهة |
+| `print.show_logo` | 2 | 4 | 1 | `app/modules/pos/receipt_settings.py:31` | منطق + واجهة |
+| `print.header_text` | 2 | 2 | 1 | `app/modules/pos/receipt_settings.py:32` | منطق + واجهة |
+| `print.footer_text` | 2 | 2 | 1 | `app/modules/pos/receipt_settings.py:33` | منطق + واجهة |
+| `print.copies` | 3 | 8 | 2 | `app/modules/pos/receipt_settings.py:34` | منطق + واجهة |
+| `print.show_tax_detail` | 2 | 2 | 2 | `app/modules/pos/receipt_settings.py:35` | منطق + واجهة |
+| `print.barcode_format` | 2 | 2 | 2 | `app/modules/pos/receipt_settings.py:36` | منطق + واجهة |
+| `print.invoice_prefix` | 2 | 2 | 2 | `app/modules/pos/receipt_settings.py:37` | منطق + واجهة |
+| `notifications.low_stock_alert` | 2 | 0 | 1 | `app/modules/settings/presets.py:72` | منطق |
+| `notifications.order_received` | 4 | 0 | 2 | `app/modules/orders/service.py:831` | منطق |
+| `customer_agent.enabled` | 1 | 0 | 1 | `app/modules/ai/hooks.py:186` | منطق |
+| `customer_agent.dialect` | 1 | 0 | 0 | `app/modules/ai/hooks.py:505` | مخرج |
+| `customer_agent.formality` | 1 | 0 | 0 | `app/modules/ai/hooks.py:506` | مخرج |
+| `customer_agent.response_language` | 1 | 0 | 0 | `app/modules/ai/hooks.py:507` | مخرج |
+| `customer_agent.handoff_enabled` | 3 | 0 | 3 | `app/modules/ai/hooks.py:555` | منطق |
+| `customer_agent.max_turns_before_handoff` | 1 | 0 | 1 | `app/modules/ai/hooks.py:536` | منطق |
+| `customer_agent.show_prices` | 2 | 0 | 2 | `app/modules/ai/agents/customer/tools/catalog.py:329` | منطق |
+| `customer_agent.show_stock` | 2 | 0 | 2 | `app/modules/ai/agents/customer/tools/catalog.py:330` | منطق |
+| `analytics_agent.enabled` | 1 | 12 | 1 | `app/modules/ai/agents/sales_intelligence/agent.py:463` | منطق + واجهة |
+| `analytics_agent.default_period` | 1 | 6 | 1 | `app/modules/ai/agents/sales_intelligence/agent.py:500` | منطق + واجهة |
+| `analytics_agent.include_branches` | 1 | 0 | 1 | `app/modules/ai/agents/sales_intelligence/agent.py:513` | منطق |
+| `analytics_agent.min_confidence` | 1 | 5 | 1 | `app/modules/ai/agents/sales_intelligence/agent.py:624` | منطق + واجهة |
+| `organization.fiscal_year_start_month` | 2 | 0 | 2 | `app/core/organization_settings.py:25` | منطق |
+| `organization.multi_branch` | 2 | 1 | 1 | `app/modules/identity/services/hierarchy.py:109` | منطق + واجهة |
+| `organization.max_branches` | 2 | 1 | 1 | `app/modules/identity/services/hierarchy.py:109` | منطق + واجهة |
+| `organization.default_language` | 2 | 1 | 2 | `app/core/organization_settings.py:23` | منطق + واجهة |
+| `organization.brand_color` | 2 | 0 | 2 | `app/core/organization_settings.py:24` | منطق |
+| `branch.auto_close_shift` | 1 | 1 | 1 | `app/workers/scheduler_worker.py:1126` | منطق + واجهة |
+| `branch.shift_end_time` | 1 | 1 | 1 | `app/workers/scheduler_worker.py:1130` | منطق + واجهة |
+| `branch.notify_manager_on_variance` | 1 | 1 | 1 | `app/modules/pos/service.py:1980` | منطق + واجهة |
+| `branch.allow_independent_purchasing` | 1 | 1 | 1 | `app/modules/purchasing/service.py:514` | منطق + واجهة |
+| `catalog.sku_format` | 1 | 0 | 1 | `app/modules/catalog/services/variants.py:186` | منطق |
+| `catalog.barcode_auto_generate` | 2 | 0 | 2 | `app/modules/catalog/services/variants.py:142` | منطق |
+| `catalog.default_tax_rate` | 1 | 0 | 1 | `app/modules/catalog/services/products.py:104` | منطق |
+| `catalog.show_out_of_stock` | 1 | 0 | 1 | `app/modules/ai/agents/customer/tools/catalog.py:334` | منطق |
+| `catalog.max_variants_per_product` | 2 | 0 | 2 | `app/modules/catalog/services/variants.py:78` | منطق |
+| `team.default_role` | 2 | 8 | 2 | `app/modules/identity/services/tenant.py:67` | منطق + واجهة |
+| `team.require_2fa` | 1 | 10 | 1 | `app/modules/identity/services/auth.py:403` | منطق + واجهة |
+| `team.session_timeout_minutes` | 1 | 5 | 1 | `app/modules/identity/services/auth.py:957` | منطق + واجهة |
+| `team.allow_member_invites` | 2 | 5 | 2 | `app/modules/identity/services/tenant.py:67` | منطق + واجهة |
+| `security.require_strong_passwords` | 3 | 0 | 1 | `app/modules/identity/services/auth.py:97` | منطق |
+| `security.api_key_rotation_days` | 2 | 0 | 1 | `app/modules/settings/router.py:518` | منطق |
+| `security.audit_retention_days` | 2 | 0 | 1 | `app/modules/settings/router.py:519` | منطق |
+| `security.ip_allowlist` | 2 | 0 | 1 | `app/modules/identity/deps.py:209` | منطق |
+| `billing.auto_renew` | 1 | 0 | 1 | `app/modules/billing/services/trial_expiry.py:81` | منطق |
+| `billing.currency` | 2 | 0 | 2 | `app/modules/billing/services/trial_expiry.py:102` | منطق |
+| `billing.notify_before_renewal_days` | 2 | 0 | 2 | `app/modules/billing/services/trial_expiry.py:103` | منطق |
+| `notifications.quiet_hours_start` | 2 | 0 | 2 | `app/modules/notifications/digest.py:149` | منطق |
+| `notifications.quiet_hours_end` | 2 | 0 | 2 | `app/modules/notifications/digest.py:149` | منطق |
+| `notifications.digest_mode` | 1 | 0 | 1 | `app/modules/notifications/digest.py:135` | منطق |
+| `notifications.email_enabled` | 5 | 0 | 4 | `app/modules/notifications/router.py:180` | منطق |
+| `notifications.push_enabled` | 5 | 0 | 4 | `app/modules/notifications/router.py:180` | منطق |
+
+## المفاتيح اللي بتدخل مخرج بس — القرار والسبب
+
+سبعة مفاتيح مفيهاش شرط عند سطر القراءة، فالحكم عليها لازم يكون بسبب مكتوب مش بتخمين: القيمة بتتحوّل لحقل في مستند أو توجيه في برومبت، وأثرها يظهر في المخرج نفسه.
+
+- `einvoice.eta_enabled` (`app/modules/pos/eta_adapter.py:66`) — بيقراه `eta_settings()` وبيتحوّل لـ`EtaSettings.enabled`، والقرار عليه في مستدعي المحوّل (بعت/عدم بعت للفاتورة الإلكترونية).
+- `einvoice.prices_include_vat` (`app/modules/pos/eta_adapter.py:67`) — حقل في `EtaSettings` بيدخل بناء حقل السعر في مستند ETA (شامل/غير شامل الضريبة).
+- `einvoice.default_payment_method` (`app/modules/pos/eta_adapter.py:68`) — حقل في `EtaSettings` بيدخل `payment.method` في المستند.
+- `einvoice.vat_category` (`app/modules/pos/eta_adapter.py:69`) — حقل في `EtaSettings` بيدخل تصنيف الضريبة في بند المستند.
+- `customer_agent.dialect` (`app/modules/ai/hooks.py:505`) — بيتبني منه توجيه أسلوب في برومبت وكيل العملاء (فصحى/مصري/خليجي/شامي) فالرد بيتغيّر لهجته.
+- `customer_agent.formality` (`app/modules/ai/hooks.py:506`) — بيتبني منه توجيه درجة الرسمية في نفس البرومبت.
+- `customer_agent.response_language` (`app/modules/ai/hooks.py:507`) — بيتبني منه توجيه لغة الرد في نفس البرومبت.
