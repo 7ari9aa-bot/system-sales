@@ -142,3 +142,42 @@ Called by the pos worker on every `pos.session.closed` event». والقراءة
 **استلام المشتريات** اتقاس حيًا قبل كده في نفس المنظومة (`29e5606d` و`close-coverage`): أمر شراء
 `receive_now` **201** وon_hand 33→38 و`avg_cost` 100.0000، ومرتجع مورد `credit` **201** ثم اعتماد **200**
 والرصيد 38→37. مش معاد هنا عشان مفيش قيمة جديدة في تكراره.
+
+## 6. مسح الأزرار: كل عنصر تفاعلي في الـ22 مسار (2026-12-03)
+
+**الطريقة:** مسح آلي لكل عنصر تفاعلي في `frontend/src/cashier` — `<button>` الأصلي و`<Button>/<IconButton>`
+من الـui-kit — مع تتبّع الـimports بشكل متكرر من كل ملف مسار، فاتغطى **676 ملف** و**308 عنصر فريد**،
+وبتوزيع على الصفحات **401 موضع** (العنصر المشترك زي حوار الدفع بيتعدّ في كل صفحة بتستخدمه).
+الـ22 ملف مسار اللي في الريبو: `pos, returns, exchanges, sales, sales/[id], inventory, inventory/movements,
+inventory/stocktake, inventory/import, products, products/new, products/[id]/edit, purchases, suppliers,
+supplier-returns, shifts, expenses, reports, labels, activity-log, returns/log, exchanges/log`
+(«24» في تقرير الهدف الأول كانت بتعدّ مسارين مش في مجلد الكاشير).
+
+| المسار | أزرار | المسار | أزرار |
+|---|---|---|---|
+| `/pos` | 57 | `/purchases` | 21 |
+| `/products/[id]/edit` | 45 | `/returns` | 19 |
+| `/products/new` | 43 | `/sales` | 19 |
+| `/inventory` | 31 | `/suppliers` | 16 |
+| `/exchanges` | 22 | `/shifts` | 15 |
+| `/inventory/import` | 14 | `/expenses` | 13 |
+| `/supplier-returns` | 13 | `/labels` | 12 |
+| `/sales/[id]` | 12 | `/activity-log` | 9 |
+| `/inventory/movements` | 9 | `/products` | 8 |
+| `/exchanges/log` | 7 | `/returns/log` | 7 |
+| `/inventory/stocktake` | 6 | `/reports` | 3 |
+
+**الحكم: صفر زر بلا وظيفة.** كل `<button>` أصلي عنده `onClick` أو `type="submit"`، أو هو محتوى
+`CollapsibleTrigger`/`DropdownMenuTrigger` فالسلوك جاي من الغلاف (مثال `ui-kit/FilterPanel.jsx:12`:
+الزرار نفسه بلا `onClick` لكن الضغط بيوصله من الـ`Collapsible`). وصفر زر معطّل بلا سبب: كل `disabled`
+مربوط بـ`pending`/`busy`/`!hasLines`/`!ready` أو شرط بيانات حقيقي.
+
+**U-07 (P2 جديد، a11y):** `components/products/ProductImageCard.jsx:62` — زرار «معلومات» أيقونة
+`Sparkles` بيشرح فايدة صور الموديلات، والتلميح بيتفتح بـ`group-hover/info:opacity-100` بس. مفيش
+`focus`/`focus-visible` ولا `aria-describedby`، فاللي بيستخدم الكيبورد أو قارئ الشاشة مش هيشوف النص
+خالص — وهو نص بيقول للمالك ليه صور الموديلات مهمة. القرار: يفتح بـ`focus-within` كمان ويتربط بـ
+`aria-describedby` (مش إعادة تصميم).
+
+**اللي لسه محتاج عين المتصفح:** الحالات البصرية بعد الضغط (توست، إغلاق الحوار، القائمة اللي بتفتح)
+مش مقاسة هنا — إضافة Chrome مش متاحة في الجلسة، فالمسح ده حكم على **وجود الوظيفة وربطها**، والضغط
+الحي بالماوس مسجّل كـ«متبقي بسبب المتصفح» مش كإنجاز.
