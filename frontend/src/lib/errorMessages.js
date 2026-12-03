@@ -11,7 +11,9 @@
  */
 
 export const AUTH_ERROR_TEXT = {
-  invalid_credentials: "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
+  invalid_credentials: "كلمة المرور غير صحيحة.",
+  account_not_found:
+    "لا يوجد حساب بهذا البريد الإلكتروني. تأكد من البريد أو أنشئ حسابًا جديدًا.",
   account_locked:
     "أوقفنا المحاولة مؤقتًا بعد عدة محاولات خاطئة. انتظر قليلًا ثم حاول مرة أخرى.",
   email_not_verified:

@@ -35,6 +35,7 @@ from app.modules.identity.errors import (
     AccountUnavailableError,
     CurrentPasswordIncorrectError,
     EmailNotVerifiedError,
+    AccountNotFoundError,
     InvalidCredentialsError,
     ResetTokenInvalidError,
     VerificationTokenInvalidError,
@@ -371,11 +372,20 @@ class AuthService:
         user = (
             await session.execute(select(User).where(User.email == email.strip().lower()))
         ).scalar_one_or_none()
-        password_ok = await verify_password_async(
-            password,
-            user.password_hash if user is not None else await _dummy_password_hash(),
-        )
-        if user is None or not password_ok:
+        if user is None:
+            # The address is not registered. The answer says so: the person is a
+            # named B2B customer or an invited colleague, and "no account with
+            # this email" is the only message that tells them what to do next.
+            # The per-email pre-auth budget, not a vague sentence, is what stops
+            # someone walking an address list.
+            await _record_security_event(
+                "login_unknown_email",
+                details={"email_domain": email.split("@")[-1] if "@" in email else ""},
+                ip=ip,
+            )
+            await _lockout_op(auth_lockout.record_failure, ip=ip, email=email)
+            raise AccountNotFoundError()
+        if not await verify_password_async(password, user.password_hash):
             await _record_security_event(
                 "login_failure",
                 details={"email_domain": email.split("@")[-1] if "@" in email else ""},

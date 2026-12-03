@@ -45,7 +45,8 @@ ARABIC_MESSAGES: dict[str, str] = {
     # they are raised without an explicit message and the raise-site scan cannot
     # see them: they belong here all the same, because a merchant reading the
     # response body must not meet English.
-    "email or password is incorrect": "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
+    "password is incorrect": "كلمة المرور غير صحيحة.",
+    "no account with this email address": "لا يوجد حساب بهذا البريد الإلكتروني.",
     "too many failed sign-in attempts — try again later": (
         "محاولات دخول كثيرة خاطئة. حاول مرة أخرى بعد قليل."
     ),

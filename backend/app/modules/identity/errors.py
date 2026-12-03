@@ -18,7 +18,26 @@ from app.core.errors import PermissionDeniedError, ValidationError
 
 class InvalidCredentialsError(PermissionDeniedError):
     code = "invalid_credentials"
-    default_message = "email or password is incorrect"
+    # Says which half failed. The product is a B2B platform with named
+    # customers, not a public site with thousands of anonymous visitors, so
+    # hiding whether the address exists buys nothing and costs the person a
+    # dead end: "no such account" and "wrong password" are different problems
+    # with different next steps. The per-email pre-auth budget still caps
+    # probing, which is the protection that matters here.
+    default_message = "password is incorrect"
+
+
+class AccountNotFoundError(PermissionDeniedError):
+    """The address has no account — said out loud, on purpose.
+
+    The neutral answer ("email or password is incorrect") was written for a
+    consumer product with a mass audience. For a B2B platform the person at the
+    keyboard is a known customer or an invited colleague, and telling them the
+    account does not exist is the honest, useful answer.
+    """
+
+    code = "account_not_found"
+    default_message = "no account with this email address"
 
 
 class AccountLockedError(PermissionDeniedError):
