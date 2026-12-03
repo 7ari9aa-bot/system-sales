@@ -19,7 +19,9 @@ from app.modules.customers.models import Customer
 
 OLD = ("si_customer_activity", "si_channel_activity", "si_social_comments")
 VIEWS = ("customers", "channels", "comments")
-_CLOCK = {"data_as_of", "computed_at"}
+# A window now ends at the question's own moment, so two calls made a microsecond apart have
+# different ends. The parity check compares CONTENT: the end is a clock reading, not an answer.
+_CLOCK = {"data_as_of", "computed_at", "period_end"}
 
 
 def _same(new, old) -> bool:

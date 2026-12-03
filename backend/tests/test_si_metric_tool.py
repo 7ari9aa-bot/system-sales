@@ -24,7 +24,9 @@ from app.modules.orders.models import Order
 
 NOW = datetime.now(UTC)
 # Stamped when the figure is computed, so two calls a millisecond apart never match on these two.
-_CLOCK = {"data_as_of", "computed_at"}
+# A window now ends at the question's own moment, so two calls made a microsecond apart have
+# different ends. The parity check compares CONTENT: the end is a clock reading, not an answer.
+_CLOCK = {"data_as_of", "computed_at", "period_end"}
 
 
 def _same(new, old) -> bool:

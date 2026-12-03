@@ -150,10 +150,10 @@ _WINDOW = re.compile(
 #: Periods the router can name EXACTLY. Anything else (a named month, a quarter, a date
 #: range) returns None: `days` is the only period the tool takes, and guessing it would
 #: answer about a different period than the one asked about.
-#: A metric window ends at midnight today (``capabilities._period_window``: ``end`` is the start
-#: of today, because today is immature for delivered-based metrics). So NO ``days`` value means
-#: "today": ``days=1`` is yesterday, and the router answering «كام أوردر النهاردة؟» with it told
-#: the owner yesterday's number under today's name — measured live twice, «آخر يوم (أمس)».
+#: A metric window is ``days`` SHOP DAYS ending at the question's own moment, today included
+#: (``capabilities._period_window``), so ``days=1`` is exactly «today»: from the shop's midnight
+#: to now. It used to end at today's midnight, which is why this tuple refused to answer at all —
+#: the router answering «كام أوردر النهاردة؟» would have reported yesterday under today's name.
 _TODAY = ("النهاردة", "النهارده", "اليوم", "today")
 #: «امبارح» is a single past day, and ``days`` counts back from today, so no count expresses it
 #: (2 includes today). Left to the default it silently became a 30-day answer to a yesterday
@@ -203,19 +203,16 @@ def _days(text: str, today: date, default_days: int) -> int | None:
     if found:
         return max(1, min(int(found.group(1)), 90))
     if any(_normalise(word) in text for word in _TODAY):
-        # Today is not expressible: the window ends at midnight, so every count stops at
-        # yesterday. Refuse and let the ordinary path answer with its window stated.
-        return None
+        # A one-day window starts at the shop's midnight, so it IS today.
+        return 1
     if any(_normalise(word) in text for word in _YESTERDAY):
         return None
     if any(_normalise(word) in text for word in _THIS_MONTH):
-        # Days completed so far this month: on the 15th that is 14 (1..14), because today is not
-        # in any metric window. On the 1st there is no completed day at all.
-        completed = (today - today.replace(day=1)).days
-        return completed or None
+        # Days so far this month, today included: the 1st is one day, the 15th is fifteen.
+        return today.day
     if any(_normalise(word) in text for word in _THIS_WEEK):
-        # Same rule: the completed days of this week, never today.
-        return today.isoweekday() - 1 or None
+        # Days so far this week, today included (Monday is one day).
+        return today.isoweekday()
     # A named month, a quarter, a year, or an explicit range: days cannot express it.
     if re.search(
         r"\b(19|20)\d{2}\b"

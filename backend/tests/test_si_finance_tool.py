@@ -27,7 +27,9 @@ pytestmark = pytest.mark.usefixtures("db")
 
 OLD = ("si_expenses_summary", "si_profit_summary")
 REPORTS = ("expenses", "profit")
-_CLOCK = {"data_as_of", "computed_at"}
+# A window now ends at the question's own moment, so two calls made a microsecond apart have
+# different ends. The parity check compares CONTENT: the end is a clock reading, not an answer.
+_CLOCK = {"data_as_of", "computed_at", "period_end"}
 
 
 def _same(new, old) -> bool:

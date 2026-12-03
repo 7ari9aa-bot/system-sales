@@ -226,6 +226,17 @@ def _guard_money_metrics(names: list[str], *, mode: str) -> None:
             )
 
 
+def _days_since(instant: datetime, now: datetime) -> int:
+    """How many whole days ago an event happened — a FLOOR, not a rounded window length.
+
+    ``_window_days`` rounds a partial last day up, which is right for naming a window ("the last
+    30 days") and wrong for "last order N days ago": an order placed 12 days and 1 minute back
+    would read 13. The owner counts completed days, so the count never exceeds the real gap.
+    """
+    span = now - instant
+    return max(0, span.days)
+
+
 def _window_days(start: datetime, end: datetime) -> int:
     """The length of a measured window in calendar days, the way the owner counts them.
 
@@ -1199,13 +1210,9 @@ async def _si_shop_drawer(
 
     Read-only. A drawer that matched has a variance of zero; a till that does not count at all has
     no count and no variance, and is reported apart instead of looking like a perfect drawer."""
+    # A drawer is counted at close, and a close happens at the end of a trading day: the window
+    # ends at the question's own moment, so the shift that closed this evening is inside it.
     window = await _resolve_window(session, tenant_id, days)
-    # A drawer is counted at close, and a close happens at the end of a trading day — which the
-    # shared window has already passed (it stops at midnight and answers "nothing counted" for the
-    # shift that closed this evening). Same length of window, run up to now.
-    window = window.model_copy(
-        update={"start": window.start + timedelta(days=1), "end": datetime.now(UTC)}
-    )
     params = {"tenant_id": str(tenant_id), "start": window.start, "end": window.end}
     rows = (await session.execute(_sql(_DRAWER_SESSIONS_SQL), params)).all()
     if not rows:
@@ -1426,13 +1433,9 @@ async def _si_shop_refunds(
     from app.modules.ai.agents.sales_intelligence.permissions import require
 
     require("finance:read", what="the refunds")
+    # A till receipt and a return exist the moment they happen, and the shared window ends at the
+    # question's own moment, so a return made today is inside it (same rule as the cashier read).
     window = await _resolve_window(session, tenant_id, days)
-    # A till receipt and a return exist the moment they happen, so there is nothing immature about
-    # today. The shared window stops at midnight and would answer "nothing came back" for a day
-    # that had returns, so this runs the same length of window up to now (same as the cashier read).
-    window = window.model_copy(
-        update={"start": window.start + timedelta(days=1), "end": datetime.now(UTC)}
-    )
     win = {"tenant_id": str(tenant_id), "start": window.start, "end": window.end}
     rows = (await session.execute(_sql(_REFUND_LINES_SQL), win)).all()
     sales = (await session.execute(_sql(_CASHIER_SALES_SQL), win)).all()
@@ -2788,13 +2791,11 @@ async def _si_cashier_summary(
 
     Read-only. The cashier is a sales LEDGER: it records no payment method, no cash tendered to a
     drawer count and no variance, so this reports none of those and says so."""
+    # The shared window already ends at the question's own moment and includes today, so a till
+    # receipt rung a minute ago is inside it. It used to stop at midnight, and this tool paid for
+    # that with a +1 day start shift; keeping the shift now would push the start past today and
+    # report «nothing sold» for a day that has sales.
     window = await _resolve_window(session, tenant_id, days)
-    # A till receipt exists the moment the sale happens, so unlike delivery-based metrics there is
-    # nothing immature about today. The shared window stops at midnight and would answer "nothing
-    # sold" for a day that has sales, so this tool runs the same length of window up to now.
-    window = window.model_copy(
-        update={"start": window.start + timedelta(days=1), "end": datetime.now(UTC)}
-    )
     params = {"tenant_id": str(tenant_id)}
     registers = (await session.execute(_sql(_CASHIER_REGISTERS_SQL), params)).scalar_one()
     empty = {
@@ -3258,7 +3259,7 @@ async def _si_top_customers(
     numbers = [("customers_who_ordered", int(total.customers), "count", {})]
     if total.last_order_at is not None:
         numbers.append(
-            ("days_since_last_order", _window_days(total.last_order_at, current.end), "count", {})
+            ("days_since_last_order", _days_since(total.last_order_at, current.end), "count", {})
         )
     for r in rows:
         numbers.append(

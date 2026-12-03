@@ -49,6 +49,28 @@ def _assert_scoped(sql: str) -> None:
 # is how both-06 measured 3.0 where the active business had 1.0. The alias is recorded here,
 # next to the statement, so a new metric cannot be added without saying which row's workspace
 # decides it.
+# "Delivered" for a shop is not only a courier event. A till sale is handed over at the counter, so
+# it is delivered the moment its receipt is issued; reading ``shipments`` alone made every POS sale
+# invisible to the revenue metrics (measured live: 72 receipts / 18,360.85 answered as zero). The
+# two arms are an OR over the SAME orders, so an order that is both a till sale and a courier
+# delivery is still counted once.
+_DELIVERED_ORDERS = (
+    "(o.id IN ("
+    "  SELECT DISTINCT s.order_id FROM shipments s "
+    "  WHERE s.tenant_id = :tenant_id AND s.status = 'delivered' "
+    "  AND s.delivered_at >= :start AND s.delivered_at < :end"
+    ") OR (o.id IN ("
+    "  SELECT DISTINCT pr.order_id FROM pos_receipts pr "
+    "  WHERE pr.tenant_id = :tenant_id AND pr.kind = 'sale' "
+    "  AND pr.issued_at >= :start AND pr.issued_at < :end"
+    ") AND NOT EXISTS ("
+    # A voided sale is not revenue: its receipt still exists (the audit trail needs it) but the
+    # sale never happened, so counting it would overstate the day by the voided amount.
+    "  SELECT 1 FROM pos_receipts pv "
+    "  WHERE pv.tenant_id = :tenant_id AND pv.order_id = o.id AND pv.kind = 'void'"
+    "))) "
+)
+
 _STATEMENTS: dict[str, tuple[str, str | None, str]] = {
     # orders_placed: COALESCE(placed_at, created_at) is the declared
     # attribution timestamp (placed_at is NULLABLE in the real schema).
@@ -66,11 +88,7 @@ _STATEMENTS: dict[str, tuple[str, str | None, str]] = {
         "COALESCE(SUM(o.grand_total), 0) AS money_value "
         "FROM orders o "
         "WHERE o.tenant_id = :tenant_id AND o.deleted_at IS NULL "
-        "AND o.id IN ("
-        "  SELECT DISTINCT s.order_id FROM shipments s "
-        "  WHERE s.tenant_id = :tenant_id AND s.status = 'delivered' "
-        "  AND s.delivered_at >= :start AND s.delivered_at < :end"
-        ")",
+        "AND " + _DELIVERED_ORDERS,
         "o",
         "o",
     ),
@@ -153,15 +171,6 @@ def compile_metric(
         params["workspace_id"] = str(workspace_id)
     _assert_scoped(sql)
     return sql, params
-
-
-_DELIVERED_ORDERS = (
-    "o.id IN ("
-    "  SELECT DISTINCT s.order_id FROM shipments s "
-    "  WHERE s.tenant_id = :tenant_id AND s.status = 'delivered' "
-    "  AND s.delivered_at >= :start AND s.delivered_at < :end"
-    ") "
-)
 
 
 def _garment_breakdown(option: str) -> str:

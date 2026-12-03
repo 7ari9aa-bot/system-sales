@@ -312,7 +312,20 @@ async def test_the_days_since_the_last_order_is_a_measured_fact(db, tenant_ctx):
     """ "Last order 58 days ago" was a number the model counted on its own and the gate refused."""
     t = tenant_ctx.tenant_id
     c = await _customer(db, t, "Quiet")
-    await _order(db, t, c, total=10, days_ago=12)
+    # The window ends at the question's own moment, so the order is placed relative to the real
+    # clock rather than the suite's fixed NOW: twelve whole days back is twelve days since.
+    twelve_days_ago = datetime.now(UTC) - timedelta(days=12, minutes=1)
+    db.add(
+        Order(
+            tenant_id=t,
+            customer_id=c.id,
+            number="QUIET-1",
+            status="confirmed",
+            grand_total=Decimal("10"),
+            placed_at=twelve_days_ago,
+        )
+    )
+    await db.flush()
     r = await _si_top_customers(db, t, days=90, limit=5)
     since = _fact(r, "days_since_last_order")
     assert [f["value"] for f in since] == ["12"]

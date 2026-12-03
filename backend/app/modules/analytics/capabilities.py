@@ -188,15 +188,26 @@ def _delta_pct(before: Decimal, after: Decimal) -> Decimal | None:
 
 
 def _period_window(reference: datetime, *, days: int) -> AnalysisPeriod:
-    """§6.5 — the system resolves periods, never the model. v1 resolves a
-    trailing N-day window ending 'yesterday' in the store timezone (UTC v1):
-    today is immature for delivered-based metrics by definition."""
-    end = reference.replace(hour=0, minute=0, second=0, microsecond=0)
-    start = end - timedelta(days=days)
+    """§6.5 — the system resolves periods, never the model.
+
+    ``days`` SHOP DAYS ending NOW, today included. The first version ended the
+    window at today's midnight, so every «آخر ٣ أيام» answer dropped the day the
+    shop was actually trading: measured live, the assistant said «مبيعاتك صفر»
+    on a day with 72 till receipts worth 18,360.85. A till sale exists the
+    moment the cashier rings it, so today is not immature for it — the window
+    starts at the shop's midnight and ends at the question's own moment.
+    """
+    if days < 1:
+        raise ValueError("a window is at least one day long")
+    day_start = reference.replace(hour=0, minute=0, second=0, microsecond=0)
+    start = day_start - timedelta(days=days - 1)
+    end = reference
     return AnalysisPeriod(
         start=start,
         end=end,
-        timezone="UTC",
+        # The window's own zone: its midnight is the shop's midnight, so saying "UTC" next to a
+        # Cairo start would be a label the numbers contradict.
+        timezone=str(reference.tzinfo) if reference.tzinfo is not None else "UTC",
         attribution_basis="placed_at",
         maturity_policy=MaturityPolicy(kind="immediate"),
         maturity_status=MaturityStatus.PARTIALLY_MATURE,
@@ -282,7 +293,9 @@ async def compare_periods(
     started = time.monotonic()
     if current is None:
         current = _period_window(datetime.now(UTC), days=days)
-        span = timedelta(days=days)
+        # The prior window is the same LENGTH immediately before this one, so it is read off the
+        # resolved window (which ends at the question's moment) and never off the day count.
+        span = current.end - current.start
         label = f"{metric_name}: last {days}d vs prior {days}d"
     else:
         span = current.end - current.start
