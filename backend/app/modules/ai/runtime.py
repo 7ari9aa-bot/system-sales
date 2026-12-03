@@ -1230,6 +1230,13 @@ class AgentRunner:
             elif prefetched_ok and prefetched_alias:
                 # The read is already in hand, so this turn is writing, not deciding.
                 chat_alias = prefetched_alias
+            elif _iteration > 0:
+                # The round after a tool result is the same job as the prefetched one: phrase
+                # evidence the read already returned, decide nothing. It used to run on the
+                # agent's reasoning alias and was measured at 7,974 ms for 74 output tokens
+                # (trace on fihrist.world, answer round tools_offered=0) — the single largest
+                # piece of a 14 s reply. The routed-answer alias is the deployment's fast one.
+                chat_alias = get_settings().ai_routed_answer_alias
             else:
                 chat_alias = self._alias_for(agent)
             # The LAST allowed step is an answer step: no tools. A model that keeps
