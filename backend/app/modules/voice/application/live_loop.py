@@ -14,7 +14,9 @@ decided.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -115,6 +117,17 @@ class LiveCallLoop:
         #: is no longer the shop's voice: nothing it produces is played and no
         #: further turn is run, because the staff member is the one answering now.
         self._handed_off = False
+        #: The delegation being answered, and every one still running. A turn takes seconds; the
+        #: pump must not take them. ``_delegation_at`` is when the gateway said the caller stopped
+        #: speaking, which is the only end-of-speech mark we are given, and ``_answered_at`` is
+        #: when the words came back to be spoken.
+        self._delegation_task: asyncio.Task | None = None
+        self._delegation_tasks: list[asyncio.Task] = []
+        self._delegation_at: float | None = None
+        self._answered_at: float | None = None
+        #: The measured phases of the last answered turn, in ms. Every key is a perf_counter mark
+        #: around the thing it names; nothing here is estimated.
+        self.last_turn_latency: dict[str, int] | None = None
         self.counts: dict[str, int] = {}
 
     @property
@@ -211,6 +224,7 @@ class LiveCallLoop:
             if self._muted:
                 # The caller interrupted: the rest of this model turn is not played.
                 return self._count("muted")
+            self._note_first_audio()
             self._audio_sink(_decode(delta))
             return self._count("audio")
 
@@ -248,20 +262,106 @@ class LiveCallLoop:
                 return self._count("no_transcript")
             # An answer is about to be spoken, so the mute must not swallow it.
             self._muted = False
-            outcome = await self._delegations.on_event(
-                self._provider_session,
-                event,
-                transcript=transcript,
-            )
-            return self._count(outcome)
+            self._delegation_at = time.perf_counter()
+            self._answered_at = None
+            self._delegation_task = self._start_delegation(event, transcript)
+            return self._count("delegating")
 
         return "ignored"
+
+    def _start_delegation(self, event: dict[str, Any], transcript: str) -> asyncio.Task:
+        """Answer one delegation off the pump, after the one before it.
+
+        The pump used to await the whole assistant turn here: a measured turn is seconds, and for
+        all of them the loop read no provider frame at all - model audio, the caller's next words
+        and ``session.closed`` all sat unread in the socket. The docstring above promised "a slow
+        delegation never blocks audio for longer than one frame" and the code did the opposite.
+        The turn now runs as its own task, chained behind the previous one so two delegations are
+        still answered in the order they were asked (the turn runner takes a per-thread row lock,
+        and answering out of order would speak the second answer to the first question).
+        """
+        previous = self._delegation_task
+        session_id = self._provider_session
+        arrived = time.perf_counter()
+
+        async def run() -> str:
+            if previous is not None:
+                # A failed earlier turn is the earlier turn's problem; this one still runs.
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await previous
+            began = time.perf_counter()
+            try:
+                outcome = await self._delegations.on_event(
+                    session_id,
+                    event,
+                    transcript=transcript,
+                )
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001 - a task's exception would otherwise vanish
+                logger.warning("voice.delegation_task_failed", exc_info=True)
+                outcome = "failed"
+            self._note_delegation_done(arrived, began)
+            self._count(outcome)
+            return outcome
+
+        task = asyncio.get_running_loop().create_task(run())
+        self._delegation_tasks = [t for t in self._delegation_tasks if not t.done()]
+        self._delegation_tasks.append(task)
+        return task
+
+    async def settle(self) -> None:
+        """Wait for every delegation still being answered: a call's end waits for its own turns."""
+        tasks = [t for t in self._delegation_tasks if not t.done()]
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+    def _note_delegation_done(self, arrived: float, began: float) -> None:
+        """Keep what the turn cost up to the moment its words were ready to be spoken."""
+        self._answered_at = time.perf_counter()
+        timing = dict(getattr(self._delegations, "last_timing", None) or {})
+        #: Time spent behind the previous delegation, before this turn's own work started.
+        timing["wait_ms"] = int((began - arrived) * 1000)
+        timing["speech_end_to_reply_ms"] = int((self._answered_at - arrived) * 1000)
+        self.last_turn_latency = timing
+        self._log_turn_latency()
+
+    def _note_first_audio(self) -> None:
+        """Add the one phase this module owns: the wait from the reply to the first spoken byte."""
+        if self._answered_at is None or self.last_turn_latency is None:
+            return
+        now = time.perf_counter()
+        self.last_turn_latency["first_audio_ms"] = int((now - self._answered_at) * 1000)
+        if self._delegation_at is not None:
+            self.last_turn_latency["speech_end_to_audio_ms"] = int(
+                (now - self._delegation_at) * 1000
+            )
+        self._log_turn_latency()
+        self._answered_at = None
+
+    def _log_turn_latency(self) -> None:
+        timing = self.last_turn_latency or {}
+        logger.info(
+            "voice.turn_latency session=%s wait_ms=%s ack_ms=%s turn_ms=%s reply_ms=%s "
+            "first_audio_ms=%s speech_end_to_reply_ms=%s speech_end_to_audio_ms=%s",
+            self._voice_session_id,
+            timing.get("wait_ms"),
+            timing.get("ack_ms"),
+            timing.get("turn_ms"),
+            timing.get("reply_ms"),
+            timing.get("first_audio_ms"),
+            timing.get("speech_end_to_reply_ms"),
+            timing.get("speech_end_to_audio_ms"),
+        )
 
     async def close(self) -> None:
         """End the call once. Closing twice is not an error, it is a repeat."""
         if self._closed:
             return
         self._closed = True
+        # A turn already running keeps its session until it has spoken: closing the provider under
+        # it would turn a real answer into a protocol error at hang-up.
+        await self.settle()
         if self._provider_session is not None:
             await self._provider.close_session(self._provider_session)
 

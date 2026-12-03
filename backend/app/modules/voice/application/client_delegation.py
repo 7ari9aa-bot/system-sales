@@ -19,6 +19,7 @@ Two rules this module exists to enforce:
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
@@ -81,9 +82,24 @@ def parse_delegation(event: dict[str, Any]) -> DelegationRequest | None:
 class ClientDelegationService:
     """Answers GPT-Live's delegations with the assistant's real brain."""
 
-    def __init__(self, provider, turn_runner: TurnRunner) -> None:
+    def __init__(
+        self,
+        provider,
+        turn_runner: TurnRunner,
+        *,
+        on_timing: Callable[[dict[str, int]], None] | None = None,
+    ) -> None:
         self._provider = provider
         self._turn_runner = turn_runner
+        self._on_timing = on_timing
+        #: The named phases of the turn that just ran, in ms, measured here.
+        #:
+        #: The call screen could say a turn took 4.2s and nothing about where it went: the model
+        #: round is traced by the chat trace, but the two gateway round trips around it (the
+        #: thinking acknowledgement and the spoken commentary) and the wait behind an earlier
+        #: delegation were measured nowhere. Every number here is a perf_counter mark around the
+        #: call it names, never an estimate.
+        self.last_timing: dict[str, int] = {}
         self._handled: dict[str, None] = {}
 
     async def on_event(self, session_id: str, event: dict[str, Any], *, transcript: str) -> str:
@@ -105,12 +121,15 @@ class ClientDelegationService:
             return "duplicate"
         self._claim(request.delegation_id)
 
+        began = time.perf_counter()
         # Acknowledge immediately with an empty thinking frame, exactly as the
         # protocol asks: it tells the model the work has started, so it keeps
         # listening instead of repeating the request.
         await self._provider.append_thinking(
             session_id, delegation_id=request.delegation_id, content=""
         )
+        ack_ms = int((time.perf_counter() - began) * 1000)
+        turn_began = time.perf_counter()
 
         try:
             answer = await self._turn_runner(transcript, f"delegation:{request.delegation_id}")
@@ -123,20 +142,48 @@ class ClientDelegationService:
             await self._provider.append_commentary(
                 session_id, delegation_id=request.delegation_id, content=FAILURE_NOTE
             )
+            self._record_timing(began, ack_ms, int((time.perf_counter() - turn_began) * 1000))
             return "failed"
 
+        turn_ms = int((time.perf_counter() - turn_began) * 1000)
         if not (answer or "").strip():
             # An empty answer is not an answer: say nothing rather than let the
             # model fill the silence with something we never verified.
             await self._provider.append_commentary(
                 session_id, delegation_id=request.delegation_id, content=FAILURE_NOTE
             )
+            self._record_timing(began, ack_ms, turn_ms)
             return "failed"
 
         await self._provider.append_commentary(
             session_id, delegation_id=request.delegation_id, content=answer
         )
+        self._record_timing(began, ack_ms, turn_ms)
         return "answered"
+
+    def _record_timing(self, began: float, ack_ms: int, turn_ms: int) -> None:
+        """Keep the measured phases of this delegation, and hand them to whoever measures the call.
+
+        ``ack_ms`` is the gateway round trip that tells the model the work started, ``turn_ms`` is
+        the assistant turn itself (the model round and its tools live in the chat trace on the
+        same answer row), ``reply_ms`` is the round trip that hands the words back to be spoken,
+        and ``total_ms`` is all of it. The time from the reply to the first spoken audio byte is
+        the call's, not this module's, and the loop adds it as ``first_audio_ms``.
+        """
+        now = time.perf_counter()
+        total_ms = int((now - began) * 1000)
+        timing = {
+            "ack_ms": ack_ms,
+            "turn_ms": turn_ms,
+            "total_ms": total_ms,
+        }
+        timing["reply_ms"] = max(0, total_ms - ack_ms - turn_ms)
+        self.last_timing = timing
+        if self._on_timing is not None:
+            try:
+                self._on_timing(timing)
+            except Exception:  # noqa: BLE001 - a timing sink never costs the answer
+                logger.debug("voice.delegation_timing_sink_failed", exc_info=True)
 
     def _claim(self, delegation_id: str) -> None:
         self._handled[delegation_id] = None

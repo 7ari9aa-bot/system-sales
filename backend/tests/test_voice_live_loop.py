@@ -95,9 +95,11 @@ async def test_a_delegation_is_answered_with_what_the_caller_said():
     await loop.start(voice_session_id=VOICE_SESSION, config={"instructions": "x"})
     outcome = await loop.pump()
 
-    assert outcome == "answered"
+    # The delegation is answered OFF the pump: the frame is read now, the turn runs beside it.
+    assert outcome == "delegating"
+    await loop.settle()
     assert delegations.seen == [("prov_1", "كام مبيعات النهاردة؟")]
-    assert loop.counts == {"answered": 1}
+    assert loop.counts == {"delegating": 1, "answered": 1}
 
 
 async def test_a_closed_call_accepts_no_more_audio():
@@ -163,7 +165,8 @@ async def test_the_callers_words_come_from_the_transcript_fragments():
     assert await loop.pump() == "transcript"
     # What the MODEL said is never fed back to it as the question.
     assert await loop.pump() == "ignored"
-    assert await loop.pump() == "answered"
+    assert await loop.pump() == "delegating"
+    await loop.settle()
 
     assert delegations.seen == [("prov_1", "كام مبيعات النهاردة؟")]
 
@@ -183,6 +186,7 @@ async def test_the_second_delegation_is_not_answered_with_the_first_question():
     await loop.start(voice_session_id=VOICE_SESSION, config={"instructions": "x"})
     for _ in range(4):
         await loop.pump()
+    await loop.settle()
 
     assert [t for _, t in delegations.seen] == [
         "كام مبيعات النهاردة؟",
@@ -210,6 +214,7 @@ async def test_a_delegation_with_no_fresh_fragment_is_not_answered_twice():
     await loop.start(voice_session_id=VOICE_SESSION, config={"instructions": "x"})
     for _ in range(3):
         await loop.pump()
+    await loop.settle()
 
     # The second delegation has nothing new to say: it is skipped, not re-answered.
     assert [t for _, t in delegations.seen] == ["أنا عايز أعرف المبيعات"]

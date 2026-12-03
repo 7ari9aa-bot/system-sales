@@ -102,7 +102,10 @@ async def test_an_answer_is_not_swallowed_by_the_mute():
     await loop.interrupt()
 
     assert await loop.pump() == "transcript"
-    assert await loop.pump() == "answered"
+    # The turn runs beside the pump: the frame is read first, the answer lands on settle().
+    assert await loop.pump() == "delegating"
+    await loop.settle()
+    assert loop.counts.get("answered") == 1
     assert await loop.pump() == "audio"
     assert sink
 
@@ -154,5 +157,7 @@ async def test_a_delegation_with_nothing_new_said_is_not_answered():
     await loop.start(voice_session_id="vs-1", config={})
 
     assert await loop.pump() == "transcript"
-    assert await loop.pump() == "answered"
+    assert await loop.pump() == "delegating"
+    await loop.settle()
+    assert loop.counts.get("answered") == 1
     assert await loop.pump() == "no_transcript"
