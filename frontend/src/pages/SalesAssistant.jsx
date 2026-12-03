@@ -40,6 +40,7 @@ import {
   questionAlreadyListed,
 } from "@/components/salesAssistant/progressSteps";
 import { api } from "@/lib/api";
+import { streamSalesChatMessage } from "@/lib/salesChatStream";
 import { useI18n, useT } from "@/lib/i18n";
 import { createTurnKeys } from "@/components/salesAssistant/turnKeys";
 import { busyThread, clearOutgoingFor } from "@/components/salesAssistant/pendingTurn";
@@ -153,6 +154,9 @@ export default function SalesAssistant() {
   // what the owner just asked, shown at once while the server works; and the last send error
   const [outgoing, setOutgoing] = React.useState(null);
   const [sendError, setSendError] = React.useState(null); // سبب الفشل نفسه، مش true/false
+  // النص اللي بيتكتب دلوقتي. مش مسودة محفوظة: إطار done بيستبدله بالنص المخزّن، والفشل
+  // بيرجّعه null عشان المؤشر يرجع مكانه بدل ما سطر ناقص يفضل على الشاشة.
+  const [streamingText, setStreamingText] = React.useState(null);
 
   // مفاتيح الإرسال: مفتاح واحد لكل سؤال لحد ما يترد عليه.
   const turnKeysRef = React.useRef(null);
@@ -168,12 +172,30 @@ export default function SalesAssistant() {
   });
 
   const sendTurn = useMutation({
-    mutationFn: ({ id, content, idempotency_key }) =>
-      api(`/ai/sales-chat/threads/${id}/messages`, {
-        method: "POST",
-        body: { content, idempotency_key },
-        timeoutMs: ANSWER_TIMEOUT_MS,
-      }),
+    mutationFn: async ({ id, content, idempotency_key }) => {
+      setStreamingText("");
+      try {
+        const out = await streamSalesChatMessage({
+          threadId: id,
+          content,
+          idempotencyKey: idempotency_key,
+          onDelta: (fragment) => setStreamingText((cur) => (cur ?? "") + fragment),
+          onDone: (message) => setStreamingText(message?.content ?? null),
+        });
+        if (out.streamed) {
+          if (!out.message) throw out.failure ?? new Error("stream_ended_without_an_answer");
+          return out.message;
+        }
+        // بروكسي بلع الستريم: نفس السؤال يروح للمسار العادي بدل ما الشاشة تفضل معلّقة.
+        return await api(`/ai/sales-chat/threads/${id}/messages`, {
+          method: "POST",
+          body: { content, idempotency_key },
+          timeoutMs: ANSWER_TIMEOUT_MS,
+        });
+      } finally {
+        setStreamingText(null);
+      }
+    },
     onSuccess: (_data, vars) => {
       // الشاشة بتمسح سطرها بس: لو فيه سؤال تاني معلّق في ثريد تاني، سطره يفضل مكانه.
       setOutgoing((cur) => clearOutgoingFor(cur, vars.id));
@@ -378,6 +400,7 @@ export default function SalesAssistant() {
                 : null
             }
             pending={busyHere && !sentQuestionIsAnswered(messages, outgoing?.content)}
+            streaming={streamingText}
             onRetry={(m) => retryTurn.mutate({ threadId: activeId, messageId: m.id })}
           />
         )}

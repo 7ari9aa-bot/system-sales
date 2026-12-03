@@ -93,7 +93,7 @@ function Thinking({ steps = [], trace = null }) {
   );
 }
 
-export default function MessageList({ messages, outgoing, pending, onRetry }) {
+export default function MessageList({ messages, outgoing, pending, streaming, onRetry }) {
   const t = useT();
   const { ago } = useFormatters();
   // The answer the server is still writing is drawn ONCE, by the wait indicator, with the steps the
@@ -109,7 +109,16 @@ export default function MessageList({ messages, outgoing, pending, onRetry }) {
     items.push({ id: "outgoing", role: "user", status: "completed", content: outgoing });
   }
   if (pending) {
-    items.push({ id: "pending", role: "assistant", status: "generating", content: "", steps, trace: live?.trace ?? null });
+    // البثّ: أول ما الحروف تبدأ تنزل، السطر ده بيبقى الرد نفسه مش مؤشر انتظار — القارئ
+    // بيشوف الكلام بيتكتب زي ChatGPT، وإطار done بيستبدله بالرسالة المخزّنة لو اتصلحت.
+    items.push({
+      id: "pending",
+      role: "assistant",
+      status: streaming ? "streaming" : "generating",
+      content: streaming ?? "",
+      steps,
+      trace: live?.trace ?? null,
+    });
   }
   return (
     <div
@@ -122,7 +131,8 @@ export default function MessageList({ messages, outgoing, pending, onRetry }) {
     >
       {items.map((m) => {
         const isUser = m.role === "user";
-        const isGenerating = m.status === "generating" || m.status === "pending";
+        const isStreaming = m.status === "streaming" && !!m.content;
+        const isGenerating = !isStreaming && (m.status === "generating" || m.status === "pending");
         const isFailed = m.status === "failed";
         const textBody =
           m.structured_content?.find?.((b) => b?.type === "text")?.body ?? m.content ?? "";
@@ -144,6 +154,14 @@ export default function MessageList({ messages, outgoing, pending, onRetry }) {
               >
                 {isUser ? (
                   <p className="text-[13.5px] leading-6 whitespace-pre-wrap break-words">{m.content}</p>
+                ) : isStreaming ? (
+                  <p
+                    data-testid="assistant-streaming"
+                    className="text-[13.5px] leading-7 whitespace-pre-wrap break-words"
+                  >
+                    {m.content}
+                    <span className="ml-0.5 inline-block h-3.5 w-[2px] animate-pulse bg-foreground/60 align-middle" />
+                  </p>
                 ) : isGenerating ? (
                   <Thinking steps={m.steps ?? []} trace={m.trace ?? null} />
                 ) : isFailed ? (
