@@ -186,7 +186,7 @@ async def test_the_closure_route_opens_and_withdraws_a_request(
         assert read.json()["request"] is None
         assert read.json()["blockers"] == []
 
-        created = await client.post(CLOSURE_URL, json={"mode": "close"})
+        created = await client.post(CLOSURE_URL, json={"mode": "close", "password": "secret-password"})
         assert created.status_code == 201, created.text
         assert created.json()["request"]["status"] == "pending"
         assert created.json()["request"]["mode"] == "close"
@@ -202,7 +202,7 @@ async def test_the_closure_route_refuses_a_sole_owner_with_a_reason(
     db: AsyncSession, tenant_ctx
 ) -> None:
     async with _client(db, tenant_ctx) as client:
-        refused = await client.post(CLOSURE_URL, json={"mode": "close"})
+        refused = await client.post(CLOSURE_URL, json={"mode": "close", "password": "secret-password"})
         assert refused.status_code == 400, refused.text
         assert tenant_ctx.tenant.name in refused.text
 
@@ -212,7 +212,7 @@ async def test_the_closure_route_refuses_a_sole_owner_with_a_reason(
 
 async def test_a_mode_outside_the_two_choices_is_refused(db: AsyncSession, tenant_ctx) -> None:
     async with _client(db, tenant_ctx) as client:
-        response = await client.post(CLOSURE_URL, json={"mode": "delete-everything"})
+        response = await client.post(CLOSURE_URL, json={"mode": "delete-everything", "password": "secret-password"})
         assert response.status_code == 422, response.text
     # nothing was written for a malformed ask
     assert (

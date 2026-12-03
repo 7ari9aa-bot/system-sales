@@ -16,6 +16,7 @@ export default function AccountClosureCard({ state, busy, error, notice, onOpen,
   const t = useT();
   const [mode, setMode] = React.useState("close");
   const [reason, setReason] = React.useState("");
+  const [password, setPassword] = React.useState("");
 
   const request = state?.request || null;
   const blockers = state?.blockers || [];
@@ -23,8 +24,8 @@ export default function AccountClosureCard({ state, busy, error, notice, onOpen,
 
   function submit(event) {
     event.preventDefault();
-    if (busy) return;
-    onOpen?.(mode, reason.trim() || null);
+    if (busy || !password) return;
+    onOpen?.(mode, reason.trim() || null, password);
   }
 
   return (
@@ -64,6 +65,13 @@ export default function AccountClosureCard({ state, busy, error, notice, onOpen,
               <p className="text-[12px] text-muted-foreground" dir="ltr">
                 {t("account.closure.pending.since", {
                   date: String(request.created_at).slice(0, 10),
+                })}
+              </p>
+            )}
+            {request.effective_at && (
+              <p className="text-[12px] font-medium text-foreground" dir="ltr" data-testid="closure-effective">
+                {t("account.closure.pending.when", {
+                  date: String(request.effective_at).slice(0, 10),
                 })}
               </p>
             )}
@@ -139,12 +147,31 @@ export default function AccountClosureCard({ state, busy, error, notice, onOpen,
               />
             </label>
 
+            <label className="grid gap-1.5 text-[12.5px] text-muted-foreground">
+              {t("account.closure.password")}
+              <input
+                type="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-[13px] text-foreground"
+                data-testid="closure-password"
+              />
+              <span className="text-[11.5px]">{t("account.closure.password.desc")}</span>
+            </label>
+
             <div className="flex items-start gap-2 text-[12px] text-muted-foreground">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
               <span>{t("account.closure.desc")}</span>
             </div>
 
-            <Button type="submit" variant="destructive" disabled={busy} data-testid="closure-submit">
+            <Button
+              type="submit"
+              variant="destructive"
+              disabled={busy || !password}
+              data-testid="closure-submit"
+            >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               {t("account.closure.submit")}
             </Button>

@@ -181,7 +181,7 @@ async def my_closure_request(ctx: TenantCtxDep):
 async def open_my_closure_request(body: schemas.AccountClosureRequestIn, ctx: TenantCtxDep):
     """Ask to close the account (or erase the personal data too). A request, not a deletion."""
     await service.AccountClosureService.open(
-        ctx.session, ctx.user.id, mode=body.mode, reason=body.reason
+        ctx.session, ctx.user.id, mode=body.mode, reason=body.reason, password=body.password
     )
     state = await service.AccountClosureService.state(ctx.session, ctx.user.id)
     return _closure_state(state)

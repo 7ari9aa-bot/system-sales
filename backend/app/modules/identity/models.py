@@ -526,6 +526,10 @@ class AccountClosureRequest(TimestampMixin, Base):
     mode: Mapped[str] = mapped_column(String(10), nullable=False)
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(12), server_default="pending", nullable=False)
+    # When the grace period runs out. Until then the request can be cancelled;
+    # after it, the scheduled sweep executes it. Null on rows written before the
+    # grace period existed, which the sweep treats as due.
+    effective_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     decided_by_user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
 

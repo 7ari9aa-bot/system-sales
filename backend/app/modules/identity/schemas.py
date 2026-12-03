@@ -497,6 +497,9 @@ class AccountClosureRequestIn(BaseModel):
     # delete: erase the personal data too.
     mode: str = Field(pattern="^(close|delete)$")
     reason: str | None = Field(default=None, max_length=1000)
+    # Closing an account is an identity action: the password proves it is the
+    # owner at the keyboard and not a session someone left open.
+    password: str = Field(min_length=1, max_length=256)
 
 
 class AccountClosureBlocker(BaseModel):
@@ -515,6 +518,7 @@ class AccountClosureRequestOut(BaseModel):
     reason: str | None = None
     status: str
     created_at: datetime
+    effective_at: datetime | None = None
     decided_at: datetime | None = None
 
 

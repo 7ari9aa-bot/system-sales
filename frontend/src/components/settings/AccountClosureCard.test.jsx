@@ -92,3 +92,30 @@ describe("AccountClosureCard", () => {
     expect(html).toContain("The request was not recorded");
   });
 });
+
+describe("AccountClosureCard password gate", () => {
+  test("the form asks for the password and cannot be submitted without it", () => {
+    const html = render({ state: free });
+    expect(html).toContain('data-testid="closure-password"');
+    // Disabled until a password is typed: closing an account is an identity action.
+    expect(html).toMatch(/<button[^>]*disabled[^>]*data-testid="closure-submit"/);
+  });
+
+  test("an open request shows the date it will run", () => {
+    const html = render({
+      state: {
+        ...free,
+        request: {
+          id: "r2",
+          mode: "close",
+          status: "pending",
+          reason: null,
+          created_at: "2026-12-03T09:00:00+00:00",
+          effective_at: "2026-12-17T09:00:00+00:00",
+        },
+      },
+    });
+    expect(html).toContain('data-testid="closure-effective"');
+    expect(html).toContain("2026-12-17");
+  });
+});

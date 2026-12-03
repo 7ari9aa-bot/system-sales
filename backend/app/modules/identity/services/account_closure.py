@@ -17,17 +17,30 @@ shops reference is an operation with a handover, not a self-service button.
 
 from __future__ import annotations
 
+import secrets
 import uuid
+from datetime import timedelta
 
+import sqlalchemy as sa
 from sqlalchemy import func, select
 
 from app.core.errors import ConflictError, NotFoundError, ValidationError
+from app.core.security import verify_password_async
+from app.modules.identity.errors import CurrentPasswordIncorrectError
 from app.modules.identity.models import (
     AccountClosureRequest,
+    RefreshToken,
     Role,
     Tenant,
     TenantUser,
+    User,
 )
+from app.modules.identity.services._common import _now
+
+#: Days between the request and the sweep that executes it. Fourteen days is
+#: long enough that a stolen session cannot erase an account before the owner
+#: notices, and short enough that the promise stays a promise.
+GRACE_DAYS = 14
 
 #: Roles that can administer a shop on their own. A sole holder of any of these
 #: blocks closure; the person has to hand the shop over or invite a second one.
@@ -110,10 +123,34 @@ class AccountClosureService:
         }
 
     @staticmethod
+    def due_action(request, blockers: list[dict], now) -> str:
+        """What the sweep should do with one request, as a word.
+
+        Pure on purpose: the decision is the part worth testing, and it must not
+        depend on a database to be read. ``hold`` is not a failure — it means the
+        person became a sole owner after asking, and the shop has to be handed
+        over before the account can go.
+        """
+        if request.status != "pending":
+            return "skip"
+        if blockers:
+            return "hold"
+        if request.effective_at is not None and request.effective_at > now:
+            return "wait"
+        return "purge"
+
+    @staticmethod
     async def open(
-        session, user_id: uuid.UUID, *, mode: str, reason: str | None
+        session, user_id: uuid.UUID, *, mode: str, reason: str | None, password: str
     ) -> AccountClosureRequest:
-        """Record the intent. Refuses a sole owner, and a second open request."""
+        """Record the intent. Refuses a sole owner, a wrong password, a duplicate."""
+        user = (
+            await session.execute(select(User).where(User.id == user_id).with_for_update())
+        ).scalar_one_or_none()
+        if user is None:
+            raise NotFoundError("account not available")
+        if not await verify_password_async(password, user.password_hash):
+            raise CurrentPasswordIncorrectError()
         blockers = await AccountClosureService._blockers(session, user_id)
         if blockers:
             names = "، ".join(blocker["tenant_name"] for blocker in blockers)
@@ -136,6 +173,7 @@ class AccountClosureService:
             mode=mode,
             reason=cleaned_reason,
             status="pending",
+            effective_at=_now() + timedelta(days=GRACE_DAYS),
         )
         session.add(request)
         await session.flush()
@@ -158,3 +196,67 @@ class AccountClosureService:
         request.decided_at = func.now()
         await session.flush()
         return request
+
+    @staticmethod
+    async def execute_due(session, *, now=None) -> int:
+        """Run every pending request whose grace period has passed.
+
+        Called by the scheduler sweep. Returns how many were executed. A request
+        that now has a sole-ownership blocker is held (left pending) rather than
+        failed: the person can still hand the shop over and the request runs on a
+        later sweep.
+        """
+        moment = now or _now()
+        rows = (
+            await session.execute(
+                select(AccountClosureRequest)
+                .where(
+                    AccountClosureRequest.status == "pending",
+                    sa.or_(
+                        AccountClosureRequest.effective_at.is_(None),
+                        AccountClosureRequest.effective_at <= moment,
+                    ),
+                )
+                .with_for_update(skip_locked=True)
+            )
+        ).scalars().all()
+
+        executed = 0
+        for request in rows:
+            blockers = await AccountClosureService._blockers(session, request.user_id)
+            if AccountClosureService.due_action(request, blockers, moment) != "purge":
+                continue
+            user = (
+                await session.execute(
+                    select(User).where(User.id == request.user_id).with_for_update()
+                )
+            ).scalar_one_or_none()
+            if user is None:
+                request.status = "completed"
+                request.decided_at = moment
+                continue
+
+            # Sign every device out first: a live refresh token would otherwise
+            # mint an access token for an account that is closing.
+            user.is_active = False
+            user.auth_version = int(user.auth_version or 0) + 1
+            await session.execute(
+                sa.update(RefreshToken)
+                .where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
+                .values(revoked_at=moment)
+            )
+            if request.mode == "delete":
+                # Erase what identifies the person; keep the shop's rows, which
+                # reference the account by id and must survive it.
+                user.email = f"deleted-{user.id}@removed.invalid"
+                user.full_name = "حساب محذوف"
+                user.phone = None
+                user.avatar_url = None
+                user.email_verified = False
+                user.password_hash = secrets.token_urlsafe(48)
+            request.status = "completed"
+            request.decided_at = moment
+            executed += 1
+
+        await session.flush()
+        return executed

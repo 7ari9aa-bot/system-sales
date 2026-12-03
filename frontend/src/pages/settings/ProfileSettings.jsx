@@ -75,12 +75,12 @@ export default function ProfileSettings() {
     }
   }
 
-  async function openClosure(mode, reason) {
+  async function openClosure(mode, reason, password) {
     setClosureBusy(true);
     setClosureError("");
     setClosureNotice("");
     try {
-      setClosure(await api("/users/me/closure-request", { method: "POST", body: { mode, reason } }));
+      setClosure(await api("/users/me/closure-request", { method: "POST", body: { mode, reason, password } }));
       setClosureNotice(t("account.closure.submitted"));
     } catch (failure) {
       setClosureError(failure?.message || t("account.closure.failed"));
