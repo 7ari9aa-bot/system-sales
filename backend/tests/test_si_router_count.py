@@ -65,3 +65,48 @@ def test_a_named_invoice_still_needs_the_model(question: str) -> None:
 def test_a_debt_question_is_not_hijacked_by_the_count_word() -> None:
     """«كام فاتورة» must not turn a customer-debt question into a sales read."""
     assert route("مديونية العملاء ومبيعات النهاردة كام فاتورة", today=TODAY) is None
+
+
+# --- best-seller questions ---------------------------------------------------------------
+# «أكتر صنف اتباع إيه؟» paid a full decision round because «صنف» is on the needs-the-model
+# list. It is one read (`si_shop view=products`, the same report the «أفضل المنتجات» screen
+# shows), so it is decided in code; a comparison, a split, a season, a stock question or a
+# reason must all still go to the model.
+
+
+@pytest.mark.parametrize(
+    ("question", "days"),
+    [
+        ("أكتر صنف اتباع إيه؟", 30),
+        ("اكتر صنف اتباع الشهر ده", 3),
+        ("أفضل المنتجات آخر 7 أيام", 7),
+        ("أكتر الأصناف مبيعًا آخر 14 يوم", 14),
+        ("what is my top product this month", 3),
+    ],
+)
+def test_a_best_seller_question_routes_to_the_products_view(question: str, days: int) -> None:
+    call = _only(question)
+    assert call["name"] == "si_shop"
+    assert call["arguments"] == {"view": "products", "days": days, "limit": 5}
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        # a season label lives on the product; the router would have to resolve it first
+        "أكتر صنف مبيعًا في موسم SS26",
+        # a stock question is not a sales question
+        "اكتر صنف مخزونه قليل",
+        # a reason is a different read
+        "ليه أكتر صنف اتباع قل؟",
+        # a split is several reads
+        "مبيعات الأصناف لكل فرع",
+        "أكتر صنف مبيعًا حسب القناة",
+        # a period days cannot express
+        "أكتر صنف اتباع في نوفمبر",
+    ],
+)
+def test_a_best_seller_shape_it_cannot_read_exactly_still_needs_the_model(
+    question: str,
+) -> None:
+    assert route(question, today=TODAY) is None

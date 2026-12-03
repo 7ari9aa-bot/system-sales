@@ -156,6 +156,50 @@ _COUNT_ASK = re.compile(
     r"(?:كام|كم|عدد|how\s*many)\s*(?:ال)?(?:فاتوره|فواتير|اوردر|اوردرات|orders?|invoices?)"
 )
 
+#: «أكتر صنف اتباع» is one read: ``si_shop view=products`` is the same report the owner's
+#: «أفضل المنتجات» screen shows, so the answer and the screen cannot disagree. It is decided here
+#: because «صنف» is on the needs-the-model list, and that round cost 2.75 s before the read even
+#: started (measured on fihrist.world: 10.03 s total against 6.47 s for a one-round question).
+_BEST_SELLER_WORDS: tuple[str, ...] = (
+    "اكتر صنف",
+    "اكثر صنف",
+    "اكتر منتج",
+    "اكثر منتج",
+    "اكتر مبيعا",
+    "الاكثر مبيعا",
+    "افضل صنف",
+    "افضل منتج",
+    "افضل منتجات",
+    "افضل المنتجات",
+    "اكتر الاصناف",
+    "اكثر الاصناف",
+    "اكتر المنتجات",
+    "اكثر المنتجات",
+    "بيتباع اكتر",
+    "بيبيع اكتر",
+    "top product",
+    "top seller",
+    "best sell",
+)
+#: Shapes that need more than one read: a comparison, a breakdown, a reason, or a season label
+#: (the label lives on the product, and the router would have to resolve it before the read).
+_BEST_SELLER_NEEDS_THE_MODEL: tuple[str, ...] = (
+    "قارن",
+    "مقارن",
+    "حسب",
+    "لكل",
+    "توزيع",
+    "تقسيم",
+    "تفصيل",
+    "compare",
+    "breakdown",
+    "split",
+    "by ",
+    # a stock question is not a sales question
+    "مخزون",
+    "stock",
+)
+
 #: Periods the router can name EXACTLY. Anything else (a named month, a quarter, a date
 #: range) returns None: `days` is the only period the tool takes, and guessing it would
 #: answer about a different period than the one asked about.
@@ -249,6 +293,10 @@ _DEBT_WORDS_N = tuple(_normalise(word) for word in _DEBT_WORDS)
 _CUSTOMER_WORDS_N = tuple(_normalise(word) for word in _CUSTOMER_WORDS)
 _SUPPLIER_WORDS_N = tuple(_normalise(word) for word in _SUPPLIER_WORDS)
 _DEBT_NEEDS_THE_MODEL_N = tuple(_normalise(word) for word in _DEBT_NEEDS_THE_MODEL)
+_BEST_SELLER_WORDS_N: tuple[str, ...] = tuple(_normalise(word) for word in _BEST_SELLER_WORDS)
+_BEST_SELLER_NEEDS_N: tuple[str, ...] = tuple(
+    _normalise(word) for word in _BEST_SELLER_NEEDS_THE_MODEL
+)
 _PERIOD_WORDS_N = tuple(
     _normalise(word)
     for word in _TODAY + _YESTERDAY + _THIS_MONTH + _THIS_WEEK + ("فترة", "period", "شهر", "month")
@@ -289,6 +337,29 @@ def _metrics(text: str) -> list[str]:
         if metric not in hits and any(word in text for word in words):
             hits.append(metric)
     return hits
+
+
+def _best_seller_route(
+    text: str, *, today: date, default_days: int
+) -> list[dict] | None:
+    """«أكتر صنف اتباع إيه؟» is one read (``si_shop view=products``), decided in code.
+
+    The shape must be exact — a best-seller word, a period ``days`` can hold, and nothing that
+    asks for a comparison, a split, a reason, a season or the stock — because a wrong route
+    answers a different question than the owner asked. Everything else keeps the two-round path.
+    """
+    if not any(word in text for word in _BEST_SELLER_WORDS_N):
+        return None
+    if any(word in text for word in _BEST_SELLER_NEEDS_N):
+        return None
+    if _SEASON_LABEL.search(text) or "موسم" in text or "season" in text:
+        return None
+    if any(_standalone(text, _normalise(word)) for word in _REASON_WORDS):
+        return None
+    days = _days(text, today, default_days)
+    if days is None:
+        return None
+    return [{"name": "si_shop", "arguments": {"view": "products", "days": days, "limit": 5}}]
 
 
 def _metric(text: str) -> str | None:
@@ -344,6 +415,9 @@ def route(question: str, *, today: date, default_days: int = 30) -> list[dict] |
     # النهاردة» was routed to sales-today alone. The model reads both halves.
     if any(word in text for word in _DEBT_WORDS_N):
         return None
+    best = _best_seller_route(text, today=today, default_days=default_days)
+    if best is not None:
+        return best
     # A count ask («كام فاتورة») is answered by the same read as the money metric beside it, so it
     # is lifted out before the needs-the-model guard and folded back in as ``orders_placed``.
     count_ask = _COUNT_ASK.search(text)
