@@ -48,6 +48,19 @@ if not os.environ.get("PYTEST_ALLOW_DOTENV"):
 # 413-CORS, SecretKeyError, and config-hardening failures reproduced here.
 # Pointing `env_file` at a path that does not exist is the supported way to
 # disable the file source without forking a second Settings class.
+# Ambient storage credentials leak exactly the same way: a machine that exports
+# SUPABASE_SERVICE_ROLE_KEY (or an S3 bucket name) makes Settings demand the
+# whole storage trio whenever a test sets environment=production/staging, so
+# test_config_hardening went red on this machine only while CI stayed green.
+# Clear the trio so the tests read the committed contract, not this shell.
+for _leaked_storage_var in (
+    "SUPABASE_URL",
+    "SUPABASE_ANON_KEY",
+    "SUPABASE_SERVICE_ROLE_KEY",
+    "S3_BUCKET",
+):
+    os.environ.pop(_leaked_storage_var, None)
+
 if not os.environ.get("PYTEST_ALLOW_DOTENV"):
     os.environ["PYTEST_DOTENV_DISABLED"] = "1"
     import app.core.config as _config
