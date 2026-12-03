@@ -36,7 +36,9 @@ class ActivityOut(BaseModel):
     event_key: str
     doc: str
     # Decimal as a string: a JSON float would lose cents. Inventory rows carry a unit count.
-    amount: str
+    # ``None`` is a real answer, not a zero: a shift closed without a counted cash figure has no
+    # money to state, and printing 0.00 there would invent a number the owner never entered.
+    amount: str | None
     actor_id: str | None
     actor_name: str | None
     detail: str | None
@@ -87,6 +89,19 @@ def _kinds(raw: str | None) -> tuple[str, ...] | None:
     return picked
 
 
+def _amount(kind: str, value) -> str | None:
+    """The row's amount as the JSON string the screen prints, or None when there is none.
+
+    A closed shift may carry no ``counted_cash`` (the drawer was never counted). Formatting that
+    ``None`` with ``f"{value:.2f}"`` raised ``TypeError`` inside the serialiser, so ONE such row
+    took the whole timeline down with a 500. Measured on fihrist.world:
+    ``GET /activity?kinds=shift`` answered ``internal_error`` while every other kind answered 200.
+    """
+    if value is None:
+        return None
+    return str(int(value)) if kind == "inventory" else f"{value:.2f}"
+
+
 def _out(r: dict) -> ActivityOut:
     return ActivityOut(
         occurred_at=r["occurred_at"].isoformat(),
@@ -94,7 +109,7 @@ def _out(r: dict) -> ActivityOut:
         ref_id=r["ref_id"],
         event_key=r["ekey"],
         doc=r["doc"] or "",
-        amount=f"{r['amount']:.2f}" if r["kind"] != "inventory" else str(int(r["amount"])),
+        amount=_amount(r["kind"], r["amount"]),
         actor_id=r["actor_id"],
         actor_name=r["actor_name"],
         detail=r["detail"] or None,
