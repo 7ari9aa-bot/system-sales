@@ -267,10 +267,18 @@ class TenantService:
         # row is then read through the canonical tenant policy once that tenant
         # is bound. (fe2026112609 — this replaced the permissive policy
         # fe2026112607 added beside tenant_isolation, which OR-opened the table.)
+        # The row stores the SHA-256 of the token, never the token itself, so the
+        # lookup must present the stored form. Rows created before tokens were
+        # hashed still hold the clear value, hence the second call: same proof,
+        # one round trip, no link that was already sent stops working.
         tenant_id = (
             await session.execute(
-                sa.text("SELECT public.invitation_tenant_by_token(:token)"),
-                {"token": token},
+                sa.text(
+                    "SELECT COALESCE("
+                    "public.invitation_tenant_by_token(:hashed), "
+                    "public.invitation_tenant_by_token(:raw))"
+                ),
+                {"hashed": _invite_hash(token), "raw": token},
             )
         ).scalar_one_or_none()
         if tenant_id is None:
