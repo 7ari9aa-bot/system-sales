@@ -1091,3 +1091,52 @@ async def test_the_margin_never_counts_an_uncosted_unit_as_pure_profit(db, tenan
     assert totals["profit_with_known_cost"] == "100.00"
     assert totals["margin_pct"] == "33.33"
     assert totals["margin_pct_basis"] == "known_cost_revenue"
+
+
+async def test_a_sale_the_ledger_left_uncosted_is_priced_from_the_variant_and_named(
+    db, tenant_ctx
+) -> None:
+    """The till booked no cost on the movement, but the shop knows what the piece cost today.
+
+    Pricing those units from the variant's own cost is a real number, so it is used and COUNTED
+    AS AN ESTIMATE (units_cost_estimated), not silently dropped and not passed off as booked.
+    """
+    from app.modules.purchasing.models import VariantCost
+
+    tid = tenant_ctx.tenant_id
+    wh = await _wh(db, tid)
+    _, v = await _variant(db, tid)
+    await _sale(db, tenant_ctx, wh, v, qty=2, net="200", cost=None)
+    db.add(VariantCost(tenant_id=tid, variant_id=v.id, avg_cost=D("60.00")))
+    await db.flush()
+
+    rep = await _report(db, tid)
+    r = _row(rep)
+    assert r["cost"] == "120.00"
+    assert r["gross_profit"] == "80.00"
+    assert r["units_cost_estimated"] == 2
+    assert r["units_without_cost"] == 0
+    assert rep["totals"]["units_cost_estimated"] == 2
+    assert rep["totals"]["units_without_cost"] == 0
+    assert rep["totals"]["cost_is_complete"] is True
+
+
+async def test_a_variant_with_no_cost_at_all_is_still_uncosted_not_zero_priced(
+    db, tenant_ctx
+) -> None:
+    """A variant row that exists but carries NULL cost is unknown, not free."""
+    from app.modules.purchasing.models import VariantCost
+
+    tid = tenant_ctx.tenant_id
+    wh = await _wh(db, tid)
+    _, v = await _variant(db, tid)
+    await _sale(db, tenant_ctx, wh, v, qty=3, net="300", cost=None)
+    db.add(VariantCost(tenant_id=tid, variant_id=v.id, avg_cost=None))
+    await db.flush()
+
+    rep = await _report(db, tid)
+    r = _row(rep)
+    assert r["cost"] == "0.00"
+    assert r["units_cost_estimated"] == 0
+    assert r["units_without_cost"] == 3
+    assert rep["totals"]["cost_is_complete"] is False

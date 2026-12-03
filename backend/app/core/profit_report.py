@@ -37,6 +37,7 @@ from app.modules.identity.deps import TenantContext, require_permission
 from app.modules.inventory.models import InventoryMovement
 from app.modules.orders.models import Order, OrderItem
 from app.modules.pos.models import PosReturnLine
+from app.modules.purchasing.models import VariantCost
 
 _CENT = Decimal("0.01")
 _ZERO = Decimal("0")
@@ -118,18 +119,62 @@ class ProfitReportService:
             .group_by(lines.c.order_id)
             .subquery()
         )
-        # 3. Cost booked on the sale movements, per (order, variant); a NULL cost is counted apart.
+        # 3. Cost booked on the sale movements, per (order, variant). A movement booked before
+        # the variant had a cost carries no cost of its own; the cost the shop knows for that
+        # variant today is the best evidence there is, so it is used and COUNTED AS AN ESTIMATE.
+        # Only a variant with no cost at all leaves its units uncosted, and those are named.
+        # A group whose movements all booked no cost sums to NULL, so the booked part is
+        # coalesced on its own: otherwise NULL + the estimate would wipe the estimate out.
+        booked = func.coalesce(func.sum(InventoryMovement.cost_value), 0)
+        estimated = func.sum(
+            case(
+                (
+                    and_(
+                        InventoryMovement.cost_value.is_(None),
+                        VariantCost.avg_cost.is_not(None),
+                    ),
+                    VariantCost.avg_cost * InventoryMovement.quantity,
+                ),
+                else_=0,
+            )
+        )
         costs = (
             select(
                 InventoryMovement.reference_id.label("order_id"),
                 InventoryMovement.variant_id.label("variant_id"),
-                func.coalesce(func.sum(InventoryMovement.cost_value), 0).label("cost"),
+                (booked + estimated).label("cost"),
                 func.sum(
                     case(
-                        (InventoryMovement.cost_value.is_(None), InventoryMovement.quantity),
+                        (
+                            and_(
+                                InventoryMovement.cost_value.is_(None),
+                                VariantCost.avg_cost.is_(None),
+                            ),
+                            InventoryMovement.quantity,
+                        ),
                         else_=0,
                     )
                 ).label("units_without_cost"),
+                func.sum(
+                    case(
+                        (
+                            and_(
+                                InventoryMovement.cost_value.is_(None),
+                                VariantCost.avg_cost.is_not(None),
+                            ),
+                            InventoryMovement.quantity,
+                        ),
+                        else_=0,
+                    )
+                ).label("units_cost_estimated"),
+            )
+            .select_from(InventoryMovement)
+            .outerjoin(
+                VariantCost,
+                and_(
+                    VariantCost.tenant_id == InventoryMovement.tenant_id,
+                    VariantCost.variant_id == InventoryMovement.variant_id,
+                ),
             )
             .where(
                 InventoryMovement.tenant_id == tenant_id,
@@ -227,6 +272,9 @@ class ProfitReportService:
                 func.sum(lines.c.net - share).label("sales_net"),
                 func.coalesce(func.sum(costs.c.cost), 0).label("cost"),
                 func.coalesce(func.sum(costs.c.units_without_cost), 0).label("units_without_cost"),
+                func.coalesce(func.sum(costs.c.units_cost_estimated), 0).label(
+                    "units_cost_estimated"
+                ),
                 func.coalesce(func.sum(returns.c.units_returned), 0).label("units_returned"),
                 func.coalesce(func.sum(returns.c.refund), 0).label("refund"),
                 func.coalesce(func.sum(shelved.c.units_shelved), 0).label("units_shelved"),
@@ -301,6 +349,7 @@ class ProfitReportService:
             sales_net = Decimal(r.sales_net or 0)
             booked_cost = Decimal(r.cost or 0)
             without_cost = int(r.units_without_cost or 0)
+            estimated_units = int(r.units_cost_estimated or 0)
             costed_units = units - without_cost
             # The ledger books no cost on a return, so what goes back is estimated from the cost
             # of the units that WERE costed. A shop with nothing costed has nothing to give back.
@@ -332,6 +381,9 @@ class ProfitReportService:
                     "gross_profit": _s(profit),
                     "margin_pct": _s(profit / revenue * 100) if revenue > 0 else None,
                     "units_without_cost": without_cost,
+                    # Costed from the variant's own cost, not from what the movement booked:
+                    # a real number, but an estimate of what this sale cost that day.
+                    "units_cost_estimated": estimated_units,
                     # What came back, by the state it came back in, and how many of those pieces
                     # actually returned to the shelf (the only ones that give cost back).
                     "returned_by_condition": conditions,
@@ -385,6 +437,8 @@ class ProfitReportService:
                 "revenue_with_known_cost": _s(tot_rev_costed),
                 "revenue_without_cost": _s(tot_rev - tot_rev_costed),
                 "units_without_cost": no_cost,
+                # Units priced from the variant's cost because the sale movement booked none.
+                "units_cost_estimated": sum(r["units_cost_estimated"] for r in rows),
                 "cost_is_complete": no_cost == 0,
                 "units_returned": sum(r["units_returned"] for r in rows),
                 "units_returned_to_shelf": sum(r["units_returned_to_shelf"] for r in rows),
