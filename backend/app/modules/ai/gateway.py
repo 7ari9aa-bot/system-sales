@@ -345,8 +345,18 @@ class AIGateway:
             tokens_in=_estimate_input_tokens(messages, tools),
             tokens_out=max_tokens or 1024,
         )
-        reservation_id = await reserve_budget(
-            session, tenant_id, agent_id=agent_id, estimated_cost=estimated
+        # Two independent round trips: the budget hold is a write on THIS request's
+        # session, the trace start is a write on the trace's own connection, and neither
+        # reads the other's result. Paying for them one after the other is time the owner
+        # waits for no answer. The hold still happens before the call and before config
+        # resolution, so a run that cannot afford to proceed still fails fast; a hold that
+        # fails leaves at most an unclosed start event on a row that is about to be marked
+        # failed, which no reader shows.
+        from app.modules.ai.chat import trace as chat_trace
+
+        reservation_id, trace_id = await asyncio.gather(
+            reserve_budget(session, tenant_id, agent_id=agent_id, estimated_cost=estimated),
+            chat_trace.start("model", tools_offered=len(tools or [])),
         )
 
         # ── Everything below MUST settle the reservation, even if a pre-send
@@ -359,10 +369,7 @@ class AIGateway:
         # Tokens charged to the tenant's daily fairness counter before the call (0 until charged).
         fairness_charged = 0
         # The owner's assistant times each model call onto the answer being written (a no-op
-        # anywhere else). Imported here: the chat package imports this module.
-        from app.modules.ai.chat import trace as chat_trace
-
-        trace_id = await chat_trace.start("model", tools_offered=len(tools or []))
+        # anywhere else); started above, in parallel with the budget hold.
         try:
             config = await resolve_model_config(session, tenant_id, alias)
 

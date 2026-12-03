@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 import uuid
 from datetime import UTC, date, datetime, timedelta
@@ -548,3 +549,57 @@ async def test_a_long_rate_limit_reset_is_refused_instead_of_parking_the_owner(
             )
 
     assert len(calls) == 1 and slept == [], "a reset beyond the cap must not be waited out"
+
+
+async def test_the_budget_hold_and_the_trace_start_pay_one_wait_not_two(
+    db, tenant_ctx, monkeypatch
+):
+    """The hold and the trace start are independent writes on different connections.
+
+    Serialising them makes the owner wait for a round trip that produces no answer, and
+    that wait is charged before EVERY model call. They must overlap.
+    """
+    from app.modules.ai.chat import trace as chat_trace
+
+    monkeypatch.setattr(ai_gateway, "get_settings", lambda: _StubSettings())
+
+    in_flight = {"now": 0, "peak": 0}
+
+    async def _tracked(delay: float, value):
+        in_flight["now"] += 1
+        in_flight["peak"] = max(in_flight["peak"], in_flight["now"])
+        try:
+            await asyncio.sleep(delay)
+        finally:
+            in_flight["now"] -= 1
+        return value
+
+    async def _hold(*_a, **_k):
+        return await _tracked(0.15, uuid.uuid4())
+
+    async def _start(*_a, **_k):
+        return await _tracked(0.15, 1)
+
+    async def _settle(*_a, **_k):
+        return None
+
+    monkeypatch.setattr(ai_gateway, "reserve_budget", _hold)
+    monkeypatch.setattr(chat_trace, "start", _start)
+    monkeypatch.setattr(ai_gateway, "settle_reservation", _settle)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=_ok_chat_response())
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        started = time.perf_counter()
+        await AIGateway().chat(
+            db,
+            tenant_ctx.tenant_id,
+            alias="fast",
+            messages=[{"role": "user", "content": "hi"}],
+            _client=client,
+        )
+        elapsed = time.perf_counter() - started
+
+    assert in_flight["peak"] == 2, "the hold and the trace start ran one after the other"
+    assert elapsed < 0.28, f"two 150ms waits cost {elapsed:.2f}s"
