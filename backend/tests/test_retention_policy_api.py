@@ -634,6 +634,12 @@ def _app_for(db: AsyncSession, tenant_ctx, permissions: set[str]):
         return _context_for(db, tenant_ctx, permissions)
 
     app.dependency_overrides[get_tenant_ctx] = _override
+    # Same reason as the DB-free builder above: the gate asks questions about the
+    # account (operational, workspace, installation, capabilities) that this
+    # fixture does not seed, and it answers with scalar_one() on rows that are not
+    # there. The gate owns its own tests; here it would only mask which retention
+    # query failed.
+    app.dependency_overrides[analytics_deps._analytics_gate] = lambda: None
     return app
 
 
