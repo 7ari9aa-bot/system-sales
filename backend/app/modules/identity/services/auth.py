@@ -20,6 +20,7 @@ from app.core.errors import (
     AccountInactiveError,
     PermissionDeniedError,
     SessionRevokedError,
+    UnauthenticatedError,
     ValidationError,
 )
 from app.core.security import (
@@ -984,7 +985,7 @@ class AuthService:
             raise PermissionDeniedError("not a member of this tenant")
         await AuthService._assert_tenant_allows_login(session, tenant_id, user_id=user.id)
         if not refresh_token:
-            raise PermissionDeniedError("no refresh token supplied")
+            raise UnauthenticatedError("no refresh token supplied")
         old_hash = _hash_token(refresh_token)
         now = _now()
         row = (

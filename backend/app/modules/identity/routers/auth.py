@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from app.core import turnstile
 from app.core.config import get_settings
 from app.core.db import bind_tenant
-from app.core.errors import PermissionDeniedError
+from app.core.errors import PermissionDeniedError, UnauthenticatedError
 from app.core.mfa import is_mfa_enabled
 from app.core.preauth_limit import check_email_quota
 from app.modules.identity import avatar, cookies, schemas, service
@@ -206,7 +206,7 @@ async def refresh(
     user_agent, ip = _client_meta(request)
     refresh_token = body.refresh_token or request.cookies.get(cookies.REFRESH_COOKIE)
     if not refresh_token:
-        raise PermissionDeniedError("no refresh token supplied")
+        raise UnauthenticatedError("no refresh token supplied")
     pair, _user, _tenant_id = await service.AuthService.refresh(
         session, refresh_token=refresh_token, user_agent=user_agent, ip=ip
     )

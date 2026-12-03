@@ -35,3 +35,24 @@ def test_refresh_never_refuses_with_a_bare_permission_error() -> None:
             f"refresh refuses {message!r} with {cls}, which the client reads as a "
             "permission problem instead of an ended session"
         )
+
+
+def test_a_missing_session_is_a_401_too() -> None:
+    """Every "no refresh token supplied" refusal answers 401, not 403.
+
+    Two places refuse: the router when the body and the cookie are both empty, and
+    the service when a caller (switch-tenant) hands it nothing. Both used to raise a
+    bare PermissionDeniedError, which the browser reads as "you may not do this" and
+    stays on the page instead of sending the person to sign in.
+    """
+    from app.modules.identity.routers import auth as auth_router
+
+    for name, module in (("router", auth_router), ("service", auth_service)):
+        source = inspect.getsource(module)
+        assert 'PermissionDeniedError("no refresh token supplied")' not in source, (
+            f"the {name} still refuses a missing refresh token with a 403"
+        )
+    combined = inspect.getsource(auth_router) + inspect.getsource(auth_service)
+    assert combined.count('UnauthenticatedError("no refresh token supplied")') >= 2, (
+        "a missing refresh token no longer answers 401 in both refusal points"
+    )
