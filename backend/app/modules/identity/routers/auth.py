@@ -13,6 +13,7 @@ from app.core.config import get_settings
 from app.core.db import bind_tenant
 from app.core.errors import PermissionDeniedError
 from app.core.mfa import is_mfa_enabled
+from app.core.preauth_limit import check_email_quota
 from app.modules.identity import avatar, cookies, schemas, service
 from app.modules.identity.deps import CurrentUserDep, DbSession
 from app.modules.identity.routers._deps import _client_meta, bind_tenant_user
@@ -85,6 +86,7 @@ async def register(
     # Bot gate BEFORE any work or any account lookup, and identical for every
     # address, so it can never reveal whether the address is already taken.
     await turnstile.verify(body.captcha_token, ip=_client_meta(request)[1])
+    await check_email_quota(email=str(body.email), purpose="register")
     try:
         await service.AuthService.register(
             session,
@@ -137,6 +139,7 @@ async def resend_verification(
     service; the delivery worker picks the row up like any other token email.
     """
     await turnstile.verify(body.captcha_token, ip=_client_meta(request)[1])
+    await check_email_quota(email=str(body.email), purpose="resend_verification")
     await service.AuthService.request_email_verification(session, email=str(body.email))
     response.headers["Cache-Control"] = "no-store"
     return {
@@ -178,6 +181,7 @@ async def request_password_reset(
     recently-throttled accounts to avoid an email-address enumeration oracle.
     """
     await turnstile.verify(body.captcha_token, ip=_client_meta(request)[1])
+    await check_email_quota(email=str(body.email), purpose="password_reset")
     await service.AuthService.request_password_reset(session, email=str(body.email))
     response.headers["Cache-Control"] = "no-store"
     return {"message": "If the account exists, password reset instructions will be sent shortly."}
