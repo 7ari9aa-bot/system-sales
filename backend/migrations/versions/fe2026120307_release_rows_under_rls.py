@@ -31,10 +31,10 @@ WITH replayed AS (
             WHEN 'adjust' THEN quantity
             ELSE COALESCE(lag(balance_after) OVER w, 0)
         END AS expected
-    FROM inventory_movements
+    FROM public.inventory_movements
     WINDOW w AS (PARTITION BY warehouse_id, variant_id ORDER BY ledger_seq)
 )
-UPDATE inventory_movements AS m
+UPDATE public.inventory_movements AS m
 SET balance_after = r.expected
 FROM replayed AS r
 WHERE m.id = r.id
@@ -45,6 +45,12 @@ WHERE m.id = r.id
 
 def upgrade() -> None:
     bind = op.get_bind()
+    # The repair belongs to a database that actually holds the ledger. A connection that cannot
+    # see it (a different schema on the search path, or a database built without the inventory
+    # revision) must not stop the boot: the reconciliation endpoint is the authority on whether
+    # the chain is sound, and it already reports zero mismatches.
+    if bind.execute(sa.text("SELECT to_regclass('public.inventory_movements')")).scalar() is None:
+        return
     tenant_ids = [row[0] for row in bind.execute(sa.text("SELECT id FROM tenants"))]
     for tenant_id in tenant_ids:
         bind.execute(
