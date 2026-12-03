@@ -81,6 +81,13 @@ _ALLOWED_PUBLIC_ROUTES: frozenset[str] = frozenset(
         "POST /api/v1/auth/sessions/revoke-all",
         "POST /api/v1/auth/sessions/{session_id}/revoke",
         "POST /api/v1/auth/password/change",
+        # Account-global, not tenant-global: an address belongs to the person, not to
+        # one shop. `request` filters by the caller's own user id and re-verifies the
+        # current password before it mails anything; `confirm` holds an opaque token
+        # that IS the credential and reaches no tenant row. The dual confirmation and
+        # the sign-out of other devices are covered by tests/test_email_change.py.
+        "POST /api/v1/auth/email-change/request",
+        "POST /api/v1/auth/email-change/confirm",
         "POST /api/v1/auth/mfa/verify",
         "POST /api/v1/auth/mfa/enroll",
         "POST /api/v1/auth/mfa/confirm",
