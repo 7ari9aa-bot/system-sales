@@ -35,6 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 # Re-export: the provisioning single-source test imports the canonical prompt
 # FROM this module (the agent module is the prompt's public face) — the alias
 # form keeps it alive under any lint sweep.
+from app.core.config import get_settings
 from app.core.guardrails import screen_inbound as _screen_inbound
 from app.modules.ai.agents.sales_intelligence import (
     permissions as _permissions,
@@ -598,7 +599,7 @@ async def run_sales_analysis(
                 # answer turn only writes: it is answered on the fast alias instead of the
                 # reasoning one. Trace d9fee6a2 measured 3,843 ms of model time for 130 output
                 # tokens on the strong alias, against 449 ms for the read itself.
-                prefetched_alias="fast" if routed else None,
+                prefetched_alias=(get_settings().ai_routed_answer_alias if routed else None),
             )
     except Exception:
         # A started event with no counterpart reads as "stuck forever" to
