@@ -878,6 +878,27 @@ async def get_valuation(ctx: TenantCtxDep, warehouse_id: uuid.UUID | None = None
     }
 
 
+@router.post("/costs/cover-missing")
+async def cover_missing_costs(
+    ctx: TenantContext = Depends(require_permission("inventory:write")),
+    apply: bool = True,
+):
+    """Price every stocked variant that has no cost, from evidence already in the books.
+
+    Stock that arrived by intake, opening balance or adjustment carried no moving average, so
+    the valuation and the profit report treated it as free. Each variant is priced from the
+    last price actually paid for it, else its sibling sizes on the same product, else the last
+    cost ever recorded for it. Whatever has no evidence comes back by name instead of being
+    valued at zero. `apply=false` reports what would change without writing.
+    """
+    from app.modules.purchasing.service import CostCoverage
+
+    report = await CostCoverage.cover(ctx.session, ctx.tenant_id, apply=apply)
+    if apply:
+        await ctx.session.commit()
+    return report
+
+
 @router.post("/landed-costs", status_code=201)
 async def create_landed_cost(
     body: LandedCostCreateRequest,

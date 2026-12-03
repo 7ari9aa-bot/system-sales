@@ -25,7 +25,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -1595,3 +1595,150 @@ async def _drawer_row(
             created_by_user_id=actor_user_id,
         )
     )
+
+
+class CostCoverage:
+    """Give every stocked variant a cost it can defend, from evidence already in the books.
+
+    The moving average is only born at a receipt, so stock that arrived by intake, opening
+    balance or adjustment sat at ``avg_cost = NULL``: the shop held goods it had paid for and
+    the profit report called them free (a 93% margin that never happened). This walks the
+    variants that have stock and no cost and prices each one from the strongest evidence it
+    has, in this order:
+
+    1. the last received purchase line for that exact variant — a real price the shop paid;
+    2. the moving average of its sibling variants on the same product — a shop prices a
+       product, not a size, so the other sizes are the best statement about this one;
+    3. the last cost ever recorded for it in ``variant_cost_history``.
+
+    A variant with none of those stays unknown and is reported by name. Nothing is ever
+    valued at a made-up zero.
+    """
+
+    @staticmethod
+    async def missing(session: AsyncSession, tenant_id: UUID) -> list[dict[str, Any]]:
+        """Stocked variants with no usable cost, with the evidence each one would use."""
+        rows = (
+            await session.execute(
+                text(
+                    "SELECT b.variant_id, SUM(b.on_hand) AS on_hand, v.product_id "
+                    "FROM inventory_balances b "
+                    "JOIN product_variants v ON v.id = b.variant_id "
+                    "WHERE b.tenant_id = :tid AND b.on_hand > 0 "
+                    "GROUP BY b.variant_id, v.product_id "
+                    "HAVING NOT EXISTS ("
+                    "  SELECT 1 FROM variant_costs c"
+                    "  WHERE c.tenant_id = :tid AND c.variant_id = b.variant_id"
+                    "  AND c.avg_cost IS NOT NULL)"
+                ),
+                {"tid": str(tenant_id)},
+            )
+        ).all()
+        out: list[dict[str, Any]] = []
+        for variant_id, on_hand, product_id in rows:
+            out.append(
+                {
+                    "variant_id": variant_id,
+                    "product_id": product_id,
+                    "on_hand": int(on_hand or 0),
+                }
+            )
+        return out
+
+    @staticmethod
+    async def _evidence(
+        session: AsyncSession, tenant_id: UUID, variant_id: UUID, product_id: UUID
+    ) -> tuple[Decimal | None, str | None]:
+        """The cost this variant can defend, and where it came from."""
+        last_paid = (
+            await session.execute(
+                text(
+                    # What actually came through the door, at what price. The receipt line is
+                    # the arrival; the order line only says what was asked for.
+                    # The price the shop actually paid for this variant on an order that
+                    # arrived. Drafts and cancelled orders are not evidence of anything.
+                    "SELECT l.unit_cost FROM purchase_order_lines l "
+                    "JOIN purchase_orders o ON o.id = l.purchase_order_id "
+                    "WHERE l.tenant_id = :tid AND l.variant_id = :vid "
+                    "AND o.status IN ('received', 'partially_received') "
+                    "AND l.unit_cost > 0 "
+                    "ORDER BY o.created_at DESC, l.created_at DESC LIMIT 1"
+                ),
+                {"tid": str(tenant_id), "vid": str(variant_id)},
+            )
+        ).scalar_one_or_none()
+        if last_paid is not None:
+            return Decimal(str(last_paid)), "last_purchase"
+
+        sibling = (
+            await session.execute(
+                text(
+                    "SELECT AVG(c.avg_cost) FROM variant_costs c "
+                    "JOIN product_variants v ON v.id = c.variant_id "
+                    "WHERE c.tenant_id = :tid AND v.product_id = :pid "
+                    "AND c.variant_id <> :vid AND c.avg_cost IS NOT NULL"
+                ),
+                {"tid": str(tenant_id), "pid": str(product_id), "vid": str(variant_id)},
+            )
+        ).scalar_one_or_none()
+        if sibling is not None:
+            return Decimal(str(sibling)).quantize(_CENT), "sibling_variant"
+
+        previous = (
+            await session.execute(
+                text(
+                    "SELECT new_avg_cost FROM variant_cost_history "
+                    "WHERE tenant_id = :tid AND variant_id = :vid "
+                    "ORDER BY created_at DESC LIMIT 1"
+                ),
+                {"tid": str(tenant_id), "vid": str(variant_id)},
+            )
+        ).scalar_one_or_none()
+        if previous is not None:
+            return Decimal(str(previous)), "cost_history"
+        return None, None
+
+    @staticmethod
+    async def cover(
+        session: AsyncSession, tenant_id: UUID, *, apply: bool = True
+    ) -> dict[str, Any]:
+        """Price every stocked variant that has no cost. Returns what was found and what it did."""
+        priced: list[dict[str, Any]] = []
+        still_unknown: list[dict[str, Any]] = []
+        units_priced = 0
+        units_unknown = 0
+        for item in await CostCoverage.missing(session, tenant_id):
+            cost, source = await CostCoverage._evidence(
+                session, tenant_id, item["variant_id"], item["product_id"]
+            )
+            if cost is None:
+                still_unknown.append({**item, "reason": "no_purchase_no_sibling_no_history"})
+                units_unknown += item["on_hand"]
+                continue
+            if apply:
+                # set_opening never overwrites a computed average and records the write in
+                # variant_cost_history with received_quantity = 0, so a derived cost is always
+                # distinguishable from a delivered one.
+                await CostService.set_opening(
+                    session, tenant_id, item["variant_id"], unit_cost=cost
+                )
+            priced.append(
+                {
+                    "variant_id": item["variant_id"],
+                    "on_hand": item["on_hand"],
+                    "unit_cost": str(cost),
+                    "source": source,
+                }
+            )
+            units_priced += item["on_hand"]
+        if apply:
+            await session.flush()
+        return {
+            "variants_priced": len(priced),
+            "units_priced": units_priced,
+            "variants_unknown": len(still_unknown),
+            "units_unknown": units_unknown,
+            "priced": priced,
+            "unknown": still_unknown,
+            "applied": apply,
+        }
