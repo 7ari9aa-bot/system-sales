@@ -15,6 +15,7 @@ import { colorHex, stockStatus } from "@/cashier/lib/uiConstants";
 import ReorderLevelCell from "@/cashier/components/inventory/ReorderLevelCell";
 import ModelReorderLevel from "@/cashier/components/inventory/ModelReorderLevel";
 import { fmtInt, fmtMoneyShort } from "@/cashier/lib/format";
+import { PRODUCTS_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
 
 // تفاصيل منتج مفتوح من بطاقة: بياناته الأساسية مع كل تركيبات اللون والمقاس وأرصدتها.
 /** Where this product is edited, or null when it has no id (nothing to open). */
@@ -38,6 +39,10 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // الأرشفة كتابة على الكتالوج (products:write). من غير الصلاحية الزرار بيتعطّل ويقول السبب،
+  // والسيرفر يفضل هو الحكم لو حد ناداه بطريقة تانية.
+  const access = usePermissions();
+  const canWrite = mayWrite(access, PRODUCTS_WRITE);
 
   if (!product) return null;
 
@@ -79,12 +84,24 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
               </Button>
             )}
             {editTo && !asking && (
-              <Button type="button" variant="ghost" className={ARCHIVE_BTN} onClick={() => setAsking(true)}>
+              <Button
+                type="button"
+                variant="ghost"
+                className={ARCHIVE_BTN}
+                disabled={!canWrite}
+                title={canWrite ? undefined : "الأرشفة محتاجة صلاحية products:write"}
+                onClick={() => setAsking(true)}
+              >
                 <Archive className="h-4 w-4 shrink-0" />
                 <span>أرشفة المنتج</span>
               </Button>
             )}
           </div>
+          {!canWrite && (
+            <p className="m-0 mt-1 text-[12px] font-semibold text-[#9A958A]" data-testid="archive-readonly">
+              الأرشفة للعرض بس: محتاجة صلاحية «products:write» من صاحب المحل.
+            </p>
+          )}
           {asking && (
             <div className="mt-2 rounded-xl border border-[#E3B4A6] bg-[#FDF3EF] p-3 text-[12px] text-[#7A3B2A]">
               <p className="m-0 leading-relaxed">

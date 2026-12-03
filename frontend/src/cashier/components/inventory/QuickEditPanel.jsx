@@ -20,7 +20,7 @@ const INPUT =
  * الرصيد في الخادم حركة مش عمود، فكل تغيير رصيد بيتحول لحركة مخزون بسبب «adjustment»، والسعر
  * بيتحول لـPATCH على التركيبة. نفس المسارات اللي الديسكتوب بيستخدمها، فالسلوك واحد على أي شاشة.
  */
-export default function QuickEditPanel({ product, onMovements }) {
+export default function QuickEditPanel({ product, onMovements, access: injectedAccess }) {
   const queryClient = useQueryClient();
   const variants = product?.variants ?? [];
   const [draft, setDraft] = useState(() => draftFromVariants(variants));
@@ -28,7 +28,10 @@ export default function QuickEditPanel({ product, onMovements }) {
   const [error, setError] = useState("");
   // الرصيد والسعر بيتكتبوا بصلاحية inventory:write. الموظف اللي مش معاه الصلاحية بيشوف الأرقام
   // ويقراها، والأزرار بتتعطّل قبل ما ياخد 403 من السيرفر (السيرفر يفضل هو الحكم).
-  const access = usePermissions();
+  // `access` اختياري للاختبار: الشاشة بتقرا من usePermissions، والاختبار بيدّيها الإجابة جاهزة
+  // عشان يقدر يشوف بعينه إن الحقول بتتعطّل من غير ما يحتاج متصفح.
+  const liveAccess = usePermissions();
+  const access = injectedAccess ?? liveAccess;
   const canWrite = mayWrite(access, INVENTORY_WRITE);
 
   // المسودة بتتفتح من أرقام المنتج الحالية كل مرة يفتح فيها منتج تاني.

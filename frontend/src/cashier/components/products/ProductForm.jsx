@@ -195,6 +195,7 @@ export default function ProductForm({
   uploadProgress = {},
   failedPhotos = 0,
   onRetryFailed,
+  canWrite = true,
 }) {
   const isEdit = !!product;
   const auth = useOptionalAuth();
@@ -1198,6 +1199,11 @@ export default function ProductForm({
             </span>
           </div>
           <div className="flex items-center gap-3">
+            {!canWrite && (
+              <span className="text-xs font-semibold text-[#9A958A]" data-testid="product-form-readonly">
+                الحفظ محتاج صلاحية «products:write» من صاحب المحل — النموذج للعرض بس.
+              </span>
+            )}
             <button
               type="button"
               className="h-11 px-5 rounded-xl border border-[#d9d4cd] bg-white text-sm font-semibold text-[#3a342d] hover:bg-[#f6f2ec] transition-colors cursor-pointer"
@@ -1209,7 +1215,7 @@ export default function ProductForm({
               type="button"
               className={CTA_PRIMARY}
               style={{ width: "auto", minWidth: "180px" }}
-              disabled={!canSave || isSaving}
+              disabled={!canSave || isSaving || !canWrite}
               aria-busy={isSaving}
               onClick={handleFormSubmit}
             >

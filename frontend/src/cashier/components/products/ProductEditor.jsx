@@ -8,6 +8,7 @@ import { GLOW, PAGE } from "@/cashier/components/products/formStyles";
 import { useCreateProduct, useUpdateProduct } from "@/cashier/api/useCatalogWrite";
 import { retryFailedImages, uploadProductImages } from "@/cashier/api/productImage";
 import { createSaveGuard } from "@/cashier/lib/saveOnce";
+import { PRODUCTS_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
 
 // شاشة إضافة / تعديل منتجات (تؤدي الإدخال الفردي والمتعدد من شاشة واحدة).
 export default function ProductEditor({ product }) {
@@ -20,6 +21,10 @@ export default function ProductEditor({ product }) {
   const isEdit = !!product;
   const create = useCreateProduct();
   const update = useUpdateProduct(product?.id);
+  // الحفظ محتاج products:write — نفس الكود اللي الخادم بيطلبه على كل مسار كتابة في الكتالوج.
+  // الموظف اللي معاه قراءة بس بيشوف الشاشة ويقراها، بدل ما يملا النموذج كله وياخد 403 في الآخر.
+  const access = usePermissions();
+  const canWrite = mayWrite(access, PRODUCTS_WRITE);
 
   // الإضافة تُحفظ في الباك (منتج + تركيبات + باركود + رصيد افتتاحي) ثم يتفعّل المنتج ليظهر في شاشة البيع.
   // التعديل يُرسل الفرق فقط (بيانات المنتج وسعر/كود/باركود كل تركيبة وتركيبات جديدة). الرصيد يتغيّر بالجرد وحركات المخزون.
@@ -54,6 +59,10 @@ export default function ProductEditor({ product }) {
   }
 
   async function save(values) {
+    if (!canWrite) {
+      toast.error("إضافة أو تعديل منتج محتاج صلاحية «products:write» من صاحب المحل.");
+      return;
+    }
     try {
       if (Array.isArray(values?.batchModels) && values.batchModels.length > 0) {
         const models = values.batchModels;
@@ -188,6 +197,7 @@ export default function ProductEditor({ product }) {
         onCancel={handleCancel}
         onPrintLabels={(rows) => setLabels({ rows, name: product?.name ?? "منتج جديد" })}
         onSubmit={handleSubmit}
+        canWrite={canWrite}
         isSaving={isSaving}
         uploadProgress={uploadProgress}
         failedPhotos={failedPhotos.length}
