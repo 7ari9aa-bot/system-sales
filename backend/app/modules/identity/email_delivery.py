@@ -20,6 +20,7 @@ from app.core.config import get_settings
 from app.core.db import SessionLocal
 from app.core.secrets import get_envelope_store
 from app.modules.identity.models import (
+    EmailChangeToken,
     EmailVerificationToken,
     PasswordResetToken,
     User,
@@ -680,3 +681,144 @@ async def _record_token_delivery_failure(
                 return
             delay_seconds = min(15 * (2 ** max(row.attempts - 1, 0)), 900)
             row.next_attempt_at = now + timedelta(seconds=delay_seconds)
+
+
+    async def send_email_change_confirm(
+        self, *, delivery_id: uuid.UUID, recipient: str, token: str, side: str
+    ) -> None:
+        """One half of an address change: the old inbox is told it is leaving,
+        the new inbox is told it is arriving. Both carry the same link shape."""
+        settings = get_settings()
+        if not settings.auth_email_delivery_configured:
+            raise EmailDeliveryError("email delivery is not configured", retryable=True)
+
+        url = (
+            f"{settings.frontend_public_url.rstrip('/')}/confirm-email-change"
+            f"#token={quote(token, safe='')}"
+        )
+        if side == "new":
+            title = "تأكيد عنوان البريد الجديد"
+            intro = (
+                "طُلب تغيير عنوان البريد الإلكتروني لحسابك إلى هذا العنوان. "
+                "اضغط الزر لتأكيد أن هذا الصندوق لك."
+            )
+            button = "أؤكد هذا العنوان"
+        else:
+            title = "تأكيد نقل الحساب من هذا العنوان"
+            intro = (
+                "طُلب نقل حسابك إلى عنوان بريد آخر. اضغط الزر لتأكيد أنك أنت من طلب النقل. "
+                "إن لم تكن أنت، فتجاهل الرسالة وغيّر كلمة مرورك."
+            )
+            button = "أؤكد طلب النقل"
+        note = "الرابط صالح ٢٤ ساعة، ويُطبَّق التغيير بعد تأكيد العنوانين معًا."
+        payload = {
+            "from": settings.email_from,
+            "to": [recipient],
+            "subject": title,
+            "html": _auth_email_html(
+                title=title, intro=intro, note=note, url=url, button_label=button
+            ),
+            "text": _plain_body(title=title, intro=intro, note=note, url=url),
+        }
+        await self._send(delivery_id=delivery_id, payload=payload)
+
+
+class EmailChangeEmailDelivery:
+    """Leased consumer for the two links of an address change.
+
+    One row per inbox, so the worker sends each side independently: a bounce on
+    the new address must not stop the old address from being told.
+    """
+
+    @staticmethod
+    async def run_once(*, sender: ResendEmailSender | None = None) -> int:
+        settings = get_settings()
+        if not settings.auth_email_delivery_configured:
+            return 0
+
+        now = datetime.now(UTC)
+        async with SessionLocal() as session:
+            async with session.begin():
+                await session.execute(
+                    update(EmailChangeToken)
+                    .where(
+                        EmailChangeToken.expires_at <= now,
+                        EmailChangeToken.consumed_at.is_(None),
+                    )
+                    .values(consumed_at=now, encrypted_token="", lease_expires_at=None)
+                )
+                candidate = (
+                    await session.execute(
+                        select(EmailChangeToken)
+                        .where(
+                            EmailChangeToken.sent_at.is_(None),
+                            EmailChangeToken.consumed_at.is_(None),
+                            EmailChangeToken.delivery_failed_at.is_(None),
+                            EmailChangeToken.expires_at > now,
+                            EmailChangeToken.next_attempt_at <= now,
+                            or_(
+                                EmailChangeToken.lease_expires_at.is_(None),
+                                EmailChangeToken.lease_expires_at <= now,
+                            ),
+                        )
+                        .order_by(EmailChangeToken.requested_at)
+                        .with_for_update(of=EmailChangeToken, skip_locked=True)
+                        .limit(1)
+                    )
+                ).scalar_one_or_none()
+                if candidate is None:
+                    return 0
+                row = candidate
+                row.attempts += 1
+                row.lease_expires_at = now + timedelta(seconds=_LEASE_SECONDS)
+                delivery_id = row.id
+                side = row.side
+                recipient = row.new_email if side == "new" else None
+                encrypted = row.encrypted_token
+                attempts = row.attempts
+
+        if recipient is None:
+            # The old side is addressed to the CURRENT address, read at send
+            # time so a change to it since the request still reaches a mailbox.
+            async with SessionLocal() as session:
+                current = (
+                    await session.execute(
+                        select(User.email)
+                        .join(EmailChangeToken, EmailChangeToken.user_id == User.id)
+                        .where(EmailChangeToken.id == delivery_id)
+                    )
+                ).scalar_one_or_none()
+            recipient = current or ""
+        if not recipient:
+            return 1
+
+        try:
+            token = get_envelope_store().decrypt(encrypted).value
+            await (sender or ResendEmailSender()).send_email_change_confirm(
+                delivery_id=delivery_id, recipient=recipient, token=token, side=side
+            )
+        except EmailDeliveryError as exc:
+            async with SessionLocal() as session:
+                async with session.begin():
+                    await session.execute(
+                        update(EmailChangeToken)
+                        .where(EmailChangeToken.id == delivery_id)
+                        .values(
+                            last_error=str(exc)[:255],
+                            next_attempt_at=datetime.now(UTC)
+                            + timedelta(seconds=min(60 * (2**attempts), 3600)),
+                            delivery_failed_at=None if exc.retryable else datetime.now(UTC),
+                            lease_expires_at=None,
+                        )
+                    )
+            logger.warning("email change delivery failed: %s", exc)
+            return 1
+
+        async with SessionLocal() as session:
+            async with session.begin():
+                await session.execute(
+                    update(EmailChangeToken)
+                    .where(EmailChangeToken.id == delivery_id)
+                    .values(sent_at=datetime.now(UTC), lease_expires_at=None)
+                )
+        return 1

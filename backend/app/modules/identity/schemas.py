@@ -300,6 +300,17 @@ class InviteRequest(BaseModel):
     role_code: str | None = None
 
 
+class EmailChangeRequest(BaseModel):
+    """Changing the address needs the password: an unlocked laptop is not enough."""
+
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=256)
+
+
+class EmailChangeConfirm(BaseModel):
+    token: str = Field(min_length=8, max_length=128)
+
+
 class InvitationOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

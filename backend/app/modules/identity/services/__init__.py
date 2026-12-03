@@ -15,6 +15,7 @@ from app.modules.identity.services._common import (
     _revoke_family_on_reuse,
 )
 from app.modules.identity.services.account_closure import AccountClosureService
+from app.modules.identity.services.email_change import EmailChangeService
 from app.modules.identity.services.auth import AuthService, GoogleMfaRequired
 from app.modules.identity.services.hierarchy import HierarchyService
 from app.modules.identity.services.lifecycle import (
@@ -44,6 +45,7 @@ from app.modules.identity.services.user import UserService
 __all__ = [
     "ALLOWED_TRANSITIONS",
     "AccountClosureService",
+    "EmailChangeService",
     "AuthService",
     "GoogleMfaRequired",
     "EmailAlreadyRegistered",

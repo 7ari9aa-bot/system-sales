@@ -1,5 +1,5 @@
 import React from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { CheckCircle2, ShieldCheck } from "lucide-react";
 import { useT, useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
@@ -168,6 +168,21 @@ export default function SecuritySettings() {
   return (
     <SettingsShell title={t("settings.security")} subtitle={t("settings.security.desc")}>
       <div className="grid grid-cols-1 items-start gap-x-10 gap-y-6 xl:grid-cols-2">
+        <SettingCard
+          title={isAr ? "بريد الحساب" : "Account email"}
+          desc={
+            isAr
+              ? "تغيير عنوان تسجيل الدخول يحتاج تأكيد العنوان الحالي والجديد معًا، ثم نسجّل خروجك من كل الأجهزة."
+              : "Changing the sign-in address needs both inboxes confirmed, then every device is signed out."
+          }
+        >
+          <SettingRow label={isAr ? "تغيير العنوان" : "Change the address"} last>
+            <Link className="text-primary underline" to="/settings/email" data-testid="change-email-link">
+              {isAr ? "بدء تغيير البريد" : "Start the change"}
+            </Link>
+          </SettingRow>
+        </SettingCard>
+
         <SettingCard title={t("security.twoStep")} desc={t("security.twoStep.desc")}>
           <SettingRow label={t("security.status")} last>
             <span data-testid="mfa-status">

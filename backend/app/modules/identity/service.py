@@ -34,6 +34,7 @@ from app.modules.identity.services import (
     TENANT_REQUESTABLE_LIFECYCLE_TARGETS,
     AccountClosureService,
     AuthService,
+    EmailChangeService,
     EmailAlreadyRegistered,
     GoogleMfaRequired,
     HierarchyService,
@@ -55,6 +56,7 @@ from app.modules.identity.services import (
 
 __all__ = [
     "AccountClosureService",
+    "EmailChangeService",
     "ALLOWED_TRANSITIONS",
     "AuthService",
     "SignedInDeviceService",

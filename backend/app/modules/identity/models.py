@@ -380,6 +380,44 @@ class Invitation(TimestampMixin, Base):
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class EmailChangeToken(TimestampMixin, Base):
+    """One half of a two-inbox email change.
+
+    A change is proven twice before it applies: the OLD address receives a link
+    that says "confirm you are moving", the NEW address receives a link that
+    says "confirm this mailbox is yours". Two rows, one per side, and the swap
+    happens only when BOTH are confirmed. That shape is what stops the two
+    failures a single-link flow allows: a stolen session silently moving the
+    account to an attacker's mailbox, and a typo moving it to a stranger's.
+
+    Shaped like EmailVerificationToken (hash validates, encrypted raw token only
+    while delivery is pending, leased retry state for the delivery worker) and a
+    GLOBAL pre-GUC possession table for the same reason: the confirmation runs
+    before any tenant context exists.
+    """
+
+    __tablename__ = "email_change_tokens"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    # "old" | "new" — which inbox this row was sent to.
+    side: Mapped[str] = mapped_column(String(3))
+    new_email: Mapped[str] = mapped_column(String(320))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    encrypted_token: Mapped[str] = mapped_column(Text)
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivery_failed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(String(255))
+
+
 class Workspace(TimestampMixin, IdMixin, Base):
     """Workspace — first level of the tenancy hierarchy (spec §151).
 

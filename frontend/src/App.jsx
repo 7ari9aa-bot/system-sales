@@ -60,6 +60,8 @@ const ChannelsSettings = lazy(() => import('@/pages/settings/ChannelsSettings'))
 const PosSettings = lazy(() => import('@/pages/settings/PosSettings'));
 const SecuritySettings = lazy(() => import('@/pages/settings/SecuritySettings'));
 const LoginSettings = lazy(() => import('@/pages/settings/LoginSettings'));
+const ChangeEmail = lazy(() => import('@/pages/settings/ChangeEmail'));
+const ConfirmEmailChange = lazy(() => import('@/pages/ConfirmEmailChange'));
 const PreferencesSettings = lazy(() => import('@/pages/settings/PreferencesSettings'));
 const NotificationPreferences = lazy(() => import('@/pages/settings/NotificationPreferences'));
 const SettingsSection = lazy(() => import('@/pages/settings/SettingsSection'));
@@ -110,6 +112,7 @@ const AuthRoutes = () => (
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/verify-email" element={<VerifyEmail />} />
       <Route path="/accept-invitation" element={<AcceptInvitation />} />
+      <Route path="/confirm-email-change" element={<ConfirmEmailChange />} />
       <Route path="*" element={<PageNotFound />} />
     </Routes>
   </LanguageProvider>
@@ -245,6 +248,7 @@ const DashboardRoutes = () => (
           <Route path="/settings/team/:section" element={<TeamSettings />} />
           <Route path="/settings/all" element={<UnifiedSettings />} />
           <Route path="/settings/security" element={<SecuritySettings />} />
+          <Route path="/settings/email" element={<ChangeEmail />} />
           {/* Section 18. The path is longer than the personal-security screen above on purpose:
               "my password and my devices" and "the shop's security policies" are two different
               screens, and merging them would put a workspace control on a personal page. */}

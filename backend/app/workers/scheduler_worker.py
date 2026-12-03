@@ -127,6 +127,12 @@ async def _deliver_email_verification_email() -> int:
     return await EmailVerificationEmailDelivery.run_once()
 
 
+async def _deliver_email_change_email() -> int:
+    from app.modules.identity.email_delivery import EmailChangeEmailDelivery
+
+    return await EmailChangeEmailDelivery.run_once()
+
+
 async def _lock_expired_trials() -> int:
     from app.modules.billing.services.trial_expiry import lock_expired_trials
 
@@ -223,6 +229,7 @@ async def _sync_whatsapp_template_status() -> int:
 GLOBAL_SWEEPERS: dict[str, tuple[timedelta, Callable[[], object]]] = {
     "password_reset_email": (timedelta(seconds=5), _deliver_password_reset_email),
     "email_verification_email": (timedelta(seconds=5), _deliver_email_verification_email),
+    "email_change_email": (timedelta(seconds=5), _deliver_email_change_email),
     "offboarding.purge": (timedelta(hours=1), _purge_expired_offboarding_tenants),
     # A free trial that ran out unpaid closes the business API (sign-in and billing stay open).
     # OFF unless settings.trial_lock_starts_at is set, and then only trials started after it.

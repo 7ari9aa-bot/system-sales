@@ -460,3 +460,35 @@ async def accept_invitation(body: schemas.AcceptInvitationRequest, session: DbSe
             for t, role in tenants
         ],
     )
+
+
+@router.post("/auth/email-change/request", status_code=202)
+async def request_email_change(
+    body: schemas.EmailChangeRequest,
+    request: Request,
+    session: DbSession,
+    user: CurrentUserDep,
+    response: Response,
+):
+    """Send one link to the current address and one to the new address.
+
+    The change applies only when both are confirmed. The current password is
+    required because a change moves the account's identity, and the swap signs
+    every other device out.
+    """
+    await service.EmailChangeService.request(
+        session,
+        user_id=user.id,
+        current_password=body.password,
+        new_email=str(body.email),
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return {"message": "Confirmation links were sent to both addresses."}
+
+
+@router.post("/auth/email-change/confirm")
+async def confirm_email_change(body: schemas.EmailChangeConfirm, session: DbSession, response: Response):
+    """Confirm one side; the swap runs when the other side is already confirmed."""
+    status = await service.EmailChangeService.confirm(session, token=body.token)
+    response.headers["Cache-Control"] = "no-store"
+    return {"status": status}
