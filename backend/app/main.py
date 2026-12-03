@@ -346,7 +346,12 @@ def _field_error_message(detail: object) -> str:
     (``app/modules/analytics/router.py``), so one code reads both the same way.
     """
     if isinstance(detail, str) and detail:
-        return detail
+        # A route that raises ``HTTPException("…")`` with a written English line is translated
+        # here, so a person never reads English from a 4xx: the code and the structured
+        # ``detail`` keep the original text for machines and logs.
+        from app.core.user_messages import arabic_for
+
+        return arabic_for(detail) or detail
     if isinstance(detail, list):
         parts: list[str] = []
         for item in detail:

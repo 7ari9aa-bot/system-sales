@@ -135,5 +135,15 @@ ARABIC_MESSAGES: dict[str, str] = {
 
 
 def arabic_for(message: str) -> str | None:
-    """The Arabic line for a canonical message, or ``None`` when it is internal."""
-    return ARABIC_MESSAGES.get(message)
+    """The Arabic line for a canonical message, or ``None`` when it is internal.
+
+    The identity catalogue is checked first (it is the older contract), then the commerce
+    catalogue, which carries the till, inventory, settings, reports, products, customers and
+    expenses messages — the ones a shop owner or cashier reads while working.
+    """
+    direct = ARABIC_MESSAGES.get(message)
+    if direct is not None:
+        return direct
+    from app.core.commerce_messages import arabic_for_commerce
+
+    return arabic_for_commerce(message)

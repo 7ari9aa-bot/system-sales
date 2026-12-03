@@ -84,6 +84,9 @@ extend-immutable-calls = [
 [tool.ruff.lint.per-file-ignores]
 # Template manifests carry their CSS design blocks as authored string
 # constants; reflowing a stylesheet would only obscure it.
+# A translation catalogue is a pair of sentences on one line: wrapping it would
+# separate the English line from its Arabic one, which is the thing being read.
+"app/core/commerce_messages.py" = ["E501"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
