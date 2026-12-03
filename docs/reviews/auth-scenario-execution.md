@@ -1200,3 +1200,30 @@ Resend ومحتواها عربي مقروء من `GET /emails/{id}`). لا تغ�
 لسه شغال، وفيه عناقيد `F` عند ٨٧–٨٨٪)، فالمطلوب قراءة الملخص وأسماء الاختبارات الفاشلة عند
 الاكتمال وتسجيل الأرقام في `local-postgres-suite`؛ (٢) سبب `scheduler_jobs_failed` عند `18:42Z`
 غير مفحوص؛ (٣) `turnstile-keys` بانتظار قرار المالك؛ (٤) `gap-closure-report` بعد إغلاق السويتة.
+
+## 43. نتيجة سويتة الباك الكاملة على Postgres المحلي (2026-12-03 20:13Z)
+
+التشغيل الكامل `pytest tests/ -q -p no:randomly` على Postgres ١٧ المحلي (قاعدة `sales`، الدور
+`sales_app`، `alembic upgrade head` من الصفر) انتهى أخيرًا بعد ٢٤٤٧٫٨٧ ثانية (٤٠:٤٧):
+
+**140 failed، 8324 passed، 4698 skipped، 1 deselected، 119 warnings.**
+
+هذه أول نتيجة كاملة حقيقية بدل تقديرات النسب، ولا اختبار محجوب بغياب قاعدة البيانات. توزّع
+الفشل مركّز لا عشوائي:
+
+| الملف | عدد الفشل |
+|---|---|
+| `tests/test_retention_policy_api.py` | 30 |
+| `tests/test_config_hardening.py` | 20 |
+| `tests/test_sales_chat_service.py` | 17 |
+| `tests/test_marketing_analytics_contracts.py` | 17 |
+| `tests/test_sales_chat_api.py` | 12 |
+| `tests/test_row_retention_policy.py` | 5 |
+| `tests/test_vision_indexing_sweep.py` | 4 |
+| `tests/test_order_idempotency.py` | 3 |
+| `tests/test_ai_contract.py` | 3 |
+| `tests/test_repo_hygiene.py`, `tests/test_module_boundaries.py`, `tests/test_migrations.py` | 2 لكل ملف |
+
+خمسة ملفات وحدها تحمل ٩٦ من ١٤٠ فشلًا (٦٩٪)، فالتسمية بالسبب تبدأ بها لا بتوزيع الجهد على ١٤٠
+اختبارًا. **لم يُسمَّ أي فشل بسببه بعد**، فمهمة `local-postgres-suite` تبقى مفتوحة حتى يُكتب
+السبب لكل عنقود ويُسجَّل هنا.
