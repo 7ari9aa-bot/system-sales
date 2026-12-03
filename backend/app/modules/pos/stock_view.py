@@ -191,6 +191,7 @@ class StockViewService:
         color: str | None = None,
         status: str | None = None,
         warehouse_id: UUID | None = None,
+        variant_id: UUID | None = None,
         default_reorder_level: int = DEFAULT_REORDER_LEVEL,
     ):
         """The filtered stock view, UNBOUNDED.
@@ -249,6 +250,11 @@ class StockViewService:
             )
             .order_by(Product.title, ProductVariant.sku, ProductVariant.id)
         )
+        if variant_id is not None:
+            # The route took no variant_id and the screen's row link therefore answered the
+            # whole catalogue (104 rows measured live for one variant): a filter the caller
+            # asked for and did not get reads exactly like "the stock changed".
+            query = query.where(ProductVariant.id == variant_id)
         if category_id is not None:
             query = query.where(Product.category_id == category_id)
         if brand_id is not None:
@@ -307,6 +313,7 @@ class StockViewService:
         color: str | None = None,
         status: str | None = None,
         warehouse_id: UUID | None = None,
+        variant_id: UUID | None = None,
         limit: int = 500,
         offset: int = 0,
         default_reorder_level: int = DEFAULT_REORDER_LEVEL,
@@ -326,6 +333,7 @@ class StockViewService:
             color=color,
             status=status,
             warehouse_id=warehouse_id,
+            variant_id=variant_id,
             default_reorder_level=default_reorder_level,
         )
         rows = (await session.execute(query.limit(limit).offset(offset))).all()
@@ -346,6 +354,7 @@ class StockViewService:
         color: str | None = None,
         status: str | None = None,
         warehouse_id: UUID | None = None,
+        variant_id: UUID | None = None,
     ) -> int:
         """How many rows the SAME filters match, without reading them."""
         if warehouse_id is not None:
@@ -361,6 +370,7 @@ class StockViewService:
             color=color,
             status=status,
             warehouse_id=warehouse_id,
+            variant_id=variant_id,
         )
         stmt = select(func.count()).select_from(query.order_by(None).subquery())
         return int((await session.execute(stmt)).scalar_one())

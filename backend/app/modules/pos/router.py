@@ -1305,6 +1305,7 @@ async def list_stock(
     color: Annotated[str | None, Query(max_length=40)] = None,
     status: Annotated[str | None, Query(pattern="^(in|low|out)$")] = None,
     warehouse_id: UUID | None = None,
+    variant_id: UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=1000)] = 500,
     offset: Annotated[int, Query(ge=0)] = 0,
 ):
@@ -1325,6 +1326,7 @@ async def list_stock(
         color=color,
         status=status,
         warehouse_id=warehouse_id,
+        variant_id=variant_id,
         limit=limit,
         offset=offset,
     )

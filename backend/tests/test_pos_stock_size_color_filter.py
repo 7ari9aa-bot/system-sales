@@ -96,3 +96,22 @@ async def test_the_count_uses_the_same_filters_as_the_page(db, tenant_ctx) -> No
     rows = await StockViewService.list_stock(db, tenant_ctx.tenant_id, size="M", limit=100)
     assert total == len(rows) == 1
     assert str(medium.id) == rows[0]["variant_id"]
+
+
+async def test_a_variant_filter_answers_that_variant_only(db, tenant_ctx) -> None:
+    """The row link's filter used to be ignored: one variant answered the whole catalogue.
+
+    Measured live on fihrist.world: `/pos/stock?variant_id=<one>` returned 104 rows. A filter
+    the caller asked for and did not get reads exactly like "the stock changed".
+    """
+    medium, large, _ = await _three_sizes(db, tenant_ctx)
+
+    rows = await StockViewService.list_stock(
+        db, tenant_ctx.tenant_id, variant_id=medium.id, limit=100
+    )
+
+    assert {r["variant_id"] for r in rows} == {str(medium.id)}
+    assert str(large.id) not in {r["variant_id"] for r in rows}
+    # The count reads the same builder, so a filtered export cannot disagree with its grid.
+    counted = await StockViewService.count_stock(db, tenant_ctx.tenant_id, variant_id=medium.id)
+    assert counted == 1
