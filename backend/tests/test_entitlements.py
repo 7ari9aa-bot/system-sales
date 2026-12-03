@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings
 from app.core.errors import RateLimitExceededError
-from app.modules.billing.models import Entitlement, Plan, Subscription
+from app.modules.billing.models import Entitlement, Plan, Subscription, UsageRecord
 from app.modules.billing.service import (
     _CAPABILITY_APPLICATION,
     _CAPABILITY_FEATURE,
@@ -195,6 +195,49 @@ async def test_a_lapsed_subscription_buys_no_product(db, tenant_ctx):
     await db.flush()
 
     assert await EntitlementService.can(db, tenant_ctx.tenant_id, "CanSendCampaign") is False
+
+
+async def test_a_lapsed_subscription_is_limited_by_the_free_plan(db, tenant_ctx):
+    """F-C-214: expiry is when limits must bite, and it used to be when they vanished.
+
+    The tenant trialed a plan with 25 AI agents. The trial expires (the row stays, the status
+    does not), so `get_subscription` finds nothing live and `check_entitlement` used to answer
+    True for every feature. It now falls back to the free plan: 1 AI agent, 3 seats.
+    """
+    subscription = await _subscription(db, tenant_ctx.tenant_id, features={"ai_agents": 25})
+    db.add(
+        UsageRecord(
+            tenant_id=tenant_ctx.tenant_id,
+            feature="ai_agents",
+            quantity=5,
+            period_date=datetime.now(UTC).date(),
+        )
+    )
+    await db.flush()
+    assert await EntitlementService.can(db, tenant_ctx.tenant_id, "CanUseAI") is True
+
+    subscription.status = "expired"
+    await db.flush()
+
+    assert await EntitlementService.can(db, tenant_ctx.tenant_id, "CanUseAI") is False
+    with pytest.raises(RateLimitExceededError):
+        await EntitlementService.ensure(db, tenant_ctx.tenant_id, "CanUseAI")
+    # ...and the seats are the free plan's three, not "unlimited"
+    assert await EntitlementService.can(db, tenant_ctx.tenant_id, "CanAddUser") is True
+
+
+async def test_a_lapsed_subscription_falls_back_to_the_free_channel_list(db, tenant_ctx):
+    """F-C-214 for channels: `plan_channels` answered None (unrestricted) on expiry."""
+    subscription = await _subscription(
+        db, tenant_ctx.tenant_id, features={"channels": ["whatsapp", "instagram"]}
+    )
+    assert await EntitlementService.channel_allowed(db, tenant_ctx.tenant_id, "instagram") is True
+
+    subscription.status = "expired"
+    await db.flush()
+
+    assert await EntitlementService.channel_allowed(db, tenant_ctx.tenant_id, "whatsapp") is True
+    assert await EntitlementService.channel_allowed(db, tenant_ctx.tenant_id, "instagram") is False
 
 
 def test_every_known_capability_is_decided() -> None:

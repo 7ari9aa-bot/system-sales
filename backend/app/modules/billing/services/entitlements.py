@@ -38,7 +38,11 @@ class EntitlementService:
         """
         subscription = await BillingService.get_subscription(session, tenant_id)
         if subscription is None:
-            return None
+            # F-C-214: an expired or cancelled subscription has a row, so it is on the free
+            # plan's channel list; only a tenant with no row at all is "not yet onboarded".
+            if not await BillingService.has_any_subscription(session, tenant_id):
+                return None
+            return (await BillingService.free_plan_features(session)).get("channels")
         plan = (
             await session.execute(select(Plan).where(Plan.id == subscription.plan_id))
         ).scalar_one_or_none()

@@ -158,6 +158,22 @@ class BillingService:
         """True when usage within limit; raises RateLimitExceededError otherwise."""
         subscription = await BillingService.get_subscription(session, tenant_id)
         if subscription is None:
+            # F-C-214: "no live subscription" is two different situations. A tenant that has
+            # never been sold anything is not onboarded and keeps unrestricted limits; a tenant
+            # whose trial expired or whose subscription was cancelled has a row, and it is
+            # downgraded to the free plan rather than promoted to "no limits".
+            if not await BillingService.has_any_subscription(session, tenant_id):
+                return True
+            limit = (await BillingService.free_plan_features(session)).get(feature)
+            if not isinstance(limit, int) or isinstance(limit, bool):
+                # The free plan does not cap this feature, so nothing is enforced.
+                return True
+            used = await BillingService.used_this_period(session, tenant_id, feature)
+            if used + requested > limit:
+                raise RateLimitExceededError(
+                    f"plan limit reached for {feature}",
+                    details={"used": used, "limit": limit, "plan": FREE_PLAN_CODE},
+                )
             return True
         entitlement = (
             await session.execute(
@@ -177,6 +193,19 @@ class BillingService:
                 details={"used": used, "limit": entitlement.limit_value},
             )
         return True
+
+    @staticmethod
+    async def free_plan_features(session: AsyncSession) -> dict:
+        """The free plan's `features` dict — the limits a lapsed subscription falls back to.
+
+        Read as its own statement so a caller cannot mistake "the plan row is missing in this
+        environment" for "the free plan has no limits": an empty dict means nothing is capped,
+        which is the same answer an unprovisioned plan gave before F-C-214, and never a crash.
+        """
+        plan = (
+            await session.execute(select(Plan).where(Plan.code == FREE_PLAN_CODE).limit(1))
+        ).scalar_one_or_none()
+        return dict(plan.features or {}) if plan is not None else {}
 
     @staticmethod
     async def used_this_period(session: AsyncSession, tenant_id: uuid.UUID, feature: str) -> int:
