@@ -74,3 +74,32 @@ def test_every_tender_path_asks_the_shop_not_the_profile() -> None:
     ], reads
     # four tender paths plus the helper's own definition
     assert source.count("PosService._enabled_methods(") >= 4
+
+
+def test_the_shop_method_list_is_defined_once_and_defaults_to_nothing() -> None:
+    """One definition, and an empty default.
+
+    The key shipped twice in the registry: an older row defaulting to all four methods and the
+    authoritative one defaulting to nothing. The settings screen lists definitions, so it showed
+    two contradictory rows for one key — and whichever row the engine resolved last is the one a
+    shop with no override would silently get. A default of all four would turn card payments on
+    for every shop that never asked for them; empty keeps the documented order (shop list, then
+    the profile, then cash).
+    """
+    from app.modules.settings.registry import REGISTRY, list_definitions
+
+    rows = [d for d in list_definitions() if d.key == "pos.payment_methods"]
+    assert len(rows) == 1, f"pos.payment_methods is defined {len(rows)} times"
+    assert rows[0].default == []
+    assert REGISTRY["pos.payment_methods"].default == []
+
+
+def test_no_setting_is_defined_twice() -> None:
+    """Every key appears once, so the screen and the engine read the same row."""
+    from collections import Counter
+
+    from app.modules.settings.registry import list_definitions
+
+    counts = Counter(d.key for d in list_definitions())
+    duplicated = {key: n for key, n in counts.items() if n > 1}
+    assert not duplicated, f"settings defined more than once: {duplicated}"

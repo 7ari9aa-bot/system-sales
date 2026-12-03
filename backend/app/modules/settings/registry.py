@@ -329,6 +329,7 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         "einvoice.branch_street",  # pos/eta_adapter.py::eta_branch
         "einvoice.branch_building_number",  # pos/eta_adapter.py::eta_branch
         "pos.take_payments",  # pos/service.py::record_sale
+        "pos.payment_methods",  # pos/service.py::_enabled_methods (sale, exchange, open-day)
         "pos.allow_record_only_sales",  # pos/service.py::record_sale
         "pos.allow_sale_on_account",  # pos/service.py::record_sale
         "pos.reference_required_methods",  # pos/service.py::record_sale
@@ -1090,30 +1091,6 @@ _reg(
             "When on, the cashier records how the customer paid (cash, card, transfer) and the "
             "change, and cash goes into the drawer ledger. When off, a sale is recorded only."
         ),
-    )
-)
-_reg(
-    SettingDef(
-        key="pos.payment_methods",
-        domain="pos",
-        type=SettingType.LIST,
-        default=["cash", "card", "wallet", "bank_transfer"],
-        scopes=(Scope.TENANT, Scope.BRANCH, Scope.POS_PROFILE),
-        audit=True,
-        branch_delegable=False,
-        segments=("retail",),
-        label_ar="وسائل الدفع المقبولة في المحل",
-        label_en="Payment Methods the Shop Accepts",
-        description_ar=(
-            "وسائل الدفع التي يقبلها المحل كله. كل كاشير يقدر يضيّق القائمة في ملفه لكن ما يقدرش "
-            "يفتح وسيلة أوقفها صاحب المحل. إيقاف وسيلة هنا يمنعها على كل الكاشير فوراً."
-        ),
-        description_en=(
-            "The payment methods the whole shop accepts. A till profile may narrow this list but "
-            "cannot add a method the owner switched off. Turning a method off here stops it on "
-            "every till at once."
-        ),
-        impact_level="high",
     )
 )
 _reg(
