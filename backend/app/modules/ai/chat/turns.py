@@ -542,6 +542,13 @@ def _schedule_title_upgrade(ctx, thread, user_row) -> None:
     if user_row.sequence_no != 1 or thread.title != fallback_title(user_row.content):
         return
 
+    # Plain values, captured while the request session is still open. The background task
+    # runs after that session is closed, so touching thread.* or user_row.* there raises
+    # DetachedInstanceError and the title is silently never written.
+    thread_id = thread.id
+    agent_id = thread.agent_id
+    question = user_row.content
+
     async def _run() -> None:
         from app.core.db import get_sessionmaker
         from app.modules.ai.budget import SHORT_TRANSACTION_FLAG
@@ -554,32 +561,38 @@ def _schedule_title_upgrade(ctx, thread, user_row) -> None:
             # waited out BUDGET_LOCK_WAIT_SECONDS and died with RateLimitExceededError while
             # the only other work in the shop was writing a title nobody waits for.
             background.sync_session.info[SHORT_TRANSACTION_FLAG] = True
-            await _upgrade_title(background, ctx, thread, user_row)
+            await _upgrade_title(background, ctx, thread_id, agent_id, question)
 
     task = asyncio.create_task(_run(), name="si.chat_title")
     _TITLE_TASKS.add(task)
     task.add_done_callback(_TITLE_TASKS.discard)
 
 
-async def _upgrade_title(session, ctx, thread, user_row) -> None:
+async def _upgrade_title(session, ctx, thread_id, agent_id, question) -> None:
     """Replace the plain first-question title with a model-written one. Best effort, AFTER the
-    answer is durable: whatever happens here the owner already has their reply."""
-    if user_row.sequence_no != 1 or thread.title != fallback_title(user_row.content):
-        return  # not the opening question, or the owner already renamed it
+    answer is durable: whatever happens here the owner already has their reply.
+
+    It receives ids and text, never ORM objects: this runs on its OWN session after the
+    request's session is closed, so a detached ``thread`` could not be written back anyway
+    (the assignment would be dirty on a closed session and the commit would save nothing)."""
     try:
-        from app.modules.ai.models import Agent
+        from app.modules.ai.models import Agent, AIChatThread
 
         await bind_tenant(session, ctx.tenant_id)
-        agent = await session.get(Agent, thread.agent_id)
+        agent = await session.get(Agent, agent_id)
         if agent is None:
             return
-        title = await model_title(session, ctx.tenant_id, agent, user_row.content)
-        if title:
-            await bind_tenant(session, ctx.tenant_id)
-            thread.title = title
-            await session.commit()
+        title = await model_title(session, ctx.tenant_id, agent, question)
+        if not title:
+            return
+        await bind_tenant(session, ctx.tenant_id)
+        thread = await session.get(AIChatThread, thread_id)
+        if thread is None or thread.title != fallback_title(question):
+            return  # gone, or the owner renamed it while the model was thinking
+        thread.title = title
+        await session.commit()
     except Exception:  # noqa: BLE001 - the answer is already saved
-        logger.warning("si.chat_title_failed thread=%s", thread.id, exc_info=True)
+        logger.warning("si.chat_title_failed thread=%s", thread_id, exc_info=True)
         try:
             await session.rollback()
         except Exception:  # noqa: BLE001

@@ -80,7 +80,9 @@ async def shop(db_url, admin_url, monkeypatch):
             # bought the products may not reach the sales chat: the thread lives under the sales
             # records (retail.core) and the route itself asks for ai.business_intelligence.
             # Buy both for THIS account so the
-            # test exercises the send path, not the gate.
+            # test exercises the send path, not the gate. Bound first: subscriptions is
+            # FORCE RLS, so an unbound session is refused even for its own tenant.
+            await bind_tenant(s, tenant_id)
             await s.execute(
                 sa.text(
                     "INSERT INTO subscriptions (id, tenant_id, plan_id, status) "
