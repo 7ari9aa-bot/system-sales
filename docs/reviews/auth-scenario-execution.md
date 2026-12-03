@@ -284,3 +284,26 @@ tests/test_email_delivery_imports.py
 **حالة النشر:** `GET https://fihrist.world/healthz` = `200` و`{"status":"ok","environment":"production"}` عند `16:00Z`. لكن الصحة لا تحمل معرّف الكوميت، فلا يمكن من الخارج إثبات أي إصدار يعمل؛ إثبات وصول `0bb9818` يحتاج لوحة Northflank أو فحص سلوكي (مثل صف الدعوة `7ari9aa+inviteprobe1`).
 
 **الجولة القادمة تبدأ بـ:** تركيب Postgres في الساندبوكس (`apt-get install postgresql` أو صورة محمولة) وتشغيل `alembic upgrade head` على قاعدة مؤقتة، ثم تشغيل الحزمة الكاملة للباك (١٣٬١٠٣) وأيضًا حزمة الفرونت (`npx vitest run`، آخر تشغيل كامل ٣٤٦ ملفًا / ٤٠٩٦ اختبارًا على `5c37468`) على `0bb9818` وتسجيل الرقمين في هذا الملف. بعدها فقط تُسجَّل صفوف المتصفح التي تحتاج حسابًا.
+
+## 18 — قاعدة بيانات محلية: Postgres اشتغل، والعائق الحقيقي كان مرآة apt
+
+قسم ١٧ سجّل أن العائق هو «مفيش Postgres في الساندبوكس». الجولة دي نصّبت واحدًا
+واتضح أن العائق الأول كان أصغر من كده: `apt-get` كان بيفشل على
+`http://deb.debian.org` لأن الساندبوكس لا يخرج إلا على HTTPS، والمرايا في
+`/etc/apt/sources.list.d/debian.sources` كانت `http`. بعد تحويل `URIs` إلى
+`https` نزلت الحزم عادي.
+
+ما تم:
+
+| الخطوة | النتيجة |
+|---|---|
+| `postgresql` + `postgresql-contrib` | PostgreSQL 15.20 مثبتة |
+| `initdb -A trust` في `/tmp/pgdata` | عنقود محلي جاهز |
+| التشغيل | `listen_addresses=127.0.0.1` وsocket على `/tmp` (بدون TCP كان asyncpg يرفض) |
+| الدور والقاعدة | `sales_app` بدور LOGIN، وقاعدة `sales` بمالكها |
+| الإعدادات | `ENVIRONMENT=local` و`JWT_SECRET` محلي لأن `production` يرفض إقلاعًا بلا سر |
+
+العائق التالي: أول migration تطلب `CREATE EXTENSION vector`، وحزمة
+`postgresql-15-pgvector` غير موجودة في فهرس bookworm المتاح هنا، فالحل بناء
+الإضافة من المصدر (يحتاج `postgresql-server-dev-15` و`make`) أو إيجاد الحزمة
+في مستودع PostgreSQL الرسمي.
