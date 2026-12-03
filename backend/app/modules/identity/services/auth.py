@@ -660,7 +660,15 @@ class AuthService:
             )
         ).scalar_one_or_none()
         if row is not None and row.revoked_at is None:
-            row.revoked_at = _now()
+            now = _now()
+            row.revoked_at = now
+            # Refreshing a just-revoked token is tolerated on purpose, so two tabs
+            # rotating at the same instant do not sign the person out. That grace
+            # would also hand a brand-new pair to the token the user just logged
+            # out, which makes "log out" mean "still signed in for a minute" on a
+            # shared machine. Expiring the row closes that door without touching
+            # rotation: a rotated row keeps its original expiry.
+            row.expires_at = now
 
     @staticmethod
     async def request_password_reset(session, *, email: str) -> None:
