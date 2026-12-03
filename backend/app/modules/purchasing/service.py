@@ -365,6 +365,43 @@ class CostService:
         return new
 
     @staticmethod
+    async def set_opening(
+        session: AsyncSession,
+        tenant_id: UUID,
+        variant_id: UUID,
+        *,
+        unit_cost: Decimal,
+    ) -> Decimal | None:
+        """Record a cost the shop typed itself, for a variant that has no cost yet.
+
+        The moving average is only born from a receipt, so a product whose opening balance was
+        entered by hand sat at ``avg_cost = NULL`` and every profit number for it read "unknown"
+        until the first delivery. When the merchant states the cost on the product form we write
+        it once here. It never overwrites a computed average, and it is appended to
+        ``variant_cost_history`` with ``received_quantity = 0`` and no purchase order, so a typed
+        cost can always be told apart from a delivered one.
+        """
+        row = await CostService._locked(session, tenant_id, variant_id)
+        if row.avg_cost is not None:
+            return None
+        on_hand = await CostService.total_on_hand(session, tenant_id, variant_id)
+        row.avg_cost = unit_cost
+        session.add(
+            VariantCostHistory(
+                tenant_id=tenant_id,
+                variant_id=variant_id,
+                old_avg_cost=None,
+                new_avg_cost=unit_cost,
+                on_hand_before=on_hand,
+                received_quantity=0,
+                unit_cost=unit_cost,
+                purchase_order_id=None,
+            )
+        )
+        await session.flush()
+        return unit_cost
+
+    @staticmethod
     async def history(
         session: AsyncSession, tenant_id: UUID, variant_id: UUID, *, limit: int = 100
     ) -> list[VariantCostHistory]:

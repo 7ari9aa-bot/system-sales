@@ -346,3 +346,123 @@ async def test_an_opening_balance_without_a_cost_stays_unknown_not_zero(db, tena
         .all()
     )
     assert rows and all(m.cost_value is None for m in rows)
+
+
+async def test_the_typed_unit_cost_becomes_the_average_cost_not_just_a_movement(db, tenant_ctx):
+    """التكلفة كانت بتتسجل مع حركة الرصيد الافتتاحي بس، والمتوسط المتحرك يفضل NULL لحد أول استلام
+    — فالتاجر يدخل تكلفته وتقرير الربح يقول «بلا تكلفة». دلوقتي التكلفة المكتوبة بتساوي المتوسط
+    مرة واحدة، وبسطر في تاريخ التكلفة يقول إنها مكتوبة مش مستلمة."""
+    from decimal import Decimal
+
+    from app.modules.purchasing.models import VariantCost, VariantCostHistory
+    from app.modules.purchasing.service import CostService
+
+    owner = await ctx_for(db, tenant_ctx, "owner")
+    wh = await _warehouse(db, tenant_ctx)
+    body = _body(warehouse_id=str(wh.id))
+    body["variants"][0]["unit_cost"] = "120.50"
+    body["variants"][1].pop("stock")  # بلا رصيد: التكلفة لسه بتتسجل
+
+    r = await _call(owner, "POST", "/api/v1/products/intake", body)
+    assert r.status_code == 201, r.text
+    first, second = (uuid.UUID(v["id"]) for v in r.json()["variants"])
+
+    assert await CostService.get(db, tenant_ctx.tenant_id, first) == Decimal("120.50")
+    assert await CostService.get(db, tenant_ctx.tenant_id, second) == Decimal("120.50")
+
+    rows = (
+        (
+            await db.execute(
+                select(VariantCostHistory).where(
+                    VariantCostHistory.tenant_id == tenant_ctx.tenant_id,
+                    VariantCostHistory.variant_id == first,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(rows) == 1
+    assert rows[0].old_avg_cost is None
+    assert rows[0].new_avg_cost == Decimal("120.50")
+    assert rows[0].received_quantity == 0
+    assert rows[0].purchase_order_id is None
+
+    cost_rows = (
+        (
+            await db.execute(
+                select(VariantCost).where(
+                    VariantCost.tenant_id == tenant_ctx.tenant_id,
+                    VariantCost.variant_id == second,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(cost_rows) == 1
+
+
+async def test_a_typed_cost_never_overwrites_a_computed_average(db, tenant_ctx):
+    """المتوسط المتحرك بيتحسب من الاستلامات؛ تكلفة مكتوبة بعد كده مش من حقها تمسحه."""
+    from decimal import Decimal
+
+    from app.modules.purchasing.models import VariantCost, VariantCostHistory
+    from app.modules.purchasing.service import CostService
+
+    owner = await ctx_for(db, tenant_ctx, "owner")
+    wh = await _warehouse(db, tenant_ctx)
+    r = await _call(owner, "POST", "/api/v1/products/intake", _body(warehouse_id=str(wh.id)))
+    assert r.status_code == 201, r.text
+    variant_id = uuid.UUID(r.json()["variants"][0]["id"])
+
+    db.add(
+        VariantCost(
+            id=uuid.uuid4(),
+            tenant_id=tenant_ctx.tenant_id,
+            variant_id=variant_id,
+            avg_cost=Decimal("90"),
+        )
+    )
+    await db.flush()
+
+    written = await CostService.set_opening(
+        db, tenant_ctx.tenant_id, variant_id, unit_cost=Decimal("300")
+    )
+    assert written is None
+    assert await CostService.get(db, tenant_ctx.tenant_id, variant_id) == Decimal("90")
+    history = (
+        (
+            await db.execute(
+                select(VariantCostHistory).where(
+                    VariantCostHistory.tenant_id == tenant_ctx.tenant_id,
+                    VariantCostHistory.variant_id == variant_id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert history == []
+
+
+async def test_a_cost_typed_on_the_simple_product_form_is_recorded_too(db, tenant_ctx):
+    """المسار التاني لإنشاء منتج (POST /products) كان بياخد السعر بس ويارث تكلفة صفر."""
+    from decimal import Decimal
+
+    from app.modules.purchasing.service import CostService
+
+    owner = await ctx_for(db, tenant_ctx, "owner")
+    body = {
+        "title": "بنطلون جينز",
+        "slug": f"j-{uuid.uuid4().hex[:10]}",
+        "price": "400",
+        "sku": f"J-{uuid.uuid4().hex[:8]}",
+        "cost": "210.25",
+    }
+    r = await _call(owner, "POST", "/api/v1/products", body)
+    assert r.status_code == 201, r.text
+    assert r.json()["cost"] == "210.25"
+    assert await CostService.get(
+        db, tenant_ctx.tenant_id, uuid.UUID(r.json()["variant_id"])
+    ) == Decimal("210.25")

@@ -78,6 +78,8 @@ class CreateProductRequest(BaseModel):
     attributes: dict | None = None
     price: Decimal | None = None  # convenience: creates the default variant
     sku: str | None = None
+    # تكلفة الوحدة اللي التاجر بيدخلها بنفسه: تسجّل المتوسط المتحرك مرة واحدة لو لسه مجهول.
+    cost: Decimal | None = Field(default=None, ge=0)
 
 
 class UpdateProductRequest(BaseModel):

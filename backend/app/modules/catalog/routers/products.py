@@ -204,6 +204,12 @@ async def intake_product(body: ProductIntakeRequest, ctx: WriteCtx):
         material=body.material,
     )
 
+    # تكلفة كتبها التاجر على مقاس واحد هي تكلفة الموديل: التاجر بيكتب التكلفة مرة واحدة على
+    # أول مقاس، ولو المقاسات التانية فضلت بلا تكلفة يبقى تقرير الربح بيقراها «بلا تكلفة» وهي
+    # معروفة عنده. فالتكلفة المكتوبة بتتوزّع على التركيبات اللي مدخلتش تكلفتها بنفسها، وأي
+    # تركيبة كتبت تكلفتها هي اللي تكسب.
+    typed_cost = next((v.unit_cost for v in body.variants if v.unit_cost is not None), None)
+
     made = []
     for v in body.variants:
         try:
@@ -241,6 +247,15 @@ async def intake_product(body: ProductIntakeRequest, ctx: WriteCtx):
         if v.reorder_level is not None:
             await StockLevelService.set_reorder_level(
                 ctx.session, ctx.tenant_id, variant.id, int(v.reorder_level)
+            )
+        # التكلفة المكتوبة بقت تساوي المتوسط المتحرك كمان، مش حركة بس: من غيرها تقرير الربح
+        # وتقييم المخزون يفضلوا «بلا تكلفة» لحد أول استلام، والتاجر يكون دخل التكلفة بالفعل.
+        cost = v.unit_cost if v.unit_cost is not None else typed_cost
+        if cost is not None:
+            from app.modules.purchasing.service import CostService
+
+            await CostService.set_opening(
+                ctx.session, ctx.tenant_id, variant.id, unit_cost=cost
             )
         if v.stock:
             await InventoryService.move(
@@ -320,6 +335,10 @@ async def create_product(ctx: WriteCtx, body: CreateProductRequest):
             title=body.title,
             price=body.price,
         )
+    if variant is not None and body.cost is not None:
+        from app.modules.purchasing.service import CostService
+
+        await CostService.set_opening(ctx.session, ctx.tenant_id, variant.id, unit_cost=body.cost)
     return {
         "id": str(product.id),
         "title": product.title,
@@ -328,6 +347,7 @@ async def create_product(ctx: WriteCtx, body: CreateProductRequest):
         "season": product.season,
         "material": product.material,
         "variant_id": str(variant.id) if variant else None,
+        "cost": str(body.cost) if body.cost is not None else None,
     }
 
 
