@@ -878,6 +878,47 @@ async def get_valuation(ctx: TenantCtxDep, warehouse_id: uuid.UUID | None = None
     }
 
 
+class SetUnitCostRequest(BaseModel):
+    variant_id: uuid.UUID
+    unit_cost: Decimal = Field(ge=0)
+
+
+@router.post("/costs/set")
+async def set_unit_cost(
+    body: SetUnitCostRequest,
+    ctx: TenantContext = Depends(require_permission("inventory:write")),
+):
+    """Record the cost the shop states for a variant that has none.
+
+    A product created with a price and no cost sat at ``avg_cost = NULL``, so its stock was
+    valued as free and its sales dropped out of the margin. The product form can only state a
+    cost while creating the product, so a shop that already has the item had no way to say what
+    it paid for it. This records that one cost: it never overwrites an average the books
+    computed, and it is appended to the cost history with ``received_quantity = 0`` so a typed
+    cost is always distinguishable from a delivered one. When the variant is already priced the
+    answer says so and returns the cost in force instead of silently changing it.
+    """
+    from app.modules.purchasing.service import CostService
+
+    current = await CostService.get(ctx.session, ctx.tenant_id, body.variant_id)
+    if current is not None:
+        return {"variant_id": str(body.variant_id), "unit_cost": str(current), "changed": False}
+    recorded = await CostService.set_opening(
+        ctx.session, ctx.tenant_id, body.variant_id, unit_cost=body.unit_cost
+    )
+    if recorded is None:
+        # The row was priced by another writer between the read and the write: report it, do not
+        # overwrite it.
+        current = await CostService.get(ctx.session, ctx.tenant_id, body.variant_id)
+        return {
+            "variant_id": str(body.variant_id),
+            "unit_cost": str(current) if current is not None else None,
+            "changed": False,
+        }
+    await ctx.session.commit()
+    return {"variant_id": str(body.variant_id), "unit_cost": str(recorded), "changed": True}
+
+
 @router.post("/costs/cover-missing")
 async def cover_missing_costs(
     ctx: TenantContext = Depends(require_permission("inventory:write")),
