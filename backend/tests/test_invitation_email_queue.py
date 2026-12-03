@@ -38,11 +38,29 @@ def test_the_sweep_is_registered_and_runs_often():
 
 
 def test_the_sweep_only_takes_rows_it_can_send():
-    source = inspect.getsource(InvitationEmailDelivery.run_once)
-    for guard in ("sent_at.is_(None)", "delivery_failed_at.is_(None)", "next_attempt_at <= now"):
-        assert guard in source, f"the invitation sweep dropped its {guard} guard"
+    """The filters moved from the sweep's ORM query into the claim function.
+
+    ``invitations`` is FORCE ROW LEVEL SECURITY and the worker holds no tenant,
+    so the ORM query returned zero rows forever; the claim is now a SECURITY
+    DEFINER function. The guards must still exist, so they are read from there.
+    """
+    claim = (
+        BACKEND / "migrations/versions/fe2026120304_invitation_delivery_claim.py"
+    ).read_text(encoding="utf-8")
+    for guard in (
+        "i.sent_at IS NULL",
+        "i.delivery_failed_at IS NULL",
+        "i.next_attempt_at <= now()",
+        "FOR UPDATE SKIP LOCKED",
+        "lease_expires_at IS NULL",
+    ):
+        assert guard in claim, f"the invitation claim dropped its {guard} guard"
     # An expired link is terminal: the token must not stay readable.
-    assert 'encrypted_token=""' in source
+    assert "SET encrypted_token = '', lease_expires_at = NULL" in claim
+    # The sweep must actually go through the claim, not around it.
+    source = inspect.getsource(InvitationEmailDelivery.run_once)
+    assert "public.claim_invitation_delivery()" in source
+    assert "public.finish_invitation_delivery(" in source
 
 
 def test_inviting_someone_enqueues_the_message():

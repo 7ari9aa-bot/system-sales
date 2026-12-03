@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
 
 import httpx
-from sqlalchemy import or_, select, update
+from sqlalchemy import or_, select, text, update
 
 from app.core.config import get_settings
 from app.core.db import SessionLocal
@@ -899,65 +899,30 @@ class InvitationEmailDelivery:
         if not settings.auth_email_delivery_configured:
             return 0
 
-        now = datetime.now(UTC)
+        # The claim is a SECURITY DEFINER function, not an ORM query: this
+        # process holds no tenant, and ``invitations`` is FORCE ROW LEVEL
+        # SECURITY, so a plain select here saw zero rows and the queue never
+        # moved. The function also brings back the workspace, inviter and role
+        # names, which the same isolation hides from us.
         async with SessionLocal() as session:
             async with session.begin():
-                await session.execute(
-                    update(Invitation)
-                    .where(
-                        Invitation.expires_at <= now,
-                        Invitation.status == "pending",
-                        Invitation.encrypted_token != "",
-                    )
-                    .values(encrypted_token="", lease_expires_at=None)
-                )
-                candidate = (
+                row = (
                     await session.execute(
-                        select(
-                            Invitation.id,
-                            Invitation.email,
-                            Invitation.encrypted_token,
-                            Invitation.attempts,
-                            Tenant.name,
-                            User.full_name,
-                            Role.code,
+                        text(
+                            "SELECT id, email, encrypted_token, attempts,"
+                            " workspace_name, inviter_name, role_code"
+                            " FROM public.claim_invitation_delivery()"
                         )
-                        .outerjoin(Tenant, Tenant.id == Invitation.tenant_id)
-                        .outerjoin(User, User.id == Invitation.invited_by_user_id)
-                        .outerjoin(Role, Role.id == Invitation.role_id)
-                        .where(
-                            Invitation.status == "pending",
-                            Invitation.sent_at.is_(None),
-                            Invitation.delivery_failed_at.is_(None),
-                            Invitation.encrypted_token != "",
-                            Invitation.expires_at > now,
-                            Invitation.next_attempt_at.is_not(None),
-                            Invitation.next_attempt_at <= now,
-                            or_(
-                                Invitation.lease_expires_at.is_(None),
-                                Invitation.lease_expires_at <= now,
-                            ),
-                        )
-                        .order_by(Invitation.next_attempt_at)
-                        .with_for_update(of=Invitation, skip_locked=True)
-                        .limit(1)
                     )
                 ).first()
-                if candidate is None:
-                    return 0
-                delivery_id, recipient, encrypted = candidate[0], candidate[1], candidate[2]
-                attempts = candidate[3]
-                workspace_name = candidate[4] or ""
-                inviter_name = candidate[5] or ""
-                role_label = candidate[6] or ""
-                await session.execute(
-                    update(Invitation)
-                    .where(Invitation.id == delivery_id)
-                    .values(
-                        attempts=attempts + 1,
-                        lease_expires_at=now + timedelta(seconds=_LEASE_SECONDS),
-                    )
-                )
+        if row is None:
+            return 0
+
+        delivery_id, recipient, encrypted = row[0], row[1], row[2]
+        attempts = row[3]
+        workspace_name = row[4] or ""
+        inviter_name = row[5] or ""
+        role_label = row[6] or ""
 
         try:
             token = get_envelope_store().decrypt(encrypted).value
@@ -970,18 +935,19 @@ class InvitationEmailDelivery:
                 role_label=role_label,
             )
         except EmailDeliveryError as exc:
+            retry_seconds = min(60 * (2**attempts), 3600) if exc.retryable else None
             async with SessionLocal() as session:
                 async with session.begin():
                     await session.execute(
-                        update(Invitation)
-                        .where(Invitation.id == delivery_id)
-                        .values(
-                            last_error=str(exc)[:255],
-                            next_attempt_at=datetime.now(UTC)
-                            + timedelta(seconds=min(60 * (2**attempts), 3600)),
-                            delivery_failed_at=None if exc.retryable else datetime.now(UTC),
-                            lease_expires_at=None,
-                        )
+                        text(
+                            "SELECT public.finish_invitation_delivery("
+                            ":delivery_id, false, :error, :retry_seconds)"
+                        ),
+                        {
+                            "delivery_id": delivery_id,
+                            "error": str(exc),
+                            "retry_seconds": retry_seconds,
+                        },
                     )
             logger.warning("invitation delivery failed: %s", exc)
             return 1
@@ -989,12 +955,7 @@ class InvitationEmailDelivery:
         async with SessionLocal() as session:
             async with session.begin():
                 await session.execute(
-                    update(Invitation)
-                    .where(Invitation.id == delivery_id)
-                    .values(
-                        sent_at=datetime.now(UTC),
-                        lease_expires_at=None,
-                        encrypted_token="",
-                    )
+                    text("SELECT public.finish_invitation_delivery(:delivery_id, true)"),
+                    {"delivery_id": delivery_id},
                 )
         return 1
