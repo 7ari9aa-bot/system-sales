@@ -1,6 +1,6 @@
 import StatusBadge from "@/cashier/components/ui-kit/StatusBadge";
 import { CELL_SUB, TD, TH } from "@/cashier/components/ui-kit/ledgerStyles";
-import { fmtDateTime, fmtInt, fmtMoney } from "@/cashier/lib/format";
+import { fmtDateTime, fmtInt, fmtMoneyOrDash } from "@/cashier/lib/format";
 
 // أعمدة سجل العمليات: العملية ومستندها، التفاصيل، القيمة، الموظف، والتاريخ.
 export default function activityLogColumns() {
@@ -30,11 +30,12 @@ export default function activityLogColumns() {
       headerClassName: TH,
       className: TD,
       // حركة المخزون كمية قطع وليست فلوسًا، فلا تُعرض بعملة.
+      // وردية اتقفلت من غير عدّ نقدي ملهاش قيمة: «—» مش «0.00» اللي بيبان كأنه مبلغ حقيقي.
       render: (r) =>
         r.quantity != null ? (
           <span className="num text-xs text-[#33322E]">{fmtInt(r.quantity)} قطعة</span>
         ) : (
-          <span className="num text-xs text-[#33322E]">{fmtMoney(r.amount)}</span>
+          <span className="num text-xs text-[#33322E]">{fmtMoneyOrDash(r.amount)}</span>
         ),
     },
     {
