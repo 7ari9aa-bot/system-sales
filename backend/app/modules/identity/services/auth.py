@@ -379,6 +379,9 @@ class AuthService:
             )
             raise PermissionDeniedError("account disabled")
 
+        await session.execute(
+            sa.text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user.id)}
+        )
         # An unverified account is refused at the door only when it has actually
         # been given a link to click. Accounts created while mail delivery was off
         # never received one, and locking them out would punish them for an outage
@@ -396,9 +399,6 @@ class AuthService:
             )
             raise EmailNotVerifiedError()
 
-        await session.execute(
-            sa.text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user.id)}
-        )
         membership = (
             await session.execute(
                 select(TenantUser)
