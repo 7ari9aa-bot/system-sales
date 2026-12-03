@@ -16,6 +16,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.core.db import bind_tenant
+from app.core.user_messages import ARABIC_MESSAGES
 from app.main import create_app
 from app.modules.identity import cookies as auth_cookies
 
@@ -217,7 +218,12 @@ async def test_cookie_post_without_the_csrf_header_is_refused(db, app_sessions_o
             json={"tenant_id": str(uuid.uuid4()), "refresh_token": None},
         )
     assert attempt.status_code == 403
-    assert "csrf" in attempt.json()["error"]["message"].lower()
+    # The gate still refuses; the wording a person reads is Arabic now, so the
+    # assertion keys on the catalogue line rather than an English substring.
+    assert (
+        attempt.json()["error"]["message"]
+        == ARABIC_MESSAGES["missing or mismatched csrf token"]
+    )
 
 
 async def test_cookie_post_with_the_matching_header_passes_the_gate(

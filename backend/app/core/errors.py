@@ -29,6 +29,8 @@ from __future__ import annotations
 from contextvars import ContextVar
 from typing import Any
 
+from app.core.user_messages import arabic_for
+
 # Request id published per-request (see app.main middleware); None outside a
 # request or when the edge middleware has not run.
 request_id_contextvar: ContextVar[str | None] = ContextVar("request_id", default=None)
@@ -192,10 +194,16 @@ def build_error_envelope(
 
 
 def build_error_body(exc: DomainError, request_id: str | None = None) -> dict[str, Any]:
-    """Unified error body: ``{error: {code, message, retryable, request_id}}`` plus ``details``."""
+    """Unified error body: ``{error: {code, message, retryable, request_id}}`` plus ``details``.
+
+    ``message`` is the one a person reads, so it is translated to Modern Standard
+    Arabic whenever the catalogue knows the canonical text. The exception itself
+    keeps the English line: that is what logs and tests key on, and it never
+    changes shape under them.
+    """
     return build_error_envelope(
         exc.code,
-        exc.message,
+        arabic_for(exc.message) or exc.message,
         retryable=exc.retryable,
         request_id=request_id,
         details=exc.details if exc.expose_details else None,
