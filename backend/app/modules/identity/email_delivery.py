@@ -910,7 +910,8 @@ class InvitationEmailDelivery:
                     await session.execute(
                         text(
                             "SELECT id, email, encrypted_token, attempts,"
-                            " workspace_name, inviter_name, role_code"
+                            " workspace_name, inviter_name, role_code,"
+                            " inviter_email"
                             " FROM public.claim_invitation_delivery()"
                         )
                     )
@@ -923,6 +924,7 @@ class InvitationEmailDelivery:
         workspace_name = row[4] or ""
         inviter_name = row[5] or ""
         role_label = row[6] or ""
+        inviter_email = row[7] or ""
 
         try:
             token = get_envelope_store().decrypt(encrypted).value
@@ -950,6 +952,23 @@ class InvitationEmailDelivery:
                         },
                     )
             logger.warning("invitation delivery failed: %s", exc)
+            # A permanent failure used to be silent: the row went terminal and
+            # nobody heard about it. The admin who sent the invite is the one
+            # person who can act, so tell them. Best effort: the queue outcome
+            # is already recorded above and must not depend on this send.
+            if retry_seconds is None and inviter_email:
+                try:
+                    await (sender or ResendEmailSender()).send_delivery_failure_notice(
+                        delivery_id=delivery_id,
+                        recipient=inviter_email,
+                        queue_label="دعوة عضو",
+                        failures=attempts,
+                        window_text="محاولات الطابور",
+                    )
+                except EmailDeliveryError as notice_exc:
+                    logger.warning(
+                        "invitation failure notice not sent: %s", notice_exc
+                    )
             return 1
 
         async with SessionLocal() as session:

@@ -76,3 +76,24 @@ def test_the_migration_adds_every_column_the_worker_reads():
     for column in ("encrypted_token", "next_attempt_at", "sent_at", "attempts", "lease_expires_at"):
         assert f'"{column}"' in migration, f"the migration does not add {column}"
     assert 'down_revision: str | None = "fe2026120302"' in migration
+
+
+def test_a_permanent_failure_tells_the_admin_who_sent_the_invite():
+    """The queue used to go quiet on a permanent failure.
+
+    A row that can never be retried is terminal: the token is cleared and the
+    invited person hears nothing. The admin who sent the invite can resend it, so
+    the sweep has to tell them, and the notice must carry the inviter's address
+    from the claim rather than a guess.
+    """
+    claim = (
+        BACKEND / "migrations/versions/fe2026120306_invitation_delivery_inviter_email.py"
+    ).read_text(encoding="utf-8")
+    assert "inviter_email text" in claim
+    assert "COALESCE(u.email, '')::text" in claim
+
+    source = inspect.getsource(InvitationEmailDelivery.run_once)
+    assert "send_delivery_failure_notice(" in source
+    assert "if retry_seconds is None and inviter_email:" in source
+    # The notice is best effort: a failure there must not lose the queue outcome.
+    assert "invitation failure notice not sent" in source
