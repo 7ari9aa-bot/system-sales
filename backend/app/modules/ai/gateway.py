@@ -179,6 +179,32 @@ def _redact_pii(messages: list[dict]) -> list[dict]:
     return redacted
 
 
+# Resolved alias -> provider config, keyed by tenant and alias, for a few seconds only.
+#
+# Every chat turn resolves the alias at least once, and the routed answer resolves it again on the
+# same turn's critical path — each resolution is a SELECT on a table that changes only when an
+# operator edits a model, i.e. never during a conversation. Measured on fihrist.world, the gap
+# between the read landing and the model request starting was 762 ms (trace a4cf5039), and this
+# lookup sat inside it. A five-second life is short enough that an edited model is picked up by the
+# next turn a person can notice, and long enough that a burst of questions pays for one read.
+#
+# Only the RESOLVED config is cached, never a failure: an unresolvable alias must keep raising so a
+# misconfigured tenant hears about it instead of being served a stale model.
+_MODEL_CONFIG_TTL_SECONDS = 5.0
+_MODEL_CONFIG_CACHE: dict[tuple[UUID, str], tuple[float, dict[str, Any]]] = {}
+
+
+def forget_model_config(tenant_id: UUID, alias: str | None = None) -> None:
+    """Drop the cached resolution for a tenant, so an edit is visible on the next call."""
+    stale = [
+        key
+        for key in _MODEL_CONFIG_CACHE
+        if key[0] == tenant_id and (alias is None or key[1] == alias)
+    ]
+    for key in stale:
+        _MODEL_CONFIG_CACHE.pop(key, None)
+
+
 async def resolve_model_config(
     session: AsyncSession, tenant_id: UUID, alias: str
 ) -> dict[str, Any]:
@@ -189,6 +215,18 @@ async def resolve_model_config(
     if alias not in ALIASES:
         raise ValidationError(f"unknown model alias: {alias}")
 
+    cached = _MODEL_CONFIG_CACHE.get((tenant_id, alias))
+    if cached is not None and (time.monotonic() - cached[0]) < _MODEL_CONFIG_TTL_SECONDS:
+        return dict(cached[1])
+
+    resolved = await _resolve_model_config_uncached(session, tenant_id, alias)
+    _MODEL_CONFIG_CACHE[(tenant_id, alias)] = (time.monotonic(), dict(resolved))
+    return resolved
+
+
+async def _resolve_model_config_uncached(
+    session: AsyncSession, tenant_id: UUID, alias: str
+) -> dict[str, Any]:
     row = (
         await session.execute(
             select(ModelConfig).where(
