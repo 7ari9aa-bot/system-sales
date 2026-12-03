@@ -353,3 +353,25 @@ C-03 | P2 | reports                | backend/app/modules/pos/router.py:860,878  
   تغيير الإعداد بيغيّر السلوك فعليًا على حساب غير معفى.
 - **P1 جديدة للواجهة (W-01):** مفيش دور اسمه «كاشير» في المحل، والدور اسمه `staff`. أي شاشة أو
   رسالة بتقول «كاشير» لازم توضح إنه `staff`، وأي دعوة بـ`role_code=cashier` هتفشل 400.
+
+## 9. إغلاق التغطية (السيناريوهات 16، 22، 36-38، 41-44، 45-48)
+
+القياس بحساب المالك وحساب الكاشير (`staff`: 9 صلاحيات = analytics:read، conversations:*، customers:*،
+inventory:read، orders:read/write، products:read — **بلا** finance:read وinventory:write وpos:override).
+
+| # | السيناريو | النتيجة | الحكم |
+|---|---|---|---|
+| 41 | كاشير يعمل حركة مخزون | **403** `missing permission: inventory:write` | يعمل |
+| 41b | كاشير يفتح جرد | **403** نفس السبب | يعمل |
+| 42 | كاشير يكتب إعداد | **403** `missing permission: settings:write` | يعمل |
+| 43 | كاشير يقرأ تقارير المخزون | **200** summary / dead-stock / low-stock / apparel-insights | يعمل — والـpayload فيه `variant_id, on_hand, days_inactive` بس، **مفيش أي حقل فلوس** |
+| 44 | عزل المحلات | لسه: المحل الواحد بس على الحساب، فالعزل بين محلين مش مقاس | مفتوح بسبب (محتاج محل تاني) |
+| 22 | جرد: عدّ + اعتماد بفرق | counts **200**، approve **200** بـ`adjusted: 1, clamped: 0, not_counted: 4`، والرصيد 37→**39** (+2) | يعمل |
+| 45 | بيع بعد إغلاق الوردية | **409** «the day has not been started: enter the drawer's opening balance first» | يعمل |
+| 46 | إعادة فتح اليوم | `open-day` **201** والجلسة `OPEN` | يعمل |
+| 36-38 | تقارير profit/dead-stock/sell-through | dead-stock وsummary وapparel-insights **200**؛ `reports/top-products` **422** بلا `since`؛ `reports/profit/by-variant` **404** (المسار مش موجود) | جزئي — مسار تقرير الربح اللي بتستخدمه الشاشة محتاج تحديده في الهدف الرابع |
+| 16 | مرتجع على فرع تاني | غير مقاس: المحل بمخزن واحد | مفتوح بسبب |
+| 47-48 | دفعة مكررة/تزامن | التكرار اتقاس على البيع والمرتجع (نفس الفاتورة / 409)؛ التزامن الحقيقي محتاج اختبار متوازي | جزئي |
+
+**G-02 (P2) — تسمية مسار تقرير الربح:** الشاشة بتنادي `/reports/profit/by-variant` وده بيرجع 404.
+لازم يتحول لمصدر الربح الفعلي أو يتشال، وأي فلتر بيفشل لازم يبان للمستخدم مش يرجّع فاضي.
