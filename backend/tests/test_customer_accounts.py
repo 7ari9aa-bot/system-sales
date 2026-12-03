@@ -231,3 +231,29 @@ async def test_one_shop_never_sees_anothers_customer_debts(two_tenants) -> None:
     assert await _in_tx(fb, tb, lambda s: S.statement(s, ta, cid)) == []
     attack = await _in_tx(fb, tb, lambda s: S.take_deposit(s, ta, cid, amount="5"))
     assert isinstance(attack, Exception)
+
+
+# ---------------------------------------------------------------------------------------------
+# F-C-201 — editing an account must not silently delete the credit limit.
+# ---------------------------------------------------------------------------------------------
+
+
+async def test_editing_an_account_without_a_credit_limit_keeps_the_limit(db, tenant_ctx) -> None:
+    """A PUT that only renames the note must not wipe the credit limit (F-C-201)."""
+    customer = await _customer(db, tenant_ctx)
+    await S.open_account(db, tenant_ctx.tenant_id, customer.id, credit_limit="500")
+
+    edited = await S.open_account(db, tenant_ctx.tenant_id, customer.id, note="terms re-confirmed")
+
+    assert D(str(edited.credit_limit)) == D("500.00")
+    assert edited.note == "terms re-confirmed"
+
+
+async def test_an_explicit_null_still_clears_the_credit_limit(db, tenant_ctx) -> None:
+    """Omitting the field keeps it; sending null on purpose still means 'no limit'."""
+    customer = await _customer(db, tenant_ctx)
+    await S.open_account(db, tenant_ctx.tenant_id, customer.id, credit_limit="500")
+
+    cleared = await S.open_account(db, tenant_ctx.tenant_id, customer.id, credit_limit=None)
+
+    assert cleared.credit_limit is None

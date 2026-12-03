@@ -27,6 +27,10 @@ from app.modules.errors import ConflictError, NotFoundError, ValidationError
 _ZERO = Decimal("0.00")
 
 
+# Distinguishes "credit_limit was not supplied" from "supply no limit" (F-C-201).
+_UNSET: object = object()
+
+
 class CustomerAccountService:
     @staticmethod
     async def open_account(
@@ -34,27 +38,37 @@ class CustomerAccountService:
         tenant_id: uuid.UUID,
         customer_id: uuid.UUID,
         *,
-        credit_limit: object = None,
+        credit_limit: object = _UNSET,
         note: str | None = None,
     ) -> CustomerAccount:
-        """Opt a customer in to credit. Calling it again edits the terms, it never duplicates."""
-        limit = None
-        if credit_limit is not None and str(credit_limit).strip() != "":
-            try:
-                limit = money(credit_limit, "credit_limit")
-            except AccountRuleError as exc:
-                raise ValidationError(str(exc)) from exc
-            if limit < 0:
-                raise ValidationError("credit_limit cannot be negative")
+        """Opt a customer in to credit. Calling it again edits the terms, it never duplicates.
+
+        ``credit_limit`` is only touched when it is actually supplied: an edit that renames the
+        note must not delete the limit (F-C-201). An explicit ``None`` still means "no limit".
+        """
+        limit: object = _UNSET
+        if credit_limit is not _UNSET:
+            limit = None
+            if credit_limit is not None and str(credit_limit).strip() != "":
+                try:
+                    limit = money(credit_limit, "credit_limit")
+                except AccountRuleError as exc:
+                    raise ValidationError(str(exc)) from exc
+                if limit < 0:
+                    raise ValidationError("credit_limit cannot be negative")
         await CustomerAccountService._require_customer(session, tenant_id, customer_id)
         row = await CustomerAccountService._locked(session, tenant_id, customer_id)
         if row is None:
             row = CustomerAccount(
-                tenant_id=tenant_id, customer_id=customer_id, credit_limit=limit, note=note
+                tenant_id=tenant_id,
+                customer_id=customer_id,
+                credit_limit=None if limit is _UNSET else limit,
+                note=note,
             )
             session.add(row)
         else:
-            row.credit_limit = limit
+            if limit is not _UNSET:
+                row.credit_limit = limit
             if note is not None:
                 row.note = note
         await session.flush()
