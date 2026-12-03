@@ -154,7 +154,12 @@ class AccountClosureService:
         blockers = await AccountClosureService._blockers(session, user_id)
         if blockers:
             names = "، ".join(blocker["tenant_name"] for blocker in blockers)
-            raise ValidationError(f"hand over or share ownership of these shops first: {names}")
+            # The shop names travel inside the Arabic sentence because the answer is
+            # shown to a shop owner on an Arabic screen; an English sentence here
+            # reached the screen raw, the same way the register answer once did.
+            raise ValidationError(
+                f"لا يمكن إغلاق الحساب قبل نقل ملكية هذه المتاجر أو مشاركتها: {names}"
+            )
 
         existing = (
             await session.execute(
