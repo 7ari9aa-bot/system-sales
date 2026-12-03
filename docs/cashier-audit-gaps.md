@@ -169,3 +169,49 @@ material, status, warehouse_id` بس — مفيش `size` ولا `color`. وأي 
 **I-03 (P2) — الموسم فاضي في الكتالوج.** فلتر الموسم شغال لكن كل المنتجات `season: None`،
 فأي سؤال موسمي هيرجع صفر. ده نقص بيانات من الإدخال مش عيب كود، ومسجّل هنا عشان يتغطى في
 تجربة المستخدم (هدف 4) كخطوة إدخال مطلوبة على المالك.
+
+## 4. مراجعة إعدادات المحل — كل إعدادات POS مقاسة حيًا (2026-12-03)
+
+16 إعداد في نطاق `pos.*` (من 134 تعريف في السجل). لكل واحد: تصفير التجاوز ← قراءة القيمة
+الافتراضية ← حفظ قيمة مختلفة ← قراءة التأكيد ← تصفير ← قراءة الرجوع.
+
+| الإعداد | النوع | الافتراضي | حفظ | قراءة | تصفير | رجع للافتراضي |
+|---|---|---|---|---|---|---|
+| pos.require_customer | bool | False | 200 | True | 200 | ✅ |
+| pos.cash_movement_limit | number | 0 | 200 | 1.0 | 200 | ✅ |
+| pos.max_discount_pct | number | None | 200 | 1.0 | 200 | ✅ |
+| pos.allow_hold_cart | bool | True | 200 | False | 200 | ✅ |
+| pos.return_max_days | number | 30 | 200 | 31.0 | 200 | ✅ |
+| pos.exchange_max_days | number | 0 | 200 | 1.0 | 200 | ✅ |
+| pos.return_restock_default | bool | True | 200 | False | 200 | ✅ |
+| pos.refund_cash_only | bool | False | 200 | True | 200 | ✅ |
+| pos.return_reasons | list | ['size', …] | 200 | AUDIT,TEST | 200 | ✅ |
+| pos.take_payments | bool | False | 200 | True | 200 | ✅ |
+| pos.allow_record_only_sales | bool | False | 200 | True | 200 | ✅ |
+| pos.settle_payment_methods | bool | False | 200 | True | 200 | ✅ |
+| pos.allow_sale_on_account | bool | False | 200 | True | 200 | ✅ |
+| pos.reference_required_methods | list | ['card', …] | 200 | AUDIT,TEST | 200 | ✅ |
+| pos.variance_reason_required | bool | True | 200 | False | 200 | ✅ |
+| pos.variance_approval_threshold | number | 0 | 200 | 1.0 | 200 | ✅ |
+
+**النتيجة: 16/16 حفظ وقراءة ورجوع للافتراضي.** القيم الافتراضية اللي اتسجلت في الجدول مهمة
+لأنها تكشف سلوك المصنع: الدفع متوقف افتراضيًا (`take_payments=False`)، البيع الآجل مقفول،
+`max_discount_pct=None` (يعني مفيش سقف خصم لحد ما صاحب المحل يحدده)، و`return_max_days=30`.
+
+### S-01 (P2) — تصفير الإعداد بيرفض طلب بلا جسم
+`DELETE /settings/{key}` بلا جسم بيرجع **422** (ResetSettingRequest بيلزم `scope`)، فلازم
+`{"scope":"tenant"}`. أي عميل بيبعت DELETE فاضي هيفشل برسالة مش واضحة، والواجهة الحالية
+بتبعت الجسم فمش متأثرة. الدليل: 16 نداء DELETE فاضي رجعوا 422 في الجولة الأولى، ونفس الـ16
+رجوعوا 200 لما اتبعت الجسم.
+
+### S-02 (P1 مفتوحة) — الحفظ مُثبت، والأثر على السلوك لسه محتاج حساب كاشير
+كل إعداد اتأكد إنه **بيتحفظ ويترجع**، لكن «هل بيغيّر السلوك فعلاً» اتقاس لواحد بس
+(`pos.max_discount_pct`) وطلع غير حاسم لأن المالك معفى من سقف الخصم بالتصميم
+(`service.py:1119` + `discount_override`). الباقي محتاج جولة بحساب كاشير بلا `pos:override`
+لقياس الأثر: سقف الخصم، `require_customer`، `allow_hold_cart`، `return_max_days`،
+`variance_approval_threshold`.
+
+### S-03 (ملاحظة معمارية) — الواجهة بتترسم من السجل مش من كود لكل إعداد
+`pages/settings/SettingsSection.jsx:239` بيقرا `useSettings({section, page})` ويعرض تعريفات
+السجل حسب `page`، فغياب اسم المفتاح من الـJSX مش معناه إن الإعداد بلا واجهة. التحقق الحقيقي
+للواجهة = إن صفحة كل إعداد بتعرضه فعلاً (بصريًا)، وده لسه في مهمة الـUX.
