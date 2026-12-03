@@ -78,6 +78,10 @@ _STATEMENTS: dict[str, tuple[str, str | None, str]] = {
         "SELECT COUNT(*) AS value, 0 AS money_value "
         "FROM orders o "
         "WHERE o.tenant_id = :tenant_id AND o.deleted_at IS NULL "
+        # A cancelled order is not a sale the shop made: a voided till receipt keeps its order
+        # row for the audit trail, so counting it made «آخر 3 أيام: 72 فاتورة» against the till's
+        # own 63. Same rule the shift close and the day report already use.
+        "AND o.status <> 'cancelled' "
         "AND COALESCE(o.placed_at, o.created_at) >= :start "
         "AND COALESCE(o.placed_at, o.created_at) < :end",
         "o",
