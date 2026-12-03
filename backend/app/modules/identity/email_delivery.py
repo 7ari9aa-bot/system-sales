@@ -978,3 +978,93 @@ class InvitationEmailDelivery:
                     {"delivery_id": delivery_id},
                 )
         return 1
+
+
+class SecurityNoticeDelivery:
+    """Leased consumer for the new-device and password-change notices.
+
+    Both templates have existed since the Arabic email pass and nothing called
+    them, so a sign-in from an unknown device and a completed password change
+    were silent. ``security_notices`` is the queue; this consumes it with the
+    same at-least-once shape as the token queues: claim one due row, send by
+    ``kind``, record success or a backoff. The claim and the finish are
+    SECURITY DEFINER functions because this process holds no tenant and the
+    table is FORCE ROW LEVEL SECURITY.
+
+    A notice carries no token and no link that expires, so an unknown ``kind``
+    is terminal rather than retried: retrying it forever would keep a row
+    nobody can send ahead of the real ones.
+    """
+
+    _KINDS = ("new_device", "password_changed")
+
+    @staticmethod
+    async def run_once(*, sender: ResendEmailSender | None = None) -> int:
+        settings = get_settings()
+        if not settings.auth_email_delivery_configured:
+            return 0
+
+        async with SessionLocal() as session:
+            async with session.begin():
+                row = (
+                    await session.execute(
+                        text(
+                            "SELECT id, email, kind, device_label, when_text,"
+                            " attempts FROM public.claim_security_notice()"
+                        )
+                    )
+                ).first()
+        if row is None:
+            return 0
+
+        notice_id, recipient, kind = row[0], row[1], row[2]
+        device_label, when_text, attempts = row[3] or "", row[4] or "", row[5]
+
+        def _finish(*, sent: bool, error: str | None = None, retry: int | None = None):
+            return (
+                "SELECT public.finish_security_notice("
+                ":notice_id, :sent, :error, :retry_seconds)"
+            ), {
+                "notice_id": notice_id,
+                "sent": sent,
+                "error": error,
+                "retry_seconds": retry,
+            }
+
+        if kind not in SecurityNoticeDelivery._KINDS:
+            sql, params = _finish(sent=False, error=f"unknown notice kind: {kind}")
+            async with SessionLocal() as session:
+                async with session.begin():
+                    await session.execute(text(sql), params)
+            logger.warning("security notice %s has unknown kind %r", notice_id, kind)
+            return 1
+
+        try:
+            active = sender or ResendEmailSender()
+            if kind == "new_device":
+                await active.send_new_device_alert(
+                    delivery_id=notice_id,
+                    recipient=recipient,
+                    device_label=device_label,
+                    when_text=when_text,
+                )
+            else:
+                await active.send_password_changed(
+                    delivery_id=notice_id, recipient=recipient
+                )
+        except EmailDeliveryError as exc:
+            retry_seconds = min(60 * (2**attempts), 3600) if exc.retryable else None
+            sql, params = _finish(
+                sent=False, error=str(exc), retry=retry_seconds
+            )
+            async with SessionLocal() as session:
+                async with session.begin():
+                    await session.execute(text(sql), params)
+            logger.warning("security notice delivery failed: %s", exc)
+            return 1
+
+        sql, params = _finish(sent=True)
+        async with SessionLocal() as session:
+            async with session.begin():
+                await session.execute(text(sql), params)
+        return 1

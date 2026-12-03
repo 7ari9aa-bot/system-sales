@@ -160,6 +160,18 @@ async def _deliver_invitation_email() -> int:
     return await InvitationEmailDelivery.run_once()
 
 
+async def _deliver_security_notice_email() -> int:
+    # New-device and password-changed notices: a global sweeper for the same
+    # reason as the other queues, since security_notices is FORCE ROW LEVEL
+    # SECURITY and this process holds no tenant.
+    from app.modules.identity.email_delivery import SecurityNoticeDelivery
+
+    count = await SecurityNoticeDelivery.run_once()
+    if count:
+        logger.info("auth.security_notice_email_sent count=%s", count)
+    return count
+
+
 async def _lock_expired_trials() -> int:
     from app.modules.billing.services.trial_expiry import lock_expired_trials
 
@@ -258,6 +270,7 @@ GLOBAL_SWEEPERS: dict[str, tuple[timedelta, Callable[[], object]]] = {
     "email_verification_email": (timedelta(seconds=5), _deliver_email_verification_email),
     "email_change_email": (timedelta(seconds=5), _deliver_email_change_email),
     "invitation_email": (timedelta(seconds=5), _deliver_invitation_email),
+    "security_notice_email": (timedelta(seconds=5), _deliver_security_notice_email),
     "account_closure_sweep": (timedelta(minutes=15), _execute_account_closures),
     "offboarding.purge": (timedelta(hours=1), _purge_expired_offboarding_tenants),
     # A free trial that ran out unpaid closes the business API (sign-in and billing stay open).
