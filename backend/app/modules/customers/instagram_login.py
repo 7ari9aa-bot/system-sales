@@ -170,8 +170,8 @@ async def exchange_and_connect(
     # personal account that will fail on the first send.
     if account["account_type"].upper() not in ("BUSINESS", "MEDIA_CREATOR", "CREATOR"):
         raise ValidationError(
-            "الحساب ده مش حساب احترافي على إنستجرام. حوّله لحساب Business أو Creator من إعدادات "
-            "إنستجرام، وبعدها اربطه من هنا."
+            "هذا الحساب ليس حسابًا احترافيًا على إنستغرام. حوّله إلى حساب "
+            "Business أو Creator من إعدادات إنستجرام، وبعدها اربطه من هنا."
         )
 
     provider = "instagram"
@@ -240,7 +240,7 @@ async def exchange_and_connect(
     except Exception as exc:  # a unique-index clash means another workspace owns this account
         logger.warning("instagram_login.save_failed error=%s", type(exc).__name__)
         raise ValidationError(
-            "الحساب ده مربوط بمكان تاني بالفعل. افصل الربط القديم الأول."
+            "هذا الحساب مرتبط بمكان آخر بالفعل. افصل الربط القديم أولًا."
         ) from exc
 
     display = account["username"] or account["name"] or account["user_id"]

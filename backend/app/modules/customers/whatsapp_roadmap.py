@@ -44,7 +44,7 @@ ROADMAP: dict[str, dict[str, Any]] = {
         "eligibility": "Meta decides per number; the signup finishes with "
         "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING",
         "evidence": "Meta, 'WhatsApp Business app coexistence' — available per number, not per app",
-        "action": "أكمل التسجيل واختار التطبيق؛ لو ميتا رفضت الرقم، سببها هو اللي هيظهر",
+        "action": "أكمل التسجيل واختر التطبيق؛ إذا رفضت ميتا الرقم، فسيظهر سببها",
         "built": True,
     },
     "calls": {
@@ -60,7 +60,7 @@ ROADMAP: dict[str, dict[str, Any]] = {
         "state": ACCOUNT_INELIGIBLE,
         "eligibility": "the business account must be approved for the Groups API",
         "evidence": "Meta, 'Groups API' — eligibility per business account",
-        "action": "اطلب الأهلية من ميتا؛ مفيش إعداد في فِهرست يفتحها",
+        "action": "اطلب الأهلية من ميتا؛ لا يوجد إعداد في فِهرست يفتحها",
         "built": False,
     },
     "marketing_messages": {

@@ -1,6 +1,6 @@
 # Settings Registry Specification
 
-> Source of truth: `backend/app/modules/settings/registry.py` — 134 settings.
+> Source of truth: `backend/app/modules/settings/registry.py` — 135 settings.
 > This document is **generated** from the code by `backend/scripts/dev/gen_registry_spec.py`.
 > If the code and this table disagree, the code wins; run the script to regenerate.
 
@@ -51,7 +51,7 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 | `capability.serial_tracking` | bool | false | TENANT, WORKSPACE | normal | validated | — | — | — | — | all |
 | `capability.weight_scale` | bool | false | TENANT, WORKSPACE | normal | validated | — | — | — | — | all |
 
-## POS / Cashier (16 settings)
+## POS / Cashier (17 settings)
 
 | Key | Type | Default | Scopes | Sens. | Apply | Min | Max | Enforced | Allowed | Segments |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -66,9 +66,10 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 | `pos.return_reasons` | list | `[size, defect, changed_mind, wrong_item]` | TENANT | normal | validated | — | — | ✅ | — | all |
 | `pos.take_payments` | bool | false | TENANT, BRANCH, POS_PROFILE | normal | validated | — | — | ✅ | — | retail |
 | `pos.allow_record_only_sales` | bool | false | TENANT, BRANCH, POS_PROFILE | normal | validated | — | — | ✅ | — | retail |
+| `pos.payment_methods` | list | `[]` | TENANT, BRANCH, POS_PROFILE | normal | validated | — | — | ✅ | — | retail |
 | `pos.settle_payment_methods` | bool | false | TENANT, BRANCH, POS_PROFILE | normal | validated | — | — | ✅ | — | retail |
 | `pos.allow_sale_on_account` | bool | false | TENANT, BRANCH, POS_PROFILE | normal | validated | — | — | ✅ | — | retail |
-| `pos.reference_required_methods` | list | `[card, bank_transfer, wallet]` | TENANT, BRANCH, POS_PROFILE | normal | validated | — | — | ✅ | — | retail |
+| `pos.reference_required_methods` | list | `[]` | TENANT, BRANCH, POS_PROFILE | normal | validated | — | — | ✅ | — | retail |
 | `pos.variance_reason_required` | bool | true | TENANT, BRANCH, POS_PROFILE | normal | validated | — | — | ✅ | — | retail |
 | `pos.variance_approval_threshold` | number | 0 | TENANT, BRANCH, POS_PROFILE | normal | validated | 0 | 1000000 | ✅ | — | retail |
 
@@ -187,7 +188,7 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 
 | Key | Type | Default | Scopes | Sens. | Apply | Min | Max | Enforced | Allowed | Segments |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `analytics_agent.enabled` | bool | false | TENANT | normal | validated | — | — | ✅ | — | all |
+| `analytics_agent.enabled` | bool | true | TENANT | normal | validated | — | — | ✅ | — | all |
 | `analytics_agent.default_period` | enum | `30d` | TENANT | normal | validated | — | — | ✅ | 7d, 30d, 90d, ytd, all | all |
 | `analytics_agent.include_branches` | list | `[]` | TENANT | normal | validated | — | — | ✅ | — | all |
 | `analytics_agent.min_confidence` | number | 0.7 | TENANT | normal | validated | 0.0 | 1.0 | ✅ | — | all |

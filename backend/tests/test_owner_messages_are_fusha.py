@@ -23,7 +23,8 @@ from app.modules.ai.routers.owner_memory import _MESSAGES
 _COLLOQUIAL = (
     "مش", "ده", "دي", "بتاع", "بتاعة", "دلوقتي", "عشان", "لسه", "مفيش", "حاجة",
     "بيحمّل", "دوس", "فاضل", "أيوه", "هت", "بتت", "زي", "كمان", "النهاردة",
-    "إيه", "فين", "مقدرتش", "اتنسخ", "بجهّز", "بحلّل", "بسمعك", "اتكلم", "قولي", "شغّلها", "بعدين", "خلاص", "بقى", "كده", "اللي",
+    "إيه", "فين", "مقدرتش", "اتنسخ", "بجهّز", "بحلّل", "بسمعك", "اتكلم", "قولي",
+    "شغّلها", "بعدين", "خلاص", "بقى", "كده", "اللي",
     "مينفعش", "مالوش", "مالهاش", "ملهاش", "محدش", "بيبقى", "هيبقى", "هتوصل",
     "بيتّها", "بيتها", "اتضاف", "اتضافت", "اتغيرت", "اتمسحت", "اتسلّم", "اتسلم",
     "اتشالت", "اتوقف", "اتوقفت", "اتسجّل", "اتسجل", "اتقفلت", "اتفتح", "اتباعت",
@@ -40,14 +41,16 @@ _PASSIVE = re.compile(rf"(?<!{_WORD})ات{_WORD}{{2,}}(?!{_WORD})")
 _FUSHA_AT = {
     "اتحاد", "اتصال", "اتفاق", "اتجاه", "اتساع", "انتشار", "انتظام", "اتقان",
     "اتمام", "انتقال", "انطباق", "انخفاض", "اترك", "اتركه", "اتاوة", "اتوبيس",
-    "انتباه", "انتهاء", "انتظار", "اتنين", "اتصل", "اتبع", "اتركها", "اتركه",
-    "اتمنى", "اتساع", "اتقان",
+    "انتباه", "انتهاء", "انتظار", "اتنين", "اتصل", "اتبع", "اتركها", "اتمنى",
 }
 # نفي عامي: «ما … ش» — الفصحى «لم …» أو «ما …».
 _NEG = re.compile(rf"(?<!{_WORD})ما\s*{_WORD}{{2,}}ش(?!{_WORD})")
 
 # نصوص عامة (تسويق/مقالات) مش شاشة يقرأها صاحب المحل أو الموظف، ومستثناة بقرار مكتوب.
 _UI_EXCLUDED_DIRS = ("frontend/src/lib/blog/",)
+
+# مسارات الـAPI اللي رسائلها بتوصل للمستخدم في الشاشات.
+_API_MODULES = ("pos", "inventory", "customers", "expenses", "settings", "reports", "products")
 _WORD = r"[\u0621-\u064A\u064B-\u0652]"
 _MARKERS = [re.compile(rf"(?<!{_WORD}){w}(?!{_WORD})") for w in _COLLOQUIAL]
 
@@ -106,9 +109,31 @@ def _ui_messages() -> dict[str, str]:
     return messages
 
 
-@pytest.mark.parametrize("source", ["backend", "ui"])
+def _api_messages() -> dict[str, str]:
+    """رسائل الـAPI العربية من ملفات المسارات نفسها، لا من نسخة مكررة."""
+    root = Path(__file__).resolve().parents[2]
+    modules = root / "backend/app/modules"
+    messages: dict[str, str] = {}
+    for name in _API_MODULES:
+        for path in sorted((modules / name).rglob("*.py")):
+            text = _strip_comments(path.read_text(encoding="utf-8"))
+            rel = path.relative_to(root).as_posix()
+            for literal in re.findall(r'"((?:[^"\\\n]|\\.)*)"|\'((?:[^\'\\\n]|\\.)*)\'', text):
+                value = literal[0] or literal[1]
+                if value and re.search(r"[\u0600-\u06FF]", value):
+                    messages[f"{rel}:{value[:32]}"] = value
+    assert len(messages) > 100, "رسائل الـAPI ما اتقريتش صح — الحارس بيفحص نفسه الأول"
+    return messages
+
+
+@pytest.mark.parametrize("source", ["backend", "ui", "backend_api"])
 def test_every_owner_facing_message_is_fusha(source: str) -> None:
-    messages = _backend_messages() if source == "backend" else _ui_messages()
+    if source == "backend":
+        messages = _backend_messages()
+    elif source == "ui":
+        messages = _ui_messages()
+    else:
+        messages = _api_messages()
 
     offenders = {name: _colloquial_hits(text) for name, text in messages.items()}
     offenders = {k: v for k, v in offenders.items() if v}
@@ -125,6 +150,8 @@ def test_the_guard_can_actually_see_the_messages() -> None:
     assert len(ui) > 2000, f"الواجهة اتقريت ناقصة: {len(ui)}"
     assert any(k.startswith("ar.js:pos.") for k in ui)
     assert any(k.startswith("frontend/src/cashier/") for k in ui)
+    api = _api_messages()
+    assert any("/settings/registry.py" in k for k in api), "رسائل إعدادات المحل ما اتقريتش"
     # النص العامي المرفوع من الشاشات بيتمسك، والفصحى اللي فيها حروف شبه العلامات ما بتتمسكش.
     assert _colloquial_hits("الدرج اتفتح — وردية موفقة.")
     assert _colloquial_hits("اتحدّثت الصورة الشخصية.")

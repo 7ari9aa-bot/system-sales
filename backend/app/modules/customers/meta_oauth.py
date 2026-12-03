@@ -874,9 +874,9 @@ async def _meta_exchange_and_connect(
             # Nothing the operator can run this channel on. Indexing here raised IndexError, which
             # the popup showed as an unknown failure instead of telling them why.
             raise ValidationError(
-                "مفيش صفحة عندك صلاحية إدارتها لهذه القناة. اطلب من مالك الصفحة صلاحية "
+                "لا توجد صفحة تملك صلاحية إدارتها لهذه القناة. اطلب من مالك الصفحة صلاحية "
                 + ("MANAGE" if provider == "facebook" else "MESSAGING أو MANAGE")
-                + " ثم جرّب تاني."
+                + " ثم حاول مرة أخرى."
             )
         return await _connect_page(
             session,
