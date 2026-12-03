@@ -808,6 +808,14 @@ async def main() -> None:
     conn = await asyncpg.connect(dsn, timeout=20)
     try:
         await setup_app_role(conn, app_password)
+        # Seed the reference data BEFORE the RLS/lock-down block. The block
+        # revokes INSERT/UPDATE/DELETE on permissions and roles from
+        # sales_app, and the foreign-key check on role_permissions runs
+        # `SELECT ... FOR KEY SHARE` on permissions as that table's OWNER
+        # (sales_app) — a row lock needs UPDATE, so seeding after the
+        # revoke fails with "permission denied for table permissions"
+        # even when the whole script runs as postgres.
+        await seed(conn)
         statements = _rls_statements()
         for stmt in statements:
             await conn.execute(stmt)
@@ -846,7 +854,6 @@ async def main() -> None:
         await conn.execute(
             "GRANT EXECUTE ON FUNCTION public.resolve_eta_notification_device(text) TO sales_app"
         )
-        await seed(conn)
         # System infrastructure tables RLS policies
         infra_rls_sql = """
         DO $$
