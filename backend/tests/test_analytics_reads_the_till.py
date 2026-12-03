@@ -12,8 +12,11 @@ What is pinned here:
    adds an order that never reached the till, guarded so an order that DID reach
    it is not counted twice.
 2. A voided invoice is not a sale (the till's own day report already says so).
-3. ``refunded_amount`` sums the till's return lines AND still adds a web refund,
-   with the same one-sided guard, so a return is counted exactly once.
+3. ``refunded_amount`` sums the till's return lines AND still adds a web refund. The
+   guard is the SALE receipt, not the return receipt: an order sold at the till is
+   counted entirely by the till (its card reversal's refund row hangs off the original
+   sale's payment, while the return receipt has an order of its own — guarding on the
+   return receipt counted 5,198.91 against the till's 4,007.43, measured live).
 """
 
 from __future__ import annotations
@@ -83,8 +86,9 @@ async def test_refunded_money_reads_the_tills_return_lines_once():
     assert "pos_return_lines" in sql, "a till return never appears in the refunds table"
     assert "rl.refund_total" in sql, "a till return is priced on its own return line"
     assert "from refunds" in sql, "a web refund must still count"
-    assert "not exists" in sql and "pr.kind = 'return'" in sql, (
-        "a return would be counted twice"
+    assert "not exists" in sql and "pr.kind = 'sale'" in sql, (
+        "a till-sold order's return would be counted twice: the till's return lines "
+        "already carry it, and the card reversal's refund row hangs off the SALE's payment"
     )
 
 
@@ -98,3 +102,46 @@ async def test_the_mutation_that_drops_the_till_is_caught():
         assert "pos_receipts" in _squash(
             "SELECT COALESCE(SUM(amount), 0) FROM order_payments WHERE tenant_id = :tenant_id"
         )
+
+
+class _SeriesSession:
+    """Answers every bucket query with no rows and keeps the statements in order."""
+
+    def __init__(self) -> None:
+        self.statements: list[tuple[str, dict]] = []
+
+    async def execute(self, statement, params=None):  # noqa: ANN001
+        self.statements.append((_squash(str(statement)), params or {}))
+        return _Rows()
+
+
+class _Rows:
+    def all(self):
+        return []
+
+    def first(self):
+        return None
+
+    def scalar_one(self):
+        return 0
+
+
+async def test_the_daily_series_buckets_the_tills_money_not_the_webs_payments():
+    """The dashboard's day card is the series: it must read the till like the total does."""
+    session = _SeriesSession()
+    await revenue_reader.daily_revenue_series(session, TENANT, since=SINCE, until=UNTIL)
+
+    gross_sql = next(sql for sql, _ in session.statements if "as day" in sql and "sum(" in sql)
+    assert "pos_receipts" in gross_sql, "the day series still sums the web's payments only"
+    assert "o.grand_total" in gross_sql, "a till sale's money lives on the invoice"
+    assert "not exists" in gross_sql and "pr.kind = 'sale'" in gross_sql, (
+        "an order that reached the till would be counted twice in the series"
+    )
+    assert "cancelled" in gross_sql, "a voided invoice is not a sale in the series either"
+    assert ":tz as text" in gross_sql, "the series must bucket in the merchant's zone"
+
+    refund_sql = next(sql for sql, _ in session.statements if "pos_return_lines" in sql)
+    assert "rl.refund_total" in refund_sql and "from refunds" in refund_sql
+    assert "not exists" in refund_sql and "pr.kind = 'return'" in refund_sql, (
+        "a till return would be counted twice in the series"
+    )

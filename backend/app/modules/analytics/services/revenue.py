@@ -159,11 +159,18 @@ async def refunded_amount(
                        AND f.status IN {_REFUND_STATUSES}
                        AND COALESCE(f.processed_at, f.created_at) >= :since
                        AND COALESCE(f.processed_at, f.created_at) < :until
+                       -- An order that was SOLD at the till is counted entirely by the
+                       -- till: its return lines already carry the money that came back,
+                       -- and the refund row the till writes for a card reversal hangs
+                       -- off the ORIGINAL sale's payment while the return receipt has an
+                       -- order of its own. Guarding on the return receipt therefore missed
+                       -- it and counted 5,198.91 against the till's 4,007.43 (measured live);
+                       -- guarding on the sale receipt counts each order from one source.
                        AND NOT EXISTS (
                            SELECT 1 FROM pos_receipts pr
                             WHERE pr.tenant_id = p.tenant_id
                               AND pr.order_id = p.order_id
-                              AND pr.kind = 'return'
+                              AND pr.kind = 'sale'
                        )
                    ) refunded
             """
@@ -239,13 +246,32 @@ async def daily_revenue_series(
     gross = await analytics_service._sum_by_bucket(
         session,
         f"""
-        SELECT date_trunc('day', paid_at AT TIME ZONE CAST(:tz AS text)) AS day,
-               COALESCE(SUM(amount), 0) AS value
-          FROM order_payments
-         WHERE tenant_id = :tenant_id
-           AND status IN {_GROSS_PAYMENT_STATUSES}
-           AND paid_at >= :since
-           AND paid_at < :until
+        SELECT date_trunc('day', money.at AT TIME ZONE CAST(:tz AS text)) AS day,
+               COALESCE(SUM(money.amount), 0) AS value
+          FROM (
+                SELECT r.issued_at AS at, o.grand_total AS amount
+                  FROM pos_receipts r
+                  JOIN orders o ON o.id = r.order_id AND o.tenant_id = r.tenant_id
+                 WHERE r.tenant_id = :tenant_id
+                   AND r.kind = 'sale'
+                   AND o.status <> 'cancelled'
+                   AND o.deleted_at IS NULL
+                   AND r.issued_at >= :since
+                   AND r.issued_at < :until
+                UNION ALL
+                SELECT p.paid_at AS at, p.amount AS amount
+                  FROM order_payments p
+                 WHERE p.tenant_id = :tenant_id
+                   AND p.status IN {_GROSS_PAYMENT_STATUSES}
+                   AND p.paid_at >= :since
+                   AND p.paid_at < :until
+                   AND NOT EXISTS (
+                       SELECT 1 FROM pos_receipts pr
+                        WHERE pr.tenant_id = p.tenant_id
+                          AND pr.order_id = p.order_id
+                          AND pr.kind = 'sale'
+                   )
+               ) money
          GROUP BY 1
         """,
         common,
@@ -253,15 +279,31 @@ async def daily_revenue_series(
     refunded = await analytics_service._sum_by_bucket(
         session,
         f"""
-        SELECT date_trunc('day',
-                          COALESCE(processed_at, created_at) AT TIME ZONE CAST(:tz AS text)
-                 ) AS day,
-               COALESCE(SUM(amount), 0) AS value
-          FROM refunds
-         WHERE tenant_id = :tenant_id
-           AND status IN {_REFUND_STATUSES}
-           AND COALESCE(processed_at, created_at) >= :since
-           AND COALESCE(processed_at, created_at) < :until
+        SELECT date_trunc('day', money.at AT TIME ZONE CAST(:tz AS text)) AS day,
+               COALESCE(SUM(money.amount), 0) AS value
+          FROM (
+                SELECT r.issued_at AS at, rl.refund_total AS amount
+                  FROM pos_return_lines rl
+                  JOIN pos_receipts r ON r.id = rl.receipt_id AND r.tenant_id = rl.tenant_id
+                 WHERE rl.tenant_id = :tenant_id
+                   AND r.kind = 'return'
+                   AND r.issued_at >= :since
+                   AND r.issued_at < :until
+                UNION ALL
+                SELECT COALESCE(f.processed_at, f.created_at) AS at, f.amount AS amount
+                  FROM refunds f
+                  JOIN order_payments p ON p.id = f.payment_id AND p.tenant_id = f.tenant_id
+                 WHERE f.tenant_id = :tenant_id
+                   AND f.status IN {_REFUND_STATUSES}
+                   AND COALESCE(f.processed_at, f.created_at) >= :since
+                   AND COALESCE(f.processed_at, f.created_at) < :until
+                   AND NOT EXISTS (
+                       SELECT 1 FROM pos_receipts pr
+                        WHERE pr.tenant_id = p.tenant_id
+                          AND pr.order_id = p.order_id
+                          AND pr.kind = 'return'
+                   )
+               ) money
          GROUP BY 1
         """,
         common,
