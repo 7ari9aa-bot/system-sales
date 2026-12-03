@@ -553,6 +553,10 @@ async def test_tenant_b_never_sees_tenant_a_retention_choice(
     from app.modules.analytics.retention import CHOOSABLE_DATA_CLASSES
 
     data_class = sorted(CHOOSABLE_DATA_CLASSES)[0]
+    # Tenant A must hold the core product before its own write route can be judged on
+    # isolation: the plan gate answers 403 too, and that 403 would hide the answer.
+    await bind_tenant(db, tenant_ctx.tenant_id)
+    await entitle_retail_core(db, tenant_ctx.tenant_id)
     ctx_a = await ctx_for(db, tenant_ctx, "owner")
 
     wrote = await _call(
@@ -793,6 +797,8 @@ async def test_tenant_b_cannot_read_or_charge_tenant_a_customer_accounts(
 async def test_a_manager_writes_operations_but_not_owner_only_money_rules(
     db, tenant_ctx
 ) -> None:
+    await bind_tenant(db, tenant_ctx.tenant_id)
+    await entitle_retail_core(db, tenant_ctx.tenant_id)
     manager = await ctx_for(db, tenant_ctx, "manager")
     assert "products:write" in manager.permission_codes
     assert "settings:write" not in manager.permission_codes
@@ -827,6 +833,8 @@ async def test_a_manager_writes_operations_but_not_owner_only_money_rules(
 async def test_staff_is_refused_owner_only_finance_reads_and_allowed_analytics(
     db, tenant_ctx
 ) -> None:
+    await bind_tenant(db, tenant_ctx.tenant_id)
+    await entitle_retail_core(db, tenant_ctx.tenant_id)
     staff = await ctx_for(db, tenant_ctx, "staff")
     assert "finance:read" not in staff.permission_codes
 
