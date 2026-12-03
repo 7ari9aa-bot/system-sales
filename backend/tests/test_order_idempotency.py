@@ -47,6 +47,7 @@ from app.modules.inventory.models import InventoryBalance, Warehouse
 from app.modules.inventory.service import InventoryService
 from app.modules.orders.models import Order
 from app.modules.orders.router import router as orders_router
+from app.modules.orders.routers._deps import _sales_gate
 from app.modules.orders.service import OrderService
 from app.modules.platform.models import OutboxEvent
 
@@ -154,6 +155,16 @@ def _build_app(
     ``user_id`` is for a test whose route writes an ``audit_logs`` row: that
     column has a real FK to ``users``, so the actor must be a seeded user, not
     the throwaway uuid a middleware test is free to invent.
+
+    The router-level product gate (``_sales_gate``) is overridden. It asks the
+    database about the account, its workspace, installations and capabilities;
+    the DB-free cases here pass ``session=None`` on purpose, so without the
+    override the gate raises before the route under test runs (and the DB-backed
+    cases, whose tenant buys nothing, would answer 403 instead of asserting the
+    retry contract). The gate keeps its own coverage in
+    ``tests/test_pos_gate_wiring.py`` and the applications suite, so overriding
+    it here cannot hide a gate regression: every assertion below is about the
+    idempotency wiring.
     """
     app = FastAPI()
 
@@ -174,6 +185,7 @@ def _build_app(
         )
 
     app.dependency_overrides[get_tenant_ctx] = _ctx
+    app.dependency_overrides[_sales_gate] = lambda: None
     return app
 
 
