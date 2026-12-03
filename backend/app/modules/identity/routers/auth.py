@@ -108,7 +108,13 @@ async def register(
         # response must not distinguish — that is the whole point.
         pass
     response.headers["Cache-Control"] = "no-store"
-    return {"message": "Check your email to confirm your account before signing in."}
+    # Answered in Arabic like every other message a person reads mid-flow. This
+    # route returns a plain body rather than an error, so the translation layer
+    # that localizes error messages never saw it and the raw English key reached
+    # the screen that shows it. The wording also stays true: the sign-in gate
+    # closes only once a confirmation link has actually been delivered, so it
+    # asks the person to confirm, it does not promise a lockout that may not apply.
+    return {"message": "تحقق من بريدك لتأكيد حسابك قبل تسجيل الدخول."}
 
 
 @router.post("/auth/verify-email", status_code=204)
