@@ -114,6 +114,9 @@ ARABIC_MESSAGES: dict[str, str] = {
     "Check your email to confirm your account before signing in.": (
         "تحقق من بريدك لتأكيد حسابك قبل تسجيل الدخول."
     ),
+    "cannot tell which device is signed in — send the refresh cookie": (
+        "تعذّر تحديد الجهاز الحالي. أعد تحميل الصفحة ثم حاول مرة أخرى."
+    ),
     "If the account needs verification, a confirmation email will be sent shortly.": (
         "إذا كان الحساب يحتاج تأكيدًا فستصلك رسالة تأكيد قريبًا."
     ),

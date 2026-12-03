@@ -54,3 +54,15 @@ class WeakPasswordError(ValidationError):
 class CurrentPasswordIncorrectError(ValidationError):
     code = "current_password_incorrect"
     default_message = "current password is incorrect"
+
+
+class MissingRefreshCookieError(ValidationError):
+    """The route has to know which device is asking; a bearer-only caller cannot say.
+
+    Refusing beats guessing: the previous fallback treated "unknown caller" as
+    "close every chain", which signed out the device that asked for the others
+    to be signed out.
+    """
+
+    code = "missing_refresh_cookie"
+    default_message = "cannot tell which device is signed in — send the refresh cookie"

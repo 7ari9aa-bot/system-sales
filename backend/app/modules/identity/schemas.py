@@ -112,9 +112,19 @@ class SignedInDeviceOut(BaseModel):
 
 
 class RevokedSessionsOut(BaseModel):
-    """How many chains a revoke call closed — never who they were."""
+    """How many chains a revoke call closed — never who they were.
+
+    ``access_token`` and ``refresh_token`` are answered only by the call that
+    signs out *other* devices. Closing other chains moves the account's auth
+    version, which retires every access token issued before it, the caller's
+    included; so the route hands the caller a fresh pair instead of leaving the
+    device that asked holding a token it just invalidated.
+    """
 
     revoked: int
+    access_token: str | None = None
+    refresh_token: str | None = None
+    expires_in: int | None = None
 
 
 class ResendVerificationRequest(BaseModel):

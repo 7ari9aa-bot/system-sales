@@ -16,6 +16,7 @@ from app.core.mfa import is_mfa_enabled
 from app.core.preauth_limit import check_email_quota
 from app.modules.identity import avatar, cookies, schemas, service
 from app.modules.identity.deps import CurrentUserDep, DbSession
+from app.modules.identity.errors import MissingRefreshCookieError
 from app.modules.identity.routers._deps import _client_meta, bind_tenant_user
 
 router = APIRouter(tags=["auth"])
@@ -427,12 +428,39 @@ async def list_sessions(request: Request, user: CurrentUserDep, session: DbSessi
 
 
 @router.post("/auth/sessions/revoke-others", response_model=schemas.RevokedSessionsOut)
-async def revoke_other_sessions(request: Request, user: CurrentUserDep, session: DbSession):
-    """Sign out every device except the one asking."""
+async def revoke_other_sessions(
+    request: Request, response: Response, user: CurrentUserDep, session: DbSession
+):
+    """Sign out every device except the one asking, and keep that one signed in.
+
+    The caller's own chain is recognised by the refresh cookie. Without it the
+    route cannot tell which device is asking, and the earlier behaviour was to
+    close every chain — signing the caller out too while the screen believed it
+    had kept this device. Refusing is the honest answer.
+    """
+    current_hash = _current_token_hash(request)
+    if current_hash is None:
+        raise MissingRefreshCookieError()
     revoked = await service.SignedInDeviceService.revoke_others(
-        session, user.id, current_token_hash=_current_token_hash(request)
+        session, user.id, current_token_hash=current_hash
     )
-    return schemas.RevokedSessionsOut(revoked=revoked)
+    # Closing the other chains moved auth_version, so the access token in this
+    # very request is now retired. The caller gets a fresh pair for the chain it
+    # kept, which is what "this device stays signed in" has to mean in practice.
+    full = await service.UserService.get(session, user.id)
+    tenant_id = user.tenants[0].id if user.tenants else None
+    ua, ip = _client_meta(request)
+    pair = service.AuthService._issue_pair(
+        session, full, tenant_id, user_agent=ua, ip=ip
+    )
+    cookies.set_auth_cookies(response, pair.access_token, pair.refresh_token)
+    response.headers["Cache-Control"] = "no-store"
+    return schemas.RevokedSessionsOut(
+        revoked=revoked,
+        access_token=pair.access_token,
+        refresh_token=pair.refresh_token,
+        expires_in=pair.expires_in,
+    )
 
 
 @router.post("/auth/sessions/revoke-all", response_model=schemas.RevokedSessionsOut)
