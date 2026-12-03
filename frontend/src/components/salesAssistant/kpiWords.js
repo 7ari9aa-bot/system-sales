@@ -63,6 +63,7 @@ const METRIC_KEYS = {
   new: "kpi.metric.new",
   returning: "kpi.metric.returning",
   inventory_total_units: "kpi.metric.inventory_total_units",
+  inventory_valued_units: "kpi.metric.inventory_valued_units",
   inventory_total_value: "kpi.metric.inventory_total_value",
   inventory_dead_stock_count: "kpi.metric.inventory_dead_stock_count",
   inventory_dead_stock_value: "kpi.metric.inventory_dead_stock_value",

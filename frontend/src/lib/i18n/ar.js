@@ -279,6 +279,7 @@ export default {
   "kpi.metric.new": "جدد",
   "kpi.metric.returning": "راجعين",
   "kpi.metric.inventory_total_units": "إجمالي وحدات المخزون",
+  "kpi.metric.inventory_valued_units": "وحدات مسعّرة بتكلفة معروفة",
   "kpi.metric.inventory_total_value": "إجمالي قيمة المخزون",
   "kpi.metric.inventory_dead_stock_count": "عدد الأصناف الراكدة",
   "kpi.metric.inventory_dead_stock_value": "قيمة المخزون الراكد",

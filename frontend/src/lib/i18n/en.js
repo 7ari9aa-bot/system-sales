@@ -279,6 +279,7 @@ export default {
   "kpi.metric.new": "New",
   "kpi.metric.returning": "Returning",
   "kpi.metric.inventory_total_units": "Total inventory units",
+  "kpi.metric.inventory_valued_units": "Units with a known cost",
   "kpi.metric.inventory_total_value": "Total inventory value",
   "kpi.metric.inventory_dead_stock_count": "Dead stock items",
   "kpi.metric.inventory_dead_stock_value": "Dead stock value",
