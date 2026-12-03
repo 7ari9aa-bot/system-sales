@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.sql import like_pattern
 from app.modules.catalog.limits import MATERIAL_MAX_LENGTH, SEASON_MAX_LENGTH
-from app.modules.catalog.models import Product, ProductVariant
+from app.modules.catalog.models import Brand, Category, Product, ProductVariant
 from app.modules.catalog.services._common import (
     _PRODUCT_STATUSES,
     _positive_decimal,
@@ -68,6 +68,35 @@ class ProductServiceMixin:
         return product
 
     @staticmethod
+    @staticmethod
+    async def assert_taxonomy(
+        session: AsyncSession,
+        tenant_id: UUID,
+        *,
+        category_id: UUID | None = None,
+        brand_id: UUID | None = None,
+    ) -> None:
+        """Refuse a category or brand that is not this shop's (S-01 intake).
+
+        ``POST /products/intake`` accepted ``category_id``/``brand_id`` and dropped them, so the
+        screen had to PATCH them back and a failure there left the product uncategorised. Passing
+        them through is only half the fix: an id from another shop (or a typo) must be a loud 400
+        naming the field, not a silent link to a row the tenant cannot read.
+        """
+        for label, model, value in (
+            ("category", Category, category_id),
+            ("brand", Brand, brand_id),
+        ):
+            if value is None:
+                continue
+            found = (
+                await session.execute(
+                    select(model.id).where(model.tenant_id == tenant_id, model.id == value)
+                )
+            ).scalar_one_or_none()
+            if found is None:
+                raise ValidationError(f"unknown {label}: {value}")
+
     async def create_product(
         session: AsyncSession,
         tenant_id: UUID,
@@ -82,6 +111,9 @@ class ProductServiceMixin:
         material: str | None = None,
     ) -> Product:
         """Create a product; the slug must be unique within the tenant."""
+        await ProductServiceMixin.assert_taxonomy(
+            session, tenant_id, category_id=category_id, brand_id=brand_id
+        )
         duplicate = (
             await session.execute(
                 select(Product.id).where(

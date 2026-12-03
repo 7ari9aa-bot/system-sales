@@ -202,6 +202,8 @@ async def intake_product(body: ProductIntakeRequest, ctx: WriteCtx):
         attributes=body.attributes,
         season=body.season,
         material=body.material,
+        category_id=body.category_id,
+        brand_id=body.brand_id,
     )
 
     # تكلفة كتبها التاجر على مقاس واحد هي تكلفة الموديل: التاجر بيكتب التكلفة مرة واحدة على
@@ -324,6 +326,8 @@ async def create_product(ctx: WriteCtx, body: CreateProductRequest):
         attributes=body.attributes,
         season=body.season,
         material=body.material,
+        category_id=body.category_id,
+        brand_id=body.brand_id,
     )
     variant = None
     if body.price is not None:

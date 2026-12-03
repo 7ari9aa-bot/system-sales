@@ -73,6 +73,10 @@ class CreateProductRequest(BaseModel):
     title: str = Field(min_length=1, max_length=255)
     slug: str = Field(min_length=1, max_length=255)
     description: str | None = None
+    # التصنيف والماركة بيتكتبوا مع الإنشاء نفسه: نفس فجوة الـintake كانت هنا، فالشاشة كانت
+    # بتعمل طلب تاني بعد الإنشاء ولو فشل يفضل المنتج «بدون تصنيف» بلا أي أثر.
+    category_id: UUID | None = None
+    brand_id: UUID | None = None
     season: str | None = Field(default=None, max_length=SEASON_MAX_LENGTH)
     material: str | None = Field(default=None, max_length=MATERIAL_MAX_LENGTH)
     attributes: dict | None = None
