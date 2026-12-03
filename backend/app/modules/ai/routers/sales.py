@@ -328,7 +328,12 @@ async def send_sales_chat_message(
         # Serialised INSIDE the session: the row is detached once it closes.
         out = SalesChatMessageOut.model_validate(turn.message)
         _mark("serialize")
-    response.headers["X-Chat-Timing"] = " ".join(f"{name}={ms}" for name, ms in _marks)
+    _timing = " ".join(f"{name}={ms}" for name, ms in _marks)
+    # The header is for a direct caller; the log line is what survives the proxy in front of
+    # the service, which drops response headers it does not know (measured: absent both at
+    # fihrist.world and at the Northflank origin, so the phases were unreadable in production).
+    response.headers["X-Chat-Timing"] = _timing
+    logger.info("chat.handler_timing tenant=%s %s", ctx.tenant_id, _timing)
     return out
 
 
