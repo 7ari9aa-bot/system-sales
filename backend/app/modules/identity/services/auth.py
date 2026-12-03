@@ -5,10 +5,11 @@ Extracted from the original monolithic service.py.
 
 from __future__ import annotations
 
+import logging
 import re
 import secrets
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import sqlalchemy as sa
 from sqlalchemy import select
@@ -39,6 +40,13 @@ from app.modules.identity.errors import (
     VerificationTokenInvalidError,
     WeakPasswordError,
 )
+from app.modules.identity.security_notices import (
+    NEW_DEVICE,
+    PASSWORD_CHANGED,
+    describe_device,
+    enqueue_security_notice,
+    local_time_text,
+)
 from app.modules.identity.models import (
     EmailVerificationToken,
     PasswordResetToken,
@@ -64,6 +72,8 @@ from app.modules.identity.services._common import (
 # Late import to avoid circular: lifecycle uses AuthService indirectly via
 # STATE_POLICIES which is defined in the lifecycle sub-module.
 _STATE_POLICIES = None
+
+logger = logging.getLogger(__name__)
 
 
 def _get_state_policies():
@@ -473,6 +483,9 @@ class AuthService:
             ip=ip,
             access_ttl_seconds=await AuthService._resolve_access_ttl(session, tenant_id),
         )
+        await AuthService._queue_new_device_notice(
+            session, user=user, tenant_id=tenant_id, user_agent=user_agent
+        )
         return pair, user, tenant_id
 
     @staticmethod
@@ -865,9 +878,60 @@ class AuthService:
             tenant_id=user_tenant_id,
             actor_user_id=user.id,
         )
+        try:
+            await enqueue_security_notice(
+                session,
+                user_id=user.id,
+                tenant_id=user_tenant_id,
+                email=user.email,
+                kind=PASSWORD_CHANGED,
+            )
+        except Exception:  # noqa: BLE001 - the change already succeeded
+            logger.warning("password change notice could not be queued", exc_info=True)
         return int(result.rowcount or 0)
 
     # -- email verification (audit finding 3: account pre-hijack) -----------
+
+    @staticmethod
+    async def _queue_new_device_notice(
+        session,
+        *,
+        user: User,
+        tenant_id: uuid.UUID | None,
+        user_agent: str | None,
+    ) -> None:
+        """Queue the new-device alert when this user agent never held a session.
+
+        A sign-in that already succeeded must not fail because a security email
+        could not be queued, so the whole block is best effort and logs instead
+        of raising. The row is written in the request's own transaction; the
+        worker sends it, never this path.
+        """
+        label = describe_device(user_agent)
+        if not label:
+            return
+        try:
+            known = await session.execute(
+                sa.select(sa.func.count())
+                .select_from(RefreshToken)
+                .where(
+                    RefreshToken.user_id == user.id,
+                    RefreshToken.user_agent == user_agent,
+                )
+            )
+            if int(known.scalar_one() or 0) > 0:
+                return
+            await enqueue_security_notice(
+                session,
+                user_id=user.id,
+                tenant_id=tenant_id,
+                email=user.email,
+                kind=NEW_DEVICE,
+                device_label=label,
+                when_text=local_time_text(datetime.now(timezone.utc)),
+            )
+        except Exception:  # noqa: BLE001 - a failed alert never fails a sign-in
+            logger.warning("new device notice could not be queued", exc_info=True)
 
     @staticmethod
     async def queue_email_verification(session, *, user: User) -> bool:
