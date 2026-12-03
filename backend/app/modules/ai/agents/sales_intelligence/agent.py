@@ -83,6 +83,22 @@ from app.modules.analytics.contracts import (
     Outcome,
 )
 
+
+def _note_span(mark: float, key: str) -> float:
+    """Note how long the stretch that began at ``mark`` took, and hand back a fresh mark.
+
+    The chat turn's summary could only say «other» for the time between the model and the
+    tools, because nothing measured it: a live answer measured 5,147 ms with 416 ms named and
+    2,875 ms unattributed. Each boundary that costs real time (the started event, the whole
+    runner call so its own overhead separates from the model round, the evidence/pack build,
+    the number gate) now writes its own number, so the next cut is aimed at a measured stretch
+    instead of a guess.
+    """
+    now = time.perf_counter()
+    chat_trace.note_ms(key, (now - mark) * 1000)
+    return now
+
+
 logger = logging.getLogger(__name__)
 
 
@@ -102,6 +118,7 @@ class AnalysisResult:
     data_quality: DataQuality = field(
         default_factory=lambda: DataQuality(status=DataQualityStatus.COMPLETE)
     )
+    _t_span = time.perf_counter()
     guardrail_reason: str | None = None
     provider: str | None = None
     model: str | None = None
@@ -539,6 +556,7 @@ async def run_sales_analysis(
     analysis_id = uuid.uuid4()
     from app.modules.analytics.events import emit_analysis_event
 
+    _t_span = time.perf_counter()
     await emit_analysis_event(
         session,
         tenant_id,
@@ -547,6 +565,7 @@ async def run_sales_analysis(
         run_id=None,
         payload={"question": question, "currency": merchant_currency},
     )
+    _t_span = _note_span(_t_span, "analysis_started")
     # A message the shared guard would stop (it tries to change or read the assistant's own
     # instructions, or asks for another shop's data) must still be ANSWERED BY THE MODEL, in the
     # shop's voice: a fixed sentence is a prepared reply. The model must not read the hostile text
@@ -572,6 +591,7 @@ async def run_sales_analysis(
         )
     )
     result = None
+    _t_runner = time.perf_counter()
     try:
         # A tool that covers several reads checks the permission of the read it was asked for, and
         # the shared runner does not hand it the asker's permissions, so they travel in a context
@@ -626,7 +646,9 @@ async def run_sales_analysis(
             )
         raise
 
+    _t_span = _note_span(_t_runner, "runner_wall")
     run_id = result.run_id
+    _t_span = time.perf_counter()
     evidence = _rebuild_evidence(result.tool_calls_made)
     evidence["recorded_days"] = await _recorded_days(session, tenant_id)
 
@@ -679,6 +701,7 @@ async def run_sales_analysis(
         )
         evidence_hash = pack.content_hash
 
+    _t_span = _note_span(_t_span, "evidence_pack")
     # Between-rounds coverage (the recorded Gap Proposal, now landed): when
     # the first draft skips dimensions the question asked for and the
     # evidence supports, ONE corrective regeneration runs through the
@@ -764,6 +787,7 @@ async def run_sales_analysis(
         # then is the owner shown the plain floor, never "no clear result, we need more time".
         answer = plain_words(failure_floor(guardrail_reason, findings))
 
+    _t_span = _note_span(_t_span, "number_gate")
     saved_evidence_id = None
     model_name = getattr(result, "model", None) or "fast"
     provider_name = getattr(result, "provider", None) or "platform"
