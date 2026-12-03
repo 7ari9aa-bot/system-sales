@@ -10,6 +10,7 @@ import Turnstile, { turnstileEnabled } from "@/components/Turnstile";
 import { safeReturnTo } from "@/lib/authReturnTo";
 import { googleAuthorizeUrl } from "@/lib/googleAuth";
 import { COUNTRIES, registerPayload } from "@/lib/registerPayload";
+import { authErrorText } from "@/lib/errorMessages";
 
 const c = (ar, en) => ({ ar, en });
 const tx = (copy, locale) => copy[locale];
@@ -68,7 +69,7 @@ export default function Register() {
       await login(email, password);
       window.location.href = safeReturnTo();
     } catch (err) {
-      setError(err.message || tx(c("فشل التسجيل", "Registration failed"), locale));
+      setError(authErrorText(err, c("فشل التسجيل", "Registration failed"), locale));
       setCaptchaToken(null);
       setCaptchaReset((n) => n + 1);
     } finally {

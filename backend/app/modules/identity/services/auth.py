@@ -23,6 +23,16 @@ from app.core.security import (
     hash_password_async,
     verify_password_async,
 )
+from app.modules.identity.errors import (
+    AccountLockedError,
+    AccountUnavailableError,
+    CurrentPasswordIncorrectError,
+    EmailNotVerifiedError,
+    InvalidCredentialsError,
+    ResetTokenInvalidError,
+    VerificationTokenInvalidError,
+    WeakPasswordError,
+)
 from app.modules.identity.models import (
     EmailVerificationToken,
     PasswordResetToken,
@@ -75,11 +85,11 @@ def _validate_password_strength(password: str, *, required: bool) -> None:
     if not required:
         return
     if len(password) < 8:
-        raise ValidationError("password must be at least 8 characters long")
+        raise WeakPasswordError("password must be at least 8 characters long")
     has_letter = any(c.isalpha() for c in password)
     has_digit = any(c.isdigit() for c in password)
     if not (has_letter and has_digit):
-        raise ValidationError("password must contain both letters and numbers")
+        raise WeakPasswordError("password must contain both letters and numbers")
 
 
 async def _tenant_strong_passwords_required(session, tenant_id: uuid.UUID | None) -> bool:
@@ -319,7 +329,7 @@ class AuthService:
     ) -> tuple[TokenPair, User, uuid.UUID | None]:
         lock_status = await _lockout_op(auth_lockout.check, ip=ip, email=email)
         if lock_status is not None and lock_status.locked:
-            raise PermissionDeniedError("too many failed sign-in attempts — try again later")
+            raise AccountLockedError()
         user = (
             await session.execute(select(User).where(User.email == email.strip().lower()))
         ).scalar_one_or_none()
@@ -334,7 +344,7 @@ class AuthService:
                 ip=ip,
             )
             await _lockout_op(auth_lockout.record_failure, ip=ip, email=email)
-            raise PermissionDeniedError("invalid credentials")
+            raise InvalidCredentialsError()
 
         await _lockout_op(auth_lockout.reset, ip=ip, email=email)
 
@@ -442,7 +452,7 @@ class AuthService:
         """
         email = email.strip().lower()
         if not email_verified:
-            raise PermissionDeniedError("google email is not verified")
+            raise EmailNotVerifiedError("google email is not verified")
 
         user = (
             await session.execute(select(User).where(sa.func.lower(User.email) == email))
@@ -479,7 +489,7 @@ class AuthService:
                     ip=ip,
                     actor_user_id=user.id,
                 )
-                raise PermissionDeniedError("account email is not verified")
+                raise EmailNotVerifiedError("account email is not verified")
             await session.execute(
                 sa.text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user.id)}
             )
@@ -538,7 +548,7 @@ class AuthService:
         )
         user = (await session.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
         if user is None or not user.is_active:
-            raise PermissionDeniedError("account not available")
+            raise AccountUnavailableError()
         await AuthService._assert_tenant_allows_login(session, tenant_id, user_id=user.id, ip=ip)
         pair = AuthService._issue_pair(
             session,
@@ -685,13 +695,13 @@ class AuthService:
             )
         ).scalar_one_or_none()
         if row is None or row.consumed_at is not None or row.expires_at <= now:
-            raise ValidationError("password reset link is invalid or expired")
+            raise ResetTokenInvalidError()
 
         user = (
             await session.execute(select(User).where(User.id == row.user_id).with_for_update())
         ).scalar_one_or_none()
         if user is None or not user.is_active:
-            raise ValidationError("password reset link is invalid or expired")
+            raise ResetTokenInvalidError()
 
         # Find the user's tenant so we can read the strong-password setting.
         user_tenant_id = (
@@ -764,11 +774,11 @@ class AuthService:
             await session.execute(select(User).where(User.id == user_id).with_for_update())
         ).scalar_one_or_none()
         if user is None or not user.is_active:
-            raise PermissionDeniedError("account not available")
+            raise AccountUnavailableError()
         if not await verify_password_async(current_password, user.password_hash):
-            raise ValidationError("current password is incorrect")
+            raise CurrentPasswordIncorrectError()
         if current_password == new_password:
-            raise ValidationError("the new password must be different from the current one")
+            raise WeakPasswordError("the new password must be different from the current one")
 
         user_tenant_id = (
             await session.execute(
@@ -870,13 +880,13 @@ class AuthService:
             )
         ).scalar_one_or_none()
         if row is None or row.consumed_at is not None or row.expires_at <= now:
-            raise ValidationError("email verification link is invalid or expired")
+            raise VerificationTokenInvalidError()
 
         user = (
             await session.execute(select(User).where(User.id == row.user_id).with_for_update())
         ).scalar_one_or_none()
         if user is None or not user.is_active:
-            raise ValidationError("email verification link is invalid or expired")
+            raise VerificationTokenInvalidError()
 
         user.email_verified = True
         row.consumed_at = now

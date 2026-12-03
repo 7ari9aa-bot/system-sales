@@ -9,6 +9,7 @@ import AuthLayout from "@/components/AuthLayout";
 import Turnstile, { turnstileEnabled } from "@/components/Turnstile";
 import { safeReturnTo } from "@/lib/authReturnTo";
 import { googleAuthorizeUrl, googleErrorMessage } from "@/lib/googleAuth";
+import { authErrorText } from "@/lib/errorMessages";
 
 const c = (ar, en) => ({ ar, en });
 const tx = (copy, locale) => copy[locale];
@@ -51,7 +52,7 @@ export default function Login() {
         setNeedsCaptcha(true);
         setError(tx(c("أكمل التحقق الأمني ثم حاول مرة أخرى", "Complete the security check, then try again"), locale));
       } else {
-        setError(err.message || tx(c("بريد إلكتروني أو كلمة مرور غير صحيحة", "Invalid email or password"), locale));
+        setError(authErrorText(err, c("بريد إلكتروني أو كلمة مرور غير صحيحة", "Invalid email or password"), locale));
       }
       // A token is spent by the attempt that used it.
       setCaptchaToken(null);

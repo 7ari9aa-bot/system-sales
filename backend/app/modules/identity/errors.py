@@ -1,0 +1,56 @@
+"""Identity errors the client has to tell apart.
+
+The generic classes in ``app.core.errors`` carry one code each
+(``validation_error``, ``permission_denied``), which is right for logs and wrong
+for a sign-in form: "wrong password" and "your email is not confirmed yet" both
+arrive as ``permission_denied`` and the page cannot say which one happened. Each
+class here pins a stable code that the frontend maps to one Arabic sentence, so
+the wording lives in one place and the message in the log stays precise.
+
+Codes are part of the API contract: renaming one is a breaking change for
+``frontend/src/lib/errorMessages.js``.
+"""
+
+from __future__ import annotations
+
+from app.core.errors import PermissionDeniedError, ValidationError
+
+
+class InvalidCredentialsError(PermissionDeniedError):
+    code = "invalid_credentials"
+    default_message = "email or password is incorrect"
+
+
+class AccountLockedError(PermissionDeniedError):
+    code = "account_locked"
+    default_message = "too many failed sign-in attempts — try again later"
+
+
+class EmailNotVerifiedError(PermissionDeniedError):
+    code = "email_not_verified"
+    default_message = "account email is not verified"
+
+
+class AccountUnavailableError(PermissionDeniedError):
+    code = "account_unavailable"
+    default_message = "account not available"
+
+
+class ResetTokenInvalidError(ValidationError):
+    code = "reset_token_invalid"
+    default_message = "password reset link is invalid or expired"
+
+
+class VerificationTokenInvalidError(ValidationError):
+    code = "verification_token_invalid"
+    default_message = "email verification link is invalid or expired"
+
+
+class WeakPasswordError(ValidationError):
+    code = "password_too_weak"
+    default_message = "password does not meet the strength policy"
+
+
+class CurrentPasswordIncorrectError(ValidationError):
+    code = "current_password_incorrect"
+    default_message = "current password is incorrect"

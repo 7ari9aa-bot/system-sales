@@ -1,0 +1,64 @@
+/**
+ * One Arabic sentence per identity error code.
+ *
+ * The API answers with a stable `code` and a precise English message. The code is
+ * the contract; the English is for logs and support, and must never reach a
+ * customer's screen in the Arabic locale. Everything a sign-in, sign-up, reset or
+ * invitation screen can show lives here so the wording is fixed in one place.
+ *
+ * Adding a code in `backend/app/modules/identity/errors.py` without adding it
+ * here fails `errorMessages.test.js`.
+ */
+
+export const AUTH_ERROR_TEXT = {
+  invalid_credentials: "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
+  account_locked:
+    "أوقفنا المحاولة مؤقتًا بعد عدة محاولات خاطئة. انتظر قليلًا ثم حاول مرة أخرى.",
+  email_not_verified:
+    "لم يتم تأكيد بريدك الإلكتروني بعد. افتح رابط التأكيد الذي أرسلناه إلى بريدك ثم حاول مرة أخرى.",
+  account_unavailable:
+    "هذا الحساب غير متاح حاليًا. تواصل مع مسؤول مساحة العمل.",
+  reset_token_invalid:
+    "رابط إعادة تعيين كلمة المرور غير صالح أو انتهت صلاحيته. اطلب رابطًا جديدًا.",
+  verification_token_invalid:
+    "رابط تأكيد البريد غير صالح أو انتهت صلاحيته. اطلب رابطًا جديدًا.",
+  password_too_weak:
+    "كلمة المرور غير مقبولة. استخدم اثني عشر حرفًا على الأقل تمزج بين الحروف والأرقام.",
+  current_password_incorrect: "كلمة المرور الحالية غير صحيحة.",
+  captcha_required: "أكمل التحقق الأمني ثم حاول مرة أخرى.",
+  rate_limit_exceeded: "المحاولات كثيرة في وقت قصير. انتظر قليلًا ثم حاول مرة أخرى.",
+  permission_denied: "لا تملك صلاحية تنفيذ هذا الإجراء.",
+  validation_error: "البيانات المدخلة غير مكتملة أو غير صحيحة. راجع الحقول ثم حاول.",
+  not_found: "لم نجد ما تبحث عنه. حدّث الصفحة ثم حاول مرة أخرى.",
+  conflict: "هذا الإجراء يتعارض مع حالة الحساب الحالية. حدّث الصفحة ثم حاول.",
+  timeout: "الاتصال بطيء. تحقق من الشبكة ثم حاول مرة أخرى.",
+  network: "تعذّر الوصول إلى الخادم. تحقق من الاتصال ثم حاول مرة أخرى.",
+  unauthorized: "انتهت الجلسة. سجّل الدخول من جديد.",
+};
+
+const GENERIC_ARABIC = "تعذّر إتمام العملية الآن. حاول مرة أخرى بعد قليل.";
+const ARABIC_LETTER = /[\u0600-\u06FF]/;
+
+/**
+ * The sentence to show for a failed auth call.
+ *
+ * @param {unknown} error  an ApiError from src/lib/api.js (code + message)
+ * @param {{ar: string, en: string}} copy  the page's own fallback pair
+ * @param {"ar"|"en"} locale
+ */
+export function authErrorText(error, copy, locale = "ar") {
+  const code = error && typeof error === "object" ? error.code : null;
+  const message = error && typeof error === "object" ? error.message : null;
+  const known = code ? AUTH_ERROR_TEXT[code] : null;
+
+  if (locale === "en") {
+    // English pages keep the server's precise message; it is the fallback pair
+    // when the failure never reached the server (offline, aborted).
+    return message || (copy && copy.en) || "Something went wrong. Try again.";
+  }
+
+  if (known) return known;
+  // A message that is already Arabic came from our own UI layer, not the API.
+  if (typeof message === "string" && ARABIC_LETTER.test(message)) return message;
+  return (copy && copy.ar) || GENERIC_ARABIC;
+}
