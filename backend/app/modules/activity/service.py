@@ -9,8 +9,10 @@ and a one-line detail. Two traps the shapes below avoid on purpose:
 
 * a RETURN receipt's order carries the ORIGINAL order total; the money handed back is the sum
   of its return lines (a 120.00 refund on a 590.00 order must read 120.00),
-* an exchange is stored as a return receipt plus a sale receipt in one transaction, so there
-  is no "exchange" kind to invent; it shows as the two real documents.
+* an exchange is stored as a return receipt plus a sale receipt in one transaction; the sale
+  receipt names the return it was traded against (``pos_receipts.exchange_return_receipt_id``),
+  so the pair is ONE «استبدال» row worth the difference. The sale and return branches skip both
+  halves, which keeps the timeline from reading an exchange as a separate sale and return.
 """
 
 from __future__ import annotations
@@ -30,6 +32,10 @@ KINDS = (
     "sale",
     "void",
     "return",
+    # An exchange is a pair: a new sale receipt that points at the return it was traded against.
+    # It is its own kind so the owner can read «استبدال» instead of guessing at a sale plus a
+    # return that share an instant.
+    "exchange",
     "purchase",
     "supplier_return",
     "supplier_payment",
@@ -50,6 +56,7 @@ _SOURCES: dict[str, str] = {
           JOIN orders o ON o.id = r.order_id AND o.tenant_id = r.tenant_id
           LEFT JOIN pos_sessions s ON s.id = r.session_id AND s.tenant_id = r.tenant_id
          WHERE r.tenant_id = :tenant AND r.kind = 'sale'
+           AND r.exchange_return_receipt_id IS NULL
     """,
     # A void is NOT a return: it says "this sale should never have existed". It is its own
     # document (POS-VOID-) against the original receipt, and it carries the reason the manager
@@ -80,7 +87,30 @@ _SOURCES: dict[str, str] = {
           LEFT JOIN products pr ON pr.id = v.product_id AND pr.tenant_id = r.tenant_id
           LEFT JOIN pos_sessions s ON s.id = r.session_id AND s.tenant_id = r.tenant_id
          WHERE r.tenant_id = :tenant AND r.kind = 'return'
+           AND NOT EXISTS (
+               SELECT 1 FROM pos_receipts x
+                WHERE x.tenant_id = r.tenant_id AND x.exchange_return_receipt_id = r.id
+           )
          GROUP BY r.id, r.issued_at, r.number, s.cashier_user_id
+    """,
+    # The exchange pair as ONE row: the money that changed hands is the difference between the
+    # new sale and the return it was traded against, not the new sale's full total. The sale and
+    # return branches above exclude both halves so the timeline neither loses nor doubles a pound.
+    "exchange": """
+        SELECT r.issued_at, 'exchange', r.id, r.number,
+               o.grand_total - COALESCE((
+                   SELECT SUM(l.refund_total) FROM pos_return_lines l
+                    WHERE l.receipt_id = ret.id AND l.tenant_id = r.tenant_id
+               ), 0),
+               s.cashier_user_id,
+               'استبدال · رجّع ' || ret.number
+          FROM pos_receipts r
+          JOIN orders o ON o.id = r.order_id AND o.tenant_id = r.tenant_id
+          JOIN pos_receipts ret
+            ON ret.id = r.exchange_return_receipt_id AND ret.tenant_id = r.tenant_id
+          LEFT JOIN pos_sessions s ON s.id = r.session_id AND s.tenant_id = r.tenant_id
+         WHERE r.tenant_id = :tenant AND r.kind = 'sale'
+           AND r.exchange_return_receipt_id IS NOT NULL
     """,
     "purchase": """
         SELECT COALESCE(p.received_at, p.created_at), 'purchase', p.id, p.number, p.total,
