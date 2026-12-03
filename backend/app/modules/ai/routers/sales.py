@@ -37,7 +37,10 @@ from app.modules.ai.chat.schemas import (
 from app.modules.ai.chat.schemas import (
     MessageSendRequest as SalesChatMessageSendRequest,
 )
-from app.modules.ai.chat.schemas import SalesChatTimingOut
+from app.modules.ai.chat.schemas import (
+    SalesChatStreamFrame,
+    SalesChatTimingOut,
+)
 from app.modules.ai.chat.schemas import (
     ThreadCreateRequest as SalesChatThreadCreateRequest,
 )
@@ -369,7 +372,13 @@ async def send_sales_chat_message(
     return out
 
 
-@router.post("/sales-chat/threads/{thread_id}/messages/stream")
+@router.post(
+    "/sales-chat/threads/{thread_id}/messages/stream",
+    # Documentation only: the handler returns a StreamingResponse, so FastAPI never
+    # serialises through this model. Declaring it is what publishes the frame
+    # contract (delta/done/error) in the OpenAPI document instead of an open object.
+    response_model=SalesChatStreamFrame,
+)
 async def stream_sales_chat_message(
     thread_id: uuid.UUID, body: SalesChatMessageSendRequest, ctx: AnalyticsAICtx
 ) -> StreamingResponse:
@@ -424,9 +433,7 @@ async def stream_sales_chat_message(
                     session,
                     ctx,
                     thread,
-                    AssistantTurnInput(
-                        tenant_id=ctx.tenant_id, thread_id=thread.id, modality=TEXT
-                    ),
+                    AssistantTurnInput(tenant_id=ctx.tenant_id, thread_id=thread.id, modality=TEXT),
                     on_delta=on_delta,
                 )
                 await queue.put(

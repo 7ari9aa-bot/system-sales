@@ -137,3 +137,29 @@ class SalesChatTimingOut(BaseModel):
     avg_rounds: float
     causes: list[SalesChatTimingCause]
     slowest: list[SalesChatSlowAnswer]
+
+
+class SalesChatStreamError(BaseModel):
+    """The ``error`` frame of a streamed turn: why it failed, in the merchant's words."""
+
+    code: str
+    status: int
+    message: str
+    detail: str | None = None
+
+
+class SalesChatStreamFrame(BaseModel):
+    """The ``data:`` payload of one server-sent frame of the streamed sales turn.
+
+    The SSE ``event:`` line names which payload a frame carries, so exactly one of the
+    three is set:
+
+    * ``delta`` — ``text`` is a fragment of the answer as the model writes it;
+    * ``done`` — ``message`` is the STORED message and always the authority, so a client
+      replaces what it was showing instead of keeping a number the server refused;
+    * ``error`` — ``error`` says why the turn failed; nothing was stored.
+    """
+
+    text: str | None = None
+    message: MessageOut | None = None
+    error: SalesChatStreamError | None = None
