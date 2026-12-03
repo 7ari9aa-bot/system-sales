@@ -367,3 +367,30 @@ fe2026120306 — the deploy is skewed
 خلاصة الحالة: معيار «النشر يحتوي 3335827 وprocessed>0 وsent_at على صف حقيقي ورسالة
 وصلت» تحقق. الملاحظة الباقية للنشر: الـdeployment اللايف هو `7251e3d`، وmain فيه `7dbdb9c`
 وما بعده، فالبناء الجديد نجح (16:37Z) لكن لم يُنشر بعد.
+
+## 21 — القالبان الباقيان: التصميم المحدد قبل التنفيذ
+
+تنبيه فشل الإرسال اشتغل في الإنتاج (قسم ٢٠). الباقي قالبان: تنبيه الجهاز الجديد وتأكيد
+تغيير كلمة المرور. القوالب نفسها موجودة بالفعل في `email_delivery.py`
+(`send_new_device_alert` في السطر ٢٩٤ و`send_password_changed` في ٣٤٠) ولا يناديهما أحد.
+
+المشكلة الحقيقية ليست القالب بل الطابور: لا يوجد في الريبو أي outbox عام. الطابورات
+الثلاثة الحالية (`password_reset_tokens` و`email_verification_tokens` و`email_change_tokens`)
+كلها جداول توكنات، والدعوات لها جدولها الخاص بدالتَي `claim_invitation_delivery` و
+`finish_invitation_delivery` لأن `invitations` عليها FORCE ROW LEVEL SECURITY والوركر
+العالمي بلا مستأجر يرى صفرًا.
+
+فالتنفيذ المتفق عليه، بنفس نمط الدعوات لا بنمط جديد:
+
+1. جدول `public.security_notices` بأعمدة `tenant_id, user_id, email, kind, device_label,
+   when_text, attempts, sent_at, next_attempt_at, lease_expires_at, last_error`، مع
+   RLS مفروضة وسياسة عزل مستأجر، وفهرس جزئي على `next_attempt_at` حيث `sent_at is null`.
+2. دالتان `SECURITY DEFINER` في ترحيل جديد: `claim_security_notice()` تأخذ أقدم صف مستحق
+   بـ`FOR UPDATE SKIP LOCKED` وتضع lease خمس دقائق، و`finish_security_notice(id, sent,
+   error, retry_seconds)` تسجّل النتيجة أو الـbackoff، والمنح لـ`sales_app` وحده.
+3. الإدخال من مسار الطلب لا الإرسال: `AuthService.login` يضع صفًا فقط عندما لا يوجد
+   `RefreshToken` سابق بنفس `user_agent` للحساب (أي جهاز جديد فعلًا)، و
+   `change_password` يضع صف `password_changed` بعد نجاح التغيير.
+4. مستهلك `SecurityNoticeDelivery.run_once()` في الوركر كل ٥ ثوانٍ بنفس شكل
+   `InvitationEmailDelivery`، وحارس اختبار يفشل لو وُجد `send_*` في `ResendEmailSender`
+   بلا نداء في الكود.
