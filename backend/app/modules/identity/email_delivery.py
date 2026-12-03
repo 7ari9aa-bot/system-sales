@@ -30,6 +30,36 @@ _RESEND_EMAILS_URL = "https://api.resend.com/emails"
 _MAX_ATTEMPTS = 8
 _LEASE_SECONDS = 60
 
+_ARABIC_EMAIL_SHELL = """<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:24px;background:#f6f6f4;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#1c1c1a;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;">
+<tr><td style="padding:32px;text-align:right;">
+<p style="margin:0 0 8px;font-size:14px;color:#6b6b66;">فهرست</p>
+<h1 style="margin:0 0 16px;font-size:22px;line-height:1.6;">{title}</h1>
+<p style="margin:0 0 24px;font-size:16px;line-height:1.9;color:#3a3a36;">{intro}</p>
+<p style="margin:0 0 24px;"><a href="{url}" style="display:inline-block;background:#1c1c1a;color:#ffffff;text-decoration:none;padding:14px 28px;border-radius:10px;font-size:16px;">{button}</a></p>
+<p style="margin:0;font-size:14px;line-height:1.9;color:#6b6b66;">{note}</p>
+<p style="margin:24px 0 0;font-size:12px;line-height:1.8;color:#8a8a84;border-top:1px solid #e6e6e2;padding-top:16px;">هذه رسالة آلية من فهرست ولا تُستقبل عليها ردود. إن لم تكن أنت من طلب هذا، فتجاهل الرسالة ولن يتغير شيء في حسابك.</p>
+</td></tr></table>
+</body></html>"""
+
+
+def _auth_email_html(*, title: str, intro: str, button_label: str, url: str, note: str) -> str:
+    """The one Arabic RTL shell every account-security email is rendered in.
+
+    One table with inline styles because mail clients strip <style>. ``dir`` and
+    ``lang`` sit on the root so the text aligns from the right before any style
+    applies, and the footer states that the message is automatic so nobody
+    replies into a mailbox that is never read.
+    """
+    return _ARABIC_EMAIL_SHELL.format(
+        title=title, intro=intro, button=button_label, url=url, note=note
+    )
+
+
+
 
 @dataclass(frozen=True, slots=True)
 class _Delivery:
@@ -62,25 +92,23 @@ class ResendEmailSender:
             f"{settings.frontend_public_url.rstrip('/')}/reset-password"
             f"#token={quote(token, safe='')}"
         )
-        html = (
-            "<!doctype html><html><body>"
-            "<h1>Reset your password</h1>"
-            "<p>We received a request to reset the password for your account.</p>"
-            f'<p><a href="{reset_url}">Choose a new password</a></p>'
-            "<p>This link expires in one hour. If you did not request this, "
-            "you can ignore this email.</p>"
-            "</body></html>"
+        title = "إعادة تعيين كلمة المرور"
+        intro = (
+            "وصلنا طلب لإعادة تعيين كلمة المرور الخاصة بحسابك. اضغط الزر أدناه "
+            "لاختيار كلمة مرور جديدة."
         )
+        button = "اختيار كلمة مرور جديدة"
+        note = "الرابط صالح لمدة ساعة واحدة فقط. إن لم تطلب إعادة التعيين فتجاهل هذه الرسالة."
         payload = {
             "from": settings.email_from,
             "to": [recipient],
-            "subject": "Reset your password",
-            "html": html,
+            "subject": title,
+            "html": _auth_email_html(
+                title=title, intro=intro, button_label=button, url=reset_url, note=note
+            ),
             "text": (
-                "We received a request to reset your password. "
-                f"Choose a new password here: {reset_url} "
-                "This link expires in one hour. If you did not request this, "
-                "you can ignore this email."
+                f"{title}\n\n{intro}\n\n{reset_url}\n\n{note}\n\n"
+                "هذه رسالة آلية من فهرست ولا تُستقبل عليها ردود."
             ),
         }
         await self._send(delivery_id=delivery_id, payload=payload)
@@ -100,27 +128,26 @@ class ResendEmailSender:
             raise EmailDeliveryError("email delivery is not configured", retryable=True)
 
         verify_url = (
-            f"{settings.frontend_public_url.rstrip('/')}/verify-email#token={quote(token, safe='')}"
+            f"{settings.frontend_public_url.rstrip('/')}/verify-email"
+            f"#token={quote(token, safe='')}"
         )
+        title = "تأكيد البريد الإلكتروني"
+        intro = (
+            "استخدم الرابط أدناه لتأكيد البريد الإلكتروني لحسابك، وبعد التأكيد "
+            "يمكنك تسجيل الدخول واستقبال دعوات مساحة العمل."
+        )
+        button = "تأكيد بريدي الإلكتروني"
+        note = "الرابط صالح لمدة ٢٤ ساعة. إن لم تكن أنت من أنشأ الحساب فتجاهل هذه الرسالة."
         payload = {
             "from": settings.email_from,
             "to": [recipient],
-            "subject": "Confirm your email address",
-            "html": (
-                "<!doctype html><html><body>"
-                "<h1>Confirm your email address</h1>"
-                "<p>Use this link to confirm the email address of your "
-                "account.</p>"
-                f'<p><a href="{verify_url}">Confirm my email address</a></p>'
-                "<p>This link expires in 24 hours. If you did not sign up, "
-                "you can ignore this email.</p>"
-                "</body></html>"
+            "subject": title,
+            "html": _auth_email_html(
+                title=title, intro=intro, button_label=button, url=verify_url, note=note
             ),
             "text": (
-                "Use this link to confirm the email address of your account: "
-                f"{verify_url} "
-                "This link expires in 24 hours. If you did not sign up, "
-                "you can ignore this email."
+                f"{title}\n\n{intro}\n\n{verify_url}\n\n{note}\n\n"
+                "هذه رسالة آلية من فهرست ولا تُستقبل عليها ردود."
             ),
         }
         await self._send(delivery_id=delivery_id, payload=payload)
