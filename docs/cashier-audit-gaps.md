@@ -427,5 +427,21 @@ inventory:read، orders:read/write، products:read — **بلا** finance:read �
 - **C-01 (كانت P0 «مفيش سقف»):** السقف **موجود وشغّال** عبر `pos.cash_movement_limit` (5000 على سقف 100 = 400). المشكلة الحقيقية إن **الافتراضي 0 = بلا سقف**، فأي محل مش بيظبطه بيبقى الدرج مكشوف. تتحول لـP1 بقرار منتج مطلوب: افتراضي غير صفري، أو رفض السحب اللي يعدّي النقد المتاح في الدرج.
 - **E-01 (P1 جديدة):** `pos.refund_cash_only=True` **مالوش أي أثر** — مرتجع بكارت عدّى 201. الإعداد محفوظ ومقروء بس مش متنفّذ في مسار المرتجع.
 
-### المتبقي من الـ16 (9 إعدادات)
-`return_max_days` · `exchange_max_days` · `return_reasons` · `allow_record_only_sales` · `settle_payment_methods` · `allow_sale_on_account` · `reference_required_methods` · `variance_reason_required` · `variance_approval_threshold` — لكل واحد سيناريو محدد جاهز في الجولة الجاية.
+### الجولة الثانية (نفس اليوم، جلسة `60f4a6e3` ثم `25b094f9`)
+
+| الإعداد | القيمة | النداء | قبل | بعد | الحكم |
+|---|---|---|---|---|---|
+| `pos.return_reasons` | `["AUDIT"]` | مرتجع بسبب `NOT-IN-LIST` ثم `AUDIT` | 201 بأي سبب | **400** `return reason 'NOT-IN-LIST' is not one of this shop's reasons ['AUDIT']` ثم **201** | يعمل |
+| `pos.reference_required_methods` | `["cash"]` | بيع بدفع كاش بلا `reference` ثم بـ`reference` | 201 | **400** `payment method 'cash' needs a reference number` ثم **201** | يعمل |
+| `pos.variance_reason_required` | True | إغلاق بفرق +5.00 بلا سبب | 201 | **400** `the drawer is off: variance_reason is required to close` | يعمل |
+| `pos.variance_approval_threshold` | 1 | إغلاق بفرق +5.00 مع سبب | — | **200 مقبول** (5 > 1) | **مش متحقق — محتاج حساب كاشير** |
+| `pos.allow_record_only_sales` | True | بيع بلا payments و`take_payments=False` | 201 | **201** | **بلا أثر في هذا المحل** |
+
+**E-03 (P2 مشتبه):** `pos.variance_approval_threshold=1` وفرق **5.00** عدّى وأقفل اليوم بـ**200**. الكود بيقرا الإعداد (`service.py:1879,2094`) لكن المالك معفى على الأرجح بنفس نمط `discount_override`/`shift_override` — الحكم النهائي لازم بتوكن `staff`.
+
+**E-04 (P2):** `allow_record_only_sales` مالوش أثر هنا لأن الحارس `_ensure_record_only_is_deliberate` (`service.py:3758-3780`) بيشتغل بس لما `apparel_setup_incomplete` = القطاع ملابس **و**حالة الإعداد `NOT_STARTED`/`SKIPPED`. المحل عدّى مرحلة الإعداد، فالبيع بلا دفع بيمرق 201 حتى والإعداد مقفول. مش عيب كود، بس يعني الإعداد ميت في أي محل خلّص الإعداد — يستاهل قرار منتج.
+
+**أثر جانبي اتصلح:** إغلاق اليوم اللي عدّى (اختبار E-03) قفل الجلسة `60f4a6e3`، فاتفتح يوم جديد `25b094f9` بـ`opening_float 0.00` والمحل شغال. كل الإعدادات رجعت لقيمها (متحقق بالقراءة).
+
+### المتبقي من الـ16 (4 إعدادات)
+`return_max_days` · `exchange_max_days` · `settle_payment_methods` · `allow_sale_on_account` — كلهم محتاجين فاتورة قديمة/عميل آجل، وسيناريوهاتهم جاهزة للجولة الجاية.
