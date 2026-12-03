@@ -76,8 +76,9 @@ def test_the_metric_it_names_is_always_one_the_tool_computes():
         "اكتبلي قصيدة عن القهوة",
         "اهلا",
         "",
-        # two metrics in one question
-        "المبيعات وعدد الطلبات الشهر ده",
+        # two metrics in one question used to decline here; it is now ONE read
+        # (si_metric takes a comma list), so it routes and the decision round is gone —
+        # see tests/test_si_router_count.py.
         # a single past day: `days` counts back from today, so 2 would include today and the
         # default of 30 answered a yesterday question with a month — refused, not guessed
         "كام أوردر امبارح؟",

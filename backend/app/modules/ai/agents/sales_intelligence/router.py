@@ -147,6 +147,15 @@ _WINDOW = re.compile(
     r"(?:اخر|آخر|أخر|خلال|فى|في|last|past)\s*(\d{1,3})\s*(?:يوم|أيام|ايام|day|days)"
 )
 
+#: «كام فاتورة» is a COUNT, and `si_metric` reports it as ``orders_placed``. «فاتورة» sits on the
+#: needs-the-model list because a NAMED invoice («فاتورة رقم ٥») is a record, not a count — so the
+#: count phrase is read here and cut out before that guard runs. Measured on fihrist.world:
+#: «مبيعات آخر 3 أيام كام فاتورة وبكام؟» paid a whole decision round (3.7 s, 150 tokens) only to
+#: call si_metric anyway, and the answer turn then cost another 5.6 s.
+_COUNT_ASK = re.compile(
+    r"(?:كام|كم|عدد|how\s*many)\s*(?:ال)?(?:فاتوره|فواتير|اوردر|اوردرات|orders?|invoices?)"
+)
+
 #: Periods the router can name EXACTLY. Anything else (a named month, a quarter, a date
 #: range) returns None: `days` is the only period the tool takes, and guessing it would
 #: answer about a different period than the one asked about.
@@ -273,12 +282,18 @@ def _debt_route(text: str) -> list[dict] | None:
     return [{"name": "si_shop", "arguments": {"view": "receivables", "limit": 5}}]
 
 
-def _metric(text: str) -> str | None:
-    """The single metric the question names, or None when it names none or several."""
+def _metrics(text: str) -> list[str]:
+    """Every metric the question names, in table order, without repeats."""
     hits: list[str] = []
     for metric, words in _METRIC_WORDS_N:
-        if any(word in text for word in words):
+        if metric not in hits and any(word in text for word in words):
             hits.append(metric)
+    return hits
+
+
+def _metric(text: str) -> str | None:
+    """The single metric the question names, or None when it names none or several."""
+    hits = _metrics(text)
     return hits[0] if len(hits) == 1 else None
 
 
@@ -329,19 +344,27 @@ def route(question: str, *, today: date, default_days: int = 30) -> list[dict] |
     # النهاردة» was routed to sales-today alone. The model reads both halves.
     if any(word in text for word in _DEBT_WORDS_N):
         return None
-    if any(word in text for word in _NEEDS_THE_MODEL_N):
+    # A count ask («كام فاتورة») is answered by the same read as the money metric beside it, so it
+    # is lifted out before the needs-the-model guard and folded back in as ``orders_placed``.
+    count_ask = _COUNT_ASK.search(text)
+    without_count = text.replace(count_ask.group(0), " ") if count_ask else text
+    if any(word in without_count for word in _NEEDS_THE_MODEL_N):
         return None
     if _SEASON_LABEL.search(text) or "موسم" in text or "season" in text:
         return None
-    metric = _metric(text)
-    if metric is None:
+    metrics = _metrics(text)
+    if count_ask and "orders_placed" not in metrics:
+        metrics.append("orders_placed")
+    if not metrics:
         return None
     days = _days(text, today, default_days)
     if days is None:
         return None
+    # One read answers every metric the question names: the tool takes a comma list, and asking
+    # the model to pick between two metrics it already read is the round this route removes.
     return [
         {
             "name": "si_metric",
-            "arguments": {"mode": "value", "metric_name": metric, "days": days},
+            "arguments": {"mode": "value", "metric_name": ",".join(metrics), "days": days},
         }
     ]
