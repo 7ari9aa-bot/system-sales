@@ -1268,3 +1268,38 @@ nobody`، أي مسار ميت محتمل لا مجرد اختبار قديم.
 `test_sales_chat_service` (١٧ إن لم يكن كله في العنقود ٢)، `test_vision_indexing_sweep` (٤)،
 `test_order_idempotency` (٣)، وبقية الملفات ذات الواحد والاثنين. تُشغَّل كلًا على حدة بـ`timeout 170`
 مع `-q` لتسمية الباقي بلا تشغيل السويتة كلها.
+
+## 45. جولة 22:28Z — تثبيت سبب عنقود retention بالملف والسطر (بلا تشغيل)
+
+**لا تكرار خارجي في هذه الجولة.** طلب المالك (تسجيل دليل `d2bd6a6` ثم تغيير كلمة مرور حي
+والتقاط قالب «تم تغيير كلمة المرور») أُنجز في الجولة السابقة ومُدوَّن في القسم ٤٢، والكوميت
+`2da3f42` موجود على `origin/main`. لم يُعَد تغيير كلمة المرور على حساب حقيقي بلا سبب جديد.
+
+**حالة الريبو:** `git status` نظيف، و`HEAD` = `origin/main` = `a2fde81` (٠ متقدم / ٠ متأخر).
+
+**السبب الجذري لعنقود `test_retention_policy_api` مثبَّت الآن بالسطر لا بالاستنتاج:**
+
+1. البوابة تقرأ `Tenant.lifecycle_state` في `backend/app/modules/applications/repository.py:87`
+   وتستدعي `.scalar_one_or_none()` على الناتج.
+2. الـfake في `backend/tests/test_retention_policy_api.py` يعرّف `_Result` بدوال
+   `scalar_one` / `all` / `first` فقط، بلا `scalar_one_or_none` — ومن هنا
+   `AttributeError: '_Result' object has no attribute 'scalar_one_or_none'`.
+3. و`_RecordingSession.execute` (نفس الملف، ~سطر ١٢٨) يرمي
+   `the routes asked a question nobody owns: SELECT tenants.lifecycle_state` لأي SQL غير معروف،
+   فيظهر الخطأ كأن المنتج هو الذي يسأل سؤالًا بلا مالك.
+4. `gather_facts` في `repository.py:148` لا يسأل سؤالًا واحدًا بل ستة: `tenant_operational`،
+   `workspace_active`، `installed`، `entitled`، `shop_profile` (صناعة + قدرات). لذلك تعليم الـfake
+   سؤال `lifecycle_state` وحده لا يكفي؛ لازم تُجاب الستة معًا وإلا انتقل الفشل للسؤال التالي.
+
+**الحكم:** انحراف harness، لا عيب منتج — يطابق الدليل الحي المسجّل سابقًا: `GET
+/api/v1/analytics/retention` على `fihrist.world` رجع 200 بجسم حقيقي
+(`{"gate":{"tenant_count":73,"missing_policies":73,...},"blocked_reason":"policy_not_chosen_for_every_tenant"}`).
+
+**ملاحظة بيئة للجولة القادمة:** عنقود Postgres ١٧ يعمل على **المنفذ 5433** (وليس 5432)، وعنقود
+١٥ على 5432 متوقف. أي `DATABASE_URL` للاختبارات لازم يشير إلى 5433 وإلا رجع «no response» على
+المنفذ الافتراضي ويُقرأ خطأً كغياب قاعدة بيانات.
+
+**الجولة القادمة تبدأ من هنا:** تعديل `_Result` (إضافة `scalar_one_or_none`) وإضافة فروع أسئلة
+البوابة الستة في `_RecordingSession` بملفات `test_retention_policy_api.py` و`test_row_retention_policy.py`
+و`test_sales_chat_api.py`، ثم تشغيل الملفات الثلاثة وحدها بـ`timeout 170` على 5433 والتأكد أن
+الـ٣٠ فشلًا بقت خضراء. لو استغرق ملف أكثر من ١٧٠ ثانية يُقسَّم على جولتين.
