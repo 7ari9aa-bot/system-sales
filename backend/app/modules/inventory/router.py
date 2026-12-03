@@ -62,8 +62,26 @@ class MovementRequest(BaseModel):
 
 
 @router.get("/balances")
-async def list_balances(ctx: TenantCtxDep, limit: int = 200):
-    rows = await InventoryService.list_balances(ctx.session, ctx.tenant_id, limit=limit)
+async def list_balances(
+    ctx: TenantCtxDep,
+    variant_id: uuid.UUID | None = None,
+    warehouse_id: uuid.UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
+    """Balances, optionally for one item or one warehouse.
+
+    The filters are not decoration: a shop with thousands of items reads one item's balance with
+    ``?variant_id=``, and a filter this route accepts but ignores answers with a wrong row.
+    """
+    rows = await InventoryService.list_balances(
+        ctx.session,
+        ctx.tenant_id,
+        variant_id=variant_id,
+        warehouse_id=warehouse_id,
+        limit=limit,
+        offset=offset,
+    )
     return [
         {
             "variant_id": str(b.variant_id),

@@ -94,18 +94,29 @@ class BalanceServiceMixin:
         return {vid: int(total) for vid, total in rows.all()}
 
     @staticmethod
-    async def list_balances(session: AsyncSession, tenant_id: UUID, *, limit: int = 200) -> list:
-        rows = (
-            (
-                await session.execute(
-                    select(InventoryBalance)
-                    .where(InventoryBalance.tenant_id == tenant_id)
-                    .limit(limit)
-                )
-            )
-            .scalars()
-            .all()
-        )
+    async def list_balances(
+        session: AsyncSession,
+        tenant_id: UUID,
+        *,
+        variant_id: UUID | None = None,
+        warehouse_id: UUID | None = None,
+        limit: int = 200,
+        offset: int = 0,
+    ) -> list:
+        """The tenant's balance rows, optionally narrowed to one item or one warehouse.
+
+        U-06 (measured live): the route took only ``limit``, so ``?variant_id=`` was silently
+        dropped and a shop asking for ONE item's balance got the whole catalogue back — the first
+        row of which is some other product. A filter that is accepted must be applied, and paging
+        must be ordered, or rows repeat and disappear between pages.
+        """
+        query = select(InventoryBalance).where(InventoryBalance.tenant_id == tenant_id)
+        if variant_id is not None:
+            query = query.where(InventoryBalance.variant_id == variant_id)
+        if warehouse_id is not None:
+            query = query.where(InventoryBalance.warehouse_id == warehouse_id)
+        query = query.order_by(InventoryBalance.variant_id, InventoryBalance.warehouse_id)
+        rows = (await session.execute(query.limit(limit).offset(offset))).scalars().all()
         return list(rows)
 
     @staticmethod
