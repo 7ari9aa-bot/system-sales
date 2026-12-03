@@ -205,6 +205,19 @@ async def list_reconciliation_findings(ctx: TenantCtxDep, status: str = "OPEN"):
     return [_finding_out(f) for f in rows]
 
 
+@router.post("/reconciliation/run")
+async def run_reconciliation(
+    ctx: TenantContext = Depends(require_permission("inventory:write")),
+):
+    """Check the ledger against the projection now, and answer what it found.
+
+    The check only ran as a scheduled job, so a shop had no way to ask "is my ledger clean
+    right now?" and the findings on screen were whatever the last run left behind — measured
+    live as 150 open findings with zero ever resolved while the same rows replayed clean.
+    """
+    return await InventoryReconciliationService.reconcile_tenant(ctx.session, ctx.tenant_id)
+
+
 class ResolveFindingRequest(BaseModel):
     note: str | None = Field(default=None, max_length=2000)
 
