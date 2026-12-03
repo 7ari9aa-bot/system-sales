@@ -74,6 +74,26 @@ from app.modules.identity.services._common import (
 # STATE_POLICIES which is defined in the lifecycle sub-module.
 _STATE_POLICIES = None
 
+_ARABIC_DIGITS = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
+
+
+def account_locked_error(status: auth_lockout.LockoutStatus) -> AccountLockedError:
+    """The lockout refusal, with the wait the caller actually has.
+
+    "حاول مرة أخرى بعد قليل" leaves the person guessing and invites an immediate
+    retry that is refused again. The remaining lock time is already known from
+    Redis, so the sentence states it in whole minutes (rounded up) and the same
+    number rides in ``Retry-After`` and the body's ``retry_after``.
+    """
+    minutes = max(1, -(-int(status.retry_after_seconds) // 60))
+    return AccountLockedError(
+        f"محاولات دخول كثيرة خاطئة. حاول مرة أخرى بعد {minutes} دقيقة.".translate(
+            _ARABIC_DIGITS
+        ),
+        retry_after_seconds=status.retry_after_seconds,
+    )
+
+
 logger = logging.getLogger(__name__)
 
 
@@ -368,7 +388,7 @@ class AuthService:
     ) -> tuple[TokenPair, User, uuid.UUID | None]:
         lock_status = await _lockout_op(auth_lockout.check, ip=ip, email=email)
         if lock_status is not None and lock_status.locked:
-            raise AccountLockedError()
+            raise account_locked_error(lock_status)
         user = (
             await session.execute(select(User).where(User.email == email.strip().lower()))
         ).scalar_one_or_none()
