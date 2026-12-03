@@ -188,6 +188,91 @@ _METRIC_WORDS_N: tuple[tuple[str, tuple[str, ...]], ...] = tuple(
 _NEEDS_THE_MODEL_N: tuple[str, ...] = tuple(_normalise(word) for word in _NEEDS_THE_MODEL)
 
 
+#: The words that name a CUSTOMER DEBT, and the words that say the question is about customers
+#: rather than suppliers. Both are needed: «مديونية الموردين» is a supplier balance and belongs to
+#: a different ledger, and «أرصدة» alone says nothing about whose.
+_DEBT_WORDS: tuple[str, ...] = (
+    "مديون",
+    "ديون",
+    "مستحقات",
+    "عليه فلوس",
+    "عليهم فلوس",
+    "owes",
+    "owed",
+    "receivable",
+    "debt",
+)
+_CUSTOMER_WORDS: tuple[str, ...] = ("عميل", "عملاء", "عملا", "زبون", "زباين", "customer")
+_SUPPLIER_WORDS: tuple[str, ...] = ("مورد", "موردين", "supplier", "vendor")
+
+#: Shapes that need more than the receivables read: a period (the balance is as-of-now, not a
+#: window), a comparison, a breakdown, or a reason. Any hit keeps the ordinary path.
+_DEBT_NEEDS_THE_MODEL: tuple[str, ...] = (
+    "قارن",
+    "مقارن",
+    "حسب",
+    "لكل",
+    "توزيع",
+    "تقسيم",
+    "compare",
+    "versus",
+    "breakdown",
+    "by ",
+    "split",
+    # a branch is a different cut of the same fact, and the receivables read is tenant-wide:
+    # routing «مديونية العملاء في فرع…» to it would answer about the whole shop while the
+    # question named one branch.
+    "فرع",
+    "branch",
+    "مخزن",
+)
+#: Reason words are matched as STANDALONE words, not as substrings. «ليه» is a substring of
+#: «عليه», so a substring check reads «وكام عليه» as «why» and hands a debt question back to the
+#: model — measured: it made the route decline its own target question.
+_REASON_WORDS: tuple[str, ...] = ("ليه", "لماذا", "السبب", "سبب", "why")
+_ARABIC = "\u0621-\u064a"
+
+
+def _standalone(text: str, word: str) -> bool:
+    """The word on its own, not glued inside another one («ليه» inside «عليه» is not «why»)."""
+    return re.search(rf"(?<![{_ARABIC}]){re.escape(word)}(?![{_ARABIC}])", text) is not None
+_DEBT_WORDS_N = tuple(_normalise(word) for word in _DEBT_WORDS)
+_CUSTOMER_WORDS_N = tuple(_normalise(word) for word in _CUSTOMER_WORDS)
+_SUPPLIER_WORDS_N = tuple(_normalise(word) for word in _SUPPLIER_WORDS)
+_DEBT_NEEDS_THE_MODEL_N = tuple(_normalise(word) for word in _DEBT_NEEDS_THE_MODEL)
+_PERIOD_WORDS_N = tuple(
+    _normalise(word)
+    for word in _TODAY + _YESTERDAY + _THIS_MONTH + _THIS_WEEK + ("فترة", "period", "شهر", "month")
+)
+
+
+def _debt_route(text: str) -> list[dict] | None:
+    """«مين أكتر عميل مديونية؟» is one read (``si_shop view=receivables``), decided in code.
+
+    Measured live on production: the same question took 12.7 s because «عميل» is a word the router
+    hands to the model, so the run paid a tool-selection round before it could read anything. The
+    shape here is exact — a debt word, a customer word, no period, no comparison, no supplier — so
+    the read runs before the first model call and the model's first turn is the answer turn.
+    Everything else (a supplier balance, a windowed debt, a per-branch split, a named customer)
+    returns None and keeps the two-round path: a wrong route answers a different question.
+    """
+    if not any(word in text for word in _DEBT_WORDS_N):
+        return None
+    if not any(word in text for word in _CUSTOMER_WORDS_N):
+        return None
+    if any(word in text for word in _SUPPLIER_WORDS_N):
+        return None
+    if any(word in text for word in _DEBT_NEEDS_THE_MODEL_N):
+        return None
+    if any(_standalone(text, _normalise(word)) for word in _REASON_WORDS):
+        return None
+    if _WINDOW.search(text) or any(word in text for word in _PERIOD_WORDS_N):
+        return None
+    if _metric(text) is not None:
+        return None
+    return [{"name": "si_shop", "arguments": {"view": "receivables", "limit": 5}}]
+
+
 def _metric(text: str) -> str | None:
     """The single metric the question names, or None when it names none or several."""
     hits: list[str] = []
@@ -232,6 +317,17 @@ def route(question: str, *, today: date, default_days: int = 30) -> list[dict] |
     """
     text = _normalise(question)
     if not text:
+        return None
+    # A customer-debt question is one read, and it must be decided BEFORE the word list below:
+    # «عميل» is on that list, so the receivables read would otherwise never be routed at all.
+    debt = _debt_route(text)
+    if debt is not None:
+        return debt
+    # A question that MENTIONS debt but is not a pure debt question (a period, a branch, a reason,
+    # or a second metric alongside it) is not a metric question either: the metric route would
+    # answer its sales half and silently drop the debt half. Measured: «مديونية العملاء ومبيعات
+    # النهاردة» was routed to sales-today alone. The model reads both halves.
+    if any(word in text for word in _DEBT_WORDS_N):
         return None
     if any(word in text for word in _NEEDS_THE_MODEL_N):
         return None
