@@ -5,7 +5,7 @@
 @source "../index.html";
 @source "./**/*.{ts,tsx,js,jsx}";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:where(.dark *):not(:where(.cashier-root, .cashier-root *)));
 
 @theme inline {
   /* Design tokens: the HSL triplets live in the :root / .dark blocks below. */
