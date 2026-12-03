@@ -1,0 +1,192 @@
+"""Tenant B, and a wrong role, at the HTTP boundary — not through the services.
+
+Every other isolation test in this suite calls a service directly. A router is a different door:
+the permission dependency, the tenant resolution and the RLS binding are all real here; only
+authentication and the request session are swapped, exactly as in the other HTTP-surface tests.
+
+The attack is always the same shape: tenant A owns real rows, tenant B holds A's ids and asks for
+them over HTTP. A 403 would be ambiguous (the plan gate also answers 403), so both tenants are
+entitled first and the assertion is "A's row is invisible" — 404 — not merely "refused".
+"""
+
+from __future__ import annotations
+
+import uuid
+
+import pytest
+import sqlalchemy as sa
+from httpx import ASGITransport, AsyncClient
+
+from app.core.db import bind_tenant
+from app.core.idempotency import IdempotencyMiddleware
+from app.core.middleware import RateLimitMiddleware
+from app.main import create_app
+from app.modules.catalog.service import CatalogService
+from app.modules.identity.deps import TenantContext, get_db, get_tenant_ctx
+from app.modules.identity.models import Role, Tenant, TenantUser, User
+from tests._pos_helpers import ctx_for, entitle_retail_core, till
+
+pytestmark = pytest.mark.asyncio
+
+
+def _app(ctx, authenticated: bool = True):
+    app = create_app()
+    app.user_middleware = [
+        m for m in app.user_middleware if m.cls not in {IdempotencyMiddleware, RateLimitMiddleware}
+    ]
+    app.middleware_stack = None
+
+    async def _session():
+        yield ctx.session
+
+    app.dependency_overrides[get_db] = _session
+    if authenticated:
+        app.dependency_overrides[get_tenant_ctx] = lambda: ctx
+    return app
+
+
+async def _call(ctx, method, path, *, body=None, authenticated=True):
+    transport = ASGITransport(app=_app(ctx, authenticated=authenticated))
+    async with AsyncClient(transport=transport, base_url="http://t") as c:
+        return await c.request(method, path, json=body)
+
+
+async def _permission_codes(db, role_code: str) -> set[str]:
+    return set(
+        (
+            await db.execute(
+                sa.text(
+                    "SELECT p.code FROM role_permissions rp JOIN roles r ON r.id = rp.role_id "
+                    "JOIN permissions p ON p.id = rp.permission_id WHERE r.code = :c"
+                ),
+                {"c": role_code},
+            )
+        ).scalars()
+    )
+
+
+async def _second_tenant(db, owner_password_hash: str):
+    """Tenant B: a real tenant, a real owner, entitled to the shop — created inside the test tx."""
+    role = (await db.execute(sa.select(Role).where(Role.code == "owner"))).scalar_one()
+    tenant = Tenant(slug=f"b-{uuid.uuid4().hex[:10]}", name="Tenant B")
+    user = User(
+        email=f"b-{uuid.uuid4().hex[:10]}@test.local",
+        password_hash=owner_password_hash,
+        full_name="B Owner",
+    )
+    db.add_all([tenant, user])
+    await db.flush()
+    await db.execute(
+        sa.text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user.id)}
+    )
+    db.add(TenantUser(tenant_id=tenant.id, user_id=user.id, role_id=role.id))
+    await db.flush()
+    # B must be bound before its own subscription rows are written: they are tenant-scoped.
+    await bind_tenant(db, tenant.id)
+    await entitle_retail_core(db, tenant.id)
+    codes = await _permission_codes(db, "owner")
+    return TenantContext(
+        session=db,
+        user=user,
+        tenant_id=tenant.id,
+        role_code="owner",
+        permission_codes=codes,
+    )
+
+
+async def _seed_a_product(db, tenant_ctx) -> uuid.UUID:
+    await bind_tenant(db, tenant_ctx.tenant_id)
+    product = await CatalogService.create_product(
+        db, tenant_ctx.tenant_id, title="سلعة أ", slug=f"a-{uuid.uuid4().hex[:10]}"
+    )
+    product = await CatalogService.update_product(
+        db, tenant_ctx.tenant_id, product.id, status="active"
+    )
+    return product.id
+
+
+async def test_an_unauthenticated_caller_gets_nothing(db, tenant_ctx) -> None:
+    product_id = await _seed_a_product(db, tenant_ctx)
+    ctx = await ctx_for(db, tenant_ctx, "owner")
+
+    for method, path in (
+        ("GET", "/api/v1/products"),
+        ("GET", f"/api/v1/products/{product_id}"),
+        ("GET", "/api/v1/settings/effective"),
+        ("GET", "/api/v1/orders"),
+    ):
+        r = await _call(ctx, method, path, authenticated=False)
+        assert r.status_code in (401, 403), f"{method} {path} answered {r.status_code}"
+
+
+async def test_tenant_b_cannot_read_or_rename_tenant_a_products(
+    db, tenant_ctx, owner_password_hash
+) -> None:
+    product_id = await _seed_a_product(db, tenant_ctx)
+    ctx_b = await _second_tenant(db, owner_password_hash)
+
+    read = await _call(ctx_b, "GET", f"/api/v1/products/{product_id}")
+    assert read.status_code == 404, f"B read A's product: {read.status_code} {read.text[:200]}"
+
+    rename = await _call(ctx_b, "PATCH", f"/api/v1/products/{product_id}", body={"title": "hijack"})
+    assert rename.status_code == 404, f"B renamed A's product: {rename.text[:200]}"
+
+    listing = await _call(ctx_b, "GET", "/api/v1/products")
+    assert listing.status_code == 200, listing.text[:200]
+    payload = listing.json()
+    rows = payload.get("items", payload) if isinstance(payload, dict) else payload
+    assert all(str(row.get("id")) != str(product_id) for row in rows), "B's list shows A's product"
+
+    # A is untouched.
+    await bind_tenant(db, tenant_ctx.tenant_id)
+    fresh = await CatalogService.get_product(db, tenant_ctx.tenant_id, product_id)
+    assert fresh.title == "سلعة أ"
+
+
+async def test_tenant_b_cannot_sell_on_tenant_a_register(db, tenant_ctx, owner_password_hash) -> None:
+    shift, variant, _customer = await till(db, tenant_ctx)
+    ctx_b = await _second_tenant(db, owner_password_hash)
+
+    r = await _call(
+        ctx_b,
+        "POST",
+        f"/api/v1/pos/registers/{shift.register_id}/sales",
+        body={"items": [{"variant_id": str(variant.id), "quantity": 1}]},
+    )
+    assert r.status_code == 404, f"B sold on A's register: {r.status_code} {r.text[:200]}"
+
+    await bind_tenant(db, tenant_ctx.tenant_id)
+    orders = (
+        await db.execute(
+            sa.text("SELECT count(*) FROM orders WHERE tenant_id = :t"), {"t": tenant_ctx.tenant_id}
+        )
+    ).scalar_one()
+    assert orders == 0, f"A has {orders} orders after B's attempt"
+
+
+async def test_a_staff_user_cannot_create_a_product(db, tenant_ctx) -> None:
+    staff = await ctx_for(db, tenant_ctx, "staff")
+    r = await _call(
+        staff,
+        "POST",
+        "/api/v1/products",
+        body={"title": "منتج", "slug": f"s-{uuid.uuid4().hex[:8]}"},
+    )
+    assert r.status_code == 403, f"staff created a product: {r.status_code} {r.text[:200]}"
+
+
+async def test_settings_written_by_b_never_change_a(db, tenant_ctx, owner_password_hash) -> None:
+    key = "catalog.default_tax_rate"
+    ctx_a = await ctx_for(db, tenant_ctx, "owner")
+    before = await _call(ctx_a, "GET", f"/api/v1/settings/effective/{key}")
+    assert before.status_code == 200, before.text[:200]
+    a_value = before.json()["value"]
+
+    ctx_b = await _second_tenant(db, owner_password_hash)
+    wrote = await _call(ctx_b, "PUT", f"/api/v1/settings/{key}", body={"value": 5})
+    assert wrote.status_code in (200, 201), wrote.text[:200]
+
+    await bind_tenant(db, tenant_ctx.tenant_id)
+    after = await _call(ctx_a, "GET", f"/api/v1/settings/effective/{key}")
+    assert after.status_code == 200, after.text[:200]
+    assert after.json()["value"] == a_value, "B's write reached A's shop"
