@@ -73,23 +73,19 @@ class GoogleMfaRequired(PermissionDeniedError):
     """Google sign-in refused because the account has MFA (use password + code)."""
 
 
-def _validate_password_strength(password: str, *, required: bool) -> None:
-    """Check a password against the tenant's strong-password policy.
+def _validate_password_strength(
+    password: str, *, required: bool, email: str | None = None
+) -> None:
+    """Check a password against the tenant's policy (see password_policy.check).
 
-    The ``security.require_strong_passwords`` setting (default on) asks for at least
-    8 characters and a mix of letters and digits. A tenant that turns it off gets
-    the original minimal check (any non-empty password).
+    ``security.require_strong_passwords`` (default on) asks for twelve characters
+    with letters and digits; a tenant that turns it off falls back to the eight
+    character floor, never to "anything". Both branches refuse a known password
+    and one built from the account's own email address.
     """
-    if not password:
-        raise ValidationError("password is required")
-    if not required:
-        return
-    if len(password) < 8:
-        raise WeakPasswordError("password must be at least 8 characters long")
-    has_letter = any(c.isalpha() for c in password)
-    has_digit = any(c.isdigit() for c in password)
-    if not (has_letter and has_digit):
-        raise WeakPasswordError("password must contain both letters and numbers")
+    from app.modules.identity.password_policy import check
+
+    check(password, required=required, email=email)
 
 
 async def _tenant_strong_passwords_required(session, tenant_id: uuid.UUID | None) -> bool:
@@ -162,6 +158,7 @@ class AuthService:
             _validate_password_strength(
                 password,
                 required=await _tenant_strong_passwords_required(session, None),
+                email=email,
             )
 
         if tenant_slug is None:
@@ -714,6 +711,7 @@ class AuthService:
         _validate_password_strength(
             password,
             required=await _tenant_strong_passwords_required(session, user_tenant_id),
+            email=user.email,
         )
 
         user.password_hash = await hash_password_async(password)
@@ -790,6 +788,7 @@ class AuthService:
         _validate_password_strength(
             new_password,
             required=await _tenant_strong_passwords_required(session, user_tenant_id),
+            email=user.email,
         )
 
         user.password_hash = await hash_password_async(new_password)
