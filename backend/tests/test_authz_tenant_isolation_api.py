@@ -736,12 +736,13 @@ async def test_tenant_b_cannot_read_or_archive_tenant_a_price_lists(
     )
 
     await bind_tenant(db, tenant_ctx.tenant_id)
+    # Archiving is a status transition (PriceList.status), not a timestamp column.
     row = (
         await db.execute(
-            sa.text("SELECT archived_at FROM price_lists WHERE id = :i"), {"i": price_list.id}
+            sa.text("SELECT status FROM price_lists WHERE id = :i"), {"i": price_list.id}
         )
     ).first()
-    assert row is not None and row[0] is None
+    assert row is not None and row[0] == "active", "A's price list was archived by B"
 
 
 # ── customer accounts (credit ledger) ────────────────────────────────────────────────────────
@@ -783,9 +784,13 @@ async def test_tenant_b_cannot_read_or_charge_tenant_a_customer_accounts(
         f"/api/v1/customer-accounts/{customer.id}/payments",
         body={"amount": "10.00"},
     )
-    assert paid.status_code == 404, (
+    # 409 is the module's own answer for "this customer has no credit account here", and
+    # from B's side of the RLS boundary that is exactly what A's customer looks like. The
+    # refusal must not carry A's state either way (no balance, no ledger figure).
+    assert paid.status_code in (404, 409), (
         f"B paid into A's account: {paid.status_code} {paid.text[:200]}"
     )
+    assert "120" not in paid.text, f"the refusal echoed A's balance: {paid.text[:200]}"
 
     await bind_tenant(db, tenant_ctx.tenant_id)
     assert await CustomerAccountService.balance(db, tenant_ctx.tenant_id, customer.id) == 120

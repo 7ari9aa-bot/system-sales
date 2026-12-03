@@ -34,7 +34,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ValidationError
+from app.core.errors import NotFoundError, ValidationError
 from app.modules.pricing.models import (
     DISCOUNT_KINDS,
     DISCOUNT_SCOPES,
@@ -151,7 +151,10 @@ class PricingService:
     async def _list_or_404(self, list_id: uuid.UUID) -> PriceList:
         row = await self.session.get(PriceList, list_id)
         if row is None or row.tenant_id != self.tenant_id:
-            raise ValidationError("Price list not found")
+            # A list outside the caller's tenant is indistinguishable from one that does not
+            # exist, and both are a 404: a 400 would say "your request was wrong", which
+            # tells the caller the id was well-formed and the row is somebody else's.
+            raise NotFoundError("Price list not found")
         return row
 
     async def list_items(self, list_id: uuid.UUID) -> list[PriceListItem]:
