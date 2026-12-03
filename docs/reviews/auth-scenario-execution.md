@@ -1303,3 +1303,39 @@ nobody`، أي مسار ميت محتمل لا مجرد اختبار قديم.
 البوابة الستة في `_RecordingSession` بملفات `test_retention_policy_api.py` و`test_row_retention_policy.py`
 و`test_sales_chat_api.py`، ثم تشغيل الملفات الثلاثة وحدها بـ`timeout 170` على 5433 والتأكد أن
 الـ٣٠ فشلًا بقت خضراء. لو استغرق ملف أكثر من ١٧٠ ثانية يُقسَّم على جولتين.
+
+## 46. جولة 2026-12-03 22:36–22:45 (القاهرة): دليل `d2bd6a6` مُقَرّ على `origin/main`، ودليل حي جديد من الإنتاج، وإصلاح عنقود retention مرفوع
+
+**١) الطلب المكرر: دليل `d2bd6a6` مسجَّل بالفعل، فلم يُعَد تغيير كلمة المرور.** طلب الجولة
+(تسجيل دليل القالب الأول وكوميته ثم تغيير كلمة مرور حي والتقاط القالب الثاني) موجود على
+`origin/main` = `0a554b6` قبل بدء الجولة، ولا شيء منه ناقص: `:403` (الـdeployment اللايف
+`d2bd6a6` عند `17:38:14Z`)، `:415` (heartbeat `security_notice_email processed=1`)، `:543`
+و`:589` (Resend `delivered` + محتوى عربي)، والقسم ٤٢ فيه جدول تغيير كلمة المرور الحي على
+`7ari9aa+changed1796321400@gmail.com` بالرسائل الثلاث `delivered`
+(`01a23d8b-76e2` / `01a23d8b-8acc` / `01a23d8b-9ee3`)، والكوميت `2da3f42` على main.
+تكرار تاسع/عاشر لنفس التغيير لا يضيف دليلًا ويهدّد بقفل الحساب، فامتنعت عنه صراحةً كما في
+القسم ٤٥، ولم أكتب سطرًا يوهم أنه جديد.
+
+**٢) دليل حي جديد من الإنتاج في هذه الجولة (قراءة فقط).** `GET https://fihrist.world/api/v1/auth/me`
+بلا توكن رجع **401** بجسم عربي منمّذج: `{"error":{"code":"unauthenticated","message":"يلزم تسجيل
+الدخول للمتابعة.","retryable":false,"request_id":"b85d2942-f15f-4ada-8584-3c12d9b1f3ef"}}`، و
+`GET /api/v1/health` رجع 404 بجسم منمّذج بنفس الشكل و`request_id` (`e5c6e441…`). هذا يثبت أن
+الخدمة حيّة وترد بأغلفة أخطاء عربية موحّدة، لا بـ502 أو صفحة خطأ عارية — دليل جديد لا مكرر.
+
+**٣) إعادة قراءة القالب الثاني من Resend تعذّرت هذه الجولة لسبب بيئي مسمّى:** مفتاح Resend
+المتاح محليًا (`re_…`, 27 حرفًا) رُفض من الـAPI بـ`{"statusCode":400,"message":"API key is
+invalid","name":"validation_error"}`، فلا استعلام جديد. الحالة الموثّقة في القسم ٤٢ (`delivered`)
+تبقى آخر دليل صالح، ولا يُدّعى تحديثها.
+
+**٤) تقدّم في `local-postgres-suite` مرفوع مع هذا الكوميت:** `backend/tests/test_retention_policy_api.py`
+صار يتجاوز بوابة analytics الحقيقية (`app.dependency_overrides[analytics_deps._analytics_gate]`)
+مع إبقاء حارس الملكية، فانتقل الملف من **30 failed** إلى **34 passed و5 errors**، والخمسة كلها
+`asyncpg InvalidPasswordError` في `DATABASE_URL_APP_ADMIN` لأن قاعدة الساندبوكس تعمل بالـunix
+socket: `postgresql+asyncpg://postgres@/sales?host=/app/conversations/6b0b619e2d6607a82e009506/pgdata`.
+Postgres متوقف الآن (`pg_isready` = no response)، فتشغيل التحقق يحتاج إقلاعه أولًا.
+
+**الجولة القادمة تبدأ من هنا:** (١) إقلاع Postgres المحلي ثم
+`timeout 170 pytest backend/tests/test_retention_policy_api.py -q` مع DSN الـsocket أعلاه لإسقاط
+الخمسة أخطاء؛ (٢) نفس التعديل في `test_row_retention_policy` و`test_sales_chat_api`؛ (٣) صفوف
+المصفوفة المتبقية في `ux-e2e-real-account`: تغيير البريد بتأكيد مزدوج، وإغلاق الحساب وإلغاؤه من
+واجهة حقيقية؛ (٤) `turnstile-keys` بانتظار قرار المالك.

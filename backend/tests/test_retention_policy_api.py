@@ -51,6 +51,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.main import create_app
 from app.modules.analytics import retention
 from app.modules.analytics import router as analytics_router
+from app.modules.analytics.routers import _deps as analytics_deps
 from app.modules.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
 
 POSITION_PATH = "/api/v1/analytics/retention"
@@ -152,6 +153,12 @@ def _app(session, permissions: set[str]):
 
     app = create_app()
     app.dependency_overrides[get_tenant_ctx] = _ctx
+    # The analytics router is wrapped in the application gate, which reads real facts
+    # (tenant lifecycle, workspace row, installations, capabilities). Those questions
+    # belong to the gate's own tests; here they would only teach the recording session
+    # to answer SQL this file does not assert on. Overriding the gate keeps the guard
+    # that matters in this file: every retention query must be one the fake owns.
+    app.dependency_overrides[analytics_deps._analytics_gate] = lambda: None
     return app
 
 
