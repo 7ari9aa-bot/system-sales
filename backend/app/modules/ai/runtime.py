@@ -1240,9 +1240,13 @@ class AgentRunner:
             # After the router's reads landed, the first model turn IS the answer turn: offering
             # the tools again is how a known question paid for a second round anyway (measured:
             # 10.7s and two rounds against 7.1s and one round for the same shape).
-            final_step = (_iteration == limits["max_steps"] - 1 and _iteration > 0) or (
-                prefetched_ok and _iteration == 0
-            )
+            # A round that already has a tool result in the conversation IS the answer round.
+            # Measured on fihrist.world (run 14459713): the round after si_metric came back with
+            # tools_offered=3 and tools_called=[], took 20.9s, and because the gateway streams only
+            # a round with no tools offered the owner got zero delta frames and waited 31.2s for a
+            # single done frame. Withdrawing the tools here makes that round tools=None, so it is
+            # streamed as it is written; one decision and one read per question is the budget.
+            final_step = _iteration > 0 or (prefetched_ok and _iteration == 0)
             if final_step:
                 messages.append({"role": "system", "content": _FINAL_STEP_INSTRUCTION})
             try:
