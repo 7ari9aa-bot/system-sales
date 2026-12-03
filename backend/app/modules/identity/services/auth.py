@@ -16,7 +16,12 @@ from sqlalchemy import select
 from app.core import auth_lockout
 from app.core.config import get_settings
 from app.core.db import bind_tenant
-from app.core.errors import PermissionDeniedError, ValidationError
+from app.core.errors import (
+    AccountInactiveError,
+    PermissionDeniedError,
+    SessionRevokedError,
+    ValidationError,
+)
 from app.core.security import (
     create_access_token,
     create_refresh_token,
@@ -610,7 +615,7 @@ class AuthService:
             )
         ).scalar_one_or_none()
         if row is None:
-            raise PermissionDeniedError("invalid refresh token")
+            raise SessionRevokedError("invalid refresh token")
         if row.revoked_at is not None:
             age_seconds = (_now() - row.revoked_at).total_seconds()
             if age_seconds > _REFRESH_REUSE_GRACE_SECONDS:
@@ -622,7 +627,7 @@ class AuthService:
                     tenant_id=row.tenant_id,
                     actor_user_id=row.user_id,
                 )
-                raise PermissionDeniedError("refresh token revoked")
+                raise SessionRevokedError("refresh token revoked")
             await _record_security_event(
                 "token_refresh_race_tolerated",
                 details={"token_id": str(row.id), "age_seconds": round(age_seconds, 3)},
@@ -631,11 +636,11 @@ class AuthService:
                 actor_user_id=row.user_id,
             )
         if row.expires_at < _now():
-            raise PermissionDeniedError("refresh token expired")
+            raise SessionRevokedError("refresh token expired")
 
         user = (await session.execute(select(User).where(User.id == row.user_id))).scalar_one()
         if not user.is_active:
-            raise PermissionDeniedError("account disabled")
+            raise AccountInactiveError("account disabled")
         await AuthService._assert_tenant_allows_login(
             session, row.tenant_id, user_id=user.id, ip=ip
         )
