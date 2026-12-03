@@ -25,7 +25,7 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import Integer, and_, case, func, select
+from sqlalchemy import and_, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import PermissionDeniedError
@@ -34,7 +34,7 @@ from app.modules.catalog.models import Product, ProductVariant
 from app.modules.errors import ValidationError
 from app.modules.expenses.models import Expense
 from app.modules.identity.deps import TenantContext, require_permission
-from app.modules.inventory.models import InventoryCostLayer, InventoryMovement
+from app.modules.inventory.models import InventoryMovement
 from app.modules.orders.models import Order, OrderItem
 from app.modules.pos.models import PosReturnLine
 
@@ -310,6 +310,12 @@ class ProfitReportService:
             revenue = sales_net - Decimal(r.refund or 0)
             cost = booked_cost - cost_back
             profit = revenue - cost
+            # The revenue of the units whose cost nobody knows. It is real money taken, but it
+            # cannot sit in the margin: with no cost against it, it reads as pure profit and the
+            # shop is told it makes 93% when it does not. It is carried apart and named.
+            revenue_costed = (
+                revenue * Decimal(costed_units) / Decimal(units) if units > 0 else revenue
+            )
             rows.append(
                 {
                     "variant_id": str(r.variant_id),
@@ -332,9 +338,12 @@ class ProfitReportService:
                     "units_returned_to_shelf": shelved_units,
                     "cost_returned": _s(cost_back),
                     "cost_returned_is_estimate": bool(returned and shelved_units),
+                    "revenue_with_known_cost": _s(revenue_costed),
+                    "revenue_without_cost": _s(revenue - revenue_costed),
                     "_profit": profit,
                     "_revenue": revenue,
                     "_cost": cost,
+                    "_revenue_costed": revenue_costed,
                 }
             )
         rows.sort(key=lambda row: (-row["_profit"], row["model"] or "", row["size"] or ""))
@@ -342,13 +351,19 @@ class ProfitReportService:
         tot_rev = sum((r["_revenue"] for r in rows), _ZERO)
         tot_cost = sum((r["_cost"] for r in rows), _ZERO)
         tot_profit = tot_rev - tot_cost
+        tot_rev_costed = sum((r["_revenue_costed"] for r in rows), _ZERO)
+        # Profit over the revenue that carries a cost. Same profit, honest denominator: the
+        # units nobody priced are counted and shown, never averaged in as if they were free.
+        margin_pct = (
+            _s(tot_profit / tot_rev_costed * 100) if tot_rev_costed > 0 else None
+        )
         no_cost = sum(r["units_without_cost"] for r in rows)
         tot_conditions: dict[str, int] = {}
         for r in rows:
             for state, units in r["returned_by_condition"].items():
                 tot_conditions[state] = tot_conditions.get(state, 0) + units
         for r in rows:
-            for k in ("_profit", "_revenue", "_cost"):
+            for k in ("_profit", "_revenue", "_cost", "_revenue_costed"):
                 r.pop(k)
         return {
             "period": {"start": lo.isoformat(), "end": hi.isoformat()},
@@ -358,7 +373,12 @@ class ProfitReportService:
                 "revenue": _s(tot_rev),
                 "cost": _s(tot_cost),
                 "gross_profit": _s(tot_profit),
-                "margin_pct": _s(tot_profit / tot_rev * 100) if tot_rev > 0 else None,
+                "margin_pct": margin_pct,
+                # The margin is profit over the revenue whose cost is known. The rest is named
+                # here so nobody reads it as profit.
+                "margin_pct_basis": "known_cost_revenue",
+                "revenue_with_known_cost": _s(tot_rev_costed),
+                "revenue_without_cost": _s(tot_rev - tot_rev_costed),
                 "units_without_cost": no_cost,
                 "cost_is_complete": no_cost == 0,
                 "units_returned": sum(r["units_returned"] for r in rows),
@@ -397,22 +417,13 @@ class ProfitReportService:
                 )
             )
         ).scalar_one()
-        layers = (
-            await session.execute(
-                select(
-                    func.coalesce(
-                        func.sum(
-                            InventoryCostLayer.remaining_quantity * InventoryCostLayer.unit_cost
-                        ),
-                        0,
-                    ),
-                    func.coalesce(func.sum(InventoryCostLayer.remaining_quantity), 0).cast(Integer),
-                ).where(
-                    InventoryCostLayer.tenant_id == tenant_id,
-                    InventoryCostLayer.remaining_quantity > 0,
-                )
-            )
-        ).one()
+        # The shelf is reported at the shop's own basis — the moving average its inventory
+        # screen shows — not the FIFO purchase layers, which only cover stock that arrived by
+        # a receipt. Reading layers here made this report say 10,026.00 for a shelf the screen
+        # valued at 205,205.67. Imported locally to keep core free of a module-level cycle.
+        from app.modules.inventory.services.valuation import ValuationService
+
+        valuation = await ValuationService.calculate_valuation(session, tenant_id)
         gross = Decimal(report["totals"]["gross_profit"])
         spent = Decimal(expenses)
         return {
@@ -420,8 +431,9 @@ class ProfitReportService:
             "period": report["period"],
             "expenses": _s(spent),
             "net_profit": _s(gross - spent),
-            "stock_value_at_cost": _s(Decimal(layers[0])),
-            "stock_units": int(layers[1]),
+            "stock_value_at_cost": _s(Decimal(valuation["total_valuation"])),
+            "stock_units": int(valuation["total_quantity"]),
+            "stock_unpriced_units": int(valuation.get("unpriced_quantity", 0) or 0),
         }
 
 

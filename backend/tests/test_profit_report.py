@@ -516,20 +516,36 @@ async def test_another_shops_expenses_are_not_counted(db, tenant_ctx) -> None:
     assert s["expenses"] == "0.00"
 
 
-async def test_stock_value_at_cost_comes_from_the_live_cost_layers(db, tenant_ctx) -> None:
-    from app.modules.inventory.service import ValuationService
+async def test_the_shelf_is_reported_at_the_basis_the_screen_shows(db, tenant_ctx) -> None:
+    """The profit report must say what the inventory screen says, not what the FIFO ledger says.
+
+    The shop keeps a moving average; purchase layers are a different basis and only cover
+    stock that came in through a receipt. Here both exist and disagree (12.50 vs 9.00), so the
+    report has to follow the shop's own figure — reading the layers instead is exactly how this
+    report claimed 10,026.00 for a shelf the screen valued at 205,205.67.
+    """
+    from app.modules.inventory.service import InventoryService, ValuationService
+    from app.modules.purchasing.models import VariantCost
 
     tid = tenant_ctx.tenant_id
     wh = await _wh(db, tid)
     _, v = await _variant(db, tid)
-    await ValuationService.create_cost_layer(
-        db, tid, variant_id=v.id, warehouse_id=wh.id, quantity=10, unit_cost="12.50"
+    await InventoryService.move(
+        db, tid, v.id, wh.id, direction="in", quantity=10, reason="opening_stock"
     )
+    await ValuationService.create_cost_layer(
+        db, tid, variant_id=v.id, warehouse_id=wh.id, quantity=10, unit_cost="9.00"
+    )
+    db.add(VariantCost(tenant_id=tid, variant_id=v.id, avg_cost=Decimal("12.50")))
+    await db.flush()
+
     s = await ProfitReportService.summary(
         db, tid, start=DAY - timedelta(days=1), end=DAY + timedelta(days=1)
     )
+
     assert s["stock_value_at_cost"] == "125.00"
     assert s["stock_units"] == 10
+    assert s["stock_unpriced_units"] == 0
 
 
 async def test_stock_already_sold_out_of_a_layer_is_not_valued(db, tenant_ctx) -> None:
@@ -548,8 +564,11 @@ async def test_stock_already_sold_out_of_a_layer_is_not_valued(db, tenant_ctx) -
     s = await ProfitReportService.summary(
         db, tid, start=DAY - timedelta(days=1), end=DAY + timedelta(days=1)
     )
+    # Six pieces are covered by a layer and four are not; the uncovered ones are named, not
+    # silently valued at zero.
     assert s["stock_value_at_cost"] == "60.00"
-    assert s["stock_units"] == 6
+    assert s["stock_units"] == 10
+    assert s["stock_unpriced_units"] == 4
 
 
 # ── through the real till ──────────────────────────────────────────────────────────────────────
@@ -894,7 +913,8 @@ async def test_a_layer_sold_out_to_zero_is_not_valued(db, tenant_ctx) -> None:
         db, tid, start=DAY - timedelta(days=1), end=DAY + timedelta(days=1)
     )
     assert s["stock_value_at_cost"] == "0.00"
-    assert s["stock_units"] == 0
+    assert s["stock_units"] == 5
+    assert s["stock_unpriced_units"] == 5
 
 
 async def test_every_query_names_the_shop_it_is_for(db, tenant_ctx, monkeypatch) -> None:
@@ -1036,3 +1056,37 @@ async def test_a_picked_end_date_covers_that_whole_day(db, tenant_ctx) -> None:
     )
     assert exact.status_code == 200, exact.text
     assert exact.json()["totals"]["revenue"] == "0.00"
+
+
+async def test_the_margin_never_counts_an_uncosted_unit_as_pure_profit(db, tenant_ctx) -> None:
+    """One piece costed at 40 and one with no cost, sold for 200: the margin is over the
+    revenue that has a cost behind it, and the rest is named instead of read as profit."""
+    tid = tenant_ctx.tenant_id
+    wh = await _wh(db, tid)
+    _, v = await _variant(db, tid)
+    order = await _sale(db, tenant_ctx, wh, v, qty=4, net="400", cost="300")
+    db.add(
+        InventoryMovement(
+            tenant_id=tid,
+            variant_id=v.id,
+            warehouse_id=wh.id,
+            direction="out",
+            quantity=1,
+            reason="sale",
+            reference_type="order",
+            reference_id=order.id,
+            balance_after=0,
+            cost_value=None,
+        )
+    )
+    await db.flush()
+
+    totals = (await _report(db, tid))["totals"]
+
+    assert totals["units_without_cost"] == 1
+    assert totals["revenue_with_known_cost"] == "300.00"
+    assert totals["revenue_without_cost"] == "100.00"
+    # 100 profit over the 300 whose cost is known = 33.33%, not 100/400 = 25% (which would
+    # hide that a quarter of the revenue has no cost behind it at all).
+    assert totals["margin_pct"] == "33.33"
+    assert totals["margin_pct_basis"] == "known_cost_revenue"
