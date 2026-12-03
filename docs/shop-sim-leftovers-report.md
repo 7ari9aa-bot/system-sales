@@ -15,31 +15,40 @@
 
 ## 1. النشر
 
-**main HEAD المقاس:** `be50463013443228516919005e0bfcab739a9abf` — كوميت التقرير نفسه
-(`git rev-parse HEAD` في `/tmp/ss`)، وفوقه `a73cf553` (تفكيك الفويس) ثم `23a7d9f8` و`a5fbfc17`
-و`302b40b6`. كوميت التقرير **توثيقي فقط** (ملف `docs/shop-sim-leftovers-report.md` وحده: 288 سطر
-إضافة و0 حذف)، فالصورة اللي شغالة بتحتوي الإصلاحات الأربعة كلها.
+**main HEAD:** `214d61fa7383079a0f1e24d847522759b8bc44a6` — كوميت التقرير (`git rev-parse HEAD`).
+فوقه `53628dc7` (مراجعة قسم 61، عامل تاني)، ثم `be504630` (التقرير الأول)، `a73cf553` (تفكيك
+الفويس)، `23a7d9f8`، `a5fbfc17`، `302b40b6`. كوميتات التقرير **توثيقية فقط** (ملف
+`docs/shop-sim-leftovers-report.md` وحده)، فالصورة اللي شغالة بتحتوي الإصلاحات الأربعة كلها.
 
-**deployedSHA** (من `GET https://api.northflank.com/v1/projects/default/services/<svc>/deployment`،
-حقل `data.internal.deployedSHA`):
+**لقطة النشر المقاسة** (من `data.internal.deployedSHA` في
+`GET https://api.northflank.com/v1/projects/default/services/<svc>/deployment`، ساعة القياس
+2026-12-03 23:09Z — نشر كوميت التقرير ده نفسه بعد اللقطة بينقل الـ`active` للصف الجديد بنفس الـSHA
+= HEAD، وids النشر النهائية مسجلة في نتيجة مهمة `publish-and-report`):
 
-| الخدمة | deployment id | buildId | buildSHA | deployedSHA | active |
+| الكوميت المنشور | الخدمة | deployment id | buildId | active (23:09Z) | وقت النشر |
 |---|---|---|---|---|---|
-| `system-sales` | `6b11f29e7e556858727a9daf` | `tender-ray-7470` | `be504630…` | `be504630…` | true (2026-12-03T22:52:14Z) |
-| `system-workers` | `6b11f29fe0b136afadac0895` | `shiny-measure-9405` | `be504630…` | `be504630…` | true (2026-12-03T22:52:15Z) |
+| `214d61fa…` (= HEAD وقت الكتابة) | `system-sales` | `6b11f6a57ce1cfd7e144185d` | `peaceful-way-7795` | **true** | 2026-12-03T23:09:25Z |
+| `214d61fa…` (= HEAD وقت الكتابة) | `system-workers` | `6b11f6a64bc19df2b269715a` | `deeply-popcorn-702` | **true** | 2026-12-03T23:09:26Z |
+| `be504630…` (التقرير الأول) | `system-sales` | `6b11f29e7e556858727a9daf` | `tender-ray-7470` | false | 22:52:14Z |
+| `be504630…` (التقرير الأول) | `system-workers` | `6b11f29fe0b136afadac0895` | `shiny-measure-9405` | false | 22:52:15Z |
+| `a73cf553…` (تفكيك الفويس) | `system-sales` | `6b11f0975d91f2e7255f3f7c` | — | false | 22:43:36Z |
+| `a73cf553…` (تفكيك الفويس) | `system-workers` | `6b11f09839801696061df142` | — | false | 22:43:37Z |
 
-- `deployedSHA` = `be50463013443228516919005e0bfcab739a9abf` = **HEAD** على الخدمتين بالحرف
-  (`buildSHA` مطابق كمان)، والـbranch `main` والريبو `7ari9aa-bot/system-sales` على الاتنين.
-- الـdeployments القديمة (`6b11f0975d91f2e7255f3f7c` لـsales و`6b11f09839801696061df142` لـworkers
-  على `a73cf553`) بقت `active=false` — مفيش نسختين شغالين بالتوازي.
+- على كل خدمة **deployment نشط واحد بس** (`active_count = 1`) — النسخ الأقدم بتبقى `active=false`،
+  مفيش نسختين شغالين بالتوازي.
+- `deployedSHA` = `buildSHA` = الـSHA المبني، والـbranch `main` والريبو `7ari9aa-bot/system-sales`.
 - **`/readyz`:** `curl -s -o /dev/null -w '%{http_code}' https://fihrist.world/readyz` ⇒ **200**،
-  والجسم `{"ready":true,"checks":{"database":"ok","redis":"ok"}}`.
-- **الحقول الصح للتحقق:** `data.internal.deployedSHA` من `GET .../services/<svc>/deployment`،
-  و`commit.sha` من قائمة `GET .../deployments`. `GET .../deployments/<id>` بيرجع **404**
-  («The requested route does not exist»)، ومفيش route لـ`/builds` (404 برضه) — فالتحقق من الـlist
-  أو من جسم الـdeployment، مش من الـdetail.
+  والجسم `{"ready":true,"checks":{"database":"ok","redis":"ok"}}` (مقاس بعد النشر مباشرة).
+- **قاعدة التحقق:** أي كوميت تقرير جديد بيتبني ويتنشر بعد الدفع، فالشرط اللي بيتحقق منه هو
+  `deployedSHA == git rev-parse HEAD` وقت القراءة (الأمر في القسم 7). آخر تحقق في الجولة دي:
+  `deployedSHA = 214d61fa…` = HEAD على الخدمتين. الكوميت اللي فيه الملف ده نفسه اتبنى واتنشر بنفس
+  الطريقة بعد دفعه.
+- **شكل الـAPI (مهم لأي تحقق قادم):** `GET .../deployments/<id>` بيرجع **404**
+  («The requested route does not exist»)، ومفيش route لـ`/builds` (404 برضه)، و`GET .../deployment`
+  (مفرد) بيرجع جسم الإعداد + `internal.deployedSHA`. فالمصادر الصح: `data.internal.deployedSHA` من
+  الـ`deployment` المفرد، أو `commit.sha` من قائمة `/deployments`.
 
-**إثبات إن الصورة الجديدة بتخدم فعلًا (مقاس في الجولة التانية، مش بس الـSHA متسجل):**
+**إثبات إن الصورة الجديدة بتخدم فعلًا (مش بس الـSHA متسجل):**
 1. `GET /api/v1/settings/effective/security.require_strong_passwords` ⇒ 200، و`description_ar` =
    «فرض كلمات مرور قوية (12 حرفًا على الأقل، مع رفض الكلمات الشائعة)… إيقاف الإعداد ينزل الحد إلى
    8 أحرف…» — نص كوميت `302b40b6` الجديد، مش «8 أحرف، أرقام وحروف» القديم.
@@ -47,17 +56,17 @@
    «الوسيط business_date مطلوب بصيغة YYYY-MM-DD.» (`request_id cc62e422-…`) — مش 422 إنجليزي، يعني
    طبقة الرسائل العربية شغالة على الصورة المنشورة.
 
-**عن إعادة النشر (تصحيح لكلام العامل السابق):** العامل اللي قبلي بنى ونشر كوميت التقرير `be504630`
-على الخدمتين الساعة 22:52Z، لكنه مات قبل ما يحدّث القسم ده — فالقسم كان لسه بيقول `a73cf553`
-و«مفيش إعادة بناء ولا نشر اتعمل في الجولة دي». الجولة دي أعادت القراءة من الـAPI مباشرة، والصح هو
-اللي فوق: `deployedSHA` = HEAD = `be504630`. أي كوميت تقرير جديد بعد ده بيتبني ويتنشر بنفس الوصفة
-(بناء `POST .../services/<svc>/build` بجسم `{"buildSource":"git"}` فقط، ثم
-`POST .../services/<svc>/deployment` بجسم منسوخ من `GET .../services/<svc>/deployment` ناقص `region`
-وزايد `"type":"deployment"` و
-`internal={"id":"<svc-slug>","buildSource":"git","branch":"main","buildId":"<build id>"}`؛ الرد
-`200 {"data":{}}` = نجاح فعلًا، والمفتاح اللي كان بيوقف النشر هو `internal.id`).
-
----
+**وصفة النشر المثبتة (اتستخدمت في الجولة دي تاني):**
+1. الدفع على `main` بيفتح build تلقائي (webhook) — لقياس `POST .../services/<svc>/build` بجسم
+   `{"buildSource":"git"}` رجع **409** «Only one build may be active per free object» لأن البناء
+   كان شغال بالفعل على نفس الـSHA. حالة البناء من `GET .../services/<svc>/build` ⇒
+   `builds[0] = {status: SUCCESS, sha: 214d61fa…}`.
+2. النشر: جسم منسوخ من `GET .../services/<svc>/deployment` **ناقص `region`** وزايد
+   `"type":"deployment"`، و`internal = {"id":"<service id>","buildSource":"git","branch":"main","buildId":"<buildId>"}`
+   (الـ`id` هنا هو `system-sales` / `system-workers` زي ما هو في مسار الـAPI).
+3. `POST .../services/<svc>/deployment` ⇒ **200 `{"data":{}}`** = نجاح فعلًا (اتأكد بالـ`deployedSHA`
+   بعدها). المفتاح اللي كان بيوقف النشر قبل كده هو `internal.id` (بدونه 400
+   «internal contains [branch] without its required peers [id]»).
 
 ## 2. بند حساب الرد والصافي
 
