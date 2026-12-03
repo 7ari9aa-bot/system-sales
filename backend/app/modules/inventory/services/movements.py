@@ -90,6 +90,16 @@ class MovementServiceMixin:
                 )
         else:  # adjust — set the absolute position
             new_on_hand = quantity
+            # An absolute count can go BELOW what is already promised: setting the shelf to 2
+            # while 5 units are held for orders leaves available at -3, and the next reservation
+            # is refused for stock the books claim exists. The `out` branch has always refused
+            # this; an adjust that skips the check is the same lie through another door.
+            if not allow_reserved_breach and new_on_hand < balance.reserved:
+                raise InsufficientStockError(
+                    f"cannot set the balance of variant {variant_id} in warehouse "
+                    f"{warehouse_id} to {new_on_hand}: {balance.reserved} units are reserved "
+                    f"for orders (available unreserved={balance.on_hand - balance.reserved})"
+                )
 
         balance.on_hand = new_on_hand
         return await MovementServiceMixin._append(
