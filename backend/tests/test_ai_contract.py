@@ -211,10 +211,12 @@ def test_the_ai_surface_has_55_routes_to_cover() -> None:
 
     45 before the owner-memory screen; it added six (list, add, switch, edit, delete one, delete
     all), and the habit suggestions three more (list, accept, dismiss). The reply-speed report
-    (GET /ai/sales-chat/timing) made it 55. They are covered by the typed-body and
-    no-open-object checks above, not exempted.
+    (GET /ai/sales-chat/timing) made it 55. The persisted sales-analysis family
+    (POST /ai/sales/analyses, GET /ai/sales/analyses/{analysis_id},
+    POST /ai/sales/deep-analyses) is counted here too, which makes it 56. They are
+    covered by the typed-body and no-open-object checks above, not exempted.
     """
-    assert len(_routes()) == 55, f"expected 55 AI routes, found {len(_routes())}"
+    assert len(_routes()) == 56, f"expected 56 AI routes, found {len(_routes())}"
 
 
 def test_persisted_sales_analysis_publishes_its_evidence_and_findings() -> None:
@@ -887,3 +889,16 @@ def test_the_approval_list_service_is_the_only_producer_of_the_queue_shape() -> 
     page = _properties("/api/v1/ai/approvals", "get")
     assert {"items", "truncated"} <= set(page), page
     assert len(signature.parameters) >= 3, signature
+
+
+def test_the_streamed_turn_publishes_its_frame_contract() -> None:
+    """The SSE route has no JSON body, so its frame contract is what a client reads.
+
+    Before this, the stream route published ``{}``: a documented stream and an
+    undocumented one looked identical in the document, and the typed-body gate could
+    not tell them apart. The three frame payloads are named here instead.
+    """
+    document = _app().openapi()
+    path = document["paths"]["/api/v1/ai/sales-chat/threads/{thread_id}/messages/stream"]["post"]
+    schema = _resolve(document, path["responses"]["200"]["content"]["application/json"]["schema"])
+    assert {"text", "message", "error"} <= set(schema["properties"])
