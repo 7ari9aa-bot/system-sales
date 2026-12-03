@@ -80,18 +80,20 @@ def check(password: str, *, required: bool, email: str | None = None) -> None:
     from app.modules.identity.errors import WeakPasswordError
 
     if not password:
-        raise WeakPasswordError("password is required")
+        raise WeakPasswordError("كلمة المرور مطلوبة.")
 
     minimum = STRONG_MIN_LENGTH if required else FLOOR_MIN_LENGTH
     if len(password) < minimum:
         raise WeakPasswordError(
-            f"password must be at least {minimum} characters long"
+            f"كلمة المرور يجب ألا تقل عن {minimum} حرفًا."
         )
 
     if is_common(password):
-        raise WeakPasswordError("password is too common; choose something less predictable")
+        raise WeakPasswordError(
+            "كلمة المرور شائعة وسهلة التخمين. اختر كلمة أقل توقعًا."
+        )
 
     if email:
         local = email.split("@", 1)[0].strip().lower()
         if len(local) >= 4 and local in password.lower():
-            raise WeakPasswordError("password must not contain the email address")
+            raise WeakPasswordError("لا يجوز أن تحتوي كلمة المرور على بريد الحساب.")
