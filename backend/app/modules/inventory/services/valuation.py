@@ -23,6 +23,7 @@ from app.modules.errors import (
     ValidationError,
 )
 from app.modules.inventory.models import (
+    InventoryBalance,
     InventoryCostLayer,
     InventoryLandedCost,
     InventoryLandedCostLine,
@@ -290,6 +291,56 @@ class ValuationService:
         layers = list((await session.execute(q)).scalars())
         total_units = sum(lyr.remaining_quantity for lyr in layers)
         total_val = sum((lyr.remaining_quantity * lyr.unit_cost) for lyr in layers)
+
+        # FIFO layers only cover what a purchase put on the shelf. Stock that arrived
+        # any other way (an intake, an opening balance, a manual adjustment) has a real
+        # quantity and no layer, so a layer-only total reported 12,044 for a shop holding
+        # 205,205 of goods. Anything the layers do not cover is valued at the variant's
+        # moving average, which is the same number the inventory screen shows.
+        covered: dict[str, int] = {}
+        for lyr in layers:
+            key = str(lyr.variant_id)
+            covered[key] = covered.get(key, 0) + lyr.remaining_quantity
+
+        bal_q = select(InventoryBalance.variant_id, InventoryBalance.on_hand).where(
+            InventoryBalance.tenant_id == tenant_id,
+            InventoryBalance.on_hand > 0,
+        )
+        if warehouse_id:
+            bal_q = bal_q.where(InventoryBalance.warehouse_id == warehouse_id)
+        if variant_id:
+            bal_q = bal_q.where(InventoryBalance.variant_id == variant_id)
+
+        uncovered: dict[str, int] = {}
+        for vid, on_hand in (await session.execute(bal_q)).all():
+            gap = int(on_hand or 0) - covered.get(str(vid), 0)
+            if gap > 0:
+                uncovered[str(vid)] = uncovered.get(str(vid), 0) + gap
+
+        uncovered_units = sum(uncovered.values())
+        uncovered_value = Decimal("0")
+        unpriced_units = 0
+        if uncovered:
+            cost_rows = (
+                await session.execute(
+                    text(
+                        "SELECT variant_id, avg_cost FROM variant_costs "
+                        "WHERE tenant_id = :tid AND variant_id = ANY(:ids)"
+                    ),
+                    {"tid": str(tenant_id), "ids": list(uncovered.keys())},
+                )
+            ).all()
+            avg_costs = {str(r[0]): Decimal(str(r[1])) for r in cost_rows}
+            for vid, gap in uncovered.items():
+                cost = avg_costs.get(vid)
+                if cost is None:
+                    # No moving average yet: the quantity is real but cannot be priced,
+                    # and it is reported instead of being silently valued at zero.
+                    unpriced_units += gap
+                    continue
+                uncovered_value += cost * gap
+            total_units += uncovered_units
+            total_val += uncovered_value
         avg_cost = (
             (total_val / Decimal(total_units)).quantize(Decimal("0.0001"))
             if total_units > 0
@@ -301,6 +352,11 @@ class ValuationService:
             "total_valuation": Decimal(total_val).quantize(Decimal("0.0001")),
             "average_unit_cost": avg_cost,
             "layer_count": len(layers),
+            # Named, never hidden: quantity that had no FIFO layer and was valued at the
+            # moving average, and quantity that could not be priced at all.
+            "uncovered_quantity": uncovered_units,
+            "uncovered_valuation": Decimal(uncovered_value).quantize(Decimal("0.0001")),
+            "unpriced_quantity": unpriced_units,
         }
 
     # --------------------------------------------------- Landed Cost -------
