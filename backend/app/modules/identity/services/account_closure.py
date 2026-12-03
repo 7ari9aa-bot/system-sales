@@ -198,6 +198,29 @@ class AccountClosureService:
         return request
 
     @staticmethod
+    def apply_execution(user, request, moment) -> None:
+        """The account's new state, applied in memory. The caller commits.
+
+        Split from the sweep so the part that decides what "closed" means can be
+        read and tested without a database — it is the part with the consequences:
+        the account stops being able to sign in (``is_active`` is what the login
+        guard refuses on, and ``auth_version`` invalidates every access token
+        already issued), and in ``delete`` mode the fields that identify the
+        person are overwritten while the rows the shops reference keep their id.
+        """
+        user.is_active = False
+        user.auth_version = int(user.auth_version or 0) + 1
+        if request.mode == "delete":
+            user.email = f"deleted-{user.id}@removed.invalid"
+            user.full_name = "حساب محذوف"
+            user.phone = None
+            user.avatar_url = None
+            user.email_verified = False
+            user.password_hash = secrets.token_urlsafe(48)
+        request.status = "completed"
+        request.decided_at = moment
+
+    @staticmethod
     async def execute_due(session, *, now=None) -> int:
         """Run every pending request whose grace period has passed.
 
@@ -238,24 +261,12 @@ class AccountClosureService:
 
             # Sign every device out first: a live refresh token would otherwise
             # mint an access token for an account that is closing.
-            user.is_active = False
-            user.auth_version = int(user.auth_version or 0) + 1
             await session.execute(
                 sa.update(RefreshToken)
                 .where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
                 .values(revoked_at=moment)
             )
-            if request.mode == "delete":
-                # Erase what identifies the person; keep the shop's rows, which
-                # reference the account by id and must survive it.
-                user.email = f"deleted-{user.id}@removed.invalid"
-                user.full_name = "حساب محذوف"
-                user.phone = None
-                user.avatar_url = None
-                user.email_verified = False
-                user.password_hash = secrets.token_urlsafe(48)
-            request.status = "completed"
-            request.decided_at = moment
+            AccountClosureService.apply_execution(user, request, moment)
             executed += 1
 
         await session.flush()
