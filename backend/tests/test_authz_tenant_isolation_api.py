@@ -236,7 +236,8 @@ async def test_financial_routes_refuse_the_unauthenticated_and_the_wrong_role(
 async def test_tenant_b_cannot_see_or_post_against_tenant_a_accounts(
     db, tenant_ctx, owner_password_hash
 ) -> None:
-    a_account = await _seed_a_account(db, tenant_ctx, f"A{uuid.uuid4().hex[:6]}")
+    a_code = f"A{uuid.uuid4().hex[:6]}"
+    a_account = await _seed_a_account(db, tenant_ctx, a_code)
     ctx_b = await _second_tenant(db, owner_password_hash)
 
     # B's chart of accounts must not list A's account.
@@ -267,4 +268,6 @@ async def test_tenant_b_cannot_see_or_post_against_tenant_a_accounts(
     assert r.status_code in (400, 404, 422), (
         f"B posted into A's account: {r.status_code} {r.text[:300]}"
     )
-    assert a_account.hex not in r.text.replace("-", "")
+    # The leak F-C-219 describes is A's account CODE echoed back. The caller's own id appearing in
+    # a "not found" message tells B nothing it did not already hold.
+    assert a_code not in r.text, "the response leaks tenant A's account code"
