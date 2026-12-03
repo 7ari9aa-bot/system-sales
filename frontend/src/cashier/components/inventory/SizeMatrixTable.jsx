@@ -11,7 +11,7 @@ import { fmtInt } from "@/cashier/lib/format";
  * مصفوفة المقاسات والنواقص لتجار الملابس.
  * تتيح فحص الموديلات بنظرة واحدة، وتحديد المقاسات المكسورة (Broken Curves) التي نفدت من الرف.
  */
-export default function SizeMatrixTable({ rows = [], onOpenModel }) {
+export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = "" }) {
   const [filterBrokenOnly, setFilterBrokenOnly] = useState(false);
   const [search, setSearch] = useState("");
 
@@ -153,7 +153,9 @@ export default function SizeMatrixTable({ rows = [], onOpenModel }) {
                 <td colSpan={5} className="py-8 text-center text-muted-foreground">
                   {filterBrokenOnly
                     ? "جميع الموديلات مكتملة المقاسات حالياً ولا توجد أي سيريا ناقصة!"
-                    : "لا توجد نتائج تطابق كلمات البحث."}
+                    : emptyHint
+                      ? emptyHint
+                      : "لا توجد نتائج تطابق كلمات البحث."}
                 </td>
               </tr>
             ) : (

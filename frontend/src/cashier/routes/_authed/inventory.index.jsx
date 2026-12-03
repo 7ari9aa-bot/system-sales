@@ -23,6 +23,7 @@ import { statusFromSearch } from "@/cashier/components/inventory/stockLink";
 import InventoryProductGrid from "@/cashier/components/inventory/InventoryProductGrid";
 import InventoryGridSkeleton from "@/cashier/components/inventory/InventoryGridSkeleton";
 import SizeMatrixTable from "@/cashier/components/inventory/SizeMatrixTable";
+import { inventoryEmptyHint } from "@/cashier/lib/inventoryEmptyHint";
 import ProductDetailsDialog from "@/cashier/components/inventory/ProductDetailsDialog";
 import VariantMovementsDialog from "@/cashier/components/inventory/VariantMovementsDialog";
 import SeasonMarkdownDialog from "@/cashier/components/inventory/SeasonMarkdownDialog";
@@ -106,6 +107,8 @@ export default function InventoryPage() {
   const materials = useStockMaterials();
   const warehouses = useStockWarehouses();
   const rows = stock.data ?? [];
+  // سبب الفراغ الحقيقي (موسم مش مسجّل على المنتجات) بدل الرسالة العامة اللي بتضلّع المالك.
+  const emptyHint = inventoryEmptyHint({ filters, rows });
   const totals = summary.data;
   const openProduct = resolveOpenProduct(detailsOf, rows);
 
@@ -277,7 +280,7 @@ export default function InventoryPage() {
       ) : stock.isPending ? (
         <InventoryGridSkeleton />
       ) : viewMode === "matrix" ? (
-        <SizeMatrixTable rows={rows} onOpenModel={setDetailsOf} />
+        <SizeMatrixTable rows={rows} onOpenModel={setDetailsOf} emptyHint={emptyHint} />
       ) : (
         <InventoryProductGrid rows={rows} onOpen={setDetailsOf} onShowLow={() => setFilters((f) => ({ ...f, status: "low" }))} />
       )}
