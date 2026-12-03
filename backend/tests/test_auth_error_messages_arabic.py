@@ -85,3 +85,27 @@ def test_an_internal_message_is_passed_through_untouched() -> None:
     body = build_error_body(ValidationError("column overflow on shard 3"))
 
     assert body["error"]["message"] == "column overflow on shard 3"
+
+
+def test_identity_error_class_defaults_are_translated() -> None:
+    """A default message never passes through a ``raise`` call, so the scan above
+    cannot see it — and that is exactly how ``invalid_credentials`` reached a
+    merchant in English. Every identity error class must have its Arabic line."""
+    import inspect
+
+    from app.modules.identity import errors as identity_errors
+
+    missing = []
+    checked = 0
+    for _name, cls in inspect.getmembers(identity_errors, inspect.isclass):
+        if cls.__module__ != identity_errors.__name__:
+            continue
+        default = getattr(cls, "default_message", "")
+        if not default:
+            continue
+        checked += 1
+        arabic = ARABIC_MESSAGES.get(default)
+        if not arabic or not _is_arabic(arabic):
+            missing.append((cls.__name__, default))
+    assert checked >= 8, "the identity error scan found nothing to check"
+    assert not missing, f"identity errors with no Arabic line: {missing}"

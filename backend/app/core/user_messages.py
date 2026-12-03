@@ -41,6 +41,17 @@ ARABIC_MESSAGES: dict[str, str] = {
     "two-factor authentication is required — please enroll before signing in": (
         "التحقق بخطوتين مطلوب. فعّله أولًا ثم سجّل الدخول."
     ),
+    # Sign-in refusals. These are the class defaults on the identity errors, so
+    # they are raised without an explicit message and the raise-site scan cannot
+    # see them: they belong here all the same, because a merchant reading the
+    # response body must not meet English.
+    "email or password is incorrect": "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
+    "too many failed sign-in attempts — try again later": (
+        "محاولات دخول كثيرة خاطئة. حاول مرة أخرى بعد قليل."
+    ),
+    "password reset link is invalid or expired": "رابط إعادة تعيين كلمة المرور غير صالح أو منتهي.",
+    "email verification link is invalid or expired": "رابط تأكيد البريد غير صالح أو منتهي.",
+    "password does not meet the strength policy": "كلمة المرور لا تستوفي سياسة القوة المطلوبة.",
     # Password rules
     "password is required": "كلمة المرور مطلوبة.",
     "password must be at least 8 characters long": "كلمة المرور يجب ألا تقل عن ٨ أحرف.",
