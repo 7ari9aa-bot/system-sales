@@ -8,6 +8,7 @@ import { defaultWarehouseId } from "@/cashier/api/useCatalogWrite";
 import { CATALOG_KEY } from "@/cashier/api/usePosSale";
 import { STOCK_KEY } from "@/cashier/api/useStock";
 import { fmtMoneyShort } from "@/cashier/lib/format";
+import { INVENTORY_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
 import { draftFromVariants, planQuickEdit } from "./quickEdit";
 
 const INPUT =
@@ -25,6 +26,10 @@ export default function QuickEditPanel({ product, onMovements }) {
   const [draft, setDraft] = useState(() => draftFromVariants(variants));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // الرصيد والسعر بيتكتبوا بصلاحية inventory:write. الموظف اللي مش معاه الصلاحية بيشوف الأرقام
+  // ويقراها، والأزرار بتتعطّل قبل ما ياخد 403 من السيرفر (السيرفر يفضل هو الحكم).
+  const access = usePermissions();
+  const canWrite = mayWrite(access, INVENTORY_WRITE);
 
   // المسودة بتتفتح من أرقام المنتج الحالية كل مرة يفتح فيها منتج تاني.
   const seed = useMemo(() => draftFromVariants(variants), [variants]);
@@ -110,6 +115,7 @@ export default function QuickEditPanel({ product, onMovements }) {
                   inputMode="decimal"
                   value={row.price ?? ""}
                   aria-label={`سعر ${label}`}
+                  disabled={!canWrite}
                   onChange={(e) => set(v.id, "price", e.target.value)}
                 />
               </label>
@@ -120,6 +126,7 @@ export default function QuickEditPanel({ product, onMovements }) {
                   inputMode="numeric"
                   value={row.stock ?? ""}
                   aria-label={`رصيد ${label}`}
+                  disabled={!canWrite}
                   onChange={(e) => set(v.id, "stock", e.target.value)}
                 />
               </label>
@@ -141,6 +148,12 @@ export default function QuickEditPanel({ product, onMovements }) {
         })}
       </div>
 
+      {!canWrite && (
+        <p className="m-0 mt-2 text-[12px] font-semibold text-[#9A958A]" data-testid="quick-edit-readonly">
+          الأرقام للعرض فقط: تعديل السعر أو الرصيد محتاج صلاحية «inventory:write» من صاحب المحل.
+        </p>
+      )}
+
       {error && (
         <p role="alert" className="m-0 mt-2 text-[12px] font-semibold text-[#C6432F]">
           {error}
@@ -151,7 +164,7 @@ export default function QuickEditPanel({ product, onMovements }) {
         <Button
           type="button"
           className="h-auto gap-2 rounded-[10px] border border-[#E8761A] !bg-[#E8761A] px-4 py-2.5 text-[13px] font-semibold !text-white hover:!bg-[#D1650F]"
-          disabled={busy}
+          disabled={busy || !canWrite}
           onClick={save}
         >
           <Save className="h-4 w-4" />
