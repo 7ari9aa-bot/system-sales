@@ -1526,6 +1526,27 @@ def _refund_row(row) -> dict:
     }
 
 
+def _returns_money(sales, refunded_total: Decimal) -> dict:
+    """The four money figures the returns view reports, from the window's own receipts.
+
+    ``gross`` is the receipts' ``grand_total`` — the figure ``/pos/reports/sales`` calls net sales.
+    ``before_discount`` is their ``subtotal``, the report's gross. ``net_after_returns`` is
+    ``gross - refunded``: the net the owner asks for, measured here so the answer states it instead
+    of saying the system has no such figure. Voided invoices never reach ``sales`` (the read's SQL
+    excludes them), so neither side of the subtraction carries one.
+    """
+    gross = sum((Decimal(str(r.total or 0)) for r in sales), Decimal(0))
+    before_discount = sum(
+        (Decimal(str(getattr(r, "subtotal", 0) or 0)) for r in sales), Decimal(0)
+    )
+    return {
+        "gross": gross,
+        "before_discount": before_discount,
+        "discount": before_discount - gross,
+        "net_after_returns": gross - refunded_total,
+    }
+
+
 async def _si_shop_refunds(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -1551,7 +1572,11 @@ async def _si_shop_refunds(
     sales = (await session.execute(_sql(_CASHIER_SALES_SQL), win)).all()
 
     refunded_total = sum((Decimal(str(r.refund_total or 0)) for r in rows), Decimal(0))
-    gross = sum((Decimal(str(r.total or 0)) for r in sales), Decimal(0))
+    money = _returns_money(sales, refunded_total)
+    gross = money["gross"]
+    before_discount = money["before_discount"]
+    discount = money["discount"]
+    net_after_returns = money["net_after_returns"]
     returns_count = len({str(r.return_number) for r in rows})
 
     by_reason: dict[str, list] = {}
@@ -1585,6 +1610,11 @@ async def _si_shop_refunds(
     limitations.append(
         "amounts are the refunded value of each returned line, as priced at the sale"
     )
+    limitations.append(
+        "gross sales here is the receipts' grand_total, the same figure the sales report calls "
+        "net sales; gross_sales_before_discount is the report's gross, and voided invoices are "
+        "excluded from both"
+    )
     missing_reason = sum(1 for r in rows if r.reason is None)
     if missing_reason:
         limitations.append(f"{missing_reason} returned line(s) have no reason recorded")
@@ -1594,7 +1624,11 @@ async def _si_shop_refunds(
         "refunded": str(refunded_total),
         "return_lines": len(rows),
         "returns": returns_count,
+        "gross_sales_before_discount": str(before_discount),
+        "discounts": str(discount),
         "gross_sales": str(gross),
+        "net_after_returns": str(net_after_returns),
+        "invoices": len(sales),
         "return_rate_pct": str(rate) if rate is not None else None,
     }
     numbers = [
@@ -1602,6 +1636,9 @@ async def _si_shop_refunds(
         ("refund_lines", len(rows), "count", {}),
         ("refund_returns", returns_count, "count", {}),
         ("refund_gross_sales", gross, "money", {}),
+        ("refund_gross_before_discount", before_discount, "money", {}),
+        ("refund_discounts", discount, "money", {}),
+        ("refund_net_after_returns", net_after_returns, "money", {}),
     ]
     if rate is not None:
         numbers.append(("refund_rate_pct", rate, "pct", {}))
@@ -2939,12 +2976,18 @@ class SICashierArgs(BaseModel):
 
 #: Sales are counted on ``kind = 'sale'`` receipts only: a return receipt points at the SAME order,
 #: so counting every receipt would count that order's total twice. Same rule as the shift report.
+#: A VOIDED sale is not a sale. ``/pos/reports/sales`` and the shift Z report already read
+#: ``status != 'cancelled'``; this read did not, so the returns view summed the voided invoices into
+#: its "gross sales" — measured live on 3 days: 17,508.49 here against the till's own 15,432.07, the
+#: difference being the 2,076.42 of invoices voided in the window. The subtotal rides along so the
+#: view can show the gross before the discount the same way the report does.
 _CASHIER_SALES_SQL = (
     "SELECT r.issued_at AS issued_at, r.sold_by_user_id AS sold_by, "
-    "o.grand_total AS total, o.tax_total AS tax "
+    "o.subtotal AS subtotal, o.grand_total AS total, o.tax_total AS tax "
     "FROM pos_receipts r "
     "JOIN orders o ON o.id = r.order_id AND o.tenant_id = r.tenant_id "
     "WHERE r.tenant_id = :tenant_id AND r.kind = 'sale' "
+    "AND o.status <> 'cancelled' "
     "AND r.issued_at >= :start AND r.issued_at < :end"
 )
 
@@ -2965,6 +3008,18 @@ _CASHIER_SHIFTS_SQL = (
 )
 
 _CASHIER_REGISTERS_SQL = "SELECT COUNT(*) AS n FROM pos_registers WHERE tenant_id = :tenant_id"
+
+
+def _return_rate_pct(sales_total: Decimal, returns_total: Decimal) -> Decimal | None:
+    """Returns as a share of the same window's sales, or None when nothing was sold.
+
+    Measured here and not left to the model: a rate no tool produced is a number the gate refuses,
+    and a rate divided from a different denominator (a total that had returns added to it) reads
+    as a worse month than the shop had.
+    """
+    if sales_total <= 0:
+        return None
+    return (returns_total / sales_total * 100).quantize(Decimal("0.1"))
 
 
 async def _si_cashier_summary(
@@ -2993,6 +3048,7 @@ async def _si_cashier_summary(
         "return_count": 0,
         "returns_total": "0",
         "net_sales": "0",
+        "return_rate_pct": None,
         "by_cashier": [],
         "busiest_hours": [],
         "open_shifts": [],
@@ -3017,6 +3073,7 @@ async def _si_cashier_summary(
     returns_total = sum((Decimal(str(r.refund)) for r in returns), Decimal(0))
     return_count = len({r.receipt_id for r in returns})
     net = sales_total - returns_total
+    return_rate = _return_rate_pct(sales_total, returns_total)
 
     per_cashier: dict[str, list] = {}
     per_hour: dict[int, int] = {}
@@ -3069,7 +3126,8 @@ async def _si_cashier_summary(
             ("pos_invoice_count", len(sales), "count", {}),
             ("pos_returns_total", returns_total, "money", {}),
             ("pos_net_sales", net, "money", {}),
-        ],
+        ]
+        + ([("pos_return_rate_pct", return_rate, "pct", {})] if return_rate is not None else []),
     )
     return {
         "capability": "cashier_summary",
@@ -3081,6 +3139,7 @@ async def _si_cashier_summary(
             "return_count": return_count,
             "returns_total": str(returns_total),
             "net_sales": str(net),
+            "return_rate_pct": str(return_rate) if return_rate is not None else None,
             "by_cashier": by_cashier,
             "busiest_hours": busiest,
             "open_shifts": open_shifts,

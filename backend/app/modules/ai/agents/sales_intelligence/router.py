@@ -303,6 +303,57 @@ _PERIOD_WORDS_N = tuple(
 )
 
 
+#: «صافي بعد المرتجعات» is answered by the till's OWN read, not by the orders metric.
+#: Measured live: «مبيعات آخر 3 أيام كام فاتورة وبكام صافي بعد المرتجعات» was routed to
+#: ``si_metric`` (orders grand total + refunds), so the total it read was 17,508.49 — a different
+#: source from the sales report the owner reads (16,211.93 gross / 15,432.07 after discount) — and
+#: the net the till already computes was never in the result, so the answer said the system had no
+#: ready net. The till view returns sales_total, returns_total, net_sales and the rate from the
+#: same receipts, so one read answers all four figures the question names.
+_NET_WORDS: tuple[str, ...] = ("صافي", "الصافي", "net")
+_RETURN_WORDS: tuple[str, ...] = (
+    "مرتجع",
+    "مرتجعات",
+    "المرتجعات",
+    "استرجاع",
+    "مرتجعا",
+    "refund",
+    "refunds",
+    "returned",
+    "returns",
+)
+_SALES_WORDS: tuple[str, ...] = ("مبيعات", "المبيعات", "بيع", "بعت", "sales", "revenue")
+#: Shapes that need more than this one read: a comparison, a breakdown, a reason, a season label,
+#: a named invoice, or a second subject (stock, expenses, customers).
+_NET_NEEDS_THE_MODEL: tuple[str, ...] = (
+    "قارن",
+    "مقارن",
+    "حسب",
+    "لكل",
+    "توزيع",
+    "تقسيم",
+    "تفصيل",
+    "compare",
+    "breakdown",
+    "split",
+    "by ",
+    "مخزون",
+    "stock",
+    "مصروف",
+    "expense",
+    "عميل",
+    "customer",
+    "فاتورة رقم",
+    "invoice number",
+    "موسم",
+    "season",
+)
+_NET_WORDS_N = tuple(_normalise(word) for word in _NET_WORDS)
+_RETURN_WORDS_N = tuple(_normalise(word) for word in _RETURN_WORDS)
+_SALES_WORDS_N = tuple(_normalise(word) for word in _SALES_WORDS)
+_NET_NEEDS_N = tuple(_normalise(word) for word in _NET_NEEDS_THE_MODEL)
+
+
 def _debt_route(text: str) -> list[dict] | None:
     """«مين أكتر عميل مديونية؟» is one read (``si_shop view=receivables``), decided in code.
 
@@ -395,6 +446,30 @@ def _days(text: str, today: date, default_days: int) -> int | None:
     return default_days
 
 
+def _net_after_returns_route(
+    text: str, *, today: date, default_days: int
+) -> list[dict] | None:
+    """«صافي بعد المرتجعات» is one till read (``si_shop view=cashier``), decided in code.
+
+    The shape is exact: a net word, a sales word (a returns word is optional: «صافي المبيعات»
+    means sales minus returns), and a period the tool can name exactly. Everything else (a
+    comparison, a breakdown, a reason, a season, a named invoice, a second subject) returns None
+    and keeps the model path: a wrong route answers another question.
+    """
+    if not any(word in text for word in _NET_WORDS_N):
+        return None
+    # A returns word is not required: «صافي المبيعات» means sales minus returns in a shop, and the
+    # till read carries both figures, so the net is answered either way.
+    if not any(word in text for word in _SALES_WORDS_N):
+        return None
+    if any(word in text for word in _NET_NEEDS_N):
+        return None
+    days = _days(text, today, default_days)
+    if days is None:
+        return None
+    return [{"name": "si_shop", "arguments": {"view": "cashier", "days": days}}]
+
+
 def route(question: str, *, today: date, default_days: int = 30) -> list[dict] | None:
     """The tool calls this question can be answered with, decided without a model.
 
@@ -415,6 +490,12 @@ def route(question: str, *, today: date, default_days: int = 30) -> list[dict] |
     # النهاردة» was routed to sales-today alone. The model reads both halves.
     if any(word in text for word in _DEBT_WORDS_N):
         return None
+    # A net-after-returns question reads the till before the word lists: «مبيعات» would
+    # otherwise route it to the orders metric, which is a different source from the
+    # report the owner reads and carries no net.
+    net_route = _net_after_returns_route(text, today=today, default_days=default_days)
+    if net_route is not None:
+        return net_route
     best = _best_seller_route(text, today=today, default_days=default_days)
     if best is not None:
         return best
