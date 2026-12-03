@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import base64
 import uuid
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
@@ -34,6 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import DomainError, build_error_body
 from app.core.idempotency import (
     CONFLICT,
+    KEY_TTL,
     NEW,
     REPLAY,
     IdempotencyClaim,
@@ -72,21 +74,46 @@ OTHER_BODY = {
 
 
 class MemoryStore:
-    """In-memory stand-in for ``DbIdempotencyStore`` with the same outcomes."""
+    """In-memory stand-in for ``DbIdempotencyStore`` with the same outcomes.
+
+    ``expires_at`` is honoured the same way the Postgres store honours it
+    (delete-on-claim), so a test can prove a SHORT window really lapses instead
+    of waiting it out.
+    """
 
     def __init__(self) -> None:
         self._records: dict[tuple[str, str], dict[str, Any]] = {}
 
-    async def begin(self, *, scope: str, key: str, request_hash: str) -> IdempotencyClaim:
+    async def begin(
+        self, *, scope: str, key: str, request_hash: str, ttl: timedelta | None = None
+    ) -> IdempotencyClaim:
         record = self._records.get((scope, key))
+        if record is not None and record["expires_at"] <= datetime.now(UTC):
+            del self._records[(scope, key)]
+            record = None
         if record is None:
-            self._records[(scope, key)] = {"hash": request_hash, "response": None}
+            window = ttl or KEY_TTL
+            self._records[(scope, key)] = {
+                "hash": request_hash,
+                "response": None,
+                "ttl": int(window.total_seconds()),
+                "expires_at": datetime.now(UTC) + window,
+            }
             return IdempotencyClaim(NEW)
         if record["hash"] != request_hash:
             return IdempotencyClaim(CONFLICT)
         if record["response"] is None:
             return IdempotencyClaim("in_progress")
         return IdempotencyClaim(REPLAY, record["response"])
+
+    # -- test helpers -----------------------------------------------------
+    def records(self) -> list[dict[str, Any]]:
+        return list(self._records.values())
+
+    def expire_all(self) -> None:
+        """Age every record out of its window, as if the seconds had passed."""
+        for record in self._records.values():
+            record["expires_at"] = datetime.now(UTC) - timedelta(seconds=1)
 
     async def complete(
         self, *, scope: str, key: str, status_code: int, body: bytes, content_type: str
@@ -115,9 +142,11 @@ class SessionStore:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def begin(self, *, scope: str, key: str, request_hash: str) -> IdempotencyClaim:
+    async def begin(
+        self, *, scope: str, key: str, request_hash: str, ttl: timedelta | None = None
+    ) -> IdempotencyClaim:
         return await IdempotencyService.begin(
-            self._session, scope=scope, key=key, request_hash=request_hash
+            self._session, scope=scope, key=key, request_hash=request_hash, ttl=ttl
         )
 
     async def complete(
