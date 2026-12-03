@@ -17,6 +17,7 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
 from app.main import create_app
+from app.modules.ai.routers.sales import sales_intelligence_gate
 from app.modules.ai.agents.sales_intelligence.agent import AnalysisResult
 from app.modules.ai.models import AIChatThread
 from app.modules.analytics.contracts import DataQuality, DataQualityStatus, Outcome
@@ -115,6 +116,12 @@ def _app(session: _FakeSession, *, role_code: str = "member") -> FastAPI:
         return TenantContextLike(session, role_code)
 
     app.dependency_overrides[get_tenant_ctx] = _ctx
+    # Same reason as test_row_retention_policy_api: the product gate asks the
+    # database about the account, its workspace, installations and capabilities,
+    # none of which this fixture seeds, so it answers 403 before the route under
+    # test runs. The gate owns its own tests (test_sales_intelligence_gate); here
+    # it would only mask which chat contract failed.
+    app.dependency_overrides[sales_intelligence_gate] = lambda: None
     _SESSIONS.append(session)
     return app
 
