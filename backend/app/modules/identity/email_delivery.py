@@ -22,6 +22,7 @@ from app.core.secrets import get_envelope_store
 from app.modules.identity.models import (
     EmailChangeToken,
     EmailVerificationToken,
+    InvitationEmail,
     PasswordResetToken,
     User,
 )
@@ -112,6 +113,23 @@ class _Delivery:
     email: str
     encrypted_token: str
     attempts: int
+
+
+def invitation_failure_outcome(
+    attempts: int, *, retryable: bool, max_attempts: int = _MAX_ATTEMPTS
+) -> tuple[bool, timedelta | None]:
+    """Decide what a failed invitation send means: terminal, or wait and retry.
+
+    Kept as a pure function so the retry policy is provable without a database.
+    A provider refusal that will never succeed (a malformed address, a rejected
+    key) is terminal immediately; a transient one backs off exponentially and
+    stops after ``max_attempts``, at which point the row is terminal too. The
+    invitation itself stays valid for its full seven days either way — the admin
+    who created it still holds the raw link.
+    """
+    if not retryable or attempts >= max_attempts:
+        return True, None
+    return False, timedelta(seconds=min(60 * (2 ** max(attempts - 1, 0)), 3600))
 
 
 class EmailDeliveryError(RuntimeError):
@@ -459,6 +477,7 @@ class PasswordResetEmailDelivery:
                     )
                 ).one_or_none()
                 if candidate is None:
+                    await _warn_if_rows_blocked(PasswordResetToken, "password_reset")
                     return 0
                 row, email = candidate
                 row.attempts += 1
@@ -597,6 +616,7 @@ class EmailVerificationEmailDelivery:
                     )
                 ).one_or_none()
                 if candidate is None:
+                    await _warn_if_rows_blocked(EmailVerificationToken, "email_verification")
                     return 0
                 row, email = candidate
                 row.attempts += 1
@@ -650,6 +670,57 @@ class EmailVerificationEmailDelivery:
                     row.last_error = None
         return 1
 
+
+
+_blocked_log_at: dict[str, datetime] = {}
+
+
+async def _warn_if_rows_blocked(model, label: str) -> None:
+    """Explain an empty claim instead of returning 0 in silence.
+
+    A sweeper that finds no candidate looks identical whether the queue is empty
+    or every row is stuck behind a lease, a backoff or a failed state. Once a
+    minute, and only when waiting rows exist, say how many and what holds them.
+    """
+    now = datetime.now(UTC)
+    last = _blocked_log_at.get(label)
+    if last is not None and (now - last).total_seconds() < 60:
+        return
+    _blocked_log_at[label] = now
+    async with SessionLocal() as session:
+        rows = (
+            await session.execute(
+                select(
+                    model.next_attempt_at,
+                    model.lease_expires_at,
+                    model.attempts,
+                    model.last_error,
+                )
+                .where(
+                    model.consumed_at.is_(None),
+                    model.delivery_failed_at.is_(None),
+                    model.sent_at.is_(None),
+                    model.expires_at > now,
+                )
+                .limit(5)
+            )
+        ).all()
+    if not rows:
+        return
+    logger.warning(
+        "auth.%s_queue_blocked waiting=%s sample=%s",
+        label,
+        len(rows),
+        [
+            {
+                "next": r[0].isoformat() if r[0] else None,
+                "lease": r[1].isoformat() if r[1] else None,
+                "attempts": r[2],
+                "error": (r[3] or "")[:120],
+            }
+            for r in rows
+        ],
+    )
 
 async def _record_token_delivery_failure(
     model: type[PasswordResetToken] | type[EmailVerificationToken],
@@ -822,3 +893,145 @@ class EmailChangeEmailDelivery:
                     .values(sent_at=datetime.now(UTC), lease_expires_at=None)
                 )
         return 1
+
+
+class InvitationEmailDelivery:
+    """Leased consumer for the invitation message the matrix expected (row I-01).
+
+    A structural twin of EmailChangeEmailDelivery: same lease, same
+    Idempotency-Key, same rule that the raw token is cleared from the row the
+    moment delivery succeeds or becomes terminal. The row is the only place the
+    raw token exists, so clearing it is what keeps a delivered invitation from
+    remaining a readable key in a backup.
+    """
+
+    @staticmethod
+    async def run_once(*, sender: ResendEmailSender | None = None) -> int:
+        settings = get_settings()
+        if not settings.auth_email_delivery_configured:
+            # Nothing is dropped: rows stay pending and go out once the owner
+            # configures a sender, because the invitation's own expiry is what
+            # decides whether it is still worth sending.
+            return 0
+
+        now = datetime.now(UTC)
+        delivery: _Delivery | None = None
+        workspace_name = ""
+        inviter_name = ""
+        role_label = ""
+        async with SessionLocal() as session:
+            async with session.begin():
+                # An invitation that expired before it was ever delivered is not
+                # worth sending: accept_invitation would refuse the link. Clear
+                # the ciphertext and mark it terminal so the queue drains.
+                await session.execute(
+                    update(InvitationEmail)
+                    .where(
+                        InvitationEmail.expires_at <= now,
+                        InvitationEmail.sent_at.is_(None),
+                    )
+                    .values(
+                        encrypted_token="",
+                        delivery_failed_at=now,
+                        last_error="expired before delivery",
+                        lease_expires_at=None,
+                    )
+                )
+                candidate = (
+                    await session.execute(
+                        select(InvitationEmail)
+                        .where(
+                            InvitationEmail.sent_at.is_(None),
+                            InvitationEmail.delivery_failed_at.is_(None),
+                            InvitationEmail.expires_at > now,
+                            InvitationEmail.next_attempt_at <= now,
+                            or_(
+                                InvitationEmail.lease_expires_at.is_(None),
+                                InvitationEmail.lease_expires_at <= now,
+                            ),
+                        )
+                        .order_by(InvitationEmail.requested_at)
+                        .with_for_update(of=InvitationEmail, skip_locked=True)
+                        .limit(1)
+                    )
+                ).scalar_one_or_none()
+                if candidate is None:
+                    return 0
+                row = candidate
+                row.attempts += 1
+                row.lease_expires_at = now + timedelta(seconds=_LEASE_SECONDS)
+                delivery = _Delivery(
+                    id=row.id,
+                    email=row.recipient,
+                    encrypted_token=row.encrypted_token,
+                    attempts=row.attempts,
+                )
+                workspace_name = row.workspace_name
+                inviter_name = row.inviter_name or ""
+                role_label = row.role_label or ""
+
+        assert delivery is not None
+        try:
+            token = get_envelope_store().decrypt(delivery.encrypted_token).value
+            await (sender or ResendEmailSender()).send_invitation(
+                delivery_id=delivery.id,
+                recipient=delivery.email,
+                token=token,
+                workspace_name=workspace_name,
+                inviter_name=inviter_name,
+                role_label=role_label,
+            )
+        except EmailDeliveryError as exc:
+            await InvitationEmailDelivery._record_failure(delivery, exc)
+            logger.warning(
+                "auth.invitation_email_failed delivery_id=%s reason=%s",
+                delivery.id,
+                str(exc),
+            )
+            return 1
+        except Exception:  # noqa: BLE001 — keep the poller alive on corrupt ciphertext/provider bugs
+            await InvitationEmailDelivery._record_failure(
+                delivery,
+                EmailDeliveryError("email delivery internal error", retryable=False),
+            )
+            logger.exception("auth.invitation_email_internal_error delivery_id=%s", delivery.id)
+            return 1
+
+        async with SessionLocal() as session:
+            async with session.begin():
+                await session.execute(
+                    update(InvitationEmail)
+                    .where(InvitationEmail.id == delivery.id)
+                    .values(
+                        sent_at=datetime.now(UTC),
+                        delivery_failed_at=None,
+                        encrypted_token="",
+                        lease_expires_at=None,
+                        last_error=None,
+                    )
+                )
+        return 1
+
+    @staticmethod
+    async def _record_failure(delivery: _Delivery, error: EmailDeliveryError) -> None:
+        terminal, retry_in = invitation_failure_outcome(
+            delivery.attempts, retryable=error.retryable
+        )
+        finished_at = datetime.now(UTC)
+        values: dict = {
+            "last_error": str(error)[:255],
+            "lease_expires_at": None,
+        }
+        if terminal:
+            values["delivery_failed_at"] = finished_at
+            values["encrypted_token"] = ""
+        else:
+            assert retry_in is not None
+            values["next_attempt_at"] = finished_at + retry_in
+        async with SessionLocal() as session:
+            async with session.begin():
+                await session.execute(
+                    update(InvitationEmail)
+                    .where(InvitationEmail.id == delivery.id)
+                    .values(**values)
+                )
