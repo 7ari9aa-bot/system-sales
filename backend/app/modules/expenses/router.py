@@ -14,6 +14,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
+from app.core.errors import ValidationError
 from app.modules.applications.dependencies import workspace_gate
 from app.modules.expenses.service import ExpenseService
 from app.modules.identity.deps import TenantContext, get_tenant_ctx, require_permission
@@ -146,7 +147,15 @@ async def list_expenses(
     status: Annotated[str | None, Query(pattern="^(posted|voided)$")] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
+    # Accepted only to refuse them by name: the report takes date_from/date_to, and a caller
+    # that sends since/until used to get every expense back as if the filter had applied.
+    since: date | None = None,
+    until: date | None = None,
 ):
+    if since is not None or until is not None:
+        raise ValidationError(
+            "this report takes date_from and date_to, not since and until"
+        )
     rows = await ExpenseService.list(
         ctx.session,
         ctx.tenant_id,

@@ -409,3 +409,23 @@ async def test_duplicate_document_number_is_refused_by_the_database(db, tenant_c
     )
     await db.execute(sql, {"t": tenant_ctx.tenant_id, "c": cat.id})
     await _must_fail(db, sql, {"t": tenant_ctx.tenant_id, "c": cat.id})
+
+
+@pytest.mark.asyncio
+async def test_listing_refuses_since_and_until_by_name() -> None:
+    """A caller that sends since/until must not get every expense back as if it filtered.
+
+    The report takes date_from/date_to. Live on fihrist.world `/expenses?since=…&until=…`
+    answered 200 with the full list, so the caller believed a filter had been applied.
+    """
+    from datetime import date
+
+    from app.modules.expenses.router import list_expenses
+
+    with pytest.raises(ValidationError) as caught:
+        await list_expenses(
+            ctx=None,  # type: ignore[arg-type]
+            since=date(2026, 12, 1),
+            until=date(2026, 12, 3),
+        )
+    assert "date_from" in str(caught.value) and "date_to" in str(caught.value)
