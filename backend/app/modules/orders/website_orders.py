@@ -24,11 +24,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.db import bind_tenant
+from app.modules.applications.dependencies import tenant_gate
 from app.modules.orders.models import Order
 from app.modules.orders.routers._deps import get_db
 from app.modules.orders.service import OrderService
-
-router = APIRouter()
 
 
 def _resolve_tenant_key(x_wp_key: str = Header(...)) -> UUID:
@@ -104,6 +103,22 @@ def _order_out(order, *, already_received: bool) -> WebsiteOrderOut:
         grand_total=Decimal(str(order.grand_total)),
         already_received=already_received,
     )
+
+
+async def _storefront_gate(
+    tenant_id: UUID = Depends(_resolve_tenant_key),
+    session: AsyncSession = Depends(get_db),
+) -> None:
+    """An order placed through a storefront key is still the shop's core product.
+
+    Without this, a key for an account that never bought the core product could place
+    real orders and reserve stock straight through the API.
+    """
+    await bind_tenant(session, tenant_id)
+    await tenant_gate(session, tenant_id=tenant_id, application_key="retail.core")
+
+
+router = APIRouter(dependencies=[Depends(_storefront_gate)])
 
 
 @router.post("/website-platform/orders", response_model=WebsiteOrderOut)

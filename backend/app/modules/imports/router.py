@@ -34,11 +34,13 @@ from app.workers.import_runner import enqueue_import
 
 
 async def _imports_gate(ctx: TenantContext = Depends(get_tenant_ctx)):
-    """An import writes products and opening stock, so it is the catalogue product.
+    """An import fills the catalogue and posts opening stock, so it is ``retail.core``.
 
     Every route here was served to every workspace: a shop whose subscription does not
     include ``retail.core`` could create products, set opening stock and burn import
-    sessions through the API while the screens stayed hidden.
+    sessions through the API while the screens stayed hidden — the bulk door into the first
+    product every shop buys stayed open with the screens closed.
+
     """
     return await workspace_gate("retail.core", ctx)
 

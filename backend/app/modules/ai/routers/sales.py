@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, Depends, Query, Response
 from fastapi.responses import StreamingResponse
 
 from app.core.db import bind_tenant
@@ -49,13 +49,31 @@ from app.modules.ai.chat.schemas import (
 )
 from app.modules.ai.chat.turns import retry_chat_turn, turn_session
 from app.modules.ai.routers._deps import AnalyticsAICtx, AnalyticsCtx
+from app.modules.applications.dependencies import workspace_gate
+from app.modules.identity.deps import TenantContext, get_tenant_ctx
+
+
+async def sales_intelligence_gate(ctx: TenantContext = Depends(get_tenant_ctx)):
+    """Sales analyses and the merchant chat are ``ai.business_intelligence``.
+
+    These routes answered every workspace that could sign in: a shop that never bought
+    the intelligence product could still ask for a full sales investigation and read the
+    findings, which is the thing the product exists to sell.
+    """
+    return await workspace_gate("ai.business_intelligence", ctx)
+
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 
+# The gate rides on each route, not on the router: the aggregator flattens sub-routers with
+# ``routes.extend``, which drops router-level dependencies. A product gate that silently
+# disappears on the way to the app is worse than none, because it reads as enforced.
+_GATE = [Depends(sales_intelligence_gate)]
 
-@router.post("/sales/analyses")
+
+@router.post("/sales/analyses", dependencies=_GATE)
 async def create_sales_analysis(
     ctx: AnalyticsAICtx, body: SalesAnalysisRequest
 ) -> SalesAnalysisOut:
@@ -100,6 +118,7 @@ async def create_sales_analysis(
     "/sales/deep-analyses",
     status_code=202,
     response_model=SalesDeepAnalysisQueuedOut,
+    dependencies=_GATE,
 )
 async def create_deep_analysis(
     ctx: AnalyticsAICtx, body: SalesAnalysisRequest
@@ -129,7 +148,9 @@ async def create_deep_analysis(
     return SalesDeepAnalysisQueuedOut(job_id=job.id, analysis_id=analysis_id, status="queued")
 
 
-@router.get("/sales/analyses/{analysis_id}", response_model=SalesAnalysisStoredOut)
+@router.get(
+    "/sales/analyses/{analysis_id}", response_model=SalesAnalysisStoredOut, dependencies=_GATE
+)
 async def get_sales_analysis(ctx: AnalyticsCtx, analysis_id: uuid.UUID) -> SalesAnalysisStoredOut:
     """§12.4 — a stored analysis: the immutable pack plus its graded findings."""
     from app.core.errors import NotFoundError
@@ -171,7 +192,9 @@ async def get_sales_analysis(ctx: AnalyticsCtx, analysis_id: uuid.UUID) -> Sales
 # the tenant owner (service-enforced on every read).
 
 
-@router.post("/sales-chat/threads", status_code=201, response_model=SalesChatThreadOut)
+@router.post(
+    "/sales-chat/threads", status_code=201, response_model=SalesChatThreadOut, dependencies=_GATE
+)
 async def create_sales_chat_thread(
     body: SalesChatThreadCreateRequest, ctx: AnalyticsCtx
 ) -> SalesChatThreadOut:
@@ -183,7 +206,7 @@ async def create_sales_chat_thread(
     )
 
 
-@router.get("/sales-chat/threads", response_model=list[SalesChatThreadOut])
+@router.get("/sales-chat/threads", response_model=list[SalesChatThreadOut], dependencies=_GATE)
 async def list_sales_chat_threads(
     ctx: AnalyticsCtx,
     include_archived: bool = False,
@@ -201,7 +224,7 @@ async def list_sales_chat_threads(
     )
 
 
-@router.get("/sales-chat/timing", response_model=SalesChatTimingOut)
+@router.get("/sales-chat/timing", response_model=SalesChatTimingOut, dependencies=_GATE)
 async def sales_chat_timing(
     ctx: AnalyticsCtx, days: Annotated[int, Query(ge=1, le=90)] = 7
 ) -> SalesChatTimingOut:
@@ -209,12 +232,16 @@ async def sales_chat_timing(
     return SalesChatTimingOut(**await chat_service.timing_report(ctx.session, ctx, days=days))
 
 
-@router.get("/sales-chat/threads/{thread_id}", response_model=SalesChatThreadOut)
+@router.get(
+    "/sales-chat/threads/{thread_id}", response_model=SalesChatThreadOut, dependencies=_GATE
+)
 async def get_sales_chat_thread(thread_id: uuid.UUID, ctx: AnalyticsCtx) -> SalesChatThreadOut:
     return await chat_service.get_thread(ctx.session, ctx, thread_id)
 
 
-@router.patch("/sales-chat/threads/{thread_id}", response_model=SalesChatThreadOut)
+@router.patch(
+    "/sales-chat/threads/{thread_id}", response_model=SalesChatThreadOut, dependencies=_GATE
+)
 async def update_sales_chat_thread(
     thread_id: uuid.UUID, body: SalesChatThreadUpdateRequest, ctx: AnalyticsCtx
 ) -> SalesChatThreadOut:
@@ -224,13 +251,17 @@ async def update_sales_chat_thread(
     )
 
 
-@router.delete("/sales-chat/threads/{thread_id}", status_code=204)
+@router.delete("/sales-chat/threads/{thread_id}", status_code=204, dependencies=_GATE)
 async def delete_sales_chat_thread(thread_id: uuid.UUID, ctx: AnalyticsCtx) -> None:
     thread = await chat_service.get_thread(ctx.session, ctx, thread_id)
     await chat_service.delete_thread(ctx.session, ctx, thread)
 
 
-@router.get("/sales-chat/threads/{thread_id}/messages", response_model=list[SalesChatMessageOut])
+@router.get(
+    "/sales-chat/threads/{thread_id}/messages",
+    response_model=list[SalesChatMessageOut],
+    dependencies=_GATE,
+)
 async def list_sales_chat_messages(
     thread_id: uuid.UUID,
     ctx: AnalyticsCtx,
@@ -272,6 +303,7 @@ async def _with_modality(ctx, rows) -> list[SalesChatMessageOut]:
     "/sales-chat/threads/{thread_id}/messages",
     status_code=201,
     response_model=SalesChatMessageOut,
+    dependencies=_GATE,
 )
 async def send_sales_chat_message(
     thread_id: uuid.UUID,
@@ -451,6 +483,7 @@ async def stream_sales_chat_message(
 @router.post(
     "/sales-chat/threads/{thread_id}/messages/{message_id}/retry",
     response_model=SalesChatMessageOut,
+    dependencies=_GATE,
 )
 async def retry_sales_chat_message(
     thread_id: uuid.UUID, message_id: uuid.UUID, ctx: AnalyticsAICtx

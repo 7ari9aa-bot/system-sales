@@ -103,3 +103,32 @@ async def workspace_gate(application_key: str, ctx) -> GateResult:
         )
         raise PermissionDeniedError(result.reason)
     return result
+
+
+async def tenant_gate(session, *, tenant_id, application_key: str) -> GateResult:
+    """Judge one application for a whole account, for routes that carry a key, not a user.
+
+    The storefront bridges authenticate with a per-account key: no user, no workspace,
+    so there is no context to read and the installation half of the gate has nothing to
+    ask. What the key does identify is the account, so entitlement is enforced at that
+    level: a key belonging to an account that never bought the core product must not read
+    the catalogue or place an order, whether or not anyone signed in.
+    """
+    facts = await gather_facts(
+        session, tenant_id=tenant_id, workspace_id=None, application_key=application_key
+    )
+    result = evaluate(facts, application_key, provisioned=False)
+    if not result.allowed:
+        # Same rule as the workspace gate: the reason is for support, never for the caller.
+        logger.info(
+            "application gate denied: %s",
+            result.reason,
+            extra={
+                "application_key": application_key,
+                "tenant_id": str(tenant_id),
+                "reason": result.reason,
+                "surface": "account_key",
+            },
+        )
+        raise PermissionDeniedError(result.reason)
+    return result

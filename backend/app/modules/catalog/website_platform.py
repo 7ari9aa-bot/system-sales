@@ -37,10 +37,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.db import bind_tenant
 from app.core.storage import get_storage
+from app.modules.applications.dependencies import tenant_gate
 from app.modules.catalog.models import Category, Product, ProductImage, ProductVariant
 from app.modules.identity.deps import get_db
-
-router = APIRouter()
 
 # Option names the catalog may use for a size / a colour (English or Arabic labels).
 _SIZE_KEYS = ("size", "مقاس", "المقاس")
@@ -98,6 +97,22 @@ async def _available_stock(db: AsyncSession, product_ids: list[UUID]) -> dict[UU
         {"ids": product_ids},
     )
     return {r.product_id: int(r.available) for r in rows}
+
+
+async def _storefront_gate(
+    tenant_id: UUID = Depends(_resolve_tenant_key),
+    session: AsyncSession = Depends(get_db),
+) -> None:
+    """The storefront is the shop's core product, so the account key answers to it.
+
+    This bridge is reached with a per-account key and served any tenant whose key
+    matched, whether or not that account bought anything.
+    """
+    await bind_tenant(session, tenant_id)
+    await tenant_gate(session, tenant_id=tenant_id, application_key="retail.core")
+
+
+router = APIRouter(dependencies=[Depends(_storefront_gate)])
 
 
 @router.get("/website-platform/catalog/products")

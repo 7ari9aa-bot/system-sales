@@ -878,10 +878,24 @@ async def sales_report(ctx: PosReadCtx, since: str, until: str):
 @router.get("/reports/daily")
 async def daily_report(
     ctx: PosReadCtx,
-    business_date: str,
+    business_date: str | None = None,
     register_id: UUID | None = None,
+    # Accepted only to refuse them by name: this report is asked for one business day, and a
+    # caller sending the other reports' start/end used to get a bare 422 that named neither.
+    start: str | None = None,
+    end: str | None = None,
 ):
-    """The event-fed daily projection: one row per register for the date."""
+    """The event-fed daily projection: one row per register for the date.
+
+    ``business_date`` is the only date this report takes. Missing it, or sending start/end like the
+    ranged reports, answers a message that says so instead of a silent 422.
+    """
+    if start is not None or end is not None:
+        raise ValidationError(
+            "this report takes business_date (YYYY-MM-DD), not start and end"
+        )
+    if business_date is None:
+        raise ValidationError("business_date is required, as YYYY-MM-DD")
     try:
         day = date.fromisoformat(business_date)
     except ValueError:
