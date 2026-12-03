@@ -509,6 +509,12 @@ EXTRA_PERMISSIONS = [
     # request. With it an owner may bypass in a documented emergency; an independent
     # audit row records every bypass.
     ("settings", "emergency_bypass", "settings:emergency_bypass"),
+    # §146 redacts a customer's phone/email for callers without this. It was never
+    # created, so `_customer_summary` nulled the phone for EVERY caller including the
+    # owner: POST /customers echoed `phone: null` for the number the counter had just
+    # typed. Owner-only, like finance:read — a manager does not receive PII by being a
+    # manager; staff stay redacted by design.
+    ("pii", "read", "pii:read"),
 ]
 
 ROLE_MATRIX: dict[str, list[str]] = {
@@ -521,6 +527,7 @@ ROLE_MATRIX: dict[str, list[str]] = {
         "settings:branch_write",
         "settings:read_sensitive",
         "settings:emergency_bypass",
+        "pii:read",
     ],
     "manager": [
         f"{r}:{a}"
