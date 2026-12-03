@@ -106,6 +106,31 @@ async def _tenant_strong_passwords_required(session, tenant_id: uuid.UUID | None
     return await setting_bool(session, tenant_id, "security.require_strong_passwords")
 
 
+def unverified_login_blocked(*, email_verified: bool, link_delivered: bool) -> bool:
+    """Should this sign-in be refused because the address was never confirmed?
+
+    Only when a verification link has really been delivered: an account that never
+    received one has had no way to confirm, and refusing it would make an email
+    outage permanent for that person. A verified account is never refused.
+    """
+    return (not email_verified) and link_delivered
+
+
+async def _verification_link_was_delivered(session, user_id: uuid.UUID) -> bool:
+    """Did we ever hand this account a verification link that could be clicked?"""
+    row = (
+        await session.execute(
+            select(EmailVerificationToken.id)
+            .where(
+                EmailVerificationToken.user_id == user_id,
+                EmailVerificationToken.sent_at.is_not(None),
+            )
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    return row is not None
+
+
 class AuthService:
     @staticmethod
     async def register(
@@ -353,6 +378,23 @@ class AuthService:
                 actor_user_id=user.id,
             )
             raise PermissionDeniedError("account disabled")
+
+        # An unverified account is refused at the door only when it has actually
+        # been given a link to click. Accounts created while mail delivery was off
+        # never received one, and locking them out would punish them for an outage
+        # they could not see; the moment a verification mail is delivered, the
+        # promise made on the register screen is enforceable.
+        if unverified_login_blocked(
+            email_verified=bool(user.email_verified),
+            link_delivered=await _verification_link_was_delivered(session, user.id),
+        ):
+            await _record_security_event(
+                "login_blocked_unverified",
+                details={"email_domain": email.split("@")[-1] if "@" in email else ""},
+                ip=ip,
+                actor_user_id=user.id,
+            )
+            raise EmailNotVerifiedError()
 
         await session.execute(
             sa.text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user.id)}
