@@ -193,6 +193,12 @@ export default function ShopPolicySettings({
     }
   }
 
+  // The failure is tested BEFORE the loading guard, because the loading guard also covers
+  // "no draft yet" — and a failed query never produces a draft, so with the old order the error
+  // branch was unreachable and the card spun forever. TaxSettings already had this order.
+  if (loadError) {
+    return <p role="alert" className="py-6 text-[13px] text-rose-600">{policyErrorMessage(loadError)}</p>;
+  }
   if (isLoading || !draft) {
     return (
       <div className="flex items-center gap-2 py-6 text-[13px] text-muted-foreground" role="status">
@@ -200,9 +206,6 @@ export default function ShopPolicySettings({
         جارٍ التحميل…
       </div>
     );
-  }
-  if (loadError) {
-    return <p role="alert" className="py-6 text-[13px] text-rose-600">{policyErrorMessage(loadError)}</p>;
   }
 
   return (
