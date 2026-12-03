@@ -43,24 +43,32 @@ async def record_security_event(
     """
     # Imported lazily: `app.core.db.SessionLocal` resolves through PEP 562 and
     # builds the engine on first access, which must not happen at import time.
+    import json
+
+    import sqlalchemy as sa
+
     from app.core.db import SessionLocal
-    from app.modules.platform.models import SecurityEvent
 
     try:
         async with SessionLocal() as session:
             async with session.begin():
-                if tenant_id is not None:
-                    # FORCE RLS: without this the WITH CHECK rejects a
-                    # tenant-scoped row (and the event would vanish silently).
-                    await bind_tenant(session, tenant_id)
-                session.add(
-                    SecurityEvent(
-                        event_type=event_type,
-                        tenant_id=tenant_id,
-                        actor_user_id=actor_user_id,
-                        details=details or {},
-                        ip=ip,
-                    )
+                # The insert runs inside public.record_security_event
+                # (SECURITY DEFINER, migration fe2026120310). A direct INSERT
+                # cannot work here: security_events is FORCE RLS and production
+                # rejected every row — pre-auth NULL tenants and bound tenants
+                # alike — so the trail was empty while the writes were swallowed.
+                await session.execute(
+                    sa.text(
+                        "SELECT public.record_security_event("
+                        ":event_type, CAST(:details AS jsonb), :ip, :tenant_id, :actor_user_id)"
+                    ),
+                    {
+                        "event_type": event_type,
+                        "details": json.dumps(details or {}),
+                        "ip": ip,
+                        "tenant_id": tenant_id,
+                        "actor_user_id": actor_user_id,
+                    },
                 )
     except Exception:  # noqa: BLE001 — auditing must not break the action it audits
         logger.warning("security_event.write_failed type=%s", event_type, exc_info=True)
