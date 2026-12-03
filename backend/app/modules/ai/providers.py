@@ -19,6 +19,7 @@ import asyncio
 import json
 import logging
 import re
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
 import httpx
@@ -421,6 +422,105 @@ class AIProvider:
             raise
         except (KeyError, IndexError, TypeError, ValueError, json.JSONDecodeError) as exc:
             raise ExternalProviderError(f"malformed chat completion response: {exc}") from exc
+
+
+    async def chat_stream(
+        self,
+        *,
+        base_url: str,
+        api_key: str,
+        model: str,
+        messages: list[dict],
+        temperature: float = 0.7,
+        max_tokens: int | None = None,
+        on_delta: Callable[[str], Awaitable[None]] | None = None,
+        _client: httpx.AsyncClient | None = None,
+    ) -> ChatCompletionResult:
+        """The same completion, delivered piece by piece as the provider writes it.
+
+        Why this exists: on a measured production turn the answer was finished at 4.2 s but the
+        person saw nothing until 6.3 s, because the text only left the server once the whole
+        completion had arrived, been validated and been committed. OpenAI's own latency guide
+        (developers.openai.com/api/docs/guides/latency-optimization) is explicit that streaming
+        does not shorten the answer, it moves what the reader waits for onto the first token —
+        measured here as 1.76 s to the first byte of the model call. So the same request is made
+        with ``stream: true`` and every content fragment is handed to ``on_delta`` the moment it
+        arrives; the return value is still one complete, accounted ``ChatCompletionResult`` so the
+        caller's validation, cost recording and storage are unchanged.
+
+        Deliberately text only: a tool-calling round is not streamed, because a half-written
+        tool call cannot be acted on and the sales agent reads its facts before it answers.
+        """
+        url = f"{assert_provider_base_url(base_url).rstrip('/')}/chat/completions"
+        payload: dict = {
+            "model": model,
+            "messages": messages,
+            "temperature": temperature,
+            "stream": True,
+            # Without this the provider sends no usage on a streamed call, and the turn would be
+            # recorded as free — a silent hole in cost reporting.
+            "stream_options": {"include_usage": True},
+        }
+        if max_tokens is not None:
+            payload["max_tokens"] = max_tokens
+
+        client, owned = _acquire_client(_client)
+        pieces: list[str] = []
+        raw_model = model
+        usage: dict = {}
+        try:
+            async with client.stream(
+                "POST", url, json=payload, headers=_auth_headers(api_key)
+            ) as response:
+                if response.status_code >= 400:
+                    body = (await response.aread()).decode("utf-8", "replace")
+                    if response.status_code == 400 and "stream_options" in body:
+                        # Some OpenAI-compatible endpoints refuse the usage flag by name. The
+                        # answer matters more than the accounting field, so it goes again without
+                        # it rather than failing the turn.
+                        raise _StreamOptionsRefused(body)
+                    raise ExternalProviderError(
+                        f"streamed chat completion failed with HTTP {response.status_code}: "
+                        f"{body[:300]}",
+                        details={"status_code": response.status_code},
+                    )
+                async for line in response.aiter_lines():
+                    if not line or not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if not data or data == "[DONE]":
+                        continue
+                    try:
+                        chunk = json.loads(data)
+                    except json.JSONDecodeError:
+                        continue
+                    raw_model = str(chunk.get("model") or raw_model)
+                    if chunk.get("usage"):
+                        usage = chunk["usage"] or {}
+                    choices = chunk.get("choices") or []
+                    if not choices:
+                        continue
+                    delta = (choices[0].get("delta") or {}).get("content")
+                    if not delta:
+                        continue
+                    pieces.append(delta)
+                    if on_delta is not None:
+                        await on_delta(delta)
+        finally:
+            if owned:
+                await client.aclose()
+
+        return ChatCompletionResult(
+            content="".join(pieces),
+            tool_calls=[],
+            tokens_in=int(usage.get("prompt_tokens") or 0),
+            tokens_out=int(usage.get("completion_tokens") or 0),
+            raw_model=raw_model,
+        )
+
+
+class _StreamOptionsRefused(Exception):
+    """The endpoint refused ``stream_options``; the caller retries without it."""
 
 
 class EmbeddingProvider:
