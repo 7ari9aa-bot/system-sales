@@ -87,6 +87,13 @@ def _install(monkeypatch, service: _FakeService) -> None:
     monkeypatch.setattr(sales_router, "AssistantTurnService", lambda: service)
 
 
+async def _body(response) -> str:
+    raw = []
+    async for chunk in response.body_iterator:
+        raw.append(chunk.decode() if isinstance(chunk, bytes) else chunk)
+    return "".join(raw)
+
+
 async def _frames(response) -> list[tuple[str, dict]]:
     out: list[tuple[str, dict]] = []
     async for chunk in response.body_iterator:
@@ -101,7 +108,9 @@ async def _frames(response) -> list[tuple[str, dict]]:
                     event = line[7:].strip()
                 elif line.startswith("data: "):
                     data = line[6:]
-            out.append((event, json.loads(data) if data else {}))
+            if not data:
+                continue  # a comment frame (": ping") carries no event and no payload
+            out.append((event, json.loads(data)))
     return out
 
 
@@ -160,3 +169,24 @@ async def test_a_failed_turn_says_so_instead_of_ending_silently(monkeypatch) -> 
 
     assert [kind for kind, _ in frames] == ["error"]
     assert frames[0][1]["detail"] == "RuntimeError"
+
+
+@pytest.mark.asyncio
+async def test_the_pipe_opens_before_the_model_writes_a_word(monkeypatch) -> None:
+    """An edge holds a response until it has bytes: the first thing on the wire must be a ping.
+
+    Without it the whole answer arrives in one burst at the end (measured live: 21 delta frames,
+    all at 6.19 s), so the reader waits for the entire turn no matter how early the model writes.
+    """
+    service = _FakeService(["مرحبا"], "مرحبا")
+    _install(monkeypatch, service)
+    body = SimpleNamespace(content="؟", idempotency_key="k5")
+    ctx = SimpleNamespace(tenant_id=uuid.uuid4(), user=None)
+
+    raw = await _body(await sales_router.stream_sales_chat_message(uuid.uuid4(), body, ctx))
+
+    assert raw.startswith(": ping\n\n"), raw[:40]
+    assert "event: delta" in raw
+    assert "no-transform" in (await sales_router.stream_sales_chat_message(
+        uuid.uuid4(), body, ctx
+    )).headers["cache-control"]

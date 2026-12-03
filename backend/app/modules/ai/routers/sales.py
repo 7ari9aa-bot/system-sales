@@ -381,9 +381,19 @@ async def stream_sales_chat_message(
     task = asyncio.create_task(run())
 
     async def frames():
+        # Open the pipe before the model has written anything. An edge that holds a response until
+        # it has bytes to forward would otherwise push the first word back to the end of the answer
+        # however early the model writes it — measured on fihrist.world: 21 delta frames that all
+        # landed at 6.19 s. A comment frame is ignored by every SSE client and is what flips a proxy
+        # into streaming mode, and the same frame keeps a slow round's connection alive.
+        yield ": ping\n\n"
         try:
             while True:
-                item = await queue.get()
+                try:
+                    item = await asyncio.wait_for(queue.get(), timeout=1.0)
+                except TimeoutError:
+                    yield ": ping\n\n"
+                    continue
                 if item is None:
                     break
                 kind, payload = item
@@ -398,7 +408,12 @@ async def stream_sales_chat_message(
     return StreamingResponse(
         frames(),
         media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        # no-transform: an edge that re-compresses the body buffers it until it has enough to
+        # compress, which is exactly the burst this route exists to avoid.
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",
+        },
     )
 
 
