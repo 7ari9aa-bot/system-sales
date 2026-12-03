@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.errors import PermissionDeniedError, ValidationError
+from app.core.preauth_limit import check_email_quota
 from app.modules.identity import schemas, service
 from app.modules.identity.deps import TenantContext, require_permission
 from app.modules.identity.models import Role
@@ -116,6 +117,11 @@ async def create_invitation(
 ):
     if ctx.tenant_id != tenant_id:
         raise PermissionDeniedError("tenant mismatch")
+    # One budget per address, separate from the verification and reset budgets:
+    # inviting the same person five times in an hour is a mistake or an abuse
+    # pattern, and the fifth message is what a stranger sees in their inbox.
+    # Checked before the entitlement read so a spent budget costs no query.
+    await check_email_quota(email=str(body.email), purpose="invite")
     # §165: seat limits are a plan entitlement. Enforced here so the invitation
     # cannot be created at all, rather than failing at acceptance time.
     from app.modules.billing.service import EntitlementService
