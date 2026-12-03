@@ -15,79 +15,49 @@
 
 ## 1. النشر
 
-**main HEAD:** `5c9d2d1f6095a7cfec8608ed19da273013effc8b` — كوميت توثيقي (قسم النشر)، وفوقه في
-السلسلة كوميت كود واحد: `e8b014d1` (fix(provision): seed before the lock-down block)، وقبله
-`214d61fa` (تقرير)، `be504630` (التقرير الأول)، `a73cf553` (تفكيك الفويس)، `23a7d9f8`،
-`a5fbfc17`، `302b40b6`. يعني الصورة اللي شغالة دلوقتي بتحتوي الإصلاحات الأربعة **وكوميت
-`e8b014d1`** اللي كان متأخر عن الـdeployedSHA القديم (`214d61fa`).
+**main HEAD المقاس:** `947889ad919b2d27b17ffc74d1014ea959cfc158` (`git rev-parse origin/main`
+وGitHub API، 23:22Z). الكوميتات فوق الإصلاحات الأربعة: `5c9d2d1f` و`bfec2546` و`f81592bd`
+و`481e7d00` و`947889ad` كلها توثيقية (`docs/**` فقط)، فالصورة الشغالة بتحتوي الإصلاحات كلها:
+`23a7d9f8` (حساب الرد والصافي)، `a5fbfc17` (phone + `pii:read`)، `302b40b6` (وصف
+`security.require_strong_passwords`)، `a73cf553` (تفكيك جولة الفويس).
 
-**لقطة النشر النهائية** (مقاسة 2026-12-03 **23:17Z**، من `data.internal.deployedSHA` في
-`GET https://api.northflank.com/v1/projects/default/services/<svc>/deployment` ومن
-`GET .../services/<svc>/deployments`):
+**deployedSHA** (من `GET https://api.northflank.com/v1/projects/default/services/<svc>/deployment`،
+حقل `data.internal.deployedSHA`):
 
-| الكوميت المنشور | الخدمة | deployment id | buildId | active | وقت النشر |
-|---|---|---|---|---|---|
-| `bfec2546…` (**= HEAD**، كوميت التقرير ده) | `system-sales` | `6b11f8612db4df78a67f9011` | `messy-circle-4668` | **true** | 2026-12-03T23:16:49Z |
-| `bfec2546…` (**= HEAD**، كوميت التقرير ده) | `system-workers` | `6b11f86122996949b12a79e8` | `ripe-fish-9998` | **true** | 2026-12-03T23:16:50Z |
-| `5c9d2d1f…` (نشر HEAD السابق) | `system-sales` | `6b11f7b58b473731cffbf7bb` | `elated-grass-8764` | false | 23:13:57Z |
-| `5c9d2d1f…` (نشر HEAD السابق) | `system-workers` | `6b11f7b54fce71db675ce4a6` | `elite-authority-8740` | false | 23:13:58Z |
-| `214d61fa…` (السابق) | `system-sales` | `6b11f6a57ce1cfd7e144185d` | `peaceful-way-7795` | false | 23:09:25Z |
-| `214d61fa…` (السابق) | `system-workers` | `6b11f6a64bc19df2b269715a` | `deeply-popcorn-702` | false | 23:09:26Z |
-| `be504630…` (التقرير الأول) | `system-sales` | `6b11f29e7e556858727a9daf` | `tender-ray-7470` | false | 22:52:14Z |
-| `be504630…` (التقرير الأول) | `system-workers` | `6b11f29fe0b136afadac0895` | `shiny-measure-9405` | false | 22:52:15Z |
+| الخدمة | deployment id | buildId | deployedSHA | active |
+|---|---|---|---|---|
+| `system-sales` | `6b11f99f7ce1cfd7e1441870` | `cuddly-lettuce-8627` | `947889ad…` | true (2026-12-03T23:22:08Z) |
+| `system-workers` | `6b11f9a0cd1c10a310e64206` | `guided-radiance-5357` | `947889ad…` | true (2026-12-03T23:22:09Z) |
 
-- **`deployedSHA` = `bfec25461c6b60e86fbf40f5294ceb7f3a2e1bbd` = `git rev-parse origin/main` على
-  الخدمتين** (`system-sales` و`system-workers`) — الشرط اللي كان ناقصًا في الجولة السابقة (كان
-  `214d61fa` متأخر بكوميتين) اتقفل: نُشر `5c9d2d1f` أولًا (23:13Z، وفيه كوميت الكود `e8b014d1`)،
-  وبعد دفع كوميت التقرير ده نفسه (`bfec2546`) اتبنى واتنشر بنفس الوصفة (23:16Z) فبقى
-  `deployedSHA` = HEAD بالحرف. **قاعدة:** أي كوميت توثيقي بيحرّك HEAD لازم يتبنى ويتنشر هو نفسه
-  عشان الشرط يفضل صح؛ آخر نشر بعد أي تعديل على الملف ده بيتسجل في نتيجة مهمة `publish-and-report`.
-- على كل خدمة **deployment نشط واحد بس**؛ النسخ الأقدم بتبقى `active=false`.
-- **`/readyz`:** `curl -s -o /dev/null -w '%{http_code}' https://fihrist.world/readyz` ⇒ **200**،
-  والجسم `{"ready":true,"checks":{"database":"ok","redis":"ok"}}` (مقاس بعد النشر).
-- **إعادة استخدام بناء جاهز:** الـwebhook فتح بناءين على نفس الـSHA (`elated-grass-8764` /
-  `elite-authority-8740`) خلصوا **SUCCESS**، فاتنشر بيهم بدل انتظار البناءين اللي فتحتهم
-  `POST .../build` (`married-stem-7800` / `early-letter-547`، نفس الـSHA `5c9d2d1f`).
+- `deployedSHA` = `947889ad919b2d27b17ffc74d1014ea959cfc158` = **HEAD** على الخدمتين بالحرف،
+  والـbranch `main` والريبو `7ari9aa-bot/system-sales` على الاتنين.
+- الـdeployments اللي قبلها (`6b11f9036543eff76984b006` لـsales و`6b11f9044f8ba6d58ad9f565`
+  لـworkers على `481e7d00`) بقت `active=false` — مفيش نسختين شغالين بالتوازي.
+- **`/readyz`:** `curl -s -o /dev/null -w '%{http_code}' https://fihrist.world/readyz` ⇒ **200**.
+- **الحقول الصح للتحقق:** `data.internal.deployedSHA` من `GET .../services/<svc>/deployment`،
+  و`commit.sha` من قائمة `GET .../deployments`. `GET .../deployments/<id>` بيرجع **404**
+  («The requested route does not exist»)، ومفيش route لـ`/builds` (404 برضه) — فالتحقق من الـlist
+  أو من جسم الـdeployment، مش من الـdetail.
 
-**تصحيح مهم في وصغة النشر:** `internal.id` لازم يكون **`nfObjectId`** بتاع الخدمة
-(`system-sales` / `system-workers`) — مش الـslug. تجربة `internal.id = "stiff-start-554"` /
-`"motionless-root-335"` رجّعت **404** «Could not find service '…' in this project»، والصح رجّع
-**200 `{"data":{}}`** على الخدمتين.
+**وصفة النشر الصح (مصححة بالخطأ، اتجربت في الجولة دي):**
+1. بناء: `POST .../services/<svc>/build` بجسم `{"buildSource":"git"}` فقط.
+2. نشر: `POST .../services/<svc>/deployment` بجسم منسوخ من `GET .../services/<svc>/deployment`
+   **ناقص `region`** وزايد `"type":"deployment"`، وجوّه `internal`:
+   `id` = **`nfObjectId`** (`system-sales`/`system-workers`) لا الـslug، و`buildSource":"git"`،
+   و`branch":"main"`، و`buildId` = id البناء.
+3. **ممنوع تبعت `buildSHA` و`buildId` مع بعض** ⇒ 400 «Can not specify both buildSHA and buildId».
+   لازم تشيل `buildSHA` الموجود في جسم الـGET الأول (هو بتاع الـdeployment القديم).
+4. بدون `internal.id` ⇒ 400 «`internal` contains [branch] without its required peers [id]».
+   والرد `200 {"data":{}}` = نجاح فعلًا (مش فاضي).
 
-**الوصفة المثبتة (اتستخدمت في الجولة دي):**
-1. `POST .../services/<svc>/build` بجسم `{"buildSource":"git"}` ⇒ 200 `{id, status: PENDING,
-   sha: 5c9d2d1f…}`. الحالة من `GET .../services/<svc>/build` ⇒ `data.builds[0]`.
-2. جسم النشر منسوخ من `GET .../services/<svc>/deployment` **ناقص `region`** وزايد
-   `"type":"deployment"`، و`internal = {"id":"system-sales","buildSource":"git","branch":"main",
-   "buildId":"<buildId>"}`.
-3. `POST .../services/<svc>/deployment` ⇒ **200 `{"data":{}}`** = نجاح (اتأكد بالـ`deployedSHA`
-   بعده: بقى `5c9d2d1f…` على الخدمتين).
-4. **شكل الـAPI (مهم لأي تحقق قادم):** `GET .../deployments/<id>` بيرجع **404**، ومفيش route
-   لـ`/builds` (404)؛ الصح `GET .../services/<svc>/build` (مفرد) للبناءات و
-   `GET .../services/<svc>/deployment` (مفرد) للـ`deployedSHA`، و`GET .../services/<svc>/deployments`
-   لقائمة الـdeployments وحالة `active`.
-
-**القياس الحي بعد النشر (2026-12-03 23:14Z، توكن المالك مجدد من `POST /api/v1/auth/login` ⇒ 200):**
-
-- `GET /api/v1/pos/reports/sales?since=2026-12-01&until=2026-12-04` ⇒ **200**، صف واحد
-  (`date: 2026-12-03`): **`invoices: 78`**، `pieces: 88`، **`gross: 19,509.78`**،
-  **`discount: 809.86`**، `returns_count: 25`، **`returns: 4,742.38`**، **`net: 13,957.54`**.
-  حساب التحقق: `19,509.78 − 809.86 = 18,699.92` و`− 4,742.38 = 13,957.54` (الصافي مطابق بالقرش)،
-  ونسبة المرتجعات من نفس البسط والمقام `4,742.38 ÷ 18,699.92 = 25.4%`.
-- `GET /api/v1/pos/reports/daily?business_date=2026-12-03` ⇒ **200**، صف واحد
-  (`register_id 930e23f3-…`, `session_count: 16`): `invoice_count: 61`،
-  `sales_total: 13,984.08`، `returns_total: 4,007.43`، `taxes_total: 0.00`. بدون
-  `business_date` ⇒ **400** «الوسيط business_date مطلوب بصيغة YYYY-MM-DD.» (سلوك الصورة الجديدة،
-  مش 422 إنجليزي). **ملاحظة مسجلة كما هي:** التقرير اليومي رجّع صف سجل واحد بـ61 فاتورة، وتقرير
-  المبيعات لنفس اليوم أعطى 78 فاتورة؛ الـAPI ما بيشرحش الفرق (فرق نطاق على الأرجح: سجل/جلسات)،
-  فسُجّل الرقمان كما رجعا.
-- `GET /api/v1/customers?limit=1` ⇒ **200** و`phone: "+201065001377"` (مش `null`).
-- **سؤال المساعد الحي** «مبيعات آخر 3 أيام كام فاتورة وبكام صافي بعد المرتجعات» على شات جديد
-  (`thread fa2d66ca-…`) ⇒ **HTTP 429 في 5.3 ثانية**، والنص بالحرف:
-  `{"error":{"code":"ai_budget_exhausted","message":"انتهت ميزانية المساعد اليومية للذكاء الاصطناعي — يتجدّد السقف مع بداية يوم جديد، ويمكنك رفعه من إعدادات المتجر.","retryable":false,"request_id":"cf2601f5-1bf0-482c-b5ab-5d2c2eff1fe4"}}`
-  — الساعة **23:14Z**. الميزانية بتتجدد `00:00Z` = **02:00 القاهرة**، فنص الرد نفسه (18,699.92
-  إجماليًا و13,957.54 صافيًا مكتوبين صراحة) لسه محتاج قياس بعد التجديد؛ الكود المنشور والاختبارات
-  بتاعة المسار موجودة في القسم 2.
+**إثبات إن الصورة الجديدة بتخدم فعلًا (مقاس حيًا، مش بس الـSHA متسجل):**
+1. `GET /api/v1/settings/effective/security.require_strong_passwords` ⇒ 200، و`description_ar` =
+   «فرض كلمات مرور قوية (12 حرفًا على الأقل، مع رفض الكلمات الشائعة)… إيقاف الإعداد ينزل الحد إلى
+   8 أحرف…» — نص كوميت `302b40b6`، مش «8 أحرف، أرقام وحروف» القديم.
+2. `GET /api/v1/pos/reports/daily` بدون `business_date` ⇒ **400** بالرسالة العربية
+   «الوسيط business_date مطلوب بصيغة YYYY-MM-DD.» — مش 422 إنجليزي، يعني طبقة الرسائل العربية شغالة
+   على الصورة المنشورة.
+3. `GET /api/v1/customers?limit=1` ⇒ 200 و`phone: "+201065001377"` (مش null).
 
 ## 2. بند حساب الرد والصافي
 
