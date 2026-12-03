@@ -18,6 +18,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { EXPENSE_METHODS, expenseErrorMessage, filterExpenses, summarize } from "@/cashier/api/expensesAdapter";
 import { useExpenseCategories, useExpenses, usePostExpense, useVoidExpense } from "@/cashier/api/useExpenses";
 import { useWorkingSession } from "@/cashier/api/useShifts";
+import { ORDERS_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
 
 
 const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/2115fad41_generated_image.png";
@@ -82,7 +83,20 @@ export default function ExpensesPage() {
     );
   }
 
-  const columns = expenseColumns({ onVoid: (expense) => { voidMut.reset(); setVoiding(expense); } });
+  // تسجيل المصروف وإلغاؤه بيتكتبوا على `orders:write` في الخادم (expenses/router.py)، فالشاشة
+  // تقرا نفس الكود: الموظف اللي معاه قراءة بس مايتفتح له حوار ياخد 403 في الآخر.
+  const access = usePermissions();
+  const canWrite = mayWrite(access, ORDERS_WRITE);
+  const columns = expenseColumns({
+    onVoid: (expense) => {
+      if (!canWrite) {
+        toast.error("إلغاء مصروف محتاج صلاحية «orders:write» من صاحب المحل.");
+        return;
+      }
+      voidMut.reset();
+      setVoiding(expense);
+    },
+  });
 
   return (
     <LedgerPage
@@ -100,7 +114,9 @@ export default function ExpensesPage() {
           </Button>
           <Button
             className={BTN_PRIMARY}
-            disabled={categoriesQ.isLoading || categories.length === 0}
+            disabled={categoriesQ.isLoading || categories.length === 0 || !canWrite}
+            title={canWrite ? undefined : "تسجيل مصروف محتاج صلاحية «orders:write» من صاحب المحل."}
+            data-testid={canWrite ? undefined : "expense-create-readonly"}
             onClick={() => {
               post.reset();
               setDialogOpen(true);

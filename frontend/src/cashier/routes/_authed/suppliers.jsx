@@ -38,6 +38,7 @@ import SupplierPaymentDialog from "@/cashier/components/suppliers/SupplierPaymen
 import { useCatalog } from "@/cashier/api/usePosSale";
 import { sumMoney, toMinor } from "@/cashier/api/money";
 import { purchasingErrorMessage, suppliersSummary } from "@/cashier/api/purchasingAdapter";
+import { INVENTORY_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
 import { useCreateSupplier, usePaySupplier, usePurchaseOrders, useSupplierReturns, useSuppliers, useUpdateSupplier } from "@/cashier/api/usePurchasing";
 export default function SuppliersPage() {
   const { data: rows = [], isLoading, error: loadError, refetch } = useSuppliers();
@@ -81,7 +82,15 @@ export default function SuppliersPage() {
     setFormOpen(true);
   }
 
+  // المورد وسداد المورد بيتكتبوا على `inventory:write` في الخادم (purchasing/router.py).
+  const access = usePermissions();
+  const canWrite = mayWrite(access, INVENTORY_WRITE);
+
   function submitSupplier(body) {
+    if (!canWrite) {
+      toast.error("إضافة مورد محتاجة صلاحية «inventory:write» من صاحب المحل.");
+      return;
+    }
     const done = () => {
       setFormOpen(false);
       toast.success(editing ? "تم حفظ بيانات المورد" : `تمت إضافة المورد ${body.name}`);
@@ -91,6 +100,10 @@ export default function SuppliersPage() {
   }
 
   function submitPayment(payload) {
+    if (!canWrite) {
+      toast.error("سداد المورد محتاج صلاحية «inventory:write» من صاحب المحل.");
+      return;
+    }
     paySupplier.mutate(
       { slot: `pay:${paying.supplier.id}:${paying.order?.id ?? "account"}`, payload },
       {
@@ -114,7 +127,13 @@ export default function SuppliersPage() {
           title="جدول الموردين"
           description="التوريدات، آخر تعامل، والرصيد المستحق لكل مورد بعد خصم مرتجعاته المقبولة — محسوب من المستندات نفسها"
         >
-          <Button className={BTN_PRIMARY} onClick={openAdd}>
+          <Button
+            className={BTN_PRIMARY}
+            disabled={!canWrite}
+            title={canWrite ? undefined : "إضافة مورد محتاجة صلاحية «inventory:write» من صاحب المحل."}
+            data-testid={canWrite ? undefined : "supplier-create-readonly"}
+            onClick={openAdd}
+          >
             <Plus className="h-4 w-4 shrink-0 !text-white" />
             <span className="!text-white font-semibold">إضافة مورد</span>
           </Button>
