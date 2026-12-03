@@ -378,6 +378,9 @@ async def send_sales_chat_message(
     # serialises through this model. Declaring it is what publishes the frame
     # contract (delta/done/error) in the OpenAPI document instead of an open object.
     response_model=SalesChatStreamFrame,
+    # The streamed turn is the same product as the JSON turn beside it: without the gate a
+    # workspace that never bought ai.business_intelligence could stream a full answer (F-M-200).
+    dependencies=_GATE,
 )
 async def stream_sales_chat_message(
     thread_id: uuid.UUID, body: SalesChatMessageSendRequest, ctx: AnalyticsAICtx
