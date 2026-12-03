@@ -375,8 +375,14 @@ class CustomerAccountService:
         """Returned goods cancel the unpaid part of the sale, up to what is actually owed.
 
         Capped at the current balance on purpose: a shop never hands a customer credit for goods
-        they already settled, and a stale figure must not push the account below zero.
+        they already settled, and a stale figure must not push the account below zero. The account
+        row is locked before the balance is read, exactly as every other posting does (F-C-200):
+        two tills returning the same goods must not both read the same debt.
         """
+        account = await CustomerAccountService._locked(session, tenant_id, customer_id)
+        if account is None:
+            # A cash customer has no ledger: nothing was ever charged to it, nothing to reverse.
+            return None
         current = await CustomerAccountService.balance(session, tenant_id, customer_id)
         if current <= 0:
             return None
