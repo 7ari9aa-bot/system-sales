@@ -22,6 +22,8 @@ in production and no recurring sweep had ever run.
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
 import random
 from collections.abc import Callable
@@ -35,6 +37,10 @@ from app.modules.platform.models import ScheduledJob
 from app.workers.base import StreamWorker
 
 logger = logging.getLogger(__name__)
+
+# How often the sweeper task wakes. The shortest sweeper interval is five
+# seconds; two keeps a 5s sweep from drifting without spinning.
+_GLOBAL_SWEEPER_TICK = 2.0
 
 _HANDLERS: dict[str, Callable] = {}
 
@@ -884,6 +890,20 @@ class SchedulerWorker(StreamWorker):
             _settings.frontend_public_url or "-",
         )
         self._running = True
+        # Global sweepers get their own clock. They used to be called between
+        # tenant polls, so a single slow pass (fifty tenants, each draining its
+        # own jobs) starved every five-second sweeper: queued auth mail waited
+        # for a whole pass, and a pass could take longer than the mail was worth.
+        sweeper_task = asyncio.create_task(self._global_sweeper_loop(), name="global-sweepers")
+        try:
+            await self._poll_loop()
+        finally:
+            self._running = False
+            sweeper_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await sweeper_task
+
+    async def _poll_loop(self) -> None:
         while self._running:
             # Bootstrap is RETRIED, not attempted once. It used to run once inside
             # a try/except that only logged: a transient database blip at boot
@@ -901,11 +921,17 @@ class SchedulerWorker(StreamWorker):
             except Exception:  # noqa: BLE001 — scheduler must survive anything
                 logger.exception("scheduler.poll_failed")
                 processed = 0
-            processed += await self._run_global_sweepers()
             if not processed:
-                import asyncio
-
                 await asyncio.sleep(self.poll_interval)
+
+    async def _global_sweeper_loop(self) -> None:
+        """Run due global sweepers every couple of seconds, independently."""
+        while self._running:
+            try:
+                await self._run_global_sweepers()
+            except Exception:  # noqa: BLE001 — this task must outlive any one sweeper
+                logger.exception("scheduler.sweeper_loop_failed")
+            await asyncio.sleep(_GLOBAL_SWEEPER_TICK)
 
     async def _run_global_sweepers(self) -> int:
         import time
