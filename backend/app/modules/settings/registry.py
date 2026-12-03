@@ -2381,10 +2381,14 @@ _reg(
         apply_mode=ApplyMode.APPROVAL_REQUIRED,
         label_ar="إلزام كلمات مرور قوية",
         label_en="Require Strong Passwords",
-        description_ar="فرض كلمات مرور قوية (8 أحرف على الأقل، أرقام وحروف) عند التسجيل والتعيين.",
+        description_ar=(
+            "فرض كلمات مرور قوية (12 حرفًا على الأقل، مع رفض الكلمات الشائعة) عند التسجيل "
+            "وتغيير كلمة المرور. إيقاف الإعداد ينزل الحد إلى 8 أحرف ولا يقبل أقل من ذلك."
+        ),
         description_en=(
-            "Enforce strong passwords (at least 8 characters, with numbers and letters) on "
-            "registration and password reset."
+            "Enforce strong passwords (at least 12 characters, with common passwords refused) "
+            "on registration and password reset. Turning the setting off lowers the floor to 8 "
+            "characters and never below."
         ),
     )
 )
