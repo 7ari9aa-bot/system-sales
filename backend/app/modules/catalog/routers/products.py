@@ -315,6 +315,31 @@ async def intake_product(body: ProductIntakeRequest, ctx: WriteCtx):
     }
 
 
+async def _taxonomy_objects(session, tenant_id, product):
+    """The category and brand rows a product points at, so the screen can print their names.
+
+    The product carried the two ids and the read returned only ids, so a correctly categorised
+    product rendered as «بدون تصنيف»: the object beside it was null.
+    """
+    from sqlalchemy import select
+
+    from app.modules.catalog.models import Brand, Category
+
+    async def _one(model, value):
+        if value is None:
+            return None
+        row = (
+            await session.execute(
+                select(model.id, model.name).where(
+                    model.tenant_id == tenant_id, model.id == value
+                )
+            )
+        ).first()
+        return type("Taxonomy", (), {"id": row[0], "name": row[1]})() if row else None
+
+    return (await _one(Category, product.category_id), await _one(Brand, product.brand_id))
+
+
 @router.post("/products", status_code=201)
 async def create_product(ctx: WriteCtx, body: CreateProductRequest):
     product = await CatalogService.create_product(
@@ -360,7 +385,10 @@ async def get_product(ctx: TenantCtxDep, product_id: UUID):
     product = await CatalogService.get_product(ctx.session, ctx.tenant_id, product_id)
     variants = await CatalogService.list_variants(ctx.session, ctx.tenant_id, product_id)
     images = await CatalogService.list_images(ctx.session, ctx.tenant_id, product_id)
-    return _product_out(product, variants, images, tenant_id=ctx.tenant_id)
+    category, brand = await _taxonomy_objects(ctx.session, ctx.tenant_id, product)
+    return _product_out(
+        product, variants, images, tenant_id=ctx.tenant_id, category=category, brand=brand
+    )
 
 
 @router.patch("/products/{product_id}")
@@ -374,7 +402,10 @@ async def update_product(product_id: UUID, body: UpdateProductRequest, ctx: Writ
         raise ValidationError(str(exc)) from exc
     variants = await CatalogService.list_variants(ctx.session, ctx.tenant_id, product_id)
     images = await CatalogService.list_images(ctx.session, ctx.tenant_id, product_id)
-    return _product_out(product, variants, images, tenant_id=ctx.tenant_id)
+    category, brand = await _taxonomy_objects(ctx.session, ctx.tenant_id, product)
+    return _product_out(
+        product, variants, images, tenant_id=ctx.tenant_id, category=category, brand=brand
+    )
 
 
 @router.post("/products/{product_id}/archive")

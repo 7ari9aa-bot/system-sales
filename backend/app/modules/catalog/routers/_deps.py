@@ -52,7 +52,9 @@ def _image_out(image, *, tenant_id=None) -> dict:
     }
 
 
-def _product_out(product, variants, images=(), *, tenant_id=None) -> dict:
+def _product_out(
+    product, variants, images=(), *, tenant_id=None, category=None, brand=None
+) -> dict:
     return {
         "id": str(product.id),
         "title": product.title,
@@ -61,6 +63,12 @@ def _product_out(product, variants, images=(), *, tenant_id=None) -> dict:
         "status": product.status,
         "brand_id": str(product.brand_id) if product.brand_id else None,
         "category_id": str(product.category_id) if product.category_id else None,
+        # الاسم مش المفتاح: الشاشة بتعرض «بدون تصنيف» لما تقرا كائن التصنيف فاضي، حتى لو
+        # المفتاح متسجل. الكائن بيرجع مندسّ مع المنتج في نفس الرد بدل طلب تاني.
+        "category": (
+            {"id": str(category.id), "name": category.name} if category is not None else None
+        ),
+        "brand": ({"id": str(brand.id), "name": brand.name} if brand is not None else None),
         "season": product.season,
         "material": product.material,
         "attributes": product.attributes or {},

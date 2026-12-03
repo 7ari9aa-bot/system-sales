@@ -137,3 +137,23 @@ async def test_a_category_that_is_not_this_shops_is_refused_by_name(db, tenant_c
         )
     ).scalar_one_or_none()
     assert leaked is None
+
+async def test_the_read_returns_the_category_and_brand_by_name(db, tenant_ctx):
+    """The screen prints names, so a stored link must come back as an object, not only an id."""
+    owner = await ctx_for(db, tenant_ctx, "owner")
+    category, brand = await _taxonomy(db, tenant_ctx.tenant_id)
+
+    r = await _call(
+        owner,
+        "POST",
+        "/api/v1/products/intake",
+        _body(category_id=str(category.id), brand_id=str(brand.id)),
+    )
+    assert r.status_code == 201, r.text
+    product_id = r.json()["id"]
+
+    read = await _call(owner, "GET", f"/api/v1/products/{product_id}")
+    assert read.status_code == 200, read.text
+    out = read.json()
+    assert out["category"] == {"id": str(category.id), "name": category.name}
+    assert out["brand"] == {"id": str(brand.id), "name": brand.name}
