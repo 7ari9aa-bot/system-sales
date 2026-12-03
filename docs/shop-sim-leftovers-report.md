@@ -1,0 +1,288 @@
+# تقرير هدف `shop-sim-leftovers` — النشر والتحقق الحي
+
+تاريخ القياس: **2026-12-03 22:44–22:52 UTC** (2026-12-04 00:44–00:52 القاهرة).
+كل رقم في التقرير ده **مقاس** في الجولة دي على `fihrist.world` أو مقتبس حرفيًا من نتيجة مهمة مسجلة
+في الهدف (ومكتوب جنبه إنه مسجّل). مفيش رقم متخيّل.
+
+| البند | الكوميت | الحالة | الدليل الحي |
+|---|---|---|---|
+| حساب الرد والصافي | `23a7d9f8` | كود مدفوع ومنشور | مصدر الشاشة مقاس بالأرقام؛ نص الرد نفسه **429 `ai_budget_exhausted`** (مسجّل حرفيًا) |
+| phone في ردود العميل | `a5fbfc17` | مدفوع ومنشور | 201 بـphone مطابق + lookup 4 صيغ بنفس الـid/الرقم + القائمة كلها phone |
+| مصفوفة الإعدادات | `302b40b6` | مدفوع ومنشور | الاختبار 1 passed على HEAD + وصف الإعداد الجديد ظاهر حيًا من `/settings/effective/...` |
+| تفكيك الفويس | `a73cf553` | مدفوع ومنشور | مراحل مسمّاة في الكود؛ القياس الحي **متعذّر بسبب مكتوب** (مفيش مايك + الميزانية 429) |
+
+---
+
+## 1. النشر
+
+**main HEAD المقاس:** `a73cf5537a53bb1a3ac046c31273b9c76119a72f`
+(`git rev-parse HEAD` في `/tmp/ss` — مطابق للكوميت اللي دفعته مهمة `voice-turn-breakdown`).
+
+**الـdeployments النشطة** (من `GET https://api.northflank.com/v1/projects/default/services/<svc>/deployments`
+بتوكن `$NORTHFLANK_API_TOKEN_3`):
+
+| الخدمة | deployment id | active | commit.sha | created |
+|---|---|---|---|---|
+| `system-sales` | `6b11f0975d91f2e7255f3f7c` | true | `a73cf5537a53bb1a3ac046c31273b9c76119a72f` | 2026-12-03T22:43:36.162Z |
+| `system-workers` | `6b11f09839801696061df142` | true | `a73cf5537a53bb1a3ac046c31273b9c76119a72f` | 2026-12-03T22:43:36.924Z |
+
+- الـSHA مطابق على الخدمتين ومطابق لـHEAD، وعدد الـdeployments النشطة على كل خدمة = **1** (مفيش نسخة قديمة شغالة بالتوازي).
+- **ملاحظة على شكل الـAPI (مهمة لأي تحقق قادم):** حقل الـSHA في رد Northflank بييجي باسم
+  `commit.sha` — مفيش حقل اسمه `deployedSHA` في `GET .../deployments`، والحقل ده بيرجع `null` في
+  قائمة الـlist. و`GET .../deployments/<id>` بيرجع **404** («The requested route does not exist»).
+  فالمصدر الصحيح للتحقق هو `data.deployments[0].commit.sha` من الـlist.
+- **`/readyz`:** `curl https://fihrist.world/readyz` ⇒ **HTTP 200**،
+  `{"ready":true,"checks":{"database":"ok","redis":"ok"}}`.
+
+**إثبات إن الصورة الجديدة بتخدم فعلًا** (مش بس الـSHA متسجل): قراءة الإعداد الحية
+`GET /api/v1/settings/effective/security.require_strong_passwords` رجّعت
+`description_ar` = «فرض كلمات مرور قوية (12 حرفًا على الأقل، مع رفض الكلمات الشائعة) عند التسجيل
+وتغيير كلمة المرور. إيقاف الإعداد ينزل الحد إلى 8 أحرف ولا يقبل أقل من ذلك.» — وده نص كوميت
+`302b40b6` بالحرف، مش النص القديم («8 أحرف، أرقام وحروف»).
+
+**مفيش إعادة بناء ولا نشر اتعمل في الجولة دي** — الحاجة الوحيدة كانت التحقق، والـSHA ما اتحركش
+(HEAD = الـdeployedSHA). الوصفة المثبتة (بناء بـ`POST .../services/<svc>/build` بجسم
+`{"buildSource":"git"}`، ثم `POST .../services/<svc>/deployment` بجسم منسوخ من
+`GET .../services/<svc>/deployment` ناقص `region` وزايد `type":"deployment"` و
+`internal={"id":"<svc-slug>","buildSource":"git","branch":"main","buildId":"<id>"}`) اتستخدمت في
+`phone-null-finish` و`voice-turn-breakdown` اللي أنتجوا الـdeployments المذكورة فوق.
+
+---
+
+## 2. بند حساب الرد والصافي
+
+**قبل** (الدليل المسجّل في `leftover-answer-math`): سؤال «مبيعات آخر 3 أيام كام فاتورة وبكام صافي
+بعد المرتجعات» رد «63 فاتورة، المبيعات 15,432.07، المرتجعات 4,007.43 من إجمالي مبيعات 17,508.49،
+ونسبة الرجوع 22.9%» وقال إن النظام ما بيطلعش رقم صافي جاهز. عيبان: بند الإجمالي كان بيجمع
+الإلغاءات (17,508.49 = 15,432.07 + 2,076.42)، والصافي كان متاح والرد امتنع يقوله.
+
+**الجذر:** الراوتر كان بيودّي السؤال لـ`si_metric`/`delivered_revenue` اللي بيجمع
+`orders.grand_total` — مصدر تاني غير تقرير المبيعات؛ وقراءة الكاشير اللي فيها `net_sales`
+(`si_shop view=cashier`) ما كانتش بتتنادى خالص.
+
+**بعد** (الكود على HEAD):
+- `backend/app/modules/ai/agents/sales_intelligence/router.py:452-470` — `_net_after_returns_route`:
+  كلمة صافي + كلمة مبيعات (وكلمة مرتجع اختيارية) ⇒ قراءة واحدة `si_shop view=cashier` قبل أي
+  جولة موديل؛ أي شكل تاني (مقارنة/تقسيم/سبب/موسم/فاتورة بالرقم) بيرجع للموديل.
+- `backend/app/modules/ai/agents/sales_intelligence/tools.py:2979-2996` — `_CASHIER_SALES_SQL` بيقرا
+  `kind='sale'` و`o.status <> 'cancelled'` (الإلغاءات مرفوعة من الإجمالي)، و`o.grand_total` هو
+  `sales_total`، والـ`net` = الإجمالي − المرتجعات.
+- `tools.py:3013` — `_return_rate_pct(sales_total, returns_total)`: النسبة من نفس بسط ومقام الشاشة
+  (مرتجع ÷ مبيعات)، وبتتحقن كحقيقة `pos_return_rate_pct` (`tools.py:3128-3130`).
+- `prompts.py:35` — البرومبت: لو النتيجة فيها `net_sales` اكتبه بالاسم، وممنوع تجمع مرتجعات/
+  إلغاءات/خصومات على المبيعات، وممنوع أي نسبة يحسبها الموديل.
+
+**الكوميت:** `23a7d9f8` — `fix(assistant): «صافي بعد المرتجعات» بقى يقرا قراءة الكاشير نفسها ويقول الصافي`.
+
+**الاختبار:** `backend/tests/test_assistant_net_after_returns_route.py` (78 سطرًا، مدفوع) — 13 اختبار
+جديد؛ الحزمة المتأثرة **52 أخضر و36 متخطي** (قاعدة محلية مش شغالة)، ruff نضيف (مسجّل).
+
+**الطفرة:** طفرتين أسقطوا **5 اختبارات**: (1) شيل مسار `_net_after_returns_route` من الراوتر،
+(2) تغيير مقام النسبة (القسمة على إجمالي فيه الإلغاءات بدل `sales_total`).
+
+**القياس الحي — مصدر الشاشة (مقاس في الجولة دي):**
+
+```
+GET /api/v1/pos/reports/sales?since=2026-12-01&until=2026-12-04   → HTTP 200
+[{"date":"2026-12-03","invoices":78,"pieces":88,"gross":"19509.78","discount":"809.86",
+  "returns_count":25,"returns":"4742.38","net":"13957.54"}]
+```
+
+مطابق بالحرف لأرقام نتيجة `leftover-answer-math` (gross 19,509.78 / خصم 809.86 / مرتجعات 4,742.38 /
+net 13,957.54). والحساب اللي الرد المفروض يقوله:
+
+- `sales_total` = gross − discount = 19,509.78 − 809.86 = **18,699.92** (مطابق للرقم المسجّل، وده
+  نفس تعريف `_CASHIER_SALES_SQL` لـ`o.grand_total` غير الملغي).
+- الصافي بعد المرتجعات = 18,699.92 − 4,742.38 = **13,957.54** (يساوي `net` في التقرير بالحرف).
+- نسبة المرتجعات = 4,742.38 ÷ 18,699.92 = **25.36%** (البسط والمقام من نفس الشاشة — مش 22.9% القديمة).
+
+**القياس الحي — نص الرد نفسه:** `POST /api/v1/ai/sales-chat/threads/ca3cb2e1-9ede-4688-be4a-e65faf9e6682/messages`
+بالسؤال «مبيعات آخر 3 أيام كام فاتورة وبكام صافي بعد المرتجعات» ⇒ **HTTP 429** بعد 4.9 ث:
+
+```json
+{"error":{"code":"ai_budget_exhausted",
+ "message":"انتهت ميزانية المساعد اليومية للذكاء الاصطناعي — يتجدّد السقف مع بداية يوم جديد، ويمكنك رفعه من إعدادات المتجر.",
+ "retryable":false,"request_id":"07b5cb39-0441-44d6-b786-3aadff87548b"}}
+```
+
+ده مش فشل في الإصلاح: الميزانية اليومية خلصانة والمزوّد بيرفض قبل أي جولة موديل. متسجل حرفيًا في
+قسم «المتبقي بسبب».
+
+**ملاحظة مقاسة على `/pos/reports/daily` (فرق حقيقي، مسجّل مش مخفي):**
+`GET /pos/reports/daily?business_date=2026-12-03` ⇒ `invoice_count 61`، `returns_count 20`،
+`sales_total 13,984.08`، `returns_total 4,007.43` — أي أقل من تقرير المبيعات بـ4,715.84 في المبيعات
+و734.95 في المرتجعات و17 فاتورة. `/reports/daily` تقرير «event-fed» لكل ماكينة، و`/reports/sales`
+مبني على الإيصالات نفسها؛ قراءة الكاشير اللي المساعد بيستخدمها بتقرا الإيصالات (نفس مسار
+`/reports/sales`)، فمصدر أرقام الرد هو 18,699.92/13,957.54. الرقم المسجّل 18,699.92 في
+`leftover-answer-math` مطابق لـgross−discount من `/reports/sales`، لكن الـprojection اليومي دلوقتي
+بيرجع 13,984.08 — يعني الـprojection مش متزامن مع الإيصالات ومحتاج بند لوحده لو حد هيبني عليه.
+(بدون `business_date` الإندبوينت بيرد 400 بالرسالة العربية «الوسيط business_date مطلوب بصيغة
+YYYY-MM-DD.» — مش 422 إنجليزي، وده دليل إضافي إن الصورة الجديدة شغالة.)
+
+---
+
+## 3. بند `phone` الراجع `null`
+
+**قبل:** `POST /customers` و`GET /customers/lookup` بيرجعوا `CustomerSummary` بـ`phone = null`
+رغم إن الرقم مخزّن ومطابق.
+
+**الجذر:** `backend/app/core/field_auth.py` بيصفّر `phone` لأي caller بلا `pii:read`
+(`PII_FIELDS` في `field_auth.py:17-28`)، والصلاحية ما كانتش موجودة ولا ممنوحة في الـseed — فالمالك
+نفسه كان بياخد `null`. السيريالايزر نفسه (`customers/routers/_deps.py:27-53`) كان بيرجع
+`customer.phone` صح.
+
+**بعد:** `a5fbfc17` — صلاحية `pii:read` بقت موجودة وممنوحة للمالك
+(`backend/migrations/versions/fe2026120312_pii_read_permission.py` + `scripts/provision.py`)،
+والحجب لغير المالك لسه شغال زي ما هو (ما اتلمسش).
+
+**الاختبار:** `backend/tests/test_pii_read_permission.py` (77 سطر) +
+`backend/tests/test_customer_phone_on_the_wire.py` (365 سطر) — **20/20 أخضر** (مسجّل).
+**الطفرة:** شيل `"phone": customer.phone` من السيريالايزر مؤقتًا ⇒ اختبارات الحارس سقطت، والملف رجع
+متطابق.
+
+**القياس الحي (مقاس في الجولة دي، توكن المالك):**
+
+| الطلب | النتيجة |
+|---|---|
+| `POST /customers {"name":"عميل تقرير الهدف","phone":"+201065001234"}` | **409** `conflict` — «customer with phone '+201065001234' already exists (id 5a177631-8335-4ed8-8da9-a1a132aec612)» |
+| `POST /customers {"name":"عميل تقرير الهدف","phone":"+201065001299"}` | **201** `{"id":"060f12f7-a47c-494a-9112-fb1545a993ad","name":"عميل تقرير الهدف","phone":"+201065001299",...}` |
+| `GET /customers/lookup?phone=+201065001299` | 200 — `060f12f7…` / `+201065001299` |
+| `GET /customers/lookup?phone=00201065001299` | 200 — نفس الـid ونفس الرقم |
+| `GET /customers/lookup?phone=01065001299` | 200 — نفس الـid ونفس الرقم |
+| `GET /customers/lookup?phone=0106 500 1299` | 200 — نفس الـid ونفس الرقم |
+| `GET /customers/lookup` على `+201065001234` / `00201065001234` / `01065001234` / `0106 500 1234` | 200 ×4 — كلهم `5a177631-8335-4ed8-8da9-a1a132aec612` و`phone="+201065001234"` |
+| `GET /customers?limit=3` | 200 — 3/3 صفوف فيهم `phone` (`+201065001299`، `+201065001234`، `+201055016569`) |
+
+**عن الـ409:** الرقم `+201065001234` نفسه اتعمل في جولة `phone-null-finish` (نفس الـid
+`5a177631…`)، ومفيش `DELETE /customers/{id}` في الـAPI (فيه `archive` بس)، فإعادة POST بنفس الرقم
+بترجع 409 وده سلوك صح (منع التكرار) — والرد نفسه بيرجع الرقم مطبّعًا مش `null`. عشان أقاس
+**201** حقيقي استخدمت رقمًا جديدًا بنفس الشكل، والـ201 رجّع `phone` مطابق للمُرسل.
+
+**الميجريشن:** `fe2026120312` (pii:read) شغالة على الإنتاج — الدليل السلوكي إن نفس المالك اللي كان
+بياخد `phone: null` بقى بياخده كامل في كل الردود فوق.
+
+---
+
+## 4. بند مصفوفة الإعدادات (الاختبار الأحمر)
+
+**الحكم النهائي: المصفوفة كانت صح، والكود بيحترم `security.require_strong_passwords`.**
+`auth.py:143` بيقرا الإعداد، والافتراضي من الـregistry لما مفيش tenant في `auth.py:140`، والكارت
+معروض من `settings/router.py:524`؛ صف `docs/cashier-settings-matrix.md:126` = 3 قارئ / 0 واجهة /
+2 شرطي، والكود بيدّي نفس الأرقام (اتنين من القراءات جوّه شرط) ⇒ الحكم «منطق» صح.
+
+**الغلط الحقيقي اللي اتصلح:** وصف الإعداد اللي صاحب المحل بيقراه في
+`backend/app/modules/settings/registry.py:2384-2388` كان بيوعد بـ«8 أحرف على الأقل، أرقام وحروف»،
+والكود بيفرض **12 حرفًا** لما الإعداد مفعّل (`app/core/password_policy.py:21` و`:85`)، وبيرفض
+الكلمات الشائعة، وبلا شرط أرقام/حروف خالص؛ وأرضية 8 أحرف بترجع لما الإعداد مقفول
+(`password_policy.py:23`). الوصف بقى يقول الحكم اللي الكود بينفذه.
+
+**الكوميت:** `302b40b6` — `fix(settings): وصف «كلمات مرور قوية» بقى يقول الحكم اللي الكود بينفذه
+(12 حرفًا، بلا شرط أرقام وحروف)`.
+
+**الاختبار (مقاس في الجولة دي على HEAD):**
+
+```
+cd /tmp/ss/backend && .venv/bin/python -m pytest tests/ -q -k matrix_verdict_column_matches_the_code
+→ 1 passed, 13246 deselected, 1 warning in 11.68s
+```
+
+(الحزمة الكاملة ما اتشغلتش.) وعلى HEAD المدفوع `302b40b6` كان **1 passed, 13228 deselected**
+في 11.02s (مسجّل). الحزمة المتأثرة: `test_settings_registry_decisions` + `test_strong_password_setting_copy`
++ `test_password_policy` + `test_settings_segments` = **33 passed** (مسجّل).
+
+**الطفرة (3 اختبارات في طفرتين، والملفات رجعت بايت-بايت):**
+1. إرجاع حكم المصفوفة 2→1 ⇒ `test_matrix_verdict_column_matches_the_code` **1 failed**.
+2. إرجاع الوصف القديم («8 أحرف، أرقام وحروف») ⇒ **2 failed** (`…states_the_length_the_code_enforces`
+   و`…does_not_claim_a_composition_rule_the_code_dropped`).
+
+**ruff:** `All checks passed!` على `registry.py` و`test_strong_password_setting_copy.py` (مسجّل).
+
+**القياس الحي:** مفيش واجهة بتعرض النص في قياس آلي، لكن المصدر اللي الكارت بيقرا منه مقاس حيًا:
+`GET /api/v1/settings/effective/security.require_strong_passwords` ⇒ 200 و
+`description_ar` = «فرض كلمات مرور قوية (12 حرفًا على الأقل، مع رفض الكلمات الشائعة)… إيقاف الإعداد
+ينزل الحد إلى 8 أحرف…» — النص الجديد، مش القديم.
+
+---
+
+## 5. بند تفكيك الفويس
+
+**المراحل المسمّاة** (كلها بتتسجل في سطر واحد لكل جولة):
+`wait_ms` / `ack_ms` / `turn_ms` / `reply_ms` / `first_audio_ms` /
+`speech_end_to_reply_ms` / `speech_end_to_audio_ms` — `backend/app/modules/voice/application/live_loop.py:324-354`
+(التسجيل كـ`voice.turn_latency session=…` في `:345-354`، والتجميع في `loop.last_turn_latency` في
+`:326`، و`first_audio_ms` في `:334`، و`speech_end_to_audio_ms` في `:336`). الحقول محفوظة في
+`voice_turns.latency_breakdown` (`app/modules/voice/domain/models.py:117`، ميجريشن
+`fe2026112701`).
+
+**الجذر المقاس:** (1) `live_loop.pump()` كان بيعمل `await` للجولة كلها جوّه الـpump، فطول الجولة
+مفيش قراءة لأي إطار من المزوّد (صوت الموديل، نص المتكلم، `session.closed`) — الحزمة المجهولة
+الحقيقية، ومخالفة لـdocstring الملف. (2) `voice_turns.latency_breakdown` كان موجود في السكيما
+ومفيش كود بيكتبه، فالتفكيك كان فاضي بالكامل. (3) `parse_delegation` كان بيقرا `offset_ms` من
+المزوّد ويرميه.
+
+**بعد:** `a73cf553` — الجولة بقت chained task (`_start_delegation`) مش `await` جوّه الـpump،
+بترتيب يضمن إن الجواب التاني يخص السؤال التاني، و`settle()` بيصرّف المهام، و`close()` بيستقر قبل
+قفل المزوّد، وأخطاء المهام بتتعد `failed` بدل ما تختفي.
+الملفات: `voice/application/client_delegation.py`، `voice/application/live_loop.py`.
+
+**الاختبار:** `backend/tests/test_voice_turn_latency.py` (205 سطر، 7 اختبارات) أخضر؛ واتحدّثت توقعات
+`tests/test_voice_live_loop.py` و`tests/voice/test_voice_live_loop_interrupt.py`. الحزمة الصوتية
+**539 أخضر و5 فشل**، والفشل الخمسة مقاس على نفس الاختبارات بعد إرجاع ملفات الإصلاح لنسخة `1c5f30af`
+⇒ نفس الأسماء (5 فشل) ⇒ مش من التغيير (مسجّل).
+
+**الطفرة (اترجعت بـtry/finally والملفات متطابقة):**
+1. إرجاع `await on_event` جوّه الـpump ⇒ `test_the_pump_keeps_reading_frames_while_a_delegation_runs`
+   فشل بـ`TimeoutError`.
+2. شيل علامة `first_audio_ms` ⇒ `test_every_phase_of_a_spoken_turn_has_a_measured_number` فشل.
+
+**القياس الحي: متعذّر — السبب بالحرف (مسجّل في `voice-turn-breakdown`، ومتحقق منه في الجولة دي):**
+- مسار الجولة بياخد **PCM16 من مايك المتصفح** على `WS /api/v1/voice/sessions/{id}/stream` عبر
+  `stream-ticket` (`voice/routers/sessions.py:317`، `:342`، `:620`).
+- الساندبوكس **مفيهوش سائق صوت**: `ls /dev/snd` ⇒ `No such file or directory`،
+  `ls /run/user/*/pulse` ⇒ مفيش، والأدوات المتاحة `ffmpeg` بس (مفيش `arecord`/`aplay`) ⇒ مفيش
+  مصدر كلام حقيقي يتبعت.
+- المزوّد نفسه (`wss://ai-gateway.vercel.sh/v1/live/sessions`، موديل `openai/gpt-live-1.1` —
+  `voice/runtime/gpt_live.py:27`) بيرفض بـ**429 `ai_budget_exhausted`** لأن ميزانية المساعد اليومية
+  خلصانة لحد 00:00Z — ونفس السبب مقاس في الجولة دي على الشات (429 فوق).
+- النتيجة: التفكيك متسلّم **بالمراحل المسمّاة وكود القياس**، والأرقام الحية محتاجة جولة حقيقية من
+  مايك متصفح بعد تجديد الميزانية (بند `voice-live-measure`).
+
+---
+
+## 6. المتبقي بسبب
+
+1. **ميزانية المساعد اليومية — لسه 429.** `POST /ai/sales-chat/threads/{id}/messages` بيرد
+   **HTTP 429** `ai_budget_exhausted`:
+   «انتهت ميزانية المساعد اليومية للذكاء الاصطناعي — يتجدّد السقف مع بداية يوم جديد، ويمكنك رفعه من
+   إعدادات المتجر.» (request_id `07b5cb39-0441-44d6-b786-3aadff87548b`). يعني **نص الرد العربي
+   نفسه** (إنه يقول 18,699.92/4,742.38/13,957.54 صراحة) مش مقاس حيًا؛ المقاس حيًا هو مصدر الشاشة
+   اللي الرد بيقرا منه + الكود + الاختبارات. السقف بيتجدد 00:00Z (02:00 القاهرة).
+2. **القياس الحي لجولة الفويس.** مفيش مايك في الساندبوكس + الميزانية 429 (التفاصيل في القسم 5).
+   محتاج جلسة متصفح حقيقية أو جهاز صوت.
+3. **`/pos/reports/daily` مش متزامن مع `/pos/reports/sales`** (13,984.08 مقابل 18,699.92 لنفس
+   اليوم) — مقاس ومسجّل هنا؛ مش بيأثر على الرد لأن قراءة الكاشير بتقرا الإيصالات، بس أي شاشة أو
+   تقرير هيبني على الـprojection لازم يتحقق الأول.
+
+---
+
+## 7. أوامر التحقق (قابلة للتكرار)
+
+```bash
+# النشر
+curl -s -H "Authorization: Bearer $NORTHFLANK_API_TOKEN_3" \
+  "https://api.northflank.com/v1/projects/default/services/system-sales/deployments" \
+  | jq '.data.deployments[0] | {id, active, sha: .commit.sha, createdAt}'
+curl -s -o /dev/null -w '%{http_code}\n' https://fihrist.world/readyz     # 200
+
+# مصدر أرقام الشاشة
+curl -s -H "Authorization: Bearer $TOK" \
+  "https://fihrist.world/api/v1/pos/reports/sales?since=2026-12-01&until=2026-12-04"
+
+# phone
+curl -s -H "Authorization: Bearer $TOK" -H 'Content-Type: application/json' \
+  -d '{"name":"عميل تقرير الهدف","phone":"+201065001299"}' \
+  https://fihrist.world/api/v1/customers
+
+# الاختبار الأخضر (بلا حزمة كاملة)
+cd backend && .venv/bin/python -m pytest tests/ -q -k matrix_verdict_column_matches_the_code
+```
