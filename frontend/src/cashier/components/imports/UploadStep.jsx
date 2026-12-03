@@ -53,11 +53,11 @@ export default function UploadStep({ busy, error, onFile }) {
         }}
         className={cn(
           "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-12 text-center transition-colors",
-          over ? "border-[#E8761A] bg-[#FDF3EA]" : "border-[#C7C2B8] bg-[#FBFAF7] hover:border-[#E8761A]",
+          over ? "border-[#A94C08] bg-[#FDF3EA]" : "border-[#C7C2B8] bg-[#FBFAF7] hover:border-[#A94C08]",
           busy && "pointer-events-none opacity-70",
         )}
       >
-        {busy ? <Loader2 className="h-8 w-8 animate-spin text-[#E8761A]" aria-hidden="true" /> : <UploadCloud className="h-8 w-8 text-[#E8761A]" aria-hidden="true" />}
+        {busy ? <Loader2 className="h-8 w-8 animate-spin text-[#A94C08]" aria-hidden="true" /> : <UploadCloud className="h-8 w-8 text-[#A94C08]" aria-hidden="true" />}
         <p className="font-heading text-[14px] font-semibold">{busy ? "جارٍ رفع الملف وقراءته…" : "اسحب الملف هنا أو اضغط للاختيار"}</p>
         <p className="max-w-md text-[12px] leading-relaxed text-muted-foreground">
           الملف يمكن أن يحتوي على ورقة <b>المنتجات</b> وورقة <b>الأصناف</b> (اللون والمقاس) وورقة <b>رصيد أول المدة</b> وورقة <b>Images</b> (روابط صور المنتجات، تُنزَّل وتُحفظ في متجرك). ملف CSV يُقرأ كقائمة منتجات.

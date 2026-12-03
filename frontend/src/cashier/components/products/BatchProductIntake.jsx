@@ -497,7 +497,7 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
       <div className={`${CARD} ${CARD_PAD} flex flex-col gap-4`}>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#eee9e2] pb-3">
           <div className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-[#f97316]" />
+            <span className="h-2 w-2 rounded-full bg-[#C2410C]" />
             <h2 className="font-heading text-base font-bold text-foreground">بيانات الدفعة المشتركة (تُطبّق على كل الموديلات)</h2>
           </div>
           <span className="text-xs text-muted-foreground">تحدد مرة واحدة ولا تحتاج لتكرارها في كل موديل</span>

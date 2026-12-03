@@ -83,7 +83,7 @@ export default function labelColumns({ labelsOf, uniformQty, setProductQty }) {
       align: "center",
       render: (p) =>
         labelsOf(p) ? (
-          <span className="num font-bold text-[#E8761A]">{fmtInt(labelsOf(p))}</span>
+          <span className="num font-bold text-[#A94C08]">{fmtInt(labelsOf(p))}</span>
         ) : (
           <span className="text-[#9C978B]">—</span>
         ),

@@ -30,7 +30,7 @@ describe("the edit page when the product cannot be loaded", () => {
     expect(html).toContain("تعذّر الاتصال بالخادم");
     expect(html).toContain("المنتج موجود ولم يُحذف");
     expect(html).toContain("إعادة المحاولة");
-    expect(html).toContain("bg-[#E8761A]");
+    expect(html).toContain("bg-[#A94C08]");
   });
   it("treats a lost connection like a temporary failure", () => {
     const html = draw({ isPending: false, isError: true, error: { status: 0 } });

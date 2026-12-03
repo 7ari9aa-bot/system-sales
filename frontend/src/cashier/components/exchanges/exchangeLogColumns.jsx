@@ -27,7 +27,7 @@ export default function exchangeLogColumns() {
       className: TD,
       render: (r) => (
         r.invoiceId ? (
-          <Link to={`/cashier/sales/${r.invoiceId}?shift=${encodeURIComponent(r.sessionId ?? "")}`} className="num text-[12px] font-semibold text-[#E8761A] hover:underline">
+          <Link to={`/cashier/sales/${r.invoiceId}?shift=${encodeURIComponent(r.sessionId ?? "")}`} className="num text-[12px] font-semibold text-[#A94C08] hover:underline">
             {r.invoiceNumber}
           </Link>
         ) : (

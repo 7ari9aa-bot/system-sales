@@ -887,7 +887,7 @@ export default function ProductForm({
                   className={cn(
                     "flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all whitespace-nowrap cursor-pointer select-none",
                     isActive
-                      ? "bg-[#E8761A] text-white border-[#E8761A] shadow-md scale-[1.02]"
+                      ? "bg-[#A94C08] text-white border-[#A94C08] shadow-md scale-[1.02]"
                       : isDone
                         ? "bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100"
                         : isError

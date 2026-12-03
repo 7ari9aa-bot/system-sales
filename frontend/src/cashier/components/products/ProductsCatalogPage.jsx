@@ -25,11 +25,11 @@ import { fmtInt, fmtNumber } from "@/cashier/lib/format";
 // تبحث، تفلتر، تفتح للتعديل، تأرشف، أو ترجّع للبيع. عرض كروت مع مكان مخصص للصورة وعرض جدول بديل.
 
 const PRIMARY =
-  "inline-flex h-11 items-center gap-2 rounded-xl border border-[#E8761A] bg-[#E8761A] px-5 text-[14px] font-bold text-white shadow-[0_8px_20px_-10px_rgba(232,118,26,.8)] transition-colors hover:bg-[#D1650F] hover:border-[#D1650F] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8761A]";
+  "inline-flex h-11 items-center gap-2 rounded-xl border border-[#A94C08] bg-[#A94C08] px-5 text-[14px] font-bold text-white shadow-[0_8px_20px_-10px_rgba(232,118,26,.8)] transition-colors hover:bg-[#8F4006] hover:border-[#8F4006] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08]";
 const GHOST =
-  "inline-flex h-11 items-center gap-2 rounded-xl border border-[#d9d4cd] bg-white px-4 text-[14px] font-semibold text-[#3a342d] transition-colors hover:border-[#E8761A] hover:text-[#E8761A]";
+  "inline-flex h-11 items-center gap-2 rounded-xl border border-[#d9d4cd] bg-white px-4 text-[14px] font-semibold text-[#3a342d] transition-colors hover:border-[#A94C08] hover:text-[#A94C08]";
 const FIELD =
-  "h-11 rounded-xl border border-[#ddd7cf] bg-white px-3 text-[14px] text-[#2a2622] outline-none transition-[border-color,box-shadow] focus:border-[#E8761A] focus:shadow-[0_0_0_3px_rgba(232,118,26,.15)]";
+  "h-11 rounded-xl border border-[#ddd7cf] bg-white px-3 text-[14px] text-[#2a2622] outline-none transition-[border-color,box-shadow] focus:border-[#A94C08] focus:shadow-[0_0_0_3px_rgba(232,118,26,.15)]";
 const TH = "px-4 py-3 text-right text-[12px] font-semibold text-[#8a8277]";
 const TD = "px-4 py-3 text-right text-[13px] text-[#3a342d] align-middle";
 
@@ -117,7 +117,7 @@ export default function ProductsCatalogPage() {
                 onClick={() => changeViewMode("cards")}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-bold transition-all ${
                   viewMode === "cards"
-                    ? "bg-[#E8761A] text-white shadow-xs"
+                    ? "bg-[#A94C08] text-white shadow-xs"
                     : "text-[#6b6358] hover:text-[#2a2622] hover:bg-[#f4f1ec]"
                 }`}
                 title="عرض الكروت"
@@ -131,7 +131,7 @@ export default function ProductsCatalogPage() {
                 onClick={() => changeViewMode("table")}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-bold transition-all ${
                   viewMode === "table"
-                    ? "bg-[#E8761A] text-white shadow-xs"
+                    ? "bg-[#A94C08] text-white shadow-xs"
                     : "text-[#6b6358] hover:text-[#2a2622] hover:bg-[#f4f1ec]"
                 }`}
                 title="عرض الجدول"
@@ -220,7 +220,7 @@ export default function ProductsCatalogPage() {
               {rows.map((row) => (
                 <div
                   key={row.id}
-                  className="group relative flex flex-col overflow-hidden rounded-2xl border border-[#e6e1da] bg-white shadow-[0_1px_3px_rgba(40,30,20,.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#E8761A]/40 hover:shadow-[0_10px_24px_-8px_rgba(40,30,20,.12)]"
+                  className="group relative flex flex-col overflow-hidden rounded-2xl border border-[#e6e1da] bg-white shadow-[0_1px_3px_rgba(40,30,20,.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#A94C08]/40 hover:shadow-[0_10px_24px_-8px_rgba(40,30,20,.12)]"
                 >
                   {/* مكان الصورة المخصص للمنتج */}
                   <Link
@@ -237,7 +237,7 @@ export default function ProductsCatalogPage() {
                       />
                     ) : (
                       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-4 text-center transition-colors group-hover:bg-[#f2efe9]">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#e2dcd3] bg-white text-[#a9a29a] shadow-xs transition-colors group-hover:border-[#E8761A]/50 group-hover:text-[#E8761A]">
+                        <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#e2dcd3] bg-white text-[#a9a29a] shadow-xs transition-colors group-hover:border-[#A94C08]/50 group-hover:text-[#A94C08]">
                           <ImageIcon className="h-6 w-6 stroke-[1.75]" />
                         </div>
                         <span className="text-[11px] font-semibold text-[#8a8277] group-hover:text-[#2a2622]">
@@ -268,7 +268,7 @@ export default function ProductsCatalogPage() {
                     <div>
                       <Link
                         to={`/cashier/products/${row.id}/edit`}
-                        className="line-clamp-1 font-heading text-[15px] font-bold text-[#2a2622] transition-colors hover:text-[#E8761A]"
+                        className="line-clamp-1 font-heading text-[15px] font-bold text-[#2a2622] transition-colors hover:text-[#A94C08]"
                         title={row.title || "بلا اسم"}
                       >
                         {row.title || "بلا اسم"}
@@ -300,7 +300,7 @@ export default function ProductsCatalogPage() {
                   <div className="flex items-center gap-2 border-t border-[#f2eee9] bg-[#faf9f7] px-3.5 py-2.5">
                     <Link
                       to={`/cashier/products/${row.id}/edit`}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#d9d4cd] bg-white py-1.5 text-[12px] font-semibold text-[#3a342d] transition-colors hover:border-[#E8761A] hover:text-[#E8761A]"
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#d9d4cd] bg-white py-1.5 text-[12px] font-semibold text-[#3a342d] transition-colors hover:border-[#A94C08] hover:text-[#A94C08]"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                       تعديل
@@ -320,8 +320,8 @@ export default function ProductsCatalogPage() {
                         onClick={() => changeStatus(row, "archived")}
                         className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold transition-colors ${
                           confirming === row.id
-                            ? "border-[#E8761A] bg-[#fff1e6] text-[#B45309]"
-                            : "border-[#d9d4cd] bg-white text-[#6b6358] hover:border-[#E8761A] hover:text-[#E8761A]"
+                            ? "border-[#A94C08] bg-[#fff1e6] text-[#B45309]"
+                            : "border-[#d9d4cd] bg-white text-[#6b6358] hover:border-[#A94C08] hover:text-[#A94C08]"
                         }`}
                       >
                         <Archive className="h-3.5 w-3.5" />
@@ -375,7 +375,7 @@ export default function ProductsCatalogPage() {
                       </td>
                       <td className={TD}>
                         <div className="flex items-center gap-2">
-                          <Link to={`/cashier/products/${row.id}/edit`} className="inline-flex items-center gap-1 rounded-lg border border-[#d9d4cd] px-2.5 py-1.5 text-[12px] font-semibold text-[#3a342d] hover:border-[#E8761A] hover:text-[#E8761A]">
+                          <Link to={`/cashier/products/${row.id}/edit`} className="inline-flex items-center gap-1 rounded-lg border border-[#d9d4cd] px-2.5 py-1.5 text-[12px] font-semibold text-[#3a342d] hover:border-[#A94C08] hover:text-[#A94C08]">
                             <Pencil className="h-3.5 w-3.5" /> تعديل
                           </Link>
                           {row.status === "archived" ? (
@@ -383,7 +383,7 @@ export default function ProductsCatalogPage() {
                               <RotateCcw className="h-3.5 w-3.5" /> {confirming === row.id ? "تأكيد الرجوع؟" : "رجّعه للبيع"}
                             </button>
                           ) : (
-                            <button type="button" onClick={() => changeStatus(row, "archived")} className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold ${confirming === row.id ? "border-[#E8761A] bg-[#fff1e6] text-[#B45309]" : "border-[#d9d4cd] text-[#6b6358] hover:border-[#E8761A] hover:text-[#E8761A]"}`}>
+                            <button type="button" onClick={() => changeStatus(row, "archived")} className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold ${confirming === row.id ? "border-[#A94C08] bg-[#fff1e6] text-[#B45309]" : "border-[#d9d4cd] text-[#6b6358] hover:border-[#A94C08] hover:text-[#A94C08]"}`}>
                               <Archive className="h-3.5 w-3.5" /> {confirming === row.id ? "تأكيد الأرشفة؟" : "أرشفة"}
                             </button>
                           )}

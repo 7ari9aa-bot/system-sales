@@ -25,7 +25,7 @@ export function editProductPath(product) {
 
 // Orange like "بدء جرد": the way to correct a product must be seen, not hunted for.
 const EDIT_BTN =
-  "h-auto gap-2 rounded-[10px] border border-[#E8761A] !bg-[#E8761A] px-4 py-2 text-[13px] font-semibold !text-white shadow-sm transition-all duration-200 hover:border-[#D1650F] hover:!bg-[#D1650F] hover:!text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8761A]";
+  "h-auto gap-2 rounded-[10px] border border-[#A94C08] !bg-[#A94C08] px-4 py-2 text-[13px] font-semibold !text-white shadow-sm transition-all duration-200 hover:border-[#8F4006] hover:!bg-[#8F4006] hover:!text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08]";
 
 const ARCHIVE_BTN =
   "h-auto gap-2 rounded-[10px] border border-[#C6432F] bg-white px-3 py-2 text-[13px] font-semibold text-[#C6432F] transition-colors duration-200 hover:bg-[#C6432F] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C6432F]";

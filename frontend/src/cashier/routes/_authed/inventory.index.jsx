@@ -51,9 +51,9 @@ const EXPORT_COLUMNS = [
 ];
 
 const BTN =
-  "h-auto gap-2 rounded-[10px] border-[#C7C2B8] !bg-white px-4 py-2.5 text-[13px] font-medium !text-[#3B3A36] !shadow-none transition-[box-shadow,border-color,background] duration-200 hover:border-[#E8761A] hover:!bg-white hover:!text-[#3B3A36] hover:shadow-[0_4px_12px_rgba(59,58,54,.1)] active:!bg-[#F4F1EC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8761A]";
+  "h-auto gap-2 rounded-[10px] border-[#C7C2B8] !bg-white px-4 py-2.5 text-[13px] font-medium !text-[#3B3A36] !shadow-none transition-[box-shadow,border-color,background] duration-200 hover:border-[#A94C08] hover:!bg-white hover:!text-[#3B3A36] hover:shadow-[0_4px_12px_rgba(59,58,54,.1)] active:!bg-[#F4F1EC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08]";
 const BTN_PRIMARY =
-  "h-auto gap-2 rounded-[10px] border border-[#E8761A] !bg-[#E8761A] px-4 py-2.5 text-[13px] font-semibold !text-white shadow-sm transition-all duration-200 hover:border-[#D1650F] hover:!bg-[#D1650F] hover:!text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8761A]";
+  "h-auto gap-2 rounded-[10px] border border-[#A94C08] !bg-[#A94C08] px-4 py-2.5 text-[13px] font-semibold !text-white shadow-sm transition-all duration-200 hover:border-[#8F4006] hover:!bg-[#8F4006] hover:!text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08]";
 
 export default function InventoryPage() {
   // الرابط بيحدد الحالة اللي القايمة تفتح عليها: داشبورد «قاربت على النفاد» بيفتح على النواقص.
@@ -119,10 +119,10 @@ export default function InventoryPage() {
             <button
               type="button"
               onClick={toggleGuide}
-              className="inline-flex items-center gap-1 rounded-full border border-[#D9D4CD] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#6B6358] transition-colors hover:border-[#E8761A] hover:text-[#E8761A]"
+              className="inline-flex items-center gap-1 rounded-full border border-[#D9D4CD] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#6B6358] transition-colors hover:border-[#A94C08] hover:text-[#A94C08]"
               title="دليل توضيحي لكيفية إدارة المخزون"
             >
-              <HelpCircle className="h-3.5 w-3.5 text-[#E8761A]" />
+              <HelpCircle className="h-3.5 w-3.5 text-[#A94C08]" />
               <span>دليل المبتدئين</span>
               {showGuide ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
             </button>
@@ -176,9 +176,9 @@ export default function InventoryPage() {
 
       {/* دليل توضيحي مبسط لغير التقنيين (قابل للفتح والإغلاق) */}
       {showGuide && (
-        <div className="rounded-2xl border border-[#E8761A]/30 bg-[#FFFBF7] p-4 text-[#3B3A36] shadow-sm">
-          <div className="flex items-center gap-2 font-heading text-[14px] font-bold text-[#D1650F]">
-            <Info className="h-4 w-4 text-[#E8761A]" />
+        <div className="rounded-2xl border border-[#A94C08]/30 bg-[#FFFBF7] p-4 text-[#3B3A36] shadow-sm">
+          <div className="flex items-center gap-2 font-heading text-[14px] font-bold text-[#8F4006]">
+            <Info className="h-4 w-4 text-[#A94C08]" />
             <span>دليل إدارة المخزون لغير التقنيين:</span>
           </div>
           <div className="mt-3 grid gap-3 sm:grid-cols-3 text-[12px] leading-relaxed">

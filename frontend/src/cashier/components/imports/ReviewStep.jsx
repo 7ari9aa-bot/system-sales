@@ -87,7 +87,7 @@ export default function ReviewStep({ session, preview, busy, error, onBack, onSt
 
       <div className="flex items-center justify-between gap-2">
         <Button type="button" variant="outline" onClick={onBack} disabled={busy}>رجوع للربط</Button>
-        <Button type="button" onClick={onStart} disabled={busy || !canStart(session)} className="gap-2 bg-[#E8761A] text-white hover:bg-[#D1650F]">
+        <Button type="button" onClick={onStart} disabled={busy || !canStart(session)} className="gap-2 bg-[#A94C08] text-white hover:bg-[#8F4006]">
           {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
           ابدأ الاستيراد ({fmtInt(totals.valid)} صف)
         </Button>

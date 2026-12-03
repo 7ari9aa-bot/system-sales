@@ -49,11 +49,11 @@ export function StatusPanel({ status, enabled, confirmed, onEnabled, onConfirmed
       <div className="mt-3 flex flex-col gap-2 border-t border-black/10 pt-3">
         <label className="flex items-center justify-between gap-3 text-[13px] font-semibold">
           <span>تفعيل الإيصال الإلكتروني</span>
-          <Switch checked={Boolean(enabled)} onCheckedChange={onEnabled} aria-label="تفعيل الإيصال الإلكتروني" className="data-[state=checked]:!bg-[#E8761A] data-[state=unchecked]:!bg-slate-300" />
+          <Switch checked={Boolean(enabled)} onCheckedChange={onEnabled} aria-label="تفعيل الإيصال الإلكتروني" className="data-[state=checked]:!bg-[#A94C08] data-[state=unchecked]:!bg-slate-300" />
         </label>
         <label className="flex items-center justify-between gap-3 text-[13px] font-semibold">
           <span>راجعت الأسعار والضريبة وطريقة الدفع وأكّدتها</span>
-          <Switch checked={Boolean(confirmed)} onCheckedChange={onConfirmed} aria-label="أكّدت إعدادات الأسعار والضريبة والدفع" className="data-[state=checked]:!bg-[#E8761A] data-[state=unchecked]:!bg-slate-300" />
+          <Switch checked={Boolean(confirmed)} onCheckedChange={onConfirmed} aria-label="أكّدت إعدادات الأسعار والضريبة والدفع" className="data-[state=checked]:!bg-[#A94C08] data-[state=unchecked]:!bg-slate-300" />
         </label>
         <p className="text-[11.5px] opacity-80">القيم الأولية اقتراحات مش حقائق: كل محل بيختلف. راجعها في الأقسام تحت قبل ما تأكّد.</p>
       </div>
@@ -124,7 +124,7 @@ export default function TaxSettings() {
         );
       })}
       <div className="sticky bottom-2 flex justify-end">
-        <button type="button" onClick={save} disabled={!changes.length || Object.keys(errors).length > 0 || saving} className="h-9 rounded-lg bg-[#E8761A] px-6 text-[13px] font-semibold text-white shadow disabled:opacity-40">
+        <button type="button" onClick={save} disabled={!changes.length || Object.keys(errors).length > 0 || saving} className="h-9 rounded-lg bg-[#A94C08] px-6 text-[13px] font-semibold text-white shadow disabled:opacity-40">
           {saving ? "جارٍ الحفظ…" : changes.length ? `حفظ (${changes.length})` : "حفظ"}
         </button>
       </div>

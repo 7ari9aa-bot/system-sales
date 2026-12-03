@@ -89,7 +89,7 @@ export default function InventoryImportPage() {
           <h1 className="font-heading text-[26px] font-semibold leading-tight sm:text-[30px]">استيراد المنتجات والمخزون</h1>
           <p className="mt-1.5 text-[13px] text-[#7A766C]">من ملف Excel أو CSV: منتجات وأصناف ورصيد أول المدة</p>
         </div>
-        <Link to="/cashier/inventory" className="inline-flex items-center gap-1.5 text-[13px] text-[#7A766C] hover:text-[#E8761A]">
+        <Link to="/cashier/inventory" className="inline-flex items-center gap-1.5 text-[13px] text-[#7A766C] hover:text-[#A94C08]">
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
           المخزون
         </Link>
@@ -100,7 +100,7 @@ export default function InventoryImportPage() {
           <li
             key={s.key}
             aria-current={i === current ? "step" : undefined}
-            className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-[12px] ${i === current ? "border-[#E8761A] bg-[#FDF3EA] font-semibold" : i < current ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-border text-muted-foreground"}`}
+            className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-[12px] ${i === current ? "border-[#A94C08] bg-[#FDF3EA] font-semibold" : i < current ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-border text-muted-foreground"}`}
           >
             {i < current ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <span>{i + 1}</span>}
             {s.label}

@@ -23,11 +23,11 @@ export default function RunStep({ session, busy, error, onCancel, onDownload, on
         {running && (
           <div>
             <div className="mb-2 flex items-center gap-2 text-[13px]">
-              <Loader2 className="h-4 w-4 animate-spin text-[#E8761A]" aria-hidden="true" />
+              <Loader2 className="h-4 w-4 animate-spin text-[#A94C08]" aria-hidden="true" />
               جارٍ الاستيراد، يمكنك ترك الصفحة وسيكمل في الخلفية
             </div>
             <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-2.5 overflow-hidden rounded-full bg-[#E9E5DC]">
-              <div className="h-full bg-[#E8761A] transition-[width] duration-500" style={{ width: `${pct}%` }} />
+              <div className="h-full bg-[#A94C08] transition-[width] duration-500" style={{ width: `${pct}%` }} />
             </div>
             <p className="mt-1.5 text-[12px] text-muted-foreground">
               {pct}% · تمّ {fmtInt(s.applied ?? 0)} · متبقٍّ {fmtInt(remainingOf(s))}
@@ -79,7 +79,7 @@ export default function RunStep({ session, busy, error, onCancel, onDownload, on
           </div>
         )}
         {!running && (
-          <Button asChild className="bg-[#E8761A] text-white hover:bg-[#D1650F]">
+          <Button asChild className="bg-[#A94C08] text-white hover:bg-[#8F4006]">
             <Link to="/cashier/inventory">عرض المخزون</Link>
           </Button>
         )}

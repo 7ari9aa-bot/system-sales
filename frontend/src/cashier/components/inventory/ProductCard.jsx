@@ -12,7 +12,7 @@ export default function ProductCard({ product, onOpen }) {
     <button
       type="button"
       onClick={() => onOpen(product)}
-      className="flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-[#E3DED4] bg-white text-start shadow-[0_1px_3px_rgba(59,58,54,.06)] transition-[border-color,box-shadow] [transition-duration:250ms] hover:border-[#E8761A] hover:shadow-[0_10px_24px_-12px_rgba(232,118,26,.35)] focus-visible:border-[#E8761A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8761A]"
+      className="flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-[#E3DED4] bg-white text-start shadow-[0_1px_3px_rgba(59,58,54,.06)] transition-[border-color,box-shadow] [transition-duration:250ms] hover:border-[#A94C08] hover:shadow-[0_10px_24px_-12px_rgba(232,118,26,.35)] focus-visible:border-[#A94C08] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08]"
     >
       {product.image ? (
         <Image src={product.image} alt={product.name} className="aspect-[4/3] w-full bg-[#EDE9E0] object-cover" />

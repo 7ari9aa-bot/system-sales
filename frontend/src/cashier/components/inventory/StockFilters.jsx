@@ -6,7 +6,7 @@ import FilterPanel from "@/cashier/components/ui-kit/FilterPanel";
 import { INVENTORY_STATUS } from "@/cashier/lib/format";
 
 const FIELD =
-  "h-10 rounded-[10px] border-[#C7C2B8] bg-[#FBFAF7] px-3 text-[13px] text-[#3B3A36] transition-[border-color,box-shadow] duration-200 hover:border-[#E8761A] focus-visible:border-[#E8761A] focus-visible:ring-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8761A]";
+  "h-10 rounded-[10px] border-[#C7C2B8] bg-[#FBFAF7] px-3 text-[13px] text-[#3B3A36] transition-[border-color,box-shadow] duration-200 hover:border-[#A94C08] focus-visible:border-[#A94C08] focus-visible:ring-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08]";
 const FIELD_LABEL = "mb-1.5 block text-[11px] font-medium text-[#7A766C]";
 
 /** One pick-one filter: "all" is the empty value, so choosing it clears the filter. */

@@ -23,7 +23,7 @@ export default function returnLogColumns() {
       headerClassName: TH,
       className: TD,
       render: (r) => (
-        <Link to={`/cashier/sales/${r.saleReceiptId ?? ""}?shift=${encodeURIComponent(r.sessionId ?? "")}`} className="num text-[12px] font-semibold text-[#E8761A] hover:underline">
+        <Link to={`/cashier/sales/${r.saleReceiptId ?? ""}?shift=${encodeURIComponent(r.sessionId ?? "")}`} className="num text-[12px] font-semibold text-[#A94C08] hover:underline">
           {r.invoiceNumber}
         </Link>
       ),

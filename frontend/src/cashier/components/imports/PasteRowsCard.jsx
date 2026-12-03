@@ -36,7 +36,7 @@ export default function PasteRowsCard({ busy, error, onPaste }) {
         spellCheck={false}
         aria-label="الصق صفوف المنتجات"
         placeholder={"اسم المنتج\tالمقاس\tاللون\tالسعر\tSKU\tالكمية\nتيشيرت قطن\tM\tأسود\t250\tTEE-M\t4"}
-        className="w-full resize-y rounded-xl border border-[#ddd7cf] bg-[#faf9f7] px-3 py-2 font-mono text-[12px] leading-6 text-[#2a2622] outline-none transition-[border-color,box-shadow] focus:border-[#E8761A] focus:shadow-[0_0_0_3px_rgba(232,118,26,.15)]"
+        className="w-full resize-y rounded-xl border border-[#ddd7cf] bg-[#faf9f7] px-3 py-2 font-mono text-[12px] leading-6 text-[#2a2622] outline-none transition-[border-color,box-shadow] focus:border-[#A94C08] focus:shadow-[0_0_0_3px_rgba(232,118,26,.15)]"
       />
 
       {preview.rows.length > 0 && (
@@ -95,7 +95,7 @@ export default function PasteRowsCard({ busy, error, onPaste }) {
           type="button"
           onClick={submit}
           disabled={busy || !preview.ready}
-          className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#E8761A] bg-[#E8761A] px-5 text-[14px] font-bold text-white transition-colors hover:border-[#D1650F] hover:bg-[#D1650F] disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#A94C08] bg-[#A94C08] px-5 text-[14px] font-bold text-white transition-colors hover:border-[#8F4006] hover:bg-[#8F4006] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ClipboardPaste className="h-4 w-4" />}
           {busy ? "جاري التحويل…" : "حوّلها لمراجعة الاستيراد"}
@@ -103,7 +103,7 @@ export default function PasteRowsCard({ busy, error, onPaste }) {
         <button
           type="button"
           onClick={() => setText("")}
-          className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#d9d4cd] bg-white px-4 text-[13px] font-semibold text-[#3a342d] transition-colors hover:border-[#E8761A] hover:text-[#E8761A]"
+          className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#d9d4cd] bg-white px-4 text-[13px] font-semibold text-[#3a342d] transition-colors hover:border-[#A94C08] hover:text-[#A94C08]"
         >
           مسح
         </button>

@@ -14,7 +14,7 @@ export default function LedgerStats({ stats, className }) {
           )}
         >
           <span className="block text-[11px] text-[#7A766C]">{stat.label}</span>
-          <b className={cn("num mt-0.5 mb-0.5 block text-[15px] font-semibold", stat.accent && "text-[#E8761A]")}>
+          <b className={cn("num mt-0.5 mb-0.5 block text-[15px] font-semibold", stat.accent && "text-[#A94C08]")}>
             {stat.value}
           </b>
           <i className="block text-[10px] not-italic text-[#7A766C]">{stat.hint}</i>

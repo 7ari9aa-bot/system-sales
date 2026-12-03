@@ -81,7 +81,7 @@ export default function MappingStep({ session, draft, policy, busy, error, ignor
       <SectionCard title="لو المنتج موجود عندك بالفعل" description="يُحدَّد الموجود بالـ SKU أو معرّف المنتج">
         <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="التعامل مع الموجود">
           {DUPLICATE_CHOICES.map((c) => (
-            <label key={c.value} className={`cursor-pointer rounded-lg border px-3 py-2.5 text-[13px] ${shownPolicy(policy) === c.value ? "border-[#E8761A] bg-[#FDF3EA]" : "border-border"}`}>
+            <label key={c.value} className={`cursor-pointer rounded-lg border px-3 py-2.5 text-[13px] ${shownPolicy(policy) === c.value ? "border-[#A94C08] bg-[#FDF3EA]" : "border-border"}`}>
               <input type="radio" name="duplicate_policy" className="sr-only" checked={shownPolicy(policy) === c.value} onChange={() => onPolicy(c.value)} />
               <span className="block font-semibold">{c.label}</span>
               <span className="block text-[11px] text-muted-foreground">{c.hint}</span>
@@ -91,7 +91,7 @@ export default function MappingStep({ session, draft, policy, busy, error, ignor
       </SectionCard>
       {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700">{error}</p>}
       <div className="flex justify-end">
-        <Button type="button" onClick={onNext} disabled={busy || !canValidate(view)} className="gap-2 bg-[#E8761A] text-white hover:bg-[#D1650F]">
+        <Button type="button" onClick={onNext} disabled={busy || !canValidate(view)} className="gap-2 bg-[#A94C08] text-white hover:bg-[#8F4006]">
           {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
           فحص الملف
         </Button>

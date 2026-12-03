@@ -84,7 +84,7 @@ export default function supplierReturnColumns({ onAccept, onReject, busyId }) {
       sortValue: (r) => toMinor(r.amount),
       // Only an ACCEPTED return is money; one still under review is a claim, shown muted.
       render: (r) => (
-        <span className={`num font-semibold ${r.status === "accepted" ? "text-[#E8761A]" : "text-[#9A968B]"}`}>{fmtMoney(r.amount)}</span>
+        <span className={`num font-semibold ${r.status === "accepted" ? "text-[#A94C08]" : "text-[#9A968B]"}`}>{fmtMoney(r.amount)}</span>
       ),
     },
     { key: "stockEffect", header: "أثر المخزون", headerClassName: TH, className: TD, sortable: false, align: "center", render: stockEffect },

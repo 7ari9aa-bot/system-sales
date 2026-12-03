@@ -18,7 +18,7 @@ describe("the product details dialog leads to the edit screen", () => {
   it("shows an orange, visible 'تعديل المنتج' link that goes to that address", () => {
     expect(src).toContain("تعديل المنتج");
     expect(src).toMatch(/<Link to=\{editTo\}/);
-    expect(src).toContain("!bg-[#E8761A]");
+    expect(src).toContain("!bg-[#A94C08]");
     expect(src).toContain("!text-white");
   });
   it("shows the link only when there is an address", () => {

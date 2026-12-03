@@ -109,7 +109,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
           <button
             type="button"
             onClick={() => setIsAddingColor((prev) => !prev)}
-            className="flex h-[46px] items-center gap-1.5 rounded-[11px] border border-dashed border-[#f97316] bg-[#fff6ee] px-3 text-[13px] font-bold text-[#f97316] transition-colors hover:bg-[#ffeedd]"
+            className="flex h-[46px] items-center gap-1.5 rounded-[11px] border border-dashed border-[#C2410C] bg-[#fff6ee] px-3 text-[13px] font-bold text-[#C2410C] transition-colors hover:bg-[#ffeedd]"
           >
             <Plus className="h-4 w-4" />
             + إضافة لون مخصص
@@ -140,7 +140,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
                   value={newColorName}
                   onChange={(e) => setNewColorName(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleSaveCustomColor(); } }}
-                  className="h-10 rounded-lg border border-[#fed7aa] bg-white px-3 text-sm focus:border-[#f97316] focus:outline-none"
+                  className="h-10 rounded-lg border border-[#fed7aa] bg-white px-3 text-sm focus:border-[#C2410C] focus:outline-none"
                   autoFocus
                 />
               </label>
@@ -186,7 +186,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
                 type="button"
                 onClick={handleSaveCustomColor}
                 disabled={!newColorName.trim()}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#f97316] px-4 text-xs font-bold text-white shadow hover:bg-[#ea6a0c] disabled:opacity-50"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C2410C] px-4 text-xs font-bold text-white shadow hover:bg-[#A94C08] disabled:opacity-50"
               >
                 <Check className="h-4 w-4" /> حفظ واستخدام هذا اللون
               </button>

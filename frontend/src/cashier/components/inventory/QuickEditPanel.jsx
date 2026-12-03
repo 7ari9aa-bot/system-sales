@@ -12,7 +12,7 @@ import { INVENTORY_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePerm
 import { draftFromVariants, planQuickEdit } from "./quickEdit";
 
 const INPUT =
-  "num h-9 w-full rounded-lg border border-[#C7C2B8] bg-white px-2 text-[13px] outline-none focus:border-[#E8761A] focus:ring-2 focus:ring-[#E8761A]/20";
+  "num h-9 w-full rounded-lg border border-[#C7C2B8] bg-white px-2 text-[13px] outline-none focus:border-[#A94C08] focus:ring-2 focus:ring-[#A94C08]/20";
 
 /**
  * تعديل سعر ورصيد المقاسات من نفس شاشة المخزون.
@@ -166,7 +166,7 @@ export default function QuickEditPanel({ product, onMovements, access: injectedA
       <div className="mt-2 flex flex-wrap gap-2">
         <Button
           type="button"
-          className="h-auto gap-2 rounded-[10px] border border-[#E8761A] !bg-[#E8761A] px-4 py-2.5 text-[13px] font-semibold !text-white hover:!bg-[#D1650F]"
+          className="h-auto gap-2 rounded-[10px] border border-[#A94C08] !bg-[#A94C08] px-4 py-2.5 text-[13px] font-semibold !text-white hover:!bg-[#8F4006]"
           disabled={busy || !canWrite}
           onClick={save}
         >

@@ -55,7 +55,7 @@ export function Field({ def, value, text, error, onChange }) {
         checked={Boolean(value)}
         onCheckedChange={(v) => onChange(v)}
         aria-label={label}
-        className="data-[state=checked]:!bg-[#E8761A] data-[state=unchecked]:!bg-slate-300"
+        className="data-[state=checked]:!bg-[#A94C08] data-[state=unchecked]:!bg-slate-300"
       />
     );
   } else if (def.type === "list") {
@@ -215,7 +215,7 @@ export default function ShopPolicySettings({
           type="button"
           onClick={save}
           disabled={!changes.length || hasErrors || saving}
-          className="h-8 rounded-lg bg-[#E8761A] px-4 text-[12.5px] font-semibold text-white disabled:opacity-40"
+          className="h-8 rounded-lg bg-[#A94C08] px-4 text-[12.5px] font-semibold text-white disabled:opacity-40"
         >
           {saving ? "جارٍ الحفظ…" : "حفظ"}
         </button>

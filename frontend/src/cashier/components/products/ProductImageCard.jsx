@@ -58,7 +58,7 @@ export default function ProductImageCard({
     >
       <div className="flex items-center justify-between gap-2 border-b border-[#eee9e2] pb-3">
         <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-[#f97316]" />
+          <span className="h-2 w-2 rounded-full bg-[#C2410C]" />
           <span className="font-heading text-[15px] font-bold text-[#2a2622]">صور الموديل</span>
           <div className="relative group/info">
             <button

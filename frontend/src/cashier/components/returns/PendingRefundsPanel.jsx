@@ -106,7 +106,7 @@ export default function PendingRefundsPanel({ pending = [], sessionId, onConfirm
               type="button"
               onClick={() => confirm(row)}
               disabled={!reference(row) || busyId === row.refund_id}
-              className="h-7 rounded-md bg-[#E8761A] px-3 text-[12px] font-bold text-white disabled:opacity-50"
+              className="h-7 rounded-md bg-[#A94C08] px-3 text-[12px] font-bold text-white disabled:opacity-50"
             >
               {busyId === row.refund_id ? "جارٍ التأكيد…" : "تأكيد الرد"}
             </button>

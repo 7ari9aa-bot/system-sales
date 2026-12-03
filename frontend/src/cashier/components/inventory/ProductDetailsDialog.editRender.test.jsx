@@ -28,7 +28,7 @@ describe("rendered open, the details dialog shows the way to edit the product", 
     const html = draw({ id: "p-7", name: "تيشيرت", variants: [] });
     expect(html).toContain('href="/cashier/products/p-7/edit"');
     expect(html).toContain("تعديل المنتج");
-    expect(html).toContain("bg-[#E8761A]");
+    expect(html).toContain("bg-[#A94C08]");
   });
   it("renders no edit link for a product that has no id", () => {
     expect(draw({ name: "بلا معرّف", variants: [] })).not.toContain("تعديل المنتج");
