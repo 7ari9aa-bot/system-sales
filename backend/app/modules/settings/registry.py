@@ -221,7 +221,7 @@ class SettingDef:
 
         if self.type == SettingType.BOOL:
             if not isinstance(value, bool):
-                raise ValueError(f"{self.key}: expected bool, got {type(value).__name__}")
+                raise ValueError(f"{self.key}: القيمة يجب أن تكون منطقية (نعم أو لا).")
             return value
 
         if self.type == SettingType.NUMBER:
