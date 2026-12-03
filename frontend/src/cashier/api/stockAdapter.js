@@ -83,7 +83,7 @@ export function stockSummaryFromApi(raw) {
  * `warehouseId` scopes the quantities to ONE branch. Left out, every warehouse is summed: right for
  * a shop with a single branch, and the chain total (not this branch's shelf) the moment there are two.
  */
-export function stockQuery({ term = "", categoryId = "", brandId = "", season = "", material = "", status = "", warehouseId = "", offset = 0, limit = STOCK_LIMIT } = {}) {
+export function stockQuery({ term = "", categoryId = "", brandId = "", season = "", material = "", size = "", color = "", status = "", warehouseId = "", offset = 0, limit = STOCK_LIMIT } = {}) {
   const p = new URLSearchParams();
   if (term.trim()) p.set("term", term.trim());
   if (categoryId) p.set("category_id", categoryId);
@@ -92,6 +92,10 @@ export function stockQuery({ term = "", categoryId = "", brandId = "", season = 
   if (season.trim()) p.set("season", season.trim());
   // الخامة بتتبعت مشذّبة، والفاضية (أو النص "null") مش بتتبعت: "كل الخامات" يعني مفيش فلتر.
   if (materialText(material)) p.set("material", materialText(material));
+  // المقاس واللون محورين في option_values، والـAPI بيطابقهم بأي تسمية كتبها المحل (size/مقاس،
+  // color/لون) بـtrim وcaseless. الفاضي مش بيتبعت: «كل المقاسات» يعني مفيش فلتر.
+  if (String(size).trim()) p.set("size", String(size).trim());
+  if (String(color).trim()) p.set("color", String(color).trim());
   if (STATUSES.includes(status)) p.set("status", status);
   p.set("limit", String(limit));
   if (offset) p.set("offset", String(offset));

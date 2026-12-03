@@ -64,10 +64,12 @@ export default function InventoryPage() {
     brand: "",
     season: "",
     material: "",
+    size: "",
+    color: "",
     status: statusFromSearch(search),
     warehouse: "",
   });
-  const { term, category, brand, season, material, status, warehouse } = filters;
+  const { term, category, brand, season, material, size, color, status, warehouse } = filters;
   const [movementsOf, setMovementsOf] = useState(null);
   const [detailsOf, setDetailsOf] = useState(null);
   const [markdownOpen, setMarkdownOpen] = useState(false);
@@ -96,7 +98,7 @@ export default function InventoryPage() {
 
   // الفرع بيحدد رف مين: بلا اختيار الرقم مجموع كل الفروع، وده صح لمحل بفرع واحد وغلط أول ما يبقى
   // فيه فرع تاني — الرقم بيبقى إجمالي السلسلة والمالك فاكره رصيد الفرع اللي قدامه.
-  const stock = useStock({ term, categoryId: category, brandId: brand, season, material, status, warehouseId: warehouse });
+  const stock = useStock({ term, categoryId: category, brandId: brand, season, material, size, color, status, warehouseId: warehouse });
   const summary = useStockSummary(warehouse);
   const categories = useStockCategories();
   const brands = useBrands();

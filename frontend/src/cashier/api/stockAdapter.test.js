@@ -93,6 +93,17 @@ describe("stockQuery", () => {
     expect(q.get("status")).toBe("low");
   });
 
+  it("sends the size and the colour, trimmed, and only when the shop typed one", () => {
+    // I-01: the server learned to filter by size/colour (07e1c22c) but this builder never sent
+    // them, so the screen's new fields would have been decoration over an unfiltered grid.
+    const q = new URLSearchParams(stockQuery({ size: "  M ", color: " أحمر " }));
+    expect(q.get("size")).toBe("M");
+    expect(q.get("color")).toBe("أحمر");
+    const empty = new URLSearchParams(stockQuery({ size: "   ", color: "" }));
+    expect(empty.has("size")).toBe(false);
+    expect(empty.has("color")).toBe(false);
+  });
+
   it("never sends a status the server would reject", () => {
     expect(new URLSearchParams(stockQuery({ status: "broken" })).has("status")).toBe(false);
   });

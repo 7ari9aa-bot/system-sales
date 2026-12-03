@@ -39,14 +39,14 @@ function Pick({ label, allLabel, value, onChange, options }) {
  * dropdown whose only answer is the one already shown.
  */
 export default function StockFilters({ values, onChange, categories = [], brands = [], seasons = [], materials = [], warehouses = [] }) {
-  const { term = "", category = "", brand = "", season = "", material = "", status = "", warehouse = "" } = values;
+  const { term = "", category = "", brand = "", season = "", material = "", size = "", color = "", status = "", warehouse = "" } = values;
   const set = (key) => (v) => onChange({ ...values, [key]: v });
   const showBranch = warehouses.length > 1;
   return (
     <FilterPanel
       className="animate-inv-rise rounded-[14px] border-[#E3DED4] bg-white [animation-delay:.2s]"
-      activeCount={[category, brand, season, material, status, showBranch && warehouse].filter(Boolean).length + (term ? 1 : 0)}
-      onReset={() => onChange({ term: "", category: "", brand: "", season: "", material: "", status: "", warehouse: "" })}
+      activeCount={[category, brand, season, material, size, color, status, showBranch && warehouse].filter(Boolean).length + (term ? 1 : 0)}
+      onReset={() => onChange({ term: "", category: "", brand: "", season: "", material: "", size: "", color: "", status: "", warehouse: "" })}
     >
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <div>
@@ -60,6 +60,16 @@ export default function StockFilters({ values, onChange, categories = [], brands
         <Pick label="العلامة التجارية" allLabel="كل العلامات" value={brand} onChange={set("brand")} options={brands.map((b) => ({ value: b.id, label: b.name }))} />
         <Pick label="الموسم" allLabel="كل المواسم" value={season} onChange={set("season")} options={seasons.map((name) => ({ value: name, label: name }))} />
         <Pick label="الخامة" allLabel="كل الخامات" value={material} onChange={set("material")} options={materials.map((name) => ({ value: name, label: name }))} />
+        {/* المقاس واللون نص حر عن قصد: القيم بيكتبها المحل نفسه في الأصناف (M، 42، أحمر…)،
+            فقائمة ثابتة في الكود كانت هتفلتر على قيم مش موجودة عند صاحبه. */}
+        <div>
+          <Label className={FIELD_LABEL}>المقاس</Label>
+          <Input value={size} onChange={(e) => set("size")(e.target.value)} placeholder="مثلاً M أو 42…" className={FIELD} />
+        </div>
+        <div>
+          <Label className={FIELD_LABEL}>اللون</Label>
+          <Input value={color} onChange={(e) => set("color")(e.target.value)} placeholder="مثلاً أحمر…" className={FIELD} />
+        </div>
         <Pick label="حالة الرصيد" allLabel="كل الحالات" value={status} onChange={set("status")} options={Object.entries(INVENTORY_STATUS).map(([key, st]) => ({ value: key, label: st.label }))} />
         {showBranch && (
           <Pick

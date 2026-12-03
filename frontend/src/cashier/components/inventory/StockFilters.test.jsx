@@ -31,7 +31,7 @@ const draw0 = () =>
 describe("the stock filters", () => {
   it("offers search, category, brand, season, material and status, each with its Arabic label", () => {
     const html = draw();
-    for (const label of ["بحث بالمنتج أو الكود أو الباركود", "التصنيف", "العلامة التجارية", "الموسم", "الخامة", "حالة الرصيد"]) {
+    for (const label of ["بحث بالمنتج أو الكود أو الباركود", "التصنيف", "العلامة التجارية", "الموسم", "الخامة", "المقاس", "اللون", "حالة الرصيد"]) {
       expect(html).toContain(label);
     }
   });
@@ -153,8 +153,24 @@ describe("changing a filter", () => {
       materials,
     });
     root.props.onReset();
-    expect(seen.at(-1)).toEqual({ term: "", category: "", brand: "", season: "", material: "", status: "", warehouse: "" });
+    expect(seen.at(-1)).toEqual({ term: "", category: "", brand: "", season: "", material: "", size: "", color: "", status: "", warehouse: "" });
   });
+  it("the size and colour fields carry what the owner typed, so the grid can narrow to one size", () => {
+    // I-01b: the server learned to filter by size/colour; without these two fields the owner had
+    // no way to reach it, and a clothing shop's most-used filter stayed missing on screen.
+    const seen = [];
+    const nodes = collect(
+      StockFilters({ values: { ...empty, size: "M", color: "أحمر" }, onChange: (v) => seen.push(v), categories, brands, seasons, materials })
+        .props.children,
+    );
+    const size = nodes.find((n) => n.props?.placeholder?.startsWith("مثلاً M"));
+    const color = nodes.find((n) => n.props?.placeholder?.startsWith("مثلاً أحمر"));
+    expect(size.props.value).toBe("M");
+    expect(color.props.value).toBe("أحمر");
+    size.props.onChange({ target: { value: "L" } });
+    expect(seen.at(-1)).toEqual({ ...empty, size: "L", color: "أحمر" });
+  });
+
   it("the category list is still the shop's categories", () => {
     expect(byLabel(panel(empty, () => {}), "التصنيف").props.options).toEqual([{ value: "c1", label: "قمصان" }]);
   });
