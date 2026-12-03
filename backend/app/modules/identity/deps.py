@@ -514,7 +514,20 @@ async def build_tenant_context_for_user(
     user_row = await session.get(User, user_id)
     if user_row is None or not user_row.is_active:
         raise PermissionDeniedError("this caller is no longer active")
-    caller = AuthedUser(id=user_row.id, tenant_id=tenant_id, is_active=True)
+    # ``role_code`` is required and there is no such column on ``users``: the role is a
+    # property of the membership, and ``build_tenant_context`` below resolves it from
+    # ``tenant_users`` itself. Omitting the field (what this line used to do) raised
+    # ``TypeError: AuthedUser.__init__() missing 1 required positional argument:
+    # 'role_code'`` on the FIRST line of every spoken turn, so no voice turn ever
+    # reached the model - measured live as turn_ms=160 with ``voice.delegation_failed``.
+    caller = AuthedUser(
+        id=user_row.id,
+        tenant_id=tenant_id,
+        role_code=None,
+        is_active=True,
+        is_platform_admin=bool(getattr(user_row, "is_platform_admin", False)),
+        auth_version=int(getattr(user_row, "auth_version", 0) or 0),
+    )
     return await build_tenant_context(session, caller, tenant_id=tenant_id, path=path)
 
 
