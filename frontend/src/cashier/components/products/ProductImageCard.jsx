@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useId, useRef } from "react";
 import { saveButtonState } from "@/cashier/lib/saveOnce";
 import { ChevronLeft, ChevronRight, Download, ImageOff, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { MAX_IMAGES_PER_SKU } from "@/cashier/lib/productImageRules";
@@ -40,6 +40,8 @@ export default function ProductImageCard({
   showSaveButtons = true,
 }) {
   const inputRef = useRef(null);
+  // معرّف واحد للتلميح عشان الزرار يوصّله بـaria-describedby (كيبورد وقارئ شاشة).
+  const infoId = useId();
   const total = saved.length + picked.length;
   const full = total >= maxImages;
   const openPicker = () => !full && inputRef.current?.click();
@@ -61,12 +63,17 @@ export default function ProductImageCard({
           <div className="relative group/info">
             <button
               type="button"
-              className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-500/15 text-amber-600 hover:bg-amber-500/25 transition-colors cursor-help"
+              aria-describedby={infoId}
+              className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-500/15 text-amber-600 hover:bg-amber-500/25 transition-colors cursor-help focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-1"
               aria-label="معلومات عن أهمية صور الموديل للذكاء الاصطناعي"
             >
               <Sparkles className="h-3 w-3" />
             </button>
-            <div className="pointer-events-none absolute bottom-full mb-2 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 w-72 rounded-xl border border-amber-500/30 bg-[#2a2622] p-3 text-xs text-white shadow-xl opacity-0 group-hover/info:opacity-100 group-hover/info:pointer-events-auto transition-all duration-200">
+            <div
+              id={infoId}
+              role="tooltip"
+              className="pointer-events-none absolute bottom-full mb-2 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-50 w-72 rounded-xl border border-amber-500/30 bg-[#2a2622] p-3 text-xs text-white shadow-xl opacity-0 group-hover/info:opacity-100 group-hover/info:pointer-events-auto group-focus-within/info:opacity-100 group-focus-within/info:pointer-events-auto transition-all duration-200"
+            >
               <p className="font-bold text-[12px] text-amber-300 mb-1 flex items-center gap-1">
                 <Sparkles className="h-3.5 w-3.5 text-amber-400" /> لماذا تعد صور الموديلات ضرورية؟
               </p>
