@@ -4,7 +4,7 @@
 
 **الحكم** مشروع من القياس: `منطق` = القيمة بتدخل شرط فبتغيّر السلوك؛ `مخرج` = القيمة بتدخل مخرج (مستند/برومبت/إيصال) وده أثر حقيقي برضه، ومسجّل بسبب مكتوب تحت. `+ واجهة` = ليها قراءة في `frontend/src`.
 
-إجمالي المفاتيح: **126** · لها قراءة في الخادم: **126** · بتغيّر مسار التنفيذ: **119** · بتدخل مخرج بس: **7** · ليها قراءة في الواجهة: **56**
+إجمالي المفاتيح: **127** · لها قراءة في الخادم: **127** · بتغيّر مسار التنفيذ: **120** · بتدخل مخرج بس: **7** · ليها قراءة في الواجهة: **56**
 
 | المفتاح | قراءات الخادم | الواجهة | قراءات فيها شرط | أول موقع قراءة | الحكم |
 |---|---|---|---|---|---|
@@ -123,7 +123,7 @@
 | `team.require_2fa` | 1 | 10 | 1 | `app/modules/identity/services/auth.py:403` | منطق + واجهة |
 | `team.session_timeout_minutes` | 1 | 5 | 1 | `app/modules/identity/services/auth.py:957` | منطق + واجهة |
 | `team.allow_member_invites` | 2 | 5 | 2 | `app/modules/identity/services/tenant.py:67` | منطق + واجهة |
-| `security.require_strong_passwords` | 3 | 0 | 2 | `app/modules/identity/services/auth.py:97` | منطق |
+| `security.require_strong_passwords` | 3 | 0 | 2 | `app/modules/identity/services/auth.py:140` | منطق |
 | `security.api_key_rotation_days` | 2 | 0 | 1 | `app/modules/settings/router.py:518` | منطق |
 | `security.audit_retention_days` | 2 | 0 | 1 | `app/modules/settings/router.py:519` | منطق |
 | `security.ip_allowlist` | 2 | 0 | 1 | `app/modules/identity/deps.py:209` | منطق |
