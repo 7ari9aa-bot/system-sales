@@ -296,6 +296,12 @@ class AgentRunner:
         # BEFORE the first model call. ``None`` (every caller but the owner assistant) keeps
         # the model choosing its own tools exactly as before.
         prefetched_tool_calls: list[dict] | None = None,
+        # The alias to answer with WHEN the router's read already landed. Choosing a tool is the
+        # one thing the answer turn no longer has to do, so the reasoning-heavy alias is paying
+        # for judgement it is not asked for. Measured on fihrist.world (trace d9fee6a2): one model
+        # call, alias «strong», 3,843 ms of a 4,988 ms run for 130 output tokens — while the read
+        # it answered from took 449 ms. ``None`` keeps the agent's own alias.
+        prefetched_alias: str | None = None,
     ) -> AgentRunResult:
         agent = await self._load_agent(session, tenant_id, agent_id)
         # Fail BEFORE the first paid model call when the kind has no definition:
@@ -478,6 +484,7 @@ class AgentRunner:
                 vision_state=vision_state,
                 style_directive=style_directive,
                 prefetched_tool_calls=prefetched_tool_calls,
+                prefetched_alias=prefetched_alias,
             )
         except Exception as exc:
             run.status = "failed"
@@ -973,6 +980,7 @@ class AgentRunner:
         vision_state: dict | None = None,
         style_directive: str | None = None,
         prefetched_tool_calls: list[dict] | None = None,
+        prefetched_alias: str | None = None,
     ) -> AgentRunResult:
         # §41 input side: what the model is ABOUT to be shown is judged before
         # it is shown. The output chain cannot cover this — it only ever sees
@@ -1212,6 +1220,9 @@ class AgentRunner:
             remaining = (max_wall_time - elapsed).total_seconds()
             if customer_audio_part:
                 chat_alias = get_settings().ai_voice_model_alias
+            elif prefetched_ok and prefetched_alias:
+                # The read is already in hand, so this turn is writing, not deciding.
+                chat_alias = prefetched_alias
             else:
                 chat_alias = self._alias_for(agent)
             # The LAST allowed step is an answer step: no tools. A model that keeps

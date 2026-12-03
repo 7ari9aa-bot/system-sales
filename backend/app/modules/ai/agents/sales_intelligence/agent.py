@@ -594,6 +594,11 @@ async def run_sales_analysis(
                 # in the system prompt; the notes above are free text and never do.
                 style_directive=style_directive,
                 prefetched_tool_calls=routed,
+                # A routed question has its read in hand before the first model call, so the
+                # answer turn only writes: it is answered on the fast alias instead of the
+                # reasoning one. Trace d9fee6a2 measured 3,843 ms of model time for 130 output
+                # tokens on the strong alias, against 449 ms for the read itself.
+                prefetched_alias="fast" if routed else None,
             )
     except Exception:
         # A started event with no counterpart reads as "stuck forever" to
