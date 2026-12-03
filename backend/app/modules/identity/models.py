@@ -378,6 +378,19 @@ class Invitation(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(15), server_default="pending")
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The message this invitation owes the invited person. The raw token is kept
+    # encrypted only while delivery is pending, exactly like the reset and
+    # verification queues: the row that proves the invite must never also hold a
+    # usable link, and a retry needs the token back without storing it in clear.
+    # ``next_attempt_at`` null means "not queued" (rows written before this
+    # column), so the sweep never picks up history it cannot address.
+    encrypted_token: Mapped[str] = mapped_column(Text, server_default="", nullable=False)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivery_failed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(String(255))
 
 
 class EmailChangeToken(TimestampMixin, Base):

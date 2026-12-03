@@ -23,7 +23,10 @@ from app.core.secrets import get_envelope_store
 from app.modules.identity.models import (
     EmailChangeToken,
     EmailVerificationToken,
+    Invitation,
     PasswordResetToken,
+    Role,
+    Tenant,
     User,
 )
 
@@ -877,3 +880,121 @@ class EmailChangeEmailDelivery:
         return 1
 
 
+
+
+class InvitationEmailDelivery:
+    """Leased consumer for the invitation message.
+
+    The invite route used to end at the response, so the invited person heard
+    nothing at all. This is the same at-least-once shape as the reset and
+    verification queues, over ``invitations``: claim one pending row, send with
+    the decrypted token, record success or a backoff. A row whose link has
+    expired is terminal and has its token cleared, because a link nobody can use
+    must not stay readable in the database.
+    """
+
+    @staticmethod
+    async def run_once(*, sender: ResendEmailSender | None = None) -> int:
+        settings = get_settings()
+        if not settings.auth_email_delivery_configured:
+            return 0
+
+        now = datetime.now(UTC)
+        async with SessionLocal() as session:
+            async with session.begin():
+                await session.execute(
+                    update(Invitation)
+                    .where(
+                        Invitation.expires_at <= now,
+                        Invitation.status == "pending",
+                        Invitation.encrypted_token != "",
+                    )
+                    .values(encrypted_token="", lease_expires_at=None)
+                )
+                candidate = (
+                    await session.execute(
+                        select(
+                            Invitation.id,
+                            Invitation.email,
+                            Invitation.encrypted_token,
+                            Invitation.attempts,
+                            Tenant.name,
+                            User.full_name,
+                            Role.code,
+                        )
+                        .outerjoin(Tenant, Tenant.id == Invitation.tenant_id)
+                        .outerjoin(User, User.id == Invitation.invited_by_user_id)
+                        .outerjoin(Role, Role.id == Invitation.role_id)
+                        .where(
+                            Invitation.status == "pending",
+                            Invitation.sent_at.is_(None),
+                            Invitation.delivery_failed_at.is_(None),
+                            Invitation.encrypted_token != "",
+                            Invitation.expires_at > now,
+                            Invitation.next_attempt_at.is_not(None),
+                            Invitation.next_attempt_at <= now,
+                            or_(
+                                Invitation.lease_expires_at.is_(None),
+                                Invitation.lease_expires_at <= now,
+                            ),
+                        )
+                        .order_by(Invitation.next_attempt_at)
+                        .with_for_update(of=Invitation, skip_locked=True)
+                        .limit(1)
+                    )
+                ).first()
+                if candidate is None:
+                    return 0
+                delivery_id, recipient, encrypted = candidate[0], candidate[1], candidate[2]
+                attempts = candidate[3]
+                workspace_name = candidate[4] or ""
+                inviter_name = candidate[5] or ""
+                role_label = candidate[6] or ""
+                await session.execute(
+                    update(Invitation)
+                    .where(Invitation.id == delivery_id)
+                    .values(
+                        attempts=attempts + 1,
+                        lease_expires_at=now + timedelta(seconds=_LEASE_SECONDS),
+                    )
+                )
+
+        try:
+            token = get_envelope_store().decrypt(encrypted).value
+            await (sender or ResendEmailSender()).send_invitation(
+                delivery_id=delivery_id,
+                recipient=recipient,
+                token=token,
+                workspace_name=workspace_name,
+                inviter_name=inviter_name,
+                role_label=role_label,
+            )
+        except EmailDeliveryError as exc:
+            async with SessionLocal() as session:
+                async with session.begin():
+                    await session.execute(
+                        update(Invitation)
+                        .where(Invitation.id == delivery_id)
+                        .values(
+                            last_error=str(exc)[:255],
+                            next_attempt_at=datetime.now(UTC)
+                            + timedelta(seconds=min(60 * (2**attempts), 3600)),
+                            delivery_failed_at=None if exc.retryable else datetime.now(UTC),
+                            lease_expires_at=None,
+                        )
+                    )
+            logger.warning("invitation delivery failed: %s", exc)
+            return 1
+
+        async with SessionLocal() as session:
+            async with session.begin():
+                await session.execute(
+                    update(Invitation)
+                    .where(Invitation.id == delivery_id)
+                    .values(
+                        sent_at=datetime.now(UTC),
+                        lease_expires_at=None,
+                        encrypted_token="",
+                    )
+                )
+        return 1

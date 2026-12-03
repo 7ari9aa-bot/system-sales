@@ -123,6 +123,13 @@ class TenantService:
         )
         # Shown once, to the admin who invited; never read back from the row.
         invitation._raw_token = raw_token  # noqa: SLF001
+        # Queued for delivery in the same transaction that creates the invite:
+        # the token is stored encrypted only until the message goes out, so the
+        # worker can retry a failed send without the link ever being readable.
+        from app.core.secrets import get_envelope_store
+
+        invitation.encrypted_token = get_envelope_store().encrypt(raw_token)
+        invitation.next_attempt_at = _now()
         session.add(invitation)
         await session.flush()
         return invitation

@@ -154,6 +154,12 @@ async def _deliver_email_change_email() -> int:
     return await EmailChangeEmailDelivery.run_once()
 
 
+async def _deliver_invitation_email() -> int:
+    from app.modules.identity.email_delivery import InvitationEmailDelivery
+
+    return await InvitationEmailDelivery.run_once()
+
+
 async def _lock_expired_trials() -> int:
     from app.modules.billing.services.trial_expiry import lock_expired_trials
 
@@ -251,6 +257,7 @@ GLOBAL_SWEEPERS: dict[str, tuple[timedelta, Callable[[], object]]] = {
     "password_reset_email": (timedelta(seconds=5), _deliver_password_reset_email),
     "email_verification_email": (timedelta(seconds=5), _deliver_email_verification_email),
     "email_change_email": (timedelta(seconds=5), _deliver_email_change_email),
+    "invitation_email": (timedelta(seconds=5), _deliver_invitation_email),
     "account_closure_sweep": (timedelta(minutes=15), _execute_account_closures),
     "offboarding.purge": (timedelta(hours=1), _purge_expired_offboarding_tenants),
     # A free trial that ran out unpaid closes the business API (sign-in and billing stay open).
