@@ -906,3 +906,22 @@ SuperagentUX/1.0 (Linux; round-2116-pwchange) في 2026-12-03 الساعة 21:18
 حيًّا (A ياخد زوج توكنات جديد وB ياخد 401) لأن السطر في المصفوفة ما زال 500 قديمًا. (٢) صف
 «إغلاق حساب ناجح» يحتاج حساب عضو غير مالك. (٣) سبب `scheduler_jobs_failed` عند 18:42Z غير مفحوص.
 (٤) `turnstile-keys` بانتظار قرار المالك.
+
+## 35. إبطال الجلسات الأخرى: الجهاز الطالب يبقى والبقية تُطرد (2026-12-03 19:31Z)
+
+اللايف: `e7e606f` (`deployedSHA`)، الحساب 7ari9aa+changed1796321400@gmail.com (f1013b22)،
+على `https://fihrist.world/api/v1` بجهازين مختلفَي `User-Agent`.
+
+| الخطوة | الطلب | النتيجة |
+| --- | --- | --- |
+| دخول الجهاز A | POST /auth/login بـ`devA-2130` | 200 + زوج توكنات وكوكي |
+| دخول الجهاز B | POST /auth/login بـ`devB-2130` | 200 + زوج توكنات وكوكي |
+| إبطال الجلسات الأخرى من A | POST /auth/sessions/revoke-others بكوكي A | 200، `revoked=2`، والجسم فيه زوج جديد |
+| توكن A الجديد | GET /auth/me | 200 |
+| توكن A القديم | GET /auth/me | 401 (رفع `auth_version` أبطله) |
+| توكن B | GET /auth/me | 401 |
+
+قبل الإصلاح كان المسار يرجّع 500 `internal_error` (request 95725609) ولا يُبطل شيئًا:
+الراوت كان يقرأ `user.tenants[0].id` بينما الكائن المعتمد `AuthedUser` يحمل `tenant_id`
+مفردًا، و`tenants` موجودة فقط في موديل رد `/auth/me`. الإصلاح في `e7e606f`، والحارس
+`tests/test_revoke_others_keeps_caller.py` صار يثبت العقد لا النص فقط.
