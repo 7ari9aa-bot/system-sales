@@ -29,12 +29,14 @@ from app.core.user_messages import arabic_for
 ROOT = Path(__file__).resolve().parents[2]
 API_CLIENT = ROOT / "frontend" / "src" / "lib" / "api.js"
 
-# (class, canonical message, the code the client keys on, status it must keep)
+# (class, canonical message, the code the client keys on, the status it must answer)
 REFUSALS = (
-    (UnauthenticatedError, "missing bearer token", "unauthenticated", 403),
-    (UnauthenticatedError, "wrong token type", "unauthenticated", 403),
-    (UnauthenticatedError, "invalid token", "unauthenticated", 403),
-    (SessionRevokedError, "session revoked by password reset", "session_revoked", 403),
+    (UnauthenticatedError, "missing bearer token", "unauthenticated", 401),
+    (UnauthenticatedError, "wrong token type", "unauthenticated", 401),
+    (UnauthenticatedError, "invalid token", "unauthenticated", 401),
+    (SessionRevokedError, "session revoked by password reset", "session_revoked", 401),
+    # An inactive account is not a renewable session: refreshing cannot help, and
+    # the client refuses to try. 403 keeps that distinction visible on the wire.
     (AccountInactiveError, "account is inactive", "account_inactive", 403),
 )
 
@@ -44,9 +46,9 @@ def test_each_refusal_carries_its_own_code() -> None:
         assert cls(message).code == code, message
 
 
-def test_the_status_stays_403_for_clients_that_already_handle_it() -> None:
-    # Changing 403 to 401 would be more correct HTTP and a breaking change for
-    # every client in the wild; the code carries the distinction instead.
+def test_a_renewable_refusal_is_401_and_an_inactive_account_is_not() -> None:
+    # The client already deployed in production refreshes on 401 and treats a 403
+    # as final, so the status is what makes the fix land without waiting for it.
     for cls, message, _code, status in REFUSALS:
         assert cls(message).http_status == status, message
 

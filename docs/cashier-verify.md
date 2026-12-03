@@ -71,7 +71,7 @@ GET /activity           → 500
 | بودات شغالة | `system-sales-866b46db7c-9cjmf` و`system-workers-664b89d965-2gn6s` — TASK_RUNNING، والبودات القديمة KILLED ✅ |
 | `/readyz` | `{"ready":true,"checks":{"database":"ok","redis":"ok"}}` ✅ |
 | الميجريشنز | البود الجديد شغّل alembic الساعة 05:02:17 (`Context impl PostgresqlImpl` / `Will assume transactional DDL`) وبلا أي `Running upgrade` = القاعدة على head بالفعل، وبعدها `Application startup complete` ✅ |
-| مسار محمي بلا توكن | `GET /activity` → **403** (`missing bearer token`) · `POST /inventory/movements` → **403** ✅ |
+| مسار محمي بلا توكن | `GET /activity` → **401** (`unauthenticated`) · `POST /inventory/movements` → **401** ✅ |
 
 ## إعادة قياس 5 عمليات حرجة (توكن المالك، بعد النشر)
 

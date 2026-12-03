@@ -124,15 +124,18 @@ class UnauthenticatedError(PermissionDeniedError):
     """No usable credential on the request: none sent, the wrong kind, or a
     malformed/expired access token.
 
-    A subclass of PermissionDeniedError on purpose, so the status stays 403 for
-    every caller that already handles it. The distinct ``code`` exists because a
-    client must be able to tell "your session needs renewing" (refresh, then
-    retry) from "you are not allowed to do this" (do not retry, and never
-    refresh): matching the human message cannot carry that, and the message is
-    now Arabic, so prose matching silently stops working.
+    A subclass of PermissionDeniedError so the permission-shaped refusals keep
+    their handler, but the status is 401: a missing or expired credential is what
+    401 means, and the client that is already deployed treats 401 as "renew the
+    session and retry" — the behaviour a 403 permission denial must never
+    trigger. The distinct ``code`` is the durable half: a client must be able to
+    tell "your session needs renewing" from "you are not allowed to do this"
+    without reading prose, because the message a merchant reads is Arabic now
+    and prose matching silently stops matching.
     """
 
     code = "unauthenticated"
+    http_status = 401
     default_message = "missing bearer token"
 
 
@@ -141,6 +144,7 @@ class SessionRevokedError(PermissionDeniedError):
     change, a reset, or "sign out everywhere" moved ``auth_version``)."""
 
     code = "session_revoked"
+    http_status = 401
     default_message = "session revoked by password reset"
 
 
