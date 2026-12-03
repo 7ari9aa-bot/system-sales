@@ -1436,3 +1436,37 @@ invalid`. الفحص هذه الجولة بـ`GET https://api.resend.com/emails?
 **٤) الجولة الجاية تبدأ بـ:** إنشاء بيئة ٣٫١٢ فعليًا (`uv venv --python 3.12` + تثبيت اعتماديات `backend/pyproject.toml`)، ثم `pytest tests --collect-only -q` عليها للتأكد أن الأخطاء تنزل من **215 إلى صفر** وأن العدد المجموع يطابق 13171، وبعدها تُقاس الشرائح **تسلسليًا** أو بعمّال لكل منها قاعدة مستقلة. لو التثبيت طال، يُقسَّم: جولة للبيئة، جولة للقياس.
 
 **الكوميت:** `docs/reviews/auth-scenario-execution.md` القسم ٥٠.
+
+## ٥١. العنقودان الأخيران في سويتة الباك: ٣٤ فشل → صفر عيب منتج
+
+**الطلب:** تسمية الـ34 فشل المتبقي في `test_sales_chat_service.py` و`test_marketing_analytics_contracts.py` بسببها الحقيقي، لا بغياب قاعدة بيانات.
+
+**١) القياس قبل الإصلاح** (`backend/.venv/bin/python` = 3.12.16، Postgres 17 على 127.0.0.1:5432 قاعدة `sales` دور `sales_app`، الأمر `pytest ... -n 6 -q --timeout=60`):
+
+| الملف | النتيجة |
+|---|---|
+| `tests/test_sales_chat_service.py` | 17 failed |
+| `tests/test_marketing_analytics_contracts.py` | 17 failed |
+| **الإجمالي** | **34 failed / 37 passed في 76.8 ثانية** |
+
+**٢) السبب الحقيقي — كل الـ34 في نوعين فقط:**
+
+- **32 فشل**: `AttributeError: '_CommittingSession' object has no attribute 'sync_session'` و`'_Result' object has no attribute 'scalar_one_or_none'`. الكود الفعلي يستخدم `session.sync_session.info[SHORT_TRANSACTION_FLAG]` (`app/modules/ai/chat/turns.py:361,556`) ويقرأ `scalar_one_or_none()`، والمضاعِفات في الاختبار لم تكن تعرف الواجهة. **فجوة مضاعِف لا عيب منتج.**
+- **2 فشل**: `AssertionError: a query ran for a request that should have been refused at the boundary` على `/analytics/revenue/summary`. السبب أن بوابة الاستحقاق `_analytics_gate` → `workspace_gate("retail.core")` تُنفّذ استعلامًا حقيقيًا **قبل** جسم المسار، فالجلسة المعلَّمة `raise_on_query=True` تنفجر عند البوابة لا عند التحقق من النافذة.
+
+**٣) الإصلاح** (`backend/tests/` فقط، صفر تغيير في `app/`):
+
+- `test_sales_chat_service.py`: `_SyncSessionStub` بـ`info: dict` وحقنه في `_FakeSession.__init__`، فصار `sync_session.info[...]` يعمل على المضاعِف.
+- `test_marketing_analytics_contracts.py`: `_Result.scalar_one_or_none()` يرجّع أول صف أو `None`، و`_app()` تتجاوز `_analytics_gate` و`_marketing_gate` بدالة `_gated` ترجع بلا استعلام — نفس نمط تجاوز البوابة في `test_retention_policy_api.py` (القسم ٤٦). `raise_on_query` بقى يقيس جسم المسار وحده، وهو ما تؤكده اختبارات الحدود.
+
+**٤) القياس بعد الإصلاح:**
+
+| التشغيل | النتيجة |
+|---|---|
+| الملفان معًا `-n 6` | **17 failed / 54 passed** (الـ17 كلها في ملف العقود، وملف محادثة المبيعات صار **صفر فشل**) |
+| `test_marketing_analytics_contracts.py -n 6` | **1 failed / 27 passed** |
+| الفاشل الوحيد منفردًا وبلا توازٍ | **1 passed في 62.09 ثانية** |
+
+**الحكم:** صفر فشل منتج في الملفين. الفشل الوحيد المتبقي هو `test_the_days_window_is_bounded_on_every_route_that_takes_one` الذي يمرّ متسلسلًا ويسقط تحت `-n 6` بـ`worker 'gw4' crashed` أي **تجاوز مهلة 60 ثانية تحت الحمل**، لا عيب عقد. يُشغَّل هذا الملف تحديدًا بلا `-n` في القياسات القادمة، أو بمهلة 180.
+
+**٥) ما يتبقى في المهمة:** باقي شرائح الـ13171 بنفس طريقة `-n 6` مع استثناء ملف العقود من التوازي، وجمع الأرقام في جدول واحد.

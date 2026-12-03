@@ -51,10 +51,23 @@ def _is_tenant_bind(statement) -> bool:
     return "set_config" in rendered or "pg_advisory_xact_lock" in rendered
 
 
+class _SyncSessionStub:
+    """The `AsyncSession.sync_session` side of the real object.
+
+    `app/modules/ai/chat/turns.py` marks a short transaction on
+    ``session.sync_session.info``, so a double without that attribute makes every
+    turn look broken. The dict is real; the session behind it is not.
+    """
+
+    def __init__(self) -> None:
+        self.info: dict[str, object] = {}
+
+
 class _FakeSession:
     """Pops one scripted result per execute(); records statements + adds."""
 
     def __init__(self, results=None):
+        self.sync_session = _SyncSessionStub()
         self.results = list(results or [])
         self.statements: list[object] = []
         self.added: list[object] = []

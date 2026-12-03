@@ -68,7 +68,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.routing import APIRoute
 from httpx import ASGITransport, AsyncClient
 from pydantic import BaseModel
@@ -76,6 +76,8 @@ from pydantic import ValidationError as PydanticValidationError
 
 from app.main import create_app
 from app.modules.analytics import retention
+from app.modules.analytics.routers._deps import _analytics_gate
+from app.modules.marketing.routers._deps import _marketing_gate
 from app.modules.analytics import router as analytics_router
 from app.modules.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
 from app.modules.marketing import analytics as marketing_analytics
@@ -174,6 +176,10 @@ class _Result:
     def all(self) -> list[Any]:
         return list(self._rows)
 
+    def scalar_one_or_none(self) -> Any:
+        """The gate reads one row per fact; a canned list answers with its first."""
+        return self._rows[0] if self._rows else None
+
 
 class FakeSession:
     """Records the SQL a route tried to run and hands back canned rows.
@@ -209,7 +215,19 @@ def _app(session: FakeSession, *, permissions: set[str] | None = None) -> FastAP
             permission_codes=set(permissions or set()),
         )
 
+    async def _gated(_ctx: TenantContext = Depends(get_tenant_ctx)) -> None:
+        """The entitlement gate is a database question, and these tests own the database.
+
+        Without this the gate spends a query on the canned session and answers
+        ``tenant_not_operational`` for every route, so a contract test would fail on
+        the harness rather than on the contract. ``raise_on_query`` then measures the
+        route body alone, which is what the boundary tests assert.
+        """
+        return None
+
     app.dependency_overrides[get_tenant_ctx] = _ctx
+    app.dependency_overrides[_analytics_gate] = _gated
+    app.dependency_overrides[_marketing_gate] = _gated
     return app
 
 
