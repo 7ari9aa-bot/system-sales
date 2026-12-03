@@ -13,7 +13,7 @@ Codes are part of the API contract: renaming one is a breaking change for
 
 from __future__ import annotations
 
-from app.core.errors import PermissionDeniedError, ValidationError
+from app.core.errors import NotFoundError, PermissionDeniedError, ValidationError
 
 
 class InvalidCredentialsError(PermissionDeniedError):
@@ -27,13 +27,17 @@ class InvalidCredentialsError(PermissionDeniedError):
     default_message = "password is incorrect"
 
 
-class AccountNotFoundError(PermissionDeniedError):
+class AccountNotFoundError(NotFoundError):
     """The address has no account — said out loud, on purpose.
 
     The neutral answer ("email or password is incorrect") was written for a
     consumer product with a mass audience. For a B2B platform the person at the
     keyboard is a known customer or an invited colleague, and telling them the
     account does not exist is the honest, useful answer.
+
+    404, not 403: nothing was forbidden, the resource simply is not there. The
+    frontend treats 403 as "you are not allowed" and stops, which would hide the
+    sentence the sign-in page needs to show.
     """
 
     code = "account_not_found"
