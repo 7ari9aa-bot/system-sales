@@ -475,6 +475,13 @@ class AuthService:
                 user.id, tenant_id, auth_version=getattr(user, "auth_version", 0)
             )
             raise MfaRequiredError(challenge_id)
+        # The known-device question must be answered BEFORE the pair is issued:
+        # issuing writes a refresh row for this very user agent, so a count taken
+        # afterwards always finds one and the alert could never fire. That is
+        # exactly how the queue stayed empty while every sign-in looked fine.
+        known_device = await AuthService._user_agent_is_known(
+            session, user_id=user.id, user_agent=user_agent
+        )
         pair = AuthService._issue_pair(
             session,
             user,
@@ -484,7 +491,11 @@ class AuthService:
             access_ttl_seconds=await AuthService._resolve_access_ttl(session, tenant_id),
         )
         await AuthService._queue_new_device_notice(
-            session, user=user, tenant_id=tenant_id, user_agent=user_agent
+            session,
+            user=user,
+            tenant_id=tenant_id,
+            user_agent=user_agent,
+            known_device=known_device,
         )
         return pair, user, tenant_id
 
@@ -893,12 +904,35 @@ class AuthService:
     # -- email verification (audit finding 3: account pre-hijack) -----------
 
     @staticmethod
+    async def _user_agent_is_known(session, *, user_id, user_agent: str | None) -> bool:
+        """Whether this user agent already held a session for the account.
+
+        Read before the new refresh token is written, because that token carries
+        the same user agent and would otherwise count as its own precedent.
+        A read that fails counts as known: a missing alert beats a false one.
+        """
+        try:
+            known = await session.execute(
+                sa.select(sa.func.count())
+                .select_from(RefreshToken)
+                .where(
+                    RefreshToken.user_id == user_id,
+                    RefreshToken.user_agent == user_agent,
+                )
+            )
+            return int(known.scalar_one() or 0) > 0
+        except Exception:  # noqa: BLE001 - best effort, never fails a sign-in
+            logger.warning("new device notice: device lookup failed", exc_info=True)
+            return True
+
+    @staticmethod
     async def _queue_new_device_notice(
         session,
         *,
         user: User,
         tenant_id: uuid.UUID | None,
         user_agent: str | None,
+        known_device: bool = False,
     ) -> None:
         """Queue the new-device alert when this user agent never held a session.
 
@@ -908,19 +942,9 @@ class AuthService:
         worker sends it, never this path.
         """
         label = describe_device(user_agent)
-        if not label:
+        if not label or known_device:
             return
         try:
-            known = await session.execute(
-                sa.select(sa.func.count())
-                .select_from(RefreshToken)
-                .where(
-                    RefreshToken.user_id == user.id,
-                    RefreshToken.user_agent == user_agent,
-                )
-            )
-            if int(known.scalar_one() or 0) > 0:
-                return
             await enqueue_security_notice(
                 session,
                 user_id=user.id,

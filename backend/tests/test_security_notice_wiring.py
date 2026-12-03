@@ -60,7 +60,11 @@ def test_sign_in_queues_the_new_device_notice_instead_of_sending_it() -> None:
     assert "_queue_new_device_notice(" in login
     assert "enqueue_security_notice(" in helper
     assert "send_new_device_alert(" not in login + helper
-    assert "RefreshToken.user_agent == user_agent" in helper
+    # The device comparison lives in its own lookup, asked before the token is
+    # issued; the helper only decides whether to write the row.
+    lookup = inspect.getsource(AuthService._user_agent_is_known)
+    assert "RefreshToken.user_agent == user_agent" in lookup
+    assert "_user_agent_is_known(" in login
 
 
 def test_password_change_queues_the_notice_instead_of_sending_it() -> None:
@@ -92,3 +96,36 @@ def test_the_when_text_reads_on_the_cairo_clock() -> None:
     text = security_notices.local_time_text(datetime(2026, 12, 3, 19, 30, tzinfo=timezone.utc))
     assert text == "2026-12-03 الساعة 21:30"
     assert re.match(r"^\d{4}-\d{2}-\d{2} الساعة \d{2}:\d{2}$", text)
+
+
+def test_sign_in_asks_about_the_device_before_it_issues_the_token() -> None:
+    """The known-device question must be answered before the pair is issued.
+
+    Issuing a pair writes a refresh row carrying this sign-in's own user agent.
+    A count taken after that always finds at least one, so every sign-in looked
+    like a returning device and the new-device alert could never be queued — the
+    queue stayed empty while production logs showed a healthy sign-in.
+    """
+    from app.modules.identity.services.auth import AuthService
+
+    source = inspect.getsource(AuthService.login)
+    asked = source.index("_user_agent_is_known(")
+    issued = source.index("_issue_pair(")
+    assert asked < issued, "the device lookup runs after the token it would count"
+
+
+def test_a_failed_device_lookup_counts_as_known() -> None:
+    """A read that breaks must not turn into an alert on every sign-in."""
+
+    class _Broken:
+        async def execute(self, *_a, **_k):
+            raise RuntimeError("no database")
+
+    import asyncio
+
+    known = asyncio.run(
+        __import__(
+            "app.modules.identity.services.auth", fromlist=["AuthService"]
+        ).AuthService._user_agent_is_known(_Broken(), user_id=None, user_agent="X/1")
+    )
+    assert known is True
