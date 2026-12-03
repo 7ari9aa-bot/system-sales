@@ -47,7 +47,7 @@ export const AUTH_ERROR_TEXT = {
  * for an English body; when the API already answered in Arabic it is the only
  * sentence that matches the password the customer actually typed.
  */
-const SERVER_PRECISE_CODES = new Set(["password_too_weak"]);
+const SERVER_PRECISE_CODES = new Set(["password_too_weak", "account_locked"]);
 
 const GENERIC_ARABIC = "تعذّر إتمام العملية الآن. حاول مرة أخرى بعد قليل.";
 const ARABIC_LETTER = /[\u0600-\u06FF]/;

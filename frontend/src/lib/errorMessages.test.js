@@ -66,6 +66,25 @@ describe("auth error copy", () => {
     );
   });
 
+  it("keeps the lockout sentence that names how many minutes are left", () => {
+    // The server composes the wait from the real lock TTL (auth.py
+    // account_locked_error); the mapped line can only say "a little while".
+    const locked = Object.assign(
+      new Error("محاولات دخول كثيرة خاطئة. حاول مرة أخرى بعد ١٥ دقيقة."),
+      { code: "account_locked", retry_after: 900 },
+    );
+    expect(authErrorText(locked, { ar: "خطأ", en: "Error" }, "ar")).toBe(
+      "محاولات دخول كثيرة خاطئة. حاول مرة أخرى بعد ١٥ دقيقة.",
+    );
+    // An English body still lands on the mapped Arabic sentence.
+    const english = Object.assign(new Error("too many failed sign-in attempts"), {
+      code: "account_locked",
+    });
+    expect(authErrorText(english, { ar: "خطأ", en: "Error" }, "ar")).toBe(
+      AUTH_ERROR_TEXT.account_locked,
+    );
+  });
+
   it("falls back to the mapped sentence when the server spoke English", () => {
     const error = Object.assign(new Error("password too weak"), { code: "password_too_weak" });
     expect(authErrorText(error, { ar: "خطأ", en: "Error" }, "ar")).toBe(
