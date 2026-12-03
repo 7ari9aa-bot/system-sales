@@ -1888,6 +1888,11 @@ async def _si_top_products(
             await session.execute(
                 _sql(
                     "SELECT v.id::text AS variant_id, MAX(oi.title) AS title, MAX(oi.sku) AS sku, "
+                    # The PRODUCT's name is what the owner calls the item (TSHIRT-M); the order
+                    # line's title is the variant's («مقاس واحد»), so naming the answer from the
+                    # line alone called the best seller by its size axis (seen live on
+                    # fihrist.world). The product title wins, the line title is kept beside it.
+                    "MAX(p.title) AS product_title, MAX(v.title) AS variant_title, "
                     "v.option_values AS option_values, p.season AS season "
                     "FROM product_variants v "
                     "LEFT JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id "
@@ -1900,7 +1905,8 @@ async def _si_top_products(
             )
         ).all():
             labels[row.variant_id] = {
-                "title": row.title,
+                "title": row.product_title or row.title,
+                "variant_title": row.variant_title or row.title,
                 "sku": row.sku,
                 "option_values": dict(row.option_values or {}),
                 "season": row.season,
@@ -1924,6 +1930,7 @@ async def _si_top_products(
             {
                 "variant_id": variant_id,
                 "title": label.get("title"),
+                "variant_title": label.get("variant_title"),
                 "sku": label.get("sku"),
                 "size": options.get("size"),
                 "color": options.get("color"),

@@ -149,3 +149,17 @@ async def test_a_season_answer_only_counts_that_collection(db, tenant_ctx):
 
     assert [e["sku"] for e in result["summary"]["entries"]] == [summer.sku]
     assert result["summary"]["entries"][0]["units"] == 4
+
+
+async def test_a_till_sale_is_named_by_the_product_not_the_size_axis(db, tenant_ctx):
+    """Seen live on fihrist.world: the answer called the best seller «مقاس واحد» (the size axis)
+    while the owner's own screen called it TSHIRT-M, so the number was right and the name was
+    wrong. The product's title is the name; the line's title is only the variant."""
+    PosService, pos_session, customer = await _till(db, tenant_ctx)
+    variant = await _sellable_variant(db, tenant_ctx, price="100.00", stock=50)
+    await _sell(db, tenant_ctx, PosService, pos_session, customer, variant, 2, "100.00")
+
+    entry = _entry(await _si_top_products(db, tenant_ctx.tenant_id, days=3, limit=5), variant.sku)
+
+    assert entry["title"] == "صنف"  # the product, not «وحدة» (the variant's title)
+    assert entry["variant_title"] == "وحدة"
