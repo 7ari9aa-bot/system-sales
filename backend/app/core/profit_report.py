@@ -466,6 +466,24 @@ def _parse(value: str, what: str) -> datetime:
     return at if at.tzinfo else at.replace(tzinfo=UTC)
 
 
+def _parse_end(value: str) -> datetime:
+    """The exclusive upper bound for an ``end`` the owner picked.
+
+    A date means the whole of that day: the owner who asks for 1 December to 3 December means
+    the 3rd too, so a bare date ends at the next midnight. Shopify and every merchant report
+    reads a picked end date the same way (Shopify: a selected range is inclusive of the current
+    period). An explicit datetime keeps its exact instant, so a caller that already computed an
+    exclusive bound still gets one.
+    """
+    if len(value.strip()) == 10:
+        try:
+            day = date.fromisoformat(value.strip())
+        except ValueError:
+            raise ValidationError("end must be an ISO date or datetime") from None
+        return datetime.combine(day + timedelta(days=1), time.min, tzinfo=UTC)
+    return _parse(value, "end")
+
+
 @router.get("")
 async def profit_summary(
     ctx: ProfitCtx, start: str, end: str, channel: str | None = None
@@ -475,7 +493,7 @@ async def profit_summary(
         ctx.session,
         ctx.tenant_id,
         start=_parse(start, "start"),
-        end=_parse(end, "end"),
+        end=_parse_end(end),
         channel=channel,
     )
 
@@ -496,7 +514,7 @@ async def profit_by_variant(
         ctx.session,
         ctx.tenant_id,
         start=_parse(start, "start"),
-        end=_parse(end, "end"),
+        end=_parse_end(end),
         channel=channel,
         season=season,
         material=material,

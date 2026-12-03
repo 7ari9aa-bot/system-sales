@@ -994,3 +994,45 @@ async def test_the_cost_a_return_gives_back_is_reported_by_the_state_it_came_bac
     assert rep["totals"]["units_returned"] == 2
     assert rep["totals"]["units_returned_to_shelf"] == 1
     assert "estimate" in rep["totals"]["cost_returned_basis"]
+
+
+async def test_a_picked_end_date_covers_that_whole_day(db, tenant_ctx) -> None:
+    """A range ending on the day the shop sold must include that day.
+
+    The owner picking 1 December to 3 December means the 3rd too; Shopify reads a picked range
+    as inclusive of the period. A bare date used to be read as midnight, so a range ending today
+    showed an empty screen while the till had been selling all day.
+    """
+    from tests.test_pos_close_variance_discipline import MANAGER, _call
+
+    tid = tenant_ctx.tenant_id
+    wh = await _wh(db, tid)
+    _, v = await _variant(db, tid)
+    await _sale(db, tenant_ctx, wh, v, qty=2, net="300", cost="120")
+    day = DAY.isoformat()
+
+    by_variant = await _call(
+        db, tenant_ctx, "GET", f"/api/v1/reports/profit/by-variant?start={day}&end={day}",
+        perms=MANAGER,
+    )
+    assert by_variant.status_code == 200, by_variant.text
+    assert by_variant.json()["totals"]["revenue"] == "300.00"
+
+    summary = await _call(
+        db, tenant_ctx, "GET", f"/api/v1/reports/profit?start={day}&end={day}", perms=MANAGER
+    )
+    assert summary.status_code == 200, summary.text
+    assert summary.json()["revenue"] == "300.00"
+
+    # An explicit datetime still means exactly that instant, so a caller that computed its own
+    # exclusive bound is not shifted by a day.
+    exact = await _call(
+        db,
+        tenant_ctx,
+        "GET",
+        f"/api/v1/reports/profit/by-variant?start={(DAY - timedelta(days=1)).isoformat()}"
+        f"T00:00:00&end={day}T00:00:00",
+        perms=MANAGER,
+    )
+    assert exact.status_code == 200, exact.text
+    assert exact.json()["totals"]["revenue"] == "0.00"

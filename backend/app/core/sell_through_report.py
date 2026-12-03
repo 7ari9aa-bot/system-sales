@@ -27,7 +27,7 @@ from fastapi import APIRouter
 from sqlalchemy import column, func, select, table
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.profit_report import ProfitCtx, ProfitReportService, _parse
+from app.core.profit_report import ProfitCtx, ProfitReportService, _parse, _parse_end
 from app.modules.catalog.apparel.matrix import color_column, size_column
 from app.modules.catalog.models import Product, ProductVariant
 
@@ -219,7 +219,7 @@ async def sell_through(
         ctx.session,
         ctx.tenant_id,
         start=_parse(start, "start"),
-        end=_parse(end, "end"),
+        end=_parse_end(end),
         channel=channel,
         season=season,
         material=material,
