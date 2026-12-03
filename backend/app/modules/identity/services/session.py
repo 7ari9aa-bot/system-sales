@@ -19,7 +19,7 @@ import sqlalchemy as sa
 from sqlalchemy import select
 
 from app.core.errors import NotFoundError
-from app.modules.identity.models import RefreshToken
+from app.modules.identity.models import RefreshToken, User
 from app.modules.identity.services._common import _now
 
 # Ordered: the FIRST matching needle wins, so the specific browsers sit above
@@ -70,6 +70,23 @@ def describe_device(user_agent: str | None) -> str:
 def _device_key(user_agent: str | None, ip: str | None) -> tuple[str, str]:
     return ((user_agent or "").strip().lower(), (ip or "").strip())
 
+
+async def _bump_auth_version(session, user_id: uuid.UUID) -> None:
+    """Move the account's auth_version so minted access tokens stop at once.
+
+    A refresh token is the durable half of a session; the access token is a
+    fifteen-minute claim that a per-request check compares against this number
+    (deps.py). Revoking only refresh chains would leave a stolen access token
+    working until it expired, which is the whole point of "sign out everywhere".
+    The caller's own next request is refused too, and the client answers that by
+    refreshing: its refresh row is still live, so it mints a new access token
+    carrying the new version and the device carries on.
+    """
+    await session.execute(
+        sa.update(User)
+        .where(User.id == user_id)
+        .values(auth_version=sa.func.coalesce(User.auth_version, 0) + 1)
+    )
 
 class SignedInDeviceService:
     """Read and revoke the refresh-token chains that belong to one account."""
@@ -136,6 +153,7 @@ class SignedInDeviceService:
         result = await session.execute(
             sa.update(RefreshToken).where(*conditions).values(revoked_at=now)
         )
+        await _bump_auth_version(session, user_id)
         return int(result.rowcount or 0)
 
     @staticmethod
@@ -146,6 +164,7 @@ class SignedInDeviceService:
             .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
             .values(revoked_at=_now())
         )
+        await _bump_auth_version(session, user_id)
         return int(result.rowcount or 0)
 
     @staticmethod
@@ -167,3 +186,4 @@ class SignedInDeviceService:
         if row is None:
             raise NotFoundError("that session is not signed in")
         row.revoked_at = now
+        await _bump_auth_version(session, user_id)

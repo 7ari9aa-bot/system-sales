@@ -5,6 +5,8 @@ Extracted from the original monolithic service.py.
 
 from __future__ import annotations
 
+import hashlib
+
 import secrets
 import uuid
 from datetime import timedelta
@@ -26,6 +28,16 @@ from app.modules.identity.services._common import (
     _record_security_event,
 )
 
+
+def _invite_hash(token: str) -> str:
+    """The stored form of an invitation token: SHA-256 hex, never the token itself.
+
+    An invitation row is read by every member listing that a manager opens; a
+    token sitting there in clear text is a working key to the workspace for
+    anyone who can read the table, a backup or a log. The raw value is returned
+    to the inviting admin exactly once, at creation.
+    """
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 class TenantService:
     # Tenant role hierarchy — the ORDER of the roles provision.py seeds.
@@ -99,15 +111,18 @@ class TenantService:
         ).scalar_one_or_none()
         if pending is not None:
             raise ConflictError("invitation already pending for this email")
+        raw_token = secrets.token_urlsafe(24)
         invitation = Invitation(
             tenant_id=tenant_id,
             email=email,
             role_id=role.id,
             invited_by_user_id=invited_by,
-            token=secrets.token_urlsafe(24),
+            token=_invite_hash(raw_token),
             status="pending",
             expires_at=_now() + timedelta(days=7),
         )
+        # Shown once, to the admin who invited; never read back from the row.
+        invitation._raw_token = raw_token  # noqa: SLF001
         session.add(invitation)
         await session.flush()
         return invitation
@@ -260,8 +275,19 @@ class TenantService:
             {"tenant_id": str(tenant_id)},
         )
         invitation = (
-            await session.execute(select(Invitation).where(Invitation.token == token))
+            await session.execute(
+                select(Invitation).where(Invitation.token == _invite_hash(token))
+            )
         ).scalar_one_or_none()
+        if invitation is None:
+            # A row created before tokens were hashed still holds the clear
+            # value. It is proven here and converted on the way through, so no
+            # link that was already sent stops working.
+            invitation = (
+                await session.execute(select(Invitation).where(Invitation.token == token))
+            ).scalar_one_or_none()
+            if invitation is not None:
+                invitation.token = _invite_hash(token)
         if invitation is None:
             raise NotFoundError("invitation not found")
         if invitation.status != "pending":

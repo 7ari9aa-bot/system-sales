@@ -150,7 +150,8 @@ async def create_invitation(
         role_code=role_code,
         status=invitation.status,
         expires_at=invitation.expires_at,
-        token=invitation.token,  # shown once to the inviting admin
+        # Shown once to the inviting admin: the row holds only its hash.
+        token=getattr(invitation, "_raw_token", invitation.token),
     )
 
 
