@@ -192,3 +192,45 @@ async def test_the_route_hands_warehouse_id_to_the_service(monkeypatch) -> None:
     ctx = SimpleNamespace(session=None, tenant_id=uuid.uuid4())
     assert await list_movements_route(ctx=ctx, warehouse_id=warehouse_id) == []
     assert captured["warehouse_id"] == warehouse_id
+
+
+async def test_a_ledger_row_carries_the_sequence_the_chain_is_verified_by(monkeypatch):
+    """A replay needs the ledger's own order, not the timestamp.
+
+    Every line of one sale is written inside one transaction, so `created_at` is identical
+    across them and a client replaying by time cannot say which came first — which is exactly
+    what the movements screen needs to rebuild the chain. `ledger_seq` is the database's own
+    sequence and used to be absent from the response entirely.
+    """
+    import datetime as dt
+
+    movement = SimpleNamespace(
+        id=uuid.uuid4(),
+        variant_id=uuid.uuid4(),
+        warehouse_id=uuid.uuid4(),
+        direction="in",
+        quantity=2,
+        reason="purchase",
+        reference_type=None,
+        reference_id=None,
+        balance_after=12,
+        ledger_seq=417,
+        created_at=dt.datetime(2026, 12, 3, 10, 0, tzinfo=dt.UTC),
+        actor_user_id=None,
+    )
+
+    async def _fake_list(session, tenant_id, variant_id=None, **kw):
+        return [movement]
+
+    async def _no_names(session, ids):
+        return {}
+
+    monkeypatch.setattr(InventoryService, "list_movements", _fake_list)
+    from app.modules.identity.service import UserService
+
+    monkeypatch.setattr(UserService, "names", _no_names)
+
+    ctx = SimpleNamespace(session=None, tenant_id=uuid.uuid4())
+    rows = await list_movements_route(ctx=ctx)
+
+    assert rows[0]["ledger_seq"] == 417

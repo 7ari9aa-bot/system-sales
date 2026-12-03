@@ -143,6 +143,11 @@ async def list_movements(
             "reference_type": m.reference_type,
             "reference_id": str(m.reference_id) if m.reference_id else None,
             "balance_after": m.balance_after,
+            # The ledger's own order. Two rows written inside one sale share a `created_at`
+            # to the microsecond, so a client that replayed the log by time could not say
+            # which came first; `ledger_seq` is the sequence the database assigned, and it is
+            # the only order the chain can be verified against.
+            "ledger_seq": m.ledger_seq,
             "created_at": m.created_at.isoformat(),
             "actor_user_id": str(m.actor_user_id) if m.actor_user_id else None,
             "actor_name": actor_names.get(m.actor_user_id),
