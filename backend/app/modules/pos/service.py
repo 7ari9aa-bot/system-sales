@@ -2937,6 +2937,12 @@ class PosService(PosReceiptReads):
                     PosReceipt.kind == "sale",
                     PosReceipt.issued_at >= lo,
                     PosReceipt.issued_at < hi,
+                    # A VOIDED sale is not a sale. The shift close already reads it that way (its
+                    # Z report counts `Order.status != 'cancelled'`), so counting the voided
+                    # invoice here made the day's report disagree with the shift that produced it:
+                    # measured live, 72 receipts / 18,360.85 against the till's own 63 / 15,432.07,
+                    # the 9 differences being the 9 invoices voided that day.
+                    Order.status != "cancelled",
                 )
                 .group_by(sale_day)
             )
@@ -2949,11 +2955,14 @@ class PosService(PosReceiptReads):
                 )
                 .select_from(PosReceipt)
                 .join(OrderItem, OrderItem.order_id == PosReceipt.order_id)
+                .join(Order, Order.id == PosReceipt.order_id)
                 .where(
                     PosReceipt.tenant_id == tenant_id,
                     PosReceipt.kind == "sale",
                     PosReceipt.issued_at >= lo,
                     PosReceipt.issued_at < hi,
+                    # Same rule as the totals above: a voided invoice's pieces never left the shop.
+                    Order.status != "cancelled",
                 )
                 .group_by(sale_day)
             )
