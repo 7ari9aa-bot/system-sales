@@ -89,37 +89,48 @@
 
 ---
 
-## 5) النشر والقياس الحي — **متبقٍ بسبب مكتوب**
+## 5) النشر والقياس الحي — **مقفول بدليل حي**
 
-**الحالة:** الكود مدفوع على `main` (`5218acf6` آخر كوميت فصحى)، والبناء ناجح على Northflank (`de5a435e`، يحتوي كل كوميتات الفصحى)، **لكن الصورة الجديدة لم تُنشر**.
+**الحالة (2026-12-04 00:33 بتوقيت القاهرة):** الصورة الجديدة شغالة على الخدمتين، وكل كوميتات الفصحى داخلها.
 
-الدليل الحي على أن الإنتاج لا يزال على الصورة القديمة (2026-12-03 23:55):
+### سر الحاجز الذي كان مفتوحًا
+`POST /v1/projects/default/services/<svc>/deployment` ينشئ deployment فعلًا، ويرد `200 {"data": {}}` (الرد الفارغ يعني نجاحًا لا فشلًا). الشرط الوحيد الذي كان ناقصًا هو `internal.id`:
 
-```
-GET /api/v1/pos/reports/sales?since=x
-422 {"error":{"code":"validation_error","message":"query.until: Field required",...}}
-```
+- الجسم يُنسخ من `GET /v1/projects/default/services/<svc>/deployment`
+- يُحذف `region`، ويُضاف `"type": "deployment"`
+- و`internal = {"id": "<service-slug>", "buildSource": "git", "branch": "main", "buildId": "<build id>"}`
 
-رسالة إنجليزية، أي أن طبقة `a22a854d` ليست شغالة بعد.
+بدون `internal.id` يرد 400: `"internal" contains [branch] without its required peers [id]`. وأي جسم مبني بطريقة أخرى يرد `200 {"data": {}}` بلا أثر — وهو ما جعل الحاجز يبدو كأنه «ميزة مقفولة على الحساب».
 
-**السبب المكتوب:** واجهة Northflank المتاحة بالتوكن `NORTHFLANK_API_TOKEN_3` لا تنشئ deployment من build:
+### النشر
+| البند | system-sales | system-workers |
+|---|---|---|
+| الكوميت | `0e25022836dd3e31ab38d1d02503f46b364a306d` | نفس الكوميت |
+| البناء | `stiff-start-554` — SUCCESS | `motionless-root-335` — SUCCESS |
+| الـdeployment | `6b11ed419ffea8322587eb7d` — active | `6b11ed4faa8e215e5cca4747` — active |
+| `deployedSHA` | `0e250228…` مطابق | `0e250228…` مطابق |
+| `/readyz` | `200 {"ready":true,"checks":{"database":"ok","redis":"ok"}}` | نفس النتيجة |
 
-| المحاولة | الرد |
-|---|---|
-| `POST /v1/projects/Default/services/{svc}/deployments` | 405 Method Not Allowed |
-| `PUT` على نفس المسار | 405 |
-| `POST …/build/{buildId}/deploy` و`…/build/{buildId}/deployment` و`…/builds/{buildId}/deployment` | 404 |
-| `POST …/deployment` (المفرد) | 200 ببيانات فاضية — لا يُنشئ شيئًا |
-| `GET …/images` | 404 |
+الصورة الجديدة بدأت تخدم بعد 60–90 ثانية من إنشاء الـdeployment، والتأكيد تم بتكرار القراءة حتى استقر النص العربي (لا بالافتراض).
 
-آخر deployment نشط مسجّل عند `2026-12-03T21:08:49Z` (tag `6b11da2916cef3ce429fc471`)، أي قبل كل كوميتات الفصحى. والبناء اليدوي (`POST …/build`) ينجح ولا يتبعه deployment.
+### القياس الحي بعد النشر — خمس رسائل من خمسة مسارات
+كل الردود من `fihrist.world` بـ`request_id` حقيقي، وكلها فصحى، والـ`code` الإنجليزي بقي للآلة.
 
-**أصغر خطوة مطلوبة:** تفعيل النشر التلقائي على الخدمتين في Northflank، أو توكن بصلاحية النشر (Deploy)، أو ضغطة Deploy واحدة من صاحب الحساب. بعدها يُعاد الجرد الحي (13 نداء خطأ) ويُسجَّل الجدول الحرفي «الرسالة القديمة ← الجديدة ← النداء».
+| المسار | قبل النشر | بعد النشر |
+|---|---|---|
+| `GET /pos/reports/sales?since=2026-12-01` | `query.until: Field required` | «الوسيط until: حقل مطلوب» |
+| `GET /expenses/does-not-exist-123` | `path.expense_id: Input should be a valid UUID…` | «المسار expense_id: يجب أن يكون معرّفًا صحيحًا» |
+| `POST /inventory/movements {}` | `body.variant_id: Field required; …` | «حقل variant_id: حقل مطلوب؛ حقل warehouse_id: حقل مطلوب؛ حقل direction: حقل مطلوب؛ حقل quantity: حقل مطلوب» |
+| `POST /pos/registers/does-not-exist/sales {}` | `path.register_id: …; body.items: Field required` | «المسار register_id: يجب أن يكون معرّفًا صحيحًا؛ حقل items: حقل مطلوب» |
+| `POST /customers {}` | `body.name: Field required` | «حقل name: حقل مطلوب» |
+
+وكتأكيد إضافي على طبقة الرسائل التجارية: رد ميزانية المساعد صار «انتهت ميزانية المساعد اليومية للذكاء الاصطناعي — يتجدّد السقف مع بداية يوم جديد، ويمكنك رفعه من إعدادات المتجر.» (كان `assistant turn failed`).
 
 ---
 
 ## 6) المتبقي بعد النشر
 
-1. إعادة الجرد الحي (13 نداء) لتأكيد صفر إنجليزي في `error.message` على `fihrist.world`.
-2. تسجيل الجدول الحرفي بثلاثة ردود على الأقل من مسارات مختلفة.
-3. تحديث هذا التقرير بـ`deployedSHA` ونتيجة `/readyz`.
+1. **إعادة الجرد الحي الكامل (13 نداء خطأ)** بعد النشر — الخمسة أعلاه مقيسة، والباقي لم يُعَد قياسه بعد.
+2. **حارس نص الشاشة:** الحارس يقيس `registry.py` الذي تقرأ منه الشاشة (`SettingField.jsx:64`)، وليس الـrender النهائي في المتصفح.
+3. **`missing_refresh_cookie`** بلا نسخة عربية في `errorMessages.test.js` (فشل سابق، ملفه لم يُلمس في كوميتات الفصحى).
+4. **كوميتات بعد النشر:** `302b40b6` (وصف إعداد كلمة المرور القوية) دُفع بعد صورة `0e250228`، ويحتاج نشرًا تاليًا — أثره نص وصفي فقط.
