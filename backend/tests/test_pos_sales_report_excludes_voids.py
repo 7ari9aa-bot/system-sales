@@ -61,3 +61,37 @@ async def test_a_voided_invoice_is_not_a_sale_in_the_day_report(db, tenant_ctx):
     assert rows[0]["pieces"] == 2
     assert Decimal(rows[0]["gross"]) == Decimal("200.00")
     assert kept["order_id"] != voided["order_id"]
+
+
+async def test_the_close_preview_does_not_collect_on_a_voided_sale(db, tenant_ctx, monkeypatch):
+    """The drawer's by-method figure must be the money it actually holds.
+
+    Measured live on fihrist.world: the close preview read cash 2,746.00 while the drawer's net
+    cash was 1,847.00, and the 899.00 difference was exactly the sale that had been voided. A void
+    keeps the original sale receipt, so every "sale" receipt was collected on, voided ones too.
+    """
+    pos_session, customer = await _till(db, tenant_ctx)
+    variant = await _sellable_variant(db, tenant_ctx, price="100.00", stock=50)
+    kept = await _sell(db, tenant_ctx, pos_session, customer, variant, 2, "100.00")
+    voided = await _sell(db, tenant_ctx, pos_session, customer, variant, 3, "100.00")
+    await PosService.void_sale(
+        db,
+        tenant_ctx.tenant_id,
+        pos_session.id,
+        order_id=voided["order_id"],
+        reason="wrong size rung up",
+        shift_override=True,
+    )
+
+    collected: dict = {}
+    orders = PosService._order_service()
+
+    async def _spy(session, tenant_id, order_ids):
+        collected["ids"] = list(order_ids)
+        return {}
+
+    monkeypatch.setattr(orders, "collected_by_method", _spy)
+    await PosService.drawer_summary(db, tenant_ctx.tenant_id, pos_session.id)
+
+    assert kept["order_id"] in collected["ids"]
+    assert voided["order_id"] not in collected["ids"]

@@ -2046,6 +2046,15 @@ class PosService(PosReceiptReads):
         """
         pos_session = await PosService._get_session(session, tenant_id, session_id)
         expected = await PosService._drawer_cash(session, tenant_id, pos_session)
+        # A voided sale keeps its original sale receipt, so counting every "sale" receipt made the
+        # preview claim cash the drawer never held: the day's cash read 2,746.00 against a net
+        # 1,847.00, and the 899.00 difference was exactly the sale that was voided. A void is a
+        # receipt of its own, so the sale is excluded by the same rule the sales report uses.
+        voided = select(PosReceipt.order_id).where(
+            PosReceipt.tenant_id == tenant_id,
+            PosReceipt.kind == "void",
+            PosReceipt.order_id.is_not(None),
+        )
         sold_order_ids = list(
             (
                 await session.execute(
@@ -2053,6 +2062,7 @@ class PosService(PosReceiptReads):
                         PosReceipt.tenant_id == tenant_id,
                         PosReceipt.session_id == pos_session.id,
                         PosReceipt.kind == "sale",
+                        PosReceipt.order_id.not_in(voided),
                     )
                 )
             )
