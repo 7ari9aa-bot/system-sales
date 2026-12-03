@@ -91,7 +91,7 @@
 | RS-02 | Expired (1h+) | 400 | «انتهت صلاحية رابط الاستعادة. اطلب رابطًا جديدًا.» | `test_reset_confirm_expired` |
 | RS-03 | Already used | 400 | «هذا الرابط مستخدم بالفعل.» | `test_reset_confirm_single_use` |
 | RS-04 | Forged | 400 | «رابط الاستعادة غير صالح.» | `test_reset_confirm_forged` |
-| RS-05 | Weak new password | 422 (M1) | «يجب أن تتكوّن كلمة المرور من ٨ أحرف على الأقل وتشمل حرفًا ورقمًا.» | `test_reset_confirm_weak_password` |
+| RS-05 | Weak new password | 422 `password_too_weak` | الجملة التي يركّبها السيرفر بالأرقام: «كلمة المرور يجب ألا تقل عن 12 حرفًا.» أو «كلمة المرور شائعة وسهلة التخمين…» | `tests/test_password_policy.py` |
 | RS-06 | Same as old | 422 | «يجب أن تختلف كلمة المرور الجديدة عن السابقة.» | `test_reset_confirm_must_differ` |
 | RS-07 | Old access token after reset | 401 `session revoked by password reset` | «انتهت الجلسة. سجّل الدخول من جديد.» | `test_old_access_token_rejected_after_reset` |
 
@@ -103,7 +103,7 @@
 | C-02 | Wrong current password | 422 | «كلمة المرور الحالية غير صحيحة.» | `test_change_password_wrong_current` |
 | C-03 | Weak new password | 422 | Same as RS-05 | `test_change_password_weak` |
 | C-04 | New equals current | 422 | Same as RS-06 | `test_change_password_must_differ` |
-| C-05 | Tenant disabled strong policy | Must still refuse empty (M1: `min_length=1` currently allows `1`) | «كلمة المرور مطلوبة.» | `test_change_password_never_accepts_trivial` |
+| C-05 | Tenant disabled strong policy | Still refuses anything under 8 characters (policy floor, cannot be switched off) | «كلمة المرور يجب ألا تقل عن 8 حرفًا.» | `tests/test_password_policy.py` |
 
 ## 9. Change email — MISSING FLOW (H1)
 

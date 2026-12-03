@@ -36,6 +36,15 @@ export const AUTH_ERROR_TEXT = {
   unauthorized: "انتهت الجلسة. سجّل الدخول من جديد.",
 };
 
+/**
+ * Codes whose sentence the API composes around a real number or reason, such as
+ * "at least 8 characters" when a shop switched the strong policy off, or "too
+ * common" when the length was fine. The mapped line above is the safe fallback
+ * for an English body; when the API already answered in Arabic it is the only
+ * sentence that matches the password the customer actually typed.
+ */
+const SERVER_PRECISE_CODES = new Set(["password_too_weak"]);
+
 const GENERIC_ARABIC = "تعذّر إتمام العملية الآن. حاول مرة أخرى بعد قليل.";
 const ARABIC_LETTER = /[\u0600-\u06FF]/;
 
@@ -57,6 +66,14 @@ export function authErrorText(error, copy, locale = "ar", overrides = null) {
     // English pages keep the server's precise message; it is the fallback pair
     // when the failure never reached the server (offline, aborted).
     return message || (copy && copy.en) || "Something went wrong. Try again.";
+  }
+
+  if (
+    SERVER_PRECISE_CODES.has(code) &&
+    typeof message === "string" &&
+    ARABIC_LETTER.test(message)
+  ) {
+    return message;
   }
 
   if (known) return known;

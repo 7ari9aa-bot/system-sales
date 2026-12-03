@@ -41,6 +41,42 @@ describe("auth error copy", () => {
     expect(authErrorText(unknown, { ar: "تعذّر الآن", en: "Error" }, "ar")).toBe("تعذّر الآن");
   });
 
+  it("keeps the password sentence that matches the policy the shop runs", () => {
+    // The strong policy is on: twelve characters.
+    const strong = Object.assign(new Error("كلمة المرور يجب ألا تقل عن 12 حرفًا."), {
+      code: "password_too_weak",
+    });
+    expect(authErrorText(strong, { ar: "خطأ", en: "Error" }, "ar")).toBe(
+      "كلمة المرور يجب ألا تقل عن 12 حرفًا.",
+    );
+    // A shop that switched it off still has the eight-character floor, and the
+    // mapped line above would tell that customer twelve. The server's number wins.
+    const floor = Object.assign(new Error("كلمة المرور يجب ألا تقل عن 8 حرفًا."), {
+      code: "password_too_weak",
+    });
+    expect(authErrorText(floor, { ar: "خطأ", en: "Error" }, "ar")).toBe(
+      "كلمة المرور يجب ألا تقل عن 8 حرفًا.",
+    );
+    // A long password refused for being common must not be told to add characters.
+    const common = Object.assign(new Error("كلمة المرور شائعة وسهلة التخمين. اختر كلمة أقل توقعًا."), {
+      code: "password_too_weak",
+    });
+    expect(authErrorText(common, { ar: "خطأ", en: "Error" }, "ar")).toBe(
+      "كلمة المرور شائعة وسهلة التخمين. اختر كلمة أقل توقعًا.",
+    );
+  });
+
+  it("falls back to the mapped sentence when the server spoke English", () => {
+    const error = Object.assign(new Error("password too weak"), { code: "password_too_weak" });
+    expect(authErrorText(error, { ar: "خطأ", en: "Error" }, "ar")).toBe(
+      AUTH_ERROR_TEXT.password_too_weak,
+    );
+    const bare = Object.assign(new Error(""), { code: "password_too_weak" });
+    expect(authErrorText(bare, { ar: "خطأ", en: "Error" }, "ar")).toBe(
+      AUTH_ERROR_TEXT.password_too_weak,
+    );
+  });
+
   it("keeps the precise English message on an English page", () => {
     const error = Object.assign(new Error("email or password is incorrect"), {
       code: "invalid_credentials",
