@@ -21,13 +21,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.inventory.models import (
     InventoryBalance,
-    InventoryCostLayer,
     InventoryMovement,
     InventoryPolicy,
     InventoryTransfer,
     InventoryTransferLine,
     VariantStockSetting,
 )
+from app.modules.inventory.services.valuation import ValuationService
 
 
 class InventoryReportingService:
@@ -81,21 +81,17 @@ class InventoryReportingService:
 
         in_transit = int((await session.execute(q_trans)).scalar() or 0)
 
-        # Valuation from active cost layers
-        q_val = select(
-            func.coalesce(
-                func.sum(InventoryCostLayer.remaining_quantity * InventoryCostLayer.unit_cost), 0
+        # Valuation on the SAME basis as /inventory/valuation and the inventory screen:
+        # each variant at its moving average, with its FIFO layers only as a fallback.
+        # Summing the layers here reported 10,026.00 on 622 pieces while the valuation
+        # route and the screen both said 228,485.67 for the same stock (measured live on
+        # fihrist.world) — two answers to one question on two screens of one shop.
+        valuation = (
+            await ValuationService.calculate_valuation(
+                session, tenant_id, warehouse_id=warehouse_id
             )
-        ).where(
-            InventoryCostLayer.tenant_id == tenant_id,
-            InventoryCostLayer.remaining_quantity > 0,
-        )
-        if warehouse_id:
-            q_val = q_val.where(InventoryCostLayer.warehouse_id == warehouse_id)
-
-        valuation = Decimal((await session.execute(q_val)).scalar() or 0).quantize(
-            Decimal("0.0001")
-        )
+        )["total_valuation"]
+        valuation = Decimal(valuation).quantize(Decimal("0.0001"))
 
         return {
             "on_hand": on_hand,

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import uuid
+from decimal import Decimal
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.catalog.service import CatalogService
@@ -169,3 +171,50 @@ async def test_apparel_insights_report(db: AsyncSession, tenant_ctx):
     # Topped up to its own level (3 - 2), never more, and the source stays above its level.
     assert rebalances[0]["suggested_transfer_quantity"] == 1
     assert rebalances[0]["reorder_level"] == 3
+
+
+@pytest.mark.asyncio
+async def test_stock_summary_uses_the_same_basis_as_the_valuation_route(
+    db: AsyncSession, tenant_ctx
+):
+    """One question, one answer: the summary and /inventory/valuation must agree.
+
+    Live on fihrist.world the summary said 10,026.00 while the valuation route and the
+    inventory screen both said 228,485.67 for the same 622 pieces, because the summary
+    summed the FIFO layers and everything else reads the moving average the shop keeps.
+    A variant whose moving average differs from its layers is the case that separates
+    the two bases, so it is the case pinned here.
+    """
+    tid = tenant_ctx.tenant_id
+    wh = await _warehouse(db, tid)
+
+    prod = await CatalogService.create_product(
+        db, tid, title="Basis Prod", slug=f"bs-{uuid.uuid4().hex[:8]}"
+    )
+    var = await CatalogService.add_variant(db, tid, prod.id, price="40.00")
+
+    await InventoryService.move(
+        db, tid, var.id, wh.id, direction="in", quantity=8, reason="purchase"
+    )
+    await ValuationService.create_cost_layer(
+        db, tid, variant_id=var.id, warehouse_id=wh.id, quantity=8, unit_cost="20.00"
+    )
+    # The shop's own moving average lives in variant_costs (only a receipt or the
+    # owner's cost route writes it), and here it differs from the FIFO layers on purpose.
+    await db.execute(
+        text(
+            "INSERT INTO variant_costs (id, tenant_id, variant_id, avg_cost) "
+            "VALUES (:id, :tid, :vid, :cost)"
+        ),
+        {"id": uuid.uuid4(), "tid": tid, "vid": var.id, "cost": Decimal("15.00")},
+    )
+    await db.flush()
+
+    summary = await InventoryReportingService.stock_summary(db, tid, warehouse_id=wh.id)
+    report = await ValuationService.calculate_valuation(db, tid, warehouse_id=wh.id)
+
+    # 8 pieces at the shop's own moving average of 15, not the layers' 20.
+    assert summary["total_valuation"] == pytest.approx(Decimal("120.00"))
+    assert summary["total_valuation"] == pytest.approx(Decimal(report["total_valuation"]))
+    # The FIFO ledger is still available, as its own figure.
+    assert Decimal(report["fifo_valuation"]) == pytest.approx(Decimal("160.00"))
