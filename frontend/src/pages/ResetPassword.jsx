@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { publicApi } from "@/lib/api";
 import { useI18n } from "@/lib/marketing-i18n";
+import { authErrorText } from "@/lib/errorMessages";
 
 const c = (ar, en) => ({ ar, en });
 const tx = (copy, locale) => copy[locale];
@@ -53,9 +54,14 @@ export default function ResetPassword() {
       setToken("");
     } catch (err) {
       const invalidLink = err?.code === "validation_error" || err?.status === 400;
-      setError(invalidLink
-        ? tx(c("الرابط غير صالح أو انتهت صلاحيته. اطلب رابطًا جديدًا.", "This reset link is invalid or expired. Request a new one."), locale)
-        : tx(c("تعذّر تحديث كلمة المرور الآن. حاول مرة أخرى.", "We couldn't update your password. Please try again."), locale));
+      const fallback = invalidLink
+        ? c("الرابط غير صالح أو انتهت صلاحيته. اطلب رابطًا جديدًا.", "This reset link is invalid or expired. Request a new one.")
+        : c("تعذّر تحديث كلمة المرور الآن. حاول مرة أخرى.", "We couldn't update your password. Please try again.");
+      setError(
+        authErrorText(err, { ar: tx(fallback, locale), en: fallback.en }, locale, {
+          validation_error: tx(fallback, locale),
+        }),
+      );
     } finally {
       setLoading(false);
     }

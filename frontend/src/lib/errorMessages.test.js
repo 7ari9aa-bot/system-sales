@@ -50,3 +50,55 @@ describe("auth error copy", () => {
     );
   });
 });
+
+describe("auth screens never print the server's own sentence", () => {
+  const pages = [
+    "Login.jsx",
+    "Register.jsx",
+    "VerifyEmail.jsx",
+    "ResetPassword.jsx",
+    "AcceptInvitation.jsx",
+    "ConfirmEmailChange.jsx",
+    "settings/ChangeEmail.jsx",
+  ];
+  const read = (name) => fs.readFileSync(path.resolve(__dirname, "../pages", name), "utf8");
+
+  it("no auth screen shows err.message straight from the API", () => {
+    for (const page of pages) {
+      const source = read(page);
+      expect(
+        /setError\(\s*err(\?)?\.message/.test(source),
+        `${page} prints the raw API sentence, which is English on a failure`,
+      ).toBe(false);
+      expect(
+        /\{\s*err(\?)?\.message\s*\}/.test(source),
+        `${page} renders the raw API sentence in JSX`,
+      ).toBe(false);
+    }
+  });
+
+  it("the invitation and reset screens go through the shared Arabic map", () => {
+    for (const page of ["AcceptInvitation.jsx", "ResetPassword.jsx"]) {
+      const source = read(page);
+      expect(source, `${page} does not import the map`).toContain("authErrorText");
+      expect(source, `${page} never calls the map`).toContain("authErrorText(");
+    }
+  });
+
+  it("a page can give a code its own wording", () => {
+    const error = Object.assign(new Error("invitation not found"), { code: "not_found" });
+    expect(
+      authErrorText(error, { ar: "خطأ", en: "Error" }, "ar", { not_found: "رابط الدعوة غير مكتمل." }),
+    ).toBe("رابط الدعوة غير مكتمل.");
+    expect(authErrorText(error, { ar: "خطأ", en: "Error" }, "ar")).toBe(
+      AUTH_ERROR_TEXT.not_found,
+    );
+  });
+
+  it("overrides never leak into the English locale", () => {
+    const error = Object.assign(new Error("invitation not found"), { code: "not_found" });
+    expect(
+      authErrorText(error, { ar: "خطأ", en: "Error" }, "en", { not_found: "رابط الدعوة غير مكتمل." }),
+    ).toBe("invitation not found");
+  });
+});

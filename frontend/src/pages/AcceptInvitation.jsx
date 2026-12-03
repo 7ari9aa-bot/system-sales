@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { UserPlus, Lock, UserRound, Loader2 } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
 import { api } from "@/lib/api";
+import { authErrorText } from "@/lib/errorMessages";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,6 +19,7 @@ const copy = {
     submit: "قبول الدعوة",
     working: "جارٍ قبول الدعوة…",
     invalid: "رابط الدعوة غير مكتمل أو منتهي الصلاحية.",
+    used: "تم استخدام هذه الدعوة بالفعل أو انتهت صلاحيتها. اطلب دعوة جديدة.",
     success: "تم قبول الدعوة. يمكنك تسجيل الدخول الآن.",
     login: "تسجيل الدخول",
   },
@@ -31,6 +33,7 @@ const copy = {
     submit: "Accept invitation",
     working: "Accepting invitation…",
     invalid: "The invitation link is incomplete or expired.",
+    used: "This invitation was already used or has expired. Ask for a new one.",
     success: "Invitation accepted. You can log in now.",
     login: "Log in",
   },
@@ -61,7 +64,14 @@ export default function AcceptInvitation() {
       setAccepted(true);
       setPassword("");
     } catch (err) {
-      setError(err?.message || tx.invalid);
+      setError(
+        authErrorText(
+          err,
+          { ar: tx.invalid, en: tx.invalid },
+          locale,
+          { not_found: tx.invalid, conflict: tx.used },
+        ),
+      );
     } finally {
       setLoading(false);
     }

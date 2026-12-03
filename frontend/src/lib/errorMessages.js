@@ -45,11 +45,13 @@ const ARABIC_LETTER = /[\u0600-\u06FF]/;
  * @param {unknown} error  an ApiError from src/lib/api.js (code + message)
  * @param {{ar: string, en: string}} copy  the page's own fallback pair
  * @param {"ar"|"en"} locale
+ * @param {Record<string, string>} [overrides]  page-specific Arabic wording for a code
+ *   (an invitation's 404 is not a missing record, it is a dead link)
  */
-export function authErrorText(error, copy, locale = "ar") {
+export function authErrorText(error, copy, locale = "ar", overrides = null) {
   const code = error && typeof error === "object" ? error.code : null;
   const message = error && typeof error === "object" ? error.message : null;
-  const known = code ? AUTH_ERROR_TEXT[code] : null;
+  const known = (code && overrides && overrides[code]) || (code ? AUTH_ERROR_TEXT[code] : null);
 
   if (locale === "en") {
     // English pages keep the server's precise message; it is the fallback pair
