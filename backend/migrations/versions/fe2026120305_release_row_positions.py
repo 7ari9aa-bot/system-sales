@@ -14,8 +14,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "fe2026120304"
-down_revision: str | None = "fe2026120303"
+revision: str = "fe2026120305"
+down_revision: str | None = "fe2026120304"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
