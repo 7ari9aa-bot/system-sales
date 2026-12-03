@@ -94,3 +94,42 @@
 - `/reports/profit/by-variantX`
 - `/reports/sell-throughX`
 - `/suppliers/X`
+
+## 2. مراجعة مسار `pos` — 10 سيناريوهات مقاسة حيًا (2026-12-03)
+
+القياس على fihrist.world بحساب المالك: وردية مفتوحة على تسجيل `MAIN` (`3e8147da`)، صنف
+`تيشيرت قطن رجالي` (SKU TSHIRT-M، سعر 149.99، متاح 38). كل صف = نداء حقيقي.
+
+| # | السيناريو | النداء | النتيجة | الحكم |
+|---|---|---|---|---|
+| 1 | بيع نقدي عادي | `POST /pos/registers/{r}/sales` qty 1 | **201** `ORD-20261203-454524` | ✅ |
+| 2 | خصم أكبر من إجمالي الفاتورة (999,999) | نفس النداء + `discount_total` | **400** «discount_total 999999.00 exceeds the order total 149.99 — a negative total is a refund» | ✅ |
+| 3 | خصم سطر 150% | `discount_pct: "150"` | **422** «discount_pct must be between 0 and 100» | ✅ |
+| 4 | كمية صفر | `quantity: 0` | **422** «Input should be greater than or equal to 1» | ✅ |
+| 5 | بيع 100,000 قطعة والمتاح 38 | `quantity: 100000` | **409** `insufficient_stock` «cannot reserve 100000 of variant … in warehouse …» | ✅ |
+| 6 | صنف غير موجود | `variant_id` عشوائي | **404** «variant … not found» | ✅ |
+| 7 | إعادة إرسال نفس الفاتورة بنفس `Idempotency-Key` | نداءين متتاليين | **201 ثم 201 بنفس `order_number` و`order_id`** | ✅ مفيش فاتورتين |
+| 8 | إرسال `payments` وتسجيل مش بيسجّل مدفوعات | `payments: [cash 10]` | **400** «this till does not record payments: turn on pos.take_payments or send no payments» | ✅ |
+| 9 | تعليق فاتورة ثم قراءتها | `POST /sessions/{s}/held-carts` ثم `GET` | **201** ثم **200** والفاتورة ظاهرة بكمية 2 | ✅ |
+| 10 | إلغاء بيع (void) | `POST /sessions/{s}/voids` بـ`order_id` | **201** ثم إعادة نفس الإلغاء **409** «this sale was already voided» | ✅ |
+
+### 2.1 المنظومة واحدة: أثر البيع والإلغاء على المخزون (مقاس حي)
+
+| اللحظة | on_hand | reserved | available |
+|---|---|---|---|
+| قبل أي بيع | 38 | 0 | 38 |
+| بعد بيعين (الأول + زوج الـidempotency = فاتورة واحدة) | 38 | 2 | 36 |
+| بعد إلغاء البيع الأول | 37 | 2 | 35 |
+
+البيع بيحجز (`reserved`) مش بيخصم من `on_hand` لحد التسوية، والإلغاء رجّع القطعة لـ`on_hand`.
+يعني سلسلة بيع ← مخزون ← وردية متسقة، ومفيش قطعة ضاعت ولا اتخصمت مرتين.
+
+### 2.2 فجوة مفتوحة تحتاج حساب كاشير (P1 محتملة)
+
+`pos.max_discount_pct` اتحفظ بـ**200** على القيمة 10 (القراءة الـeffective أكدت الحفظ)، لكن خصم
+**90%** على فاتورة 149.99 عدّى **201** بعد الحفظ. الاحتمالان: (أ) الحساب اللي بيسأل هو المالك
+ومالك المحل **معفى من السقف** بالتصميم (`discount_override`)، فالتجربة مش قادرة تثبت الإصلاح ولا
+الفشل؛ (ب) السقف مش بيتفرض فعلاً. الكود فيه `_ensure_within_discount_ceiling`
+(`service.py:1119`) و`_discount_ceiling` (`service.py:1096`) بيقرأ بروفايل ثم
+`pos.max_discount_pct`، فالمطلوب إعادة القياس بحساب **كاشير بلا `pos:override`** قبل الحكم.
+اترجعت القيمة لـ`None` بعد الاختبار.
