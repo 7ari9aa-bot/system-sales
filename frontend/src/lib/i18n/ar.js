@@ -370,7 +370,7 @@ export default {
   "salesAssistant.sendFailed": "لم تُرسل رسالتك. تحقق من الاتصال وأعد المحاولة، النص لا يزال في الخانة.",
   "salesAssistant.sendFailedNetwork": "مفيش اتصال بالسيرفر. النص لسه في الخانة، جرّب تاني لما الشبكة ترجع.",
   "salesAssistant.sendFailedTurn": "الرد فشل من عندنا مش من النت عندك. النص لسه في الخانة، دوس إرسال تاني.",
-  "salesAssistant.sendFailedBudget": "وصلت لحد الاستخدام المسموح دلوقتي. النص لسه في الخانة، جرّب بعد شوية.",
+  "salesAssistant.sendFailedBudget": "ميزانية المساعد لليوم خلصت — السقف بيتجدّد مع بداية يوم جديد، وتقدر ترفعه من إعدادات المحل. النص لسه في الخانة.",
   "salesAssistant.sendFailedPermission": "حسابك مش مسموح له يستخدم المساعد هنا. كلّم صاحب المحل.",
   "salesAssistant.sendFailedServer": "حصل خطأ في السيرفر عندنا. النص لسه في الخانة، جرّب بعد لحظة.",
   "salesAssistant.attach.button": "إرفاق ملف نصي",

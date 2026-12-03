@@ -311,6 +311,28 @@ async def _memory_reply(session, ctx, text: str) -> str | None:
     return await run_memory_command(OwnerMemoryService(session, ctx.tenant_id, user_id), command)
 
 
+def _owner_facing_failure(exc: BaseException) -> ConflictError:
+    """The failure the owner sees: keep the reason they can act on.
+
+    A spent AI budget is not a bug and not a transient blip — it is the shop's own
+    daily token ceiling, and the owner is the only one who can do anything about it.
+    Folding it into the generic «assistant turn failed» (measured live on
+    fihrist.world, 2026-12-03: every question answered 409 while the log said
+    ``AIBudgetExhaustedError``) told them to retry a call that cannot succeed until
+    the ceiling resets. Everything else keeps the generic, retry-shaped answer.
+    """
+    from app.modules.ai.budget import AIBudgetExhaustedError
+
+    if isinstance(exc, AIBudgetExhaustedError):
+        return AIBudgetExhaustedError(
+            "ميزانية المساعد اليومية للذكاء الاصطناعي خلصت — السقف بيتجدّد مع بداية "
+            "يوم جديد، أو ارفع سقف التوكنز من إعدادات المحل",
+            details={**getattr(exc, "details", {}), "reason": "ai_budget"},
+            retryable=False,
+        )
+    return ConflictError("assistant turn failed; retry is available")
+
+
 async def run_chat_turn(session, ctx, thread, *, on_delta=None) -> AIChatMessage:
     """Execute one assistant turn against the SI agent and persist the answer.
 
@@ -481,7 +503,7 @@ async def run_chat_turn(session, ctx, thread, *, on_delta=None) -> AIChatMessage
             type(exc).__name__,
         )
         await _mark_turn_failed(session, ctx.tenant_id, thread, assistant_id)
-        raise ConflictError("assistant turn failed; retry is available") from exc
+        raise _owner_facing_failure(exc) from exc
 
     phases["answer"] = int((time.perf_counter() - _mark) * 1000)
     _mark = time.perf_counter()

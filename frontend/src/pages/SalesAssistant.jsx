@@ -183,7 +183,16 @@ export default function SalesAssistant() {
           onDone: (message) => setStreamingText(message?.content ?? null),
         });
         if (out.streamed) {
-          if (!out.message) throw out.failure ?? new Error("stream_ended_without_an_answer");
+          if (!out.message) {
+            // السبب اللي السيرفر بعته (كود + حالة + جملة عربية) لازم يوصل لبانر الخطأ
+            // زي المسار العادي، مش يتحول لكلمة عامة: 429 «الميزانية» مش زي 409 «الدور فشل».
+            const failure = out.failure ?? {};
+            throw Object.assign(new Error(failure.message || "stream_ended_without_an_answer"), {
+              code: failure.code,
+              status: failure.status,
+              message: failure.message,
+            });
+          }
           return out.message;
         }
         // بروكسي بلع الستريم: نفس السؤال يروح للمسار العادي بدل ما الشاشة تفضل معلّقة.

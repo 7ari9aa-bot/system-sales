@@ -190,3 +190,36 @@ async def test_the_pipe_opens_before_the_model_writes_a_word(monkeypatch) -> Non
     assert "no-transform" in (await sales_router.stream_sales_chat_message(
         uuid.uuid4(), body, ctx
     )).headers["cache-control"]
+
+
+@pytest.mark.asyncio
+async def test_a_spent_budget_reaches_the_screen_as_the_budget(monkeypatch) -> None:
+    """The stream must carry the reason, not the exception's class name.
+
+    Measured live on fihrist.world (2026-12-03): every question answered
+    ``{"detail": "AIBudgetExhaustedError"}`` — an English class name the owner cannot act on,
+    while the ordinary route said «assistant turn failed; retry is available», which invites a
+    retry that cannot succeed until the shop's daily token ceiling resets.
+    """
+    from app.modules.ai.budget import AIBudgetExhaustedError
+
+    class _BudgetService(_FakeService):
+        async def run(self, *a, **kw):  # noqa: ANN002, ANN003
+            raise AIBudgetExhaustedError(
+                "ميزانية المساعد اليومية خلصت", details={"reason": "ai_budget"}
+            )
+
+    _install(monkeypatch, _BudgetService([], "", boom=False))
+    body = SimpleNamespace(content="؟", idempotency_key="k4")
+    ctx = SimpleNamespace(tenant_id=uuid.uuid4(), user=None)
+
+    frames = await _frames(
+        await sales_router.stream_sales_chat_message(uuid.uuid4(), body, ctx)
+    )
+
+    payload = [p for kind, p in frames if kind == "error"][0]
+    assert payload["code"] == "ai_budget_exhausted"
+    assert payload["status"] == 429
+    assert "ميزانية" in payload["message"]
+    # the class name stays for the log, not for the person
+    assert payload["detail"] == "AIBudgetExhaustedError"

@@ -437,7 +437,22 @@ async def stream_sales_chat_message(
                 )
         except Exception as exc:  # noqa: BLE001 - the client must be told, not left hanging
             logger.warning("chat.stream_failed tenant=%s", ctx.tenant_id, exc_info=True)
-            await queue.put(("error", {"detail": type(exc).__name__}))
+            # The reason, not the class name: a spent budget answered the owner with
+            # «AIBudgetExhaustedError» on the screen while the log named the cause. A
+            # DomainError already carries a code, a status and a sentence written for
+            # the merchant, so the frame carries them; anything else stays internal.
+            await queue.put(
+                (
+                    "error",
+                    {
+                        "code": getattr(exc, "code", "internal_error"),
+                        "status": getattr(exc, "http_status", 500),
+                        "message": getattr(exc, "message", None)
+                        or "assistant turn failed; retry is available",
+                        "detail": type(exc).__name__,
+                    },
+                )
+            )
         finally:
             await queue.put(None)
 

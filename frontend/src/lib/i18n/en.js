@@ -370,7 +370,7 @@ export default {
   "salesAssistant.sendFailed": "Your message wasn't sent. Check your connection and try again; your text is still in the box.",
   "salesAssistant.sendFailedNetwork": "No connection to the server. Your text is still in the box; try again when the network is back.",
   "salesAssistant.sendFailedTurn": "The reply failed on our side, not on your connection. Your text is still in the box; press send again.",
-  "salesAssistant.sendFailedBudget": "You've reached the usage limit for now. Your text is still in the box; try again shortly.",
+  "salesAssistant.sendFailedBudget": "The assistant's budget for today is spent. The ceiling resets at the start of a new day, and you can raise it in shop settings. Your text is still in the box.",
   "salesAssistant.sendFailedPermission": "Your account isn't allowed to use the assistant here. Ask the shop owner.",
   "salesAssistant.sendFailedServer": "The server hit an error on our side. Your text is still in the box; try again in a moment.",
   "salesAssistant.attach.button": "Attach a text file",
