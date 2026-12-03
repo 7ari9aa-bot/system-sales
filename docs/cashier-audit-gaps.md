@@ -279,3 +279,53 @@ material, status, warehouse_id` بس — مفيش `size` ولا `color`. وأي 
 ### فجوات
 - **P-01 (P2) — التكلفة مش بتتسجل عند إنشاء المنتج:** المنتج بيتعمل بسعر بيع بلا `cost`، و`avg_cost` فضل `None` لحد ما أمر شراء استلم. أي تقرير ربح قبل أول استلام بيحسب هامش 100% غلط. القرار المطلوب: حقل تكلفة في نموذج المنتج، أو تقرير يعلّم البنود اللي تكلفتها مجهولة بدل ما يفترض صفر.
 - **P-02 (P2) — `settlement` إجباري في مرتجع المورد:** لازم الشاشة تعرضه كاختيار ظاهر (cash/credit/replace) قبل الإرسال، وإلا الكاشير هياخد 422.
+
+## 7. جدول الفجوات النهائي P0/P1/P2
+
+مرتّب بالأثر. كل بند له دليل مقاس في الأقسام 2-6، والسيناريو المرتبط من `docs/cashier-scenarios.md`.
+
+| ID | الشدة | المسار | الدليل | السيناريو | سبب الجذر المقترح |
+|---|---|---|---|---|---|
+| C-01 | **P0** | `pos` / الدرج | `pay_out` 999,999 على درج فيه 50 رجع 201 والرصيد -999,949 | 18 | `cash-movements` بيسجل الحركة بلا مقارنة بـ`expected_cash` ولا تطبيق `pos.cash_movement_limit` |
+| I-01 | **P1** | `inventory.index` | `?size=M` رجع نفس الـ5 صفوف بلا فلترة | 25-26 | `stock_view.py:264-277` بلا size/color + FastAPI بيتجاهل الباراميتر المجهول |
+| C-02 | **P1** | `reports` | `daily?business_date=2026-12-03` رجع [] مع 9 فواتير | 39 | مصدر مختلف عن `close-preview` أو فرق توقيت |
+| D-01 | **P1** | `pos` | سقف خصم 10% محفوظ وخصم 90% عدّى | 2 | المالك معفى بـ`discount_override` — لازم حساب كاشير للحكم |
+| S-02 | **P1** | الإعدادات | 16/16 بيُحفظ، الأثر مقاس لإعداد واحد بس | 31-35 | غياب حساب كاشير للقياس |
+| G-01 | **P2** | كل الـAPI | أي باراميتر مجهول بيترجع 200 بدل رفض | كل | FastAPI default بلا تحقق |
+| S-01 | P2 | الإعدادات | `DELETE /settings/{key}` بلا جسم 422 | 34 | `ResetSettingRequest` بيلزم `scope` |
+| P-01 | P2 | `products.new` | `avg_cost` None لحد أول استلام | 21 | نموذج المنتج بلا حقل تكلفة |
+| P-02 | P2 | `supplier-returns` | 422 `body.settlement: Field required` | 30 | الشاشة لازم تعرض الاختيار |
+| I-02 | P2 | `inventory.stocktake` | العدّ والاعتماد مش مقاسين (جرد مفتوح قديم) | 22 | يحتاج جولة على الجرد المفتوح |
+| I-03 | P2 | `inventory.index` | كل المنتجات `season: None` | 24 | نقص بيانات إدخال |
+| C-03 | P2 | `reports` | `sales` 422 بلا since/until، `daily` 422 بلا business_date | 39 | عقد واضح — الواجهة لازم تبعتها دايماً |
+
+### 7.1 قائمة الفجوات الآلية (يستهلكها الهدف الثاني)
+
+```
+C-01 | P0 | pos/cash-drawer        | backend/app/modules/pos/router.py:cash-movements | cash-withdrawal-unbounded
+I-01 | P1 | inventory.index        | backend/app/modules/pos/stock_view.py:264-277     | stock-filter-size-color-missing
+C-02 | P1 | reports                | backend/app/modules/pos/router.py:reports-daily   | daily-report-empty-with-sales
+D-01 | P1 | pos                    | backend/app/modules/pos/service.py:1096,1119      | discount-ceiling-owner-exempt
+S-02 | P1 | settings               | backend/app/modules/settings/router.py:291        | settings-effect-unverified
+G-01 | P2 | api                    | backend/app/main.py:query-validation              | unknown-query-params-ignored
+S-01 | P2 | settings               | backend/app/modules/settings/router.py:384        | settings-reset-requires-body
+P-01 | P2 | products.new           | backend/app/modules/catalog/routers/_deps.py:72   | product-cost-not-captured
+P-02 | P2 | supplier-returns       | backend/app/modules/purchasing/router.py:489      | supplier-return-settlement-required
+I-02 | P2 | inventory.stocktake    | backend/app/modules/pos/stock_view.py:115-121     | stocktake-count-unmeasured
+I-03 | P2 | inventory.index        | data                                                   | season-data-empty
+C-03 | P2 | reports                | backend/app/modules/pos/router.py:860,878         | report-params-required
+```
+
+### 7.2 تغطية السيناريوهات الـ48 (حتى الآن)
+
+| المحور | مقاس | متبقي |
+|---|---|---|
+| أ. البيع 1-10 | 10 | 0 |
+| ب. المرتجعات والاستبدال 11-16 | 5 | 16 (مرتجع على فرع تاني) |
+| ج. الوردية والدرج 17-20 | 4 | 0 |
+| د. المخزون 21-30 | 9 | 22 (العدّ والاعتماد) |
+| هـ. الإعدادات 31-35 | 5 | 0 |
+| و. التقارير 36-40 | 2 | 3 |
+| ز. الصلاحيات والعزل 41-44 | 0 | 4 (محتاج حساب كاشير) |
+| ح. الفشل والحدود 45-48 | 2 | 2 |
+| **الإجمالي** | **37** | **11** |
