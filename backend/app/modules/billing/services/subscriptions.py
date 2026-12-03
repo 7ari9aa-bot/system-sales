@@ -21,6 +21,11 @@ from app.modules.billing.models import (
 
 from ._common import _DERIVED_USAGE
 
+#: The plan a lapsed subscription falls back to. `starter` is the free tier in the price list
+#: (`billing/markets.py`: starter, 0.0), so a cancelled or expired trial lands on it instead of
+#: on "no limits" (F-C-214).
+FREE_PLAN_CODE = "starter"
+
 
 class BillingService:
     """Subscription lifecycle, plan verification, and usage metering."""
@@ -116,6 +121,28 @@ class BillingService:
                 select(Subscription.id).where(Subscription.tenant_id == tenant_id).limit(1)
             )
         ).scalar_one_or_none() is not None
+
+    @staticmethod
+    async def effective_plan_code(session: AsyncSession, tenant_id: uuid.UUID) -> str | None:
+        """The plan a tenant is actually on, or None when it is not onboarded at all.
+
+        Three states, and F-C-214 is the reason they are told apart:
+
+        * a live subscription -> that plan;
+        * a subscription row in some other state (expired, cancelled) -> the FREE plan. "No live
+          subscription" used to mean "no limits", so a lapsed trial was the one moment limits
+          disappeared; expiry is the moment they must bite;
+        * no row at all -> None. A tenant that has never been sold anything is not a lapsed one
+          and keeps the not-yet-onboarded behaviour (unrestricted limits), which is what makes
+          switching enforcement on safe for a brand-new shop.
+        """
+        subscription = await BillingService.get_subscription(session, tenant_id)
+        if subscription is None:
+            if await BillingService.has_any_subscription(session, tenant_id):
+                return FREE_PLAN_CODE
+            return None
+        plan = await BillingService.plan_for(session, subscription)
+        return plan.code if plan is not None else None
 
     @staticmethod
     async def plan_exists(session: AsyncSession, plan_code: str) -> bool:
