@@ -106,3 +106,120 @@ async def test_the_footer_says_the_message_is_automatic(monkeypatch) -> None:
     html = captured["payload"]["html"]
     assert "رسالة آلية" in html
     assert "لا تُستقبل عليها ردود" in html
+
+
+@pytest.mark.asyncio
+async def test_invitation_email_is_arabic_and_names_the_workspace(monkeypatch) -> None:
+    sender, captured = _sender(monkeypatch)
+
+    await sender.send_invitation(
+        delivery_id=uuid.uuid4(),
+        recipient="new.member@example.com",
+        token="invite_token-1",
+        workspace_name="متجر النخبة",
+        inviter_name="سارة",
+        role_label="مدير",
+    )
+
+    payload = captured["payload"]
+    html = payload["html"]
+    text = payload["text"]
+
+    assert 'dir="rtl"' in html
+    assert 'lang="ar"' in html
+    assert _is_arabic(payload["subject"]), payload["subject"]
+    assert "متجر النخبة" in payload["subject"]
+    assert "متجر النخبة" in html and "متجر النخبة" in text
+    assert "سارة" in html
+    assert "/accept-invitation#token=invite_token-1" in html
+    assert "/accept-invitation#token=invite_token-1" in text
+    assert "سبعة أيام" in text
+    assert "Accept invitation" not in html + text
+
+
+@pytest.mark.asyncio
+async def test_invitation_escapes_user_supplied_names(monkeypatch) -> None:
+    sender, captured = _sender(monkeypatch)
+
+    await sender.send_invitation(
+        delivery_id=uuid.uuid4(),
+        recipient="new.member@example.com",
+        token="t",
+        workspace_name='<script>alert("x")</script>',
+        inviter_name="<b>اسم</b>",
+    )
+
+    html = captured["payload"]["html"]
+    assert "<script>" not in html
+    assert "&lt;script&gt;" in html
+    assert "<b>اسم</b>" not in html
+
+
+@pytest.mark.asyncio
+async def test_new_device_alert_is_arabic_and_links_to_sessions(monkeypatch) -> None:
+    sender, captured = _sender(monkeypatch)
+
+    await sender.send_new_device_alert(
+        delivery_id=uuid.uuid4(),
+        recipient="merchant@example.com",
+        device_label="Chrome على ويندوز",
+        when_text="القاهرة",
+    )
+
+    payload = captured["payload"]
+    html = payload["html"]
+    text = payload["text"]
+
+    assert 'dir="rtl"' in html
+    assert 'lang="ar"' in html
+    assert _is_arabic(payload["subject"]), payload["subject"]
+    assert "Chrome على ويندوز" in html
+    assert "/settings?tab=security" in html
+    assert "/settings?tab=security" in text
+    assert "غيّر كلمة المرور" in text
+    assert "New sign-in" not in html + text
+
+
+@pytest.mark.asyncio
+async def test_password_changed_email_is_arabic_and_has_no_button(monkeypatch) -> None:
+    sender, captured = _sender(monkeypatch)
+
+    await sender.send_password_changed(
+        delivery_id=uuid.uuid4(), recipient="merchant@example.com"
+    )
+
+    payload = captured["payload"]
+    html = payload["html"]
+    text = payload["text"]
+
+    assert 'dir="rtl"' in html
+    assert 'lang="ar"' in html
+    assert _is_arabic(payload["subject"]), payload["subject"]
+    assert "أُنهيت كل الجلسات" in html
+    assert "<a href=" not in html
+    assert "Password changed" not in html + text
+
+
+@pytest.mark.asyncio
+async def test_delivery_failure_notice_is_arabic(monkeypatch) -> None:
+    sender, captured = _sender(monkeypatch)
+
+    await sender.send_delivery_failure_notice(
+        delivery_id=uuid.uuid4(),
+        recipient="owner@fihrist.world",
+        queue_label="تأكيد البريد",
+        failures=7,
+        window_text="آخر ساعة",
+    )
+
+    payload = captured["payload"]
+    html = payload["html"]
+    text = payload["text"]
+
+    assert 'dir="rtl"' in html
+    assert _is_arabic(payload["subject"]), payload["subject"]
+    assert "7" in html
+    assert "تأكيد البريد" in html
+    assert "آخر ساعة" in text
+    assert "Resend" in text
+    assert "Delivery failed" not in html + text

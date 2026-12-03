@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from html import escape as _escape
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
@@ -36,29 +37,72 @@ _ARABIC_EMAIL_SHELL = """<!doctype html>
 <body style="margin:0;padding:24px;background:#f6f6f4;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#1c1c1a;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;">
 <tr><td style="padding:32px;text-align:right;">
-<p style="margin:0 0 8px;font-size:14px;color:#6b6b66;">فهرست</p>
+<p style="margin:0 0 8px;font-size:14px;color:#6b6b66;">{brand}</p>
 <h1 style="margin:0 0 16px;font-size:22px;line-height:1.6;">{title}</h1>
 <p style="margin:0 0 24px;font-size:16px;line-height:1.9;color:#3a3a36;">{intro}</p>
-<p style="margin:0 0 24px;"><a href="{url}" style="display:inline-block;background:#1c1c1a;color:#ffffff;text-decoration:none;padding:14px 28px;border-radius:10px;font-size:16px;">{button}</a></p>
+{button_block}
 <p style="margin:0;font-size:14px;line-height:1.9;color:#6b6b66;">{note}</p>
 <p style="margin:24px 0 0;font-size:12px;line-height:1.8;color:#8a8a84;border-top:1px solid #e6e6e2;padding-top:16px;">هذه رسالة آلية من فهرست ولا تُستقبل عليها ردود. إن لم تكن أنت من طلب هذا، فتجاهل الرسالة ولن يتغير شيء في حسابك.</p>
 </td></tr></table>
 </body></html>"""
 
 
-def _auth_email_html(*, title: str, intro: str, button_label: str, url: str, note: str) -> str:
+_DEFAULT_BRAND = "فهرست"
+
+
+def _auth_email_html(
+    *,
+    title: str,
+    intro: str,
+    note: str,
+    url: str = "",
+    button_label: str = "",
+    brand: str = _DEFAULT_BRAND,
+) -> str:
     """The one Arabic RTL shell every account-security email is rendered in.
 
     One table with inline styles because mail clients strip <style>. ``dir`` and
     ``lang`` sit on the root so the text aligns from the right before any style
     applies, and the footer states that the message is automatic so nobody
-    replies into a mailbox that is never read.
+    replies into a mailbox that is never read. ``url`` is optional because an
+    alert (a new device, a changed password) asks for no click; when it is given
+    the button block is the only element carrying it.
     """
+    button_block = ""
+    if url and button_label:
+        button_block = (
+            '<p style="margin:0 0 24px;"><a href="'
+            + url
+            + '" style="display:inline-block;background:#1c1c1a;color:#ffffff;'
+            'text-decoration:none;padding:14px 28px;border-radius:10px;font-size:16px;">'
+            + button_label
+            + "</a></p>"
+        )
     return _ARABIC_EMAIL_SHELL.format(
-        title=title, intro=intro, button=button_label, url=url, note=note
+        brand=brand,
+        title=title,
+        intro=intro,
+        button_block=button_block,
+        note=note,
     )
 
 
+def _plain_body(
+    *,
+    title: str,
+    intro: str,
+    note: str = "",
+    url: str = "",
+    button_label: str = "",
+) -> str:
+    """The text/plain alternative: same words, link spelled out in full."""
+    lines = [title, "", intro]
+    if url:
+        lines += ["", f"{button_label}: {url}" if button_label else url]
+    if note:
+        lines += ["", note]
+    lines += ["", "هذه رسالة آلية من فهرست ولا تُستقبل عليها ردود."]
+    return "\n".join(lines)
 
 
 @dataclass(frozen=True, slots=True)
@@ -176,6 +220,165 @@ class ResendEmailSender:
             "subject": subject,
             "html": html,
             "text": text,
+        }
+        await self._send(delivery_id=delivery_id, payload=payload)
+
+    async def send_invitation(
+        self,
+        *,
+        delivery_id: uuid.UUID,
+        recipient: str,
+        token: str,
+        workspace_name: str,
+        inviter_name: str = "",
+        role_label: str = "",
+    ) -> None:
+        """The invitation the matrix says never existed (row 11.3).
+
+        The workspace name is the brand line, because the recipient is joining
+        that workspace, not browsing a generic product page.
+        """
+        settings = get_settings()
+        if not settings.auth_email_delivery_configured:
+            raise EmailDeliveryError("email delivery is not configured", retryable=True)
+
+        accept_url = (
+            f"{settings.frontend_public_url.rstrip('/')}/accept-invitation"
+            f"#token={quote(token, safe='')}"
+        )
+        workspace = _escape(workspace_name)
+        title = f"دعوة للانضمام إلى {workspace}"
+        invited_by = f"دعاك {_escape(inviter_name)} " if inviter_name else "وصلتك دعوة "
+        role = f" بدور {_escape(role_label)}" if role_label else ""
+        intro = (
+            f"{invited_by}للانضمام إلى {workspace} في فهرست{role}. اضغط الزر أدناه "
+            "لقبول الدعوة، وسيُطلب منك إنشاء كلمة مرور إن لم يكن لديك حساب."
+        )
+        note = (
+            "الدعوة صالحة لمدة سبعة أيام. إن لم تكن تتوقع هذه الدعوة فتجاهل الرسالة، "
+            "ولن يُنشأ لك أي حساب."
+        )
+        payload = {
+            "from": settings.email_from,
+            "to": [recipient],
+            "subject": title,
+            "html": _auth_email_html(
+                title=title,
+                intro=intro,
+                note=note,
+                url=accept_url,
+                button_label="قبول الدعوة",
+                brand=workspace,
+            ),
+            "text": _plain_body(
+                title=title,
+                intro=intro,
+                note=note,
+                url=accept_url,
+                button_label="قبول الدعوة",
+            ),
+        }
+        await self._send(delivery_id=delivery_id, payload=payload)
+
+    async def send_new_device_alert(
+        self,
+        *,
+        delivery_id: uuid.UUID,
+        recipient: str,
+        device_label: str,
+        when_text: str = "",
+    ) -> None:
+        """Tells the owner a session opened somewhere new, with a way to review it."""
+        settings = get_settings()
+        if not settings.auth_email_delivery_configured:
+            raise EmailDeliveryError("email delivery is not configured", retryable=True)
+
+        security_url = f"{settings.frontend_public_url.rstrip('/')}/settings?tab=security"
+        device = _escape(device_label)
+        when = f" في {_escape(when_text)}" if when_text else ""
+        title = "تسجيل دخول من جهاز جديد"
+        intro = (
+            f"سُجّل الدخول إلى حسابك من جهاز جديد: {device}{when}. إن كنت أنت من سجّل "
+            "الدخول فلا حاجة لأي إجراء."
+        )
+        note = (
+            "إن لم تكن أنت، فغيّر كلمة المرور فورًا وأنهِ الجلسات الأخرى من صفحة الأمان "
+            "في إعداداتك."
+        )
+        payload = {
+            "from": settings.email_from,
+            "to": [recipient],
+            "subject": title,
+            "html": _auth_email_html(
+                title=title,
+                intro=intro,
+                note=note,
+                url=security_url,
+                button_label="مراجعة جلساتي",
+            ),
+            "text": _plain_body(
+                title=title,
+                intro=intro,
+                note=note,
+                url=security_url,
+                button_label="مراجعة جلساتي",
+            ),
+        }
+        await self._send(delivery_id=delivery_id, payload=payload)
+
+    async def send_password_changed(
+        self, *, delivery_id: uuid.UUID, recipient: str
+    ) -> None:
+        """Confirms a password change the user may not have made."""
+        settings = get_settings()
+        if not settings.auth_email_delivery_configured:
+            raise EmailDeliveryError("email delivery is not configured", retryable=True)
+
+        title = "تم تغيير كلمة المرور"
+        intro = (
+            "تم تغيير كلمة المرور لحسابك، وأُنهيت كل الجلسات الأخرى على الأجهزة "
+            "المتبقية. إن كنت أنت من قام بالتغيير فلا حاجة لأي إجراء."
+        )
+        note = (
+            "إن لم تكن أنت، فاستعد حسابك فورًا من صفحة نسيت كلمة المرور، وتواصل معنا "
+            "من نفس البريد."
+        )
+        payload = {
+            "from": settings.email_from,
+            "to": [recipient],
+            "subject": title,
+            "html": _auth_email_html(title=title, intro=intro, note=note),
+            "text": _plain_body(title=title, intro=intro, note=note),
+        }
+        await self._send(delivery_id=delivery_id, payload=payload)
+
+    async def send_delivery_failure_notice(
+        self,
+        *,
+        delivery_id: uuid.UUID,
+        recipient: str,
+        queue_label: str,
+        failures: int,
+        window_text: str,
+    ) -> None:
+        """Warns the owner when the queue keeps failing, instead of failing silently."""
+        settings = get_settings()
+        if not settings.auth_email_delivery_configured:
+            raise EmailDeliveryError("email delivery is not configured", retryable=True)
+
+        title = "تعذّر إرسال رسائل الحساب"
+        intro = (
+            f"فشل إرسال {failures} رسالة من نوع {_escape(queue_label)} خلال "
+            f"{_escape(window_text)}. الطابور يعيد المحاولة تلقائيًا، لكن استمرار الفشل "
+            "يعني أن المستخدمين لا يستلمون روابط التأكيد والاستعادة."
+        )
+        note = "افحص مفتاح Resend والبريد المرسل الموثّق في إعدادات الخادم."
+        payload = {
+            "from": settings.email_from,
+            "to": [recipient],
+            "subject": title,
+            "html": _auth_email_html(title=title, intro=intro, note=note),
+            "text": _plain_body(title=title, intro=intro, note=note),
         }
         await self._send(delivery_id=delivery_id, payload=payload)
 
