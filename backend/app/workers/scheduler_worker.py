@@ -115,7 +115,10 @@ RECURRING_JOBS: dict[str, tuple[timedelta, dict]] = {
 async def _deliver_password_reset_email() -> int:
     from app.modules.identity.email_delivery import PasswordResetEmailDelivery
 
-    return await PasswordResetEmailDelivery.run_once()
+    count = await PasswordResetEmailDelivery.run_once()
+    if count:
+        logger.info("auth.password_reset_email_sent count=%s", count)
+    return count
 
 
 async def _deliver_email_verification_email() -> int:
@@ -124,7 +127,10 @@ async def _deliver_email_verification_email() -> int:
     # tenant/user GUC and must run as a global sweeper.
     from app.modules.identity.email_delivery import EmailVerificationEmailDelivery
 
-    return await EmailVerificationEmailDelivery.run_once()
+    count = await EmailVerificationEmailDelivery.run_once()
+    if count:
+        logger.info("auth.email_verification_email_sent count=%s", count)
+    return count
 
 
 async def _execute_account_closures() -> int:
@@ -140,6 +146,15 @@ async def _deliver_email_change_email() -> int:
     from app.modules.identity.email_delivery import EmailChangeEmailDelivery
 
     return await EmailChangeEmailDelivery.run_once()
+
+
+async def _deliver_invitation_email() -> int:
+    # The invitation row stores only the digest, so this queue is the sole path
+    # a link can reach the invited inbox by. Global like the other delivery
+    # sweeps: it claims leased rows by id and binds no tenant GUC.
+    from app.modules.identity.email_delivery import InvitationEmailDelivery
+
+    return await InvitationEmailDelivery.run_once()
 
 
 async def _lock_expired_trials() -> int:
@@ -239,6 +254,7 @@ GLOBAL_SWEEPERS: dict[str, tuple[timedelta, Callable[[], object]]] = {
     "password_reset_email": (timedelta(seconds=5), _deliver_password_reset_email),
     "email_verification_email": (timedelta(seconds=5), _deliver_email_verification_email),
     "email_change_email": (timedelta(seconds=5), _deliver_email_change_email),
+    "invitation_email": (timedelta(seconds=5), _deliver_invitation_email),
     "account_closure_sweep": (timedelta(minutes=15), _execute_account_closures),
     "offboarding.purge": (timedelta(hours=1), _purge_expired_offboarding_tenants),
     # A free trial that ran out unpaid closes the business API (sign-in and billing stay open).
@@ -854,6 +870,18 @@ class SchedulerWorker(StreamWorker):
 
     async def run(self) -> None:  # noqa: D102 — override: poll loop, no streams
         logger.info("scheduler.started consumer=%s", self.name)
+        # Say out loud whether this process is allowed to touch a provider. Every
+        # auth-email sweeper returns 0 in silence when it is not, so "no mail and
+        # no error" used to be indistinguishable from "no mail to send".
+        from app.core.config import get_settings
+
+        _settings = get_settings()
+        logger.info(
+            "scheduler.email_delivery configured=%s sender=%s public_url=%s",
+            _settings.auth_email_delivery_configured,
+            _settings.email_from or "-",
+            _settings.frontend_public_url or "-",
+        )
         self._running = True
         while self._running:
             # Bootstrap is RETRIED, not attempted once. It used to run once inside
