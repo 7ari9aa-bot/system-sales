@@ -46,3 +46,36 @@ GET /activity           → 500
 3. **E-01** — توصيل `refund_cash_only` بمسار المرتجع.
 4. **F-01** — قراءة `/roles/me` في أزرار الكاشير.
 5. **G-02** — تحديد مصدر تقرير الربح أو شيل المسار الميت.
+
+---
+
+# نشر وتحقق حي بعد الإصلاحات (deploy-verify)
+
+**SHA المنشور:** `42f6b88d` (كود `d55bb77a` + `7539bec8` + التوثيق) — منشور بالـAPI على
+`system-sales` (build `premium-anchor-688`) و`system-workers` (build `snowy-silver-4155`).
+
+| الفحص | النتيجة |
+|---|---|
+| `deployedSHA` على الخدمتين | `42f6b88d16aa` على الاتنين ✅ |
+| بودات شغالة | `system-sales-866b46db7c-9cjmf` و`system-workers-664b89d965-2gn6s` — TASK_RUNNING، والبودات القديمة KILLED ✅ |
+| `/readyz` | `{"ready":true,"checks":{"database":"ok","redis":"ok"}}` ✅ |
+| الميجريشنز | البود الجديد شغّل alembic الساعة 05:02:17 (`Context impl PostgresqlImpl` / `Will assume transactional DDL`) وبلا أي `Running upgrade` = القاعدة على head بالفعل، وبعدها `Application startup complete` ✅ |
+| مسار محمي بلا توكن | `GET /activity` → **403** (`missing bearer token`) · `POST /inventory/movements` → **403** ✅ |
+
+## إعادة قياس 5 عمليات حرجة (توكن المالك، بعد النشر)
+
+| # | العملية | النتيجة | الدليل |
+|---|---|---|---|
+| 1 | `GET /activity?kinds=shift` | **200** (كان 500) | 5 صفوف ورديات، منهم **2 بـ`amount: null`** — الرقم الغلط اللي كان بيوقع الطلب |
+| 2 | `GET /activity` بلا `limit` | **200** (كان 500) | الافتراضي بقى سليم |
+| 3 | `GET /pos/stock` | **200** | صفوف مخزون فيها `variant_id`/`product_id` |
+| 4 | `GET /pos/reports/daily?business_date=2026-12-03` | **200** | `invoice_count:10`, `sales_total:"1094.93"`, `returns_count:3`, `returns_total:"449.97"` |
+| 5 | `GET /settings/effective` | **200** | الإعدادات بقيمها و`scope` |
+| — | `GET /roles/me` | **200** | `role_code:owner` + قائمة الصلاحيات |
+
+**ملاحظة على #4:** المسار لسه بيرفض بلا `business_date` (**422**) — دي الفجوة **C-03** المسجّلة ومفتوحة،
+مش ارتداد من الإصلاحات.
+
+**توكن الموظف:** توكن `cashier.audit` انتهى (JWT عمره 30 دقيقة) فإعادة إثبات 403 للموظف على
+`POST /inventory/movements` محتاجة توكن جديد؛ إثباتها الحي موجود في `cashier-audit-gaps.md` (403 في نفس اليوم)
+والبوابة نفسها متأكدة بـ403 بلا توكن.
