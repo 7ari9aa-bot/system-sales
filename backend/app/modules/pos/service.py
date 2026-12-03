@@ -21,7 +21,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from types import SimpleNamespace
 from uuid import UUID
 
-from sqlalchemy import case, delete, func, or_, select
+from sqlalchemy import and_, case, delete, func, or_, select
 from sqlalchemy import text as sa_text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -2652,6 +2652,58 @@ class PosService(PosReceiptReads):
     # ----------------------------------------------------- daily projection --
 
     @staticmethod
+    async def _day_rollup(
+        session: AsyncSession, tenant_id: UUID, session_ids: list[UUID]
+    ) -> dict:
+        """Invoices, returns and taxes for a set of shifts, from the ledgers.
+
+        The single arithmetic behind both the event-fed projection and the live read, so a day
+        that is still open and the same day after it closes cannot disagree.
+        """
+        from app.modules.orders.models import Order
+
+        invoice_count, sales_total, taxes_total = (
+            await session.execute(
+                select(
+                    func.count(PosReceipt.id),
+                    func.coalesce(func.sum(Order.grand_total), 0),
+                    func.coalesce(func.sum(Order.tax_total), 0),
+                )
+                .select_from(PosReceipt)
+                .join(Order, Order.id == PosReceipt.order_id)
+                .where(
+                    PosReceipt.tenant_id == tenant_id,
+                    PosReceipt.session_id.in_(session_ids),
+                    PosReceipt.kind == "sale",
+                    # Voided invoices are history, not takings: the day's rollup is what the
+                    # owner compares against the bank, so it counts what was actually sold.
+                    Order.status != "cancelled",
+                )
+            )
+        ).one()
+        returns_count, returns_total = (
+            await session.execute(
+                select(
+                    func.count(func.distinct(PosReturnLine.receipt_id)),
+                    func.coalesce(func.sum(PosReturnLine.refund_total), 0),
+                )
+                .select_from(PosReturnLine)
+                .join(PosReceipt, PosReceipt.id == PosReturnLine.receipt_id)
+                .where(
+                    PosReturnLine.tenant_id == tenant_id,
+                    PosReceipt.session_id.in_(session_ids),
+                )
+            )
+        ).one()
+        return {
+            "invoice_count": int(invoice_count),
+            "sales_total": to_money(sales_total, "sales_total"),
+            "taxes_total": to_money(taxes_total, "taxes_total"),
+            "returns_count": int(returns_count),
+            "returns_total": to_money(returns_total, "returns_total"),
+        }
+
+    @staticmethod
     async def upsert_daily_projection(
         session: AsyncSession, tenant_id: UUID, *, business_date: date
     ) -> int:
@@ -2663,7 +2715,6 @@ class PosService(PosReceiptReads):
         construction (§190: an event-fed projection, never a core column).
         """
         from app.modules.analytics.timekit import resolve_timezone
-        from app.modules.orders.models import Order
 
         shop_tz = resolve_timezone(await PosService._shop_timezone(session, tenant_id))
         day_sessions = (
@@ -2695,50 +2746,18 @@ class PosService(PosReceiptReads):
         written = 0
         for register_id, sessions in by_register.items():
             session_ids = [s.id for s in sessions]
-            invoice_count, sales_total, taxes_total = (
-                await session.execute(
-                    select(
-                        func.count(PosReceipt.id),
-                        func.coalesce(func.sum(Order.grand_total), 0),
-                        func.coalesce(func.sum(Order.tax_total), 0),
-                    )
-                    .select_from(PosReceipt)
-                    .join(Order, Order.id == PosReceipt.order_id)
-                    .where(
-                        PosReceipt.tenant_id == tenant_id,
-                        PosReceipt.session_id.in_(session_ids),
-                        PosReceipt.kind == "sale",
-                        # Voided invoices are history, not takings: the day's rollup is what the
-                        # owner compares against the bank, so it counts what was actually sold.
-                        Order.status != "cancelled",
-                    )
-                )
-            ).one()
-            returns_count, returns_total = (
-                await session.execute(
-                    select(
-                        func.count(func.distinct(PosReturnLine.receipt_id)),
-                        func.coalesce(func.sum(PosReturnLine.refund_total), 0),
-                    )
-                    .select_from(PosReturnLine)
-                    .join(PosReceipt, PosReceipt.id == PosReturnLine.receipt_id)
-                    .where(
-                        PosReturnLine.tenant_id == tenant_id,
-                        PosReceipt.session_id.in_(session_ids),
-                    )
-                )
-            ).one()
+            rollup = await PosService._day_rollup(session, tenant_id, session_ids)
             session.add(
                 PosDailySales(
                     tenant_id=tenant_id,
                     business_date=business_date,
                     register_id=register_id,
                     session_count=len(session_ids),
-                    invoice_count=int(invoice_count),
-                    returns_count=int(returns_count),
-                    sales_total=to_money(sales_total, "sales_total"),
-                    returns_total=to_money(returns_total, "returns_total"),
-                    taxes_total=to_money(taxes_total, "taxes_total"),
+                    invoice_count=rollup["invoice_count"],
+                    returns_count=rollup["returns_count"],
+                    sales_total=rollup["sales_total"],
+                    returns_total=rollup["returns_total"],
+                    taxes_total=rollup["taxes_total"],
                     # Nothing is counted any more: old columns stay (history kept), zero/empty.
                     variance_total=Decimal("0"),
                     by_method=[],
@@ -3012,18 +3031,97 @@ class PosService(PosReceiptReads):
         *,
         business_date: date,
         register_id: UUID | None = None,
-    ) -> list[PosDailySales]:
-        """The projection's read side: one row per register for the date."""
-        query = select(PosDailySales).where(
-            PosDailySales.tenant_id == tenant_id,
-            PosDailySales.business_date == business_date,
+    ) -> list[dict]:
+        """One row per register for the date, never a lagging figure.
+
+        A day that is over is read from its projection. The day the shop is still trading cannot
+        be read from there: the projection is fed by the ``pos.session.closed`` event, so it held
+        this morning's closed shift and silently left out the drawer the cashier is ringing on
+        right now (measured live: the report repeated 10 invoices / 1094.93 while the same day's
+        close-preview showed 15 / 1198.94). A day that has not ended is therefore computed from
+        the ledgers of every shift on it, open or closed, with the arithmetic the projection uses.
+        """
+        from app.modules.analytics.timekit import resolve_timezone
+
+        shop_tz = resolve_timezone(await PosService._shop_timezone(session, tenant_id))
+        today = (
+            await session.execute(select(func.date(func.timezone(shop_tz, func.now()))))
+        ).scalar_one()
+
+        if business_date < today:
+            query = select(PosDailySales).where(
+                PosDailySales.tenant_id == tenant_id,
+                PosDailySales.business_date == business_date,
+            )
+            if register_id is not None:
+                query = query.where(PosDailySales.register_id == register_id)
+            rows = (
+                (await session.execute(query.order_by(PosDailySales.register_id.asc())))
+                .scalars()
+                .all()
+            )
+            return [
+                {
+                    "business_date": str(row.business_date),
+                    "register_id": str(row.register_id),
+                    "session_count": row.session_count,
+                    "invoice_count": row.invoice_count,
+                    "returns_count": row.returns_count,
+                    "sales_total": str(row.sales_total),
+                    "returns_total": str(row.returns_total),
+                    "taxes_total": str(row.taxes_total),
+                }
+                for row in rows
+            ]
+
+        # A closed shift belongs to the day it closed, an open one to the day it opened, exactly
+        # the rule the close event uses to stamp the projection's business date.
+        day_sessions = (
+            (
+                await session.execute(
+                    select(PosSession).where(
+                        PosSession.tenant_id == tenant_id,
+                        or_(
+                            and_(
+                                PosSession.status == "CLOSED",
+                                func.date(func.timezone(shop_tz, PosSession.closed_at))
+                                == business_date,
+                            ),
+                            and_(
+                                PosSession.status != "CLOSED",
+                                func.date(func.timezone(shop_tz, PosSession.opened_at))
+                                == business_date,
+                            ),
+                        ),
+                    )
+                )
+            )
+            .scalars()
+            .all()
         )
-        if register_id is not None:
-            query = query.where(PosDailySales.register_id == register_id)
-        rows = (
-            (await session.execute(query.order_by(PosDailySales.register_id.asc()))).scalars().all()
-        )
-        return list(rows)
+        by_register: dict[UUID, list[UUID]] = {}
+        for pos_session in day_sessions:
+            if register_id is not None and pos_session.register_id != register_id:
+                continue
+            by_register.setdefault(pos_session.register_id, []).append(pos_session.id)
+
+        out: list[dict] = []
+        for day_register_id in sorted(by_register):
+            ids = by_register[day_register_id]
+            rollup = await PosService._day_rollup(session, tenant_id, ids)
+            out.append(
+                {
+                    "business_date": str(business_date),
+                    "register_id": str(day_register_id),
+                    "session_count": len(ids),
+                    "invoice_count": rollup["invoice_count"],
+                    "returns_count": rollup["returns_count"],
+                    "sales_total": str(rollup["sales_total"]),
+                    "returns_total": str(rollup["returns_total"]),
+                    "taxes_total": str(rollup["taxes_total"]),
+                }
+            )
+        return out
 
     # ------------------------------------------------------- receipt email ----
 

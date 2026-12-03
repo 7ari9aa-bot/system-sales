@@ -889,19 +889,7 @@ async def daily_report(
     rows = await PosService.daily_report(
         ctx.session, ctx.tenant_id, business_date=day, register_id=register_id
     )
-    return [
-        {
-            "business_date": str(r.business_date),
-            "register_id": str(r.register_id),
-            "session_count": r.session_count,
-            "invoice_count": r.invoice_count,
-            "returns_count": r.returns_count,
-            "sales_total": str(r.sales_total),
-            "returns_total": str(r.returns_total),
-            "taxes_total": str(r.taxes_total),
-        }
-        for r in rows
-    ]
+    return rows
 
 
 @router.get("/reports/cashier-custody")
