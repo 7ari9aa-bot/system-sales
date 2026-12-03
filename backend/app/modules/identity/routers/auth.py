@@ -263,6 +263,13 @@ async def me(user: CurrentUserDep, session: DbSession):
         is_platform_admin=full.is_platform_admin,
         avatar_url=avatar.read_url(full.avatar_url),
         mfa_enabled=await is_mfa_enabled(session, user_id=user.id),
+        # The proven-inbox flag is answered here too. It was left out of this
+        # builder alone, so /auth/me reported every account as unverified even
+        # when the row said otherwise: the schema default answered instead of
+        # the row. The person's own screen reads this endpoint, not /users/me.
+        email_verified=bool(full.email_verified),
+        phone=full.phone,
+        job_title=full.job_title,
         tenants=[
             schemas.CurrentTenant(
                 id=t.id,
@@ -453,6 +460,9 @@ async def accept_invitation(body: schemas.AcceptInvitationRequest, session: DbSe
         email=user.email,
         full_name=user.full_name,
         is_platform_admin=user.is_platform_admin,
+        email_verified=bool(user.email_verified),
+        phone=user.phone,
+        job_title=user.job_title,
         tenants=[
             schemas.CurrentTenant(
                 id=t.id, name=t.name, slug=t.slug, role_code=role, currency=t.currency
