@@ -39,9 +39,22 @@ Provider split agreed with the owner:
 
 ### Wave 0 — foundation (no keys needed)
 
-- Provider interface plus Resend adapter plus a dry-run adapter.
-- `EMAIL_MODE=dry_run|allowlist|live` so staging and tests cannot mail a real
-  address.
+- [x] **Provider interface plus Resend adapter plus a dry-run adapter.**
+  `backend/app/core/email_provider.py` holds `EmailProvider`, `EmailMessage`,
+  `ProviderCapabilities`, `ResendProvider` and `DryRunProvider`. The live account
+  mail path (`ResendEmailSender._send`) now renders copy and hands an
+  `EmailMessage` to `ResendProvider`, so the interface is on the production path
+  and not a parallel abstraction. Failure classification is explicit:
+  `retryable` for backpressure (408/409/425/429/5xx), terminal for a refusal
+  (4xx), and `unknown=True` for a network error, which is the case that must
+  never be retried through a second provider. `verify_connection()` reads
+  `GET /domains` instead of sending mail. 17 tests in
+  `backend/tests/test_email_provider.py`, plus the existing account-mail suites
+  (54 passed, 17 skipped) still pass. Production check pending the deploy.
+- [ ] `EMAIL_MODE=dry_run|allowlist|live` so staging and tests cannot mail a real
+  address. `DryRunProvider` exists and is tested; the switch that selects it is
+  the next item.
+
 - `purpose` and `priority` on the existing queue; dispatch attempt table;
   idempotency index.
 

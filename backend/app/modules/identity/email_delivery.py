@@ -18,6 +18,7 @@ from sqlalchemy import or_, select, update
 
 from app.core.config import get_settings
 from app.core.db import SessionLocal
+from app.core.email_provider import EmailMessage, EmailProviderError, ResendProvider
 from app.core.secrets import get_envelope_store
 from app.modules.identity.models import (
     EmailChangeToken,
@@ -121,7 +122,13 @@ class EmailDeliveryError(RuntimeError):
 
 
 class ResendEmailSender:
-    """Minimal server-side Resend adapter for account recovery messages."""
+    """Account-mail copy, sent through the provider seam.
+
+    The HTTP call lives in :class:`app.core.email_provider.ResendProvider`; this
+    class owns only what FIHRIST says and to whom. Keeping the two apart is what
+    lets a dry run or a second provider exist without touching Arabic copy or the
+    retry policy of the queue behind it.
+    """
 
     def __init__(self, client_factory=httpx.AsyncClient) -> None:
         self._client_factory = client_factory
@@ -384,31 +391,24 @@ class ResendEmailSender:
         await self._send(delivery_id=delivery_id, payload=payload)
 
     async def _send(self, *, delivery_id: uuid.UUID, payload: dict) -> None:
-        settings = get_settings()
-        try:
-            async with self._client_factory(timeout=httpx.Timeout(10.0, connect=3.0)) as client:
-                response = await client.post(
-                    _RESEND_EMAILS_URL,
-                    headers={
-                        "Authorization": f"Bearer {settings.resend_api_key}",
-                        # Retries after a network timeout must not send the
-                        # same message more than once.
-                        "Idempotency-Key": str(delivery_id),
-                    },
-                    json=payload,
-                )
-        except httpx.HTTPError as exc:
-            raise EmailDeliveryError("resend network error", retryable=True) from exc
-
-        if response.is_success:
-            return
-        retryable = response.status_code in {408, 409, 425, 429} or response.status_code >= 500
-        # Do not persist or log the provider response body; it may echo
-        # recipient data or credential-adjacent request details.
-        raise EmailDeliveryError(
-            f"resend rejected delivery (http {response.status_code})",
-            retryable=retryable,
+        message = EmailMessage(
+            to=payload["to"][0],
+            subject=payload["subject"],
+            html=payload["html"],
+            text=payload["text"],
+            from_address=payload["from"],
+            idempotency_key=str(delivery_id),
+            reply_to=payload.get("reply_to"),
         )
+        # Built per send so a key rotated in the environment is picked up by a
+        # long-running worker without a restart.
+        provider = ResendProvider(
+            api_key=get_settings().resend_api_key, client_factory=self._client_factory
+        )
+        try:
+            await provider.send(message)
+        except EmailProviderError as exc:
+            raise EmailDeliveryError(str(exc), retryable=exc.retryable) from exc
 
 
 class PasswordResetEmailDelivery:
