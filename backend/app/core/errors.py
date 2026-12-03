@@ -60,9 +60,14 @@ class DomainError(Exception):
         *,
         details: dict[str, Any] | None = None,
         retryable: bool | None = None,
+        retry_after_seconds: float | None = None,
     ) -> None:
         self.message = message or self.default_message
         self.details: dict[str, Any] = dict(details or {})
+        # Only a rate limit knows when the caller may try again. Carried on the
+        # exception so the handler can emit the standard header without the
+        # router having to build a response by hand.
+        self.retry_after_seconds = retry_after_seconds
         # None → inherit the class default; explicit True/False wins.
         self.retryable = self.retryable if retryable is None else retryable
         super().__init__(self.message)
@@ -193,6 +198,24 @@ def build_error_envelope(
     return body
 
 
+def retry_after_seconds(exc: DomainError) -> int | None:
+    """The whole seconds to advertise in ``Retry-After``, or ``None``.
+
+    At least one second: ``Retry-After: 0`` tells a client to retry immediately,
+    which is exactly what a limiter is trying to prevent.
+    """
+    hint = getattr(exc, "retry_after_seconds", None)
+    if hint is None:
+        return None
+    return max(1, int(round(hint)))
+
+
+def error_headers(exc: DomainError) -> dict[str, str]:
+    """Response headers an error contract requires (today: ``Retry-After``)."""
+    seconds = retry_after_seconds(exc)
+    return {"Retry-After": str(seconds)} if seconds is not None else {}
+
+
 def build_error_body(exc: DomainError, request_id: str | None = None) -> dict[str, Any]:
     """Unified error body: ``{error: {code, message, retryable, request_id}}`` plus ``details``.
 
@@ -201,10 +224,16 @@ def build_error_body(exc: DomainError, request_id: str | None = None) -> dict[st
     keeps the English line: that is what logs and tests key on, and it never
     changes shape under them.
     """
-    return build_error_envelope(
+    body = build_error_envelope(
         exc.code,
         arabic_for(exc.message) or exc.message,
         retryable=exc.retryable,
         request_id=request_id,
         details=exc.details if exc.expose_details else None,
     )
+    # A throttled client needs the wait even when the internal details stay
+    # internal; this is the one detail that is always for the caller.
+    seconds = retry_after_seconds(exc)
+    if seconds is not None:
+        body["retry_after"] = seconds
+    return body

@@ -96,4 +96,5 @@ async def check_email_quota(
         raise RateLimitExceededError(
             "too many requests for this address",
             details={"tier": "preauth_email", "retry_after": round(int(retry_ms) / 1000, 1)},
+            retry_after_seconds=int(retry_ms) / 1000,
         )

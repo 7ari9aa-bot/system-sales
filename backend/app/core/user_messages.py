@@ -109,6 +109,13 @@ ARABIC_MESSAGES: dict[str, str] = {
     "If the account exists, password reset instructions will be sent shortly.": (
         "إذا كان البريد مرتبطًا بحساب فستصلك خطوات إعادة التعيين قريبًا."
     ),
+    # Throttling. These reach a person mid-flow, so they say what happened and
+    # what to do, never how the limit is computed.
+    "too many requests for this address": (
+        "طلبت رسائل كثيرة لهذا البريد في وقت قصير. انتظر قليلًا ثم حاول مرة أخرى."
+    ),
+    "rate limit exceeded": "المحاولات كثيرة في وقت قصير. انتظر قليلًا ثم حاول مرة أخرى.",
+    "try again later": "الخدمة مزدحمة الآن. حاول مرة أخرى بعد قليل.",
 }
 
 

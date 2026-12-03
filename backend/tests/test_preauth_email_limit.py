@@ -90,3 +90,55 @@ def test_invitation_accept_uses_the_strict_bucket() -> None:
 def test_the_mail_endpoints_use_the_strict_bucket() -> None:
     for path in ("/auth/register", "/auth/resend-verification", "/auth/password-reset/request"):
         assert _bucket_for("/api/v1" + path)[0] == "auth", path
+
+
+# --- The 429 a person actually receives -------------------------------------
+#
+# The quota raised a correct status with an English sentence and dropped its
+# retry hint (``details`` stay internal), so the screen said "Rate limit
+# exceeded" and the client had nothing to back off with. These pin the contract.
+
+
+def test_the_throttle_message_a_person_reads_is_arabic() -> None:
+    from app.core.errors import build_error_body
+
+    exc = RateLimitExceededError(
+        "too many requests for this address", retry_after_seconds=42
+    )
+    body = build_error_body(exc)
+    message = body["error"]["message"]
+    assert any("\u0600" <= ch <= "\u06ff" for ch in message)
+    # The canonical English stays on the exception for logs.
+    assert exc.message == "too many requests for this address"
+
+
+def test_a_throttled_client_is_told_how_long_to_wait() -> None:
+    from app.core.errors import build_error_body, error_headers
+
+    exc = RateLimitExceededError("too many requests for this address", retry_after_seconds=42.4)
+    assert build_error_body(exc)["retry_after"] == 42
+    assert error_headers(exc) == {"Retry-After": "42"}
+
+
+def test_the_wait_is_never_zero() -> None:
+    from app.core.errors import error_headers
+
+    # Sub-second remainders round down to zero, and "Retry-After: 0" invites the
+    # immediate retry the limiter exists to stop.
+    exc = RateLimitExceededError("rate limit exceeded", retry_after_seconds=0.2)
+    assert error_headers(exc) == {"Retry-After": "1"}
+
+
+def test_an_error_without_a_wait_carries_no_header() -> None:
+    from app.core.errors import build_error_body, error_headers
+
+    exc = RateLimitExceededError("rate limit exceeded")
+    assert error_headers(exc) == {}
+    assert "retry_after" not in build_error_body(exc)
+
+
+def test_the_middleware_throttle_lines_are_arabic_too() -> None:
+    from app.core.user_messages import arabic_for
+
+    for line in ("rate limit exceeded", "try again later"):
+        assert arabic_for(line), line

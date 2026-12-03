@@ -31,6 +31,7 @@ from app.core.errors import (
     ValidationError,
     build_error_body,
     build_error_envelope,
+    error_headers,
     correlation_id_contextvar,
     request_id_contextvar,
     retryable_for_status,
@@ -346,6 +347,7 @@ def _exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=exc.http_status,
             content=build_error_body(exc, request_id=request_id_contextvar.get()),
+            headers=error_headers(exc) or None,
         )
 
     @app.exception_handler(PermissionError)
