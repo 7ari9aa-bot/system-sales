@@ -488,6 +488,10 @@ class PosService(PosReceiptReads):
             session, tenant_id, "pos.cash_movement_limit", pos_session
         )
         PosService._assert_within_cash_movement_limit(amt, limit)
+        if direction == "out":
+            # Cash leaving the drawer cannot be more than the drawer holds: a bigger pay-out
+            # books a negative expected cash the close can never reconcile.
+            await PosService._ensure_drawer_holds_cash(session, tenant_id, pos_session, amt)
         movement = PosCashMovement(
             tenant_id=tenant_id,
             session_id=session_id,
@@ -944,6 +948,53 @@ class PosService(PosReceiptReads):
         if cap > 0 and amount > cap:
             raise ValidationError(
                 f"amount {amount} is above the shop's cash movement limit of {cap}"
+            )
+
+    @staticmethod
+    async def _drawer_cash(
+        session: AsyncSession, tenant_id: UUID, pos_session: PosSession
+    ) -> Decimal:
+        """The cash the drawer physically holds, from its own ledger.
+
+        Opening float plus every ledger row: cash sales and pay-ins in, cash refunds, pay-outs
+        and drops out. Never a stored figure, so a missing row shows up as a shortage instead of
+        being hidden.
+        """
+        rows = (
+            await session.execute(
+                select(
+                    PosCashMovement.direction, PosCashMovement.reason, PosCashMovement.amount
+                ).where(
+                    PosCashMovement.tenant_id == tenant_id,
+                    PosCashMovement.session_id == pos_session.id,
+                )
+            )
+        ).all()
+        return expected_drawer_cash(
+            opening_float=to_money(pos_session.opening_float, "opening_float"),
+            movements=[(r[0], r[1], Decimal(str(r[2]))) for r in rows],
+        )
+
+    @staticmethod
+    async def _ensure_drawer_holds_cash(
+        session: AsyncSession, tenant_id: UUID, pos_session: PosSession, amount: Decimal
+    ) -> None:
+        """Refuse to take more cash out than the drawer holds.
+
+        A pay-out or a drop is money leaving the till. If it is bigger than what the ledger says
+        is in there, expected cash goes negative and the close books a shortage the cashier never
+        caused. Gated on the till taking payments: a till that records no money has no drawer
+        figure to overdraw, and refusing there would block a movement nobody measures.
+        """
+        drawer_on = bool(
+            await PosService._setting(session, tenant_id, "pos.take_payments", pos_session)
+        )
+        if not drawer_on:
+            return
+        available = await PosService._drawer_cash(session, tenant_id, pos_session)
+        if amount > available:
+            raise ConflictError(
+                f"cannot take {amount} out of the drawer: it holds {available}"
             )
 
     @staticmethod
@@ -1994,20 +2045,7 @@ class PosService(PosReceiptReads):
         the bank slip and the transfers with the account.
         """
         pos_session = await PosService._get_session(session, tenant_id, session_id)
-        rows = (
-            await session.execute(
-                select(
-                    PosCashMovement.direction, PosCashMovement.reason, PosCashMovement.amount
-                ).where(
-                    PosCashMovement.tenant_id == tenant_id,
-                    PosCashMovement.session_id == pos_session.id,
-                )
-            )
-        ).all()
-        expected = expected_drawer_cash(
-            opening_float=to_money(pos_session.opening_float, "opening_float"),
-            movements=[(r[0], r[1], Decimal(str(r[2]))) for r in rows],
-        )
+        expected = await PosService._drawer_cash(session, tenant_id, pos_session)
         sold_order_ids = list(
             (
                 await session.execute(

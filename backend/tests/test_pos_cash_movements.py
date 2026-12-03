@@ -338,3 +338,114 @@ async def test_handover_wrong_holder_refused_without_override(db, tenant_ctx) ->
         shift_override=True,
     )
     assert updated.cashier_user_id == target_user.id
+
+
+# ---------------------------------------------------------------- B-01 ----
+# A pay-out or a drop cannot take more cash out of the till than the drawer holds: the close
+# arithmetic would go negative and book a shortage nobody caused.
+
+from tests.test_pos_take_payments import _sell, _shop  # noqa: E402
+
+
+async def _drawer_shift(db, tenant_ctx, *, take_payments=True):
+    """A till whose trading day is open with a 200.00 float (the cashier's start of day)."""
+    register, variant, customer = await _shop(db, tenant_ctx, take_payments=take_payments)
+    shift = await PosService._today_session(db, tenant_ctx.tenant_id, register)
+    return shift, register, variant, customer
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reason", ["pay_out", "cash_drop"])
+async def test_cash_leaving_above_the_drawer_is_refused(db, tenant_ctx, reason) -> None:
+    shift, register, variant, customer = await _drawer_shift(db, tenant_ctx)
+    await _sell(
+        db, tenant_ctx, register, variant, customer, [{"method": "cash", "amount": "100.00"}]
+    )
+    before = await PosService.drawer_summary(db, tenant_ctx.tenant_id, shift.id)
+    assert before["expected_cash"] == "300.00"  # 200 float + 100 cash sale
+
+    with pytest.raises(ConflictError, match="out of the drawer"):
+        await PosService.add_cash_movement(
+            db,
+            tenant_ctx.tenant_id,
+            shift.id,
+            direction="out",
+            reason=reason,
+            amount="300.01",
+            actor_user_id=tenant_ctx.user.id,
+        )
+
+    after = await PosService.drawer_summary(db, tenant_ctx.tenant_id, shift.id)
+    assert after["expected_cash"] == "300.00"  # nothing left the drawer
+    rows = await PosService.list_cash_movements(db, tenant_ctx.tenant_id, shift.id)
+    assert [r.reason for r in rows] == ["cash_sale"]
+
+
+@pytest.mark.asyncio
+async def test_the_whole_drawer_may_be_taken_out(db, tenant_ctx) -> None:
+    shift, _register, _variant, _customer = await _drawer_shift(db, tenant_ctx)
+
+    movement = await PosService.add_cash_movement(
+        db,
+        tenant_ctx.tenant_id,
+        shift.id,
+        direction="out",
+        reason="pay_out",
+        amount="200.00",
+        actor_user_id=tenant_ctx.user.id,
+    )
+
+    assert movement.amount == Decimal("200.00")
+    summary = await PosService.drawer_summary(db, tenant_ctx.tenant_id, shift.id)
+    assert summary["expected_cash"] == "0.00"
+
+
+@pytest.mark.asyncio
+async def test_the_guard_counts_the_cash_a_sale_brought_in(db, tenant_ctx) -> None:
+    """The float alone is not the answer: cash a sale took is in the drawer and may go out."""
+    shift, register, variant, customer = await _drawer_shift(db, tenant_ctx)
+    with pytest.raises(ConflictError, match="out of the drawer"):
+        await PosService.add_cash_movement(
+            db,
+            tenant_ctx.tenant_id,
+            shift.id,
+            direction="out",
+            reason="pay_out",
+            amount="250.00",
+            actor_user_id=tenant_ctx.user.id,
+        )
+
+    await _sell(
+        db, tenant_ctx, register, variant, customer, [{"method": "cash", "amount": "100.00"}]
+    )
+    movement = await PosService.add_cash_movement(
+        db,
+        tenant_ctx.tenant_id,
+        shift.id,
+        direction="out",
+        reason="pay_out",
+        amount="250.00",
+        actor_user_id=tenant_ctx.user.id,
+    )
+
+    assert movement.amount == Decimal("250.00")
+    summary = await PosService.drawer_summary(db, tenant_ctx.tenant_id, shift.id)
+    assert summary["expected_cash"] == "50.00"  # 200 + 100 - 250
+
+
+@pytest.mark.asyncio
+async def test_a_till_that_records_no_money_can_still_move_cash(db, tenant_ctx) -> None:
+    """No payments means no drawer figure, so the guard stays out of the way."""
+    shift, _register, _variant, _customer = await _drawer_shift(db, tenant_ctx, take_payments=False)
+
+    movement = await PosService.add_cash_movement(
+        db,
+        tenant_ctx.tenant_id,
+        shift.id,
+        direction="out",
+        reason="pay_out",
+        amount="500.00",
+        actor_user_id=tenant_ctx.user.id,
+    )
+
+    assert movement.amount == Decimal("500.00")
