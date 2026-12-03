@@ -311,7 +311,7 @@ async def _memory_reply(session, ctx, text: str) -> str | None:
     return await run_memory_command(OwnerMemoryService(session, ctx.tenant_id, user_id), command)
 
 
-async def run_chat_turn(session, ctx, thread) -> AIChatMessage:
+async def run_chat_turn(session, ctx, thread, *, on_delta=None) -> AIChatMessage:
     """Execute one assistant turn against the SI agent and persist the answer.
 
     The assistant row is durable (status=generating) before the model call;
@@ -462,6 +462,11 @@ async def run_chat_turn(session, ctx, thread) -> AIChatMessage:
                 actor_permissions=getattr(ctx, "permission_codes", None),
                 # WHOSE notes to show. The asker's own, from the session, never a client id.
                 user_id=getattr(getattr(ctx, "user", None), "id", None),
+                # The answer round writes into this sink as it is generated, so a caller that
+                # is holding a connection open can show the words instead of a spinner. The
+                # stored answer is still the authority: whatever the numbers gate changes is
+                # what the row ends up saying, and the caller is told the final text too.
+                on_delta=on_delta,
             )
             # the summary is written while the row is still generating, before it is completed
             await chat_trace.finish(phases)

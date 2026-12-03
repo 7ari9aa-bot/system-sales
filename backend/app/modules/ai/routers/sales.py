@@ -1,11 +1,14 @@
 """AI sales routes — sales analyses, deep analyses, and merchant sales chat."""
 
+import asyncio
+import json
 import logging
 import uuid
 from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Query
+from fastapi.responses import StreamingResponse
 
 from app.core.db import bind_tenant
 from app.modules.ai.agents.sales_intelligence.agent import (
@@ -301,6 +304,102 @@ async def send_sales_chat_message(
         )
         # Serialised INSIDE the session: the row is detached once it closes.
         return SalesChatMessageOut.model_validate(turn.message)
+
+
+@router.post("/sales-chat/threads/{thread_id}/messages/stream")
+async def stream_sales_chat_message(
+    thread_id: uuid.UUID, body: SalesChatMessageSendRequest, ctx: AnalyticsAICtx
+) -> StreamingResponse:
+    """The same turn as ``POST .../messages``, delivered while it is being written.
+
+    Why: on a measured production turn the answer was finished at 4.2 s but the person saw
+    nothing until 6.3 s, because nothing left the server until the whole completion had arrived,
+    been validated and been committed. OpenAI's latency guide is explicit that streaming does not
+    shorten an answer, it moves what the reader waits for onto the first token — 1.76 s on that
+    same trace. So the write-out round hands every fragment here, and the frames are:
+
+    * ``event: delta`` — a piece of the answer, shown as it arrives;
+    * ``event: done`` — the STORED message as JSON. Always the authority: if the numbers gate
+      changed the draft, this is the corrected text, and a client replaces what it was showing
+      rather than keeping a number the server refused;
+    * ``event: error`` — the turn failed; nothing was stored, the same shape as the JSON route.
+
+    The answer is persisted exactly once, by the turn, whether or not anyone is still listening:
+    a client that closes the tab loses the picture, never the record or the cost row.
+    """
+    queue: asyncio.Queue = asyncio.Queue()
+
+    async def on_delta(text: str) -> None:
+        await queue.put(("delta", {"text": text}))
+
+    async def run() -> None:
+        try:
+            async with turn_session(ctx.tenant_id) as session:
+                thread = await chat_service.get_thread(session, ctx, thread_id)
+                user_row, created = await chat_service.append_user_message(
+                    session,
+                    ctx,
+                    thread,
+                    content=body.content,
+                    idempotency_key=body.idempotency_key,
+                )
+                await session.commit()
+                await bind_tenant(session, ctx.tenant_id)
+                if not created:
+                    reply = await chat_service.get_assistant_reply_for(
+                        session, ctx, thread, user_seq=user_row.sequence_no
+                    )
+                    if reply is not None:
+                        await queue.put(
+                            (
+                                "done",
+                                SalesChatMessageOut.model_validate(reply).model_dump(mode="json"),
+                            )
+                        )
+                        return
+                turn = await AssistantTurnService().run(
+                    session,
+                    ctx,
+                    thread,
+                    AssistantTurnInput(
+                        tenant_id=ctx.tenant_id, thread_id=thread.id, modality=TEXT
+                    ),
+                    on_delta=on_delta,
+                )
+                await queue.put(
+                    (
+                        "done",
+                        SalesChatMessageOut.model_validate(turn.message).model_dump(mode="json"),
+                    )
+                )
+        except Exception as exc:  # noqa: BLE001 - the client must be told, not left hanging
+            logger.warning("chat.stream_failed tenant=%s", ctx.tenant_id, exc_info=True)
+            await queue.put(("error", {"detail": type(exc).__name__}))
+        finally:
+            await queue.put(None)
+
+    task = asyncio.create_task(run())
+
+    async def frames():
+        try:
+            while True:
+                item = await queue.get()
+                if item is None:
+                    break
+                kind, payload = item
+                yield f"event: {kind}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+        finally:
+            # The reader went away (closed tab, navigated off). The turn still owns its own
+            # session and finishes the write; cancelling here would throw away a paid answer
+            # the owner already asked for. Only the delivery stops.
+            if not task.done():
+                await asyncio.shield(asyncio.gather(task, return_exceptions=True))
+
+    return StreamingResponse(
+        frames(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.post(

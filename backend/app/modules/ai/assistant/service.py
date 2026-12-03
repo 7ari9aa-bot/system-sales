@@ -38,7 +38,9 @@ class ThreadMismatch(ValidationError):
 class AssistantTurnService:
     """One turn, one conversation, one runtime — for every modality."""
 
-    async def run(self, session, ctx, thread, turn: AssistantTurnInput) -> AssistantTurnResult:
+    async def run(
+        self, session, ctx, thread, turn: AssistantTurnInput, *, on_delta=None
+    ) -> AssistantTurnResult:
         """Answer one turn on ``thread`` and say which conversation answered.
 
         The thread is the authority: it already carries the agent the shop chose
@@ -57,7 +59,7 @@ class AssistantTurnService:
         # through the router, so a module-level import would be a cycle.
         from app.modules.ai.chat.turns import run_chat_turn
 
-        message = await run_chat_turn(session, ctx, thread)
+        message = await run_chat_turn(session, ctx, thread, on_delta=on_delta)
         logger.info(
             "assistant.turn modality=%s thread=%s message=%s voice_session=%s",
             turn.modality,
