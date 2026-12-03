@@ -414,6 +414,47 @@ class ResendEmailSender:
             raise EmailDeliveryError(str(exc), retryable=exc.retryable) from exc
 
 
+
+    async def send_email_change_confirm(
+        self, *, delivery_id: uuid.UUID, recipient: str, token: str, side: str
+    ) -> None:
+        """One half of an address change: the old inbox is told it is leaving,
+        the new inbox is told it is arriving. Both carry the same link shape."""
+        settings = get_settings()
+        if not settings.auth_email_delivery_configured:
+            raise EmailDeliveryError("email delivery is not configured", retryable=True)
+
+        url = (
+            f"{settings.frontend_public_url.rstrip('/')}/confirm-email-change"
+            f"#token={quote(token, safe='')}"
+        )
+        if side == "new":
+            title = "تأكيد عنوان البريد الجديد"
+            intro = (
+                "طُلب تغيير عنوان البريد الإلكتروني لحسابك إلى هذا العنوان. "
+                "اضغط الزر لتأكيد أن هذا الصندوق لك."
+            )
+            button = "أؤكد هذا العنوان"
+        else:
+            title = "تأكيد نقل الحساب من هذا العنوان"
+            intro = (
+                "طُلب نقل حسابك إلى عنوان بريد آخر. اضغط الزر لتأكيد أنك أنت من طلب النقل. "
+                "إن لم تكن أنت، فتجاهل الرسالة وغيّر كلمة مرورك."
+            )
+            button = "أؤكد طلب النقل"
+        note = "الرابط صالح ٢٤ ساعة، ويُطبَّق التغيير بعد تأكيد العنوانين معًا."
+        payload = {
+            "from": settings.email_from,
+            "to": [recipient],
+            "subject": title,
+            "html": _auth_email_html(
+                title=title, intro=intro, note=note, url=url, button_label=button
+            ),
+            "text": _plain_body(title=title, intro=intro, note=note, url=url),
+        }
+        await self._send(delivery_id=delivery_id, payload=payload)
+
+
 class PasswordResetEmailDelivery:
     """Leased, at-least-once email queue consumer started by SchedulerWorker."""
 
@@ -737,47 +778,6 @@ async def _record_token_delivery_failure(
                 return
             delay_seconds = min(15 * (2 ** max(row.attempts - 1, 0)), 900)
             row.next_attempt_at = now + timedelta(seconds=delay_seconds)
-
-
-    async def send_email_change_confirm(
-        self, *, delivery_id: uuid.UUID, recipient: str, token: str, side: str
-    ) -> None:
-        """One half of an address change: the old inbox is told it is leaving,
-        the new inbox is told it is arriving. Both carry the same link shape."""
-        settings = get_settings()
-        if not settings.auth_email_delivery_configured:
-            raise EmailDeliveryError("email delivery is not configured", retryable=True)
-
-        url = (
-            f"{settings.frontend_public_url.rstrip('/')}/confirm-email-change"
-            f"#token={quote(token, safe='')}"
-        )
-        if side == "new":
-            title = "تأكيد عنوان البريد الجديد"
-            intro = (
-                "طُلب تغيير عنوان البريد الإلكتروني لحسابك إلى هذا العنوان. "
-                "اضغط الزر لتأكيد أن هذا الصندوق لك."
-            )
-            button = "أؤكد هذا العنوان"
-        else:
-            title = "تأكيد نقل الحساب من هذا العنوان"
-            intro = (
-                "طُلب نقل حسابك إلى عنوان بريد آخر. اضغط الزر لتأكيد أنك أنت من طلب النقل. "
-                "إن لم تكن أنت، فتجاهل الرسالة وغيّر كلمة مرورك."
-            )
-            button = "أؤكد طلب النقل"
-        note = "الرابط صالح ٢٤ ساعة، ويُطبَّق التغيير بعد تأكيد العنوانين معًا."
-        payload = {
-            "from": settings.email_from,
-            "to": [recipient],
-            "subject": title,
-            "html": _auth_email_html(
-                title=title, intro=intro, note=note, url=url, button_label=button
-            ),
-            "text": _plain_body(title=title, intro=intro, note=note, url=url),
-        }
-        await self._send(delivery_id=delivery_id, payload=payload)
-
 
 class EmailChangeEmailDelivery:
     """Leased consumer for the two links of an address change.
