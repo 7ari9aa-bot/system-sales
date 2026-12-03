@@ -369,7 +369,7 @@ async def send_sales_chat_message(
     return out
 
 
-@router.post("/sales-chat/threads/{thread_id}/messages/stream")
+@router.post("/sales-chat/threads/{thread_id}/messages/stream", dependencies=_GATE)
 async def stream_sales_chat_message(
     thread_id: uuid.UUID, body: SalesChatMessageSendRequest, ctx: AnalyticsAICtx
 ) -> StreamingResponse:
