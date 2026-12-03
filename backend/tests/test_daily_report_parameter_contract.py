@@ -34,9 +34,14 @@ async def test_start_and_end_are_refused_by_name(kwargs) -> None:
 
 
 async def test_a_missing_date_says_which_parameter_to_send() -> None:
+    # The sentence is Arabic in the API itself (the shop reads it), so the guard checks that it
+    # names the parameter and its format instead of pinning an English phrase.
     with pytest.raises(ValidationError) as err:
         await daily_report(ctx=_Ctx())
-    assert "business_date is required" in str(err.value)
+    message = str(err.value)
+    assert "business_date" in message
+    assert "YYYY-MM-DD" in message
+    assert "مطلوب" in message
 
 
 async def test_a_bad_date_says_the_format() -> None:
