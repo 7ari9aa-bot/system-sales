@@ -863,6 +863,7 @@ class SchedulerWorker(StreamWorker):
     def __init__(self, bus) -> None:
         super().__init__(bus)
         self._global_sweeper_last_run: dict[str, float] = {}
+        self._sweeper_heartbeat_at: float = 0.0
 
     async def handle(self, event: Event) -> None:
         # The scheduler does not consume stream events; run() drives polling.
@@ -911,6 +912,7 @@ class SchedulerWorker(StreamWorker):
 
         now_monotonic = time.monotonic()
         processed = 0
+        ran: list[str] = []
         for name, (interval, handler) in GLOBAL_SWEEPERS.items():
             last_run = self._global_sweeper_last_run.get(name)
             if last_run is not None and now_monotonic - last_run < interval.total_seconds():
@@ -918,10 +920,21 @@ class SchedulerWorker(StreamWorker):
             # Mark due before calling. A failing maintenance action must not
             # create a hot loop; the normal interval retries it.
             self._global_sweeper_last_run[name] = now_monotonic
+            ran.append(name)
             try:
                 processed += int(await handler() or 0)
             except Exception:  # noqa: BLE001 — one global task cannot kill scheduling
                 logger.exception("scheduler.global_sweeper_failed name=%s", name)
+        # A once-a-minute heartbeat: without it, "the sweeper never ran" and
+        # "the sweeper ran and found nothing" are the same silence, which is how
+        # queued auth mail sat undelivered with a healthy-looking log.
+        if now_monotonic - self._sweeper_heartbeat_at > 60:
+            self._sweeper_heartbeat_at = now_monotonic
+            logger.info(
+                "scheduler.sweepers_ran ran=%s processed=%s",
+                ",".join(ran) or "-",
+                processed,
+            )
         return processed
 
     async def _poll_once(self) -> int:
