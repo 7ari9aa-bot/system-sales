@@ -31,8 +31,8 @@ from app.core.errors import (
     ValidationError,
     build_error_body,
     build_error_envelope,
-    error_headers,
     correlation_id_contextvar,
+    error_headers,
     request_id_contextvar,
     retryable_for_status,
 )
@@ -295,8 +295,49 @@ def _error_request_id(request: Request) -> str | None:
     return getattr(request.state, "request_id", None) or request_id_contextvar.get()
 
 
+# رسائل التحقق بتتولد إنجليزي من FastAPI/pydantic، والمستخدم عربي. السطر البشري بيتترجم
+# للفصحى، بينما ``detail`` المنظّم يفضل زي ما هو إنجليزي للأجهزة والاختبارات.
+_ARABIC_VALIDATION: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"^Field required$"), "حقل مطلوب"),
+    (re.compile(r"^String should have at least (\d+) characters?$"),
+     "يجب ألا يقل النص عن {0} أحرف"),
+    (re.compile(r"^String should have at most (\d+) characters?$"),
+     "يجب ألا يزيد النص عن {0} حرفًا"),
+    (re.compile(r"^Input should be a valid integer.*$"), "يجب أن يكون عددًا صحيحًا"),
+    (re.compile(r"^Input should be a valid number.*$"), "يجب أن يكون رقمًا"),
+    (re.compile(r"^Input should be a valid boolean.*$"), "يجب أن يكون قيمة منطقية (نعم أو لا)"),
+    (re.compile(r"^Input should be a valid UUID.*$"), "يجب أن يكون معرّفًا صحيحًا"),
+    (re.compile(r"^Input should be a valid date.*$"), "يجب أن يكون تاريخًا صحيحًا"),
+    (re.compile(r"^Input should be a valid datetime.*$"), "يجب أن يكون تاريخًا ووقتًا صحيحين"),
+    (re.compile(r"^Input should be a valid string.*$"), "يجب أن يكون نصًا"),
+    (re.compile(r"^Input should be .*$"), "قيمة غير مقبولة"),
+    (re.compile(r"^Value error, (.*)$"), "{0}"),
+)
+
+_LOCATION_LABELS = {"body": "حقل", "query": "الوسيط", "path": "المسار", "header": "الترويسة"}
+
+
+def _arabic_validation_message(msg: str) -> str:
+    """رسالة pydantic الإنجليزية ← جملة عربية فصيحة، بلا فقدان السبب."""
+    text = msg.strip()
+    for pattern, arabic in _ARABIC_VALIDATION:
+        match = pattern.match(text)
+        if match:
+            return arabic.format(*match.groups()) if match.groups() else arabic
+    return text if re.search(r"[\u0600-\u06FF]", text) else "قيمة غير مقبولة"
+
+
+def _arabic_location(loc: str) -> str:
+    """``body.name`` ← «حقل name» مع الإبقاء على اسم الحقل الإنجليزي (عقد الـAPI)."""
+    head, _, rest = loc.partition(".")
+    label = _LOCATION_LABELS.get(head)
+    if not label or not rest:
+        return loc
+    return f"{label} {rest}"
+
+
 def _field_error_message(detail: object) -> str:
-    """One readable sentence out of FastAPI's field-error list.
+    """One readable Arabic sentence out of FastAPI's field-error list.
 
     A 422 that only says "422" sends the caller back to the docs. The full
     structured list still rides along under ``detail``; this is the human line
@@ -312,12 +353,12 @@ def _field_error_message(detail: object) -> str:
             if not isinstance(item, dict):
                 continue
             loc = ".".join(str(p) for p in item.get("loc", ()) if p)
-            msg = str(item.get("msg", "")).removeprefix("Value error, ")
-            parts.append(f"{loc}: {msg}" if loc else msg)
-        joined = "; ".join(part for part in parts if part)
+            msg = _arabic_validation_message(str(item.get("msg", "")))
+            parts.append(f"{_arabic_location(loc)}: {msg}" if loc else msg)
+        joined = "؛ ".join(part for part in parts if part)
         if joined:
             return joined
-    return "Request could not be processed"
+    return "تعذّرت معالجة الطلب"
 
 
 # Machine-readable codes for the statuses the FRAMEWORK raises (a route that

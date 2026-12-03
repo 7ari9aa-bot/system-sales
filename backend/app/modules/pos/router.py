@@ -895,7 +895,7 @@ async def daily_report(
             "this report takes business_date (YYYY-MM-DD), not start and end"
         )
     if business_date is None:
-        raise ValidationError("business_date is required, as YYYY-MM-DD")
+        raise ValidationError("الوسيط business_date مطلوب بصيغة YYYY-MM-DD.")
     try:
         day = date.fromisoformat(business_date)
     except ValueError:

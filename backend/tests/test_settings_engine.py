@@ -75,9 +75,9 @@ def test_setting_def_bool_validation():
     )
     assert defn.validate(True) is True
     assert defn.validate(False) is False
-    with pytest.raises(ValueError, match="expected bool"):
+    with pytest.raises(ValueError, match="منطقية"):
         defn.validate("true")
-    with pytest.raises(ValueError, match="expected bool"):
+    with pytest.raises(ValueError, match="منطقية"):
         defn.validate(1)
 
 

@@ -383,7 +383,9 @@ async def test_http_exception_422_from_a_route_uses_the_contract() -> None:
     assert response.status_code == 422, response.text
     error = _envelope(response.json(), retryable=False)
     assert error["code"] == "validation_error"
-    assert "query.since" in error["message"], error["message"]
+    # الرسالة البشري�� عربية فصيحة، واسم الوسيط الإنجليزي بيفضل زي ما هو (عقد الـAPI).
+    assert "since" in error["message"], error["message"]
+    assert "الوسيط" in error["message"], error["message"]
     assert error["request_id"] == "req-httpexc"
     assert response.json()["detail"][0]["loc"] == ["query", "since"]
 
