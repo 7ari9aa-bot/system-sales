@@ -384,22 +384,29 @@ async def preview_settings(
 @router.delete("/{key:path}")
 async def reset_setting(
     key: str,
-    body: ResetSettingRequest,
     ctx: SettingsWriteCtx,
+    body: ResetSettingRequest | None = None,
 ) -> dict[str, bool]:
-    """Revert a setting at the given scope to its inherited value."""
+    """Revert a setting at the given scope to its inherited value.
+
+    The body is optional on purpose: `DELETE /settings/{key}` with no payload is the
+    plain "give me the shop default back" call, so it reverts the tenant override
+    instead of failing with 422. A caller that wants a branch/user override (or a
+    reason on the audit trail) sends the payload exactly as before.
+    """
     try:
         get_definition(key)
     except KeyError:
         raise NotFoundError(f"setting {key!r} not found in registry") from None
 
+    scope = Scope(body.scope) if body is not None else Scope.TENANT
     svc = SettingsService(ctx.session, ctx.tenant_id)
     deleted = await svc.reset(
         key,
-        scope=Scope(body.scope),
-        scope_id=body.scope_id,
+        scope=scope,
+        scope_id=body.scope_id if body is not None else None,
         user_id=ctx.user.id,
-        reason=body.reason,
+        reason=body.reason if body is not None else None,
         permissions=ctx.permission_codes,
     )
     return {"deleted": deleted}
