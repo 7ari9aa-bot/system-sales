@@ -448,7 +448,7 @@ async def revoke_other_sessions(
     # very request is now retired. The caller gets a fresh pair for the chain it
     # kept, which is what "this device stays signed in" has to mean in practice.
     full = await service.UserService.get(session, user.id)
-    tenant_id = user.tenants[0].id if user.tenants else None
+    tenant_id = user.tenant_id
     ua, ip = _client_meta(request)
     pair = service.AuthService._issue_pair(
         session, full, tenant_id, user_agent=ua, ip=ip
