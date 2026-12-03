@@ -76,6 +76,29 @@ async def shop(db_url, admin_url, monkeypatch):
                 )
             ).scalar_one()
             await s.commit()
+            # The route is gated on the product that sells it (8df9067): a shop that never
+            # bought the products may not reach the sales chat: the thread lives under the sales
+            # records (retail.core) and the route itself asks for ai.business_intelligence.
+            # Buy both for THIS account so the
+            # test exercises the send path, not the gate.
+            await s.execute(
+                sa.text(
+                    "INSERT INTO subscriptions (id, tenant_id, plan_id, status) "
+                    "SELECT gen_random_uuid(), :t, id, 'active' FROM plans WHERE code = 'basic'"
+                ),
+                {"t": tenant_id},
+            )
+            await s.execute(
+                sa.text(
+                    "INSERT INTO plan_application_inclusions "
+                    "(id, tenant_id, plan_id, application_key) "
+                    "SELECT gen_random_uuid(), :t, id, key FROM plans "
+                    "CROSS JOIN unnest(ARRAY['retail.core', 'ai.business_intelligence']) AS key "
+                    "WHERE code = 'basic'"
+                ),
+                {"t": tenant_id},
+            )
+            await s.commit()
         yield {
             "factory": factory,
             "tenant_id": tenant_id,

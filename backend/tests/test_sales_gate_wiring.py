@@ -36,11 +36,17 @@ def test_the_orders_router_declares_its_gate() -> None:
 
 def test_the_storefront_router_is_not_on_the_gated_object() -> None:
     # A shopper placing an order has no workspace to check; if the public router ever
-    # became the gated one, checkout would start answering 403 to customers.
+    # became the workspace-gated one, checkout would start answering 403 to customers.
+    # It carries its own gate instead (8df9067): the storefront key names an ACCOUNT,
+    # so entitlement is judged for the account and no workspace is ever asked for.
     from app.modules.orders import website_orders
 
     assert website_orders.router is not orders_deps.router
-    assert not website_orders.router.dependencies
+    gates = [d.dependency for d in website_orders.router.dependencies]
+    assert gates == [website_orders._storefront_gate], (
+        "the storefront router must answer to the account-level gate and nothing else"
+    )
+    assert orders_deps._sales_gate not in gates
 
 
 async def test_a_workspace_without_retail_core_cannot_read_its_sales(monkeypatch) -> None:
