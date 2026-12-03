@@ -18,7 +18,7 @@ from __future__ import annotations
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import and_, case, column, func, select, table
+from sqlalchemy import and_, case, column, func, or_, select, table
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.sql import arabic_regex
@@ -31,6 +31,24 @@ from app.modules.inventory.stock_view import (
     stock_status,
 )
 from app.modules.orders.money import to_money
+
+# The option axis a shop typed is not always spelled the same way: a variant's ``option_values``
+# carries whatever key the shop used, and clothing shops here use «مقاس»/«لون» as often as
+# ``size``/``color``. A size filter that only knew ``size`` would answer an empty shelf for a shop
+# that typed Arabic, which is the same lie as ignoring the filter (U/I-01).
+_SIZE_KEYS = ("size", "مقاس", "المقاس")
+_COLOR_KEYS = ("color", "colour", "لون", "اللون")
+
+
+def _option_matches(option_values, keys: tuple[str, ...], wanted: str):
+    """``wanted`` equals the variant's value on ANY of the axis spellings, trimmed and caseless."""
+    lowered = wanted.strip().lower()
+    return or_(
+        *[
+            func.btrim(func.lower(option_values.op("->>")(key))) == lowered
+            for key in keys
+        ]
+    )
 
 # `variant_costs` is purchasing's table. Importing its model would add a pos -> purchasing edge and
 # close the {expenses, pos, purchasing} import cycle (purchasing already imports pos), so the one
@@ -169,6 +187,8 @@ class StockViewService:
         brand_id: UUID | None = None,
         season: str | None = None,
         material: str | None = None,
+        size: str | None = None,
+        color: str | None = None,
         status: str | None = None,
         warehouse_id: UUID | None = None,
         default_reorder_level: int = DEFAULT_REORDER_LEVEL,
@@ -186,6 +206,8 @@ class StockViewService:
             raise ValidationError("status must be one of in, low, out")
         wanted_season = (season or "").strip()
         wanted_material = (material or "").strip()
+        wanted_size = (size or "").strip()
+        wanted_color = (color or "").strip()
 
         held = StockViewService._held(tenant_id, warehouse_id)
         level = func.coalesce(VariantStockSetting.c.reorder_level, default_reorder_level)
@@ -237,6 +259,17 @@ class StockViewService:
         if wanted_material:
             # Same rule again: قطن,  قطن and ' COTTON ' are one fabric.
             query = query.where(func.lower(Product.material) == wanted_material.lower())
+        if wanted_size:
+            # The size axis lives in the variant's option_values, under whatever key the shop
+            # typed. Ignoring this filter silently answered the whole catalogue (measured live),
+            # so the screen looked filtered while showing every size.
+            query = query.where(
+                _option_matches(ProductVariant.option_values, _SIZE_KEYS, wanted_size)
+            )
+        if wanted_color:
+            query = query.where(
+                _option_matches(ProductVariant.option_values, _COLOR_KEYS, wanted_color)
+            )
         if term and term.strip():
             spelled = arabic_regex(term)
             codes = (
@@ -270,6 +303,8 @@ class StockViewService:
         brand_id: UUID | None = None,
         season: str | None = None,
         material: str | None = None,
+        size: str | None = None,
+        color: str | None = None,
         status: str | None = None,
         warehouse_id: UUID | None = None,
         limit: int = 500,
@@ -287,6 +322,8 @@ class StockViewService:
             brand_id=brand_id,
             season=season,
             material=material,
+            size=size,
+            color=color,
             status=status,
             warehouse_id=warehouse_id,
             default_reorder_level=default_reorder_level,
@@ -305,6 +342,8 @@ class StockViewService:
         brand_id: UUID | None = None,
         season: str | None = None,
         material: str | None = None,
+        size: str | None = None,
+        color: str | None = None,
         status: str | None = None,
         warehouse_id: UUID | None = None,
     ) -> int:
@@ -318,6 +357,8 @@ class StockViewService:
             brand_id=brand_id,
             season=season,
             material=material,
+            size=size,
+            color=color,
             status=status,
             warehouse_id=warehouse_id,
         )
@@ -334,6 +375,8 @@ class StockViewService:
         brand_id: UUID | None = None,
         season: str | None = None,
         material: str | None = None,
+        size: str | None = None,
+        color: str | None = None,
         status: str | None = None,
         warehouse_id: UUID | None = None,
         limit: int = 500,
@@ -352,6 +395,8 @@ class StockViewService:
             "brand_id": brand_id,
             "season": season,
             "material": material,
+            "size": size,
+            "color": color,
             "status": status,
             "warehouse_id": warehouse_id,
         }
