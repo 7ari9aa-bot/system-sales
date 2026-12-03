@@ -325,8 +325,8 @@ def _owner_facing_failure(exc: BaseException) -> ConflictError:
 
     if isinstance(exc, AIBudgetExhaustedError):
         return AIBudgetExhaustedError(
-            "ميزانية المساعد اليومية للذكاء الاصطناعي خلصت — السقف بيتجدّد مع بداية "
-            "يوم جديد، أو ارفع سقف التوكنز من إعدادات المحل",
+            "انتهت ميزانية المساعد اليومية للذكاء الاصطناعي — يتجدّد السقف مع بداية "
+            "يوم جديد، ويمكنك رفعه من إعدادات المتجر.",
             details={**getattr(exc, "details", {}), "reason": "ai_budget"},
             retryable=False,
         )

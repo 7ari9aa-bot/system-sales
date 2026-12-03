@@ -34,14 +34,16 @@ from app.modules.ai.routers._deps import AnalyticsCtx
 router = APIRouter(prefix="/ai", tags=["ai"])
 
 _MESSAGES = {
-    "sensitive": "الملاحظة دي شكلها سر (باسورد أو كارت أو رقم قومي أو مفتاح) ومبتتحفظش.",
-    "instruction": "الملاحظة دي شكلها تعليمات للمساعد مش معلومة عنك، ومبتتحفظش.",
+    "sensitive": (
+        "تبدو هذه الملاحظة سرّية (كلمة مرور أو بطاقة أو رقم قومي أو مفتاح)، ولا يمكن حفظها."
+    ),
+    "instruction": "تبدو هذه الملاحظة تعليمات للمساعد لا معلومة عنك، ولا يمكن حفظها.",
     "too_long": f"الملاحظة أطول من {MAX_MEMORY_CHARS} حرف.",
-    "empty": "الملاحظة فاضية.",
-    "bad_source": "مصدر الملاحظة مش مسموح.",
-    "full": f"الذاكرة ممتلئة ({MAX_ACTIVE_MEMORIES} ملاحظة). امسح ملاحظات قديمة الأول.",
-    "disabled": "الذاكرة مقفولة. شغّلها الأول.",
-    "duplicate": "عندك ملاحظة بنفس المعنى بالفعل.",
+    "empty": "الملاحظة فارغة.",
+    "bad_source": "مصدر الملاحظة غير مسموح.",
+    "full": f"الذاكرة ممتلئة ({MAX_ACTIVE_MEMORIES} ملاحظة). احذف بعض الملاحظات القديمة أولًا.",
+    "disabled": "الذاكرة متوقفة. فعّلها أولًا.",
+    "duplicate": "لديك ملاحظة بالمعنى نفسه بالفعل.",
 }
 # Refusals about WHAT the owner wrote are 422; refusals about the state of their memory are 409.
 _CONFLICT = {"full", "disabled", "duplicate"}
@@ -177,7 +179,7 @@ async def accept_habit_suggestion(body: HabitPeriodIn, ctx: AnalyticsCtx) -> Own
     try:
         row = await _habits(ctx).accept(body.period)
     except HabitNotFound:
-        raise NotFoundError("الاقتراح ده مش موجود") from None
+        raise NotFoundError("هذا الاقتراح غير موجود") from None
     except MemoryRefused as refused:
         raise _refusal(refused) from None
     return _note(row)
@@ -206,7 +208,7 @@ async def edit_owner_memory(
     except MemoryRefused as refused:
         raise _refusal(refused) from None
     if row is None:
-        raise NotFoundError("الملاحظة مش موجودة")
+        raise NotFoundError("الملاحظة غير موجودة")
     return _note(row)
 
 

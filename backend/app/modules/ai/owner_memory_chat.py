@@ -23,19 +23,22 @@ from app.modules.ai.owner_memory import (
 )
 from app.modules.ai.owner_memory_command import MemoryCommand
 
+_HEAD = "ما أتذكره عنك:"
+_OFF_HEAD = "الذاكرة متوقفة الآن، ولا أستخدم ما يلي. وهو محفوظ إلى أن تحذفه:"
+
 _WHY_NOT = {
-    "sensitive": "ده شكله سر (باسورد أو كارت أو رقم قومي أو مفتاح)، فمبحفظش الحاجات دي.",
+    "sensitive": "يبدو هذا سرًّا (كلمة مرور أو بطاقة أو رقم قومي أو مفتاح)، ولا أحفظ هذه الأشياء.",
     "instruction": (
-        "ده شكله تعليمات ليا مش معلومة عنك، فمبحفظش كده. "
-        "قولي معلومة (زي «المورد الرئيسي اسمه حسين») وأنا أحفظها."
+        "يبدو هذا تعليمات لي لا معلومة عنك، ولا أحفظ ذلك. "
+        "قل لي معلومة (مثل «المورد الرئيسي اسمه حسين») وأنا أحفظها."
     ),
-    "too_long": f"الملاحظة طويلة (الحد {MAX_MEMORY_CHARS} حرف). اختصرها وابعتها تاني.",
-    "empty": "مفيش حاجة أحفظها.",
+    "too_long": f"الملاحظة طويلة (الحد {MAX_MEMORY_CHARS} حرف). اختصرها وأرسلها مرة أخرى.",
+    "empty": "لا توجد معلومة لأحفظها.",
     "full": (
         f"الذاكرة ممتلئة ({MAX_ACTIVE_MEMORIES} ملاحظة). "
-        "امسح ملاحظات قديمة من شاشة الذاكرة وبعدين قولي تاني."
+        "احذف بعض الملاحظات القديمة من شاشة الذاكرة ثم قل لي مرة أخرى."
     ),
-    "disabled": "الذاكرة مقفولة عندك. قولي «شغل الذاكرة» الأول.",
+    "disabled": "الذاكرة متوقفة عندك. قل «شغل الذاكرة» أولًا.",
 }
 
 
@@ -54,14 +57,14 @@ async def run_memory_command(service: OwnerMemoryService, command: MemoryCommand
     if command.kind == "forget_all":
         removed = await service.forget_all()
         if not removed:
-            return "مفيش حاجة محفوظة عندي عنك أمسحها."
-        return f"مسحت كل اللي كنت فاكره عنك ({removed} ملاحظة)."
+            return "لا توجد ملاحظات محفوظة عندي لأحذفها."
+        return f"حذفت كل ما كنت أتذكره عنك ({removed} ملاحظة)."
     if command.kind == "off":
         await service.set_enabled(False)
-        return "وقفت الذاكرة. مش هحفظ حاجة جديدة ومش هستخدم اللي محفوظ، وهو لسه موجود لحد ما تمسحه."
+        return "أوقفت الذاكرة. لن أحفظ معلومة جديدة ولن أستخدم المحفوظ، وهو باقٍ إلى أن تحذفه."
     if command.kind == "on":
         await service.set_enabled(True)
-        return "شغلت الذاكرة."
+        return "شغّلت الذاكرة."
     raise ValueError(f"unknown memory command: {command.kind!r}")
 
 
@@ -72,10 +75,10 @@ async def _remember(service: OwnerMemoryService, note: str) -> str:
         saved = await service.remember(note, source="explicit")
     except MemoryRefused as refused:
         # The reason only. The note is NOT repeated: it may be the very secret that was refused.
-        return "ما حفظتش. " + _WHY_NOT.get(refused.reason, "مقدرتش أحفظها.")
+        return "لم أحفظ. " + _WHY_NOT.get(refused.reason, "لم أتمكن من حفظها.")
     shown = _plain(saved.content)
     if already:
-        return f"كنت حافظ ده بالفعل: «{shown}»."
+        return f"كنت قد حفظت هذا بالفعل: «{shown}»."
     return f"حفظت: «{shown}»."
 
 
@@ -83,12 +86,12 @@ async def _list(service: OwnerMemoryService) -> str:
     notes = await service.list_active()
     off = not await service.is_enabled()
     if not notes:
-        return "مفيش حاجة محفوظة عندي عنك." + (" (الذاكرة مقفولة.)" if off else "")
+        return "لا توجد ملاحظات محفوظة عندي عنك." + (" (الذاكرة متوقفة.)" if off else "")
     lines = []
     for i, n in enumerate(notes, start=1):
-        mark = " (استنتجتها أنا)" if n.source == "inferred" else ""
+        mark = " (استنتجتُها بنفسي)" if n.source == "inferred" else ""
         lines.append(f"{i}. {_plain(n.content)}{mark}")
-    head = "اللي فاكره عنك:"
+    head = _HEAD
     if off:
-        head = "الذاكرة مقفولة دلوقتي، ومش بستخدم اللي تحت. هو محفوظ لحد ما تمسحه:"
+        head = _OFF_HEAD
     return head + "\n" + "\n".join(lines)

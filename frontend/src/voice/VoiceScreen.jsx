@@ -57,7 +57,7 @@ export function screenView({
     state === "live"
       ? (labels.live ?? "أنت تتحدث الآن")
       : state === "dropped"
-        ? (labels.dropped ?? "المكالمة اتقطعت قبل ما تخلص. اضغط اتصال تاني عشان تكمل.")
+        ? (labels.dropped ?? "انقطعت المكالمة قبل أن تكتمل. اضغط اتصال مرة أخرى للمتابعة.")
         : FAILED_STATES.includes(state)
           ? (labels.failed ?? "تعذّر بدء المكالمة")
           : (labels.opening ?? "جارٍ تهيئة الميكروفون…");
@@ -123,7 +123,7 @@ export default function VoiceScreen({
     live: t("voice.state.live", "أنت تتحدث الآن"),
     failed: t("voice.state.failed", "تعذّر بدء المكالمة"),
     opening: t("voice.state.opening", "جارٍ تهيئة الميكروفون…"),
-    dropped: t("voice.state.dropped", "المكالمة اتقطعت قبل ما تخلص. اضغط اتصال تاني عشان تكمل."),
+    dropped: t("voice.state.dropped", "انقطعت المكالمة قبل أن تكتمل. اضغط اتصال مرة أخرى للمتابعة."),
     ...labels,
   };
   const view = screenView({ state, message, labels: text });

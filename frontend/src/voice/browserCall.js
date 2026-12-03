@@ -32,7 +32,7 @@ const MESSAGES = {
   [STREAM_STATE.NOT_FOUND]: "الجلسة غير موجودة أو لا تخص حسابك.",
   [STREAM_STATE.FAILED]: "تعذّر فتح الميكروفون أو الاتصال بالخادم.",
   [STREAM_STATE.CLOSED]: "تم إنهاء المكالمة.",
-  [STREAM_STATE.DROPPED]: "المكالمة اتقطعت قبل ما تخلص. اضغط اتصال تاني عشان تكمل.",
+  [STREAM_STATE.DROPPED]: "انقطعت المكالمة قبل أن تكتمل. اضغط اتصال مرة أخرى للمتابعة.",
 };
 
 export function describeStreamState(state) {

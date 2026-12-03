@@ -22,7 +22,7 @@ from app.modules.analytics.contracts import AnswerDraft, Finding
 from app.modules.analytics.numbers import NUMERAL_RE, free_numerals
 from app.modules.analytics.validators import validate_response
 
-_SAFE_HEADER = "ده اللي البيانات بتقوله دلوقتي:"
+_SAFE_HEADER = "هذا ما تقوله البيانات الآن:"
 
 # ٠-٩ → 0-9 and the Arabic decimal separator → a dot, so the same number in
 # either script is one number to the gate (the customer agent's grounding
