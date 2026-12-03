@@ -27,6 +27,40 @@ from ._common import (  # noqa: E402
     net_of,
 )
 
+# One definition of "the money the shop gave back", shared by the summary and the day
+# series. They drifted apart once already: the summary guarded a till-sold order on its
+# SALE receipt while the series guarded on the RETURN receipt, and because the till's card
+# reversal writes a refund row hanging off the original sale's payment (while the return
+# receipt carries an order of its own), the series counted those returns twice and the
+# dashboard's day card read 5,198.91 against the till's own 4,007.43 — measured live.
+# One fragment is what stops the two readers from disagreeing again.
+_REFUNDED_MONEY_SQL = f"""
+        SELECT r.issued_at AS at, rl.refund_total AS amount
+          FROM pos_return_lines rl
+          JOIN pos_receipts r ON r.id = rl.receipt_id AND r.tenant_id = rl.tenant_id
+         WHERE rl.tenant_id = :tenant_id
+           AND r.kind = 'return'
+           AND r.issued_at >= :since
+           AND r.issued_at < :until
+        UNION ALL
+        SELECT COALESCE(f.processed_at, f.created_at) AS at, f.amount AS amount
+          FROM refunds f
+          JOIN order_payments p ON p.id = f.payment_id AND p.tenant_id = f.tenant_id
+         WHERE f.tenant_id = :tenant_id
+           AND f.status IN {_REFUND_STATUSES}
+           AND COALESCE(f.processed_at, f.created_at) >= :since
+           AND COALESCE(f.processed_at, f.created_at) < :until
+           -- An order SOLD at the till is counted entirely by the till: its return lines
+           -- already carry the money that came back, and the refund row the till writes for
+           -- a card reversal hangs off the SALE's payment while the return receipt has an
+           -- order of its own. Guarding on the return receipt therefore missed it.
+           AND NOT EXISTS (
+               SELECT 1 FROM pos_receipts pr
+                WHERE pr.tenant_id = p.tenant_id
+                  AND pr.order_id = p.order_id
+                  AND pr.kind = 'sale'
+           )
+"""
 
 async def revenue(
     session: AsyncSession,
@@ -133,45 +167,17 @@ async def refunded_amount(
     """§55: total refunded money in the window — till returns and web refunds.
 
     A till return is priced on its own return receipt (``pos_return_lines.refund_total``,
-    the original line price minus that line's share of the order discount) and never
-    appears in ``refunds``; reading that table alone under-counted returns the same way
-    it under-counted sales (1,341.47 against the till's 4,007.43). Each side excludes
-    what the other already counted, so a return is counted exactly once.
+    the original line price minus that line's share of the order discount) and its refund
+    row is excluded by the SALE-receipt guard, so a return is counted exactly once no matter
+    which way the money went back. Measured live on fihrist.world: 4,007.43, matching the
+    till's own sales report to the piastre.
     """
     since, until = bind_window(since, until)
     result = await session.execute(
         text(
             f"""
             SELECT COALESCE(SUM(amount), 0)
-              FROM (
-                    SELECT rl.refund_total AS amount
-                      FROM pos_return_lines rl
-                      JOIN pos_receipts r ON r.id = rl.receipt_id AND r.tenant_id = rl.tenant_id
-                     WHERE rl.tenant_id = :tenant_id
-                       AND r.kind = 'return'
-                       AND r.issued_at >= :since
-                       AND r.issued_at < :until
-                    UNION ALL
-                    SELECT f.amount AS amount
-                      FROM refunds f
-                      JOIN order_payments p ON p.id = f.payment_id AND p.tenant_id = f.tenant_id
-                     WHERE f.tenant_id = :tenant_id
-                       AND f.status IN {_REFUND_STATUSES}
-                       AND COALESCE(f.processed_at, f.created_at) >= :since
-                       AND COALESCE(f.processed_at, f.created_at) < :until
-                       -- An order that was SOLD at the till is counted entirely by the
-                       -- till: its return lines already carry the money that came back,
-                       -- and the refund row the till writes for a card reversal hangs
-                       -- off the ORIGINAL sale's payment while the return receipt has an
-                       -- order of its own. Guarding on the return receipt therefore missed
-                       -- it and counted 5,198.91 against the till's 4,007.43 (measured live);
-                       -- guarding on the sale receipt counts each order from one source.
-                       AND NOT EXISTS (
-                           SELECT 1 FROM pos_receipts pr
-                            WHERE pr.tenant_id = p.tenant_id
-                              AND pr.order_id = p.order_id
-                              AND pr.kind = 'sale'
-                       )
+              FROM ({_REFUNDED_MONEY_SQL}
                    ) refunded
             """
         ),
@@ -281,28 +287,7 @@ async def daily_revenue_series(
         f"""
         SELECT date_trunc('day', money.at AT TIME ZONE CAST(:tz AS text)) AS day,
                COALESCE(SUM(money.amount), 0) AS value
-          FROM (
-                SELECT r.issued_at AS at, rl.refund_total AS amount
-                  FROM pos_return_lines rl
-                  JOIN pos_receipts r ON r.id = rl.receipt_id AND r.tenant_id = rl.tenant_id
-                 WHERE rl.tenant_id = :tenant_id
-                   AND r.kind = 'return'
-                   AND r.issued_at >= :since
-                   AND r.issued_at < :until
-                UNION ALL
-                SELECT COALESCE(f.processed_at, f.created_at) AS at, f.amount AS amount
-                  FROM refunds f
-                  JOIN order_payments p ON p.id = f.payment_id AND p.tenant_id = f.tenant_id
-                 WHERE f.tenant_id = :tenant_id
-                   AND f.status IN {_REFUND_STATUSES}
-                   AND COALESCE(f.processed_at, f.created_at) >= :since
-                   AND COALESCE(f.processed_at, f.created_at) < :until
-                   AND NOT EXISTS (
-                       SELECT 1 FROM pos_receipts pr
-                        WHERE pr.tenant_id = p.tenant_id
-                          AND pr.order_id = p.order_id
-                          AND pr.kind = 'return'
-                   )
+          FROM ({_REFUNDED_MONEY_SQL}
                ) money
          GROUP BY 1
         """,

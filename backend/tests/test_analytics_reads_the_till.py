@@ -142,6 +142,31 @@ async def test_the_daily_series_buckets_the_tills_money_not_the_webs_payments():
 
     refund_sql = next(sql for sql, _ in session.statements if "pos_return_lines" in sql)
     assert "rl.refund_total" in refund_sql and "from refunds" in refund_sql
-    assert "not exists" in refund_sql and "pr.kind = 'return'" in refund_sql, (
+    # The guard is the SALE receipt, exactly as in the summary: guarding on the RETURN
+    # receipt let the till's card reversals through and the day card read 5,198.91
+    # against the till's own 4,007.43 (measured live on fihrist.world).
+    assert "not exists" in refund_sql and "pr.kind = 'sale'" in refund_sql, (
         "a till return would be counted twice in the series"
     )
+    assert "pr.kind = 'return'" not in refund_sql, (
+        "guarding on the return receipt is the drift that double-counted the day card"
+    )
+
+
+async def test_the_summary_and_the_day_series_share_one_refund_definition():
+    """The two readers that both answer «المرتجعات» must not be able to disagree.
+
+    They did: the summary said 4,007.43 and the dashboard's day card said 5,198.91 for the
+    same day, because each carried its own copy of the refund SQL and only one of them was
+    fixed. Both now interpolate the same fragment, so this pins that they do.
+    """
+    summary_session = _CapturingSession()
+    await revenue_reader.refunded_amount(summary_session, TENANT, since=SINCE, until=UNTIL)
+
+    series_session = _SeriesSession()
+    await revenue_reader.daily_revenue_series(series_session, TENANT, since=SINCE, until=UNTIL)
+    series_sql = next(sql for sql, _ in series_session.statements if "pos_return_lines" in sql)
+
+    shared = _squash(revenue_reader._REFUNDED_MONEY_SQL)
+    assert shared in _squash(summary_session.sql), "the summary stopped using the shared definition"
+    assert shared in series_sql, "the day series stopped using the shared definition"
