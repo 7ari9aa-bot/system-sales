@@ -1697,61 +1697,132 @@ async def _si_top_products(
     season: str | None = None,
     context: dict | None = None,
 ) -> dict:
-    """What actually sold: units and revenue per variant, with the size/color
-    the buyer chose — read from the store's own order-item snapshots.
+    """What actually sold: units and NET revenue per variant, with the size/color the buyer chose.
+
+    The till is where a shop sells, so this reads the POS sale report itself
+    (``PosService.top_products``) instead of the order lines alone: same query the owner's own
+    «أفضل المنتجات» screen shows, so the answer and the screen can never disagree. That report
+    already nets out what came back in the window and shares an invoice-level discount over its
+    lines. An order that never went through the till (an online order) is added from its lines, and
+    an order that has a sale receipt is skipped there, so nothing is counted twice.
 
     ``season`` narrows it to the items the shop labelled with that season (SS26, FW26…), which is
     how a clothing shop asks "how did the summer collection do". The label lives on the product,
     so the join is the only way a sales line can carry it."""
     from app.modules.analytics.capabilities import EvidenceStore
+    from app.modules.orders.money import to_money
+    from app.modules.pos.service import PosService
 
     current = await _resolve_window(session, tenant_id, days)
+    zone = await _shop_timezone(session, tenant_id)
     wanted_season = (season or "").strip() or None
-    rows = (
+    # The report works in SHOP DAYS, so the window is read on the shop's own calendar: the day it
+    # starts on and the day it ends on, both included.
+    first_day = current.start.astimezone(zone).date()
+    last_day = current.end.astimezone(zone).date()
+
+    # Every variant the till sold in the window, with its returns already subtracted. The report
+    # ranks by revenue and caps at 100, so a wider cap is asked for and the units ranking is done
+    # here, the way the owner reads «أكتر صنف اتباع».
+    till = await PosService.top_products(
+        session, tenant_id, since=first_day, until=last_day, limit=100
+    )
+    totals: dict[str, dict] = {}
+    for row in till:
+        totals[row["variant_id"]] = {
+            "units": int(row["sold_qty"]),
+            "returned": int(row["returned_qty"]),
+            "revenue": Decimal(str(row["net_revenue"])),
+        }
+
+    # Orders that never reached the till: an online order's lines are still a sale, and an order
+    # that DOES have a sale receipt is already counted above.
+    online = (
         await session.execute(
             _sql(
                 "SELECT oi.variant_id::text AS variant_id, "
-                "MAX(oi.title) AS title, MAX(oi.sku) AS sku, "
-                "SUM(oi.quantity) AS units, SUM(oi.total) AS revenue, "
-                # a plain column: it is already in the GROUP BY, and PostgreSQL has no MAX(jsonb)
-                "v.option_values AS option_values "
+                "SUM(oi.quantity) AS units, SUM(oi.total) AS revenue "
                 "FROM order_items oi "
                 "JOIN orders o ON o.id = oi.order_id AND o.tenant_id = oi.tenant_id "
-                "LEFT JOIN product_variants v "
-                "ON v.id = oi.variant_id AND v.tenant_id = oi.tenant_id "
-                "LEFT JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id "
                 "WHERE oi.tenant_id = :tenant_id "
                 "AND o.deleted_at IS NULL "
                 "AND COALESCE(o.placed_at, o.created_at) >= :start "
                 "AND COALESCE(o.placed_at, o.created_at) < :end "
-                "AND (CAST(:season AS text) IS NULL "
-                "OR lower(TRIM(p.season)) = lower(TRIM(CAST(:season AS text)))) "
-                "GROUP BY oi.variant_id, v.option_values "
-                "ORDER BY units DESC "
-                "LIMIT :limit"
+                "AND NOT EXISTS ("
+                "  SELECT 1 FROM pos_receipts pr "
+                "  WHERE pr.tenant_id = oi.tenant_id AND pr.order_id = oi.order_id"
+                "  AND pr.kind = 'sale'"
+                ") "
+                "GROUP BY oi.variant_id"
             ),
             {
                 "tenant_id": str(tenant_id),
                 "start": current.start,
                 "end": current.end,
-                "limit": limit,
-                "season": wanted_season,
             },
         )
     ).all()
-    products: list[dict] = []
-    for row in rows:
-        options = dict(row.option_values or {})
-        products.append(
-            {
-                "variant_id": row.variant_id,
+    for row in online:
+        if row.variant_id is None:
+            continue
+        slot = totals.setdefault(
+            row.variant_id, {"units": 0, "returned": 0, "revenue": Decimal("0")}
+        )
+        slot["units"] += int(row.units)
+        slot["revenue"] += Decimal(str(row.revenue))
+
+    # The size/colour the buyer chose and the season label, for the variants that made the cut.
+    labels: dict[str, dict] = {}
+    if totals:
+        for row in (
+            await session.execute(
+                _sql(
+                    "SELECT v.id::text AS variant_id, MAX(oi.title) AS title, MAX(oi.sku) AS sku, "
+                    "v.option_values AS option_values, p.season AS season "
+                    "FROM product_variants v "
+                    "LEFT JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id "
+                    "LEFT JOIN order_items oi ON oi.variant_id = v.id "
+                    "AND oi.tenant_id = v.tenant_id "
+                    "WHERE v.tenant_id = :tenant_id AND v.id::text = ANY(:ids) "
+                    "GROUP BY v.id, v.option_values, p.season"
+                ),
+                {"tenant_id": str(tenant_id), "ids": list(totals)},
+            )
+        ).all():
+            labels[row.variant_id] = {
                 "title": row.title,
                 "sku": row.sku,
+                "option_values": dict(row.option_values or {}),
+                "season": row.season,
+            }
+    # A variant the shop did not label with the season asked about is not part of that collection.
+    if wanted_season:
+        totals = {
+            vid: row
+            for vid, row in totals.items()
+            if (labels.get(vid, {}).get("season") or "").strip().lower()
+            == wanted_season.lower()
+        }
+
+    ranked = sorted(totals.items(), key=lambda kv: (kv[1]["units"], kv[1]["revenue"]), reverse=True)
+    ranked = ranked[: max(1, limit)]
+    products: list[dict] = []
+    for variant_id, row in ranked:
+        label = labels.get(variant_id, {})
+        options = label.get("option_values") or {}
+        products.append(
+            {
+                "variant_id": variant_id,
+                "title": label.get("title"),
+                "sku": label.get("sku"),
                 "size": options.get("size"),
                 "color": options.get("color"),
                 "option_values": options,
-                "units": int(row.units),
-                "revenue": str(row.revenue),
+                "units": row["units"],
+                "returned_units": row["returned"],
+                "net_units": row["units"] - row["returned"],
+                # NET: what the shop kept after the cashier's discount and after the returns.
+                "revenue": str(to_money(row["revenue"], "revenue")),
             }
         )
     limitations = [f"showing at most {limit} variants in this window"]
