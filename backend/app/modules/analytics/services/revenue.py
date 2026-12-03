@@ -35,17 +35,46 @@ async def revenue(
     since: datetime,
     until: datetime,
 ) -> Decimal:
-    """§55: gross captured payment amount in the window (refunds NOT subtracted)."""
+    """§55: gross sales in the window (refunds NOT subtracted) — till and web alike.
+
+    A cashier sale never writes an ``order_payments`` row: its money lives on the
+    invoice (``orders.grand_total``) and is only ever read back through the receipt.
+    Reading ``order_payments`` alone therefore under-counted every shop that sells at
+    the till — measured live on fihrist.world, 7,697.30 against the 16,211.93 the
+    till itself reports for the same 63 invoices. The receipts are the shop's own
+    record of what it sold, so they are read as the primary source here, and an order
+    that never reached the till still counts once through its captured payment.
+    A voided invoice is not a sale: the till's own day report already excludes it.
+    """
     since, until = bind_window(since, until)
     result = await session.execute(
         text(
             f"""
             SELECT COALESCE(SUM(amount), 0)
-              FROM order_payments
-             WHERE tenant_id = :tenant_id
-               AND status IN {_GROSS_PAYMENT_STATUSES}
-               AND paid_at >= :since
-               AND paid_at < :until
+              FROM (
+                    SELECT o.grand_total AS amount
+                      FROM pos_receipts r
+                      JOIN orders o ON o.id = r.order_id AND o.tenant_id = r.tenant_id
+                     WHERE r.tenant_id = :tenant_id
+                       AND r.kind = 'sale'
+                       AND o.status <> 'cancelled'
+                       AND o.deleted_at IS NULL
+                       AND r.issued_at >= :since
+                       AND r.issued_at < :until
+                    UNION ALL
+                    SELECT p.amount AS amount
+                      FROM order_payments p
+                     WHERE p.tenant_id = :tenant_id
+                       AND p.status IN {_GROSS_PAYMENT_STATUSES}
+                       AND p.paid_at >= :since
+                       AND p.paid_at < :until
+                       AND NOT EXISTS (
+                           SELECT 1 FROM pos_receipts pr
+                            WHERE pr.tenant_id = p.tenant_id
+                              AND pr.order_id = p.order_id
+                              AND pr.kind = 'sale'
+                       )
+                   ) sold
             """
         ),
         {"tenant_id": str(tenant_id), "since": since, "until": until},
@@ -101,17 +130,42 @@ async def refunded_amount(
     since: datetime,
     until: datetime,
 ) -> Decimal:
-    """§55: total refunded money in the window."""
+    """§55: total refunded money in the window — till returns and web refunds.
+
+    A till return is priced on its own return receipt (``pos_return_lines.refund_total``,
+    the original line price minus that line's share of the order discount) and never
+    appears in ``refunds``; reading that table alone under-counted returns the same way
+    it under-counted sales (1,341.47 against the till's 4,007.43). Each side excludes
+    what the other already counted, so a return is counted exactly once.
+    """
     since, until = bind_window(since, until)
     result = await session.execute(
         text(
             f"""
             SELECT COALESCE(SUM(amount), 0)
-              FROM refunds
-             WHERE tenant_id = :tenant_id
-               AND status IN {_REFUND_STATUSES}
-               AND COALESCE(processed_at, created_at) >= :since
-               AND COALESCE(processed_at, created_at) < :until
+              FROM (
+                    SELECT rl.refund_total AS amount
+                      FROM pos_return_lines rl
+                      JOIN pos_receipts r ON r.id = rl.receipt_id AND r.tenant_id = rl.tenant_id
+                     WHERE rl.tenant_id = :tenant_id
+                       AND r.kind = 'return'
+                       AND r.issued_at >= :since
+                       AND r.issued_at < :until
+                    UNION ALL
+                    SELECT f.amount AS amount
+                      FROM refunds f
+                      JOIN order_payments p ON p.id = f.payment_id AND p.tenant_id = f.tenant_id
+                     WHERE f.tenant_id = :tenant_id
+                       AND f.status IN {_REFUND_STATUSES}
+                       AND COALESCE(f.processed_at, f.created_at) >= :since
+                       AND COALESCE(f.processed_at, f.created_at) < :until
+                       AND NOT EXISTS (
+                           SELECT 1 FROM pos_receipts pr
+                            WHERE pr.tenant_id = p.tenant_id
+                              AND pr.order_id = p.order_id
+                              AND pr.kind = 'return'
+                       )
+                   ) refunded
             """
         ),
         {"tenant_id": str(tenant_id), "since": since, "until": until},
