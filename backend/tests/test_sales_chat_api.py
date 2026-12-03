@@ -54,6 +54,10 @@ class _FakeSession:
         self.statements: list[object] = []
         self.added: list[object] = []
         self.commits = 0
+        # The turn marks its own session as short-lived for the budget reservation
+        # (turns.py: ``session.sync_session.info[SHORT_TRANSACTION_FLAG] = True``). Without this
+        # the three turn-level tests here died on AttributeError before asserting anything.
+        self.sync_session = SimpleNamespace(info={})
 
     async def execute(self, statement, params=None):
         self.statements.append(statement)
@@ -245,6 +249,38 @@ async def test_send_message_happy_path_returns_assistant_turn(monkeypatch):
     kinds = [b["type"] for b in body["structured_content"]]
     assert "text" in kinds and "kpi" in kinds and "refs" in kinds
     assert calls["count"] == 1
+
+
+async def test_the_handler_reports_where_its_time_went(monkeypatch):
+    """A measured 7.34 s reply was 4.6 s of traced run and ~2.7 s the trace never saw, and the
+    first guess at that stretch was wrong. The handler now names its own phases on the response
+    so the next measurement is evidence: every phase present, each a non-negative integer."""
+    thread = _thread()
+    user_row = SimpleNamespace(sequence_no=1, content="كام فاتورة النهاردة؟")
+    session = _FakeSession(
+        [
+            _FakeResult(thread),
+            _FakeResult(None),  # advisory lock
+            _FakeResult(None),  # idempotency lookup
+            _FakeResult(0),  # max sequence_no
+            _FakeResult(rows=[user_row]),
+            _FakeResult(None),
+            _FakeResult(rows=[]),
+        ]
+    )
+    _patch_analysis(monkeypatch)
+
+    async with _client(_app(session)) as client:
+        res = await client.post(
+            f"/api/v1/ai/sales-chat/threads/{thread.id}/messages",
+            json={"content": "كام فاتورة النهاردة؟", "idempotency_key": "k-timing"},
+        )
+
+    assert res.status_code == 201, res.text
+    header = res.headers["X-Chat-Timing"]
+    phases = dict(part.split("=") for part in header.split(" "))
+    assert list(phases) == ["session", "thread", "question", "turn", "serialize"]
+    assert all(value.isdigit() and int(value) >= 0 for value in phases.values())
 
 
 async def test_duplicate_idempotency_key_returns_same_reply_without_rerun(monkeypatch):

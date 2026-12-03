@@ -3,11 +3,12 @@
 import asyncio
 import json
 import logging
+import time
 import uuid
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response
 from fastapi.responses import StreamingResponse
 
 from app.core.db import bind_tenant
@@ -273,16 +274,37 @@ async def _with_modality(ctx, rows) -> list[SalesChatMessageOut]:
     response_model=SalesChatMessageOut,
 )
 async def send_sales_chat_message(
-    thread_id: uuid.UUID, body: SalesChatMessageSendRequest, ctx: AnalyticsAICtx
+    thread_id: uuid.UUID,
+    body: SalesChatMessageSendRequest,
+    ctx: AnalyticsAICtx,
+    response: Response,
 ) -> SalesChatMessageOut:
+    # Every phase is timed and reported on ``X-Chat-Timing``. The turn already traces its own
+    # phases, but a measured 7.34 s reply was 4.6 s of run and ~2.7 s the trace never saw, and
+    # guessing at that stretch (it was first blamed on the structured blocks, which are a pure
+    # function over eight facts) is how time gets spent on the wrong thing. This header names
+    # what the handler itself costs: opening the session, reading the thread, writing the
+    # question, the turn, and serialising the answer.
+    _marks: list[tuple[str, float]] = []
+    _last = time.perf_counter()
+
+    def _mark(name: str) -> None:
+        nonlocal _last
+        now = time.perf_counter()
+        _marks.append((name, round((now - _last) * 1000)))
+        _last = now
+
     # The turn runs on a session it owns (see ``turn_session``): it commits the
     # question before calling the model, which the request session cannot do.
     async with turn_session(ctx.tenant_id) as session:
+        _mark("session")
         thread = await chat_service.get_thread(session, ctx, thread_id)
+        _mark("thread")
         user_row, created = await chat_service.append_user_message(
             session, ctx, thread, content=body.content, idempotency_key=body.idempotency_key
         )
         await session.commit()
+        _mark("question")
         # COMMIT ends the transaction-local RLS binding. The replay lookup and the
         # turn executor below both query FORCE-RLS tables, so re-bind first.
         await bind_tenant(session, ctx.tenant_id)
@@ -302,8 +324,12 @@ async def send_sales_chat_message(
             thread,
             AssistantTurnInput(tenant_id=ctx.tenant_id, thread_id=thread.id, modality=TEXT),
         )
+        _mark("turn")
         # Serialised INSIDE the session: the row is detached once it closes.
-        return SalesChatMessageOut.model_validate(turn.message)
+        out = SalesChatMessageOut.model_validate(turn.message)
+        _mark("serialize")
+    response.headers["X-Chat-Timing"] = " ".join(f"{name}={ms}" for name, ms in _marks)
+    return out
 
 
 @router.post("/sales-chat/threads/{thread_id}/messages/stream")
