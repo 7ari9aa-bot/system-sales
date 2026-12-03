@@ -307,3 +307,32 @@ tests/test_email_delivery_imports.py
 `postgresql-15-pgvector` غير موجودة في فهرس bookworm المتاح هنا، فالحل بناء
 الإضافة من المصدر (يحتاج `postgresql-server-dev-15` و`make`) أو إيجاد الحزمة
 في مستودع PostgreSQL الرسمي.
+
+## 19 — Postgres ١٧ محليًا، والترحيلات من الصفر كشفت عيبًا كان سيفشل الإقلاع
+
+قسم ١٨ وقف عند `CREATE EXTENSION vector`. الحل طلع أن الإنتاج على PostgreSQL 17
+(دليل غير مباشر: ترحيل `fd2026100409` يمنح `MAINTAIN` وهو امتياز أُضيف في ١٧، وقد
+طُبِّق على الإنتاج بنجاح)، فالمحلي لازم يطابق الإنتاج لا العكس. أُضيف مستودع PGDG على
+HTTPS، ونُصِّب `postgresql-17` و`postgresql-17-pgvector`، وأُعيد العنقود على ١٧.
+
+ثم `alembic upgrade head` من قاعدة فاضية كشف عيبًا حقيقيًا في شغلي أنا:
+
+```
+asyncpg.exceptions.InvalidFunctionDefinitionError:
+cannot change return type of existing function
+```
+
+`fe2026120306` كانت `CREATE OR REPLACE FUNCTION claim_invitation_delivery` بعد إضافة
+`inviter_email` إلى `RETURNS TABLE`. PostgreSQL يرفض الاستبدال إذا تغيّرت أعمدة
+الإخراج، فالترحيل كان سيفشل عند إقلاع الحاوية على الإنتاج — نفس نوع الحادثة التي
+أوقفت النشر قبل اليوم. الإصلاح: `DROP FUNCTION IF EXISTS` ثم `CREATE FUNCTION` ثم
+إعادة المنح لـ`sales_app` (لأن الحذف يُسقط المنح). بعد الإصلاح وصلت السلسلة كاملة من
+الفاضي إلى `fe2026120306`، وهذا أول دليل على أن الترحيلات تعمل من الصفر لا على قاعدة
+مُرقّاة فقط.
+
+أول تشغيل لاختبارات المصادقة على قاعدة حقيقية: أول فشل مسمّى،
+`tests/security/test_apparel_matrix_authz.py::test_who_may_build_a_matrix_is_exactly_who_may_write_products[owner]`
+يرجع 403 للمالك بدل السماح. الاختبار يبني سياقًا وهميًا بجلسة جامدة ولا يوجد صف مستأجر
+ولا تركيب تطبيق في قاعدة فاضية، فالمرجّح أن الحاجز هو بوابة التطبيق (غير مثبّت/غير
+مستحق) لا صلاحية `products:write`. يلزم تأكيد السبب من جسم الرد قبل الحكم عليه كعيب
+إنتاجي أو كحاجة في تجهيز بيئة الاختبار.

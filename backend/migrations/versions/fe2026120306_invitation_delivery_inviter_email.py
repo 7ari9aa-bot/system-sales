@@ -22,9 +22,14 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    # DROP, not CREATE OR REPLACE: the return type gained a column, and
+    # PostgreSQL refuses to replace a function whose OUT columns changed
+    # ("cannot change return type of existing function"). The grant is
+    # re-applied below because dropping the function drops it.
+    op.execute("DROP FUNCTION IF EXISTS public.claim_invitation_delivery();")
     op.execute(
         """
-        CREATE OR REPLACE FUNCTION public.claim_invitation_delivery()
+        CREATE FUNCTION public.claim_invitation_delivery()
         RETURNS TABLE (
             id uuid,
             email text,
