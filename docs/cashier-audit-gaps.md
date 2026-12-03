@@ -408,3 +408,24 @@ inventory:read، orders:read/write، products:read — **بلا** finance:read �
   (`invoice_count: 10, returns_count: 3, sales_total: 1094.93, returns_total: 449.97`) ومطابقة لتقرير الوردية.
   القراءة الفاضية قبل كده كانت نداء غلط مني، مش عيب في النظام.
 - **A-01 جديدة (P1):** سجل النشاط بيرجع 500 — أول بند في هدف الإصلاح.
+
+## 11. مصفوفة أثر الإعدادات على السلوك — قياس حي (2026-12-03)
+
+لكل إعداد: غيّره ← نفّذ النداء اللي المفروض يتأثر ← سجّل النتيجة ← رجّع الإعداد (الرجوع متحقق بالقراءة).
+
+| الإعداد | القيمة | النداء | قبل | بعد | الحكم |
+|---|---|---|---|---|---|
+| `pos.require_customer` | True | بيع بلا عميل | 201 | **400** | يعمل |
+| `pos.allow_hold_cart` | False | تعليق فاتورة | 201 | **409** | يعمل |
+| `pos.take_payments` | True | بيع بلا payments | 400 (معطّل) | **400 مرفوض** ثم **201** بدفع كاش | يعمل |
+| `pos.cash_movement_limit` | 100 | `pay_out` 5000 / 50 | 201 | **400** / **201** | يعمل عند ضبطه |
+| `pos.return_restock_default` | False | مرتجع بلا restock | `restocked:true` | `restocked:false` والرصيد 35→**35** | يعمل |
+| `pos.max_discount_pct` | 10 | خصم 90% / 5% بالكاشير | 201 (مالك معفى) | **400** / **201** | يعمل |
+| `pos.refund_cash_only` | True | مرتجع بـ`refund_method: card` | 201 | **201** | **لا أثر — فجوة P1** |
+
+### تصحيحان مهمّان على جدول الفجوات
+- **C-01 (كانت P0 «مفيش سقف»):** السقف **موجود وشغّال** عبر `pos.cash_movement_limit` (5000 على سقف 100 = 400). المشكلة الحقيقية إن **الافتراضي 0 = بلا سقف**، فأي محل مش بيظبطه بيبقى الدرج مكشوف. تتحول لـP1 بقرار منتج مطلوب: افتراضي غير صفري، أو رفض السحب اللي يعدّي النقد المتاح في الدرج.
+- **E-01 (P1 جديدة):** `pos.refund_cash_only=True` **مالوش أي أثر** — مرتجع بكارت عدّى 201. الإعداد محفوظ ومقروء بس مش متنفّذ في مسار المرتجع.
+
+### المتبقي من الـ16 (9 إعدادات)
+`return_max_days` · `exchange_max_days` · `return_reasons` · `allow_record_only_sales` · `settle_payment_methods` · `allow_sale_on_account` · `reference_required_methods` · `variance_reason_required` · `variance_approval_threshold` — لكل واحد سيناريو محدد جاهز في الجولة الجاية.
