@@ -171,3 +171,76 @@ async def test_replayed_ledger_matches_the_projection_order_independently(db, te
         )
     ).scalar_one()
     assert balance == 2
+
+
+async def test_a_backdated_row_does_not_break_the_chain(db, tenant_ctx):
+    """The replay must follow the ledger's own sequence, not the clock.
+
+    Live on fihrist.world the platform held 130 open chain findings while replaying the same 221
+    rows by `ledger_seq` was clean every time: the check ordered by `created_at`, which is shared
+    across one sale and can be backdated by an imported history. A row written now with an older
+    timestamp is exactly that case.
+    """
+    import datetime as dt
+
+    variant, warehouse = await _variant_and_balance(db, tenant_ctx)
+    # Written last (higher ledger_seq) but stamped before the two rows above it.
+    db.add(
+        InventoryMovement(
+            tenant_id=tenant_ctx.tenant_id,
+            variant_id=variant.id,
+            warehouse_id=warehouse.id,
+            direction="in",
+            quantity=2,
+            reason="purchase",
+            balance_after=5,
+            created_at=dt.datetime(2000, 1, 1, tzinfo=dt.UTC),
+        )
+    )
+    await db.flush()
+
+    summary = await InventoryReconciliationService.reconcile_tenant(db, tenant_ctx.tenant_id)
+
+    assert summary["chain_mismatches"] == 0
+
+
+async def test_a_repaired_ledger_closes_the_finding_it_left_behind(db, tenant_ctx):
+    """A finding describes the ledger now; once the check stops seeing it, it must not stay open.
+
+    The platform reported 130 open findings with zero resolved, so a repaired ledger kept reading
+    as broken forever.
+    """
+    variant, warehouse = await _variant_and_balance(db, tenant_ctx)
+    await db.execute(
+        update(InventoryBalance)
+        .where(
+            InventoryBalance.tenant_id == tenant_ctx.tenant_id,
+            InventoryBalance.variant_id == variant.id,
+            InventoryBalance.warehouse_id == warehouse.id,
+        )
+        .values(on_hand=8)
+    )
+    first = await InventoryReconciliationService.reconcile_tenant(db, tenant_ctx.tenant_id)
+    assert first["projection_mismatches"] == 1
+    assert len(
+        await InventoryReconciliationService.list_findings(db, tenant_ctx.tenant_id, status="OPEN")
+    ) == 1
+
+    # The operator repairs the projection back to the ledger's last position.
+    await db.execute(
+        update(InventoryBalance)
+        .where(
+            InventoryBalance.tenant_id == tenant_ctx.tenant_id,
+            InventoryBalance.variant_id == variant.id,
+            InventoryBalance.warehouse_id == warehouse.id,
+        )
+        .values(on_hand=3)
+    )
+    second = await InventoryReconciliationService.reconcile_tenant(db, tenant_ctx.tenant_id)
+
+    assert second["projection_mismatches"] == 0
+    assert second["findings_resolved"] == 1
+    assert (
+        await InventoryReconciliationService.list_findings(db, tenant_ctx.tenant_id, status="OPEN")
+        == []
+    )

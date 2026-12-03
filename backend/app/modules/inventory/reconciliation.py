@@ -60,10 +60,12 @@ class InventoryReconciliationService:
                         InventoryMovement.warehouse_id,
                         InventoryMovement.variant_id,
                     ],
-                    order_by=[
-                        InventoryMovement.created_at.asc(),
-                        InventoryMovement.ledger_seq.asc(),
-                    ],
+                    # The ledger's own sequence, not the timestamp. `created_at` can be
+                    # backdated (an opening balance, an imported history) and every line of one
+                    # sale shares it to the microsecond, so replaying in time order reported a
+                    # clean ledger as 130 broken chains: replaying the same rows by `ledger_seq`
+                    # was clean every time. The sequence is what the database actually assigned.
+                    order_by=[InventoryMovement.ledger_seq.asc()],
                 )
                 .label("prev_after"),
             )
@@ -117,10 +119,7 @@ class InventoryReconciliationService:
                         InventoryMovement.warehouse_id,
                         InventoryMovement.variant_id,
                     ],
-                    order_by=[
-                        InventoryMovement.created_at.desc(),
-                        InventoryMovement.ledger_seq.desc(),
-                    ],
+                    order_by=[InventoryMovement.ledger_seq.desc()],
                 )
                 .label("rn"),
             )
@@ -238,7 +237,40 @@ class InventoryReconciliationService:
             if created >= _RUN_BATCH_LIMIT:
                 break
         await session.flush()
+
+        # A finding is a statement about the ledger NOW. Once the check no longer sees the
+        # discrepancy, leaving it OPEN keeps a repaired ledger reading as broken forever: the
+        # platform reported 130 open chain findings with zero ever resolved, even though the same
+        # rows replayed clean. Whatever this run did not find is closed as resolved, by the check
+        # itself, and the row keeps the note saying so.
+        seen = {
+            (f["check"], f["warehouse_id"], f["variant_id"], f["movement_id"]) for f in findings
+        }
+        still_open = (
+            await session.execute(
+                select(InventoryReconciliationFinding).where(
+                    InventoryReconciliationFinding.tenant_id == tenant_id,
+                    InventoryReconciliationFinding.status == "OPEN",
+                )
+            )
+        ).scalars().all()
+        resolved = 0
+        for finding in still_open:
+            key = (
+                finding.check_kind,
+                finding.warehouse_id,
+                finding.variant_id,
+                finding.movement_id,
+            )
+            if key in seen:
+                continue
+            finding.status = "RESOLVED"
+            finding.resolved_at = datetime.now(UTC)
+            finding.note = finding.note or "auto: the reconciliation no longer sees this"
+            resolved += 1
+        await session.flush()
         return {
+            "findings_resolved": resolved,
             "chain_mismatches": len(chain_rows),
             "projection_mismatches": len(drifted) + len(orphans),
             "findings_created": created,
