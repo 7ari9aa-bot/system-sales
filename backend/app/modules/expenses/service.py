@@ -351,8 +351,14 @@ class ExpenseService:
         *,
         date_from: date | None = None,
         date_to: date | None = None,
+        category_id: UUID | None = None,
+        payment_method: str | None = None,
     ) -> dict:
-        """Posted (not voided) totals, overall and per payment method / category."""
+        """Posted (not voided) totals, overall and per payment method / category.
+
+        The totals take the same filters as the rows they sit next to: a screen that narrowed the
+        list to one category used to keep printing the whole shop's total underneath it.
+        """
         q = select(
             Expense.payment_method, Expense.category_id, func.sum(Expense.amount), func.count()
         ).where(Expense.tenant_id == tenant_id, Expense.status == "posted")
@@ -360,6 +366,10 @@ class ExpenseService:
             q = q.where(Expense.expense_date >= date_from)
         if date_to:
             q = q.where(Expense.expense_date <= date_to)
+        if category_id is not None:
+            q = q.where(Expense.category_id == category_id)
+        if payment_method is not None:
+            q = q.where(Expense.payment_method == payment_method)
         rows = (
             await session.execute(q.group_by(Expense.payment_method, Expense.category_id))
         ).all()

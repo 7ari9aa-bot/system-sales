@@ -168,7 +168,12 @@ async def list_expenses(
         offset=offset,
     )
     totals = await ExpenseService.totals(
-        ctx.session, ctx.tenant_id, date_from=date_from, date_to=date_to
+        ctx.session,
+        ctx.tenant_id,
+        date_from=date_from,
+        date_to=date_to,
+        category_id=category_id,
+        payment_method=payment_method,
     )
     return {
         "items": [_expense(e) for e in rows],
@@ -178,6 +183,44 @@ async def list_expenses(
             "by_method": {k: f"{v:.2f}" for k, v in totals["by_method"].items()},
             "by_category": {k: f"{v:.2f}" for k, v in totals["by_category"].items()},
         },
+    }
+
+
+@router.get("/totals", response_model=ExpenseTotalsOut)
+async def expense_totals(
+    ctx: ReadCtx,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    category_id: uuid.UUID | None = None,
+    payment_method: Annotated[
+        str | None, Query(pattern="^(cash|card|wallet|bank_transfer)$")
+    ] = None,
+    since: date | None = None,
+    until: date | None = None,
+):
+    """The totals on their own, so a screen does not have to add the rows up in the browser.
+
+    Declared before `/{expense_id}` because that path parses a UUID and would answer 422 to the
+    word "totals". Same filters and same since/until refusal as the list, so the number here is
+    always the sum of the rows the list would return.
+    """
+    if since is not None or until is not None:
+        raise ValidationError(
+            "this report takes date_from and date_to, not since and until"
+        )
+    totals = await ExpenseService.totals(
+        ctx.session,
+        ctx.tenant_id,
+        date_from=date_from,
+        date_to=date_to,
+        category_id=category_id,
+        payment_method=payment_method,
+    )
+    return {
+        "total": f"{totals['total']:.2f}",
+        "count": totals["count"],
+        "by_method": {k: f"{v:.2f}" for k, v in totals["by_method"].items()},
+        "by_category": {k: f"{v:.2f}" for k, v in totals["by_category"].items()},
     }
 
 
