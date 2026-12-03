@@ -15,6 +15,7 @@ import hashlib
 import json
 import logging
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, NamedTuple
@@ -302,6 +303,10 @@ class AgentRunner:
         # call, alias «strong», 3,843 ms of a 4,988 ms run for 130 output tokens — while the read
         # it answered from took 449 ms. ``None`` keeps the agent's own alias.
         prefetched_alias: str | None = None,
+        # Delivered the answer as it is written, for a turn whose reader is a live stream. Only
+        # the round that writes (no tools offered) is streamed; ``None`` keeps every other caller
+        # waiting for the whole completion exactly as before.
+        on_delta: Callable[[str], Awaitable[None]] | None = None,
     ) -> AgentRunResult:
         agent = await self._load_agent(session, tenant_id, agent_id)
         # Fail BEFORE the first paid model call when the kind has no definition:
@@ -485,6 +490,7 @@ class AgentRunner:
                 style_directive=style_directive,
                 prefetched_tool_calls=prefetched_tool_calls,
                 prefetched_alias=prefetched_alias,
+                on_delta=on_delta,
             )
         except Exception as exc:
             run.status = "failed"
@@ -981,6 +987,7 @@ class AgentRunner:
         style_directive: str | None = None,
         prefetched_tool_calls: list[dict] | None = None,
         prefetched_alias: str | None = None,
+        on_delta: Callable[[str], Awaitable[None]] | None = None,
     ) -> AgentRunResult:
         # §41 input side: what the model is ABOUT to be shown is judged before
         # it is shown. The output chain cannot cover this — it only ever sees
@@ -1246,6 +1253,9 @@ class AgentRunner:
                         alias=chat_alias,
                         messages=messages,
                         tools=None if final_step else tools_schema,
+                        # The write-out round is the only one that streams: with tools offered the
+                        # model may still be deciding, and a half-written tool call is unusable.
+                        on_delta=on_delta if final_step else None,
                         temperature=float(agent.temperature),
                         max_tokens=agent.max_output_tokens,
                         # With no tools offered there is nothing left to decide: the answer is

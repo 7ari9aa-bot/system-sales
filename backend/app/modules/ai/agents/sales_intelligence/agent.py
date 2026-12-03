@@ -23,6 +23,7 @@ from __future__ import annotations
 import logging
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -447,6 +448,9 @@ async def run_sales_analysis(
     history: list[dict[str, str]] | None = None,
     actor_permissions: set[str] | frozenset[str] | None = None,
     user_id: uuid.UUID | None = None,
+    # A live-stream turn hands this down so the answer reaches the reader as it is written. It
+    # rides the write-out round only (see AgentRunner.run); ``None`` is the synchronous path.
+    on_delta: Callable[[str], Awaitable[None]] | None = None,
 ) -> AnalysisResult:
     """One sales question → an evidence-backed answer (or a safe one).
 
@@ -600,6 +604,7 @@ async def run_sales_analysis(
                 # reasoning one. Trace d9fee6a2 measured 3,843 ms of model time for 130 output
                 # tokens on the strong alias, against 449 ms for the read itself.
                 prefetched_alias=(get_settings().ai_routed_answer_alias if routed else None),
+                on_delta=on_delta,
             )
     except Exception:
         # A started event with no counterpart reads as "stuck forever" to

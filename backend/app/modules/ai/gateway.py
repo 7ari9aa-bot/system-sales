@@ -20,6 +20,7 @@ import asyncio
 import logging
 import re
 import time
+from collections.abc import Awaitable, Callable
 from decimal import Decimal
 from typing import Any
 from urllib.parse import urlsplit
@@ -329,6 +330,10 @@ class AIGateway:
         reasoning_effort: str | None = None,
         agent_id: UUID | None = None,
         run_id: UUID | None = None,
+        # Hand the answer over as the provider writes it. Only the WRITE-OUT round streams (tools
+        # are not offered there): a half-written tool call cannot be acted on. ``None`` (every
+        # caller that is not a streaming chat turn) is byte-for-byte the old behaviour.
+        on_delta: Callable[[str], Awaitable[None]] | None = None,
         _client: Any | None = None,
     ) -> ChatCompletionResult:
         # §42 reserve: hold budget BEFORE anything else, so a run that cannot
@@ -441,7 +446,24 @@ class AIGateway:
             #
             # CircuitOpenError is a DomainError and is re-raised unchanged by the
             # handler below, so an open breaker stays visible as an open breaker.
+            # Streaming is for the round that only WRITES the answer: with tools offered the
+            # model may be deciding, and a half-written tool call cannot be acted on. A streamed
+            # send returns the same complete, accounted result, so everything below is unchanged.
+            _stream = on_delta is not None and not tools
+
             async def _send(active: dict) -> ChatCompletionResult:
+                if _stream:
+                    return await self._provider_breaker(active).call(
+                        self._provider.chat_stream,
+                        base_url=active["base_url"],
+                        api_key=active["api_key"],
+                        model=active["model"],
+                        messages=messages,
+                        temperature=temperature,
+                        max_tokens=max_tokens,
+                        on_delta=on_delta,
+                        _client=_client,
+                    )
                 return await self._provider_breaker(active).call(
                     self._provider.chat,
                     base_url=active["base_url"],
