@@ -1505,3 +1505,17 @@ other side is already confirmed»). كلمة المرور لم تتغير، وا
 **الجولة القادمة تبدأ بـ:** صف «إغلاق الحساب بفترة سماح وإلغاؤه» على الحساب الجديد، ثم صف «خروج
 وإبطال جلسات من جهاز آخر» على نفس الحساب. بعدهما يبقى `gap-closure-report` معلّقًا على هذه المهمة
 و`local-postgres-suite`.
+
+## ٥٢. شريحة اختبارات التسويق والكتالوج على Postgres المحلي — الجولة ٢٠٢٦-١٢-٠٣ ٢٣:٢٨
+
+**الأمر:** `backend/.venv/bin/python -m pytest tests/test_marketing_*.py tests/test_catalog_*.py -n 6 -q` (Postgres ١٧ محلي، قاعدة على `fe2026120311`).
+
+**النتيجة الأولى:** `1 failed, 63 passed, 91 skipped` في ١٣٣٫٨ ثانية.
+
+**الفشل الوحيد وسببه:** `tests/test_marketing_gate_wiring.py::test_marketing_is_sold_as_its_own_application` كان يثبّت مجموعة `api_groups` للتطبيق `growth.marketing` على ثلاث قيم `{marketing, campaigns, journeys}`، بينما `app/modules/applications/manifests.py:178` صارت `("campaigns", "journeys", "marketing", "segments")`. التحقق أن `segments` مجموعة حقيقية لا وهمية: `app/modules/segments/router.py:44` يعلن `APIRouter(prefix="/segments", dependencies=[Depends(_segments_gate)])`، أي راوتر موجود ومحمي ببوابة تطبيق. إذن البيان صحيح والاختبار متأخر عن البيان (assertion قديم)، وليس عيب منتج.
+
+**الإصلاح:** تحديث مجموعة الاختبار لتشمل `segments` مع إبقاء حلقة التحقق `application_for_group(group) == "growth.marketing"` التي تثبت أن كل مجموعة مسنودة للتطبيق الصحيح.
+
+**التحقق بعد الإصلاح:** `tests/test_marketing_gate_wiring.py` = **4 passed** في ٠٫٧٥ ثانية.
+
+**الحصيلة:** الشريحة الآن **صفر فشل منتج**، وكل تخطي (`91 skipped`) شرطي بـ`skipif` لا بغياب قاعدة بيانات. مجموع الشرائح المقيسة حتى الآن: auth/password/session/email (208 ناجح / 151 متخطى / 0 فاشل)، inventory+pos (259 / 657 / 0)، محادثة المبيعات وعقود التحليلات (54 ناجح بعد الإصلاح، 1 فشل مهلة تحت الحمل)، التسويق والكتالوج (63 ناجح / 91 متخطى / 0 بعد الإصلاح).

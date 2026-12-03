@@ -36,7 +36,7 @@ def test_marketing_is_sold_as_its_own_application() -> None:
 
     manifest = get_manifest("growth.marketing")
     assert "retail.core" in manifest.dependencies, "marketing cannot stand without the shop"
-    assert set(manifest.api_groups) == {"marketing", "campaigns", "journeys"}
+    assert set(manifest.api_groups) == {"marketing", "campaigns", "journeys", "segments"}
     for group in manifest.api_groups:
         assert application_for_group(group) == "growth.marketing"
 
