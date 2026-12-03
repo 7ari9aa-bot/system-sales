@@ -1084,3 +1084,21 @@ processed=1` في الـheartbeat، وResend `delivered`، والمحتوى ال
 **الجولة القادمة تبدأ من هنا:** (١) إعادة دعوة عضو حقيقي على اللايف الجديد `aeee8ad` وقبولها من
 الرابط لإكمال صف الدعوة وإغلاق الحساب؛ (٢) قراءة `/tmp/suite.log` عند اكتماله وتسجيل الأرقام
 وأسماء الاختبارات الفاشلة؛ (٣) `turnstile-keys` بانتظار قرار المالك.
+
+## 39. دعوة عضو غير مالك وقبولها، ثم إغلاق الحساب وإلغاؤه (2026-12-03 19:57–20:00Z)
+
+اللايف: `aeee8ad` (deployment 6b11c85d، sha `aeee8ad7108`، أصله `3539ea8`). الحساب المالك
+7ari9aa+changed1796321400@gmail.com على المستأجر `65164e5b-8854-4e62-9ff6-97ca0724ad0c`.
+
+| الخطوة | الطلب | النتيجة |
+| --- | --- | --- |
+| دعوة عضو | POST /tenants/{id}/invitations {email, role_code: staff} | 201، صف `db843d32-7e73-4d45-b10a-54921024b403`، توكن مرة واحدة |
+| قبول الدعوة | POST /invitations/accept {token, password, full_name} | **201**، المستخدم `3e734cb6-2cd0-41b6-a61b-dd8ba28fde92`، `email_verified=true`، عضوية (متجر اختبار، staff) |
+| دخول العضو | POST /auth/login | 200 |
+| طلب الإغلاق | POST /users/me/closure-request {mode: close, password} | 201، `effective_at` = 2026-12-17T19:59:28Z (١٤ يومًا)، `blockers=[]`، memberships=1 |
+| إلغاء الإغلاق | DELETE /users/me/closure-request | 204 |
+| الحالة بعد الإلغاء | GET /users/me/closure-request | 200، `status=cancelled` مع نفس `effective_at` |
+
+قبل الإصلاح كان القبول يرجّع 404 «لم نعثر على هذه الدعوة.» لأن الجدول يخزّن SHA-256 للتوكن
+والاستعلام كان يبعت الخام؛ الإصلاح `3539ea8` (COALESCE بين الصورة المخزّنة والخام) هو ما
+جعل الصف ينجح. هذه أول مرة يمرّ مسار القبول كاملًا على الإنتاج.
