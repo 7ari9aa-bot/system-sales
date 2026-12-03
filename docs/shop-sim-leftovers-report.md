@@ -21,22 +21,27 @@
 `a5fbfc17`، `302b40b6`. يعني الصورة اللي شغالة دلوقتي بتحتوي الإصلاحات الأربعة **وكوميت
 `e8b014d1`** اللي كان متأخر عن الـdeployedSHA القديم (`214d61fa`).
 
-**لقطة النشر النهائية** (مقاسة 2026-12-03 **23:14Z**، من `data.internal.deployedSHA` في
+**لقطة النشر النهائية** (مقاسة 2026-12-03 **23:17Z**، من `data.internal.deployedSHA` في
 `GET https://api.northflank.com/v1/projects/default/services/<svc>/deployment` ومن
 `GET .../services/<svc>/deployments`):
 
 | الكوميت المنشور | الخدمة | deployment id | buildId | active | وقت النشر |
 |---|---|---|---|---|---|
-| `5c9d2d1f…` (**= HEAD**) | `system-sales` | `6b11f7b58b473731cffbf7bb` | `elated-grass-8764` | **true** | 2026-12-03T23:13:57Z |
-| `5c9d2d1f…` (**= HEAD**) | `system-workers` | `6b11f7b54fce71db675ce4a6` | `elite-authority-8740` | **true** | 2026-12-03T23:13:58Z |
+| `bfec2546…` (**= HEAD**، كوميت التقرير ده) | `system-sales` | `6b11f8612db4df78a67f9011` | `messy-circle-4668` | **true** | 2026-12-03T23:16:49Z |
+| `bfec2546…` (**= HEAD**، كوميت التقرير ده) | `system-workers` | `6b11f86122996949b12a79e8` | `ripe-fish-9998` | **true** | 2026-12-03T23:16:50Z |
+| `5c9d2d1f…` (نشر HEAD السابق) | `system-sales` | `6b11f7b58b473731cffbf7bb` | `elated-grass-8764` | false | 23:13:57Z |
+| `5c9d2d1f…` (نشر HEAD السابق) | `system-workers` | `6b11f7b54fce71db675ce4a6` | `elite-authority-8740` | false | 23:13:58Z |
 | `214d61fa…` (السابق) | `system-sales` | `6b11f6a57ce1cfd7e144185d` | `peaceful-way-7795` | false | 23:09:25Z |
 | `214d61fa…` (السابق) | `system-workers` | `6b11f6a64bc19df2b269715a` | `deeply-popcorn-702` | false | 23:09:26Z |
 | `be504630…` (التقرير الأول) | `system-sales` | `6b11f29e7e556858727a9daf` | `tender-ray-7470` | false | 22:52:14Z |
 | `be504630…` (التقرير الأول) | `system-workers` | `6b11f29fe0b136afadac0895` | `shiny-measure-9405` | false | 22:52:15Z |
 
-- **`deployedSHA` = `5c9d2d1f6095a7cfec8608ed19da273013effc8b` = `git rev-parse origin/main` على
+- **`deployedSHA` = `bfec25461c6b60e86fbf40f5294ceb7f3a2e1bbd` = `git rev-parse origin/main` على
   الخدمتين** (`system-sales` و`system-workers`) — الشرط اللي كان ناقصًا في الجولة السابقة (كان
-  `214d61fa` متأخر بكوميتين) اتقفل.
+  `214d61fa` متأخر بكوميتين) اتقفل: نُشر `5c9d2d1f` أولًا (23:13Z، وفيه كوميت الكود `e8b014d1`)،
+  وبعد دفع كوميت التقرير ده نفسه (`bfec2546`) اتبنى واتنشر بنفس الوصفة (23:16Z) فبقى
+  `deployedSHA` = HEAD بالحرف. **قاعدة:** أي كوميت توثيقي بيحرّك HEAD لازم يتبنى ويتنشر هو نفسه
+  عشان الشرط يفضل صح؛ آخر نشر بعد أي تعديل على الملف ده بيتسجل في نتيجة مهمة `publish-and-report`.
 - على كل خدمة **deployment نشط واحد بس**؛ النسخ الأقدم بتبقى `active=false`.
 - **`/readyz`:** `curl -s -o /dev/null -w '%{http_code}' https://fihrist.world/readyz` ⇒ **200**،
   والجسم `{"ready":true,"checks":{"database":"ok","redis":"ok"}}` (مقاس بعد النشر).
