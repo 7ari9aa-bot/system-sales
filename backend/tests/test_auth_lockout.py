@@ -2,10 +2,10 @@
 
 The helper is the per-ACCOUNT half of brute-force protection: the §25 auth
 bucket caps request VOLUME per IP window, but a distributed attacker spreads
-attempts across addresses. This locks the (ip, email) PAIR after 5 consecutive
-failures — 15 minutes, doubling per escalation, capped at 24 hours — and the
-counter resets only on a successful login (reset) or after the failure window
-expires.
+attempts across addresses. This locks the ACCOUNT (keyed on the email alone,
+not on the caller's address) after 5 consecutive failures — 15 minutes,
+doubling per escalation, capped at 24 hours — and the counter resets only on a
+successful login (reset) or after the failure window expires.
 
 DB-free: runs against fakeredis everywhere, unchanged in CI.
 """
@@ -143,15 +143,30 @@ async def test_a_successful_login_resets_the_counter(redis_client: FakeRedis) ->
     assert status.retry_after_seconds == pytest.approx(DEFAULT_BASE_LOCK_SECONDS)
 
 
-async def test_pairs_are_independent(redis_client: FakeRedis) -> None:
+async def test_accounts_are_independent(redis_client: FakeRedis) -> None:
     clock = _clock([T0])
     for _ in range(DEFAULT_FAILURE_THRESHOLD):
         await record_failure(redis_client, ip="1.2.3.4", email="victim@x.com", clock=clock)
 
     other_email = await check(redis_client, ip="1.2.3.4", email="other@x.com", clock=clock)
-    other_ip = await check(redis_client, ip="5.6.7.8", email="victim@x.com", clock=clock)
     assert other_email.locked is False
-    assert other_ip.locked is False
+
+
+async def test_rotating_the_address_cannot_evade_the_lock(redis_client: FakeRedis) -> None:
+    """The lock belongs to the account, not the caller's address.
+
+    Counting per (ip, email) let an attacker with rotating egress restart the
+    counter on every attempt and never reach the threshold — observed live on
+    production, where seven wrong passwords from a rotating sandbox never
+    locked. The per-address ceiling is the layered limiter's job, not this one.
+    """
+    clock = _clock([T0])
+    for attempt, ip in enumerate(("1.1.1.1", "2.2.2.2", "3.3.3.3", "4.4.4.4", "5.5.5.5"), start=1):
+        status = await record_failure(redis_client, ip=ip, email="victim@x.com", clock=clock)
+        assert status.locked is (attempt == DEFAULT_FAILURE_THRESHOLD)
+
+    from_elsewhere = await check(redis_client, ip="9.9.9.9", email="victim@x.com", clock=clock)
+    assert from_elsewhere.locked is True
 
 
 async def test_the_email_is_normalized_in_the_key(redis_client: FakeRedis) -> None:
@@ -167,15 +182,15 @@ async def test_the_email_is_normalized_in_the_key(redis_client: FakeRedis) -> No
 async def test_the_key_never_carries_the_raw_email(redis_client: FakeRedis) -> None:
     key = lockout_key("1.2.3.4", "victim@x.com")
     assert "victim@x.com" not in key
-    assert key.startswith("auth_lockout:1.2.3.4:")
+    assert key.startswith("auth_lockout:")
 
 
 async def test_a_hostile_email_cannot_escape_the_key_namespace(redis_client: FakeRedis) -> None:
     """The identifier is hashed before it touches the key: a ":" or newline
     in the email cannot forge a different key shape."""
     forged = lockout_key("1.2.3.4", "x:{other}:key")
-    assert forged.startswith("auth_lockout:1.2.3.4:")
-    assert len(forged.split(":")) == 3
+    assert forged.startswith("auth_lockout:")
+    assert len(forged.split(":")) == 2
 
 
 # -------------------------------------------- service-layer fail-open wiring --

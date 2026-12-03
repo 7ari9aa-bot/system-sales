@@ -93,16 +93,24 @@ class LockoutStatus:
 
 
 def lockout_key(ip: str, email: str) -> str:
-    """The Redis key for one (ip, email) pair.
+    """The Redis key for one account, derived from the email alone.
+
+    It used to include the caller's address, which made the lock trivially
+    evadable: an attacker who rotates addresses (or any sandbox with rotating
+    egress) restarts the counter on every attempt and never reaches the
+    threshold. The owner's rule for this B2B product is a limit per email, so
+    the email alone owns the budget and the per-address ceiling stays where it
+    belongs — in the layered limiter in front of ``/auth/*``.
 
     The email is normalized (trimmed, case-folded) so ``User@x.com`` and
     ``user@x.com`` share a budget, then hashed — keys must never carry raw
     user identifiers, and a hostile email string must not be able to shape
-    the key namespace.
+    the key namespace. ``ip`` stays in the signature because callers and logs
+    still carry it; it no longer changes the key.
     """
     normalized = email.strip().lower()
     digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:16]
-    return f"{_PREFIX}:{ip or 'unknown'}:{digest}"
+    return f"{_PREFIX}:{digest}"
 
 
 def _ms(clock: Callable[[], float]) -> int:
