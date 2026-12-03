@@ -1227,3 +1227,44 @@ Resend ومحتواها عربي مقروء من `GET /emails/{id}`). لا تغ�
 خمسة ملفات وحدها تحمل ٩٦ من ١٤٠ فشلًا (٦٩٪)، فالتسمية بالسبب تبدأ بها لا بتوزيع الجهد على ١٤٠
 اختبارًا. **لم يُسمَّ أي فشل بسببه بعد**، فمهمة `local-postgres-suite` تبقى مفتوحة حتى يُكتب
 السبب لكل عنقود ويُسجَّل هنا.
+
+## 44. تسمية الفشل بسببه الجذري (2026-12-03 20:26Z)
+
+قُرئت `/tmp/suite.log` (٣٫٧MB) بمُحلِّل يقسّم قسم `FAILURES` إلى كتل: **٨٩ كتلة مقروءة مقابل
+١٤٠ سطر `FAILED`** في الملخص، والفارق أخطاء setup/teardown وبعض الحالات الملفوفة في كتلة واحدة —
+فالتسمية أدناه تغطي الأغلبية لا كل الـ١٤٠، والباقي يحتاج تشغيلًا مفلترًا لكل ملف. الأسباب الجذرية
+بترتيب الحجم، وكلها مأخوذة من نص الخطأ لا من تخمين:
+
+**١) `tenants.lifecycle_state` غير مُعلَن في سجل ملكية الجداول (~١٨ فشلًا).** الخطأ الحرفي:
+`AssertionError: the routes asked a question nobody owns: SELECT tenants.lifecycle_state` (و`the
+read surface asked an unknown question`، و`a write reached the database for a refused request`)،
+ومصدره `app/modules/analytics/routers/_deps.py:35` عبر `workspace_gate("retail.core")`. هذا عيب
+منتج لا أثر بيئة: مسارات analytics تقرأ عمودًا لا يملكه أي موديول، فالطلب يخرج 500 أو 403
+`tenant_not_operational` (ومن هنا `assert 403 == 404/409/422/200` في `test_sales_chat_api`).
+الملفات: `test_retention_policy_api` (١٢ كتلة)، `test_row_retention_policy` (٣)، `test_sales_chat_api`
+(البقية). الإصلاح: إعلان الملكية في سجل الـgate، أو نقل القراءة إلى مستودع يملكه.
+
+**٢) توابع اختبار قديمة مقابل API جلسة أحدث (~٢٣ كتلة).** `AttributeError: '_Result' object has
+no attribute 'scalar_one_or_none'` (١٢ كتلة تُرفع من `app/modules/applications/repository.py`) و
+`AttributeError: '_CommittingSession' / '_PoisonedSession' object has no attribute 'sync_session'`
+(١١ كتلة من `app/modules/ai/chat/turns.py`، وعنقود `test_sales_chat_service` المرشّح). الكود يستدعي
+API أحدث من الذي تنفّذه الـfakes، فهذا انحراف harness لا عيب منتج — الإصلاح في التوابع نفسها.
+
+**٣) قاعدة Storage trio ترفض بناء `Settings` في الاختبارات (٢٠ فشلًا في `test_config_hardening`).**
+`ValidationError: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY and S3_BUCKET must be configured together
+for the Storage REST fallback in environment 'production'/'staging'/'prod'`. الاختبارات تبني إعدادات
+«قيم آمنة» بلا ثلاثية التخزين فتشتعل القاعدة. مسمّى، ويبقى قرار: القاعدة صحيحة والاختبار يُحدَّث،
+أو القاعدة تُخفَّف.
+
+**٤) مسار AI واحد بلا عقد استجابة (٣ في `test_ai_contract`).**
+`POST /ai/sales-chat/threads/{thread_id}/messages/stream` ما زال يرد بجسم غير مُنمَّذج
+(`AI routes still answering through an untyped body`)، فيسقط حارسا untyped-body وempty-properties.
+
+**٥) وركر الجدولة لم يعد يبذر الوظائف المتكررة (كتلة واحدة).**
+`SchedulerWorker.run no longer seeds recurring jobs — expire_reservations would be produced by
+nobody`، أي مسار ميت محتمل لا مجرد اختبار قديم.
+
+**ما تبقّى بلا تسمية (الجولة القادمة تبدأ به):** `test_marketing_analytics_contracts` (١٧)،
+`test_sales_chat_service` (١٧ إن لم يكن كله في العنقود ٢)، `test_vision_indexing_sweep` (٤)،
+`test_order_idempotency` (٣)، وبقية الملفات ذات الواحد والاثنين. تُشغَّل كلًا على حدة بـ`timeout 170`
+مع `-q` لتسمية الباقي بلا تشغيل السويتة كلها.
