@@ -558,3 +558,26 @@ async def test_two_concurrent_reserves_on_the_last_unit_admit_exactly_one(
             await cleanup.execute(sa.text("DELETE FROM tenants WHERE id = :t"), {"t": tenant_id})
             await cleanup.commit()
         await engine.dispose()
+
+
+async def test_the_release_row_states_the_shelf_before_the_settlement(
+    db: AsyncSession, tenant_ctx
+) -> None:
+    """A release never moves stock, so its balance is the count before the sale.
+
+    Measured live on fihrist.world: capture wrote the release with the post-sale count, so one
+    sale read as 40 held → 39 released out of nothing → 39 sold, and the reconciliation reported
+    it as a broken chain (122 rows on a single variant).
+    """
+    tenant_id = tenant_ctx.tenant_id
+    order, variant, _wh = await _order_holding_stock(db, tenant_id, qty=3)
+
+    assert await InventoryReservationService.convert(db, tenant_id, order.id) == 1
+
+    rows = sorted(await _rows(db, variant.id), key=lambda m: m.ledger_seq)
+    by_direction = {m.direction: m for m in rows}
+    assert by_direction["in"].balance_after == 10
+    assert by_direction["hold"].balance_after == 10
+    # The hold never moved the shelf, and freeing it leaves the count where it was.
+    assert by_direction["release"].balance_after == 10
+    assert by_direction["out"].balance_after == 7

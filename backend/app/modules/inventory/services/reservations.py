@@ -100,6 +100,12 @@ class InventoryReservationService:
                 context=f"converting reservations for order {order_id}",
             )
             freed = min(balance.reserved, quantity)
+            # The release row states where the shelf stood when the hold was freed, which is
+            # BEFORE the physical settlement below: a hold never moved on_hand, so releasing it
+            # leaves the count untouched. Measured live on fihrist.world: the release rows were
+            # written with the post-sale count, so every sale read as a broken chain (122 rows on
+            # one variant) — 40 held, then 39 released out of nothing, then 39 sold.
+            on_hand_before_settlement = balance.on_hand
             balance.reserved -= freed
             balance.on_hand -= sold
             if freed:
@@ -115,7 +121,7 @@ class InventoryReservationService:
                     variant_id,
                     warehouse_id,
                     quantity=freed,
-                    balance_after=balance.on_hand,
+                    balance_after=on_hand_before_settlement,
                     reservation=active_ref.get((variant_id, warehouse_id)),
                 )
             # allow_partial: a variant with no (or too few) cost layers is sold at the cost the
