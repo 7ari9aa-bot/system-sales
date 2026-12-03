@@ -244,3 +244,4 @@ async def test_a_repaired_ledger_closes_the_finding_it_left_behind(db, tenant_ct
         await InventoryReconciliationService.list_findings(db, tenant_ctx.tenant_id, status="OPEN")
         == []
     )
+

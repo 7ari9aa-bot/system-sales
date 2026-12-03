@@ -36,16 +36,8 @@ _RUN_BATCH_LIMIT = 500
 
 class InventoryReconciliationService:
     @staticmethod
-    async def reconcile_tenant(session: AsyncSession, tenant_id: UUID) -> dict:
-        """Compare ledger and projection for one tenant; insert new findings.
-
-        Idempotent per run: a (check, warehouse, variant, movement) key that
-        already has an OPEN finding is not duplicated. The caller owns the
-        transaction.
-        """
-        findings: list[dict] = []
-
-        # ---- chain check: replay each row from its predecessor ------------
+    def _replayed(tenant_id: UUID):
+        """Every movement replayed from its predecessor, in the ledger's own order."""
         ordered = (
             select(
                 InventoryMovement.id.label("id"),
@@ -84,6 +76,21 @@ class InventoryReconciliationService:
             (ordered.c.direction == "adjust", ordered.c.quantity),
             else_=func.coalesce(ordered.c.prev_after, 0),
         )
+        return ordered, replayed
+
+    @staticmethod
+    async def reconcile_tenant(session: AsyncSession, tenant_id: UUID) -> dict:
+        """Compare ledger and projection for one tenant; insert new findings.
+
+        Idempotent per run: a (check, warehouse, variant, movement) key that
+        already has an OPEN finding is not duplicated. The caller owns the
+        transaction.
+        """
+        findings: list[dict] = []
+
+        # ---- chain check: replay each row from its predecessor ------------
+        ordered, replayed = InventoryReconciliationService._replayed(tenant_id)
+
         chain_rows = (
             await session.execute(
                 select(
