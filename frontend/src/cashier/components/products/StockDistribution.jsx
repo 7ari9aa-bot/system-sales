@@ -15,7 +15,7 @@ export default function StockDistribution({ rows, warehouses = [], primaryId, on
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-semibold text-muted-foreground">توزيع الرصيد على مخازن تانية</span>
         <span className="text-[11px] text-muted-foreground">
-          اللي مش هيتوزّع بيفضل في المخزن المختار فوق. التوزيع بياخد حركة مخزون لكل مخزن.
+          ما لا يُوزَّع يبقى في المخزن المختار أعلاه. يُنشئ التوزيع حركة مخزون لكل مخزن.
         </span>
       </div>
 

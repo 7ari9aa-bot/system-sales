@@ -137,7 +137,7 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
               })}
               {settleMethods ? (
                 <p className="text-[11px] leading-relaxed text-muted-foreground">
-                  عدّ كل وسيلة اتحصّل عليها في الوردية: الإغلاق مرفوض لو وسيلة ناقصة.
+                  عدّ كل وسيلة تم تحصيلها في الوردية: الإغلاق مرفوض لو وسيلة ناقصة.
                 </p>
               ) : null}
               {methodGaps.length ? (

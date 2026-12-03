@@ -168,7 +168,7 @@ export default function SalesLogPage() {
           className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-900"
           data-testid="manual-reversals"
         >
-          <span className="font-bold">لازم ترد المبلغ ده يدويًا على الماكينة: </span>
+          <span className="font-bold">يجب رد هذا المبلغ يدويًا على الماكينة: </span>
           {manualReversals
             .map((row) => `${row.method === "card" ? "بطاقة" : row.method === "wallet" ? "محفظة" : row.method} ${row.amount}`)
             .join(" · ")}

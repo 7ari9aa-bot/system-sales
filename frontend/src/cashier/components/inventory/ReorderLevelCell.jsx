@@ -61,7 +61,7 @@ export default function ReorderLevelCell({ variantId, value, access: injectedAcc
       dir="ltr"
       value={text}
       disabled={save.isPending || !canWrite}
-      title={canWrite ? undefined : "حد الطلب محتاج صلاحية inventory:write"}
+      title={canWrite ? undefined : "حد الطلب يتطلب صلاحية inventory:write"}
       aria-invalid={bad}
       aria-label="حد إعادة الطلب"
       onChange={(e) => {

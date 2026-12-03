@@ -10,11 +10,11 @@ import { changedValues, parseChoice, parseText, policyErrorMessage, startingValu
 import { FRIENDLY, SECTIONS, TAX_DOMAINS, readiness, sectionDefs } from "@/cashier/api/taxSettings";
 import { Field, useShopPolicy } from "./ShopPolicySettings";
 
-// تبويب الضرائب: لوحة حالة بتقول الإيصال الإلكتروني شغال ولا واقف وليه، وبعدها الإعدادات في أقسام
+// تبويب الضرائب: لوحة حالة بتقول الإيصال الإلكتروني يعمل ولا واقف وليه، وبعدها الإعدادات في أقسام
 // بالترتيب اللي التاجر بيملّيه بيه. نفس الجلب والحفظ بتوع باقي إعدادات المحل (/settings/bulk).
 
 const PANEL = {
-  running: { Icon: CheckCircle2, cls: "border-emerald-200 bg-emerald-50 text-emerald-800", title: "الإيصال الإلكتروني شغال", body: "كل بيع ومرتجع من الكاشير بيتحوّل لإيصال إلكتروني." },
+  running: { Icon: CheckCircle2, cls: "border-emerald-200 bg-emerald-50 text-emerald-800", title: "الإيصال الإلكتروني يعمل", body: "كل بيع ومرتجع من الكاشير يُحوَّل إلى إيصال إلكتروني." },
   blocked: { Icon: AlertTriangle, cls: "border-amber-300 bg-amber-50 text-amber-900", title: "الإيصال الإلكتروني متفعّل لكنه واقف" },
   off: { Icon: PauseCircle, cls: "border-border bg-muted/40 text-muted-foreground", title: "الإيصال الإلكتروني مقفول", body: "فعّله عندما تكون جاهزاً. لن يُرسل شيء إلى المصلحة وهو مقفل." },
 };
@@ -55,7 +55,7 @@ export function StatusPanel({ status, enabled, confirmed, onEnabled, onConfirmed
           <span>راجعت الأسعار والضريبة وطريقة الدفع وأكّدتها</span>
           <Switch checked={Boolean(confirmed)} onCheckedChange={onConfirmed} aria-label="أكّدت إعدادات الأسعار والضريبة والدفع" className="data-[state=checked]:!bg-[#A94C08] data-[state=unchecked]:!bg-slate-300" />
         </label>
-        <p className="text-[11.5px] opacity-80">القيم الأولية اقتراحات مش حقائق: كل محل بيختلف. راجعها في الأقسام تحت قبل ما تأكّد.</p>
+        <p className="text-[11.5px] opacity-80">القيم الأولية اقتراحات لا حقائق: كل محل يختلف. راجعها في الأقسام أدناه قبل التأكيد.</p>
       </div>
     </div>
   );

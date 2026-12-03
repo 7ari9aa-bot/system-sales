@@ -10,7 +10,7 @@ describe("the status panel", () => {
   it("says it is running when it is", () => {
     const h = draw(GOOD);
     expect(h).toContain('data-state="running"');
-    expect(h).toContain("الإيصال الإلكتروني شغال");
+    expect(h).toContain("الإيصال الإلكتروني يعمل");
   });
 
   it("says it is off, calmly, with nothing to fix", () => {

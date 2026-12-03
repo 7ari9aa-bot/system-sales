@@ -63,7 +63,7 @@ export default function ExchangeSettlementBar({
 
       {back.length ? (
         <div className="w-full border-t border-border/60 pt-1" data-testid="exchange-conditions">
-          <p className="text-center text-[11px] font-semibold text-foreground/70">حالة القطع الراجعة (بتحدد أثرها على المخزون)</p>
+          <p className="text-center text-[11px] font-semibold text-foreground/70">حالة القطع الراجعة (تحدد أثرها على المخزون)</p>
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
             {back.map((l) => (
               <label key={l.variantId} className="flex items-center gap-1 text-[11px]">

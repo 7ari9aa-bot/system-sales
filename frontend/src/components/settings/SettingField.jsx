@@ -183,7 +183,7 @@ export function SettingField({ defn, value, onChange, isAr, source }) {
             title={
               source.isDefault
                 ? isAr
-                  ? "محدش عدّلها، فهي قيمة النظام الافتراضية"
+                  ? "لم يعدّلها أحد، فهي قيمة النظام الافتراضية"
                   : "Nobody set it, so this is the system default"
                 : source.isInherited
                   ? isAr

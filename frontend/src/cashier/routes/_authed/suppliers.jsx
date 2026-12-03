@@ -88,7 +88,7 @@ export default function SuppliersPage() {
 
   function submitSupplier(body) {
     if (!canWrite) {
-      toast.error("إضافة مورد محتاجة صلاحية «inventory:write» من صاحب المحل.");
+      toast.error("إضافة مورد تتطلب صلاحية «inventory:write» من صاحب المحل.");
       return;
     }
     const done = () => {
@@ -101,7 +101,7 @@ export default function SuppliersPage() {
 
   function submitPayment(payload) {
     if (!canWrite) {
-      toast.error("سداد المورد محتاج صلاحية «inventory:write» من صاحب المحل.");
+      toast.error("سداد المورد يتطلب صلاحية «inventory:write» من صاحب المحل.");
       return;
     }
     paySupplier.mutate(
@@ -130,7 +130,7 @@ export default function SuppliersPage() {
           <Button
             className={BTN_PRIMARY}
             disabled={!canWrite}
-            title={canWrite ? undefined : "إضافة مورد محتاجة صلاحية «inventory:write» من صاحب المحل."}
+            title={canWrite ? undefined : "إضافة مورد تتطلب صلاحية «inventory:write» من صاحب المحل."}
             data-testid={canWrite ? undefined : "supplier-create-readonly"}
             onClick={openAdd}
           >
@@ -182,7 +182,7 @@ export default function SuppliersPage() {
         loading={isLoading}
         loadingLabel="جارٍ تحميل الموردين…"
         emptyTitle={rows.length === 0 ? "لا يوجد موردون بعد" : "لا يوجد موردون مطابقون"}
-        emptyDescription={rows.length === 0 ? "اضغط «إضافة مورد» لتسجيل أول مورد." : "جرّب تغيير المدينة أو الحالة أو كلمة البحث."}
+        emptyDescription={rows.length === 0 ? "اضغط «إضافة مورد» لتسجيل أول مورد." : "حاول تغيير المدينة أو الحالة أو كلمة البحث."}
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
             <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-[#DED8CD]" />

@@ -87,7 +87,7 @@ export default function ExchangesLogPage() {
         loading={isLoading}
         loadingLabel="جارٍ تحميل سجل الاستبدال…"
         emptyTitle={isError ? "تعذّر تحميل سجل الاستبدال" : "لا توجد عمليات استبدال مطابقة"}
-        emptyDescription={isError ? "أعد المحاولة بعد لحظة." : "جرّب تغيير الفلتر أو البحث برقم آخر."}
+        emptyDescription={isError ? "أعد المحاولة بعد لحظة." : "حاول تغيير الفلتر أو البحث برقم آخر."}
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
             <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-[#DED8CD]" />

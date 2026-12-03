@@ -601,7 +601,7 @@ export default function ProductForm({
   async function handleDeleteSaved(image) {
     try {
       await deleteProductImage(product.id, image.id);
-      toast.success("اتحذفت الصورة");
+      toast.success("حُذفت الصورة");
       await refreshProduct();
     } catch (e) {
       toast.error(e?.message ?? "تعذّر حذف الصورة");
@@ -625,7 +625,7 @@ export default function ProductForm({
   async function handleBindSaved(image, variantId) {
     try {
       await bindProductImage(product.id, image.id, variantId);
-      toast.success(variantId ? "الصورة اتربطت باللون" : "الصورة رجعت لمعرض المنتج");
+      toast.success(variantId ? "رُبطت الصورة باللون" : "الصورة رجعت لمعرض المنتج");
       await refreshProduct();
     } catch (e) {
       toast.error(e?.message ?? "تعذّر ربط الصورة");
@@ -1120,7 +1120,7 @@ export default function ProductForm({
           <fieldset disabled={isCurLocked} className={cn("mt-[18px] space-y-3", isCurLocked ? "opacity-75 pointer-events-none select-none" : "")}>
             {activeWarehouses.length > 0 && (
               <label className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted/30 px-3 py-2">
-                <span className="text-xs font-semibold text-muted-foreground">المخزن اللي هيستلم الرصيد الافتتاحي</span>
+                <span className="text-xs font-semibold text-muted-foreground">المخزن الذي سيستلم الرصيد الافتتاحي</span>
                 <select
                   className="h-8 rounded-md border border-input bg-background px-2 text-xs font-semibold"
                   value={common.warehouseId ?? ""}
@@ -1201,7 +1201,7 @@ export default function ProductForm({
           <div className="flex items-center gap-3">
             {!canWrite && (
               <span className="text-xs font-semibold text-[#9A958A]" data-testid="product-form-readonly">
-                الحفظ محتاج صلاحية «products:write» من صاحب المحل — النموذج للعرض بس.
+                الحفظ يتطلب صلاحية «products:write» من صاحب المحل — النموذج للعرض فقط.
               </span>
             )}
             <button

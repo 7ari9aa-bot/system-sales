@@ -15,7 +15,7 @@ export const ATTENTION_ORDER = ["expired", "urgent", "fix", "retrying", "ok"];
 export const GROUPS = [
   { value: "", label: "الكل" },
   { value: "rejected", label: "مرفوضة" },
-  { value: "retrying", label: "بتتعاد" },
+  { value: "retrying", label: "إعادة محاولة" },
   { value: "waiting", label: "في الانتظار" },
   { value: "accepted", label: "مقبولة" },
   { value: "cancelled", label: "ملغاة" },
@@ -24,7 +24,7 @@ export const GROUPS = [
 const STATUS_AR = {
   draft: "مسودة",
   signed: "جاهزة للإرسال",
-  submitted: "اتبعتت للمصلحة",
+  submitted: "أُرسلت إلى المصلحة",
   cleared: "قبلتها المصلحة",
   reported: "قبلتها المصلحة",
   rejected: "رفضتها المصلحة",
@@ -34,7 +34,7 @@ const STATUS_AR = {
 
 const ATTENTION_AR = {
   ok: "",
-  retrying: "النظام بيعيد الإرسال لوحده",
+  retrying: "يعيد النظام الإرسال تلقائيًا",
   fix: "مرفوضة وتحتاج تصحيح",
   urgent: "مرفوضة والمهلة قربت تخلص",
   expired: "المهلة انتهت: لازم طلب تقديم متأخر من بوابة المصلحة",
@@ -94,7 +94,7 @@ export function summaryCards(s) {
     { key: "urgent", label: "المهلة قربت تخلص", value: urgent, tone: urgent > 0 ? "danger" : "muted" },
     { key: "accepted", label: "مقبولة", value: n(s?.accepted), tone: "ok" },
     { key: "waiting", label: "في الانتظار", value: n(s?.waiting), tone: "muted" },
-    { key: "retrying", label: "بتتعاد", value: n(s?.retrying), tone: "muted" },
+    { key: "retrying", label: "إعادة محاولة", value: n(s?.retrying), tone: "muted" },
   ];
 }
 
@@ -113,6 +113,6 @@ export function groupQuery({ group = "", from = "", to = "", limit, offset } = {
 }
 
 export function trackingErrorMessage(err) {
-  if (err?.status === 403) return "ما عندكش صلاحية تشوف متابعة الإيصالات. اطلب من صاحب المتجر.";
+  if (err?.status === 403) return "لا تملك صلاحية عرض متابعة الإيصالات. اطلبها من صاحب المتجر.";
   return "لم نتمكن من جلب الإيصالات الآن. أعد المحاولة بعد قليل.";
 }

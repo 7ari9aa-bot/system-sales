@@ -53,7 +53,7 @@ export default function ApparelAppPage({ locale }) {
       icon: MessageCircle,
       title: c('مبيعات المحادثات والذكاء الاصطناعي', 'Omnichannel Chat Commerce & AI'),
       desc: c(
-        'اربط متجرك بواتساب وإنستجرام وفيسبوك. يستطيع مساعد المبيعات الذكي الرد على استفسار العميل: «عندكم المقاس ده لون أسود في فرع المهندسين؟» وحجز القطعة وتأكيد الطلب فوراً.',
+        'اربط متجرك بواتساب وإنستجرام وفيسبوك. يستطيع مساعد المبيعات الذكي الرد على استفسار العميل: «هل لديكم هذا المقاس باللون الأسود في فرع المهندسين؟» وحجز القطعة وتأكيد الطلب فوراً.',
         'Connect WhatsApp and Instagram. The AI agent answers real-time stock questions ("Do you have black size L in our Downtown branch?") and confirms sales directly.'
       ),
     },
@@ -109,7 +109,7 @@ export default function ApparelAppPage({ locale }) {
   const faqs = [
     {
       q: c('هل يدعم النظام بيع منتج واحد بعدة مقاسات وألوان مختلفة؟', 'Does the system support one product with multiple sizes and colors?'),
-      a: c('نعم بالتأكيد! هذا هو صلب نظام قطاع الملابس في فهرس. يمكنك إنشاء موديل مثل «قميص كاجوال»، وتحديد الألوان والمقاسات، وسيقوم النظام بتتبع رصيد وسعر وباركود كل مقاس ولون بشكل مستقل تماماً.', 'Yes, absolutely! This is the core foundation of our apparel solution. You can create a style and generate all size/color combinations with individual barcodes and stock quantities.'),
+      a: c('نعم بالتأكيد! هذا هو صلب نظام قطاع الملابس في فهرس. يمكنك إنشاء موديل مثل «قميص كاجوال»، وتحديد الألوان والمقاسات، وسيتتبّع النظام رصيد وسعر وباركود كل مقاس ولون بشكل مستقل تماماً.', 'Yes, absolutely! This is the core foundation of our apparel solution. You can create a style and generate all size/color combinations with individual barcodes and stock quantities.'),
     },
     {
       q: c('هل يمكن استخدام طابعات الباركود الحرارية الحالية لدي؟', 'Can I use my existing thermal barcode printer?'),

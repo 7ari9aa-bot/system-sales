@@ -89,7 +89,7 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
                 variant="ghost"
                 className={ARCHIVE_BTN}
                 disabled={!canWrite}
-                title={canWrite ? undefined : "الأرشفة محتاجة صلاحية products:write"}
+                title={canWrite ? undefined : "الأرشفة تتطلب صلاحية products:write"}
                 onClick={() => setAsking(true)}
               >
                 <Archive className="h-4 w-4 shrink-0" />
@@ -99,7 +99,7 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
           </div>
           {!canWrite && (
             <p className="m-0 mt-1 text-[12px] font-semibold text-[#9A958A]" data-testid="archive-readonly">
-              الأرشفة للعرض بس: محتاجة صلاحية «products:write» من صاحب المحل.
+              الأرشفة للعرض فقط: تتطلب صلاحية «products:write» من صاحب المحل.
             </p>
           )}
           {asking && (

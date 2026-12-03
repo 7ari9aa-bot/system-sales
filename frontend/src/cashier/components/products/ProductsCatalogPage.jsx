@@ -206,7 +206,7 @@ export default function ProductsCatalogPage() {
               </p>
               <p className="max-w-[420px] text-[13px] text-[#8a8277]">
                 {total === 0 && !filters.term
-                  ? "ابدأ بإضافة منتج واحد، أو استورد ملف Excel فيه منتجاتك كلها."
+                  ? "ابدأ بإضافة منتج واحد، أو استورد ملف Excel يحتوي على منتجاتك كلها."
                   : "وسّع البحث أو أزل فلتر الحالة لترى المؤرشف والمسودة."}
               </p>
               <div className="flex flex-wrap justify-center gap-2">

@@ -67,7 +67,7 @@ export function buildTender(rules, total, lines, { onAccount = false } = {}) {
       const tendered = amountOf(handed);
       if (tendered === null) return fail("المبلغ المستلم لازم يكون رقم صحيح.");
       if (line.method !== "cash") {
-        if (toMinor(tendered) !== toMinor(amount)) return fail("المستلم أكتر من المبلغ مسموح في الكاش بس.");
+        if (toMinor(tendered) !== toMinor(amount)) return fail("المبلغ المستلم يتجاوز المبلغ المسموح في الدفع النقدي فقط.");
       } else if (toMinor(tendered) < toMinor(amount)) {
         return fail("المبلغ المستلم أقل من المبلغ المطلوب.");
       } else if (toMinor(tendered) > toMinor(amount)) {

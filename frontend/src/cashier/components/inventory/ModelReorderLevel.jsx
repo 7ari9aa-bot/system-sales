@@ -51,7 +51,7 @@ export default function ModelReorderLevel({ productId, sizes = 0, access: inject
         dir="ltr"
         value={text}
         disabled={save.isPending || !canWrite}
-        title={canWrite ? undefined : "حد الطلب محتاج صلاحية inventory:write"}
+        title={canWrite ? undefined : "حد الطلب يتطلب صلاحية inventory:write"}
         aria-invalid={bad}
         aria-label="حد إعادة الطلب لكل مقاسات الموديل"
         placeholder="0"
@@ -67,7 +67,7 @@ export default function ModelReorderLevel({ productId, sizes = 0, access: inject
         size="sm"
         className="h-8"
         disabled={save.isPending || !canWrite || !String(text).trim()}
-        title={canWrite ? undefined : "حد الطلب محتاج صلاحية inventory:write"}
+        title={canWrite ? undefined : "حد الطلب يتطلب صلاحية inventory:write"}
         onClick={apply}
       >
         {save.isPending ? "جارٍ الحفظ…" : "تطبيق على الموديل"}

@@ -93,7 +93,7 @@ export default function ShiftHandoverDialog({
                 className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-900"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder="مطلوب لو فيه فرق"
+                placeholder="مطلوب إن وُجد فرق"
               />
               {needsCount ? (
                 <p className="text-[11px] font-semibold text-amber-700">{t("pos.handover.countFirst")}</p>

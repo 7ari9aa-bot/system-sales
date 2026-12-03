@@ -48,7 +48,7 @@ export default function SupplierFormDialog({ open, onOpenChange, supplier, onSub
       <DialogContent dir="rtl" className="max-w-xl">
         <DialogHeader>
           <DialogTitle className="font-heading text-base">{supplier ? "تعديل بيانات المورد" : "إضافة مورد جديد"}</DialogTitle>
-          <DialogDescription>رصيد المورد بيتحسب تلقائيًا من فواتيره ومدفوعاته ومرتجعاته، مش بيتكتب بإيدك.</DialogDescription>
+          <DialogDescription>يُحسب رصيد المورد تلقائيًا من فواتيره ومدفوعاته ومرتجعاته، ولا يُكتب يدويًا.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">{field("اسم المورد", "name", { maxLength: 255, autoFocus: true })}</div>
@@ -66,7 +66,7 @@ export default function SupplierFormDialog({ open, onOpenChange, supplier, onSub
                   </Button>
                 ))}
               </div>
-              {form.status === "inactive" && <p className="mt-1.5 text-xs text-muted-foreground">المورد المتوقف ما ينفعش تسجّل له فواتير جديدة، وتاريخه بيفضل محفوظ.</p>}
+              {form.status === "inactive" && <p className="mt-1.5 text-xs text-muted-foreground">لا يمكن تسجيل فواتير جديدة للمورد المتوقف، ويبقى تاريخه محفوظًا.</p>}
             </div>
           )}
         </div>

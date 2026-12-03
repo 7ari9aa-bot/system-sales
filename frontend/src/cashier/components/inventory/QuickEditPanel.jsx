@@ -53,7 +53,7 @@ export default function QuickEditPanel({ product, onMovements, access: injectedA
       return;
     }
     if (plan.empty) {
-      toast.info("مفيش تغيير في السعر أو الرصيد.");
+      toast.info("لا يوجد تغيير في السعر أو الرصيد.");
       return;
     }
     setBusy(true);
@@ -81,7 +81,7 @@ export default function QuickEditPanel({ product, onMovements, access: injectedA
       const parts = [];
       if (plan.priceChanges.length) parts.push(`${plan.priceChanges.length} سعر`);
       if (plan.stockMoves.length) parts.push(`${plan.stockMoves.length} رصيد`);
-      toast.success(`اتحفظ: ${parts.join(" و ")}.`);
+      toast.success(`تم الحفظ: ${parts.join(" و ")}.`);
     } catch (e) {
       setError(e?.message || "تعذّر حفظ التعديل، يُرجى المحاولة مرة أخرى.");
     } finally {
@@ -153,7 +153,7 @@ export default function QuickEditPanel({ product, onMovements, access: injectedA
 
       {!canWrite && (
         <p className="m-0 mt-2 text-[12px] font-semibold text-[#9A958A]" data-testid="quick-edit-readonly">
-          الأرقام للعرض فقط: تعديل السعر أو الرصيد محتاج صلاحية «inventory:write» من صاحب المحل.
+          الأرقام للعرض فقط: تعديل السعر أو الرصيد يتطلب صلاحية «inventory:write» من صاحب المحل.
         </p>
       )}
 

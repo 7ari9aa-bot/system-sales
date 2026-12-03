@@ -389,7 +389,7 @@ export default function Customers() {
               {query ? (isAr ? `لا يوجد عملاء يطابقون "${query}"` : t("customers.empty", { q: query })) : (isAr ? "لا يوجد عملاء في هذه الفئة" : t("customers.none"))}
             </div>
             <p className="text-[12px] text-muted-foreground">
-              {isAr ? "جرّب تغيير كلمات البحث أو تغيير تصنيف الفلتر أعلاه." : "Try adjusting your search or filters."}
+              {isAr ? "حاول تغيير كلمات البحث أو تصنيف الفلتر أعلاه." : "Try adjusting your search or filters."}
             </p>
           </div>
         )}

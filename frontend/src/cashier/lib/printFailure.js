@@ -36,7 +36,7 @@ export function printFailureNotice(err, { receiptNumber = "" } = {}) {
 /** The drawer is a second device on the same printer: it can fail while the paper printed fine. */
 export function drawerFailureNotice() {
   return {
-    message: "الفاتورة اتحفظت، لكن درج النقدية لم يُفتح. افتحه يدويًا أو راجع اتصال الطابعة.",
+    message: "حُفظت الفاتورة، لكن درج النقدية لم يُفتح. افتحه يدويًا أو راجع اتصال الطابعة.",
     actionLabel: null,
   };
 }

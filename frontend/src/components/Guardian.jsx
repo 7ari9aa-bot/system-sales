@@ -98,7 +98,7 @@ export default function Guardian() {
 
           {failures === 0 ? (
             <p style={{ fontSize: 12.5, color: "#6B7280", margin: "6px 0" }}>
-              مفيش أي فشل صامت متصطاد — كل النداءات رجعت ووصلت.
+              لا يوجد أي فشل صامت — كل النداءات عادت ووصلت.
             </p>
           ) : (
             <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>

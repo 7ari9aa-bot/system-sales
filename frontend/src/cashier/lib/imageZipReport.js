@@ -8,7 +8,7 @@ import { MAX_IMAGES_PER_SKU } from "@/cashier/lib/productImageRules";
 
 export function zipFileProblem(file) {
   if (!file) return "اختر ملفًا مضغوطًا أولًا";
-  if (!String(file.name ?? "").toLowerCase().endsWith(".zip")) return "لازم ملف .zip فيه الصور";
+  if (!String(file.name ?? "").toLowerCase().endsWith(".zip")) return "يلزم ملف .zip يحتوي على الصور";
   if (!(file.size > 0)) return "الملف فاضي";
   if (file.size > 60 * 1024 * 1024) return "حجم الملف المضغوط أكبر من 60 ميجابايت";
   return null;
@@ -25,13 +25,13 @@ export function reportLines(report) {
     lines.push(`اتربطت ${stats.attached} صورة على ${skus.size} صنف`);
   }
   if (report.unknown_skus?.length) {
-    lines.push(`أصناف مش موجودة في المتجر: ${report.unknown_skus.join("، ")}`);
+    lines.push(`أصناف غير موجودة في المتجر:  ${report.unknown_skus.join("، ")}`);
   }
   if (report.not_pictures?.length) {
-    lines.push(`ملفات مش صور: ${report.not_pictures.slice(0, 5).join("، ")}${report.not_pictures.length > 5 ? "…" : ""}`);
+    lines.push(`ملفات ليست صورًا:  ${report.not_pictures.slice(0, 5).join("، ")}${report.not_pictures.length > 5 ? "…" : ""}`);
   }
   if (report.over_limit?.length) {
-    lines.push(`فوق حد ${MAX_IMAGES_PER_SKU} صور للصنف: ${report.over_limit.length} صورة ماترفعتش`);
+    lines.push(`فوق حد ${MAX_IMAGES_PER_SKU} صور للصنف: ${report.over_limit.length} صورة لم تُرفع`);
   }
   if (report.failed?.length) {
     lines.push(...report.failed.slice(0, 5).map((f) => `${f.file}: ${f.reason}`));

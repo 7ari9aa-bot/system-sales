@@ -67,7 +67,7 @@ export default function ProfitReportSection({ rows = [], totals = null }) {
             <h2 className="font-heading text-[13px] font-bold text-[#33322E]">الربح حسب الصنف</h2>
           </div>
           <p className="px-3.5 py-10 text-center text-[12px] text-[#7A766C]" role="status">
-            مفيش مبيعات في الفترة دي بالفلتر المختار، فمفيش ربح يتحسب. جرّب فترة أطول أو شيل فلتر العلامة أو الموسم.
+            لا توجد مبيعات في هذه الفترة بالفلتر المختار، فلا ربح يُحسب. اختر فترة أطول أو أزل فلتر العلامة أو الموسم.
           </p>
         </div>
       ) : (

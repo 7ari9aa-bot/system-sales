@@ -99,7 +99,7 @@ export default function AnalyticsAgentCard() {
       if (loadError) {
         setError(
           loadError === "timeout"
-            ? (isAr ? "الإعدادات مش بترد. جرّب تاني." : "The settings are not answering. Try again.")
+            ? (isAr ? "الإعدادات لا تستجيب. أعد المحاولة." : "The settings are not answering. Try again.")
             : loadError,
         );
       }

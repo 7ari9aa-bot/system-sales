@@ -4,7 +4,7 @@ import { useVoiceSession } from "./useVoiceSession";
 
 /** نص الزر من الحالة — دالة نقية عشان تتست من غير DOM. */
 export function buttonLabel(state) {
-  if (state === VOICE_STATE.LIVE) return "اقفل المكالمة";
+  if (state === VOICE_STATE.LIVE) return "أغلق المكالمة";
   if (state === VOICE_STATE.REQUESTING || state === VOICE_STATE.CONNECTING) return "بيفتح...";
   return "ابدأ المكالمة";
 }

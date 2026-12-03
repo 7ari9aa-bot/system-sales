@@ -28,7 +28,7 @@ export default function ProductEditor({ product }) {
 
   // الإضافة تُحفظ في الباك (منتج + تركيبات + باركود + رصيد افتتاحي) ثم يتفعّل المنتج ليظهر في شاشة البيع.
   // التعديل يُرسل الفرق فقط (بيانات المنتج وسعر/كود/باركود كل تركيبة وتركيبات جديدة). الرصيد يتغيّر بالجرد وحركات المخزون.
-  // المنتج اتحفظ خلاص، فأي صورة تفشل ما تلغيش الحفظ: نرفع الباقي ونقول بالاسم أنهي صورة ما اترفعتش.
+  // حُفظ المنتج خلاص، فأي صورة تفشل ما تلغيش الحفظ: نرفع الباقي ونقول بالاسم أنهي صورة لم تُرفع.
   // تقدم الرفع لكل صورة: الشاشة بتعرض "جاري الرفع/تم/فشل" لكل صورة، والفاشل بيتعاد لوحده.
   const [uploadProgress, setUploadProgress] = useState({});
   const [failedPhotos, setFailedPhotos] = useState([]);
@@ -36,7 +36,7 @@ export default function ProductEditor({ product }) {
   async function uploadPhotos(productId, files) {
     if (!files?.length) return true;
     if (!productId) {
-      toast.error("المنتج اتحفظ لكن الصور ما اترفعتش (تعذّر تحديد المنتج). افتح المنتج وأضفها من التعديل.");
+      toast.error("حُفظ المنتج لكن الصور لم تُرفع (تعذّر تحديد المنتج). افتح المنتج وأضفها من التعديل.");
       return false;
     }
     setUploadProgress({});
@@ -45,7 +45,7 @@ export default function ProductEditor({ product }) {
     });
     setFailedPhotos(failed);
     if (failed.length === 0) return true;
-    toast.error(`المنتج اتحفظ لكن ${failed.length} صورة ما اترفعتش: ${failed.map((f) => `${f.name} (${f.message})`).join("، ")}`);
+    toast.error(`حُفظ المنتج لكن ${failed.length} صورة لم تُرفع: ${failed.map((f) => `${f.name} (${f.message})`).join("، ")}`);
     return false;
   }
 
@@ -60,7 +60,7 @@ export default function ProductEditor({ product }) {
 
   async function save(values) {
     if (!canWrite) {
-      toast.error("إضافة أو تعديل منتج محتاج صلاحية «products:write» من صاحب المحل.");
+      toast.error("إضافة منتج أو تعديله تتطلب صلاحية «products:write» من صاحب المحل.");
       return;
     }
     try {
@@ -102,7 +102,7 @@ export default function ProductEditor({ product }) {
               const { failed } = await uploadProductImages(created?.product?.id, m.imageFiles);
               if (failed.length) {
                 values.onModelStatusChange?.(m.id, { failedPhotos: failed });
-                toast.warning(`الموديل (${m.name}) اتحفظ لكن تعذّر رفع ${failed.length} صورة`);
+                toast.warning(`حُفظ الموديل (${m.name}) لكن تعذّر رفع ${failed.length} صورة`);
               }
             }
 
@@ -110,7 +110,7 @@ export default function ProductEditor({ product }) {
             const split = created?.distribution;
             if (split?.failed?.length) {
               values.onModelStatusChange?.(m.id, { failedDistribution: split.failed });
-              toast.warning(`الموديل (${m.name}) اتحفظ لكن تعذّر توزيع رصيد المخازن: ${split.failed.map((f) => `${f.warehouseName}: ${f.message}`).join("، ")}`);
+              toast.warning(`حُفظ الموديل (${m.name}) لكن تعذّر توزيع رصيد المخازن: ${split.failed.map((f) => `${f.warehouseName}: ${f.message}`).join("، ")}`);
             }
 
             createdCount++;
@@ -153,7 +153,7 @@ export default function ProductEditor({ product }) {
         if (split?.planned?.length) {
           const failed = split.failed ?? [];
           if (failed.length) {
-            toast.error(`المنتج اتحفظ لكن ${failed.length} توزيع مخزن ما اتسجلش: ${failed.map((f) => `${f.warehouseName} ${f.quantity}`).join("، ")}. سجّلها من شاشة المخزون.`);
+            toast.error(`حُفظ المنتج لكن ${failed.length} توزيع مخزن لم يُسجَّل: ${failed.map((f) => `${f.warehouseName} ${f.quantity}`).join("، ")}. سجّلها من شاشة المخزون.`);
           } else {
             toast.success(`الرصيد الافتتاحي اتوزّع على ${new Set(split.planned.map((m) => m.warehouseName)).size + 1} مخازن`);
           }
@@ -209,7 +209,7 @@ export default function ProductEditor({ product }) {
             onProgress: (index, state) => setUploadProgress((prev) => ({ ...prev, [index]: state })),
           });
           setFailedPhotos(failed);
-          if (failed.length === 0) toast.success("كل الصور اترفعت");
+          if (failed.length === 0) toast.success("رُفعت كل الصور");
         }}
       />
 

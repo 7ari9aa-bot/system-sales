@@ -54,7 +54,7 @@ export default function DeadStockSection({ days = null, rows = [], totals = null
       ) : (
         <ReportTable
           title="المخزون الراكد"
-          description={header || "مقاسات فيها رصيد وما اتباعتش من فترة"}
+          description={header || "مقاسات فيها رصيد ولم تُبع منذ فترة"}
           columns={columns}
           rows={list}
           totals={deadStockTotalsRow(totals)}

@@ -17,9 +17,9 @@ describe("sinceLabel", () => {
     expect(sinceLabel(row({ daysSinceSale: 0 }))).toBe("0 يوم");
   });
   it("a size that never sold says so, and a real 0 is not 'never'", () => {
-    expect(sinceLabel(row({ daysSinceSale: null }))).toBe("ما اتباعش");
-    expect(sinceLabel(row({ daysSinceSale: undefined }))).toBe("ما اتباعش");
-    expect(sinceLabel(row({ daysSinceSale: 0 }))).not.toBe("ما اتباعش");
+    expect(sinceLabel(row({ daysSinceSale: null }))).toBe("لم يُبع");
+    expect(sinceLabel(row({ daysSinceSale: undefined }))).toBe("لم يُبع");
+    expect(sinceLabel(row({ daysSinceSale: 0 }))).not.toBe("لم يُبع");
   });
 });
 

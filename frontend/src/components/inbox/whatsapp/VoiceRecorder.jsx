@@ -3,7 +3,7 @@ import { CloseIcon, MicIcon, SendIcon } from "./icons";
 import { formatDuration, pickRecordingType } from "./attachments";
 
 const WORDS = {
-  ar: { cancel: "إلغاء التسجيل", send: "إرسال", recording: "جارٍ التسجيل", denied: "لم يُسمح باستخدام الميكروفون. اسمح به من إعدادات المتصفح.", none: "لا يوجد ميكروفون في هذا الجهاز.", unsupported: "هذا المتصفح لا يسجّل بصيغة يقبلها واتساب. جرّب Chrome أو Safari.", failed: "تعذّر بدء التسجيل.", tooShort: "التسجيل قصير جدًا." },
+  ar: { cancel: "إلغاء التسجيل", send: "إرسال", recording: "جارٍ التسجيل", denied: "لم يُسمح باستخدام الميكروفون. اسمح به من إعدادات المتصفح.", none: "لا يوجد ميكروفون في هذا الجهاز.", unsupported: "هذا المتصفح لا يسجّل بصيغة يقبلها واتساب. استخدم Chrome أو Safari.", failed: "تعذّر بدء التسجيل.", tooShort: "التسجيل قصير جدًا." },
   en: { cancel: "Cancel recording", send: "Send", recording: "Recording", denied: "Microphone access was blocked. Allow it in the browser settings.", none: "No microphone was found on this device.", unsupported: "This browser cannot record in a format WhatsApp accepts. Try Chrome or Safari.", failed: "Could not start recording.", tooShort: "The recording is too short." },
 };
 

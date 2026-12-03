@@ -13,7 +13,7 @@ import { fmtMoney } from "@/cashier/lib/format";
 const EMPTY = { supplierId: "", orderId: "", variantId: "", search: "", qty: "1", unitCost: "", settlement: "credit", note: "" };
 
 const SETTLEMENT_HINT = {
-  credit: "بتتخصم من حساب المورد لما يوافق على المرتجع.",
+  credit: "تُخصم من حساب المورد عند موافقته على المرتجع.",
   cash: "المورد يرد المال نقداً. نسجّل المبلغ في السجل فقط، ولا تحدث أي حركة على أي درج.",
   replace: "المورد يرسل بضاعة بدلاً منها. لا يتحرك مال، وتُسجَّل البضاعة الجديدة كفاتورة توريد.",
 };
@@ -56,7 +56,7 @@ export default function SupplierReturnDialog({ open, onOpenChange, suppliers, or
       return;
     }
     if (order && chosen?.max && qty > chosen.max) {
-      setLocalError(`المشترى على هذه الفاتورة ${chosen.max} بس`);
+      setLocalError(`المشترى على هذه الفاتورة ${chosen.max} فقط`);
       return;
     }
     setLocalError("");
@@ -79,7 +79,7 @@ export default function SupplierReturnDialog({ open, onOpenChange, suppliers, or
       <DialogContent dir="rtl" className="max-w-xl">
         <DialogHeader>
           <DialogTitle className="font-heading text-base">تسجيل مرتجع للمورد</DialogTitle>
-          <DialogDescription>البضاعة بتخرج من المخزن فورًا. التسوية بتتسجّل على حساب المورد لما يوافق، ومفيش حركة على أي درج.</DialogDescription>
+          <DialogDescription>تخرج البضاعة من المخزن فورًا. تُسجَّل التسوية على حساب المورد عند موافقته، ولا حركة على أي درج.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>

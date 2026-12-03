@@ -203,7 +203,7 @@ export function returnErrorMessage(err) {
   if (/different session/i.test(m)) return "هذه الفاتورة بيعت في وردية أخرى. المرتجع يتم على الوردية المفتوحة نفسها التي تم فيها البيع.";
   if (/session is closed/i.test(m)) return "الوردية مغلقة. افتح الوردية أولًا لتسجيل المرتجع.";
   if (/already returned/i.test(m)) return "تم استرجاع هذه الكمية من قبل. حدّث الفاتورة وراجع المتاح.";
-  if (/still out of the shelf/i.test(m)) return "الكمية المطلوب إرجاعها للرف أكبر من الخارج منها فعلًا. جرّب بدون إرجاع للمخزون.";
+  if (/still out of the shelf/i.test(m)) return "الكمية المطلوب إرجاعها للرف أكبر من الخارج منها فعلًا. أعد المحاولة دون إرجاع إلى المخزون.";
   if (/refund methods .* not enabled/i.test(m)) return "طريقة الدفع الأصلية للفاتورة غير مسموح بالاسترداد عليها في هذا البروفايل.";
   return m || "تعذّر تنفيذ المرتجع";
 }

@@ -46,7 +46,7 @@ export default function VoidExpenseDialog({ expense, onOpenChange, onSubmit, pen
             autoFocus
             onChange={(e) => setReason(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && !pending && submit()}
-            placeholder="مثال: اتسجل بالغلط"
+            placeholder="مثال: سُجّل بالخطأ"
           />
         </div>
         {shown && (

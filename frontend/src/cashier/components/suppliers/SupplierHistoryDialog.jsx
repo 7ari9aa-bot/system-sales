@@ -101,7 +101,7 @@ export default function SupplierHistoryDialog({ open, onOpenChange, supplier, or
                     </tbody>
                   </table>
                 </div>
-                <p className="text-[11px] text-muted-foreground">المرتجع ما بيتخصمش من الحساب إلا لما المورد يقبله.</p>
+                <p className="text-[11px] text-muted-foreground">لا يُخصم المرتجع من الحساب إلا عند قبول المورد له.</p>
               </>
             )}
           </>

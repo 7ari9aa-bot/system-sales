@@ -118,7 +118,7 @@ export default function MovementsPage() {
         loading={isPending}
         loadingLabel="جارٍ تحميل الحركات…"
         emptyTitle="لا توجد حركات مطابقة"
-        emptyDescription={isPending ? "" : "جرّب تغيير نوع الحركة أو نطاق التاريخ."}
+        emptyDescription={isPending ? "" : "حاول تغيير نوع الحركة أو نطاق التاريخ."}
         emptyAction={
           <Button variant="outline" size="sm" onClick={() => setType("")}>
             مسح الفلاتر

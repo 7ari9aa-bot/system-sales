@@ -173,7 +173,7 @@ export function buildReturn(form, { sessionId = null } = {}) {
 export function buildReturnAcceptance(supplierReturn, { sessionId = null } = {}) {
   const cash = String(supplierReturn?.settlement ?? "") === "cash";
   if (cash && !sessionId) {
-    return { ok: false, error: "تسوية نقدية بترجع في الدرج: افتح وردية الأول أو اقبل التسوية الآجلة" };
+    return { ok: false, error: "تسوية نقدية تُعاد إلى الدرج: افتح وردية أولًا أو اقبل التسوية الآجلة" };
   }
   return { ok: true, payload: cash ? { session_id: sessionId } : {} };
 }
@@ -313,17 +313,17 @@ export function purchasingErrorMessage(err) {
   const status = err?.status;
   const text = String(err?.detail ?? err?.message ?? "");
   if (/already received/i.test(text)) return "سُجّلت هذه الفاتورة كمستلمة سابقاً";
-  if (/supplier return instead/i.test(text)) return "الفاتورة المستلمة ما تتلغيش. سجّل مرتجع للمورد بدلها";
+  if (/supplier return instead/i.test(text)) return "لا يمكن إلغاء الفاتورة المستلمة. سجّل مرتجعًا للمورد بدلًا منها";
   if (/more than what is still owed/i.test(text)) return "المبلغ أكبر من المتبقي على الفاتورة";
   if (/open a shift|OPEN shift/i.test(text)) return "الدفع النقدي يتطلب وردية مفتوحة";
   if (/still returnable/i.test(text)) return "الكمية المرتجعة أكبر من المتاح للإرجاع على هذه الفاتورة";
   if (/already (accepted|rejected)/i.test(text)) return "خُصم هذا المرتجع سابقاً";
-  if (/already exists/i.test(text)) return "فيه مورد بنفس الاسم";
+  if (/already exists/i.test(text)) return "يوجد مورد بالاسم نفسه";
   if (/inactive/i.test(text)) return "هذا المورد موقوف";
   if (/insufficient|cannot|below zero/i.test(text) && /stock/i.test(text)) return "المخزون الحالي أقل من الكمية المرتجعة";
-  if (/Idempotency-Key reused/i.test(text)) return "الطلب اتبعت بنفس المفتاح ببيانات مختلفة. جرّب تاني";
+  if (/Idempotency-Key reused/i.test(text)) return "أُرسل الطلب بالمفتاح نفسه ببيانات مختلفة. أعد المحاولة";
   if (status === 403) return "غير مسموح لك بهذه العملية. تلزم صلاحية مدير";
   if (status === 404) return "العنصر غير موجود";
-  if (status === 0 || status >= 500) return "تعذّر الاتصال بالخادم. جرّب تاني";
+  if (status === 0 || status >= 500) return "تعذّر الاتصال بالخادم. أعد المحاولة";
   return text || "حصل خطأ غير متوقع";
 }

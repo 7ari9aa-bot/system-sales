@@ -18,11 +18,11 @@ export default function ReopenActivitySetup() {
       <div className="text-sm">
         <div className="font-medium">إعداد النشاط</div>
         <div className="text-muted-foreground">
-          اختار نوع نشاطك من الأول. مش هيغيّر أي إعداد انت ظبطته قبل كده.
+          اختر نوع نشاطك من البداية. لن يغيّر أي إعداد ضبطته سابقًا.
         </div>
         {reopen.isError && (
           <div role="alert" className="mt-1 text-destructive">
-            معرفناش نفتحه. اتأكد إنك مالك المحل وجرّب تاني.
+            تعذّر فتحه. تأكد أنك مالك المحل وأعد المحاولة.
           </div>
         )}
       </div>

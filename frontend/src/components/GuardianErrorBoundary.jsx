@@ -55,11 +55,10 @@ export default class GuardianErrorBoundary extends React.Component {
               <AlertTriangle size={26} />
             </div>
             <h1 style={{ fontSize: 22, fontWeight: 700, margin: "0 0 10px" }}>
-              حصل خطأ والنظام وقف عند النقطة دي
+              حدث خطأ وتوقف النظام عند هذه النقطة
             </h1>
             <p style={{ fontSize: 13.5, lineHeight: 1.8, color: "#A1A1AA", margin: "0 0 6px" }}>
-              الحارس مسجّل المشكلة — مش فشل صامت. جرّب إعادة التحميل، ولو تكررت
-              اتصل بالدعم برسالة الخطأ دي:
+              سجّل الحارس المشكلة — ليس فشلًا صامتًا. أعد تحميل الصفحة، وإن تكرر ذلك اتصل بالدعم مع رسالة الخطأ هذه:
             </p>
             <code
               style={{

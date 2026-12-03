@@ -63,7 +63,7 @@ export default function PendingRefundsPanel({ pending = [], sessionId, onConfirm
       setDone((prev) => ({ ...prev, [row.refund_id]: res }));
       toast.success(
         res?.replacement
-          ? `اتسجل رفض العملية، واترد ${fmtMoney(res.replacement.amount)} على ${METHOD_LABEL[res.replacement.method] ?? res.replacement.method}`
+          ? `تم تسجيل رفض العملية، ورُدّ ${fmtMoney(res.replacement.amount)} على ${METHOD_LABEL[res.replacement.method] ?? res.replacement.method}`
           : "سُجّل رفض العملية، وتحرر المبلغ ولم يبق محجوزاً",
         { duration: 10000 },
       );

@@ -18,7 +18,7 @@ export default function PasteRowsCard({ busy, error, onPaste }) {
       return;
     }
     if (preview.problems.length) {
-      setLocal(`فيه ${preview.problems.length} مشكلة في اللصق. صلّحها أو ارفع الملف لو الأسهل.`);
+      setLocal(`توجد ${preview.problems.length} مشكلة في اللصق. صحّحها أو ارفع الملف إن كان أسهل.`);
       return;
     }
     onPaste(text);

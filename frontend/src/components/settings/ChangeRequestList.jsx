@@ -17,9 +17,9 @@ export const STATUS_META = {
   // parks it as stale when a key moved while it waited. A request in one of those states
   // used to render as "pending", which is the one thing it is not.
   applying: { labelAr: "جارٍ التطبيق", labelEn: "Applying", tone: "warning", Icon: Clock },
-  applied: { labelAr: "اتطبق", labelEn: "Applied", tone: "success", Icon: Check },
+  applied: { labelAr: "طُبّق", labelEn: "Applied", tone: "success", Icon: Check },
   failed: { labelAr: "فشل التطبيق", labelEn: "Failed", tone: "error", Icon: X },
-  stale: { labelAr: "اتغيّرت القيمة أثناء الانتظار", labelEn: "Stale", tone: "error", Icon: X },
+  stale: { labelAr: "تغيّرت القيمة أثناء الانتظار", labelEn: "Stale", tone: "error", Icon: X },
   cancelled: { labelAr: "ملغي", labelEn: "Cancelled", tone: "error", Icon: X },
   expired: { labelAr: "منتهي", labelEn: "Expired", tone: "error", Icon: X },
 };

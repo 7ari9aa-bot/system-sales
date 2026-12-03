@@ -28,8 +28,7 @@ export default function VoidInvoiceDialog({ open, onOpenChange, invoice, pending
         <DialogHeader>
           <DialogTitle className="font-heading text-base">إلغاء الفاتورة {invoice.number}</DialogTitle>
           <DialogDescription>
-            الإلغاء بيعكس البيعة بالكامل: البضاعة ترجع للمخزون، والفلوس ترد على وسائل الدفع الأصلية،
-            والفاتورة تخرج من تقارير المبيعات والأرباح. الفاتورة الأصلية بتفضل محفوظة ومش بتتحذف.
+            الإلغاء يعكس عملية البيع بالكامل: تعود البضاعة إلى المخزون، ويُرد المبلغ على وسائل الدفع الأصلية، وتخرج الفاتورة من تقارير المبيعات والأرباح. تبقى الفاتورة الأصلية محفوظة ولا تُحذف.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
@@ -39,7 +38,7 @@ export default function VoidInvoiceDialog({ open, onOpenChange, invoice, pending
           </div>
           {partlyReturned ? (
             <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
-              جزء من الفاتورة دي رجع بالفعل كمرتجع. الخادم بيرفض الإلغاء في الحالة دي: كمّل الباقي كمرتجع.
+              جزء من هذه الفاتورة رجع بالفعل كمرتجع. يرفض الخادم الإلغاء في هذه الحالة: أكمل الباقي كمرتجع.
             </p>
           ) : null}
           <label className="grid gap-1">
@@ -49,7 +48,7 @@ export default function VoidInvoiceDialog({ open, onOpenChange, invoice, pending
               onChange={(e) => setReason(e.target.value)}
               rows={3}
               maxLength={255}
-              placeholder="مثال: المقاس اتسجل غلط والعميل خد مقاس تاني"
+              placeholder="مثال: سُجّل المقاس خطأً وأخذ العميل مقاسًا آخر"
               aria-label="سبب الإلغاء"
             />
           </label>

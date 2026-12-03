@@ -15,13 +15,13 @@ import { useCoexistenceStatus } from "@/hooks/useCoexistenceStatus";
 const WORDS = {
   ar: {
     disconnected: "الرقم غير موصول بفهرست الآن",
-    reconnect: "اربط الرقم تاني",
+    reconnect: "أعد ربط الرقم",
     reason: "السبب من Meta",
-    historyProgress: "بنجيب سجل المحادثات من تطبيق واتساب",
-    contactsProgress: "بنجيب جهات الاتصال من تطبيق واتساب",
-    saved: "رسالة اتجابت",
-    deadline: "لازم تخلص قبل",
-    notShared: "اخترت إنك ما تشاركش سجل المحادثات — التطبيق وفهرست شغالين عادي",
+    historyProgress: "نجلب سجل المحادثات من تطبيق واتساب",
+    contactsProgress: "نجلب جهات الاتصال من تطبيق واتساب",
+    saved: "تم الرد على الرسالة",
+    deadline: "يجب الإنهاء قبل",
+    notShared: "اخترت ألا تشارك سجل المحادثات — التطبيق وفهرست يعملان بشكل طبيعي",
     failed: "أوقفت Meta مزامنة البيانات. اربط الرقم مرة أخرى للمحاولة",
   },
   en: {

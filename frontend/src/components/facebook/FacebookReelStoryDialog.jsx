@@ -52,7 +52,7 @@ export default function FacebookReelStoryDialog({ kind = "reel", lang = "ar", on
       const read = await readVideoInfo(picked);
       setInfo(read);
     } catch {
-      setReadError(ar ? "تعذّرت قراءة الفيديو. جرّب ملف mp4 آخر." : "The video could not be read. Try another mp4.");
+      setReadError(ar ? "تعذّرت قراءة الفيديو. استخدم ملف mp4 آخر." : "The video could not be read. Try another mp4.");
     } finally {
       setReading(false);
     }

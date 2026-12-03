@@ -90,7 +90,7 @@ export default function ExpensesPage() {
   const columns = expenseColumns({
     onVoid: (expense) => {
       if (!canWrite) {
-        toast.error("إلغاء مصروف محتاج صلاحية «orders:write» من صاحب المحل.");
+        toast.error("إلغاء مصروف يتطلب صلاحية «orders:write» من صاحب المحل.");
         return;
       }
       voidMut.reset();
@@ -115,7 +115,7 @@ export default function ExpensesPage() {
           <Button
             className={BTN_PRIMARY}
             disabled={categoriesQ.isLoading || categories.length === 0 || !canWrite}
-            title={canWrite ? undefined : "تسجيل مصروف محتاج صلاحية «orders:write» من صاحب المحل."}
+            title={canWrite ? undefined : "تسجيل مصروف يتطلب صلاحية «orders:write» من صاحب المحل."}
             data-testid={canWrite ? undefined : "expense-create-readonly"}
             onClick={() => {
               post.reset();
@@ -161,7 +161,7 @@ export default function ExpensesPage() {
         loading={isLoading}
         loadingLabel="جارٍ تحميل المصروفات…"
         emptyTitle="لا توجد مصروفات مطابقة"
-        emptyDescription="جرّب تغيير التصنيف أو طريقة الدفع أو كلمة البحث."
+        emptyDescription="حاول تغيير التصنيف أو طريقة الدفع أو كلمة البحث."
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
             <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-[#DED8CD]" />

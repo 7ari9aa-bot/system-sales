@@ -120,7 +120,7 @@ export default function ActivityLogPage() {
         loading={feed.isLoading}
         loadingLabel="جارٍ تحميل العمليات…"
         emptyTitle="لا توجد عمليات مطابقة"
-        emptyDescription={feed.isLoading ? "لحظات ويظهر السجل." : "جرّب تغيير نوع العملية أو الموظف أو التاريخ أو كلمة البحث."}
+        emptyDescription={feed.isLoading ? "لحظات ويظهر السجل." : "حاول تغيير نوع العملية أو الموظف أو التاريخ أو كلمة البحث."}
         emptyAction={
           feed.isLoading ? null : (
             <Button variant="outline" size="sm" onClick={reset}>

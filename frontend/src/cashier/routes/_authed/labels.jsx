@@ -152,7 +152,7 @@ export default function LabelsPage() {
           loading={stock.isPending}
           loadingLabel="جارٍ تحميل المنتجات…"
           emptyTitle="لا توجد منتجات مطابقة"
-          emptyDescription={stock.isPending ? "" : "جرّب تغيير التصنيف أو كلمة البحث."}
+          emptyDescription={stock.isPending ? "" : "حاول تغيير التصنيف أو كلمة البحث."}
           toolbar={
             <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
               <Image

@@ -68,7 +68,7 @@ export default function VariantPickerDialog({ open, onOpenChange, catalog = [], 
             </div>
             <ul className="max-h-72 overflow-auto rounded-xl border border-border">
               {models.length === 0 ? (
-                <li className="px-3 py-6 text-center text-xs text-muted-foreground">مفيش موديل يطابق البحث</li>
+                <li className="px-3 py-6 text-center text-xs text-muted-foreground">لا يوجد موديل يطابق البحث</li>
               ) : (
                 models.map((m) => (
                   <li key={m.id}>

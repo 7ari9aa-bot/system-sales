@@ -193,7 +193,7 @@ export default function PurchasesPage() {
         loading={orders.isLoading}
         loadingLabel="جارٍ تحميل فواتير التوريد…"
         emptyTitle={rows.length === 0 ? "لا توجد فواتير توريد بعد" : "لا توجد فواتير توريد مطابقة"}
-        emptyDescription={rows.length === 0 ? "سجّل أول توريد ليدخل المخزن ويتحسب في تكلفة الأصناف." : "جرّب تغيير المورد أو حالة الاستلام أو الدفع."}
+        emptyDescription={rows.length === 0 ? "سجّل أول توريد ليدخل المخزن ويتحسب في تكلفة الأصناف." : "حاول تغيير المورد أو حالة الاستلام أو الدفع."}
         emptyAction={
           <Button className={BTN_PRIMARY} onClick={() => setFormOpen(true)}>
             <Plus />

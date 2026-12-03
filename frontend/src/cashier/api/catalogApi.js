@@ -69,8 +69,8 @@ function readable(e) {
   const m = String(e?.message ?? e ?? "");
   if (/already registered|already exists|duplicate/i.test(m)) {
     const code = /barcode:\s*(\d+)/i.exec(m)?.[1];
-    if (code) return `الباركود ${code} مستخدم بالفعل لصنف تاني. امسحه من الخانة أو اضغط «توليد الباركودات» ليتولّد رقم جديد`;
-    if (/sku/i.test(m)) return "كود الصنف (SKU) مستخدم بالفعل. غيّره وجرّب تاني";
+    if (code) return `الباركود ${code} مستخدم بالفعل لصنف آخر. امسحه من الخانة أو اضغط «توليد الباركودات» ليتولّد رقم جديد`;
+    if (/sku/i.test(m)) return "كود الصنف (SKU) مستخدم بالفعل. غيّره وأعد المحاولة";
   }
   return m;
 }

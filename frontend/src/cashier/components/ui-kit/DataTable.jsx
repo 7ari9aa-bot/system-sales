@@ -14,7 +14,7 @@ export default function DataTable({
   pageSize = 8,
   initialSort = null,
   emptyTitle = "لا توجد نتائج مطابقة",
-  emptyDescription = "جرّب تغيير الفلاتر أو البحث بكلمة أخرى.",
+  emptyDescription = "حاول تغيير الفلاتر أو البحث بكلمة أخرى.",
   emptyAction = null,
   loading = false,
   loadingLabel = "جارٍ تحميل البيانات…",

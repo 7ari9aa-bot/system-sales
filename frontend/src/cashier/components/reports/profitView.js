@@ -173,7 +173,7 @@ export function profitErrorNotice(error) {
     };
   }
   if (kind === "offline") {
-    return { kind, tone: "failed", message: "تعذّر الوصول للخادم. اتأكد من الاتصال وحاول مرة أخرى." };
+    return { kind, tone: "failed", message: "تعذّر الوصول إلى الخادم. تأكد من الاتصال وأعد المحاولة." };
   }
   return { kind, tone: "failed", message: "تعذّر تحميل تقرير الربح. حاول مرة أخرى." };
 }

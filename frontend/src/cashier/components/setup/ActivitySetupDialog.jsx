@@ -59,9 +59,9 @@ export default function ActivitySetupDialog({ open, setup, onClose, onDone }) {
         {step === 1 && (
           <>
             <DialogHeader>
-              <DialogTitle>إيه نوع نشاطك؟</DialogTitle>
+              <DialogTitle>ما نوع نشاطك؟</DialogTitle>
               <DialogDescription>
-                هنجهّز لك النظام على قد نشاطك. تقدر تغيّر أي حاجة بعدين من الإعدادات.
+                سنجهّز لك النظام بما يناسب نشاطك. يمكنك تغيير أي شيء لاحقًا من الإعدادات.
               </DialogDescription>
             </DialogHeader>
             <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="نوع النشاط">
@@ -91,7 +91,7 @@ export default function ActivitySetupDialog({ open, setup, onClose, onDone }) {
             </div>
             <DialogFooter className="gap-2 sm:justify-between">
               <Button type="button" variant="ghost" onClick={doSkip} disabled={busy}>
-                تخطّي دلوقتي
+                تخطٍّ الآن
               </Button>
               <Button type="button" onClick={() => setStep(2)} disabled={!choice || busy}>
                 التالي
@@ -118,24 +118,24 @@ export default function ActivitySetupDialog({ open, setup, onClose, onDone }) {
                   onCheckedChange={(v) => setApplyPreset(v === true)}
                   disabled={busy}
                 />
-                <Label htmlFor="apply-preset">طبّق الإعدادات دي</Label>
+                <Label htmlFor="apply-preset">طبّق هذه الإعدادات</Label>
               </div>
             )}
             {complete.isError && (
               <div role="alert" className="text-sm text-destructive">
-                معرفناش نحفظ. جرّب تاني أو اتخطّى وكمّل شغلك.
+                تعذّر الحفظ. أعد المحاولة أو تخطَّ وأكمل عملك.
               </div>
             )}
             <DialogFooter className="gap-2 sm:justify-between">
               <Button type="button" variant="ghost" onClick={doSkip} disabled={busy}>
-                تخطّي دلوقتي
+                تخطٍّ الآن
               </Button>
               <div className="flex gap-2">
                 <Button type="button" variant="outline" onClick={() => setStep(1)} disabled={busy}>
                   رجوع
                 </Button>
                 <Button type="button" onClick={doComplete} disabled={busy}>
-                  {busy ? "بنحفظ..." : "تمام"}
+                  {busy ? "جارٍ الحفظ..." : "تمام"}
                 </Button>
               </div>
             </DialogFooter>
@@ -147,7 +147,7 @@ export default function ActivitySetupDialog({ open, setup, onClose, onDone }) {
             <DialogHeader>
               <DialogTitle>جاهز</DialogTitle>
               <DialogDescription>
-                النظام اتجهّز. تقدر تعدّل أي إعداد من الإعدادات في أي وقت.
+                النظام جاهز. تقدر تعدّل أي إعداد من الإعدادات في أي وقت.
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>

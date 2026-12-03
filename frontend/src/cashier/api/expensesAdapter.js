@@ -151,9 +151,9 @@ export function expenseErrorMessage(err) {
     return "الوردية التي دفعت هذا المصروف أُغلقت. سجّل التصحيح في الوردية الحالية";
   if (/open a shift|OPEN shift/i.test(text)) return "المصروف النقدي يتطلب وردية مفتوحة";
   if (/inactive/i.test(text)) return "هذا التصنيف موقوف";
-  if (/2 decimal/i.test(text)) return "المبلغ فيه أكتر من خانتين عشريتين";
+  if (/2 decimal/i.test(text)) return "المبلغ يحتوي على أكثر من خانتين عشريتين";
   if (status === 403) return "غير مسموح لك بهذه العملية. تلزم صلاحية مدير";
   if (status === 404) return "المصروف أو التصنيف غير موجود";
-  if (status === 0 || status >= 500) return "تعذّر الاتصال بالخادم. جرّب تاني";
+  if (status === 0 || status >= 500) return "تعذّر الاتصال بالخادم. أعد المحاولة";
   return text || "حصل خطأ غير متوقع";
 }

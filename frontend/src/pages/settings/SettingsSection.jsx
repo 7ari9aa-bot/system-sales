@@ -394,7 +394,7 @@ export default function SettingsSection({ section }) {
               : "Saved"
             : s.notice === "saved_with_pending"
               ? isAr
-                ? "تم حفظ التعديلات المباشرة، والباقي اتحول لطلب تغيير بانتظار الموافقة"
+                ? "تم حفظ التعديلات المباشرة، والباقي تحوّل إلى طلب تغيير بانتظار الموافقة"
                 : "Direct edits saved; the rest became a change request awaiting approval"
               : s.notice === "saved_request_failed"
               ? isAr

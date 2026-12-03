@@ -10,7 +10,7 @@ export function inventoryEmptyHint({ filters, rows }) {
   if (!Array.isArray(rows) || rows.length > 0) return "";
   const season = String(filters?.season ?? "").trim();
   if (season) {
-    return `مفيش أي منتج مسجّل عليه موسم «${season}» لحد الآن. الموسم بيتسجل من صفحة المنتج، والفلتر مش هيطلع نتيجة قبل كده.`;
+    return `لا يوجد أي منتج مسجّل عليه موسم «${season}» حتى الآن. يُسجَّل الموسم من صفحة المنتج، ولن يُظهر الفلتر نتيجة قبل ذلك.`;
   }
   return "";
 }

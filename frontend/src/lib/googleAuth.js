@@ -15,10 +15,10 @@ export function googleAuthorizeUrl(returnTo = "/dashboard", visitorId = currentV
 
 const MESSAGES = {
   google_denied: ["تم إلغاء تسجيل الدخول بجوجل", "Google sign-in was cancelled"],
-  google_invalid_state: ["انتهت صلاحية المحاولة، جرّب مرة أخرى", "That attempt expired, please try again"],
+  google_invalid_state: ["انتهت صلاحية المحاولة، حاول مرة أخرى", "That attempt expired, please try again"],
   google_not_configured: ["تسجيل الدخول بجوجل غير متاح حالياً", "Google sign-in is not available right now"],
-  google_token_exchange: ["تعذّر الاتصال بجوجل، جرّب مرة أخرى", "Could not reach Google, please try again"],
-  google_no_token: ["تعذّر الاتصال بجوجل، جرّب مرة أخرى", "Could not reach Google, please try again"],
+  google_token_exchange: ["تعذّر الاتصال بجوجل، حاول مرة أخرى", "Could not reach Google, please try again"],
+  google_no_token: ["تعذّر الاتصال بجوجل، حاول مرة أخرى", "Could not reach Google, please try again"],
   google_profile: ["تعذّر قراءة بيانات حسابك من جوجل", "Could not read your Google profile"],
   google_no_email: ["حساب جوجل هذا لا يحتوي على بريد إلكتروني", "This Google account has no email address"],
   google_email_unverified: [
@@ -30,7 +30,7 @@ const MESSAGES = {
     "Your account uses two-step verification. Sign in with your email and password",
   ],
   google_account_unavailable: ["هذا الحساب غير متاح لتسجيل الدخول حالياً", "This account cannot sign in right now"],
-  google_failed: ["حصلت مشكلة في تسجيل الدخول بجوجل، جرّب مرة أخرى بعد قليل", "Something went wrong signing in with Google, please try again shortly"],
+  google_failed: ["حدثت مشكلة في تسجيل الدخول بجوجل، جرّب مرة أخرى بعد قليل", "Something went wrong signing in with Google, please try again shortly"],
 };
 
 /** The readable message for a ?error=google_* code, or "" when it is not ours. */

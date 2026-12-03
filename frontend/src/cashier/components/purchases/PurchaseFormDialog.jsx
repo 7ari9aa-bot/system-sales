@@ -98,7 +98,7 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
         <DialogHeader>
           <DialogTitle className="font-heading text-base">تسجيل توريد جديد</DialogTitle>
           <DialogDescription>
-            البضاعة بتدخل المخزن فور الحفظ وسعر الشراء بيدخل في متوسط تكلفة الصنف. الدفع منفصل وتقدر تسجّله بعد كده.
+            تدخل البضاعة المخزن فور الحفظ، ويدخل سعر الشراء في متوسط تكلفة الصنف. الدفع منفصل ويمكنك تسجيله بعد ذلك.
           </DialogDescription>
         </DialogHeader>
 
@@ -112,7 +112,7 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
                 {suppliers.filter((s) => s.status === "active").map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
               </SelectContent>
             </Select>
-            {suppliers.length === 0 && <p className="mt-1 text-[11px] text-muted-foreground">مفيش موردين لسه: أضف مورد من صفحة الموردين الأول.</p>}
+            {suppliers.length === 0 && <p className="mt-1 text-[11px] text-muted-foreground">لا يوجد موردون بعد: أضف موردًا من صفحة الموردين أولًا.</p>}
           </div>
           <div>
             <Label className="mb-1.5 block text-xs text-muted-foreground">تاريخ الفاتورة</Label>
@@ -166,7 +166,7 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
 
         <div className="max-h-[28vh] overflow-y-auto scroll-slim rounded-xl border border-border">
           {form.lines.length === 0 ? (
-            <p className="px-3 py-6 text-center text-sm text-muted-foreground">لسه مفيش بنود. ابحث عن صنف وأضفه.</p>
+            <p className="px-3 py-6 text-center text-sm text-muted-foreground">لا توجد بنود بعد. ابحث عن صنف وأضفه.</p>
           ) : (
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-muted/70 backdrop-blur">

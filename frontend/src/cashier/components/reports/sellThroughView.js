@@ -52,10 +52,10 @@ export function sellThroughColumns() {
       sub: (r) => variantLabel(r).detail,
     },
     { key: "season", header: "الموسم", tone: () => "muted", text: (r) => r.season || "—" },
-    { key: "sold", header: "اتباع", align: "center", tone: () => "", text: (r) => fmtInt(r.unitsSold) },
+    { key: "sold", header: "المُباع", align: "center", tone: () => "", text: (r) => fmtInt(r.unitsSold) },
     {
       key: "onHand",
-      header: "فاضل",
+      header: "المتبقي",
       align: "center",
       tone: (r) => (Number(r.unitsOnHand) === 0 && Number(r.unitsSold) > 0 ? "loss" : ""),
       text: (r) => fmtInt(r.unitsOnHand),
@@ -122,7 +122,7 @@ export function sellThroughErrorNotice(error, kind) {
     };
   }
   if (kind === "offline") {
-    return { kind, tone: "failed", message: "تعذّر الوصول للخادم. اتأكد من الاتصال وحاول مرة أخرى." };
+    return { kind, tone: "failed", message: "تعذّر الوصول إلى الخادم. تأكد من الاتصال وأعد المحاولة." };
   }
   return { kind, tone: "failed", message: "تعذّر تحميل تقرير التصريف. حاول مرة أخرى." };
 }

@@ -33,13 +33,13 @@ import {
 const TEXT = {
   title: ["بناء قالب واتساب", "Build a WhatsApp template"],
   desc: [
-    "القالب بيتراجع في ميتا قبل ما يتبعت. المسودة مش بتتبعت للعميل.",
+    "يُراجع القالب في ميتا قبل إرساله. المسودة لا تُرسل إلى العميل.",
     "Meta reviews a template before it can be sent. A draft never reaches a customer.",
   ],
   shape: ["الشكل", "Shape"],
   name: ["الاسم", "Name"],
   nameHint: [
-    "حروف إنجليزية صغيرة وأرقام وشرطة سفلية، زي order_confirmation",
+    "حروف إنجليزية صغيرة وأرقام وشرطة سفلية، مثل order_confirmation",
     "Lowercase letters, digits and underscores, like order_confirmation",
   ],
   category: ["التصنيف", "Category"],
@@ -49,11 +49,11 @@ const TEXT = {
   headerFormat: ["نوع الملف", "Media type"],
   headerHandle: ["مقبض الملف المرفوع", "Uploaded asset handle"],
   handleHint: [
-    "ميتا بتاخد مقبض الملف بعد الرفع، مش اللينك",
+    "تأخذ ميتا مقبض الملف بعد الرفع، لا الرابط",
     "Meta takes the uploaded asset's handle, not a link",
   ],
   body: ["نص الرسالة", "Message body"],
-  bodyHint: ["المتغيّرات {{1}} {{2}} بالترتيب، مش في أول ولا آخر النص", "Variables {{1}} {{2}} in order, never at either edge"],
+  bodyHint: ["المتغيّرات {{1}} {{2}} بالترتيب، لا في أول النص ولا في آخره", "Variables {{1}} {{2}} in order, never at either edge"],
   examples: ["أمثلة المتغيّرات", "Variable examples"],
   footer: ["التذييل", "Footer"],
   offerText: ["نص العرض", "Offer text"],
@@ -70,7 +70,7 @@ const TEXT = {
   addButton: ["زر", "Add button"],
   removeButton: ["امسح الزر", "Remove button"],
   buttonText: ["نص الزر", "Button label"],
-  buttonUrl: ["اللينك", "Link"],
+  buttonUrl: ["الرابط", "Link"],
   buttonExample: ["المثال", "Example"],
   buttonPhone: ["الرقم", "Number"],
   buttonCode: ["الكود المنسوخ", "Copied code"],
@@ -79,13 +79,13 @@ const TEXT = {
   flowJson: ["flow_json", "flow_json"],
   flowAction: ["طريقة الفتح", "Action"],
   flowScreen: ["الشاشة", "Screen"],
-  preview: ["اللي هيتبعت لميتا", "What Meta will receive"],
+  preview: ["الذي سيُرسل إلى ميتا", "What Meta will receive"],
   saveDraft: ["حفظ كمسودة", "Save draft"],
   saveSubmit: ["حفظ وإرسال للمراجعة", "Save and submit for review"],
-  saved: ["اتحفظ. القالب في انتظار مراجعة ميتا.", "Saved. The template is waiting for Meta's review."],
-  savedDraft: ["اتحفظ كمسودة. مش هيتبعت غير لما ترسله للمراجعة.", "Saved as a draft. Nothing is sent until you submit it."],
-  fixFirst: ["فيه حقول محتاجة تصحيح", "Some fields need fixing"],
-  noField: ["مفيش", "None"],
+  saved: ["تم الحفظ. القالب في انتظار مراجعة ميتا.", "Saved. The template is waiting for Meta's review."],
+  savedDraft: ["تم الحفظ كمسودة. لن يُرسل إلا عند إرساله للمراجعة.", "Saved as a draft. Nothing is sent until you submit it."],
+  fixFirst: ["توجد حقول تحتاج إلى تصحيح", "Some fields need fixing"],
+  noField: ["لا شيء", "None"],
 };
 
 const label = (pair, lang) => (lang === "ar" ? pair[0] : pair[1]);

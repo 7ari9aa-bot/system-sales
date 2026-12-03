@@ -42,7 +42,7 @@ export default function SellThroughSection({ rows = [], totals = null }) {
           <h2 className="font-heading text-[13px] font-bold text-[#33322E]">التصريف حسب الصنف</h2>
         </div>
         <p className="px-3.5 py-10 text-center text-[12px] text-[#7A766C]" role="status">
-          مفيش مبيعات ولا رصيد في الفترة دي بالفلتر المختار. جرّب فترة أطول أو شيل فلتر العلامة أو الموسم أو الخامة.
+          لا توجد مبيعات ولا رصيد في هذه الفترة بالفلتر المختار. اختر فترة أطول أو أزل فلتر العلامة أو الموسم أو الخامة.
         </p>
       </div>
     );
@@ -51,7 +51,7 @@ export default function SellThroughSection({ rows = [], totals = null }) {
   return (
     <ReportTable
       title="التصريف حسب الصنف"
-      description={summary || "اتباع كام وفاضل كام من كل موديل ولون ومقاس، الأعلى نسبة الأول"}
+      description={summary || "المباع والمتبقي من كل موديل ولون ومقاس، الأعلى نسبة أولًا"}
       columns={columns}
       rows={list}
       totals={sellThroughTotalsRow(totals)}

@@ -18,7 +18,7 @@ export default function Websites() {
     {
       href: `${SITES}/designs`,
       title: L("تصفح التصاميم", "Browse designs"),
-      body: L("شوف التصاميم المتاحة وعاين أي تصميم قبل ما تشتري.", "See the available designs and preview any of them before you buy."),
+      body: L("استعرض التصاميم المتاحة وعاين أي تصميم قبل الشراء.", "See the available designs and preview any of them before you buy."),
     },
     {
       href: `${SITES}/dashboard`,
@@ -32,7 +32,7 @@ export default function Websites() {
       <PageHeader
         title={L("موقعي", "My Website")}
         subtitle={L(
-          "المواقع بتتباع وتتدار من منصة Fihrist Sites، وتقدر تربط منتجاتك من فهرست بعد الشراء.",
+          "تُباع المواقع وتُدار من منصة Fihrist Sites، ويمكنك ربط منتجاتك من فهرست بعد الشراء.",
           "Websites are sold and run on the Fihrist Sites platform, and you can connect your Fihrist products after you buy."
         )}
       />

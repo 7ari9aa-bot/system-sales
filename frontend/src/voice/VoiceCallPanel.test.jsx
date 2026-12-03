@@ -17,7 +17,7 @@ describe("buttonLabel", () => {
   });
 
   it("بيبقى زر إقفال وهو شغال", () => {
-    expect(buttonLabel(VOICE_STATE.LIVE)).toBe("اقفل المكالمة");
+    expect(buttonLabel(VOICE_STATE.LIVE)).toBe("أغلق المكالمة");
   });
 });
 
@@ -27,6 +27,6 @@ describe("VoiceCallPanel", () => {
     expect(html).toContain('data-testid="voice-call-panel"');
     expect(html).toContain('data-state="idle"');
     expect(html).toContain("ابدأ المكالمة");
-    expect(html).not.toContain("اقفل المكالمة");
+    expect(html).not.toContain("أغلق المكالمة");
   });
 });

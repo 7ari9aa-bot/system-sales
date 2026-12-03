@@ -47,7 +47,7 @@ export default function ExpenseDialog({ open, onOpenChange, categories, methods,
         <DialogHeader>
           <DialogTitle className="font-heading text-base">تسجيل مصروف جديد</DialogTitle>
           <DialogDescription>
-            اختار منين الفلوس خرجت. المصروف المسجَّل ما بيتعدّلش: لو غلطت، ألغيه وسجّله صح.
+            اختر من أين خرج المبلغ. المصروف المسجَّل لا يُعدَّل: إن أخطأت، ألغِه وسجّله بشكل صحيح.
           </DialogDescription>
         </DialogHeader>
 
@@ -101,7 +101,7 @@ export default function ExpenseDialog({ open, onOpenChange, categories, methods,
                   ? "الدرج للنقدي فقط: يُسجَّل هذا المصروف على حساب خارج الدرج."
                   : fromDrawer
                     ? `هيتسجّل خروج نقدي من درج الوردية المفتوحة${expectedCash ? ` (المتوقع في الدرج ${fmtMoney(expectedCash)})` : ""}.`
-                    : "بيتسجّل في الدفاتر من غير ما يلمس درج الوردية."}
+                    : "يُسجَّل في الدفاتر دون أن يمس درج الوردية."}
             </p>
           </div>
 

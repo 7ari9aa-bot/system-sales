@@ -59,7 +59,7 @@ describe("the profit report as drawn", () => {
 
   it("says the table is empty instead of drawing a broken one", () => {
     const html = draw([], null);
-    expect(html).toContain("مفيش مبيعات في الفترة");
+    expect(html).toContain("لا توجد مبيعات في هذه الفترة");
     expect(html).toContain('role="status"');
     expect(html).not.toContain("الإجمالي");
   });

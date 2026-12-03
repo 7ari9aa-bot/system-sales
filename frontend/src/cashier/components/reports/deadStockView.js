@@ -8,9 +8,9 @@ import { moneyCell, variantLabel } from "@/cashier/components/reports/profitView
 
 export { errorKind } from "@/cashier/components/reports/profitView";
 
-/** Days since the last sale as text: a number of days, or "ما اتباعش" for a size that never sold. */
+/** Days since the last sale as text: a number of days, or "لم يُبع" for a size that never sold. */
 export function sinceLabel(row) {
-  if (row?.daysSinceSale === null || row?.daysSinceSale === undefined) return "ما اتباعش";
+  if (row?.daysSinceSale === null || row?.daysSinceSale === undefined) return "لم يُبع";
   return `${fmtInt(row.daysSinceSale)} يوم`;
 }
 
@@ -29,7 +29,7 @@ export function deadStockColumns() {
       sub: (r) => variantLabel(r).detail,
     },
     { key: "season", header: "الموسم", tone: () => "muted", text: (r) => r.season || "—" },
-    { key: "onHand", header: "فاضل", align: "center", tone: () => "", text: (r) => fmtInt(r.unitsOnHand) },
+    { key: "onHand", header: "المتبقي", align: "center", tone: () => "", text: (r) => fmtInt(r.unitsOnHand) },
     {
       key: "since",
       header: "من آخر بيع",
@@ -75,7 +75,7 @@ export function costGapWarning(totals) {
 
 /** The header sentence: how long counts as dead. null when the server did not say. */
 export function deadStockHeader(days) {
-  return days ? `مقاسات فيها رصيد وما اتباعتش من ${fmtInt(days)} يوم أو أكتر` : null;
+  return days ? `مقاسات فيها رصيد ولم تُبع منذ ${fmtInt(days)} يوم أو أكثر` : null;
 }
 
 /** The notice shown INSTEAD of the table when the request failed; null when there is nothing to say. */
@@ -89,7 +89,7 @@ export function deadStockErrorNotice(error, kind) {
     };
   }
   if (kind === "offline") {
-    return { kind, tone: "failed", message: "تعذّر الوصول للخادم. اتأكد من الاتصال وحاول مرة أخرى." };
+    return { kind, tone: "failed", message: "تعذّر الوصول إلى الخادم. تأكد من الاتصال وأعد المحاولة." };
   }
   return { kind, tone: "failed", message: "تعذّر تحميل تقرير المخزون الراكد. حاول مرة أخرى." };
 }

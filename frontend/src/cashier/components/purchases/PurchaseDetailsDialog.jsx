@@ -85,7 +85,7 @@ export default function PurchaseDetailsDialog({ open, onOpenChange, order, onPay
             {canPay && <Button className="font-bold" disabled={busy} onClick={() => onPay(order)}>تسجيل دفعة</Button>}
           </div>
         </div>
-        {order.receipt === "received" && <p className="text-[11px] text-muted-foreground">الفاتورة المستلمة ما بتتلغيش: لو فيه بضاعة هترجع للمورد، سجّل مرتجع مورد.</p>}
+        {order.receipt === "received" && <p className="text-[11px] text-muted-foreground">لا يمكن إلغاء الفاتورة المستلمة: إن وُجدت بضاعة ستُعاد إلى المورد، فسجّل مرتجع مورد.</p>}
       </DialogContent>
     </Dialog>
   );

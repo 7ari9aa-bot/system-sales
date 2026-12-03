@@ -113,7 +113,7 @@ export default function OwnerSitesPlatform() {
   }
 
   function toggleListed(design) {
-    act(`list:${design.key}`, () => patch(`designs/${design.key}`, { is_listed: !design.is_listed }), design.is_listed ? L("اتخفى من المعرض.", "Hidden from the gallery.") : L("ظهر في المعرض.", "Shown in the gallery."));
+    act(`list:${design.key}`, () => patch(`designs/${design.key}`, { is_listed: !design.is_listed }), design.is_listed ? L("أُخفي من المعرض.", "Hidden from the gallery.") : L("ظهر في المعرض.", "Shown in the gallery."));
   }
 
   function saveLimit(limit) {
@@ -131,7 +131,7 @@ export default function OwnerSitesPlatform() {
       setError(L("العنوان وقسم واحد على الأقل مطلوبين.", "A title and at least one section are required."));
       return;
     }
-    if (!window.confirm(L("الحفظ يرجّع الصفحة مسودة لحد ما تنشرها. متابعة؟", "Saving returns the page to draft until you publish it. Continue?"))) return;
+    if (!window.confirm(L("يبقي الحفظ الصفحة مسودة حتى تنشرها. هل تريد المتابعة؟", "Saving returns the page to draft until you publish it. Continue?"))) return;
     act(
       `legal:${page.slug}`,
       () => api(`${BASE}/legal/${page.slug}`, { method: "PUT", body: { title: edit.title.trim(), summary: edit.summary.trim(), sections } }),
@@ -145,7 +145,7 @@ export default function OwnerSitesPlatform() {
   }
 
   function toggleSync(link) {
-    act(`sync:${link.site_id}`, () => patch(`fihrist-links/${link.site_id}`, { sync_enabled: !link.sync_enabled }), link.sync_enabled ? L("اتوقفت المزامنة.", "Sync paused.") : L("اتفعلت المزامنة.", "Sync resumed."));
+    act(`sync:${link.site_id}`, () => patch(`fihrist-links/${link.site_id}`, { sync_enabled: !link.sync_enabled }), link.sync_enabled ? L("توقفت المزامنة.", "Sync paused.") : L("فُعّلت المزامنة.", "Sync resumed."));
   }
 
   const th = "py-2.5 text-start font-medium";
@@ -318,7 +318,7 @@ export default function OwnerSitesPlatform() {
             <td className={td}>{when(k.last_sync_at)}</td>
             <td className={td}>{k.last_sync_status ? <Badge tone={k.last_sync_status === "ok" ? "success" : "destructive"}>{k.last_sync_status}</Badge> : "—"}{k.last_sync_error && <div className="mt-1 max-w-[260px] text-[11px] text-destructive">{k.last_sync_error}</div>}</td>
             <td className={td}>{k.last_sync_count ?? "—"}</td>
-            <td className={td}><Badge tone={k.sync_enabled ? "success" : "warning"}>{k.sync_enabled ? L("شغالة", "On") : L("موقوفة", "Paused")}</Badge></td>
+            <td className={td}><Badge tone={k.sync_enabled ? "success" : "warning"}>{k.sync_enabled ? L("تعمل", "On") : L("موقوفة", "Paused")}</Badge></td>
             <td className={cn(td, "text-end")}><button type="button" className={BTN} disabled={busy === `sync:${k.site_id}`} onClick={() => toggleSync(k)}>{k.sync_enabled ? L("إيقاف", "Pause") : L("استئناف", "Resume")}</button></td>
           </tr>
         ))

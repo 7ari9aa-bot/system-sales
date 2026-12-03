@@ -23,7 +23,7 @@ export default function InventoryProductGrid({ rows, onOpen, onShowLow }) {
           <EmptyState
             icon={Inbox}
             title="لا توجد أصناف مطابقة"
-            description="جرّب تغيير التصنيف أو الفرع أو حالة الرصيد."
+            description="حاول تغيير التصنيف أو الفرع أو حالة الرصيد."
             action={
               <Button variant="outline" size="sm" onClick={onShowLow}>
                 اعرض النواقص

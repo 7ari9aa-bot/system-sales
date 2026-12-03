@@ -36,12 +36,12 @@ describe("the tracking screen", () => {
 
   it("a retrying receipt says the system is handling it, with no countdown", () => {
     const html = draw([r({ status: "failed", attention: "retrying" })]);
-    expect(html).toContain("النظام بيعيد الإرسال لوحده");
+    expect(html).toContain("يعيد النظام الإرسال تلقائيًا");
     expect(html).not.toContain("الوقت المتبقي");
   });
 
   it("an empty shop gets a friendly message, not a blank page", () => {
-    expect(draw([])).toContain("مفيش إيصالات هنا");
+    expect(draw([])).toContain("لا توجد إيصالات هنا");
   });
 
   it("the chosen filter is marked selected", () => {

@@ -214,7 +214,7 @@ export default function TeamPolicyCard() {
       if (conflicts?.length) {
         setError(
           isAr
-            ? `حدّث الصفحة: ${conflicts.length} إعداد اتغيّر من مكان تاني (${conflicts.join("، ")})`
+            ? `حدّث الصفحة: ${conflicts.length} إعداد عُدّل من مكان آخر (${conflicts.join("، ")})`
             : `Reload the page: ${conflicts.length} setting(s) changed elsewhere (${conflicts.join(", ")})`,
         );
       } else {

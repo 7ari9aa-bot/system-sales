@@ -32,13 +32,13 @@ export const SECTIONS = [
   {
     id: "payment",
     title: "طريقة الدفع في الإيصال",
-    hint: "الإيصال بيقبل طريقة دفع واحدة، والكاشير بيسجل طريقة الدفع الفعلية لكل بيع.",
+    hint: "يقبل الإيصال طريقة دفع واحدة، ويسجّل الكاشير طريقة الدفع الفعلية لكل بيع.",
     keys: ["einvoice.split_payment_rule", "einvoice.default_payment_method"],
   },
   {
     id: "branch",
     title: "الفرع والنشاط",
-    hint: "الأكواد والعنوان زي ما هم مسجلين في بوابة الممول بالظبط.",
+    hint: "الأكواد والعنوان كما هي مسجّلة في بوابة الممول تمامًا.",
     keys: [
       "einvoice.branch_code",
       "einvoice.activity_code",
@@ -51,7 +51,7 @@ export const SECTIONS = [
   {
     id: "advanced",
     title: "إعدادات متقدمة",
-    hint: "غالبًا ما تحتاجش تغيّرها.",
+    hint: "غالبًا لا تحتاج إلى تغييرها.",
     keys: ["einvoice.unit_code", "einvoice.delivery_mode", "einvoice.warn_hours_before_deadline"],
     rest: true, // anything not placed above lands here
   },
@@ -80,7 +80,7 @@ export function sectionDefs(section, defs) {
 export const FRIENDLY = {
   "einvoice.delivery_mode": {
     label: "طريقة تسليم البضاعة",
-    description: "لمحل بيبيع من مكانه سيبها زي ما هي. غيّرها بس لو بتوصّل الطلبات.",
+    description: "لمحل يبيع من موقعه اتركها كما هي. غيّرها فقط إن كنت توصّل الطلبات.",
   },
   "einvoice.unit_code": {
     label: "وحدة البيع في الإيصال",
@@ -91,7 +91,7 @@ export const FRIENDLY = {
     description: "إذا رفضت المصلحة إيصالاً، فلديك مهلة لتصحيحه. هذه عدد الساعات التي تُنبَّه فيها قبل انتهائها.",
   },
   "einvoice.default_payment_method": {
-    label: "طريقة الدفع لو البيع ما سجّلش طريقة",
+    label: "طريقة الدفع إذا لم يسجّل البيع طريقة",
     description: "تُستخدم فقط إذا سُجّل البيع دون طريقة دفع (بيع على الحساب مثلاً). وإلا فيأخذ الإيصال طريقة الدفع الفعلية.",
   },
   "einvoice.vat_category": {

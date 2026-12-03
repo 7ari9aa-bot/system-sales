@@ -62,7 +62,7 @@ export const CHOICE_LABELS_AR = {
   },
   "einvoice.split_payment_rule": {
     largest: "الطريقة التي دفعت أكبر مبلغ",
-    cash_first: "نقدي لو فيه أي مبلغ نقدي",
+    cash_first: "نقدي إن وُجد أي مبلغ نقدي",
   },
   "einvoice.vat_category": {
     taxable: "خاضع للضريبة (14%)",

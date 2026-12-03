@@ -56,7 +56,7 @@ export function TrackingView({ summary, receipts, total, group, onGroup }) {
 
       {receipts.length === 0 ? (
         <p className="rounded-lg border border-dashed border-border p-6 text-center text-[13px] text-muted-foreground">
-          مفيش إيصالات هنا. أول ما الكاشير يبيع والإيصال الإلكتروني يتفعّل، هتلاقيها هنا.
+          لا توجد إيصالات هنا. بمجرد أن يبيع الكاشير ويُفعَّل الإيصال الإلكتروني، ستجدها هنا.
         </p>
       ) : (
         <ul className="space-y-1.5">
