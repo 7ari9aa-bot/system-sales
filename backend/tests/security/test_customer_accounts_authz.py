@@ -14,8 +14,11 @@ from app.main import create_app
 from app.modules.customer_accounts.router import _accounts_gate
 from tests.security.test_role_authz_matrix import _ctx_for, _status_for
 
-CUSTOMER = uuid.uuid4()
-ENTRY = uuid.uuid4()
+# Fixed ids, never uuid4(): these feed the parametrized test ids, so a random value
+# makes every process collect a different id list and pytest-xdist refuses to run
+# the suite ("Different tests were collected between gw0 and gwN").
+CUSTOMER = uuid.UUID("57f62bc3-9081-4b03-8d89-4f32ec6bc88c")
+ENTRY = uuid.UUID("be031538-638e-4374-8c81-609a47f778f1")
 
 # (method, path, body, who may reach it)
 _ROUTES = [
