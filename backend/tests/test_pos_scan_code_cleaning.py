@@ -115,3 +115,10 @@ async def test_a_valid_unknown_code_in_arabic_digits_is_not_called_wrong(db, ten
     missing = await _scan(staff, shift.id, "barcode", "٥٩٠١٢٣٤١٢٣٤٥٧")
 
     assert missing == {"found": False}
+
+@pytest.fixture(autouse=True)
+async def _core_entitled(db, tenant_ctx):
+    """The scanner routers sit behind ``workspace_gate("retail.core")``; buy it first."""
+    from tests._entitle import entitle_core_shop
+
+    await entitle_core_shop(db, tenant_ctx.tenant_id)

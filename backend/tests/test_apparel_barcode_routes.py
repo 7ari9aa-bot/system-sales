@@ -178,3 +178,10 @@ async def test_an_unknown_garment_is_a_404(db, tenant_ctx) -> None:
         db, tenant_ctx, "POST", f"/api/v1/products/{uuid.uuid4()}/barcodes", perms=WRITE, body={}
     )
     assert res.status_code == 404
+
+@pytest.fixture(autouse=True)
+async def _core_entitled(db, tenant_ctx):
+    """The scanner routers sit behind ``workspace_gate("retail.core")``; buy it first."""
+    from tests._entitle import entitle_core_shop
+
+    await entitle_core_shop(db, tenant_ctx.tenant_id)
