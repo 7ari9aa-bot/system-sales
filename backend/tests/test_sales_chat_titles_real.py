@@ -209,6 +209,8 @@ async def test_a_slow_title_never_slows_the_answer(shop, monkeypatch):
     res = await _send(shop, QUESTION, "t-9")
     took = time.monotonic() - started
     assert res.status_code == 201 and res.json()["content"] == ANSWER
-    assert took < 4.0, f"the reply waited {took:.2f}s while the title slept 6s"
+    # The proof is "the reply finished before the 6s title could", not a tight latency budget:
+    # under -n 6 the runner's own work stretches to ~4.3s, which is load, not waiting.
+    assert took < 5.5, f"the reply waited {took:.2f}s while the title slept 6s"
     await _settle_titles()
     assert await _title(shop) == "عنوان بطيء"
