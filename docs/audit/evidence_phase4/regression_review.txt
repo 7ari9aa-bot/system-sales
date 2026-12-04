@@ -1,0 +1,106 @@
+=== Phase 4 regression: audit/review-fixes @ dabe718 2026-12-04T00:56:29Z ===
+files: 1043 (contract_reachability isolated)
+................................F.F.........FF.F........................ [  0%]
+...........................................FFFFFFFFFFFF................. [  1%]
+........................................................................ [  1%]
+..........................................................F............. [  2%]
+....................................................................s..s [  2%]
+..s..s..s..s..s..s..s..s..s..ss.ss..s.s.s............................... [  3%]
+...........................F.F.......................................... [  3%]
+........................................................................ [  4%]
+........................................................................ [  4%]
+........................................................................ [  5%]
+........................................................................ [  6%]
+........................................................................ [  6%]
+................F..FF....F.........F....FF..........FFF......F..FFF..... [  7%]
+...........................F........FF.................................. [  7%]
+........................................................................ [  8%]
+........................................................................ [  8%]
+........................................F............................... [  9%]
+........................................................................ [  9%]
+........................................................................ [ 10%]
+........................................................................ [ 10%]
+........................................................................ [ 11%]
+........................................................................ [ 12%]
+......................F.........................FFFFFFFFFFF............. [ 12%]
+..................................sss................................... [ 13%]
+........................................................................ [ 13%]
+...............................................................FF....... [ 14%]
+........................................F.................F............. [ 14%]
+........FF..FF.......................................................... [ 15%]
+............................/review_regression.sh: line 15: 17974 Killed                  xargs -a /tmp/review_files.txt ../../wt_remediate/backend/.venv/bin/python -m pytest -q -p no:cacheprovider -rfE --tb=line --timeout=180
+=== contract_reachability alone ===
+........................F+++++++++++++++++++++++++++++++++++ Timeout ++++++++++++++++++++++++++++++++++++
+~~~~~~~~~~~~~~~~~~~~~ Stack of MainThread (47868051154752) ~~~~~~~~~~~~~~~~~~~~~
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/pytest/__main__.py", line 9, in <module>
+    raise SystemExit(_console_main())
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/_pytest/config/__init__.py", line 286, in _console_main
+    code = _main(prog=_get_prog_name(sys.argv))
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/_pytest/config/__init__.py", line 262, in _main
+    ret: ExitCode | int = config.hook.pytest_cmdline_main(config=config)
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/pluggy/_caller.py", line 197, in __call__
+    return self._hookexec(
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/pluggy/_manager.py", line 183, in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/pluggy/_execution.py", line 147, in _multicall
+    res = hook_impl.function(*args)
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/_pytest/main.py", line 380, in pytest_cmdline_main
+    return wrap_session(config, _main)
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/_pytest/main.py", line 333, in wrap_session
+    session.exitstatus = doit(config, session) or 0
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/_pytest/main.py", line 387, in _main
+    config.hook.pytest_runtestloop(session=session)
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/pluggy/_caller.py", line 197, in __call__
+    return self._hookexec(
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/pluggy/_manager.py", line 183, in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/pluggy/_execution.py", line 147, in _multicall
+    res = hook_impl.function(*args)
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/_pytest/main.py", line 411, in pytest_runtestloop
+    item.config.hook.pytest_runtest_protocol(item=item, nextitem=nextitem)
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/pluggy/_caller.py", line 197, in __call__
+    return self._hookexec(
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/pluggy/_manager.py", line 183, in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/pluggy/_execution.py", line 147, in _multicall
+    res = hook_impl.function(*args)
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/_pytest/runner.py", line 118, in pytest_runtest_protocol
+    runtestprotocol(item, nextitem=nextitem)
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/_pytest/runner.py", line 139, in runtestprotocol
+    reports.append(call_and_report(item, "call", log))
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/_pytest/runner.py", line 249, in call_and_report
+    call = CallInfo.from_call(
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/_pytest/runner.py", line 361, in from_call
+    result: TResult | None = func()
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/_pytest/runner.py", line 250, in <lambda>
+    lambda: runtest_hook(item=item, **kwds),
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/pluggy/_caller.py", line 197, in __call__
+    return self._hookexec(
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/pluggy/_manager.py", line 183, in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/pluggy/_execution.py", line 147, in _multicall
+    res = hook_impl.function(*args)
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/_pytest/runner.py", line 184, in pytest_runtest_call
+    item.runtest()
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/_pytest/python.py", line 1798, in runtest
+    self.ihook.pytest_pyfunc_call(pyfuncitem=self)
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/pluggy/_caller.py", line 197, in __call__
+    return self._hookexec(
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/pluggy/_manager.py", line 183, in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/pluggy/_execution.py", line 147, in _multicall
+    res = hook_impl.function(*args)
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_remediate/backend/.venv/lib/python3.12/site-packages/_pytest/python.py", line 187, in pytest_pyfunc_call
+    result = testfunction(**testargs)
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_review/backend/tests/test_contract_reachability.py", line 693, in test_detector_distinguishes_read_from_unread
+    unread = set(write_only_tables())
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_review/backend/tests/test_contract_reachability.py", line 645, in write_only_tables
+    readers = _reading_modules(sources)
+  File "/app/conversations/6b11d896e76a175cd117099e/wt_review/backend/tests/test_contract_reachability.py", line 637, in _reading_modules
+    if re.search(rf"\b(?:from|join|into)\s+{re.escape(table)}\b", src, re.IGNORECASE):
+  File "/root/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/re/__init__.py", line 177, in search
+    return _compile(pattern, flags).search(string)
++++++++++++++++++++++++++++++++++++ Timeout ++++++++++++++++++++++++++++++++++++
+REGRESSION_DONE
