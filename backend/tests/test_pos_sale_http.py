@@ -20,9 +20,21 @@ from app.modules.inventory.models import InventoryBalance
 from app.modules.orders.models import OrderPayment
 from app.modules.pos.models import PosCashMovement
 from app.modules.pos.service import PosService
-from tests._pos_helpers import ctx_for, start_day, till
+from tests._pos_helpers import ctx_for, entitle_retail_core, start_day, till
 
 pytestmark = pytest.mark.asyncio
+
+
+@pytest.fixture(autouse=True)
+async def _retail_core(db, tenant_ctx):
+    """Give the fixture tenant a live subscription that covers `retail.core`.
+
+    Every route in this file sits behind the product gate, which is deny-by-default: a
+    tenant with no subscription answers 403 `not_entitled` before the code under test
+    runs. Seeding the purchase (not relaxing the gate) is what a real shop has, so the
+    gate still runs for real on every request below.
+    """
+    await entitle_retail_core(db, tenant_ctx.tenant_id)
 
 
 def _app(ctx):

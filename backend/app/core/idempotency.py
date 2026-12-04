@@ -22,7 +22,17 @@ rule on every POST:
 * requiring the header on every POST would break every existing client.
 
 So a request is guarded only when its method+path is on the list AND it carries
-the header. Everything else is untouched.
+the header. Everything else is untouched — with ONE deliberate exception: the
+routes in ``DERIVED_KEY_ROUTES`` (today only the POS sale, ``POST
+/api/v1/pos/registers/{id}/sales``) mint their own key from the request body and
+the signed-in actor when the header is absent, and remember it for
+``DERIVED_KEY_TTL`` (10s). A double tap or a lost-response retry on the till is
+the most common duplicate-money path in the product, and it cannot be fixed in
+the client: shops run whatever build is installed. The window is short on
+purpose, because inside it the same cashier selling the same basket twice gets
+the first receipt back — that is the cost of not double-charging, and it is
+bounded to seconds. A client-supplied key is never shortened and is still
+honoured for its full retention.
 
 The stored record is **tenant-scoped**: the tenant id is encoded into the
 existing ``IdempotencyKey.scope`` (``http:<tenant>:<route>``), mirroring the
@@ -76,6 +86,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import re
 import uuid
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
@@ -159,6 +170,28 @@ IDEMPOTENT_PATHS: tuple[str, ...] = (
 #: Response header set on a replayed response so a client can tell it apart.
 REPLAY_HEADER = "Idempotency-Replayed"
 
+#: Routes where a duplicate is a money error AND the client cannot be relied on
+#: to volunteer a key, so the server derives one. Matched on method + the exact
+#: request path; everything else stays opt-in by header.
+#:
+#: The POS sale is the case that matters: the till app is a kiosk, the cashier
+#: taps Pay, the shop wifi drops the RESPONSE, the app retries — and before this
+#: the retry was a second sale, a second payment and a second stock decrement
+#: (F-C-001). A client-side fix is not enough: the guarantee has to hold for
+#: every client, including the ones already installed in shops.
+DERIVED_KEY_ROUTES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("POST", re.compile(r"^/api/v1/pos/registers/[^/]+/sales/?$")),
+)
+
+#: How long a DERIVED key is remembered. Deliberately seconds, not days: the
+#: window only has to cover a double tap or one lost-response retry. The
+#: trade-off is explicit — the same cashier selling the same basket twice inside
+#: this window gets the first receipt back, so the window is kept short.
+DERIVED_KEY_TTL = timedelta(seconds=10)
+
+#: Namespace so a derived key can never collide with a client-supplied one.
+DERIVED_KEY_PREFIX = "auto:"
+
 #: Retention for a stored key. ``expires_at`` is written on every record and
 #: READ by :meth:`IdempotencyService.begin` (delete-on-claim) and by
 #: :meth:`IdempotencyService.purge_expired`.
@@ -227,8 +260,9 @@ def idem_scope(
     return f"http:{owner}:{route}"
 
 
-def _expiry() -> datetime:
-    return datetime.now(UTC) + KEY_TTL
+def _expiry(ttl: timedelta | None = None) -> datetime:
+    """When this key lapses. ``ttl`` is set ONLY for a server-derived key."""
+    return datetime.now(UTC) + (ttl or KEY_TTL)
 
 
 def _is_expired(record: IdempotencyKey) -> bool:
@@ -259,8 +293,19 @@ class IdempotencyService:
 
     @staticmethod
     async def begin(
-        session: AsyncSession, *, scope: str, key: str, request_hash: str
+        session: AsyncSession,
+        *,
+        scope: str,
+        key: str,
+        request_hash: str,
+        ttl: timedelta | None = None,
     ) -> IdempotencyClaim:
+        """Reserve the key. ``ttl`` shortens the window for a DERIVED key only.
+
+        A client-supplied key keeps the full retention window; a key the server
+        invented to absorb a double tap must lapse in seconds or it would start
+        refusing the next genuine sale of the same basket.
+        """
         existing = await _find(session, scope, key)
         if existing is not None:
             if _is_expired(existing):
@@ -279,7 +324,7 @@ class IdempotencyService:
             request_hash=request_hash,
             response=None,
             status=STATUS_PROCESSING,
-            expires_at=_expiry(),
+            expires_at=_expiry(ttl),
         )
         try:
             # SAVEPOINT: a duplicate insert (concurrent retry) must not poison
@@ -391,10 +436,12 @@ class DbIdempotencyStore:
     def __init__(self, session_factory: Callable[[], Any] | None = None) -> None:
         self._session_factory = session_factory or SessionLocal
 
-    async def begin(self, *, scope: str, key: str, request_hash: str) -> IdempotencyClaim:
+    async def begin(
+        self, *, scope: str, key: str, request_hash: str, ttl: timedelta | None = None
+    ) -> IdempotencyClaim:
         async with self._session_factory() as session:
             claim = await IdempotencyService.begin(
-                session, scope=scope, key=key, request_hash=request_hash
+                session, scope=scope, key=key, request_hash=request_hash, ttl=ttl
             )
             if claim.outcome == NEW:
                 await session.commit()
@@ -474,6 +521,57 @@ def _tenant_from_headers(headers: dict[str, str]) -> uuid.UUID | None:
         payload = decode_token(authorization.split(" ", 1)[1].strip())
         raw = payload.get("tenant_id")
         return uuid.UUID(raw) if raw else None
+    except Exception:  # noqa: BLE001 — invalid/expired token is expected here
+        return None
+
+
+def is_derived_key_route(method: str, path: str) -> bool:
+    """True when this route gets a server-derived key even without the header."""
+    return any(
+        method.upper() == guarded and pattern.match(path) for guarded, pattern in DERIVED_KEY_ROUTES
+    )
+
+
+def derived_key(
+    tenant_id: uuid.UUID | None,
+    user_id: str | None,
+    method: str,
+    path: str,
+    request_hash: str,
+) -> str:
+    """The key the server mints for a route that must not double-execute.
+
+    Built from the verified actor (tenant + user), the route and the request
+    body, so two DIFFERENT carts, or two different cashiers, are different keys
+    and only a genuine repeat collapses. Hashed to a fixed 69 characters, well
+    inside ``IdempotencyKey.key`` (String(255)).
+    """
+    material = "\0".join((str(tenant_id), str(user_id), method.upper(), path, request_hash))
+    return DERIVED_KEY_PREFIX + hashlib.sha256(material.encode("utf-8")).hexdigest()
+
+
+def _principal_from_headers(
+    headers: Mapping[str, str],
+) -> tuple[uuid.UUID, str] | None:
+    """(tenant_id, user_id) from the signed bearer token, or None.
+
+    Used ONLY to bind a derived key to an actor — never for authorization, which
+    stays with the route's own dependency. Both halves are required: an
+    unidentified caller gets no derived key, so it cannot collide with (or be
+    replayed onto) a real cashier's sale.
+    """
+    authorization = headers.get("authorization")
+    if not authorization or not authorization.lower().startswith("bearer "):
+        return None
+    try:
+        payload = decode_token(authorization.split(" ", 1)[1].strip())
+        if payload.get("type") != "access":
+            return None
+        raw_tenant = payload.get("tenant_id")
+        subject = payload.get("sub")
+        if not raw_tenant or not subject:
+            return None
+        return uuid.UUID(str(raw_tenant)), str(subject)
     except Exception:  # noqa: BLE001 — invalid/expired token is expected here
         return None
 
@@ -558,18 +656,48 @@ class IdempotencyMiddleware:
             for key, value in scope.get("headers", [])
         }
         raw_key = headers.get("idempotency-key")
+        principal: tuple[uuid.UUID, str] | None = None
         if not raw_key:
-            # Opt-in header absent: leave the route's semantics untouched.
-            await self.app(scope, receive, send)
-            return
+            if not is_derived_key_route(method, path):
+                # Opt-in header absent: leave the route's semantics untouched.
+                await self.app(scope, receive, send)
+                return
+            # A route that must not double-execute even for a client that sends
+            # no key at all (F-C-001): bind a server-derived key to the signed-in
+            # actor below.
+            principal = _principal_from_headers(headers)
+            if principal is None:
+                # No verified actor to bind the key to; the route's own auth
+                # dependency answers this request.
+                await self.app(scope, receive, send)
+                return
 
         body = await _read_body(receive)
         request_hash = body_hash(body)
         client = scope.get("client") or ("unknown", 0)
-        scope_key = idem_scope(_tenant_from_headers(headers), method, path, client_ip=client[0])
+        tenant_id, user_id = (
+            principal if principal is not None else (_tenant_from_headers(headers), None)
+        )
+        scope_key = idem_scope(tenant_id, method, path, client_ip=client[0])
+        derived = raw_key is None
+        request_key: str = (
+            derived_key(tenant_id, user_id, method, path, request_hash)
+            if raw_key is None
+            else raw_key
+        )
+
+        begin_kwargs: dict[str, Any] = {
+            "scope": scope_key,
+            "key": request_key,
+            "request_hash": request_hash,
+        }
+        if derived:
+            # Only a server-derived key gets the short window; a client-supplied
+            # key keeps the full retention period.
+            begin_kwargs["ttl"] = DERIVED_KEY_TTL
 
         try:
-            claim = await self.store.begin(scope=scope_key, key=raw_key, request_hash=request_hash)
+            claim = await self.store.begin(**begin_kwargs)
         except Exception as exc:  # noqa: BLE001 — store unreachable
             # FAIL CLOSED. The record is the only thing standing between a
             # client retry and a duplicate charge; a 503 is recoverable, a
@@ -639,7 +767,7 @@ class IdempotencyMiddleware:
             # UNKNOWN — the effect may have partially applied. Mark the key
             # terminal-failed (do NOT release: releasing would let a retry
             # re-execute it) and let the exception propagate.
-            await self._fail_quietly(scope_key, raw_key, None)
+            await self._fail_quietly(scope_key, request_key, None)
             raise
 
         status = int(captured.get("status", 500))
@@ -647,14 +775,14 @@ class IdempotencyMiddleware:
         if status >= 500:
             # A 5xx means UNKNOWN, not "did not happen": keep the reservation
             # in a terminal state so a retry is refused rather than re-run.
-            await self._fail_quietly(scope_key, raw_key, status)
+            await self._fail_quietly(scope_key, request_key, status)
         elif status >= 400:
             # Client-caused rejection: nothing ran, so free the key for a
             # corrected retry.
-            await self._release_quietly(scope_key, raw_key)
+            await self._release_quietly(scope_key, request_key)
         else:
             await self._complete_quietly(
-                scope_key, raw_key, status, b"".join(chunks), content_type or "application/json"
+                scope_key, request_key, status, b"".join(chunks), content_type or "application/json"
             )
 
     async def _complete_quietly(

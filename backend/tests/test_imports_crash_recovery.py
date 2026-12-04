@@ -21,7 +21,9 @@ from app.modules.imports.apply import apply_batch
 from app.modules.imports.fields import SHEET_PRODUCTS
 from app.modules.imports.models import ImportRow, ImportSession
 from app.modules.imports.verdicts import encode_values, values_of
-from app.workers.import_runner import PORTS
+from app.modules.platform.models import Job
+from app.workers import import_runner
+from app.workers.import_runner import PORTS, run_batch
 
 _NAME = "ImportCrashTest"
 _ROWS = 7
@@ -214,3 +216,113 @@ async def test_the_cleanup_refuses_to_delete_a_tenant_it_did_not_create(admin_ur
         assert still_there == 1
     finally:
         await engine.dispose()
+
+
+async def test_a_zero_row_batch_under_a_twin_run_never_completes_the_session(
+    committed_import, sessions
+):
+    """F-C-226: ``taken == 0`` is not "nothing left" — it can mean "a twin holds every row".
+
+    The twin below takes all seven valid rows and keeps its transaction open, so the batch run
+    by the second worker locks nothing (``skip_locked``) and sees seven valid rows still pending.
+    Completing the session there would tell the merchant the import is done while the twin may
+    still roll back, and it would drop the follow-up job that drains the rest.
+    """
+    tenant_id, session_id = committed_import
+
+    async with sessions() as twin, twin.begin():
+        await bind_tenant(twin, tenant_id)
+        held = await apply_batch(
+            twin, tenant_id, session_id, PORTS, values_of=values_of, limit=_ROWS
+        )
+        assert held.taken == _ROWS  # the twin owns every row, uncommitted
+
+        async with sessions() as second, second.begin():
+            await bind_tenant(second, tenant_id)
+            job = Job(
+                tenant_id=tenant_id,
+                kind="import.run",
+                status="processing",
+                attempts=1,
+                correlation_id=str(session_id),
+            )
+            second.add(job)
+            await second.flush()
+            result = await asyncio.wait_for(run_batch(second, job), timeout=10)
+
+            assert result["taken"] == 0  # every row was locked by the twin
+            assert result["remaining"] == _ROWS  # ... and every row is still pending
+            status = (
+                await second.execute(
+                    sa.text("select status from import_sessions where id=:s"), {"s": session_id}
+                )
+            ).scalar_one()
+            assert status != "completed", (
+                "a 0-row batch marked the session completed while 7 rows were still pending"
+            )
+            assert status == "running"
+
+    # the twin commits; the session must still be drainable and must end completed
+    async with sessions() as third, third.begin():
+        await bind_tenant(third, tenant_id)
+        again = await asyncio.wait_for(
+            apply_batch(third, tenant_id, session_id, PORTS, values_of=values_of), timeout=10
+        )
+        session = (
+            await third.execute(
+                sa.text("select status from import_sessions where id=:s"), {"s": session_id}
+            )
+        ).scalar_one()
+    assert again.taken == 0  # the twin already applied them
+    assert await _counts(sessions, tenant_id, session_id) == (_ROWS, _ROWS, 0)
+    assert session == "running"  # only the runner may complete it, and it has not run again yet
+
+
+async def test_a_session_that_keeps_taking_nothing_fails_loudly_instead_of_spinning(
+    committed_import, sessions
+):
+    """The empty-batch retry is bounded: after the cap the session says failed, never completed."""
+    tenant_id, session_id = committed_import
+    cap = import_runner.MAX_EMPTY_BATCHES
+
+    async with sessions() as twin, twin.begin():
+        await bind_tenant(twin, tenant_id)
+        await apply_batch(twin, tenant_id, session_id, PORTS, values_of=values_of, limit=_ROWS)
+
+        async with sessions() as second, second.begin():
+            await bind_tenant(second, tenant_id)
+            job = Job(
+                tenant_id=tenant_id,
+                kind="import.run",
+                status="processing",
+                attempts=1,
+                correlation_id=str(session_id),
+            )
+            second.add(job)
+            await second.flush()
+            for _ in range(cap):
+                result = await asyncio.wait_for(run_batch(second, job), timeout=10)
+                assert result["taken"] == 0
+
+            status = (
+                await second.execute(
+                    sa.text("select status from import_sessions where id=:s"), {"s": session_id}
+                )
+            ).scalar_one()
+            stats = (
+                await second.execute(
+                    sa.text("select stats from import_sessions where id=:s"), {"s": session_id}
+                )
+            ).scalar_one()
+            queued = (
+                await second.execute(
+                    sa.text(
+                        "select count(*) from jobs where kind='import.run' and status='queued'"
+                    )
+                )
+            ).scalar_one()
+
+    assert status == "failed"
+    assert stats["empty_batches"] == cap
+    assert stats["reason"]
+    assert queued == cap - 1  # one follow-up per empty round below the cap, none at the cap
