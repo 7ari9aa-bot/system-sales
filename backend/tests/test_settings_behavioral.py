@@ -133,11 +133,13 @@ class TestSettingBehavioralChanges:
 class TestRegistryCount:
     """Verify the registry count matches documentation."""
 
-    def test_registry_has_134_keys(self):
+    def test_registry_has_135_keys(self):
         # 127 -> 134 with the seven `pricing.*` keys the pricing module reads as its policy
-        # (price lists, tiers, rounding, stacking, the below-cost floor, the order cap). A key
-        # added to the registry without this number moving is how the docs drift from the code.
-        assert len(REGISTRY) == 134
+        # (price lists, tiers, rounding, stacking, the below-cost floor, the order cap), then
+        # 134 -> 135 with `pos.payment_methods` (462e22b: the shop decides which payment
+        # methods the till takes), which landed without this number moving. A key added to the
+        # registry without this number moving is how the docs drift from the code.
+        assert len(REGISTRY) == 135
 
     def test_all_keys_are_unique(self):
         keys = [d.key for d in REGISTRY.values()]
