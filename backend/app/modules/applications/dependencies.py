@@ -78,7 +78,22 @@ def require_application(
 
 
 async def workspace_gate(application_key: str, ctx) -> GateResult:
-    """Read the facts for this request's workspace, then judge one application."""
+    """Read the facts for this request's workspace, then judge one application.
+
+    The context must carry the request's session: ``gather_facts`` starts querying
+    immediately, so a context without one used to surface as an ``AttributeError``
+    on ``NoneType.execute`` from inside ``applications/repository.py`` and read as a
+    repository bug (Phase 1 filed it that way twice). ``get_tenant_ctx`` is the only
+    constructor of a context and always passes the session, so this is a fail-fast
+    on a broken wiring, not a condition any request can reach.
+    """
+    if getattr(ctx, "session", None) is None:
+        raise RuntimeError(
+            "application gate needs the request's database session, but the "
+            f"context for tenant {getattr(ctx, 'tenant_id', None)!s} carries none: "
+            "the gate was called outside a request (or the tenant dependency was "
+            "overridden without a session)"
+        )
     facts = await gather_facts(
         ctx.session,
         tenant_id=ctx.tenant_id,

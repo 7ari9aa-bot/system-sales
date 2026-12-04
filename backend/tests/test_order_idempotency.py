@@ -40,6 +40,7 @@ from app.core.idempotency import (
     IdempotencyMiddleware,
     IdempotencyService,
 )
+from app.modules.applications.dependencies import GateResult
 from app.modules.catalog.service import CatalogService
 from app.modules.customers.service import CustomerService
 from app.modules.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
@@ -47,8 +48,10 @@ from app.modules.inventory.models import InventoryBalance, Warehouse
 from app.modules.inventory.service import InventoryService
 from app.modules.orders.models import Order
 from app.modules.orders.router import router as orders_router
+from app.modules.orders.routers._deps import _sales_gate
 from app.modules.orders.service import OrderService
 from app.modules.platform.models import OutboxEvent
+from tests._pos_helpers import entitle_retail_core
 
 ORDERS_PATH = "/api/v1/orders"
 KEY_HEADER = "Idempotency-Key"
@@ -144,6 +147,7 @@ def _build_app(
     tenant_id: uuid.UUID,
     session: Any,
     user_id: uuid.UUID | None = None,
+    gate: bool = True,
 ) -> FastAPI:
     """The real orders router behind the real idempotency middleware.
 
@@ -174,6 +178,19 @@ def _build_app(
         )
 
     app.dependency_overrides[get_tenant_ctx] = _ctx
+
+    if gate:
+        # F-B-207: the orders router carries the `retail.core` product gate, which reads the
+        # tenant's subscription from a session. A DB-free test has no session and no
+        # subscription to sell, so the gate cannot be *answered* here — it can only be
+        # replaced. That is safe only because two other tests hold the shape it would hide:
+        # `test_orders_gate_wiring.py` pins `_sales_gate` on the orders aggregate (so the
+        # override cannot mask a route that lost its gate), and the DB-backed tests below
+        # run the REAL gate (`gate=False`) against an entitled tenant.
+        async def _gate() -> GateResult:
+            return GateResult(True, "test")
+
+        app.dependency_overrides[_sales_gate] = _gate
     return app
 
 
@@ -304,7 +321,10 @@ async def _seed_checkout(db: AsyncSession, tenant_id: uuid.UUID):
 async def test_order_creation_is_idempotent_against_the_database(db, tenant_ctx) -> None:
     tenant_id = tenant_ctx.tenant_id
     customer, variant, warehouse = await _seed_checkout(db, tenant_id)
-    app = _build_app(store=SessionStore(db), tenant_id=tenant_id, session=db)
+    # The REAL `retail.core` gate runs here (no override): the account has bought the
+    # product, so the route is reached through the same gate production uses.
+    await entitle_retail_core(db, tenant_id)
+    app = _build_app(store=SessionStore(db), tenant_id=tenant_id, session=db, gate=False)
     key = f"order-{uuid.uuid4().hex}"
     payload = {
         "customer_id": str(customer.id),
@@ -358,7 +378,8 @@ async def test_order_creation_is_idempotent_against_the_database(db, tenant_ctx)
 async def test_order_creation_conflicts_on_key_reuse_against_the_database(db, tenant_ctx) -> None:
     tenant_id = tenant_ctx.tenant_id
     customer, variant, _warehouse = await _seed_checkout(db, tenant_id)
-    app = _build_app(store=SessionStore(db), tenant_id=tenant_id, session=db)
+    await entitle_retail_core(db, tenant_id)
+    app = _build_app(store=SessionStore(db), tenant_id=tenant_id, session=db, gate=False)
     key = f"order-{uuid.uuid4().hex}"
     payload = {
         "customer_id": str(customer.id),
