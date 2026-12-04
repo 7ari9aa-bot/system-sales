@@ -13,9 +13,16 @@ from app.core.idempotency import IdempotencyMiddleware
 from app.core.middleware import RateLimitMiddleware
 from app.main import create_app
 from app.modules.identity.deps import get_db, get_tenant_ctx
+from tests._entitle import entitle_core_shop
 from tests._pos_helpers import ctx_for, till
 
 pytestmark = pytest.mark.asyncio
+
+
+@pytest.fixture(autouse=True)
+async def _core_entitled(db, tenant_ctx):
+    """The POS router sits behind ``workspace_gate("retail.core")``; buy it first."""
+    await entitle_core_shop(db, tenant_ctx.tenant_id)
 
 
 def _app(ctx):
