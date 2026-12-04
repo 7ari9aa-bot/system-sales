@@ -101,3 +101,44 @@ async def test_a_deferred_receipt_is_stored_in_a_state_the_delivery_worker_retri
     assert [d.status for d in stored] == ["signed", "signed"]
     row = (await db.execute(sa.select(EInvoiceDevice))).scalar_one()
     assert row.icv_counter == 2 and row.last_pih == second.invoice_hash
+
+
+def test_every_production_caller_defers_transmission() -> None:
+    """F-C-209 residual: the inline path is only safe if nobody takes it.
+
+    ``defer_transmission`` defaults to ``False`` because nine test modules exercise the inline
+    submit directly. That default is the hazard: a new production caller that forgets the keyword
+    would put the authority POST back inside a transaction that can still roll back — the exact
+    duplicate-ICV defect this file exists for. The reachable risk is closed by pinning the call
+    sites: every ``issue_einvoice`` call under ``app/`` must pass ``defer_transmission=True``.
+    """
+    import ast
+    from pathlib import Path
+
+    app_root = Path(__file__).resolve().parents[1] / "app"
+    offenders: list[str] = []
+    calls = 0
+    for path in app_root.rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
+            if name != "issue_einvoice":
+                continue
+            calls += 1
+            deferred = any(
+                kw.arg == "defer_transmission"
+                and isinstance(kw.value, ast.Constant)
+                and kw.value.value is True
+                for kw in node.keywords
+            )
+            if not deferred:
+                offenders.append(f"{path.relative_to(app_root.parent)}:{node.lineno}")
+
+    assert calls >= 1, "no production caller found — the pin would be vacuous"
+    assert offenders == [], (
+        "issue_einvoice called without defer_transmission=True: the authority would be contacted "
+        f"from inside a transaction that can still roll back: {offenders}"
+    )
