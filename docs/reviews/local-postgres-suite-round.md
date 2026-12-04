@@ -85,3 +85,28 @@ Counters go from 63 passed / 21 failed (round 1) to 84 passed / 0 failed. The re
 بعد: **٦٨ ناجح / ٠ فاشل في ٥٦ث** لملف الـlifecycle كامل، والعائلة (١٨ ملفًا) بقت **٣١٥ ناجح / ٠ فاشل**.
 
 الإجمالي التراكمي: money/ledger ٧٥، barcode/pos_scan ٨٤، imports ١٢٣، finance/reporting ٢٦٩، retention/workspace/tenant ٣١٥ = **٨٦٦ ناجح / ٠ فاشل في ٦٤ ملفًا**.
+
+## Round 5 — تأكيد عائلة barcode/pos_scan بعد فيكستشر `_core_entitled` (٢٠٢٦-١٢-٠٤ ٠٣:٥٦)
+
+الهدف: التأكد إن الفيكستشر autouse اللي اتضاف في `tests/test_apparel_barcode_routes.py` و`tests/test_pos_scan_code_cleaning.py` (كوميت `7cde272`) قفل الـ٢١ فشل فعلًا، مش بس خفّفهم.
+
+| تشغيل | ملفات | ناجح | فاشل | زمن |
+|---|---|---|---|---|
+| `test_pos_scan_code_cleaning.py` منفردًا `--tb=line` | 1 | 24 | 0 | 52.4s |
+| العائلة الخماسية `-n 4 --tb=line` | 5 | 84 | 0 | 56.5s |
+
+الأمر الثاني: `pytest tests/test_apparel_barcode.py tests/test_apparel_barcode_routes.py tests/test_apparel_barcode_service.py tests/test_pos_scan_code_cleaning.py tests/test_pos_scan_generic_barcode.py -q -n 4 --tb=line`.
+الملف اللي كان فيه ٩ فشل منفردًا بقى ٢٤/٠، والعائلة كلها ٨٤/٠ — يعني الـtimeout اللي قطع الجولة السابقة عند ٧٨ اختبار كان زمن حائط مش عيب، و`-n 4` خلّصها في أقل من دقيقة. مفيش فشل يتسمّى بسببه.
+
+### أرقام العائلات اللي اتشغلت لحد دلوقتي (تراكمي على PG17:5433)
+
+| عائلة | ملفات | ناجح | فاشل |
+|---|---|---|---|
+| money / ledger | — | 75 | 0 |
+| barcode / pos_scan | 5 | 84 | 0 |
+| imports | — | 123 | 0 |
+| finance / reporting | — | 269 | 0 |
+| retention / workspace / tenant | 18 | 315 | 0 |
+| **الإجمالي** | **64** | **866** | **0** |
+
+المتبقي من السويتة الكاملة (١٣٬٢٨٨ ناجح / ٣٣١ فاشل / ٢٨ متخطّى في التشغيل الأول): العائلات الحمراء خارج الخمسة دي — تبدأ بـ`scope_guard` و`auth_flow` و`catalog_next_sku` (بيفشلوا تحت `-n` وبينجحوا منفردين = تلوّث حالة) ثم `contact_quarantine_surface`.
