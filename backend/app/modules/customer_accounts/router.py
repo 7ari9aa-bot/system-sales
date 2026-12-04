@@ -136,6 +136,13 @@ async def get_account(customer_id: uuid.UUID, ctx: ReadCtx):
 async def statement(
     customer_id: uuid.UUID, ctx: ReadCtx, limit: Annotated[int, Query(ge=1, le=1000)] = 200
 ):
+    # A statement is the ledger of an account, so it answers 404 for a customer who has no
+    # account here — the same answer GET /{customer_id} gives. Without this an unknown id
+    # (including another tenant's) read as a real, empty statement: 200 [].
+    if await Svc.get_account(ctx.session, ctx.tenant_id, customer_id) is None:
+        from app.modules.errors import NotFoundError
+
+        raise NotFoundError("هذا العميل ليس له حساب آجل")
     rows = await Svc.statement(ctx.session, ctx.tenant_id, customer_id, limit=limit)
     return [_entry(r) for r in rows]
 
