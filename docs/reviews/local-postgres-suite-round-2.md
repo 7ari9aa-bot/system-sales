@@ -22,3 +22,24 @@ reverted: an async autouse fixture forces an event loop on sync tests that call
 `asyncio.run` themselves, and `tests/test_apparel_barcode_service.py` failed with
 `RuntimeError: Runner.run() cannot be called from a running event loop` (10 errors).
 Per-file fixtures stay the rule until the fixture is gated on async tests only.
+
+## عائلة finance/reporting — ٢٠٢٦-١٢-٠٤ ٠٣:٤٨
+
+الأمر: `pytest tests/test_financial_* tests/*report* tests/test_si_finance_* tests/test_si_money_metrics_need_finance.py -n 6 -q --tb=line`
+على PG17:5433 من /app/wt_gap على origin/main (0241e9d)، البيئة من /tmp/tstenv2.sh.
+
+النتيجة: **٢٦٩ ناجح / ٠ فاشل / ٠ error في ٦٠ث** (٢٥ ملفًا).
+
+تحذيرات غير معطِّلة فقط (٤): أربعة اختبارات موسومة `@pytest.mark.asyncio` وهي دوال متزامنة
+(`test_dead_stock_report.py:97`, `test_sell_through_report.py:64,68,75`) — وسم زائد لا عيب سلوك،
+والاختبارات الأربعة ناجحة.
+
+بهذا بقت أربع عائلات خضراء بالكامل على قاعدة حقيقية:
+| العائلة | الملفات | النتيجة |
+|---|---|---|
+| money/ledger | ٨ | ٧٥ / ٠ |
+| barcode/pos_scan | ٥ | ٧٤ / ٠ |
+| imports | ٨ | ١٢٣ / ٠ |
+| finance/reporting | ٢٥ | ٢٦٩ / ٠ |
+
+الإجمالي: **٥٤١ ناجح / ٠ فاشل** عبر ٤٦ ملفًا.
