@@ -144,13 +144,26 @@ class MemoryStore:
             record["expires_at"] = past
 
     async def complete(
-        self, *, scope: str, key: str, status_code: int, body: bytes, content_type: str
+        self,
+        *,
+        scope: str,
+        key: str,
+        status_code: int,
+        body: bytes,
+        content_type: str,
+        ttl: timedelta | None = None,
     ) -> None:
-        self._records[(scope, key)]["response"] = {
+        record = self._records[(scope, key)]
+        record["response"] = {
             "status": status_code,
             "body": base64.b64encode(body).decode(),
             "content_type": content_type,
         }
+        if ttl is not None:
+            # F-R-010: the real store re-arms the window at completion; the
+            # double must too, or the test cannot see the difference.
+            record["ttl"] = ttl.total_seconds()
+            record["expires_at"] = datetime.now(UTC) + ttl
 
     async def fail(self, *, scope: str, key: str, status_code: int | None = None) -> None:
         self._records.pop((scope, key), None)
@@ -185,7 +198,14 @@ class SessionStore:
         )
 
     async def complete(
-        self, *, scope: str, key: str, status_code: int, body: bytes, content_type: str
+        self,
+        *,
+        scope: str,
+        key: str,
+        status_code: int,
+        body: bytes,
+        content_type: str,
+        ttl: timedelta | None = None,
     ) -> None:
         await IdempotencyService.complete(
             self._session,
@@ -194,6 +214,7 @@ class SessionStore:
             status_code=status_code,
             body=body,
             content_type=content_type,
+            ttl=ttl,
         )
 
     async def fail(self, *, scope: str, key: str, status_code: int | None = None) -> None:
@@ -207,6 +228,8 @@ class SessionStore:
 # key also carries ``ttl`` (a seconds-long window); a client-supplied key does not.
 _CLIENT_KEY_CALL = {"scope": "s", "key": "k", "request_hash": "h"}
 _DERIVED_KEY_CALL = {**_CLIENT_KEY_CALL, "ttl": DERIVED_KEY_TTL}
+_COMPLETE_CALL = {"scope": "s", "key": "k", "status_code": 201, "body": b"{}",
+                  "content_type": "application/json"}
 
 
 def test_store_doubles_accept_the_arguments_the_middleware_passes() -> None:
@@ -225,6 +248,11 @@ def test_store_doubles_accept_the_arguments_the_middleware_passes() -> None:
         for call in (_CLIENT_KEY_CALL, _DERIVED_KEY_CALL):
             # ``bind`` raises TypeError when a parameter is missing or unknown.
             inspect.signature(store.begin).bind(**call)
+            # F-R-010: ``complete`` gained ``ttl`` too (the derived window is
+            # re-armed when the receipt is stored), so the same drift guard
+            # applies to the completion call.
+            inspect.signature(store.complete).bind(**{**_COMPLETE_CALL, "ttl": DERIVED_KEY_TTL})
+            inspect.signature(store.complete).bind(**_COMPLETE_CALL)
 
     # And the doubles must not silently DROP the window: a swallowed ttl would
     # give a double-tap key the full 7-day retention and refuse the next sale.

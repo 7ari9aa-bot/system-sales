@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import json
 import uuid
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -131,8 +132,18 @@ class FakeStore:
         return IdempotencyClaim("in_progress")
 
     async def complete(
-        self, *, scope: str, key: str, status_code: int, body: bytes, content_type: str
+        self,
+        *,
+        scope: str,
+        key: str,
+        status_code: int,
+        body: bytes,
+        content_type: str,
+        ttl: timedelta | None = None,
     ) -> None:
+        # ``ttl`` mirrors the real store (F-R-010): a derived key's window is
+        # re-armed when the outcome is recorded. These tests use no derived
+        # route, so it always arrives as ``None`` here.
         self.completes += 1
         record = self.records[(scope, key)]
         record["status"] = "processed"

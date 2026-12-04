@@ -349,8 +349,18 @@ class IdempotencyService:
         status_code: int,
         body: bytes,
         content_type: str,
+        ttl: timedelta | None = None,
     ) -> None:
-        """Record a definitive outcome so the same key replays it."""
+        """Record a definitive outcome so the same key replays it.
+
+        ``ttl`` is passed only for a server-derived key (F-R-010). The window
+        has to start when the sale FINISHES, not when it starts: the old expiry
+        was written at claim time, so a first sale slower than
+        ``DERIVED_KEY_TTL`` left the record already lapsed when the receipt was
+        stored, and the cashier's retry sold a second time. Re-arming it here
+        makes the guarantee "for N seconds after the receipt exists", which is
+        the window a double tap or a lost response actually lives in.
+        """
         record = await _find(session, scope, key)
         if record is None:
             return
@@ -360,6 +370,8 @@ class IdempotencyService:
             "body": base64.b64encode(body).decode("ascii"),
             "content_type": content_type,
         }
+        if ttl is not None:
+            record.expires_at = _expiry(ttl)
         await session.flush()
 
     @staticmethod
@@ -455,6 +467,7 @@ class DbIdempotencyStore:
         status_code: int,
         body: bytes,
         content_type: str,
+        ttl: timedelta | None = None,
     ) -> None:
         async with self._session_factory() as session:
             await IdempotencyService.complete(
@@ -464,6 +477,7 @@ class DbIdempotencyStore:
                 status_code=status_code,
                 body=body,
                 content_type=content_type,
+                ttl=ttl,
             )
             await session.commit()
 
@@ -506,19 +520,53 @@ def _header_value(headers: list[tuple[bytes, bytes]], name: bytes) -> str | None
     return None
 
 
-def _tenant_from_headers(headers: dict[str, str]) -> uuid.UUID | None:
-    """Best-effort tenant id from the (signature-verified) bearer token.
+#: Name of the httpOnly session cookie the browser client authenticates with.
+#: Duplicated from ``identity.cookies.ACCESS_COOKIE`` on purpose: ``app.core``
+#: must not import a feature module (the module-boundary ratchet), so
+#: ``tests/test_idempotency_cookie_actor.py`` pins the two strings together.
+ACCESS_COOKIE = "access_token"
+
+
+def _access_token_from_headers(headers: Mapping[str, str]) -> str | None:
+    """The signed access token the request carries, from the header OR the cookie.
+
+    F-R-009: the shipped web client authenticates with the httpOnly
+    ``access_token`` cookie (``credentials: "include"``) and sends no
+    ``Authorization`` header, so a bearer-only reader left the product's own
+    till without a derived key — the double-tap protection existed everywhere
+    except where the product is actually used. The token is read here, never
+    trusted for authorization: the route's own dependency still decides access.
+    """
+    authorization = headers.get("authorization")
+    if authorization and authorization.lower().startswith("bearer "):
+        token = authorization.split(" ", 1)[1].strip()
+        if token:
+            return token
+    cookie = headers.get("cookie")
+    if not cookie:
+        return None
+    for part in cookie.split(";"):
+        name, _, value = part.partition("=")
+        if name.strip() == ACCESS_COOKIE:
+            value = value.strip().strip('"')
+            if value:
+                return value
+    return None
+
+
+def _tenant_from_headers(headers: Mapping[str, str]) -> uuid.UUID | None:
+    """Best-effort tenant id from the (signature-verified) session token.
 
     Used ONLY to scope the idempotency record — never for authorization. The
     route's own auth dependency still runs and still decides access. A missing
     or invalid token simply falls back to an IP-scoped key, so an anonymous
     caller cannot collide with an authenticated tenant's keys.
     """
-    authorization = headers.get("authorization")
-    if not authorization or not authorization.lower().startswith("bearer "):
+    token = _access_token_from_headers(headers)
+    if not token:
         return None
     try:
-        payload = decode_token(authorization.split(" ", 1)[1].strip())
+        payload = decode_token(token)
         raw = payload.get("tenant_id")
         return uuid.UUID(raw) if raw else None
     except Exception:  # noqa: BLE001 — invalid/expired token is expected here
@@ -560,11 +608,11 @@ def _principal_from_headers(
     unidentified caller gets no derived key, so it cannot collide with (or be
     replayed onto) a real cashier's sale.
     """
-    authorization = headers.get("authorization")
-    if not authorization or not authorization.lower().startswith("bearer "):
+    token = _access_token_from_headers(headers)
+    if not token:
         return None
     try:
-        payload = decode_token(authorization.split(" ", 1)[1].strip())
+        payload = decode_token(token)
         if payload.get("type") != "access":
             return None
         raw_tenant = payload.get("tenant_id")
@@ -782,11 +830,25 @@ class IdempotencyMiddleware:
             await self._release_quietly(scope_key, request_key)
         else:
             await self._complete_quietly(
-                scope_key, request_key, status, b"".join(chunks), content_type or "application/json"
+                scope_key,
+                request_key,
+                status,
+                b"".join(chunks),
+                content_type or "application/json",
+                # F-R-010: re-arm the derived window at completion, so it covers
+                # the seconds AFTER the receipt exists (where a double tap or a
+                # lost response lives) rather than starting at the first byte.
+                ttl=DERIVED_KEY_TTL if derived else None,
             )
 
     async def _complete_quietly(
-        self, scope_key: str, key: str, status: int, body: bytes, content_type: str
+        self,
+        scope_key: str,
+        key: str,
+        status: int,
+        body: bytes,
+        content_type: str,
+        ttl: timedelta | None = None,
     ) -> None:
         try:
             await self.store.complete(
@@ -795,6 +857,7 @@ class IdempotencyMiddleware:
                 status_code=status,
                 body=body,
                 content_type=content_type,
+                ttl=ttl,
             )
         except Exception as exc:  # noqa: BLE001
             # The response has already been sent, so the request cannot be
