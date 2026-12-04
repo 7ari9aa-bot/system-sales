@@ -74,6 +74,11 @@ class _FakeCustomer:
 
     def __init__(self) -> None:
         self.id = CUSTOMER
+        # F-M-301: the chain now overwrites the identifying columns too.
+        self.name = "Subject"
+        self.phone = "+201000000000"
+        self.email = "subject@example.com"
+        self.extra = {"nickname": "S"}
         self.deleted_at = None
         self.deleted_by = None
         self.deletion_reason = None
@@ -113,6 +118,17 @@ class _ErasureSession:
             return _Result(rowcount=len(parsed.get("ids", [])))
         if "DELETE FROM memories" in sql:
             return _Result(rowcount=1)
+        # F-M-301: the direct identifiers are destroyed in the same pass.
+        if sql.strip().upper().startswith("DELETE") and any(
+            table in sql for table in ("customer_identities", "addresses", "notes")
+        ):
+            return _Result(rowcount=0)
+        if (
+            sql.strip().upper().startswith("UPDATE")
+            and "shipping_address" in sql
+            and "orders" in sql
+        ):
+            return _Result(rowcount=0)
         if sql.strip().upper().startswith("UPDATE") and "messages" in sql:
             return _Result(rowcount=2)
         if sql.strip().upper().startswith("UPDATE") and "data_subject_requests" in sql:

@@ -61,3 +61,66 @@ async def test_erasing_a_live_subject_still_works(
         db, tenant_ctx.tenant_id, b.id, reason="data_subject_request"
     )
     assert {"domain_tombstone", "memories_deleted"} <= {step["step"] for step in report["steps"]}
+
+
+async def test_erasure_destroys_the_identifying_columns(
+    db: AsyncSession, tenant_ctx: TenantContext
+) -> None:
+    """F-M-301: a "delete my data" answer must actually destroy the data.
+
+    The tombstone hides the row from the app, but the columns that identify a
+    person — name, phone, email, the channel handle — and the addresses and
+    notes written about them stay readable to every `customers:read` holder and
+    keep feeding search and segments. The report returned to the merchant is
+    the audit proof, so it must name each step it took.
+    """
+    from sqlalchemy import text
+
+    from app.modules.customers.models import Address, Note
+
+    tid = tenant_ctx.tenant_id
+    c = await CustomerService.get_or_create_by_identity(
+        db, tid, channel="whatsapp", external_id="wa-447700900123", name="Nour Hassan"
+    )
+    c.phone = "447700900123"
+    c.email = "nour@example.com"
+    c.extra = {"nickname": "Nour"}
+    db.add(
+        Address(
+            tenant_id=tid,
+            customer_id=c.id,
+            label="home",
+            line1="12 Nile Street",
+            city="Cairo",
+        )
+    )
+    db.add(Note(tenant_id=tid, customer_id=c.id, body="Deliver to 12 Nile Street, ask for Nour"))
+    await db.flush()
+
+    report = await DeletionService.propagate_customer_deletion(
+        db, tid, c.id, reason="data_subject_request"
+    )
+
+    row = (
+        await db.execute(
+            text("SELECT name, phone, email, extra FROM customers WHERE id = :c"),
+            {"c": c.id},
+        )
+    ).one()
+    assert row.name == "[deleted]"
+    assert row.phone is None
+    assert row.email is None
+    assert row.extra == {}
+
+    async def _count(sql: str) -> int:
+        return await db.scalar(text(sql), {"c": c.id})
+
+    assert await _count("SELECT count(*) FROM customer_identities WHERE customer_id = :c") == 0
+    assert await _count("SELECT count(*) FROM addresses WHERE customer_id = :c") == 0
+    assert await _count("SELECT count(*) FROM notes WHERE customer_id = :c") == 0
+
+    steps = {step["step"]: step for step in report["steps"]}
+    assert steps["primary_pii_cleared"]["rows"] == 1
+    assert steps["identities_deleted"]["rows"] >= 1
+    assert steps["addresses_deleted"]["rows"] == 1
+    assert steps["notes_deleted"]["rows"] == 1
