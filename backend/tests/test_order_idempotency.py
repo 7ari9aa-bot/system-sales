@@ -21,6 +21,7 @@ tests close that gap at the two levels that matter:
 from __future__ import annotations
 
 import base64
+import inspect
 import uuid
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -35,9 +36,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import DomainError, build_error_body
 from app.core.idempotency import (
     CONFLICT,
+    DERIVED_KEY_TTL,
+    IN_PROGRESS,
     KEY_TTL,
     NEW,
     REPLAY,
+    DbIdempotencyStore,
     IdempotencyClaim,
     IdempotencyMiddleware,
     IdempotencyService,
@@ -75,22 +79,43 @@ OTHER_BODY = {
 # ---------------------------------------------------------------------------
 
 
-class MemoryStore:
-    """In-memory stand-in for ``DbIdempotencyStore`` with the same outcomes.
+def _lapsed(record: dict[str, Any]) -> bool:
+    """True when this record's retention window has elapsed."""
+    return record["expires_at"] <= datetime.now(UTC)
 
-    ``expires_at`` is honoured the same way the Postgres store honours it
-    (delete-on-claim), so a test can prove a SHORT window really lapses instead
-    of waiting it out.
+
+class MemoryStore:
+    """In-memory stand-in for ``DbIdempotencyStore`` with the same CONTRACT.
+
+    The contract is the signature as much as the outcomes: the middleware
+    passes ``ttl`` for a server-derived key (F-C-001), and a double that still
+    only took ``scope``/``key``/``request_hash`` raised ``TypeError`` inside the
+    fail-closed branch, so every derived-key request answered 503
+    ``idempotency_unavailable`` and the feature looked broken (F-R-004). The
+    real store had gained the argument; only the fake had not.
+
+    So this fake mirrors the real store on both counts: it accepts the same
+    keyword arguments (``test_store_doubles_accept_the_middleware_arguments``
+    binds the real call to every double) and it honours ``expires_at`` the same
+    way ``IdempotencyService.begin`` does — delete-on-claim, so a lapsed key is
+    free again.
     """
 
     def __init__(self) -> None:
         self._records: dict[tuple[str, str], dict[str, Any]] = {}
 
     async def begin(
-        self, *, scope: str, key: str, request_hash: str, ttl: timedelta | None = None
+        self,
+        *,
+        scope: str,
+        key: str,
+        request_hash: str,
+        ttl: timedelta | None = None,
     ) -> IdempotencyClaim:
         record = self._records.get((scope, key))
-        if record is not None and record["expires_at"] <= datetime.now(UTC):
+        if record is not None and _lapsed(record):
+            # Delete-on-claim, exactly as the real service reclaims an expired
+            # row: the window elapsed, so the key is free again.
             del self._records[(scope, key)]
             record = None
         if record is None:
@@ -98,24 +123,25 @@ class MemoryStore:
             self._records[(scope, key)] = {
                 "hash": request_hash,
                 "response": None,
-                "ttl": int(window.total_seconds()),
+                "ttl": window.total_seconds(),
                 "expires_at": datetime.now(UTC) + window,
             }
             return IdempotencyClaim(NEW)
         if record["hash"] != request_hash:
             return IdempotencyClaim(CONFLICT)
         if record["response"] is None:
-            return IdempotencyClaim("in_progress")
+            return IdempotencyClaim(IN_PROGRESS)
         return IdempotencyClaim(REPLAY, record["response"])
 
-    # -- test helpers -----------------------------------------------------
     def records(self) -> list[dict[str, Any]]:
+        """Every live record, so a test can assert on the window it carries."""
         return list(self._records.values())
 
     def expire_all(self) -> None:
-        """Age every record out of its window, as if the seconds had passed."""
+        """Lapse every record, as if its retention window had elapsed."""
+        past = datetime.now(UTC) - timedelta(seconds=1)
         for record in self._records.values():
-            record["expires_at"] = datetime.now(UTC) - timedelta(seconds=1)
+            record["expires_at"] = past
 
     async def complete(
         self, *, scope: str, key: str, status_code: int, body: bytes, content_type: str
@@ -145,8 +171,15 @@ class SessionStore:
         self._session = session
 
     async def begin(
-        self, *, scope: str, key: str, request_hash: str, ttl: timedelta | None = None
+        self,
+        *,
+        scope: str,
+        key: str,
+        request_hash: str,
+        ttl: timedelta | None = None,
     ) -> IdempotencyClaim:
+        # ``ttl`` must be forwarded, not swallowed: dropping it here would let a
+        # server-derived key claim the full 7-day retention instead of seconds.
         return await IdempotencyService.begin(
             self._session, scope=scope, key=key, request_hash=request_hash, ttl=ttl
         )
@@ -168,6 +201,36 @@ class SessionStore:
 
     async def release(self, *, scope: str, key: str) -> None:
         await IdempotencyService.release(self._session, scope=scope, key=key)
+
+
+# The keyword arguments the middleware builds for each request class. A derived
+# key also carries ``ttl`` (a seconds-long window); a client-supplied key does not.
+_CLIENT_KEY_CALL = {"scope": "s", "key": "k", "request_hash": "h"}
+_DERIVED_KEY_CALL = {**_CLIENT_KEY_CALL, "ttl": DERIVED_KEY_TTL}
+
+
+def test_store_doubles_accept_the_arguments_the_middleware_passes() -> None:
+    """A double whose ``begin`` signature drifts from the real store is a lie.
+
+    F-R-004: ``DbIdempotencyStore.begin`` gained ``ttl`` for the server-derived
+    POS key, but ``MemoryStore.begin`` and ``SessionStore.begin`` did not, so
+    every derived-key request in these tests raised ``TypeError`` inside the
+    middleware's fail-closed branch and answered 503 ``idempotency_unavailable``
+    — the feature looked broken while the product code was correct. Binding the
+    exact call the middleware makes to every store catches that drift at
+    collection time instead of as a puzzling 503 in a behaviour test.
+    """
+    stores = (MemoryStore(), SessionStore(None), DbIdempotencyStore())  # type: ignore[arg-type]
+    for store in stores:
+        for call in (_CLIENT_KEY_CALL, _DERIVED_KEY_CALL):
+            # ``bind`` raises TypeError when a parameter is missing or unknown.
+            inspect.signature(store.begin).bind(**call)
+
+    # And the doubles must not silently DROP the window: a swallowed ttl would
+    # give a double-tap key the full 7-day retention and refuse the next sale.
+    assert inspect.signature(SessionStore.begin).parameters["ttl"].default is None, (
+        "SessionStore must forward ttl, not ignore it"
+    )
 
 
 def _build_app(
