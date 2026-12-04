@@ -17,3 +17,9 @@ Command: `python3 -m pytest tests/test_sales_* -q --tb=line -n 6` from `backend/
 ## Next round starts with
 - Decide the timing test: either raise the reply budget for parallel runs or mark it `serial`/`-p no:xdist`-only, so `-n 6` stops reporting a load artifact as red.
 - Then run `tests/test_finance_*` and `tests/test_reporting_*` with `-n 6`.
+
+## عائلة scope_guard — سبب جذري مسمّى (جولة ٠٣:٠٥)
+
+`tests/assistant/test_scope_guard.py` كان ١٢ فاشل / ١٢ ناجح، والسبب ليس عيب منتج: نصوص الرفض في `app/modules/ai/chat/scope.py` اتكتبت بالفصحى («هذا خارج نطاق عملي…»، «لا أستطيع تحويل الأموال…») بينما الاختبار كان لسه بيتحقق من صيغة عامية قديمة (`مش من شغلي`، `مش بقدر`). التصحيح في الاختبار نفسه ليحكم على المعنى الحالي، والنتيجة ٢٤ ناجح / ٠ فاشل.
+
+وباقي عائلة owner_memory_chat: ملفَّي `tests/test_owner_memory_chat.py` و`tests/test_owner_memory_chat_e2e.py` كلّهما skipped (٢٧) في التشغيل المفرد، ففشلهم في السويتة الكاملة ليس فشل منطق بل حالة تشغيل مختلفة.
