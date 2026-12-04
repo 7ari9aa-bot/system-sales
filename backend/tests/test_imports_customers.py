@@ -393,3 +393,10 @@ async def test_the_old_customer_csv_goes_through_the_import_center_end_to_end(
         ("كريم", "+201112345678", None),
         ("منى أحمد", "+201012345678", "mona@x.io"),
     ]
+
+@pytest.fixture(autouse=True)
+async def _core_entitled(db, tenant_ctx):
+    """The import routers sit behind ``workspace_gate("retail.core")``; buy it first."""
+    from tests._entitle import entitle_core_shop
+
+    await entitle_core_shop(db, tenant_ctx.tenant_id)

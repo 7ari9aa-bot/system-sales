@@ -549,3 +549,10 @@ async def test_import_route_requires_write_permission(db: AsyncSession, tenant_c
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post("/api/v1/imports/customers", json={"csv": "name\nAisha\n"})
     assert response.status_code == 403
+
+@pytest.fixture(autouse=True)
+async def _core_entitled(db, tenant_ctx):
+    """The import routers sit behind ``workspace_gate("retail.core")``; buy it first."""
+    from tests._entitle import entitle_core_shop
+
+    await entitle_core_shop(db, tenant_ctx.tenant_id)

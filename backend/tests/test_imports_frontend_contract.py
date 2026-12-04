@@ -5,6 +5,7 @@ renamed or moved here, the screen breaks without any Python test failing: this f
 """
 
 from __future__ import annotations
+import pytest
 
 from sqlalchemy import select
 
@@ -117,3 +118,10 @@ async def test_a_running_import_reports_the_counters_the_run_step_reads(api, db,
     assert done["status"] == "completed"
     assert (done["stats"]["applied"], done["stats"]["remaining"]) == (5, 0)
     assert done["stats"]["failed"] == 0
+
+@pytest.fixture(autouse=True)
+async def _core_entitled(db, tenant_ctx):
+    """The import routers sit behind ``workspace_gate("retail.core")``; buy it first."""
+    from tests._entitle import entitle_core_shop
+
+    await entitle_core_shop(db, tenant_ctx.tenant_id)

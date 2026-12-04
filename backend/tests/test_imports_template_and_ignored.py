@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import pytest
 
 from openpyxl import load_workbook
 
@@ -89,3 +90,10 @@ async def test_the_template_downloads_and_the_upload_response_lists_ignored_colu
         assert variants["ignored_columns"] == [
             {"column": "الكمية", "reason": "stock_on_wrong_sheet"}
         ]
+
+@pytest.fixture(autouse=True)
+async def _core_entitled(db, tenant_ctx):
+    """The import routers sit behind ``workspace_gate("retail.core")``; buy it first."""
+    from tests._entitle import entitle_core_shop
+
+    await entitle_core_shop(db, tenant_ctx.tenant_id)

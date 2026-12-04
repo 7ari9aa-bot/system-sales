@@ -162,3 +162,10 @@ async def test_an_empty_paste_is_refused_before_a_session_exists(db, tenant_ctx)
         )
     ).scalar_one()
     assert sessions == 0
+
+@pytest.fixture(autouse=True)
+async def _core_entitled(db, tenant_ctx):
+    """The import routers sit behind ``workspace_gate("retail.core")``; buy it first."""
+    from tests._entitle import entitle_core_shop
+
+    await entitle_core_shop(db, tenant_ctx.tenant_id)

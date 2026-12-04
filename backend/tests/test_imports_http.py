@@ -332,3 +332,10 @@ async def test_the_route_stops_reading_a_body_that_lies_about_its_size(api, monk
             "/api/v1/imports/sessions", params={"filename": "a.xlsx"}, content=body()
         )
     assert response.status_code == 413
+
+@pytest.fixture(autouse=True)
+async def _core_entitled(db, tenant_ctx):
+    """The import routers sit behind ``workspace_gate("retail.core")``; buy it first."""
+    from tests._entitle import entitle_core_shop
+
+    await entitle_core_shop(db, tenant_ctx.tenant_id)
