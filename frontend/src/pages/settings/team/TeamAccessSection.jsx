@@ -28,10 +28,30 @@ export default function TeamAccessSection() {
 
   React.useEffect(() => {
     let alive = true;
-    Promise.all([api("/hierarchy/locations"), api("/users")])
+    // Branches live under their workspace: the API has no tenant-wide ``/hierarchy/locations``
+    // list, only ``/hierarchy/workspaces/{id}/locations``, so the branches are the workspaces'
+    // locations flattened. Asking for the flat path the screen used to ask for is a 404, which
+    // is why this page failed to render at all.
+    const branches = api("/hierarchy/workspaces")
+      .then((res) => {
+        const workspaces = Array.isArray(res?.items) ? res.items : [];
+        return Promise.all(
+          workspaces.map(async (workspace) => {
+            try {
+              const locs = await api(`/hierarchy/workspaces/${workspace.id}/locations`);
+              const items = Array.isArray(locs?.items) ? locs.items : [];
+              return items.map((location) => ({ ...location, workspaceName: workspace.name }));
+            } catch {
+              return [];
+            }
+          }),
+        );
+      })
+      .then((groups) => groups.flat());
+    Promise.all([branches, api("/users")])
       .then(([list, people]) => {
         if (!alive) return;
-        setLocations(list?.items || []);
+        setLocations(Array.isArray(list) ? list : []);
         setRoster(Array.isArray(people) ? people : []);
       })
       .catch((failure) => {

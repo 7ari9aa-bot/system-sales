@@ -18,7 +18,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { EXPENSE_METHODS, expenseErrorMessage, filterExpenses, summarize } from "@/cashier/api/expensesAdapter";
 import { useExpenseCategories, useExpenses, usePostExpense, useVoidExpense } from "@/cashier/api/useExpenses";
 import { useWorkingSession } from "@/cashier/api/useShifts";
-import { ORDERS_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
+import { INVENTORY_WRITE, ORDERS_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
 
 
 const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/2115fad41_generated_image.png";
@@ -83,14 +83,16 @@ export default function ExpensesPage() {
     );
   }
 
-  // تسجيل المصروف وإلغاؤه بيتكتبوا على `orders:write` في الخادم (expenses/router.py)، فالشاشة
-  // تقرا نفس الكود: الموظف اللي معاه قراءة بس مايتفتح له حوار ياخد 403 في الآخر.
+  // الكودان مختلفان في الخادم (expenses/router.py): تسجيل المصروف على `orders:write`، وإلغاؤه
+  // على `inventory:write`. الشاشة كانت تقرا `orders:write` للاتنين، فكانت تفتح حوار إلغاء لموظف
+  // الخادم بيرفضه، وتخفيه عن موظف معاه `inventory:write` بس.
   const access = usePermissions();
   const canWrite = mayWrite(access, ORDERS_WRITE);
+  const canVoid = mayWrite(access, INVENTORY_WRITE);
   const columns = expenseColumns({
     onVoid: (expense) => {
-      if (!canWrite) {
-        toast.error("إلغاء مصروف محتاج صلاحية «orders:write» من صاحب المحل.");
+      if (!canVoid) {
+        toast.error("إلغاء مصروف محتاج صلاحية «inventory:write» من صاحب المحل.");
         return;
       }
       voidMut.reset();

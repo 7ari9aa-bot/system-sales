@@ -1,7 +1,7 @@
 /** Section 15's one non-list surface: the execution attempts of every workflow.
  *
  * The automation module keeps workflows, workflow_versions, workflow_executions and
- * workflow_failures, and an execution is per workflow (`GET /automation/{id}/executions`), so this
+ * workflow_failures, and an execution is per workflow (`GET /workflows/{id}/executions`), so this
  * panel lists the workflows first and then reads each one's attempts. It shows the error text the
  * engine stored, because "it failed" without the reason is not an attempt record.
  */
@@ -22,12 +22,12 @@ export default function ExecutionsPanel() {
     let alive = true;
     (async () => {
       try {
-        const res = await api("/automation");
+        const res = await api("/workflows");
         const workflows = (Array.isArray(res) ? res : (res?.items ?? [])).slice(0, MAX_WORKFLOWS);
         const groups = await Promise.all(
           workflows.map(async (w) => {
             try {
-              const runs = await api(`/automation/${w.id}/executions`);
+              const runs = await api(`/workflows/${w.id}/executions`);
               return { workflow: w, runs: Array.isArray(runs) ? runs : (runs?.items ?? []) };
             } catch {
               return { workflow: w, runs: [] };
