@@ -439,6 +439,14 @@ async def reserve_budget(
         return await _reserve_in_session(
             session, tenant_id, agent_id=agent_id, estimated_cost=estimated_cost
         )
+    except (AIBudgetExhaustedError, AIBudgetFallbackRequested):
+        # F-B-004: the cap was reached on a lock this caller did hold. A budget
+        # refusal is a verdict, not contention: retrying it on a fresh session
+        # waits out BUDGET_LOCK_WAIT_SECONDS on the caller's own open transaction
+        # and then relabels the refusal as a retryable 429, so the client retries
+        # into the same wall and `ai_budget_exhausted` is never seen. Re-raise it
+        # unchanged.
+        raise
     except RateLimitExceededError:
         # The lock is still held after BUDGET_LOCK_WAIT_SECONDS. The holder can be the
         # caller's own transaction: a turn that reserved once before it knew it was long

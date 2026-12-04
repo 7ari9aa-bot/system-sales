@@ -460,6 +460,12 @@ async def issue_for_receipt(
 
     The ETA till is the one whose serial equals the register's code, and it is never created
     here: it must be set up deliberately with the store's real registration data.
+
+    Transmission is DEFERRED (F-C-209): this hook runs inside the sale's own transaction, which is
+    still free to roll back, so the irreversible POST to the authority must not happen here. The
+    receipt is signed and stored ``signed`` as part of the sale, and ``einvoice.eta_deliver`` (the
+    scheduler job, every minute) sends it. A rolled-back sale therefore never reached the
+    authority at all — no reused ICV and no duplicate invoice number.
     """
     from sqlalchemy.exc import SQLAlchemyError
 
@@ -499,6 +505,7 @@ async def issue_for_receipt(
                 device_id=device.id,
                 order_id=receipt.order_id,
                 receipt_id=receipt.id,
+                defer_transmission=True,
             )
         return HookResult(True)
     except NotReady as exc:

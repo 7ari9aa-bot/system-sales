@@ -52,6 +52,39 @@ class DeletionService:
         customer.is_blocked = True
         report["steps"].append({"step": "domain_tombstone", "done": True})
 
+        # §172 / F-M-301: the tombstone hides the row from every accessor; it
+        # does not destroy what identifies the person. These are direct
+        # identifiers, and the three child tables hold the channel handle and
+        # free-text addresses written about the subject. ``id`` and the
+        # tombstone columns survive for referential history; nothing that names
+        # the subject does. The report is the audited proof of the answer, so
+        # each store reports its own row count.
+        customer.name = "[deleted]"
+        customer.phone = None
+        customer.email = None
+        customer.extra = {}
+        await session.flush()
+        report["steps"].append({"step": "primary_pii_cleared", "rows": 1})
+
+        for step_name, sql in (
+            (
+                "identities_deleted",
+                "DELETE FROM customer_identities WHERE tenant_id = :t AND customer_id = :c",
+            ),
+            (
+                "addresses_deleted",
+                "DELETE FROM addresses WHERE tenant_id = :t AND customer_id = :c",
+            ),
+            ("notes_deleted", "DELETE FROM notes WHERE tenant_id = :t AND customer_id = :c"),
+            (
+                "order_address_copies_cleared",
+                "UPDATE orders SET shipping_address = NULL "
+                "WHERE tenant_id = :t AND customer_id = :c AND shipping_address IS NOT NULL",
+            ),
+        ):
+            result = await session.execute(text(sql), {"t": tenant_id, "c": customer_id})
+            report["steps"].append({"step": step_name, "rows": result.rowcount or 0})
+
         # 2) Derived data: AI memories (hard delete — §131 minimal retention)
         result = await session.execute(
             text("DELETE FROM memories WHERE tenant_id = :t AND customer_id = :c"),

@@ -413,6 +413,21 @@ FUNCTION_EXECUTE_GRANTS: tuple[str, ...] = (
     # guarded grants cannot fire when CI runs alembic before the role exists.
     "GRANT EXECUTE ON FUNCTION public.auth_lookup_user_by_email(text) TO sales_app",
     "GRANT EXECUTE ON FUNCTION public.auth_user_is_tenant_member(uuid, uuid) TO sales_app",
+    # Delivery-queue maintenance functions (fe2026120304 invitation claim,
+    # fe2026120308 security-notice queue). Same deploy-order hole: each
+    # migration creates and grants the function only inside a
+    # `IF EXISTS (pg_roles 'sales_app')` guard, which is false when CI runs
+    # alembic before this script. Without them every invitation send and every
+    # security-notice drain fails at runtime with
+    # `permission denied for function claim_invitation_delivery`.
+    "GRANT EXECUTE ON FUNCTION public.claim_invitation_delivery() TO sales_app",
+    "GRANT EXECUTE ON FUNCTION public.finish_invitation_delivery("
+    "uuid, boolean, text, integer) TO sales_app",
+    "GRANT EXECUTE ON FUNCTION public.enqueue_security_notice("
+    "uuid, uuid, text, text, text, text) TO sales_app",
+    "GRANT EXECUTE ON FUNCTION public.claim_security_notice() TO sales_app",
+    "GRANT EXECUTE ON FUNCTION public.finish_security_notice("
+    "uuid, boolean, text, integer) TO sales_app",
 )
 
 #: fd2026100805's `sales_app_read` policies on the RBAC reference plane — the

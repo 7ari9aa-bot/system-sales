@@ -77,8 +77,14 @@ def _strings_in(path: Path) -> list[str]:
 
 
 def _normalise(signature: str) -> str:
-    """`public.f(text)` and `f(text)` are the same function; qualify and lower-case it."""
-    sig = signature.lower().replace(" ", "")
+    """`public.f(text)` and `f(text)` are the same function; qualify and lower-case it.
+
+    All whitespace is removed, not just spaces: a migration that wraps a long
+    signature across lines (``finish_invitation_delivery(\n uuid, boolean, …)``)
+    is the same SQL function as the one-line form, and comparing the raw text
+    would report a grant as missing that is in fact present.
+    """
+    sig = "".join(signature.lower().split())
     return sig if "." in sig.split("(")[0] else f"public.{sig}"
 
 

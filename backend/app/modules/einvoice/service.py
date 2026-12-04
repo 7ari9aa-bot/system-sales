@@ -14,6 +14,7 @@ from app.modules.einvoice.models import EInvoiceDevice, EInvoiceDocument
 from app.modules.einvoice.ports import (
     EInvoiceContext,
     EInvoiceProvider,
+    SubmissionResult,
 )
 from app.modules.einvoice.registry import get_einvoice_provider
 
@@ -76,6 +77,7 @@ class EInvoiceService:
         provider: EInvoiceProvider | None = None,
         order_id: uuid.UUID | None = None,
         receipt_id: uuid.UUID | None = None,
+        defer_transmission: bool = False,
     ) -> EInvoiceDocument:
         """Issue, cryptographically sign, and submit an electronic invoice with atomic chaining.
 
@@ -83,6 +85,21 @@ class EInvoiceService:
         1. Monotonic ICV: Lock device row to serialize counter increments without gaps.
         2. Tamper-evident Hash Chain: Binds current document digest with `last_pih`.
         3. Fiscal Audit Evidence: Full raw XML/JSON, QR, and authority responses stored immutably.
+
+        ``defer_transmission`` (F-C-209). The authority POST is an irreversible external side
+        effect, and this function runs inside the CALLER's transaction — the sale's own unit of
+        work, which is still free to roll back. Transmitting here meant the authority could accept
+        ICV 41 while a later statement in that transaction failed, losing the counter, the hash
+        chain and the document row: the next sale re-derived ICV 41 and resubmitted the same
+        number, and the local chain skipped the receipt the authority holds.
+
+        Callers that store the document inside a transaction they may still roll back must pass
+        ``defer_transmission=True``: the ICV, the chain and the document are then committed or
+        rolled back with that transaction as ONE unit, and the document is stored ``signed``
+        (locally signed, not yet transmitted). Transmission is picked up by the durable delivery
+        path — ``einvoice.eta_deliver`` in the scheduler worker, which already retries the
+        ``signed``/``failed``/``rejected`` states for every till — so a rollback now means the
+        authority never saw the number at all: no duplicate, no gap, and nothing to reconcile.
         """
         # 1. Fetch locked device
         if device_id:
@@ -136,8 +153,19 @@ class EInvoiceService:
         device.last_pih = signed.invoice_hash
         await session.flush()
 
-        # 7. Transmit to authority (clearance or reporting)
-        submission = await active_provider.submit(signed, device)
+        # 7. Transmit to authority (clearance or reporting).
+        #    Deferred callers store the document first and let the durable delivery worker send
+        #    it, so the irreversible POST can never outlive a rollback of this transaction.
+        if defer_transmission:
+            submission = SubmissionResult(
+                success=False,
+                status="signed",
+                authority_uuid=None,
+                raw_response={},
+                errors=["transmission deferred to the delivery worker (einvoice.eta_deliver)"],
+            )
+        else:
+            submission = await active_provider.submit(signed, device)
 
         # 8. Record immutable document
         doc = EInvoiceDocument(

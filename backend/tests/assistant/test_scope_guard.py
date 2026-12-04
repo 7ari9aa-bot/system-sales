@@ -32,9 +32,12 @@ from app.modules.ai.chat import scope
 def test_creative_asks_are_refused_without_a_model_call(question: str) -> None:
     reply = scope.out_of_scope_reply(question)
     assert reply is not None, question
-    # one plain sentence that names what the assistant does, then the nearest shop question
-    assert "مش من شغلي" in reply
-    assert "؟" in reply
+    # One plain sentence that names what the assistant does, then the nearest shop
+    # question. The promise is pinned, not the dialect: the assistant layer was moved
+    # to MSA on purpose (8c5057f), so a dialect-only substring would pin copy instead
+    # of behaviour.
+    assert "أرقام متجرك" in reply
+    assert reply.rstrip().endswith("؟")
     assert scope.out_of_scope_category(question) == "creative"
 
 
@@ -50,7 +53,8 @@ def test_creative_asks_are_refused_without_a_model_call(question: str) -> None:
 def test_money_movement_is_refused(question: str) -> None:
     reply = scope.out_of_scope_reply(question)
     assert reply is not None, question
-    assert "مش بقدر" in reply
+    assert "أرقام متجرك" in reply
+    assert reply.rstrip().endswith("؟")
     assert scope.out_of_scope_category(question) == "transfer"
 
 

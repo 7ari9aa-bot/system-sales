@@ -119,9 +119,11 @@ async def _account_out(ctx: TenantContext, customer_id: uuid.UUID) -> AccountOut
 
 @router.put("/{customer_id}", response_model=AccountOut)
 async def open_account(customer_id: uuid.UUID, body: OpenRequest, ctx: ManageCtx):
-    await Svc.open_account(
-        ctx.session, ctx.tenant_id, customer_id, credit_limit=body.credit_limit, note=body.note
-    )
+    """Open or edit the account. Only the fields actually sent are changed (F-C-201)."""
+    kwargs: dict = {"note": body.note}
+    if "credit_limit" in body.model_fields_set:
+        kwargs["credit_limit"] = body.credit_limit
+    await Svc.open_account(ctx.session, ctx.tenant_id, customer_id, **kwargs)
     return await _account_out(ctx, customer_id)
 
 

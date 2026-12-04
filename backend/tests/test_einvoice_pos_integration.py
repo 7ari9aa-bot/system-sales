@@ -28,7 +28,16 @@ async def test_zatca_pos_sale_and_return_lifecycle():
     receipt_sale_id = uuid.uuid4()
     receipt_return_id = uuid.uuid4()
 
-    # 1. Device initialized for Saudi POS till
+    # 1. Device initialized for Saudi POS till, with its onboarding signing key (F-C-205)
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    _key = ec.generate_private_key(ec.SECP256K1())
+    _private_pem = _key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    ).decode()
     device = EInvoiceDevice(
         tenant_id=tenant_id,
         device_name="Jeddah Branch POS 1",
@@ -37,6 +46,7 @@ async def test_zatca_pos_sale_and_return_lifecycle():
         provider_type="zatca",
         icv_counter=0,
         last_pih=None,
+        credentials={"private_key": _private_pem},
     )
 
     persisted_docs: dict[str, EInvoiceDocument] = {}
@@ -93,7 +103,10 @@ async def test_zatca_pos_sale_and_return_lifecycle():
         receipt_id=receipt_sale_id,
     )
 
-    assert doc_sale.status == "reported"
+    # F-C-206: this till has no ZATCA CSID/api_url, so the provider fails closed instead of
+    # claiming the authority accepted the invoice. The document is still stored and signed.
+    assert doc_sale.status == "failed"
+    assert doc_sale.authority_uuid is None
     assert doc_sale.icv == 1
     assert "0200000" in doc_sale.raw_payload
     assert doc_sale.qr_code is not None
@@ -149,7 +162,7 @@ async def test_zatca_pos_sale_and_return_lifecycle():
     )
 
     # 4. Assert Return is properly chained and compliant
-    assert doc_return.status == "reported"
+    assert doc_return.status == "failed"  # same fail-closed contract (F-C-206)
     assert doc_return.icv == 2  # Monotonic counter advanced
     assert doc_return.pih == doc_sale.invoice_hash  # Hash chain linked!
     assert "381" in doc_return.raw_payload  # Credit note type code

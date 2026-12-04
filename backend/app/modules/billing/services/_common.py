@@ -10,11 +10,59 @@ from typing import NamedTuple
 from app.core.errors import ValidationError
 
 # Capability (what a caller asks for) -> plan feature (what the plan stores).
+#
+# Only the capabilities that are a NUMBER or an allowlist belong here: they are answered by
+# `check_entitlement` / `channel_allowed`, which compare a usage counter or a channel name.
 _CAPABILITY_FEATURE: dict[str, str] = {
     "CanAddUser": "max_users",
     "CanUseAI": "ai_agents",
     "CanCreateChannel": "channels",
 }
+
+# Capability -> the APPLICATION that sells it (`app/core/plan_applications.py`).
+#
+# F-C-213: these were listed as known capabilities in `can()` and then looked up in the map
+# above, which does not contain them, so `feature is None -> return True` made the gate
+# decorative on every plan. They are not counters and no plan's `features` dict declares a
+# "campaigns"/"voice" key, so mapping them to a feature would deny them everywhere instead of
+# nowhere. They are products: the ladder already says which plans include the application, and
+# the routes that use them (marketing/campaigns) already sit behind the same application gate,
+# so this makes the capability answer agree with the route instead of contradicting it.
+_CAPABILITY_APPLICATION: dict[str, str] = {
+    # Campaigns are the growth.marketing product (business and above).
+    "CanSendCampaign": "growth.marketing",
+    # A voice session is the assistant, spoken: the same product as the text assistant.
+    "CanUseVoice": "ai.customer_support",
+}
+
+# Capabilities that are deliberately open, each with the reason it is open.
+#
+# An empty reason is a bug, not a decision: `test_every_known_capability_is_decided` asserts
+# every entry has one. Nothing sells API access yet (no plan feature, no application manifest,
+# no route that asks for this capability), so there is no ladder key to point at. The moment a
+# product sells it, it moves to one of the two maps above.
+_UNRESTRICTED_CAPABILITIES: dict[str, str] = {
+    "CanUseAPI": (
+        "no product sells API access yet: no plan declares an api feature, no application "
+        "manifest exists and no route calls this capability"
+    ),
+}
+
+#: Every capability `can()` branches on. A capability outside this set is unknown to the
+#: service and keeps the documented fail-open answer (a typo must not become an outage).
+KNOWN_CAPABILITIES: frozenset[str] = frozenset(
+    set(_CAPABILITY_FEATURE) | set(_CAPABILITY_APPLICATION) | set(_UNRESTRICTED_CAPABILITIES)
+)
+
+# A capability answered two ways is a contradiction nobody would notice until the two answers
+# disagree in production, so it fails at import time instead.
+_OVERLAP = (
+    set(_CAPABILITY_FEATURE) & set(_CAPABILITY_APPLICATION)
+    | set(_CAPABILITY_FEATURE) & set(_UNRESTRICTED_CAPABILITIES)
+    | set(_CAPABILITY_APPLICATION) & set(_UNRESTRICTED_CAPABILITIES)
+)
+if _OVERLAP:  # pragma: no cover - import-time guard
+    raise RuntimeError(f"capability decided twice: {sorted(_OVERLAP)}")
 
 # Features whose "usage" is a live row count, not a period accumulator.
 _DERIVED_USAGE: dict[str, str] = {
