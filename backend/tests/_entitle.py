@@ -25,6 +25,18 @@ async def entitle_core_shop(
 ) -> None:
     """Give ``tenant_id`` an active ``basic`` plan that includes ``application_key``."""
     plan_id = (await db.execute(sa.select(Plan.id).where(Plan.code == "basic"))).scalar_one()
+    already = (
+        await db.execute(
+            sa.select(sa.func.count())
+            .select_from(PlanApplicationInclusion)
+            .where(
+                PlanApplicationInclusion.tenant_id == tenant_id,
+                PlanApplicationInclusion.application_key == application_key,
+            )
+        )
+    ).scalar_one()
+    if already:
+        return
     db.add(
         PlanApplicationInclusion(
             tenant_id=tenant_id, plan_id=plan_id, application_key=application_key
