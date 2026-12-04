@@ -38,3 +38,21 @@ Fix: install Python 3.12 (uv/pyenv) and re-run; no product change needed.
 2. Gate-alias inspection in `orders/website_orders.py`.
 3. Manual `SET ROLE sales_app` RLS probe on the chat-thread table.
 4. Then `tests/test_finance_*` and `tests/test_reporting_*` slices.
+
+## Round 2026-12-04 03:32–03:40 — money, barcode/pos_scan, imports
+
+Run from `/app/wt_gap` at HEAD `b90a87d` (= origin/main), PG17 on 5433, `tests/_entitle.py` helper available.
+
+| Family | Files | Passed | Failed | Time |
+|---|---|---|---|---|
+| money / ledger | 8 (`test_money_read_permissions`, `test_ai_money_wire`, `test_attribution_money_wire`, `test_customer_money_wire`, `test_inventory_ledger_invariant`, `test_inventory_ledger_paging`, `test_inventory_reservation_ledger`, `test_orders_money_path`) | 75 | 0 | 9.4s |
+| barcode / pos_scan | 5 (`test_apparel_barcode`, `test_apparel_barcode_routes`, `test_apparel_barcode_service`, `test_pos_scan_code_cleaning`, `test_pos_scan_generic_barcode`) | 63 | 21 | 53s |
+| imports | 20 (`test_imports_*`, `test_csv_import`) | 294 | 32 | 58.8s |
+
+All 53 failures share one root cause: HTTP 403 `permission_denied` / `not_entitled` because the fixtures of the failing files do not grant `retail.core`. The `KeyError: 'id' | 'assigned' | 'codes'` assertions are downstream of the same 403.
+
+Failure distribution by file:
+- `test_imports_http.py` 10, `test_imports_image_zip.py` 8, `test_imports_paste.py` 3, `test_imports_legacy_csv_door.py` 3, `test_imports_frontend_contract.py` 3, `test_csv_import.py` 3, `test_imports_template_and_ignored.py` 1, `test_imports_customers.py` 1
+- `test_apparel_barcode_routes.py` and `test_pos_scan_code_cleaning.py` make up the 21 barcode failures.
+
+Next round: promote the `entitle_core_shop` fixture from `tests/_entitle.py` into an autouse fixture in `tests/conftest.py` so it is not copied per file, then re-run the three families to confirm all 53 disappear.
