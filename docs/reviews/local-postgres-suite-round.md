@@ -69,3 +69,19 @@ The per-file `_core_entitled` autouse fixture closed the barcode/pos_scan family
 Evidence: `pytest tests/test_pos_scan_code_cleaning.py -q --tb=line` → `24 passed`; then the five files with `-n 4 --tb=line` → `84 passed in 54.70s`. Zero failures, so there is nothing to name by cause. The earlier run that was cut at `timeout 170` after 78 tests was only a wall-clock problem, not a correctness one: with `-n 4` the same family finishes in under a minute.
 
 Counters go from 63 passed / 21 failed (round 1) to 84 passed / 0 failed. The remaining red families in the full suite are finance/reporting and the leftovers outside money, barcode and imports.
+
+## Round 4 — retention / workspace / tenant (٢٠٢٦-١٢-٠٤ ٠٣:٥٤)
+
+الأمر: `pytest tests/test_retention* tests/test_workspace* tests/test_tenant* -n 4 -q --tb=line` (١٨ ملفًا) على PG17:5433.
+
+قبل: **٣٠٦ ناجح / ٩ فاشل** — كل التسعة صف واحد مكرر: `test_transition_matrix_target_x_actor[*-anonymous]`
+في `tests/test_tenant_lifecycle.py:441` كان بيتوقع 403 لزائر بلا توكن، والمنتج بيرجع 401
+`{"code":"unauthenticated","message":"يلزم تسجيل الدخول للمتابعة."}`.
+
+السبب: التستاية قديمة مش عيب منتج. الـ401 لغير المسجّل قرار منتج موثّق (العميل بيفرّع على الكود،
+و403 معناها «معروف وممنوع» فبتودّي العميل لشاشة غلط). التصحيح: خلية `anonymous` بقت 401،
+وحارس الشمول `<= {200, 401, 403, 409}`، والتوثيق فوق التستاية اتحدّث.
+
+بعد: **٦٨ ناجح / ٠ فاشل في ٥٦ث** لملف الـlifecycle كامل، والعائلة (١٨ ملفًا) بقت **٣١٥ ناجح / ٠ فاشل**.
+
+الإجمالي التراكمي: money/ledger ٧٥، barcode/pos_scan ٨٤، imports ١٢٣، finance/reporting ٢٦٩، retention/workspace/tenant ٣١٥ = **٨٦٦ ناجح / ٠ فاشل في ٦٤ ملفًا**.

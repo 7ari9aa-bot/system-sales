@@ -352,8 +352,10 @@ TRANSITION_MATRIX: dict[tuple[str, str], int] = {
             if target in ("trial_expired", "past_due", "suspended", "offboarding", "deleted")
             else 409,
         ),
-        # No credentials → no tenant context → refused outright.
-        ("anonymous", 403),
+        # No credentials → the auth chain refuses with 401 unauthenticated
+        # (stable code the frontend branches on), not 403: 403 means "known
+        # caller, no authority" and would send the client to the wrong screen.
+        ("anonymous", 401),
     )
 }
 
@@ -426,7 +428,8 @@ async def test_transition_matrix_target_x_actor(
     """Every cell of the mandated matrix has one expected verdict, pinned here.
 
     200 → the transition happened (the response names the new state);
-    403 → the actor has no authority over this target (or no credentials);
+    401 → no credentials at all (unauthenticated);
+    403 → the actor has authority over nothing here;
     409 → the state machine refuses a move the graph does not draw.
     """
     expected = TRANSITION_MATRIX[(target, actor)]
@@ -456,4 +459,4 @@ def test_the_matrix_covers_every_target_and_actor_exactly_once() -> None:
     assert set(_LIFECYCLE_TARGETS) == set(TENANT_LIFECYCLE_STATES)
     assert set(_MATRIX_ACTORS) == {"owner", "manager", "platform_admin", "anonymous"}
     assert len(TRANSITION_MATRIX) == len(_LIFECYCLE_TARGETS) * len(_MATRIX_ACTORS)
-    assert {verdict for verdict in TRANSITION_MATRIX.values()} <= {200, 403, 409}
+    assert {verdict for verdict in TRANSITION_MATRIX.values()} <= {200, 401, 403, 409}
