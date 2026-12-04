@@ -35,6 +35,8 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.idempotency import REPLAY_HEADER, should_guard
+from app.modules.applications.models import PlanApplicationInclusion
+from app.modules.billing.models import Plan, Subscription
 from app.modules.catalog.service import CatalogService
 from app.modules.customers.models import Customer
 from app.modules.customers.service import CustomerService
@@ -48,6 +50,27 @@ from app.modules.orders.service import OrderService
 from tests.test_order_idempotency import KEY_HEADER, SessionStore, _build_app
 
 ORDERS_DIR = pathlib.Path(orders_service.__file__).parent
+
+async def _entitle_core_shop(db: AsyncSession, tenant_id: uuid.UUID) -> None:
+    """Buy the shop the orders router asks for, from real rows.
+
+    ``POST /orders/.../refunds`` sits on the orders router, and that router declares
+    ``workspace_gate("retail.core")`` once for every endpoint it carries. The gate is
+    right to refuse a tenant with no subscription — which is exactly what these two
+    tests used to hit as a bare ``403 not_entitled`` that read like a refund bug.
+    ``plans`` is a global catalog the tenant role may only read, so the inclusion row
+    (tenant-scoped) and the subscription are what make THIS account entitled; the
+    test transaction rolls both back.
+    """
+    plan_id = (await db.execute(sa.select(Plan.id).where(Plan.code == "basic"))).scalar_one()
+    db.add(
+        PlanApplicationInclusion(
+            tenant_id=tenant_id, plan_id=plan_id, application_key="retail.core"
+        )
+    )
+    db.add(Subscription(tenant_id=tenant_id, plan_id=plan_id, status="active"))
+    await db.flush()
+
 
 
 # ---------------------------------------------------------------------------
@@ -261,6 +284,7 @@ async def test_the_refund_endpoint_creates_exactly_one_row_per_refund(
 ) -> None:
     """``POST /orders/{id}/payments/{pid}/refunds`` against the real router."""
     tenant_id = tenant_ctx.tenant_id
+    await _entitle_core_shop(db, tenant_id)
     customer, order = await _order(db, tenant_id)
     payment = await OrderService.add_payment(db, tenant_id, order.id, method="cash", amount="40.00")
     app = _build_app(
@@ -297,6 +321,7 @@ async def test_a_double_submit_of_one_refund_intent_creates_one_row(
 ) -> None:
     """One ``Idempotency-Key``, two HTTP calls, one unit of money out."""
     tenant_id = tenant_ctx.tenant_id
+    await _entitle_core_shop(db, tenant_id)
     customer, order = await _order(db, tenant_id)
     payment = await OrderService.add_payment(db, tenant_id, order.id, method="cash", amount="40.00")
     app = _build_app(
