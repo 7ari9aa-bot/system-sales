@@ -194,6 +194,17 @@ class FinancialService:
                     raise ValidationError("Entry must specify account_id or account_code")
                 acc = await FinancialService.get_account_by_code(session, tenant_id, e.account_code)
                 acc_id = acc.account_id
+            else:
+                # An id from the request is only trusted if it is this tenant's account: without
+                # this check a caller could post into another shop's chart (F-C-219).
+                owned = await session.scalar(
+                    select(ChartOfAccount.account_id).where(
+                        ChartOfAccount.tenant_id == tenant_id,
+                        ChartOfAccount.account_id == acc_id,
+                    )
+                )
+                if owned is None:
+                    raise NotFoundError(f"Chart of Account '{acc_id}' not found")
 
             entry_row = FinancialEntry(
                 tenant_id=tenant_id,

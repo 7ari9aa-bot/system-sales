@@ -31,10 +31,13 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings
 from app.core.errors import RateLimitExceededError
-from app.modules.billing.models import Entitlement, Plan, Subscription
+from app.modules.billing.models import Entitlement, Plan, Subscription, UsageRecord
 from app.modules.billing.service import (
+    _CAPABILITY_APPLICATION,
     _CAPABILITY_FEATURE,
     _DERIVED_USAGE,
+    _UNRESTRICTED_CAPABILITIES,
+    KNOWN_CAPABILITIES,
     BillingService,
     EntitlementService,
 )
@@ -103,6 +106,33 @@ async def _subscription(db, tenant_id, *, features: dict | None = None) -> Subsc
     return subscription
 
 
+async def _subscription_on_plan_code(db, tenant_id, code: str) -> Subscription:
+    """A live subscription on a plan this environment already provisioned.
+
+    The ladder is keyed by plan CODE, so the test has to use a real plan row rather than
+    the throwaway plan `_subscription` plants.
+    """
+    eng, factory = _admin_sessionmaker()
+    try:
+        async with factory() as s:
+            plan_id = (
+                await s.execute(select(Plan.id).where(Plan.code == code))
+            ).scalar_one_or_none()
+    finally:
+        await eng.dispose()
+    assert plan_id is not None, f"plan {code!r} is not provisioned in this database"
+    subscription = Subscription(
+        tenant_id=tenant_id,
+        plan_id=plan_id,
+        status="active",
+        current_period_start=datetime.now(UTC),
+        current_period_end=datetime.now(UTC) + timedelta(days=30),
+    )
+    db.add(subscription)
+    await db.flush()
+    return subscription
+
+
 async def _entitle(db, tenant_id, subscription, feature: str, **kw) -> Entitlement:
     row = Entitlement(tenant_id=tenant_id, subscription_id=subscription.id, feature=feature, **kw)
     db.add(row)
@@ -113,12 +143,18 @@ async def _entitle(db, tenant_id, subscription, feature: str, **kw) -> Entitleme
 # ------------------------------------------------------- fail-open default --
 
 
-async def test_no_subscription_is_unrestricted(db, tenant_ctx):
-    """The fail-open default. Without it, turning enforcement on would have
-    silently blocked every tenant that has not been put on a plan yet."""
+async def test_no_subscription_leaves_limits_unrestricted(db, tenant_ctx):
+    """The fail-open default for LIMITS. Without it, turning enforcement on would have
+    silently blocked every tenant that has not been put on a plan yet.
+
+    F-C-213: the same tenant buys no PRODUCT, so the capability that is answered by the
+    application ladder (campaigns -> growth.marketing) is refused. Being un-onboarded is
+    not a licence to send campaigns, and the campaign route already refuses it through
+    the growth.marketing gate; this test makes the two answers agree.
+    """
     assert await EntitlementService.can(db, tenant_ctx.tenant_id, "CanUseAI") is True
-    assert await EntitlementService.can(db, tenant_ctx.tenant_id, "CanSendCampaign") is True
-    # ensure() must not raise either
+    assert await EntitlementService.can(db, tenant_ctx.tenant_id, "CanSendCampaign") is False
+    # ensure() must not raise for a metered capability
     await EntitlementService.ensure(db, tenant_ctx.tenant_id, "CanAddUser")
 
 
@@ -127,15 +163,101 @@ async def test_unknown_capability_is_allowed(db, tenant_ctx):
     assert await EntitlementService.can(db, tenant_ctx.tenant_id, "CanDoSomethingNew")
 
 
-async def test_unmapped_capability_stays_unrestricted(db, tenant_ctx):
-    """`CanSendCampaign` has no plan feature behind it, so it stays open.
+async def test_a_starter_plan_cannot_send_campaigns(db, tenant_ctx):
+    """F-C-213. `CanSendCampaign` has no plan FEATURE behind it, so it used to be
+    absorbed by the "unmapped -> unrestricted" default and passed on every plan.
 
-    Documented behaviour, and the reason the map has to be explicit rather than
-    derived: an unmapped capability is indistinguishable from a mis-typed one.
+    Campaigns are a product, not a counter: the answer comes from the application
+    ladder (`growth.marketing`), which starter does not include.
     """
     assert "CanSendCampaign" not in _CAPABILITY_FEATURE
-    await _subscription(db, tenant_ctx.tenant_id)
+    await _subscription_on_plan_code(db, tenant_ctx.tenant_id, "starter")
+    assert await EntitlementService.can(db, tenant_ctx.tenant_id, "CanSendCampaign") is False
+    with pytest.raises(RateLimitExceededError):
+        await EntitlementService.ensure(db, tenant_ctx.tenant_id, "CanSendCampaign")
+
+
+async def test_a_business_plan_can_send_campaigns(db, tenant_ctx):
+    """The ladder is not a blanket denial: the plan that includes growth.marketing passes."""
+    await _subscription_on_plan_code(db, tenant_ctx.tenant_id, "business")
     assert await EntitlementService.can(db, tenant_ctx.tenant_id, "CanSendCampaign") is True
+
+
+async def test_a_lapsed_subscription_buys_no_product(db, tenant_ctx):
+    """F-C-214, product half: a row that exists but is not live is not "unlimited".
+
+    The tenant is on the free plan, and the free plan does not include growth.marketing, so
+    a campaign it could send while trialing is refused after the trial expires. (The metered
+    limits of the same fallback are covered by `test_a_lapsed_subscription_is_limited_by_the_free_plan`.)
+    """
+    subscription = await _subscription(db, tenant_ctx.tenant_id)
+    subscription.status = "expired"
+    await db.flush()
+
+    assert await EntitlementService.can(db, tenant_ctx.tenant_id, "CanSendCampaign") is False
+
+
+async def test_a_lapsed_subscription_is_limited_by_the_free_plan(db, tenant_ctx):
+    """F-C-214: expiry is when limits must bite, and it used to be when they vanished.
+
+    The tenant trialed a plan with 25 AI agents. The trial expires (the row stays, the status
+    does not), so `get_subscription` finds nothing live and `check_entitlement` used to answer
+    True for every feature. It now falls back to the free plan: 1 AI agent, 3 seats.
+    """
+    subscription = await _subscription(db, tenant_ctx.tenant_id, features={"ai_agents": 25})
+    db.add(
+        UsageRecord(
+            tenant_id=tenant_ctx.tenant_id,
+            feature="ai_agents",
+            quantity=5,
+            period_date=datetime.now(UTC).date(),
+        )
+    )
+    await db.flush()
+    assert await EntitlementService.can(db, tenant_ctx.tenant_id, "CanUseAI") is True
+
+    subscription.status = "expired"
+    await db.flush()
+
+    assert await EntitlementService.can(db, tenant_ctx.tenant_id, "CanUseAI") is False
+    with pytest.raises(RateLimitExceededError):
+        await EntitlementService.ensure(db, tenant_ctx.tenant_id, "CanUseAI")
+    # ...and the seats are the free plan's three, not "unlimited"
+    assert await EntitlementService.can(db, tenant_ctx.tenant_id, "CanAddUser") is True
+
+
+async def test_a_lapsed_subscription_falls_back_to_the_free_channel_list(db, tenant_ctx):
+    """F-C-214 for channels: `plan_channels` answered None (unrestricted) on expiry."""
+    subscription = await _subscription(
+        db, tenant_ctx.tenant_id, features={"channels": ["whatsapp", "instagram"]}
+    )
+    assert await EntitlementService.channel_allowed(db, tenant_ctx.tenant_id, "instagram") is True
+
+    subscription.status = "expired"
+    await db.flush()
+
+    assert await EntitlementService.channel_allowed(db, tenant_ctx.tenant_id, "whatsapp") is True
+    assert await EntitlementService.channel_allowed(db, tenant_ctx.tenant_id, "instagram") is False
+
+
+def test_every_known_capability_is_decided() -> None:
+    """F-C-213: no capability the gate branches on is left to the fail-open default.
+
+    A capability is either a metered plan FEATURE, answered by the application LADDER,
+    or explicitly unrestricted with a written reason. The three sets are disjoint and
+    together they are exactly the set `can()` knows about, so a new capability cannot
+    inherit "unmapped -> allowed" silently.
+    """
+    assert _CAPABILITY_APPLICATION["CanSendCampaign"] == "growth.marketing"
+    assert _CAPABILITY_APPLICATION["CanUseVoice"] == "ai.customer_support"
+    assert _UNRESTRICTED_CAPABILITIES["CanUseAPI"], "an unrestricted capability needs a reason"
+    decided = (
+        set(_CAPABILITY_FEATURE) | set(_CAPABILITY_APPLICATION) | set(_UNRESTRICTED_CAPABILITIES)
+    )
+    assert decided == set(KNOWN_CAPABILITIES)
+    assert not (set(_CAPABILITY_FEATURE) & set(_CAPABILITY_APPLICATION))
+    assert not (set(_CAPABILITY_FEATURE) & set(_UNRESTRICTED_CAPABILITIES))
+    assert not (set(_CAPABILITY_APPLICATION) & set(_UNRESTRICTED_CAPABILITIES))
 
 
 def test_the_capability_map_points_at_real_plan_features() -> None:

@@ -12,6 +12,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from app.modules.customer_accounts.service import CustomerAccountService as S
 from app.modules.errors import ConflictError, NotFoundError, ValidationError
+from tests._pos_helpers import bind_tenant
 from tests._pos_helpers import in_tx as _in_tx
 from tests._pos_helpers import make_tenant as _make_tenant
 from tests._pos_helpers import purge_test_tenant as _purge_test_tenant
@@ -231,3 +232,88 @@ async def test_one_shop_never_sees_anothers_customer_debts(two_tenants) -> None:
     assert await _in_tx(fb, tb, lambda s: S.statement(s, ta, cid)) == []
     attack = await _in_tx(fb, tb, lambda s: S.take_deposit(s, ta, cid, amount="5"))
     assert isinstance(attack, Exception)
+
+
+# ---------------------------------------------------------------------------------------------
+# F-C-201 — editing an account must not silently delete the credit limit.
+# ---------------------------------------------------------------------------------------------
+
+
+async def test_editing_an_account_without_a_credit_limit_keeps_the_limit(db, tenant_ctx) -> None:
+    """A PUT that only renames the note must not wipe the credit limit (F-C-201)."""
+    customer = await _customer(db, tenant_ctx)
+    await S.open_account(db, tenant_ctx.tenant_id, customer.id, credit_limit="500")
+
+    edited = await S.open_account(db, tenant_ctx.tenant_id, customer.id, note="terms re-confirmed")
+
+    assert D(str(edited.credit_limit)) == D("500.00")
+    assert edited.note == "terms re-confirmed"
+
+
+async def test_an_explicit_null_still_clears_the_credit_limit(db, tenant_ctx) -> None:
+    """Omitting the field keeps it; sending null on purpose still means 'no limit'."""
+    customer = await _customer(db, tenant_ctx)
+    await S.open_account(db, tenant_ctx.tenant_id, customer.id, credit_limit="500")
+
+    cleared = await S.open_account(db, tenant_ctx.tenant_id, customer.id, credit_limit=None)
+
+    assert cleared.credit_limit is None
+
+
+# ---------------------------------------------------------------------------------------------
+# F-C-200 — a return posts under the same row lock as every other ledger write.
+# ---------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+async def one_tenant(db_url, admin_url):
+    engine, factory, tenant_id, user_id = await _make_tenant(db_url, "returns")
+    try:
+        yield factory, tenant_id
+    finally:
+        await engine.dispose()
+        await _purge_test_tenant(admin_url, tenant_id, user_id)
+
+
+async def test_a_return_takes_the_account_row_lock_before_it_reads_the_balance(one_tenant) -> None:
+    """A held account row must block the return: the cap is only sound under the row lock.
+
+    Without the lock the return reads a balance another till is already changing and posts
+    against a stale figure (two returns of the same 100.00 push the balance to -100.00).
+    """
+    factory, ta = one_tenant
+    cid = await _make_customer(factory, ta)
+    await _in_tx(factory, ta, lambda s: S.charge(s, ta, cid, sale_total="100"))
+
+    async def post_under_a_short_lock_timeout(s):
+        await s.execute(text("SET LOCAL lock_timeout = '300ms'"))
+        return await S.reverse_unpaid_return(
+            s, ta, cid, "100", reason="returned goods"
+        )
+
+    async with factory() as holder:
+        await bind_tenant(holder, ta)
+        await holder.execute(
+            text(
+                "SELECT 1 FROM customer_accounts "
+                "WHERE tenant_id = :t AND customer_id = :c FOR UPDATE"
+            ),
+            {"t": ta, "c": cid},
+        )
+        outcome = await _in_tx(factory, ta, post_under_a_short_lock_timeout)
+        await holder.rollback()
+
+    assert isinstance(outcome, DBAPIError), outcome
+    assert "lock timeout" in str(outcome).lower() or "canceling statement" in str(outcome).lower()
+    # and nothing was posted while the row was held
+    assert await _in_tx(factory, ta, lambda s: S.balance(s, ta, cid)) == D("100.00")
+
+
+async def test_a_return_for_a_customer_with_no_credit_account_is_a_no_op(db, tenant_ctx) -> None:
+    """A cash customer has no ledger: the return must not fail, it must simply post nothing."""
+    customer = await _customer(db, tenant_ctx)
+    assert (
+        await S.reverse_unpaid_return(
+            db, tenant_ctx.tenant_id, customer.id, "50", reason="returned goods"
+        )
+    ) is None

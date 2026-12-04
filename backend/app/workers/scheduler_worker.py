@@ -42,6 +42,14 @@ logger = logging.getLogger(__name__)
 # seconds; two keeps a 5s sweep from drifting without spinning.
 _GLOBAL_SWEEPER_TICK = 2.0
 
+# How long a claimed job may sit in ``processing`` before another replica treats the claim as
+# abandoned. The claim is committed BEFORE the handler runs (two-phase, see ``_poll_once``), so a
+# replica that dies mid-handler leaves a visible ``processing`` row; ``updated_at`` is its
+# heartbeat. A sweep that legitimately runs longer than this would be run again — every handler
+# is written to tolerate a repeat (they are idempotent sweeps), and 15 minutes is far beyond any
+# of them.
+STALE_PROCESSING_AFTER = timedelta(minutes=15)
+
 _HANDLERS: dict[str, Callable] = {}
 
 # Recurring sweeps: job_type -> (interval, default payload)
@@ -973,34 +981,76 @@ class SchedulerWorker(StreamWorker):
             )
         return processed
 
-    async def _poll_once(self) -> int:
-        """Claim and run due jobs for every active tenant.
+    async def _poll_once(self, session_factory=None) -> int:
+        """Claim and run due jobs for every active tenant — in TWO PHASES.
 
-        ONE TRANSACTION PER TENANT with the GUC bound, because `scheduled_jobs`
-        is FORCE RLS: the claim query used to run unbound and therefore matched
-        ZERO rows on every poll, forever — the scheduler was polling an empty
-        view while logging a healthy loop. `tenants` has no RLS, so the
-        enumeration itself needs no context. Same shape as retention_worker.
+        Phase 1 (one short transaction per tenant) reclaims claims abandoned by a dead
+        replica and marks the due jobs ``processing`` with ``attempts`` incremented, then
+        COMMITS. Phase 2 runs each handler in its OWN transaction, so its side effects and
+        its terminal status commit together.
+
+        Why this shape (F-M-101): with the claim and the handler in one transaction the
+        claim was invisible to every other replica until the handler had already done its
+        work, so a crash between the side effect and the commit left the job looking
+        ``queued`` and the side effect free to happen again — and a row left in
+        ``processing`` by a dead replica was never picked up by anyone, because nothing
+        ever wrote or read that status outside the doomed transaction.
+
+        ``scheduled_jobs`` is FORCE RLS: every statement runs with the tenant GUC bound.
+        ``tenants`` has no RLS, so the enumeration itself needs no context. Same shape as
+        retention_worker.
         """
         from app.modules.identity.models import Tenant
 
-        async with SessionLocal() as session:
+        factory = session_factory or SessionLocal
+
+        async with factory() as session:
             tenant_ids = (
                 (await session.execute(select(Tenant.id).where(Tenant.is_active))).scalars().all()
             )
 
         processed = 0
         for tenant_id in tenant_ids:
-            async with SessionLocal() as session:
+            # Phase 0 + 1: give back what a dead replica abandoned, then claim what is due.
+            # This transaction must COMMIT before any handler runs.
+            async with factory() as session:
                 async with session.begin():
                     await bind_tenant(session, tenant_id)
-                    processed += await self._drain_tenant(session, tenant_id)
+                    await self._reclaim_stale(session, tenant_id)
+                    claimed_ids = [job.id for job in await self._claim_due(session, tenant_id)]
+
+            # Phase 2: one transaction per job. A handler that raises rolls back only its own
+            # work; the claim stays committed, so the row is visible and reclaimable.
+            for job_id in claimed_ids:
+                async with factory() as session:
+                    async with session.begin():
+                        await bind_tenant(session, tenant_id)
+                        job = (
+                            await session.execute(
+                                select(ScheduledJob)
+                                .where(
+                                    ScheduledJob.id == job_id,
+                                    ScheduledJob.tenant_id == tenant_id,
+                                )
+                                .with_for_update()
+                            )
+                        ).scalar_one_or_none()
+                        if job is None or job.status != "processing":
+                            continue  # someone else finished or reclaimed it
+                        await self._run_claimed(session, job)
+                processed += 1
         return processed
 
-    async def _drain_tenant(self, session, tenant_id) -> int:
-        """Claim and execute this tenant's due jobs inside the caller's tx."""
-        processed = 0
-        now = datetime.now(UTC)
+    async def _claim_due(self, session, tenant_id, *, now: datetime | None = None) -> list:
+        """Phase 1: mark this tenant's due jobs ``processing``. The CALLER commits.
+
+        ``skip_locked`` keeps two replicas from claiming the same row, and the advisory
+        lock still dedupes two due rows carrying one idempotency key inside the batch. The
+        advisory lock is transaction-scoped, so it no longer spans the handler: the
+        committed ``processing`` status is what stops a second replica now.
+        """
+        processed: list = []
+        now = now or datetime.now(UTC)
         rows = (
             (
                 await session.execute(
@@ -1029,45 +1079,100 @@ class SchedulerWorker(StreamWorker):
                 ).scalar()
                 if not claimed:
                     continue
-            handler = _HANDLERS.get(job.job_type)
             job.attempts += 1
             job.status = "processing"
-            if handler is None:
-                job.status = "failed"
-                job.last_error = f"no handler for {job.job_type}"
-                processed += 1
-                continue
-            try:
-                # SAVEPOINT per job. A handler that raises a *database* error
-                # aborts the enclosing transaction, so the next statement in the
-                # batch (the advisory lock of job #2) died with
-                # InFailedSQLTransaction, the whole per-tenant transaction rolled
-                # back, and nothing was ever recorded: 836 rows sat at
-                # attempts=0 with an empty last_error while every poll re-ran the
-                # same broken handler. Rolling back to the savepoint keeps the
-                # session usable, so one bad job can no longer stop the other
-                # eighteen — and its own error is persisted for the next reader.
-                async with session.begin_nested():
-                    # Already bound by _poll_once; re-binding is harmless and
-                    # keeps _drain_tenant safe to call from anywhere.
-                    await bind_tenant(session, job.tenant_id)
-                    result = await handler(session, job.tenant_id, job.payload or {})
-                    job.result = result or {}
-                    # Recurring sweeps re-arm this row; one-shot jobs finish.
-                    if not await self._reschedule_recurring(session, job, now):
-                        job.status = "completed"
-            except Exception as exc:  # noqa: BLE001
-                # Backoff with jitter — the previous code left
-                # next_attempt_at NULL, burning all 5 attempts in ~25s.
-                job.last_error = str(exc)[:500]
-                if job.attempts >= job.max_attempts:
-                    job.status = "failed"
-                else:
-                    job.status = "retrying"
-                    base = min(2.0 * (2 ** (job.attempts - 1)), 300.0)
-                    job.next_attempt_at = now + timedelta(seconds=random.uniform(0, base))
-            processed += 1
+            job.next_attempt_at = None
+            processed.append(job)
         return processed
+
+    async def _reclaim_stale(self, session, tenant_id, *, now: datetime | None = None) -> int:
+        """Phase 0: put claims abandoned by a dead replica back in the queue.
+
+        A ``processing`` row older than ``STALE_PROCESSING_AFTER`` was claimed by a process
+        that never came back. Under its attempt budget it goes back to ``retrying`` (the
+        same transaction may then claim it again); at the budget it is failed with a reason
+        the operator can read, instead of looping forever.
+        """
+        now = now or datetime.now(UTC)
+        cutoff = now - STALE_PROCESSING_AFTER
+        stale = (
+            (
+                await session.execute(
+                    select(ScheduledJob)
+                    .where(
+                        ScheduledJob.tenant_id == tenant_id,
+                        ScheduledJob.status == "processing",
+                        ScheduledJob.updated_at < cutoff,
+                    )
+                    .with_for_update(skip_locked=True)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for job in stale:
+            job.last_error = "claim abandoned by a worker that never came back"
+            if job.attempts >= job.max_attempts:
+                job.status = "failed"
+            else:
+                job.status = "retrying"
+                job.next_attempt_at = now
+            logger.warning(
+                "scheduler.reclaimed job=%s type=%s attempts=%s status=%s",
+                job.id,
+                job.job_type,
+                job.attempts,
+                job.status,
+            )
+        return len(stale)
+
+    async def _run_claimed(self, session, job) -> None:
+        """Phase 2: run ONE already-claimed job in the caller's transaction.
+
+        The claim (``processing``, ``attempts``) is already committed by phase 1, so
+        everything written here commits with the terminal status: either both, or neither.
+        """
+        now = datetime.now(UTC)
+        handler = _HANDLERS.get(job.job_type)
+        if handler is None:
+            job.status = "failed"
+            job.last_error = f"no handler for {job.job_type}"
+            return
+        try:
+            # SAVEPOINT per job. A handler that raises a *database* error aborts the
+            # enclosing transaction; rolling back to the savepoint keeps the session usable
+            # so the error itself can be persisted below.
+            async with session.begin_nested():
+                # Already bound by the caller; re-binding is harmless and keeps
+                # _run_claimed safe to call from anywhere.
+                await bind_tenant(session, job.tenant_id)
+                result = await handler(session, job.tenant_id, job.payload or {})
+                job.result = result or {}
+                # Recurring sweeps re-arm this row; one-shot jobs finish.
+                if not await self._reschedule_recurring(session, job, now):
+                    job.status = "completed"
+        except Exception as exc:  # noqa: BLE001
+            # Backoff with jitter — the previous code left next_attempt_at NULL, burning
+            # all 5 attempts in ~25s.
+            job.last_error = str(exc)[:500]
+            if job.attempts >= job.max_attempts:
+                job.status = "failed"
+            else:
+                job.status = "retrying"
+                base = min(2.0 * (2 ** (job.attempts - 1)), 300.0)
+                job.next_attempt_at = now + timedelta(seconds=random.uniform(0, base))
+
+    async def _drain_tenant(self, session, tenant_id) -> int:
+        """Claim and execute this tenant's due jobs inside the caller's tx.
+
+        The one-transaction path, kept for callers that already own a transaction (tests,
+        one-shot drains). The worker loop uses the two-phase ``_poll_once`` instead, so a
+        crash cannot hide the claim.
+        """
+        claimed = await self._claim_due(session, tenant_id)
+        for job in claimed:
+            await self._run_claimed(session, job)
+        return len(claimed)
 
     async def _reschedule_recurring(self, session, job: ScheduledJob, now: datetime) -> bool:
         """Recurring sweeps re-arm the SAME row for their next occurrence.
