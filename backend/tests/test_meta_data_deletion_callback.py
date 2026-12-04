@@ -178,7 +178,12 @@ async def test_status_reports_pending_then_completed(db, tenant_ctx) -> None:
     assert await deletion_status(db, filed.confirmation_code) == "completed"
 
 
-@pytest.mark.parametrize("code", ["", "garbage", str(uuid.uuid4()), uuid.uuid4().hex])
+# Fixed unknown codes, not uuid4(): they become parametrized test ids, and a random
+# value makes each process collect a different id list, which aborts a pytest-xdist run.
+@pytest.mark.parametrize(
+    "code",
+    ["", "garbage", "df0ba24f-fbe2-4c3f-91e6-77cdfb0e7fb5", "f7456ad491f54099b25ff57dbcbfb39c"],
+)
 async def test_an_unknown_code_reveals_nothing(db, code: str) -> None:
     assert await deletion_status(db, code) == "unknown"
 
