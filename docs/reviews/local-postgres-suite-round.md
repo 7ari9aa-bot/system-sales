@@ -56,3 +56,16 @@ Failure distribution by file:
 - `test_apparel_barcode_routes.py` and `test_pos_scan_code_cleaning.py` make up the 21 barcode failures.
 
 Next round: promote the `entitle_core_shop` fixture from `tests/_entitle.py` into an autouse fixture in `tests/conftest.py` so it is not copied per file, then re-run the three families to confirm all 53 disappear.
+
+## Round 3 — 2026-12-04 03:48–03:56 (PG17:5433, `/app/wt_gap`, HEAD `2d47d04`)
+
+The per-file `_core_entitled` autouse fixture closed the barcode/pos_scan family completely.
+
+| family | files | passed | failed | wall |
+|---|---|---|---|---|
+| pos_scan_code_cleaning (solo) | 1 | 24 | 0 | 53.0s |
+| barcode / pos_scan (whole family) | 5 | 84 | 0 | 54.7s |
+
+Evidence: `pytest tests/test_pos_scan_code_cleaning.py -q --tb=line` → `24 passed`; then the five files with `-n 4 --tb=line` → `84 passed in 54.70s`. Zero failures, so there is nothing to name by cause. The earlier run that was cut at `timeout 170` after 78 tests was only a wall-clock problem, not a correctness one: with `-n 4` the same family finishes in under a minute.
+
+Counters go from 63 passed / 21 failed (round 1) to 84 passed / 0 failed. The remaining red families in the full suite are finance/reporting and the leftovers outside money, barcode and imports.
