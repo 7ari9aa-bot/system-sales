@@ -278,7 +278,11 @@ export function friendlyMetaError(raw, isAr) {
  */
 export function friendlySendError(raw, errorCode, isAr) {
   const detail = String(raw || "");
-  let code = Number(errorCode);
+  // Number(null) is 0, and 0 is an integer — so a missing errorCode must be
+  // detected BEFORE the conversion, or the regex recovery below never runs
+  // and every code-less failure falls through to the generic sentence.
+  const parsed = errorCode === null || errorCode === undefined || errorCode === "" ? NaN : Number(errorCode);
+  let code = Number.isInteger(parsed) && parsed !== 0 ? parsed : NaN;
   if (!Number.isInteger(code)) {
     const found = detail.match(/"code"\s*:\s*(-?\d+)/);
     code = found ? Number(found[1]) : NaN;
