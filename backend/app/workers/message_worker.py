@@ -260,8 +260,14 @@ class MessageWorker(StreamWorker):
         try:
             envelope = deserialize_event(event)
         except (ValidationError, KeyError, TypeError, ValueError):
+            # A non-envelope entry used to be dropped here with a warning —
+            # invisible to every retry/DLQ surface. It can never succeed on
+            # retry (the bytes will not become an envelope), so it
+            # dead-letters immediately as a permanent failure: _on_dead_letter
+            # cannot attribute it (no tenant), but the DLQ row keeps the bytes
+            # for an operator to inspect.
             logger.warning("message.event_without_envelope id=%s", event.id)
-            return
+            raise PermanentError("event is not a §19 envelope") from None
 
         if envelope.type == "message.received":
             await self._on_received(envelope)
@@ -338,6 +344,34 @@ class MessageWorker(StreamWorker):
         """Stable consumer-inbox key: the outbox row id survives crash-reclaim
         re-publishes; the per-XADD bus uuid would make replays look new."""
         return str(envelope.meta.get("outbox_id") or envelope.id)
+
+    async def _handover_for_missing_ai(self, tenant_id: uuid.UUID, conversation_id: str) -> None:
+        """Hand an unanswered conversation to a human when ai.hooks is missing.
+
+        Best-effort and never raising: the message itself is already stored,
+        and a handover failure must not turn an auto-reply gap into a worker
+        retry storm. The handover is idempotent — one open handover per
+        conversation — so a repeated ImportError converges on the same row.
+        """
+        try:
+            conversation_uuid = uuid.UUID(str(conversation_id))
+        except (TypeError, ValueError):
+            return
+        try:
+            from app.modules.ai.handover import request_human_takeover
+
+            async with SessionLocal() as session:
+                async with session.begin():
+                    await bind_tenant(session, tenant_id)
+                    await request_human_takeover(
+                        session,
+                        tenant_id,
+                        conversation_id=conversation_uuid,
+                        reason="failure",
+                        note="ai.hooks not installed — auto-reply unavailable",
+                    )
+        except Exception:
+            logger.exception("ai.hooks handover failed conversation=%s", conversation_id)
 
     async def _on_received(self, envelope: EventEnvelope) -> None:
         conversation_id = envelope.payload.get("conversation_id")
@@ -448,7 +482,30 @@ class MessageWorker(StreamWorker):
                         .values(status="done", processed_at=func.now())
                     )
         except ImportError:
-            logger.debug("ai.hooks not installed — skipping auto-reply")
+            # ai.hooks failed to import: the inbound message would otherwise
+            # sit unanswered with only a debug line. Say so loudly, drop any
+            # half-made claim so a later attempt can re-claim, and hand the
+            # conversation to a human — a missing module is a deploy problem
+            # retries cannot fix, so this does NOT re-raise.
+            logger.warning(
+                "ai.hooks not installed — handing conversation %s to a human",
+                conversation_id,
+            )
+            if claimed:
+                try:
+                    async with SessionLocal() as session:
+                        async with session.begin():
+                            await bind_tenant(session, tenant_id)
+                            await session.execute(
+                                delete(ProcessedEvent).where(
+                                    ProcessedEvent.consumer_name == self.name,
+                                    ProcessedEvent.event_id == dedupe_uuid,
+                                    ProcessedEvent.status == "in_progress",
+                                )
+                            )
+                except Exception:
+                    pass
+            await self._handover_for_missing_ai(tenant_id, conversation_id)
         except ConversationBusy:
             # Retryable by contract (lease.py): clean up in_progress claim and re-raise
             # so the event is requeued instead of being left locked or marked done.
