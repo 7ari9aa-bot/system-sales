@@ -283,8 +283,8 @@ async def test_purchasing_lines_name_their_goods_even_off_the_catalog(db, tenant
     from datetime import date as _date
 
     from app.modules.purchasing.models import SupplierReturn, SupplierReturnLine
-    from app.modules.purchasing.service import PurchaseService
     from app.modules.purchasing.router import _po_out, _return_out
+    from app.modules.purchasing.service import PurchaseService
 
     ctx = _ctx(db, tenant_ctx)
     tid = tenant_ctx.tenant_id
