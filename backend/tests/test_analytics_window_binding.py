@@ -459,8 +459,16 @@ async def test_the_summary_echoes_the_instant_it_bound_not_the_clock_it_was_hand
         # The zone + currency arrive in one lookup now, not two.
         return ResolvedTimezone("Africa/Cairo", source="tenant"), "EGP"
 
-    monkeypatch.setattr("app.modules.analytics.services.revenue._summary_aggregates", aggregates)
     monkeypatch.setattr(analytics_service, "resolve_locale", locale)
+    # NOTE: ``app.modules.analytics.services.revenue`` cannot be addressed by
+    # dotted path here: the services package imports a FUNCTION named
+    # ``revenue`` into its namespace, which shadows the submodule attribute.
+    # The real module still lives in sys.modules — patch the object, not the
+    # path.
+    import sys
+
+    revenue_module = sys.modules["app.modules.analytics.services.revenue"]
+    monkeypatch.setattr(revenue_module, "_summary_aggregates", aggregates)
 
     cairo = ZoneInfo("Africa/Cairo")
     summary = await analytics_service.revenue_summary(
