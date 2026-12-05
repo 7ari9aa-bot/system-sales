@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, getTokens, setTokens, prefetchDashboard, ApiError } from "@/lib/api";
+import { api, clearStoredScope, getTokens, setTokens, prefetchDashboard, ApiError } from "@/lib/api";
 import { queryClientInstance } from "@/lib/query-client";
 import { currentVisitorId } from "@/lib/visitorId";
 import { setShopCurrency } from "@/cashier/lib/format";
@@ -46,9 +46,11 @@ export function AuthProvider({ children }) {
       setUser(null);
       if (error?.status === 401 || error?.code === "unauthorized") {
         setTokens(null);
+        clearStoredScope();
         setAuthError({ type: "auth_required" });
       } else if (error?.code === "user_not_registered") {
         setTokens(null);
+        clearStoredScope();
         setAuthError({ type: "user_not_registered" });
       } else {
         // A network/server failure is not proof that a saved session expired.
@@ -65,6 +67,12 @@ export function AuthProvider({ children }) {
   }, [checkUserAuth]);
 
   const login = useCallback(async (email, password, captchaToken) => {
+    // A scope stored in this browser belonged to whoever signed in last: a
+    // new account that inherits it is refused on every dashboard card with
+    // "workspace not available for this tenant". Forget it BEFORE the sign-in
+    // request so no call in this session can carry the previous account's
+    // workspace, whatever the login outcome is.
+    clearStoredScope();
     let data;
     try {
       data = await api("/auth/login", {
@@ -94,6 +102,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const verifyMfa = useCallback(async (challengeId, code) => {
+    clearStoredScope();
     const data = await api("/auth/mfa/verify", {
       method: "POST",
       body: { challenge_id: challengeId, code },
@@ -110,6 +119,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const register = useCallback(async (payload) => {
+    // Same stale-scope rule as login: a fresh account starts unscoped.
+    clearStoredScope();
     // Attribution: tell the server which tracked visitor is signing up. Omitted when this
     // browser was never tracked; the server also drops a malformed value, so this can
     // never make a signup fail.
@@ -143,6 +154,9 @@ export function AuthProvider({ children }) {
       /* الشبكة غير متاحة — نكمل الخروج */
     }
     setTokens(null);
+    // The next person to sign in on this machine must not inherit this
+    // account's workspace/branch choice (see login above).
+    clearStoredScope();
     setUser(null);
     // Tenant-data cache teardown happens inside setTokens(null) (api.js) —
     // kept explicit here so the logout path reads self-contained.

@@ -49,6 +49,25 @@ export function setWorkspaceScope({ workspaceId, locationId } = {}) {
     .catch(() => {});
 }
 
+/** Forget the stored business/branch choice entirely (both keys).
+ *
+ *  Called on login, logout and session teardown, and automatically when the
+ *  server refuses the stored scope: a workspace id saved for a previous
+ *  account must never be sent with the next account's requests, or every
+ *  dashboard card answers 403 "workspace not available for this tenant"
+ *  (the stale-scope bug that stranded a brand-new account in Dec 2026).
+ *  Deliberately NOT called from setTokens(null): the refresh path funnels
+ *  through setTokens(null) on success, and a renewed session must keep its
+ *  scope — only the explicit session-change paths clear it. */
+export function clearStoredScope() {
+  try {
+    window.localStorage.removeItem(SCOPE_KEYS.workspace);
+    window.localStorage.removeItem(SCOPE_KEYS.location);
+  } catch {
+    /* private mode: nothing was stored */
+  }
+}
+
 function scopeHeaders() {
   const { workspaceId, locationId } = getWorkspaceScope();
   return {
@@ -108,14 +127,48 @@ export function setTokens(tokens) {
 }
 
 export class ApiError extends Error {
-  constructor(message, { status = 0, code = null, retryable = false, details = null } = {}) {
+  constructor(
+    message,
+    { status = 0, code = null, retryable = false, details = null, workspaceUnavailable = false } = {},
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.retryable = retryable;
     this.details = details;
+    /** True when the server refused the stored workspace/location scope
+     *  (code `workspace_unavailable`): the scope was already cleared by
+     *  api() — the caller only has to show the picker, never retry. */
+    this.workspaceUnavailable = workspaceUnavailable;
   }
+}
+
+/** Is this failure the server refusing the stored workspace/location scope?
+ *  Keyed on the stable `workspace_unavailable` code the backend sends since
+ *  the scope fix; the prose match is only for servers that predate the code,
+ *  because the message a merchant reads is Arabic now. */
+const WORKSPACE_UNAVAILABLE_MESSAGES = new Set([
+  "workspace not available for this tenant",
+  "location not available for this tenant",
+  "location is not in the requested workspace",
+  "no access grant for this workspace",
+  "no access grant for this location",
+  "مساحة العمل غير متاحة لهذا المتجر.",
+  "الفرع غير متاح لهذا المتجر.",
+  "الفرع لا ينتمي إلى مساحة العمل المطلوبة.",
+  "لا تملك صلاحية الوصول إلى مساحة العمل هذه.",
+  "لا تملك صلاحية الوصول إلى هذا الفرع.",
+]);
+
+export function isWorkspaceUnavailableError(error) {
+  if (!error) return false;
+  if (error.code === "workspace_unavailable" || error.workspaceUnavailable) return true;
+  return (
+    error.status === 403 &&
+    typeof error.message === "string" &&
+    WORKSPACE_UNAVAILABLE_MESSAGES.has(error.message.trim())
+  );
 }
 
 /** Per-request time limits. A hung server or a dead mobile connection must
@@ -381,11 +434,23 @@ export async function api(path, {
     // قاعدة الحارس: أي قراءة (GET) فاشلة برا مسار المصادقة مش بتنطّي —
     // بتتسجل في الحارس حتى لو المُستهلك قبض الخطأ وعرض صفير فاضي.
     // فشل المصادقة المتوقع (بيانات دخول غلط) بيتعرض في الفورم نفسه.
+    // A refused scope is stale by definition: the stored workspace/location
+    // belonged to another account (or a grant that no longer exists), so the
+    // scope is forgotten HERE, once, for every caller — no dashboard card
+    // has to remember to do it, and the next request goes out unscoped
+    // (tenant-wide) instead of repeating the same 403.
+    const workspaceUnavailable = isWorkspaceUnavailableError({
+      status: res.status,
+      code: errorCode,
+      message: errorMessage,
+    });
+    if (workspaceUnavailable) clearStoredScope();
     const err = new ApiError(errorMessage, {
       status: authenticationFailure ? 401 : res.status,
       code: authenticationFailure ? "unauthorized" : errorCode,
       retryable: res.status >= 500,
       details: errorDetails,
+      workspaceUnavailable,
     });
     if (shouldReportFailure(method, path, err)) {
       reportFailure(path, err);

@@ -105,7 +105,90 @@ describe("workspace scope headers", () => {
   });
 });
 
-describe("switching business", () => {
+describe("isWorkspaceUnavailableError", () => {
+  it("keys on the stable code, not on prose", async () => {
+    const { isWorkspaceUnavailableError } = await load();
+    expect(isWorkspaceUnavailableError({ status: 403, code: "workspace_unavailable" })).toBe(true);
+    expect(isWorkspaceUnavailableError({ status: 403, code: "permission_denied" })).toBe(false);
+    expect(isWorkspaceUnavailableError({ status: 401, code: "unauthorized" })).toBe(false);
+    expect(isWorkspaceUnavailableError(null)).toBe(false);
+  });
+});
+
+describe("a refused scope", () => {
+  it("clears the stored scope on a workspace 403 and marks the error", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        json(403, {
+          error: {
+            code: "workspace_unavailable",
+            message: "workspace not available for this tenant",
+          },
+        }),
+      )
+      .mockResolvedValueOnce(json(200, []));
+    vi.stubGlobal("fetch", fetchMock);
+    const { api, setWorkspaceScope, getWorkspaceScope } = await load();
+
+    // The stale scope: a workspace id saved for the previous account.
+    setWorkspaceScope({ workspaceId: WORKSPACE_A, locationId: LOCATION_A });
+    expect(getWorkspaceScope().workspaceId).toBe(WORKSPACE_A);
+
+    const error = await api("/analytics/dashboard").catch((e) => e);
+    expect(error.workspaceUnavailable).toBe(true);
+    expect(error.code).toBe("workspace_unavailable");
+
+    // The scope is forgotten at the failure, so the retry goes out unscoped
+    // (tenant-wide) instead of repeating the same 403.
+    expect(getWorkspaceScope()).toEqual({ workspaceId: null, locationId: null });
+    await api("/analytics/dashboard");
+    expect(fetchMock.mock.calls[1][1].headers["X-Workspace-Id"]).toBeUndefined();
+    expect(fetchMock.mock.calls[1][1].headers["X-Location-Id"]).toBeUndefined();
+  });
+
+  it("does not clear the scope on an ordinary 403", async () => {
+    const fetchMock = vi.fn(async () =>
+      json(403, { error: { code: "permission_denied", message: "missing permission: orders:write" } }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const { api, setWorkspaceScope, getWorkspaceScope } = await load();
+
+    setWorkspaceScope({ workspaceId: WORKSPACE_A });
+    const error = await api("/orders").catch((e) => e);
+    expect(error.workspaceUnavailable).toBe(false);
+    expect(getWorkspaceScope().workspaceId).toBe(WORKSPACE_A);
+  });
+
+  it("clearStoredScope forgets the workspace and the branch", async () => {
+    const fetchMock = vi.fn(async () => json(200, []));
+    vi.stubGlobal("fetch", fetchMock);
+    const { api, setWorkspaceScope, clearStoredScope, getWorkspaceScope } = await load();
+
+    setWorkspaceScope({ workspaceId: WORKSPACE_A, locationId: LOCATION_A });
+    clearStoredScope();
+    expect(getWorkspaceScope()).toEqual({ workspaceId: null, locationId: null });
+    await api("/products");
+    const headers = fetchMock.mock.calls[0][1].headers;
+    expect(headers["X-Workspace-Id"]).toBeUndefined();
+    expect(headers["X-Location-Id"]).toBeUndefined();
+  });
+
+  it("recognises the legacy prose refusal when the server predates the code", async () => {
+    const fetchMock = vi.fn(async () =>
+      json(403, {
+        error: { code: "permission_denied", message: "مساحة العمل غير متاحة لهذا المتجر." },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const { api, setWorkspaceScope, getWorkspaceScope, isWorkspaceUnavailableError } = await load();
+
+    setWorkspaceScope({ workspaceId: WORKSPACE_A });
+    const error = await api("/analytics/dashboard").catch((e) => e);
+    expect(isWorkspaceUnavailableError(error)).toBe(true);
+    expect(getWorkspaceScope().workspaceId).toBeNull();
+  });
+});
   it("cannot serve the previous business's cached rows", async () => {
     const fetchMock = vi
       .fn()
