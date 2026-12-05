@@ -786,6 +786,52 @@ def test_whatsapp_split_by_account_splits_a_two_number_batch():
     assert keys == ["PNID-ONE", "PNID-TWO"]
 
 
+def test_whatsapp_split_keeps_the_entry_id_on_an_account_level_only_batch():
+    """An account-level-only delivery (template review state, no phone
+    number) used to come out of the split as {"changes": [...]} with no
+    entry id — resolve_template_account then had no fallback and the
+    delivery was ACKed and dropped. The part must keep the originating
+    entry's id (and time) so the account can still be placed."""
+    payload = {
+        "object": "whatsapp_business_account",
+        "entry": [
+            {
+                "id": "WABA-1",
+                "time": 1_700_000_000,
+                "changes": [
+                    {
+                        "field": "message_template_status_update",
+                        "value": {
+                            "event": "APPROVED",
+                            "message_template_name": "hello_world",
+                            "message_template_language": "en_US",
+                        },
+                    }
+                ],
+            },
+            {
+                "id": "WABA-2",
+                "time": 1_700_000_001,
+                "changes": [
+                    {
+                        "field": "account_update",
+                        "value": {"event": "ACCOUNT_RESTRICTION"},
+                    }
+                ],
+            },
+        ],
+    }
+    parts = whatsapp_adapter.split_by_account(payload)
+    assert len(parts) == 2
+    by_id = {part["entry"][0]["id"]: part for part in parts}
+    assert set(by_id) == {"WABA-1", "WABA-2"}
+    assert by_id["WABA-1"]["entry"][0]["time"] == 1_700_000_000
+    # Each part still resolves to its own business account — nothing is
+    # merged under the first entry's id, and nothing is dropped.
+    assert whatsapp_adapter.resolve_template_account(by_id["WABA-1"]) == "WABA-1"
+    assert whatsapp_adapter.resolve_template_account(by_id["WABA-2"]) == "WABA-2"
+
+
 @pytest.mark.parametrize("adapter", ALL_ADAPTERS, ids=ALL_ADAPTER_IDS)
 def test_adapter_contract_no_handshake_for_unconfigured_channels(adapter):
     """With nothing configured, the GET handshake verifies NOTHING — None."""
