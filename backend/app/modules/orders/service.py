@@ -653,8 +653,15 @@ class OrderService:
         # §183: orders.reserve_on controls WHEN stock is reserved — "create"
         # (at order creation, the default) or "confirm" (at sale confirmation).
         # inventory.auto_reserve stays as the master switch; reserve_on refines
-        # its timing. orders.allow_backorder (§140) lets the order proceed even
-        # when stock is insufficient — the shop accepts the oversell risk.
+        # its timing.
+        #
+        # orders.allow_backorder (§140) is NOT enforced here, whatever the comment
+        # used to say: reserve() refuses short stock with InsufficientStockError
+        # (orders/errors.py), which is not a ConflictError, so the `except
+        # ConflictError` below never catches it and a short order is always
+        # refused. Catching the stock error instead would let the order proceed
+        # with no hold at all — the no-deduction path — so the setting stays a
+        # documented no-op until a real backorder flow (hold on restock) exists.
         auto_reserve = await SettingsService(session, tenant_id).value("inventory.auto_reserve")
         reserve_on = await SettingsService(session, tenant_id).value("orders.reserve_on")
         allow_backorder = await SettingsService(session, tenant_id).value("orders.allow_backorder")
@@ -666,6 +673,10 @@ class OrderService:
                         session, tenant_id, variant.id, warehouse.id, quantity, channel=channel
                     )
                 except ConflictError:
+                    # Only a genuine conflict reaches here: short stock raises
+                    # InsufficientStockError, which this never catches (see the
+                    # §140 note above), so allow_backorder cannot let a short
+                    # order through.
                     if not allow_backorder:
                         raise
                     # Backorder: the order proceeds without the hold; stock will
@@ -1284,6 +1295,10 @@ class OrderService:
                             expires_at=expires_at,
                         )
                     except ConflictError:
+                        # Only a genuine conflict reaches here: short stock raises
+                        # InsufficientStockError, which this never catches, so
+                        # allow_backorder cannot let a short order through (see the
+                        # §140 note at the create-time reserve).
                         allow_backorder = await SettingsService(session, tenant_id).value(
                             "orders.allow_backorder"
                         )
