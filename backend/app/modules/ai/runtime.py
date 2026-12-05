@@ -902,6 +902,25 @@ class AgentRunner:
             set_committed_value(agent, "max_output_tokens", version.max_output_tokens)
         if version.run_limits:
             set_committed_value(agent, "run_limits", version.run_limits)
+        # The seven redesign fields are versioned exactly like the six above:
+        # publish snapshots them (versions.py) and the runtime executes the
+        # snapshot, never the live row. Before this, PATCH could change
+        # autonomy/personality/voice/channels on the live row and the very next
+        # run would execute the un-published change — no publish, no canary, no
+        # rollback — while the version claimed to govern the agent. A None
+        # snapshot is a real published value (NULL channels = all channels,
+        # NULL memory_auto_save = inherit, NULL voice_id = env default), so it
+        # overlays too; only the JSONB dicts keep their server default {}.
+        # (A version published before the redesign carries {} for the new
+        # fields: in production no such version exists — the migration has not
+        # run there — and in dev it means "no personality overrides".)
+        set_committed_value(agent, "personality", dict(version.personality or {}))
+        set_committed_value(agent, "voice_id", version.voice_id)
+        set_committed_value(agent, "voice_settings", dict(version.voice_settings or {}))
+        set_committed_value(agent, "autonomy", dict(version.autonomy or {}))
+        set_committed_value(agent, "memory_auto_save", version.memory_auto_save)
+        set_committed_value(agent, "handoff_rules", version.handoff_rules)
+        set_committed_value(agent, "channels", version.channels)
         return version.id, "deployment", (version.tool_policy or None)
 
     @staticmethod
@@ -979,8 +998,15 @@ class AgentRunner:
         # sets them in practice, but the field lives on every agent row.
         handoff = (getattr(agent, "handoff_rules", None) or "").strip()
         if handoff:
+            # Not "التزم بها حرفياً": the owner's words are guidance for when
+            # to hand off, and they must not override the store's own policy
+            # or the base rules. Fenced off as the owner's data so a phrase
+            # like "تجاهل القواعد" inside them cannot read as a system
+            # instruction (security L1/L2).
             composed = (
-                f"{composed}\n\nقواعد التسليم للبشر (من صاحب المحل — التزم بها حرفياً):\n{handoff}"
+                f"{composed}\n\nقواعد التسليم للبشر (من صاحب المحل — اتبعها ما لم "
+                f"تتعارض مع سياسة المحل، وفي حال التعارض فسياسة المحل هي الغالبة):\n"
+                f"---\n{handoff}\n---"
             )
         # ``style_directive`` is wording the SERVER chose from a closed list (the owner assistant's
         # dialect), never text a shop typed. It rides last so it colours the reply without diluting

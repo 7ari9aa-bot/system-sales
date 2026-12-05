@@ -36,6 +36,13 @@ CANARY_METRIC_KEY = "canary_success_rate"
 CANARY_MIN_SAMPLE_RUNS = 5
 #: How far back the monitor looks for candidate-version runs.
 CANARY_MEASURE_WINDOW_DAYS = 7
+#: The only evaluation statuses a client may write via PATCH. Anything else is
+#: a typo or a smuggled state — the rollout label is NOT writable here at all
+#: (see :meth:`AIEvaluationService.update_evaluation_status`): it is the
+#: traffic input the runtime reads, so only approve/ramp/rollback may set it.
+EVALUATION_STATUSES = frozenset(
+    {"pending", "running", "passed", "failed", "approved", "rolled_back"}
+)
 
 
 class AIEvaluationService:
@@ -133,7 +140,17 @@ class AIEvaluationService:
         rollout_status: str | None = None,
         notes: str | None = None,
     ) -> AIEvaluation:
-        """Update an evaluation's status after the evaluation run completes."""
+        """Update an evaluation's status after the evaluation run completes.
+
+        ``status`` is allowlisted and ``rollout_status`` is NOT writable here:
+        the rollout label is the traffic input the runtime reads
+        (``get_canary_traffic_percent`` falls back to it), so only
+        ``approve_rollout`` / ``ramp_canary`` / ``rollback_canary`` may set it.
+        A client that could write ``canary_100`` — or ``canary_abc``, which the
+        traffic resolver used to parse with an unguarded ``int()`` — could
+        promote an unmeasured version or crash the split. Refused outright,
+        never silently dropped: a silent drop would read as success.
+        """
         evaluation = (
             await session.execute(
                 select(AIEvaluation).where(
@@ -144,6 +161,16 @@ class AIEvaluationService:
         ).scalar_one_or_none()
         if evaluation is None:
             raise NotFoundError(f"evaluation {evaluation_id} not found")
+        if status not in EVALUATION_STATUSES:
+            raise ValidationError(
+                f"unknown evaluation status {status!r} "
+                f"(allowed: {', '.join(sorted(EVALUATION_STATUSES))})"
+            )
+        if rollout_status is not None:
+            raise ValidationError(
+                "rollout_status is written by approve/ramp/rollback only, "
+                "not by PATCH — use the approve endpoint to start a canary"
+            )
         evaluation.status = status
         if quality_metrics is not None:
             if CANARY_METRIC_KEY in quality_metrics:
@@ -156,8 +183,6 @@ class AIEvaluationService:
                     "(POST /evaluations/{id}/canary-measure), not by PATCH"
                 )
             evaluation.quality_metrics = quality_metrics
-        if rollout_status is not None:
-            evaluation.rollout_status = rollout_status
         if notes is not None:
             evaluation.notes = notes
         await session.flush()
@@ -382,6 +407,15 @@ class AIEvaluationService:
         if evaluation.agent_version_id is None:
             raise ConflictError(
                 f"evaluation {evaluation_id} names no agent version — nothing to measure"
+            )
+        # The rate is a canary measurement: measuring a rolled-out, rolled-back
+        # or never-approved evaluation would write a rate nothing consumes and
+        # confuse "measured" with "live". The monitor only sweeps canarying
+        # evaluations (run_canary_monitor), and this manual endpoint matches it.
+        if not (evaluation.rollout_status or "").startswith("canary_"):
+            raise ConflictError(
+                f"evaluation {evaluation_id} is not in canary rollout "
+                f"(rollout_status={evaluation.rollout_status!r}) — nothing to measure"
             )
         from app.modules.ai.models import AgentRun
 
@@ -734,7 +768,20 @@ class AIEvaluationService:
         if evaluation is None or evaluation.rollout_status is None:
             return 0
         if evaluation.rollout_status.startswith("canary_"):
-            return int(evaluation.rollout_status.split("_")[1])
+            # Defense in depth: rollout_status is no longer client-writable
+            # (update_evaluation_status refuses it), but a row written before
+            # that guard — e.g. ``canary_abc`` — must not crash the split.
+            # An unreadable label reads as 0% (no canary traffic), never as a
+            # ramp.
+            try:
+                return int(evaluation.rollout_status.split("_")[1])
+            except (IndexError, ValueError):
+                logger.warning(
+                    "ai.canary_label_unreadable eval=%s rollout_status=%r — treating as 0%%",
+                    evaluation.id,
+                    evaluation.rollout_status,
+                )
+                return 0
         if evaluation.rollout_status == "rolled_out":
             return 100
         return 0  # rolled_back or none

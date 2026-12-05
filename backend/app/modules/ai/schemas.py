@@ -188,9 +188,11 @@ class AgentUpdateRequest(BaseModel):
     persona_prompt: str | None = Field(default=None, min_length=1)
     # Structured personality (JSONB), per-agent voice, voice behaviour, reply-agent
     # autonomy. ``voice_id`` is shape-checked here only: the GPT-Live catalog lives
-    # in the voice module, and ai must not import voice (module-boundary ratchet —
-    # the catalog check happens at session open, where an unknown voice falls back
-    # to the tenant default instead of breaking the call).
+    # in the voice module, and ai must not import voice (module-boundary ratchet).
+    # The catalog check happens in ``routers/agents.py`` (function-scoped import)
+    # at create/PATCH time; the session-open fallback in
+    # ``voice/routers/sessions.py`` is only the defense in depth for rows
+    # written before that check.
     personality: dict[str, Any] | None = None
     voice_id: str | None = Field(default=None, max_length=64)
     voice_settings: dict[str, Any] | None = None

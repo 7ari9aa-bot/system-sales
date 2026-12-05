@@ -281,6 +281,24 @@ class OwnerMemoryService:
         return text
 
     async def remember(self, content: str, *, source: str) -> OwnerMemory:
+        row, _created = await self._remember(content, source=source, upgrade_existing=True)
+        return row
+
+    async def remember_if_new(self, content: str, *, source: str) -> OwnerMemory | None:
+        """Save only when the note is not already in memory; ``None`` on duplicate.
+
+        The extraction path needs this: ``remember()`` returns the existing row
+        on a duplicate (and upgrades it), so a turn whose fact was already in
+        memory reported "Memory updated" although zero rows changed. An explicit
+        save keeps ``remember()`` — the owner re-saving a note they already
+        have is not an error, and the upgrade to ``explicit`` is intended there.
+        """
+        row, created = await self._remember(content, source=source, upgrade_existing=False)
+        return row if created else None
+
+    async def _remember(
+        self, content: str, *, source: str, upgrade_existing: bool
+    ) -> tuple[OwnerMemory, bool]:
         text = self._validate(content, source)
         if not await self.is_enabled():
             raise MemoryRefused("disabled")
@@ -296,10 +314,10 @@ class OwnerMemoryService:
             )
         ).scalar_one_or_none()
         if same is not None:
-            if source == "explicit" and same.source != "explicit":
+            if upgrade_existing and source == "explicit" and same.source != "explicit":
                 same.source = "explicit"
                 await self.session.flush()
-            return same
+            return same, False
         count = (
             await self.session.execute(
                 sa.select(sa.func.count()).select_from(OwnerMemory).where(*self._mine())
@@ -316,7 +334,7 @@ class OwnerMemoryService:
         )
         self.session.add(row)
         await self.session.flush()
-        return row
+        return row, True
 
     async def edit(self, memory_id: uuid.UUID, content: str) -> OwnerMemory | None:
         """Replace a note's words. The owner wrote it now, so it is explicit whatever it was."""
