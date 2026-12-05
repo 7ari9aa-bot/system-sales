@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 741,
-    "sha256": "870bc383c67e97c15885a0b5a1e94070dc31662e192523f7a2d6544b344bcf14",
+    "sha256": "23b30bac76bae97a123660be16f84682c55ac5eedaa49f579098a8559973a6a4",
     "typed_operations": 416
   },
   "spec": {
@@ -32729,7 +32729,7 @@
       },
       "/api/v1/ai/evaluations/{evaluation_id}/canary-measure": {
         "post": {
-          "description": "Run the canary monitor's measurement for one evaluation, on demand.\n\nThe monitor (``AIEvaluationService.measure_canary``) is the only writer of\n``canary_success_rate``: it computes the candidate version's real success rate\nfrom finished agent runs and writes it, so ``ramp_canary`` can advance. A\ncanary with too few finished runs answers 409 (unmeasured) rather than being\ngiven a rate. The periodic pass is ``run_canary_monitor``; this endpoint is\nthe manual run + the operator's way to see what the monitor would write.",
+          "description": "Run the canary monitor's measurement for one evaluation, on demand.\n\nThe monitor (``AIEvaluationService.measure_canary``) is the only writer of\n``canary_success_rate``: it computes the candidate version's real success rate\nfrom finished agent runs and writes it, so ``ramp_canary`` can advance. A\ncanary with too few finished runs answers 409 (unmeasured) rather than being\ngiven a rate. The periodic pass is ``run_canary_monitor``; this endpoint is\nthe manual run + the operator's way to see what the monitor would write.\n\nApprove-gated (``ai:approve``), not settings:write: a measurement arms a\nramp, so writing one is a rollout decision, not a settings edit. Only a\ncanarying evaluation can be measured.",
           "operationId": "measure_canary_api_v1_ai_evaluations__evaluation_id__canary_measure_post",
           "parameters": [
             {
@@ -107941,7 +107941,7 @@
       },
       "/api/v1/voice/voices/{voice_id}/preview": {
         "post": {
-          "description": "A short audio sample of one voice (cached per voice, at most one provider call).",
+          "description": "A short audio sample of one voice (cached per voice, at most one provider call).\n\nCache hits cost nothing and are not rate-limited. A cold cache spends one\nTTS call: rate-limited per caller (10/min, same as session opens), guarded\nby a per-voice lock so concurrent first-taps synthesise exactly once, and\nbooked into ``ai_usage``. A refused voice is remembered briefly so every\ntap does not re-call the provider.",
           "operationId": "preview_voice_api_v1_voice_voices__voice_id__preview_post",
           "parameters": [
             {
