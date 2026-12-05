@@ -163,8 +163,8 @@ export const POSTS_1 = {
         'All of the above works with a notebook and discipline, and that is the important part. A tool speeds up the work, it does not fix a bad habit: if the order has no single home, no system will save it.',
       ) },
       { p: c(
-        'عندما تكثر المحادثات يصبح الربط اليدوي مرهقًا. يجمع FIHRIST واتساب وماسنجر وإنستغرام والبريد وشات الموقع في صندوق واحد، ويربط المحادثة بالعميل والمنتج والطلب، ويتيح تعيين مسؤول وحالة لكل محادثة، ويوفر تذكيرات وقواعد متابعة يمكن إيقافها. ويمكن ضبط الصلاحيات لكل عضو، ويعمل بالعربية والإنجليزية.',
-        'As chats multiply, linking things by hand gets tiring. FIHRIST brings WhatsApp, Messenger, Instagram, email, and web chat into one inbox, links each conversation to the customer, product, and order, lets you assign an owner and a status to each chat, and provides reminders and follow-up rules that can be turned off. Permissions can be set per member, and it works in Arabic and English.',
+        'عندما تكثر المحادثات يصبح الربط اليدوي مرهقًا. يجمع FIHRIST واتساب وماسنجر وإنستغرام وشات الموقع في صندوق واحد، ويربط المحادثة بالعميل والمنتج والطلب، ويتيح تعيين مسؤول وحالة لكل محادثة، ويوفر تذكيرات وقواعد متابعة يمكن إيقافها. ويمكن ضبط الصلاحيات لكل عضو، ويعمل بالعربية والإنجليزية.',
+        'As chats multiply, linking things by hand gets tiring. FIHRIST brings WhatsApp, Messenger, Instagram, and web chat into one inbox, links each conversation to the customer, product, and order, lets you assign an owner and a status to each chat, and provides reminders and follow-up rules that can be turned off. Permissions can be set per member, and it works in Arabic and English.',
       ) },
       { p: c(
         'ابدأ بالخطوات أعلاه أولًا. جرّب أسبوعًا بدفتر أو جدول، واعرف أين تتعثر فعلًا، ثم اختر الأداة التي تعالج تلك النقطة.',

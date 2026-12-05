@@ -49,7 +49,7 @@ const groups = [
     title: c('عميل واحد، سجل واحد.', 'One customer, one record.'),
     body: c('محادثات وسجل وقيمة.', 'Conversations, record, and value.'),
     items: [
-      { icon: MessagesSquare, title: c('صندوق محادثات موحد', 'Unified inbox'), body: c('واتساب وماسنجر وإنستجرام والبريد وشات الموقع في قائمة واحدة.', 'WhatsApp, Messenger, Instagram, email, and web chat in a single list.'), href: '/conversations' },
+      { icon: MessagesSquare, title: c('صندوق محادثات موحد', 'Unified inbox'), body: c('واتساب وماسنجر وإنستجرام وشات الموقع في قائمة واحدة.', 'WhatsApp, Messenger, Instagram, and web chat in a single list.'), href: '/conversations' },
       { icon: UserRound, title: c('سجل عميل 360°', '360° customer record'), body: c('محادثاته وطلباته ومنتجاته وملاحظاته في صفحة واحدة.', 'Conversations, orders, products, and notes on one page.'), href: '/context' },
       { icon: HeartHandshake, title: c('قيمة العميل (LTV)', 'Customer lifetime value'), body: c('اعرف من اشترى ومن توقف، وقيمة كل عميل لمتجرك.', 'See who bought, who went quiet, and what each customer is worth to your store.'), href: '/context' },
     ],

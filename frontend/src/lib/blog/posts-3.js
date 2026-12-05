@@ -200,8 +200,8 @@ export const POSTS_3 = {
         'Everything above can be done with a notebook, a sheet, and discipline, that is the way we recommend starting. But with many conversations, linking every customer to their record and dates becomes tiring manual work.',
       ) },
       { p: c(
-        'في FIHRIST تجتمع محادثات واتساب وماسنجر وإنستغرام والبريد والدردشة على الموقع في صندوق واحد، وكل محادثة مرتبطة بالعميل والمنتج والطلب، مع مسؤول وحالة. يمكنك ضبط تذكير أو قاعدة متابعة، وكل القواعد قابلة للإيقاف، فتبقى أنت المتحكم في ما يُرسَل. الواجهة تعمل بالعربية والإنجليزية.',
-        'In FIHRIST, WhatsApp, Messenger, Instagram, email, and web chat sit in one inbox, and each conversation is linked to the customer, product, and order, with an owner and a status. You can set a reminder or a follow-up rule, and every rule can be turned off, so you stay in control of what is sent. The interface works in Arabic and English.',
+        'في FIHRIST تجتمع محادثات واتساب وماسنجر وإنستغرام والدردشة على الموقع في صندوق واحد، وكل محادثة مرتبطة بالعميل والمنتج والطلب، مع مسؤول وحالة. يمكنك ضبط تذكير أو قاعدة متابعة، وكل القواعد قابلة للإيقاف، فتبقى أنت المتحكم في ما يُرسَل. الواجهة تعمل بالعربية والإنجليزية.',
+        'In FIHRIST, WhatsApp, Messenger, Instagram, and web chat sit in one inbox, and each conversation is linked to the customer, product, and order, with an owner and a status. You can set a reminder or a follow-up rule, and every rule can be turned off, so you stay in control of what is sent. The interface works in Arabic and English.',
       ) },
       { p: c(
         'الأداة تنظم القائمة والمواعيد، لكنها لا تكتب الرسالة بدلًا منك ولا تعرف متى يكون العميل مشغولًا. الحكم على النبرة والموقف يبقى لك.',
