@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -44,11 +45,11 @@ async def test_create_public_lead_stores_the_submission(
 
 
 def test_lead_schema_rejects_bad_email_and_free_topic() -> None:
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         PublicLeadIn(email="not-an-email", topic="workflow")
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         PublicLeadIn(email="buyer@store.example", topic="anything-goes")
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         PublicLeadIn(email="buyer@store.example", topic="workflow", message="x" * 2001)
 
 

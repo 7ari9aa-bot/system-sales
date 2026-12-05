@@ -48,9 +48,7 @@ def _fallback_plans_for_country(country: str, currency: str) -> list[PublicPlanO
         prices = [PlanPriceOut(interval="month", price=month_price, currency=currency)]
         if month_price > 0:
             prices.append(
-                PlanPriceOut(
-                    interval="year", price=annual_price(month_price), currency=currency
-                )
+                PlanPriceOut(interval="year", price=annual_price(month_price), currency=currency)
             )
         plans.append(
             PublicPlanOut(

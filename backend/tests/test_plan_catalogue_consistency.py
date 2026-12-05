@@ -34,7 +34,8 @@ def _seed_plans() -> dict[str, dict]:
 
 
 def _migration_descriptions() -> dict[str, tuple[str, str]]:
-    text = (BACKEND / "migrations/versions/fe2026120501_plan_descriptions_and_year_prices.py").read_text()
+    migration = BACKEND / "migrations/versions/fe2026120501_plan_descriptions_and_year_prices.py"
+    text = migration.read_text()
     tree = ast.parse(text)
     for node in tree.body:
         if isinstance(node, ast.AnnAssign) and getattr(node.target, "id", None) == "DESCRIPTIONS":
