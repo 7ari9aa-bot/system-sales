@@ -735,6 +735,16 @@ class MessageWorker(StreamWorker):
             )
         ).scalar_one()
 
+        # A retry re-queues the message, but the conversation can be closed
+        # before the worker picks it up — retry_failed_message's claim is
+        # atomic with the close, and this is the same guard at SEND time, so
+        # a closed conversation never sends. Failed, not skipped: the row
+        # must say why it will never go out.
+        if conversation.status == "closed":
+            message.status = "failed"
+            message.error = "conversation is closed"
+            raise PermanentError("conversation is closed")
+
         # §30: re-evaluate the channel policy at SEND time, not only when the
         # message was created. A reply queued during a backlog can easily be
         # delivered after the 24h window has closed, and the provider would

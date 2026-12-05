@@ -143,6 +143,70 @@ async def test_retry_refuses_a_closed_conversation(db, tenant_ctx):
         await retry_message(conv.id, msg.id, ctx=await ctx_for(db, tenant_ctx, "owner"))
 
 
+async def test_retry_refuses_a_message_owned_by_another_tenant(db, tenant_ctx):
+    """A message (and conversation) under a different tenant must not be
+    retryable from this tenant — not even to learn it exists."""
+    from unittest.mock import MagicMock
+
+    from app.modules.identity.models import Tenant
+    from app.core.db import bind_tenant
+
+    other = Tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other Tenant")
+    db.add(other)
+    await db.flush()
+    await bind_tenant(db, other.id)
+    customer = Customer(tenant_id=other.id, name="Foreign")
+    db.add(customer)
+    await db.flush()
+    conv = Conversation(
+        tenant_id=other.id, customer_id=customer.id, channel="whatsapp", status="open"
+    )
+    db.add(conv)
+    await db.flush()
+    msg = Message(
+        tenant_id=other.id,
+        conversation_id=conv.id,
+        channel="whatsapp",
+        direction="outbound",
+        sender_type="agent",
+        body="hi",
+        status="failed",
+        error="Meta refused",
+    )
+    db.add(msg)
+    await db.flush()
+    await bind_tenant(db, tenant_ctx.tenant_id)
+
+    with pytest.raises(NotFoundError, match="conversation not found"):
+        await retry_message(conv.id, msg.id, ctx=await ctx_for(db, tenant_ctx, "owner"))
+    # The foreign row was not touched.
+    await bind_tenant(db, other.id)
+    row = (await db.execute(sa.select(Message).where(Message.id == msg.id))).scalar_one()
+    assert row.status == "failed"
+
+
+async def test_deliver_one_fails_a_message_whose_conversation_closed_after_retry(
+    db, tenant_ctx
+):
+    """The retry re-queued the message, but the conversation was closed
+    before the worker picked it up: _deliver_one must not send it."""
+    from unittest.mock import MagicMock
+
+    from app.workers.base import PermanentError
+    from app.workers.message_worker import MessageWorker
+
+    conv = await _conversation(db, tenant_ctx, status="closed")
+    msg = await _outbound(db, tenant_ctx, conv, status="queued", error=None)
+
+    worker = MessageWorker(bus=MagicMock())
+    with pytest.raises(PermanentError, match="conversation is closed"):
+        await worker._deliver_one(db, tenant_ctx.tenant_id, msg.id)
+
+    row = (await db.execute(sa.select(Message).where(Message.id == msg.id))).scalar_one()
+    assert row.status == "failed"
+    assert row.error == "conversation is closed"
+
+
 async def test_list_messages_serializes_the_failure_reason(db, tenant_ctx):
     conv = await _conversation(db, tenant_ctx)
     msg = await _outbound(db, tenant_ctx, conv, error="Meta refused: 131047")

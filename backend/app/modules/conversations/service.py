@@ -777,6 +777,7 @@ class ConversationService:
         the ``message.outbound`` event in the same transaction; the worker's
         own QUEUED→SENDING claim (§129) is what actually sends it.
         """
+        from sqlalchemy import exists as sa_exists
         from sqlalchemy import update as sa_update
 
         conversation = await ConversationService.get(session, tenant_id, conversation_id)
@@ -787,12 +788,20 @@ class ConversationService:
             raise NotFoundError("message not found")
         if message.direction != "outbound":
             raise ConflictError("only outbound messages can be retried")
+        # The closed check above is check-then-act: a conversation closed
+        # between the read and this UPDATE would still re-queue the message.
+        # The guard is therefore ALSO in the claim itself (WHERE EXISTS ...
+        # status != 'closed'), so the claim is atomic with the close.
         claimed = await session.execute(
             sa_update(Message)
             .where(
                 Message.tenant_id == tenant_id,
                 Message.id == message_id,
                 Message.status == "failed",
+                ~sa_exists().where(
+                    Conversation.id == Message.conversation_id,
+                    Conversation.status == "closed",
+                ),
             )
             .values(status="queued", error=None)
         )
