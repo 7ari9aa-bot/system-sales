@@ -52,7 +52,7 @@ function ExchangeScreen({ session }) {
   const salesQuery = useReturnableSales(session?.id);
   const sales = useMemo(() => (salesQuery.data ?? []).map(asInvoice), [salesQuery.data]);
   const catalogQuery = useSessionCatalog(session?.id); // this till's items, price and warehouse stock, like the sales screen
-  const shopCatalogQuery = useCatalog(); // read-only fallback: the whole shop's sellable items, no shift needed
+  const shopCatalogQuery = useCatalog({ enabled: !session }); // read-only fallback: the whole shop's sellable items, no shift needed
   const catalog = useMemo(
     () => (session ? (catalogQuery.data ?? []) : (shopCatalogQuery.data ?? [])),
     [session, catalogQuery.data, shopCatalogQuery.data],

@@ -81,8 +81,8 @@ export function useSessionCatalog(sessionId) {
 }
 
 /** Refetched after every sale, and on demand where stock must be exact (restoring a held cart). */
-export function useCatalog() {
-  return useQuery({ queryKey: CATALOG_KEY, queryFn: fetchCatalog, staleTime: 30_000 });
+export function useCatalog({ enabled = true } = {}) {
+  return useQuery({ queryKey: CATALOG_KEY, queryFn: fetchCatalog, staleTime: 30_000, enabled });
 }
 
 const lineOf = (v) => ({
