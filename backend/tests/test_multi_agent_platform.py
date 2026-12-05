@@ -558,6 +558,111 @@ async def test_canary_rollout_updates_the_real_deployment_state(db, tenant_ctx) 
 
 
 @pytest.mark.asyncio
+async def test_canary_ramp_refuses_to_advance_without_metrics(db, tenant_ctx) -> None:
+    """A canary with no success-rate metric must not ramp: the old default of 1.0 read "no
+    measurement" as "perfect" and promoted an unevaluated version to full traffic."""
+    from sqlalchemy import select
+
+    from app.core.errors import ConflictError
+    from app.modules.ai.evaluation import AIEvaluationService
+    from app.modules.ai.models import Agent, AgentVersion, AIEvaluation
+
+    tenant_id = tenant_ctx.tenant_id
+    agent = Agent(tenant_id=tenant_id, kind="customer", name="Unmeasured Canary", model="fast")
+    db.add(agent)
+    await db.flush()
+    version = AgentVersion(
+        tenant_id=tenant_id,
+        agent_id=agent.id,
+        version=1,
+        status="published",
+        system_prompt="candidate",
+        model="fast",
+    )
+    db.add(version)
+    await db.flush()
+    evaluation = AIEvaluation(
+        tenant_id=tenant_id,
+        agent_id=agent.id,
+        agent_version_id=version.id,
+        status="approved",
+        rollout_status="canary_5",
+        quality_metrics={},  # the monitor has not written a success rate yet
+    )
+    db.add(evaluation)
+    await db.flush()
+
+    with pytest.raises(ConflictError, match="no canary_success_rate"):
+        await AIEvaluationService.ramp_canary(db, tenant_id, evaluation.id)
+
+    still = (
+        await db.execute(select(AIEvaluation).where(AIEvaluation.id == evaluation.id))
+    ).scalar_one()
+    assert still.rollout_status == "canary_5"
+
+
+@pytest.mark.asyncio
+async def test_approve_rollout_of_already_stable_version_says_rolled_out(db, tenant_ctx) -> None:
+    """A first publish auto-activates as stable, so approving it for canary has no split to
+    create. The approval must say the version is fully live instead of stamping "canary_5"
+    while the deployment serves it at 100%."""
+    from sqlalchemy import select
+
+    from app.modules.ai.evaluation import AIEvaluationService
+    from app.modules.ai.models import Agent, AgentVersion, AIEvaluation, Deployment
+
+    tenant_id = tenant_ctx.tenant_id
+    agent = Agent(tenant_id=tenant_id, kind="customer", name="First Publish Agent", model="fast")
+    db.add(agent)
+    await db.flush()
+    version = AgentVersion(
+        tenant_id=tenant_id,
+        agent_id=agent.id,
+        version=1,
+        status="published",
+        system_prompt="v1",
+        model="fast",
+    )
+    db.add(version)
+    await db.flush()
+    db.add(
+        Deployment(
+            tenant_id=tenant_id,
+            agent_id=agent.id,
+            stable_version_id=version.id,
+            canary_percent=0,
+            status="active",
+        )
+    )
+    evaluation = AIEvaluation(
+        tenant_id=tenant_id,
+        agent_id=agent.id,
+        agent_version_id=version.id,
+        status="passed",
+        rollout_status="none",
+        quality_metrics={"canary_success_rate": 1.0},
+    )
+    db.add(evaluation)
+    await db.flush()
+
+    await AIEvaluationService.approve_rollout(db, tenant_id, version.id)
+
+    assert evaluation.status == "approved"
+    assert evaluation.rollout_status == "rolled_out"
+    deployment = (
+        await db.execute(
+            select(Deployment).where(
+                Deployment.tenant_id == tenant_id,
+                Deployment.agent_id == agent.id,
+            )
+        )
+    ).scalar_one()
+    assert deployment.stable_version_id == version.id
+    assert deployment.candidate_version_id is None
+    assert deployment.canary_percent == 0
+
+
+@pytest.mark.asyncio
 async def test_customer_tools_enforce_canonical_sellability() -> None:
     """§22 Customer Product Sellability: draft products rejected across all customer tools."""
     from app.core.errors import NotFoundError

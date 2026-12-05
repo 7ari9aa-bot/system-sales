@@ -225,6 +225,24 @@ class AIEvaluationService:
                         )
                     )
                 ).scalar_one_or_none()
+                if (
+                    deployment is not None
+                    and deployment.stable_version_id == evaluation.agent_version_id
+                ):
+                    # The version publish already activated as stable (first publish auto-
+                    # activates when no deployment exists), so it is serving 100% of traffic
+                    # already. Stamping "canary_5" here would lie: no traffic split exists to
+                    # ramp, and the runtime's canary bucket would never pick this version as a
+                    # candidate. Say what is true — it is fully live — and change nothing.
+                    evaluation.status = "approved"
+                    evaluation.rollout_status = "rolled_out"
+                    await session.flush()
+                    logger.info(
+                        "ai.canary_already_stable eval=%s version=%s — approved as rolled out",
+                        evaluation.id,
+                        version.version,
+                    )
+                    return evaluation
                 if deployment is None:
                     deployment = Deployment(
                         tenant_id=tenant_id,
@@ -312,9 +330,25 @@ class AIEvaluationService:
                 f"(status={evaluation.rollout_status})"
             )
 
-        # §169: check canary metrics before ramping
+        # §169: check canary metrics before ramping. A missing metric is NOT a healthy canary:
+        # the old default of 1.0 read "no measurement" as "perfect" and ramped an unevaluated
+        # version to full traffic — the exact failure a metric gate exists to prevent (Flagger /
+        # Argo Rollouts both refuse to advance a step whose analysis has no metric result).
+        # Refuse to ramp until the canary monitor has actually written a success rate.
         metrics = evaluation.quality_metrics or {}
-        success_rate = float(metrics.get("canary_success_rate", 1.0))
+        raw_rate = metrics.get("canary_success_rate")
+        if raw_rate is None:
+            raise ConflictError(
+                f"evaluation {evaluation_id} has no canary_success_rate metric — "
+                "cannot ramp a canary nobody measured"
+            )
+        try:
+            success_rate = float(raw_rate)
+        except (TypeError, ValueError) as err:
+            raise ConflictError(
+                f"evaluation {evaluation_id} has an unreadable canary_success_rate "
+                f"({raw_rate!r}) — cannot ramp a canary nobody measured"
+            ) from err
         if success_rate < CANARY_METRIC_THRESHOLD:
             logger.warning(
                 "ai.canary_metric_degraded eval=%s success_rate=%.2f threshold=%.2f — rolling back",
