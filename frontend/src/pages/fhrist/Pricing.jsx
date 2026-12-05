@@ -115,6 +115,12 @@ export default function Pricing({ locale: propLocale }) {
           `Transparent pricing in ${market.currency} with zero hidden fees. Start free and scale as your sales grow.`
         )}
         icon={Target}
+        steps={[
+          c('ابدأ مجاناً', 'Start free'),
+          c('اختر باقتك', 'Pick your plan'),
+          c('ادفع بعملة سوقك', 'Pay in your market currency'),
+          c('طوّر مع نمو مبيعاتك', 'Scale as your sales grow'),
+        ]}
       />
 
       <section className="section pricing-section">

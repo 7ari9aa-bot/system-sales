@@ -34,6 +34,12 @@ export function SolutionsIndex({ locale }) {
         icon={Layers3}
         ctaHref={localizePath('/contact-sales', locale, country)}
         ctaLabel={c('تواصل مع المبيعات', 'Contact sales')}
+        steps={[
+          c('اختر الحل الأقرب', 'Pick the closest solution'),
+          c('ابدأ من بياناتك', 'Start from your data'),
+          c('اربط المسار كاملاً', 'Connect the full journey'),
+          c('تابع الخطوة التالية', 'Follow the next step'),
+        ]}
       />
       <section className="section section-features">
         <div className="container">
@@ -74,6 +80,7 @@ export default function SolutionPage({ slug, locale }) {
         icon={Icon}
         ctaHref={localizePath('/contact-sales', locale, country)}
         ctaLabel={c('تواصل مع المبيعات', 'Contact sales')}
+        steps={page.points.slice(0, 5).map((p) => p.title)}
       />
       <section className="section">
         <div className="container">

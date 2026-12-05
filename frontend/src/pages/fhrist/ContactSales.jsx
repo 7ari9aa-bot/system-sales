@@ -42,6 +42,11 @@ export default function ContactSales({ locale }) {
           title={c('وصلتنا رسالتك.', 'We received your message.')}
           body={c('سنرد عليك على بريدك المهني لمناقشة ما تحتاجه.', 'We will reply to your work email to discuss what you need.')}
           icon={MessageCircle}
+          steps={[
+            c('وصلتنا رسالتك', 'We received your message'),
+            c('نراجع احتياجك', 'We review what you need'),
+            c('نرد على بريدك', 'We reply to your email'),
+          ]}
         />
         <section className="section contact-section" id="form">
           <div className="container form-success">
@@ -67,6 +72,12 @@ export default function ContactSales({ locale }) {
         icon={MessageCircle}
         ctaLabel={c('عرض خيارات التواصل', 'View contact options')}
         ctaHref="#form"
+        steps={[
+          c('اختر المسار', 'Pick a path'),
+          c('اكتب بريدك وملاحظتك', 'Write your email and note'),
+          c('أرسل الرسالة', 'Send the message'),
+          c('نرد عليك', 'We reply to you'),
+        ]}
       />
       <section className="section contact-section" id="form">
         <div className="container contact-grid">

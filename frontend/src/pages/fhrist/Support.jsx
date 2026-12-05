@@ -29,6 +29,12 @@ export default function Support({ locale }) {
         title={c('ابدأ من المهمة التي تريد إنجازها.', 'Start with the task you want to complete.')}
         body={c('إرشادات عملية لمتابعة المحادثات، ومراجعة سجل العميل، وربط المنتجات والطلبات بالخطوة التالية.', 'Practical guidance for following conversations, reviewing customer records, and connecting products and orders to the next step.')}
         icon={CircleHelp}
+        steps={[
+          c('حدد المشكلة', 'Describe the issue'),
+          c('جرّب الحل الشائع', 'Try the common fix'),
+          c('راسل الدعم', 'Email support'),
+          c('تابع مع الفريق', 'Follow up with the team'),
+        ]}
       />
       <section className="section section-features">
         <div className="container">

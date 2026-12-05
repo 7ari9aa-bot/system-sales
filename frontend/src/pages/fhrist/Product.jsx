@@ -1,11 +1,21 @@
 import React from 'react'
-import { Layers3, MessageCircle, Database, Zap } from 'lucide-react'
+import { Layers3, MessageCircle, Database, Zap, RotateCcw, Truck, Receipt, TrendingUp, UserRound, LineChart, ShieldCheck } from 'lucide-react'
 import { c, tx, DetailHero, SectionIntro, FeatureGrid, Workflow } from '@/components/fihrist/Shared'
 
 const pillars = [
   { icon: MessageCircle, title: c('محادثات ومساعدة للعملاء', 'Customer conversations and assistance'), body: c('اجمع WhatsApp وMessenger وInstagram والبريد وشات الموقع مع سجل العميل. عند تفعيل مساعد العملاء، يجيب تلقائيًا عن الأسئلة اعتمادًا على بيانات المتجر، ويستطيع الفريق متابعة المحادثة والتدخل عند الحاجة.', 'Bring WhatsApp, Messenger, Instagram, email, and web chat together with customer context. When enabled, the customer assistant answers questions automatically using store data, and your team can follow the conversation and step in when needed.'), href: '/conversations' },
   { icon: Database, title: c('المنتجات والطلبات والمخزون', 'Products, orders, and inventory'), body: c('اربط السعر والصورة والاختيارات بالطلب، وسجّل الكمية التي بيعت من كل اختيار لتعرف ما بقي. يعرّف رمز QR الصنف ويربطه بتسجيل البيع وحركة المخزون، مع صلاحيات للفريق.', 'Connect prices, images, and options to orders, and record what sold from each option to see what remains. QR codes identify each item and link it to its sales and inventory records, with team permissions.'), href: '/context' },
   { icon: Zap, title: c('متابعة وتحليل للمبيعات', 'Follow-up and sales analysis'), body: c('تغذي بيانات الطلبات والمبيعات والمخزون قراءة أداء المتجر. قارن الفترات وحركة المنتجات ونتائج القنوات، ونظّم المتابعة داخل FIHRIST، بينما يساعد مساعد تحليل المبيعات على شرح ما تدعمه البيانات.', 'Orders, sales, and inventory records inform the view of store performance. Compare periods, product movement, and channel results, organize follow-up within FIHRIST, and let the sales-analysis assistant explain what the data supports.'), href: '/automation' },
+]
+
+const operations = [
+  { icon: RotateCcw, title: c('مرتجعات واستبدال', 'Returns and exchanges'), body: c('أرجع صنفًا أو استبدله من نفس عملية البيع، مع رد مبلغ البطاقة برقم مرجعي (RRN).', 'Return or exchange an item from the same sale, with card refunds tracked by reference (RRN).'), href: '/download' },
+  { icon: Truck, title: c('مشتريات وموردون', 'Purchasing and suppliers'), body: c('أوامر شراء واستلام لكل مقاس ولون، ومرتجعات موردين مع حساب كل مورد وما له وما عليه.', 'Purchase orders and receiving per size and colour, and supplier returns with each supplier account.'), href: '/features' },
+  { icon: Receipt, title: c('مصروفات المتجر', 'Store expenses'), body: c('سجّل مصروفات المتجر لتظهر في تقارير الربح بعد المبيعات.', 'Record store expenses so they show up in profit reports after sales.'), href: '/features' },
+  { icon: TrendingUp, title: c('تقييم المخزون ومعدل البيع', 'Inventory valuation and sell-through'), body: c('اعرف قيمة مخزونك وتكلفة كل قطعة، وما يتحرك من المنتجات وما يتوقف.', 'See what your stock is worth and what sells through versus what stalls.'), href: '/features' },
+  { icon: UserRound, title: c('سجل العميل وقيمته', 'Customer record and value'), body: c('محادثات العميل وطلباته ومنتجاته في صفحة واحدة، مع قيمة العميل لمتجرك (LTV).', 'A customer’s conversations, orders, and products on one page, with lifetime value (LTV).'), href: '/context' },
+  { icon: LineChart, title: c('تقارير أرباح واستهلاك توكن', 'Profit reports and token usage'), body: c('اقرأ الربح بعد المصروفات، وتابع استهلاك توكن الذكاء الاصطناعي لكل مساعد.', 'Read profit after expenses, and follow AI token usage per assistant.'), href: '/assistant' },
+  { icon: ShieldCheck, title: c('صلاحيات وسجل تدقيق', 'Permissions and audit log'), body: c('حدد من يرى ماذا ويفعل ماذا، وراجع سجل كل تغيير في المتجر.', 'Decide who sees and does what, and review a log of every change in the store.'), href: '/security' },
 ]
 
 export default function Product({ locale }) {
@@ -27,6 +37,16 @@ export default function Product({ locale }) {
             body={tx(c('المحادثات ومعلومات المنتجات والطلبات والمبيعات والمخزون والمتابعة ورؤية المتجر ضمن دورة مترابطة.', 'Conversations, product details, orders, sales, inventory, follow-up, and store insight in one connected cycle.'), locale)}
           />
           <FeatureGrid items={pillars} locale={locale} />
+        </div>
+      </section>
+      <section className="section section-features">
+        <div className="container">
+          <SectionIntro
+            kicker={tx(c('ما وراء البيع', 'Beyond the sale'), locale)}
+            title={tx(c('تفاصيل يعرفها أصحاب المتاجر.', 'Details store owners know by heart.'), locale)}
+            body={tx(c('المرتجعات والمشتريات والمصروفات وتقييم المخزون وقيمة العميل وتقارير الربح — كلها تعمل على نفس بيانات البيع.', 'Returns, purchasing, expenses, inventory valuation, customer value, and profit reports — all running on the same sales data.'), locale)}
+          />
+          <FeatureGrid items={operations} locale={locale} />
         </div>
       </section>
       <section className="section section-workflow">

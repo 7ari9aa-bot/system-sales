@@ -201,13 +201,13 @@ export function Workflow({ locale, compact = false, steps: customSteps = null, d
 
 
 
-export function PrincipleCard({ icon: Icon, locale, title = null }) {
+export function PrincipleCard({ icon: Icon, locale, title = null, steps = null, descs = null }) {
   return (
     <div className="principle-card">
       <span className="principle-mark"><Icon size={26}/></span>
       <DemoBadge locale={locale}/>
       {title && <h3>{tx(title, locale)}</h3>}
-      <Workflow locale={locale} compact/>
+      <Workflow locale={locale} compact steps={steps} descs={descs}/>
       <div className="principle-foot">
         <span>{tx(c('مسار البيع', 'Sales journey'), locale)}</span>
         <span className="tag teal">{tx(c('توضيحي', 'Illustrative'), locale)}</span>
@@ -218,7 +218,7 @@ export function PrincipleCard({ icon: Icon, locale, title = null }) {
 
 // `legal` drops the decorative sales-journey card (its "Illustrative" badges do not belong on a
 // privacy policy or terms page).
-export function DetailHero({ locale, kicker, title, body, icon: Icon, variant, ctaLabel, ctaHref, legal = false }) {
+export function DetailHero({ locale, kicker, title, body, icon: Icon, variant, ctaLabel, ctaHref, legal = false, steps = null, descs = null }) {
   return (
     <section className="detail-hero">
       <div className="container detail-grid">
@@ -234,7 +234,7 @@ export function DetailHero({ locale, kicker, title, body, icon: Icon, variant, c
         {!legal && <div className="detail-visual">
           {variant
             ? <ProductFrame locale={locale} variant={variant}/>
-            : <PrincipleCard icon={Icon} locale={locale} />}
+            : <PrincipleCard icon={Icon} locale={locale} steps={steps} descs={descs} />}
         </div>}
       </div>
     </section>
