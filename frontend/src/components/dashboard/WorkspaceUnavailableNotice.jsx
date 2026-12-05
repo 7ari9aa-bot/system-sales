@@ -7,11 +7,12 @@ import { useI18n } from "@/lib/i18n";
  *
  *  Shown when the server refuses the stored workspace/branch scope
  *  (`workspace_unavailable`): the scope belonged to a previous account in
- *  this browser, or to a grant that no longer exists. api() has already
- *  forgotten the stored scope, so the next request goes out unscoped; this
- *  state tells the person what happened and where to pick a workspace.
- *  `onRetry` re-fetches the dashboard (now unscoped); the picker link goes
- *  to the workspace settings, where the person can choose or create one. */
+ *  this browser, or to a grant that no longer exists (revoked, suspended).
+ *  api() has already forgotten the stored scope, so the next request goes
+ *  out unscoped; this state tells the person what happened and where to
+ *  pick a workspace. `onRetry` re-fetches the dashboard (now unscoped);
+ *  the picker link goes straight to the workspace switcher. There is no
+ *  create-workspace UI, so the copy must not offer to create one. */
 export default function WorkspaceUnavailableNotice({ onRetry }) {
   const { lang } = useI18n();
   const isRtl = lang !== "en";
@@ -27,12 +28,12 @@ export default function WorkspaceUnavailableNotice({ onRetry }) {
       </h2>
       <p className="mt-2 text-muted-foreground">
         {isRtl
-          ? "مساحة العمل المحفوظة في هذا المتصفح لا تنتمي إلى حسابك الحالي، فتم إيقاف عرض بياناتها. اختر مساحة عمل من حسابك، أو أنشئ واحدة جديدة، ثم أعد تحميل لوحة التحكم."
-          : "The workspace saved in this browser does not belong to your current account, so its data is not shown. Choose one of your workspaces, or create a new one, then reload the dashboard."}
+          ? "مساحة العمل المحفوظة دي مش متاحة لحسابك دلوقتي، فتم إيقاف عرض بياناتها. اختر مساحة عمل من حسابك، ثم أعد تحميل لوحة التحكم."
+          : "This workspace isn't available to your account right now, so its data is not shown. Choose one of your workspaces, then reload the dashboard."}
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <Link
-          to="/settings/workspace"
+          to="/settings/workspace/switch"
           className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"
         >
           {isRtl ? "اختيار مساحة عمل" : "Choose a workspace"}

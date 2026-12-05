@@ -25,6 +25,7 @@ import { useI18n, useT } from "@/lib/i18n";
 import { api, apiCached, invalidateCache, peekCache } from "@/lib/api";
 import DialectCard from "@/components/settings/DialectCard";
 import AnalyticsAgentCard from "@/components/settings/AnalyticsAgentCard";
+import WorkspaceUnavailableNotice from "@/components/dashboard/WorkspaceUnavailableNotice";
 
 // A list, or nothing. The screen renders "loading"/"empty" from null; it must never hold a
 // shape it cannot iterate, or one odd response blanks a page the owner can still use.
@@ -183,6 +184,12 @@ export default function AI() {
 
   // Set of kinds already provisioned for this tenant
   const provisionedKinds = new Set((Array.isArray(agents) ? agents : []).map((a) => a.kind));
+
+  // Same refused-scope gate as the dashboard: without it the stats bar
+  // renders "—" with no banner and the page looks merely empty.
+  if (live?.workspaceUnavailable) {
+    return <WorkspaceUnavailableNotice onRetry={live.retryDashboard} />;
+  }
 
   return (
     <div>

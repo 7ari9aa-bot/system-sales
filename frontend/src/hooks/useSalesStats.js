@@ -52,7 +52,13 @@ export default function useSalesStats() {
   const overviewError = overviewFailure.path === path ? overviewFailure.error : "";
   const currency = overview?.currency || dash?.orders?.currency;
 
-  const retryDashboard = useCallback(() => setDashboardAttempt((attempt) => attempt + 1), []);
+  // The dashboard retry re-fetches BOTH reads: the overview effect
+  // depends on overviewAttempt, so bumping only dashboardAttempt would
+  // leave the overview spinning forever on a refused scope.
+  const retryDashboard = useCallback(() => {
+    setDashboardAttempt((attempt) => attempt + 1);
+    setOverviewAttempt((attempt) => attempt + 1);
+  }, []);
   const retryOverview = useCallback(() => setOverviewAttempt((attempt) => attempt + 1), []);
 
   useEffect(() => {

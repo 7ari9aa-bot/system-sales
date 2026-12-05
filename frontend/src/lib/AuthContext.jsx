@@ -69,10 +69,9 @@ export function AuthProvider({ children }) {
   const login = useCallback(async (email, password, captchaToken) => {
     // A scope stored in this browser belonged to whoever signed in last: a
     // new account that inherits it is refused on every dashboard card with
-    // "workspace not available for this tenant". Forget it BEFORE the sign-in
-    // request so no call in this session can carry the previous account's
-    // workspace, whatever the login outcome is.
-    clearStoredScope();
+    // "workspace not available for this tenant". Forget it — but only once
+    // the sign-in is proven: clearing before the request wiped a legitimate
+    // remembered workspace on a mere typo'd password.
     let data;
     try {
       data = await api("/auth/login", {
@@ -81,6 +80,9 @@ export function AuthProvider({ children }) {
       });
     } catch (error) {
       if (error?.code === "mfa_required") {
+        // The password was right (the server only issues a challenge for
+        // it), so the previous account's scope is stale from here on.
+        clearStoredScope();
         const challengeId = error?.details?.challenge_id ?? error?.details?.challengeId;
         if (challengeId) return { requiresMfa: true, challengeId };
         throw new ApiError("The server requires MFA but did not return a challenge ID.", {
@@ -93,6 +95,7 @@ export function AuthProvider({ children }) {
     if (!data?.access_token || !data?.refresh_token) {
       throw new ApiError("The server returned an incomplete login response.", { code: "invalid_token_pair" });
     }
+    clearStoredScope();
     setTokens({ access_token: data.access_token, refresh_token: data.refresh_token });
     const me = await api("/auth/me");
     setUser(me);
@@ -102,7 +105,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const verifyMfa = useCallback(async (challengeId, code) => {
-    clearStoredScope();
+    // Same rule as login: only a proven sign-in forgets the stored scope —
+    // a wrong authenticator code must not wipe the remembered workspace.
     const data = await api("/auth/mfa/verify", {
       method: "POST",
       body: { challenge_id: challengeId, code },
@@ -110,6 +114,7 @@ export function AuthProvider({ children }) {
     if (!data?.access_token || !data?.refresh_token) {
       throw new ApiError("The server returned an incomplete login response.", { code: "invalid_token_pair" });
     }
+    clearStoredScope();
     setTokens({ access_token: data.access_token, refresh_token: data.refresh_token });
     const me = await api("/auth/me");
     setUser(me);

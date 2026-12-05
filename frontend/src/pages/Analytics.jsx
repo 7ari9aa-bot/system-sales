@@ -24,6 +24,7 @@ import {
   Percent,
 } from "lucide-react";
 import { PageHeader, SectionCard } from "@/components/dashboard/ui";
+import WorkspaceUnavailableNotice from "@/components/dashboard/WorkspaceUnavailableNotice";
 import { formatCurrency } from "@/lib/dashboardData";
 import useSalesStats from "@/hooks/useSalesStats";
 import { useI18n, useT } from "@/lib/i18n";
@@ -106,6 +107,15 @@ export default function Analytics() {
     { name: isAr ? "حذاء كاجوال جلد طبيعي" : "Leather Casual Shoes", sold: 31, revenue: 27900, margin: "35%" },
     { name: isAr ? "جاكيت خفيف مقاوم للمطر" : "Light Rain Jacket", sold: 28, revenue: 22400, margin: "40%" },
   ];
+
+  // A refused workspace scope must show the picker state here too, not
+  // silent zeros: useSalesStats suppresses the 403 for every consumer and
+  // only the dashboard checked workspaceUnavailable, so this page rendered
+  // 0 sales / 0 orders as if the shop had simply sold nothing. The guard
+  // sits after every hook, so the hooks order never changes.
+  if (live?.workspaceUnavailable) {
+    return <WorkspaceUnavailableNotice onRetry={live.retryDashboard} />;
+  }
 
   return (
     <div className="space-y-6 animate-fade-in text-foreground">
