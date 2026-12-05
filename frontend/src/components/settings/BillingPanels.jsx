@@ -127,9 +127,11 @@ export function SubscriptionPanel() {
             value={body.current_period_end ? formatDate(body.current_period_end) : "—"}
           />
           <Row
-            label={t("settings.billing.plan.cancelAtEnd")}
+            label={t("settings.billing.plan.renewal")}
             value={
-              body.cancel_at_period_end ? (isAr ? "متوقف في نهاية الفترة" : "Ends at period end") : "—"
+              body.cancel_at_period_end
+                ? (isAr ? "متوقف في نهاية الفترة" : "Ends at period end")
+                : t("settings.billing.plan.autoRenews")
             }
             last
           />

@@ -1,9 +1,17 @@
 import React from 'react'
-import { CircleHelp, Phone, UserPlus, Clock, Mail, MessageCircle } from 'lucide-react'
+import { CircleHelp, Phone, UserPlus, Clock, Mail } from 'lucide-react'
 import { c, DetailHero, SectionIntro, FeatureGrid, DetailPoints } from '@/components/fihrist/Shared'
+import IntakeForm from '@/components/fihrist/IntakeForm'
+
+const SUPPORT_TOPICS = [
+  { value: 'technical', label: c('مشكلة تقنية', 'Technical issue') },
+  { value: 'billing', label: c('الفوترة والاشتراك', 'Billing & subscription') },
+  { value: 'account', label: c('الحساب والوصول', 'Account & access') },
+  { value: 'other', label: c('موضوع آخر', 'Something else') },
+]
 
 const quickStarts = [
-  { icon: Phone, title: c('ابدأ بمحادثات العملاء', 'Start with customer conversations'), body: c('تابع WhatsApp وMessenger وInstagram وTelegram وشات الموقع ضمن مسار عمل متصل.', 'Follow WhatsApp, Messenger, Instagram, Telegram, and web chat as part of a connected workflow.') },
+  { icon: Phone, title: c('ابدأ بمحادثات العملاء', 'Start with customer conversations'), body: c('تابع WhatsApp وMessenger وInstagram والبريد وشات الموقع ضمن مسار عمل متصل.', 'Follow WhatsApp, Messenger, Instagram, email, and web chat as part of a connected workflow.') },
   { icon: UserPlus, title: c('راجع سجل العميل', 'Review a customer record'), body: c('اربط المحادثات والملاحظات والمنتجات والطلبات ذات الصلة.', 'Connect relevant conversations, notes, products, and orders.') },
   { icon: Clock, title: c('نظّم الخطوة التالية', 'Organize the next step'), body: c('استخدم مهمة أو تذكيرًا لمتابعة العميل أو الطلب داخل FIHRIST.', 'Use a task or reminder to follow up on a customer or order within FIHRIST.') },
 ]
@@ -29,12 +37,6 @@ export default function Support({ locale }) {
         title={c('ابدأ من المهمة التي تريد إنجازها.', 'Start with the task you want to complete.')}
         body={c('إرشادات عملية لمتابعة المحادثات، ومراجعة سجل العميل، وربط المنتجات والطلبات بالخطوة التالية.', 'Practical guidance for following conversations, reviewing customer records, and connecting products and orders to the next step.')}
         icon={CircleHelp}
-        steps={[
-          c('حدد المشكلة', 'Describe the issue'),
-          c('جرّب الحل الشائع', 'Try the common fix'),
-          c('راسل الدعم', 'Email support'),
-          c('تابع مع الفريق', 'Follow up with the team'),
-        ]}
       />
       <section className="section section-features">
         <div className="container">
@@ -51,7 +53,7 @@ export default function Support({ locale }) {
           <SectionIntro
             kicker={tx(c('حل المشكلات', 'Troubleshooting'), locale)}
             title={tx(c('المشكلات الشائعة وحلولها.', 'Common issues and their solutions.'), locale)}
-            body={tx(c('قبل أن تسأل الدعم، جرب هذه الحلول الشائعة.', 'Before asking support, try these common solutions.'), locale)}
+            body={tx(c('قبل أن تسأل الدعم، جرب الحلول الثلاثة الأكثر شيوعًا.', 'Before asking support, try the three most common solutions.'), locale)}
           />
           <DetailPoints points={troubleshootingPoints} locale={locale} />
         </div>
@@ -66,25 +68,27 @@ export default function Support({ locale }) {
           <DetailPoints points={escalationPoints} locale={locale} />
         </div>
       </section>
-      <section className="section">
-        <div className="container">
-          <SectionIntro
-            kicker={tx(c('تواصل معنا', 'Contact us'), locale)}
-            title={tx(c('لم تجد حلاً؟ راسلنا.', 'Still stuck? Write to us.'), locale)}
-            body={tx(c('أرسل بريدًا إلى فريق الدعم مع وصف المشكلة والخطوة التي توقفت عندها، أو اطلب جلسة مع فريق المبيعات.', 'Email the support team with a description of the issue and the step where you got stuck, or ask for a session with the sales team.'), locale)}
-          />
-          <FeatureGrid
-            items={[
-              { icon: Mail, title: c('البريد الإلكتروني', 'Email'), body: c('support@fihrist.world — للدعم والاستفسارات.', 'support@fihrist.world — for support and questions.') },
-              { icon: MessageCircle, title: c('جلسة مع المبيعات', 'A session with sales'), body: c('اطلب جلسة تعريفية لمناقشة احتياج متجرك.', 'Ask for an introductory session to discuss what your store needs.') },
-            ]}
+      <section className="section contact-section" id="contact">
+        <div className="container contact-grid">
+          <div>
+            <span className="kicker">{tx(c('تواصل مع الدعم', 'Contact support'), locale)}</span>
+            <h2>{tx(c('لم تحل المشكلة؟ راسلنا.', 'Still stuck? Write to us.'), locale)}</h2>
+            <p>{tx(c('أرسل رسالتك وستصل إلى فريق الدعم مباشرة، أو راسلنا على البريد.', 'Send your message and it reaches the support team directly — or email us.'), locale)}</p>
+            <p><a href="mailto:support@fihrist.world" className="auth-link"><Mail size={14} style={{ verticalAlign: '-2px', marginInlineEnd: 4 }} />support@fihrist.world</a></p>
+          </div>
+          <IntakeForm
             locale={locale}
+            kind="support"
+            topics={SUPPORT_TOPICS}
+            emailLabel={c('البريد الإلكتروني', 'Email')}
+            topicLabel={c('الموضوع', 'Topic')}
+            messageLabel={c('ما المشكلة؟', 'What happened?')}
+            messagePlaceholder={c('اذكر القناة أو الطلب والخطوة التي توقفت عندها.', 'Name the channel or order and the step where you got stuck.')}
+            submitLabel={c('أرسل إلى الدعم', 'Send to support')}
+            successTitle={c('وصلت رسالتك إلى الدعم.', 'Your message reached support.')}
+            successBody={c('سجلنا طلبك وسيرد عليك فريق الدعم على بريدك.', 'We recorded your request and the support team will reply to your email.')}
+            againLabel={c('إرسال رسالة أخرى', 'Send another message')}
           />
-          <p style={{ textAlign: 'center', marginTop: '24px' }}>
-            <a className="btn btn-secondary" href="mailto:support@fihrist.world">{tx(c('راسل الدعم', 'Email support'), locale)}</a>
-            {' '}
-            <a className="btn btn-primary" href="/contact-sales">{tx(c('تواصل مع المبيعات', 'Contact sales'), locale)}</a>
-          </p>
         </div>
       </section>
 

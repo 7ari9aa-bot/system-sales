@@ -2031,6 +2031,21 @@ class PosService(PosReceiptReads):
                         .all()
                     )
                     for uid in owner_ids:
+                        # The body names the till and the day, never the raw
+                        # session UUID — a UUID in a notification is noise a
+                        # manager cannot act on (and a raw id leaking into the
+                        # UI). The id stays in the payload for the deep link.
+                        register = (
+                            await session.execute(
+                                select(PosRegister).where(
+                                    PosRegister.tenant_id == tenant_id,
+                                    PosRegister.id == pos_session.register_id,
+                                )
+                            )
+                        ).scalar_one_or_none()
+                        register_name = register.name if register is not None else "register"
+                        opened = pos_session.opened_at
+                        opened_day = opened.strftime("%Y-%m-%d") if opened is not None else "—"
                         await NotificationService.create(
                             session,
                             tenant_id,
@@ -2038,7 +2053,7 @@ class PosService(PosReceiptReads):
                             kind="pos_variance",
                             title="Drawer variance at close",
                             body=(
-                                f"Shift close for session {pos_session.id} "
+                                f"Shift close on {register_name} ({opened_day}) "
                                 f"recorded a cash variance of {_variance_amount}."
                             ),
                             payload={

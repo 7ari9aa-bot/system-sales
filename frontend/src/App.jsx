@@ -97,6 +97,14 @@ const MarketingRoutes = () => (
         <Route path="/support" element={<Fihrist />} />
         <Route path="/download" element={<Fihrist />} />
         <Route path="/mobile" element={<Fihrist />} />
+        {/* F20: guessed short addresses land on the real page instead of a
+            404. /ai and /sales are NOT dashboard prefixes any more — the app
+            has no /sales/* route (only /sales-assistant, a different prefix)
+            and /ai's only dashboard route was a shortcut to /settings/ai,
+            which stays reachable directly. */}
+        <Route path="/ai" element={<Navigate to="/assistant" replace />} />
+        <Route path="/contact" element={<Navigate to="/contact-sales" replace />} />
+        <Route path="/sales" element={<Navigate to="/contact-sales" replace />} />
         <Route path="/solutions/*" element={<Fihrist />} />
         <Route path="/blog/*" element={<Fihrist />} />
         <Route path="*" element={<PageNotFound />} />
@@ -181,7 +189,9 @@ const DashboardRoutes = () => (
         <Route path="/orders/:rest" element={<Navigate to="/cashier/pos" replace />} />
         {/* Marketing is not part of the first release: the old links land on the dashboard, not on a 404. */}
         <Route path="/marketing/*" element={<Navigate to="/dashboard" replace />} />
-        <Route path="/ai" element={<Navigate to="/settings/ai" replace />} />
+        {/* F20: /ai is the public assistant page now (MarketingRoutes
+            redirects it to /assistant); the settings console stays at
+            /settings/ai. The old /ai -> /settings/ai shortcut is gone. */}
         <Route path="/sales-assistant" element={<SalesAssistant />} />
         <Route path="/analytics" element={<Analytics />} />
         <Route path="/owner" element={<OwnerConsole />} />
@@ -332,8 +342,8 @@ function PathRouter() {
   const location = useLocation();
   const path = location.pathname;
   const under = (base) => path === base || path.startsWith(`${base}/`);
-  if (['/dashboard', '/inbox', '/instagram', '/facebook', '/customers', '/products', '/inventory', '/pos', '/cashier', '/sales',
-    '/sales-assistant', '/marketing', '/ai', '/analytics', '/owner', '/usage', '/website', '/settings'].some(under)) {
+  if (['/dashboard', '/inbox', '/instagram', '/facebook', '/customers', '/products', '/inventory', '/pos', '/cashier',
+    '/sales-assistant', '/marketing', '/analytics', '/owner', '/usage', '/website', '/settings'].some(under)) {
     return <DashboardRoutes />;
   }
   // retired paths fall through to DashboardRoutes on purpose, so the
@@ -341,7 +351,7 @@ function PathRouter() {
   if (path === '/orders' || path.startsWith('/orders/')) {
     return <DashboardRoutes />;
   }
-  if (['/login', '/register', '/forgot-password', '/reset-password', '/verify-email', '/accept-invitation'].some(under)) {
+  if (['/login', '/register', '/forgot-password', '/reset-password', '/verify-email', '/accept-invitation', '/confirm-email-change'].some(under)) {
     return <AuthRoutes />;
   }
   return <MarketingRoutes />;

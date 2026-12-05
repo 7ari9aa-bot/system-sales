@@ -264,3 +264,36 @@ describe("ChannelChat on Messenger", () => {
   });
 });
 
+// Audit F22: a stored media URL is sender-controlled. Only https: (the app's
+// own signed URLs) and blob: (local upload previews) may be rendered — a
+// javascript:/data: URL must never reach an <img>/<video>/<a>.
+describe("ChannelChat media allowlist (F22)", () => {
+  test("a javascript: photo is not rendered as an image", () => {
+    const html = render([msg("m1", { mediaType: "image", mediaUrl: "javascript:alert(1)" })]);
+    expect(html).not.toContain('data-testid="messenger-photo"');
+    expect(html).not.toContain("javascript:");
+    expect(html).toContain('data-testid="messenger-media-unavailable"');
+  });
+
+  test("a data: video is not rendered as a player", () => {
+    const html = render([msg("m1", { mediaType: "video", mediaUrl: "data:text/html,<script>alert(1)</script>" })]);
+    expect(html).not.toContain('data-testid="messenger-video"');
+    expect(html).not.toContain("data:text/html");
+    expect(html).toContain('data-testid="messenger-media-unavailable"');
+  });
+
+  test("a javascript: file is shown by name but never linked", () => {
+    const html = render([msg("m1", { contentType: "file", mediaUrl: "javascript:alert(1)", fileName: "Invoice.pdf" })]);
+    expect(html).toContain('data-testid="messenger-file"');
+    expect(html).toContain("Invoice.pdf");
+    expect(html).not.toContain("javascript:");
+    expect(html).not.toMatch(/<a[^>]*data-testid="messenger-file"/);
+  });
+
+  test("a blob: photo preview still renders", () => {
+    const html = render([msg("m1", { mediaType: "image", mediaUrl: "blob:https://app.example/1234" })]);
+    expect(html).toContain('data-testid="messenger-photo"');
+    expect(html).toContain("blob:https://app.example/1234");
+  });
+});
+

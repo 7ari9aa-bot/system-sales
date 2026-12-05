@@ -125,6 +125,31 @@ class BillingService:
         ).scalar_one_or_none() is not None
 
     @staticmethod
+    async def resolve_signup_plan(session: AsyncSession, requested: str | None) -> str:
+        """The plan a self-serve signup trials on (audit F16).
+
+        The pricing page links ``/register?plan=<code>``, and the code used to
+        be dropped on the floor — every signup trialled on starter no matter
+        which card was clicked. A requested code is honoured only when it is a
+        plan a visitor may actually buy themselves: it exists, it is active,
+        and it is either starter or priced. Enterprise is contact-sales (its
+        catalogue price is 0 — audit F4) and an unknown code is a stale link,
+        so both fall back to starter rather than failing the signup or
+        handing out a plan nobody sells. The fallback is logged by the caller.
+        """
+        if requested:
+            plan = (
+                await session.execute(select(Plan).where(Plan.code == requested))
+            ).scalar_one_or_none()
+            if (
+                plan is not None
+                and plan.is_active
+                and (plan.code == "starter" or (plan.price or 0) > 0)
+            ):
+                return plan.code
+        return "starter"
+
+    @staticmethod
     async def check_entitlement(
         session: AsyncSession, tenant_id: uuid.UUID, feature: str, *, requested: int = 1
     ) -> bool:

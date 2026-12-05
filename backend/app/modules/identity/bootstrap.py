@@ -62,6 +62,7 @@ async def seed_tenant_defaults(
     tenant_id: uuid.UUID,
     *,
     include_subscription: bool = True,
+    plan_code: str | None = None,
 ) -> dict:
     """Create the default rows a tenant needs to be operational.
 
@@ -165,15 +166,26 @@ async def seed_tenant_defaults(
 
     already_subscribed = await BillingService.has_any_subscription(session, tenant_id)
     if include_subscription and not already_subscribed:
-        if not await BillingService.plan_exists(session, DEFAULT_PLAN_CODE):
+        # F16: a signup that came from a pricing card trials on that plan
+        # (resolved by billing: unknown / contact-sales-only codes fall back
+        # to starter). Without a requested plan this is just the default.
+        effective_plan = await BillingService.resolve_signup_plan(session, plan_code)
+        if plan_code and effective_plan != plan_code:
+            logger.warning(
+                "tenant.seed_plan_fallback tenant=%s requested=%s effective=%s",
+                tenant_id,
+                plan_code,
+                effective_plan,
+            )
+        if not await BillingService.plan_exists(session, effective_plan):
             logger.warning(
                 "tenant.seed_skipped_subscription tenant=%s reason=plan_missing code=%s",
                 tenant_id,
-                DEFAULT_PLAN_CODE,
+                effective_plan,
             )
         else:
             await BillingService.start_trial(
-                session, tenant_id, plan_code=DEFAULT_PLAN_CODE, days=DEFAULT_TRIAL_DAYS
+                session, tenant_id, plan_code=effective_plan, days=DEFAULT_TRIAL_DAYS
             )
             created["subscription"] = True
 

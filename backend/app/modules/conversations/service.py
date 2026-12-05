@@ -7,6 +7,7 @@ ingest at the service level as well as the DB unique constraint).
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import UTC, datetime
 
@@ -16,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.consent import MARKETING_PURPOSE, evaluate_outbound_consent
 from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.core.guardrails import AI_SENDER_TYPES, default_guardrail
-from app.modules.conversations.media import MediaService, MediaStorage
+from app.modules.conversations.media import MediaService, MediaStorage, is_safe_media_url
 from app.modules.conversations.models import (
     CONVERSATION_STATUSES,
     Assignment,
@@ -32,6 +33,8 @@ from app.modules.conversations.policy import (
     ad_window_state,
     template_language,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class ConversationService:
@@ -174,6 +177,20 @@ class ConversationService:
         media_storage: MediaStorage | None = None,
     ) -> Message:
         conversation = await ConversationService.get(session, tenant_id, conversation_id)
+        # F22: a stored media URL is sender-controlled, and the inbox renders
+        # it as <img>/<video>/<a>. Drop anything that is not an https: URL
+        # (provider media, the app's own signed URLs) or an internal s3: URL
+        # (outbound staff media, resolved by the send worker — it never
+        # reaches the browser). Dropping, not refusing: a webhook that
+        # carries a hostile URL must not fail the whole ingest, and a message
+        # left with neither body nor media still fails the check below.
+        if media_url is not None and not is_safe_media_url(media_url):
+            logger.warning(
+                "conversations.unsafe_media_url_dropped conversation=%s scheme=%s",
+                conversation_id,
+                (media_url.split(":", 1)[0] if ":" in media_url else "?")[:16],
+            )
+            media_url = None
         if not body and not media_url and not template_name:
             raise ValidationError("message needs body, media or a template")
 

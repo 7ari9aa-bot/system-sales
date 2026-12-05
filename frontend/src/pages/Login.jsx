@@ -75,7 +75,6 @@ export default function Login() {
         </>
       }
     >
-            <div className="auth-divider"><span>{tx(c("أو", "or"), locale)}</span></div>
       {error && <div className="auth-error" dir="auto">{error}</div>}
       {!challengeId ? <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-2">

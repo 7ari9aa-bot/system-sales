@@ -106,6 +106,7 @@ async def register(
             visitor_id=body.visitor_id,
             country_code=body.country_code,
             terms_accepted=body.terms_accepted,
+            plan_code=body.plan_code,
             offer_activity_setup=True,
         )
     except service.EmailAlreadyRegistered:

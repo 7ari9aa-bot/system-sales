@@ -197,7 +197,7 @@ def _bucket_for(path: str) -> tuple[str, int]:
         return "auth", AUTH_LIMIT
     if path.startswith("/webchat/") or path.startswith("/webhooks/"):
         return "public", PUBLIC_LIMIT
-    if path == "/public/telemetry":
+    if path == "/public/telemetry" or path == "/public/contact-leads":
         # Anonymous WRITE ingress: the tightest anonymous bucket. 300/window
         # of unauthenticated DB inserts was a disk-fill vector (deep review
         # round 3); a real site's page views per IP per 5 minutes stay far

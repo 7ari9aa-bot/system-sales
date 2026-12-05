@@ -19,6 +19,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.catalog.models import Product, ProductVariant
 from app.modules.inventory.models import (
     InventoryBalance,
     InventoryMovement,
@@ -26,6 +27,7 @@ from app.modules.inventory.models import (
     InventoryTransfer,
     InventoryTransferLine,
     VariantStockSetting,
+    Warehouse,
 )
 from app.modules.inventory.services.valuation import ValuationService
 
@@ -188,10 +190,55 @@ class InventoryReportingService:
             available = max(0, on_hand - quarantined - reserved)
 
             if available <= pol.min_stock:
+                # The alert is read by people, in a notification and on the
+                # low-stock screen — it carries the names, not just the ids.
+                # A notification that says "Variant <uuid> in warehouse
+                # <uuid>" is noise nobody can act on.
+                variant = (
+                    await session.execute(
+                        select(ProductVariant).where(
+                            ProductVariant.tenant_id == tenant_id,
+                            ProductVariant.id == pol.variant_id,
+                        )
+                    )
+                ).scalar_one_or_none()
+                product = None
+                if variant is not None:
+                    product = (
+                        await session.execute(
+                            select(Product).where(
+                                Product.tenant_id == tenant_id,
+                                Product.id == variant.product_id,
+                            )
+                        )
+                    ).scalar_one_or_none()
+                warehouse = (
+                    await session.execute(
+                        select(Warehouse).where(
+                            Warehouse.tenant_id == tenant_id,
+                            Warehouse.id == pol.warehouse_id,
+                        )
+                    )
+                ).scalar_one_or_none()
+                if product is not None:
+                    detail = variant.title
+                    if not detail and variant.option_values:
+                        detail = ", ".join(
+                            f"{k} {v}" for k, v in sorted(variant.option_values.items())
+                        )
+                    variant_label = f"{product.title} — {detail}" if detail else product.title
+                elif variant is not None:
+                    variant_label = variant.title or variant.sku or "Unknown variant"
+                else:
+                    variant_label = "Unknown variant"
                 alerts.append(
                     {
                         "variant_id": str(pol.variant_id),
                         "warehouse_id": str(pol.warehouse_id),
+                        "variant_label": variant_label,
+                        "warehouse_name": (
+                            warehouse.name if warehouse is not None else "Unknown warehouse"
+                        ),
                         "available": available,
                         "min_stock": pol.min_stock,
                         "deficit": pol.min_stock - available,

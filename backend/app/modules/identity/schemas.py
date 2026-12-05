@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, mo
 # Same shape the telemetry ingest accepts (platform/services/telemetry.py). Always
 # used with fullmatch: a "$" anchor would let a trailing newline through.
 _VISITOR_ID_RE = re.compile(r"[A-Za-z0-9_-]{8,64}")
+_PLAN_CODE_RE = re.compile(r"[a-z0-9-]{1,31}")
 
 
 class RegisterRequest(BaseModel):
@@ -52,6 +53,18 @@ class RegisterRequest(BaseModel):
     shop_name: str | None = Field(default=None, max_length=255)
     country_code: str | None = Field(default=None, max_length=2)
     terms_accepted: bool | None = None
+    # F16: the pricing plan the visitor picked (?plan=<code> on the pricing
+    # page). Carried to the tenant's trial; an unknown code falls back to
+    # starter in billing, and a malformed one is DROPPED, never a reason to
+    # refuse a signup — a stale pricing link must not break registration.
+    plan_code: str | None = Field(default=None, max_length=31)
+
+    @field_validator("plan_code", mode="before")
+    @classmethod
+    def _drop_bad_plan_code(cls, value):
+        if value is None:
+            return None
+        return value if isinstance(value, str) and _PLAN_CODE_RE.fullmatch(value) else None
 
     @field_validator("shop_name", mode="before")
     @classmethod

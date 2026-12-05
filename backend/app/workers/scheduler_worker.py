@@ -1203,9 +1203,9 @@ async def _handle_low_stock_alerts(session, tenant_id, payload: dict) -> dict:
                 kind="low_stock",
                 title="Low stock alert",
                 body=(
-                    f"Variant {alert['variant_id']} in warehouse "
-                    f"{alert['warehouse_id']} is at {alert['available']} "
-                    f"(min: {alert['min_stock']})."
+                    f"{alert.get('variant_label') or alert['variant_id']} in "
+                    f"{alert.get('warehouse_name') or alert['warehouse_id']} "
+                    f"is at {alert['available']} (min: {alert['min_stock']})."
                 ),
                 payload=alert,
                 dedup_key=dedup,

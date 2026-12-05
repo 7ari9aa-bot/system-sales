@@ -258,7 +258,40 @@ class TenantStatusOut(BaseModel):
 
     id: uuid.UUID
     lifecycle_state: str
-    is_active: bool
+
+
+# ------------------------------------------------------- contact leads (F7/F8)
+
+
+class ContactLeadRowOut(BaseModel):
+    """One public-website intake row. Platform-level, not tenant data (§160
+    forbids tenant data on this plane — a lead has no tenant at all)."""
+
+    id: uuid.UUID
+    kind: str
+    email: str
+    name: str | None = None
+    topic: str | None = None
+    message: str | None = None
+    locale: str | None = None
+    country: str | None = None
+    source_url: str | None = None
+    status: str
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class ContactLeadListOut(BaseModel):
+    """A page of intake rows, newest first."""
+
+    items: list[ContactLeadRowOut]
+    total: int
+    limit: int
+    offset: int
+
+
+class ContactLeadStatusIn(BaseModel):
+    status: Literal["new", "contacted", "qualified", "converted", "lost"]
 
 
 # ------------------------------------------------- webhook DLQ (§24)

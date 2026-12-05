@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils";
 import { IgHeart, IgReply } from "@/components/instagram/igIcons";
 import { instagramKind } from "./messageKind";
 import { AudioBody, CardBody, DeletedBody, FileBody, HeartBody, ImageBody, StickerBody, UnsupportedBody, VideoBody } from "./InstagramBodies";
+import { safeMediaUrl } from "@/lib/safeMediaUrl";
 
 const SEEN = { en: "Seen", ar: "تمت المشاهدة" };
 // Instagram's Send API lets a business react with the heart only.
@@ -20,17 +21,26 @@ export function InstagramBubble({ m, th, lang = "ar", showSeen = false, onOpenIm
   const text = String(m.text || "").trim();
   const caption = kind === "text" || kind === "deleted" || kind === "unsupported" || kind === "heart" || kind === "sticker" ? "" : text;
 
+  // F22: a stored media URL is sender-controlled — only https: (the app's
+  // own signed URLs) and blob: (local upload previews) may be rendered.
+  // An unsafe URL renders the "unsupported" body, never an <img>/<video>.
+  // File links stay on the existing https-only safeHttps guard (FileBody).
+  const mediaSrc = safeMediaUrl(m.mediaUrl);
+  const mediaBody = (kind === "sticker" || kind === "image" || kind === "video" || kind === "voice") && !mediaSrc
+    ? <UnsupportedBody lang={lang} />
+    : null;
+
   let body;
   if (kind === "deleted") body = <DeletedBody lang={lang} />;
-  else if (kind === "unsupported") body = <UnsupportedBody lang={lang} />;
+  else if (kind === "unsupported" || mediaBody) body = mediaBody || <UnsupportedBody lang={lang} />;
   else if (kind === "heart") body = <HeartBody />;
-  else if (kind === "sticker") body = <StickerBody src={m.mediaUrl} />;
-  else if (kind === "image") body = <ImageBody src={m.mediaUrl} lang={lang} onOpen={onOpenImage && (() => onOpenImage(m.id))} />;
-  else if (kind === "video") body = <VideoBody src={m.mediaUrl} lang={lang} />;
-  else if (kind === "voice") body = <AudioBody src={m.mediaUrl} lang={lang} />;
+  else if (kind === "sticker") body = <StickerBody src={mediaSrc} />;
+  else if (kind === "image") body = <ImageBody src={mediaSrc} lang={lang} onOpen={onOpenImage && (() => onOpenImage(m.id))} />;
+  else if (kind === "video") body = <VideoBody src={mediaSrc} lang={lang} />;
+  else if (kind === "voice") body = <AudioBody src={mediaSrc} lang={lang} />;
   else if (kind === "file") body = <FileBody src={m.mediaUrl} label={m.fileName} lang={lang} />;
   else if (kind === "share" || kind === "story_reply" || kind === "story_mention") {
-    const preview = m.mediaUrl && /\.(jpe?g|png|webp|gif)(\?|$)/i.test(m.mediaUrl) ? <img src={m.mediaUrl} alt="" loading="lazy" className="h-full w-full object-cover" /> : null;
+    const preview = mediaSrc && /\.(jpe?g|png|webp|gif)(\?|$)/i.test(mediaSrc) ? <img src={mediaSrc} alt="" loading="lazy" className="h-full w-full object-cover" /> : null;
     body = <CardBody card={m.card} kind={kind} lang={lang} preview={preview} />;
   } else body = <span dir="auto" className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{text}</span>;
 

@@ -33,6 +33,9 @@ const BRANCH_OPTIONS = [
 export default function Register() {
   const [searchParams] = useSearchParams();
   const sectorFromUrl = searchParams.get("sector") || searchParams.get("app") || "apparel";
+  // F16: the pricing plan the visitor picked (?plan=<code>). Carried through
+  // registerPayload to the tenant's trial; the server resolves it.
+  const planFromUrl = searchParams.get("plan") || "";
 
   const locale = (() => { try { return window.localStorage.getItem("fh_locale") === "en" ? "en" : "ar" } catch { return "ar" } })();
   const [fullName, setFullName] = useState("");
@@ -93,10 +96,17 @@ export default function Register() {
       setError(tx(c("يرجى إدخال رقم الهاتف / الواتساب للتواصل وتفعيل الحساب", "Please enter your phone/WhatsApp number"), locale));
       return;
     }
+    // F18: a not-yet-live sector cannot be picked in the list, but the URL
+    // can still carry one (?sector=restaurants) — refuse it here with the
+    // waitlist pointer instead of registering into an apparel-only dashboard.
+    if (!SECTORS.some((s) => s.id === sector && s.live)) {
+      setError(tx(c("هذا القطاع قريباً — سجّل بريدك في قائمة الانتظار من صفحة تواصل مع المبيعات.", "This sector is coming soon — leave your email on the waitlist from the contact sales page."), locale));
+      return;
+    }
     setLoading(true);
     try {
       localStorage.setItem("fihrist_active_sector", sector);
-      await register(registerPayload({ email, password, captchaToken, shopName, country, terms, fullName, phone, sector, branches }));
+      await register(registerPayload({ email, password, captchaToken, shopName, country, terms, fullName, phone, sector, branches, plan: planFromUrl }));
       await login(email, password);
       window.location.href = safeReturnTo();
     } catch (err) {
@@ -156,7 +166,7 @@ export default function Register() {
 
         {/* Email */}
         <div className="space-y-1.5">
-          <Label htmlFor="email" dir="auto" className="text-xs font-semibold">{tx(c("البريد الإلكتروني (جيميل)", "Email / Gmail"), locale)}</Label>
+          <Label htmlFor="email" dir="auto" className="text-xs font-semibold">{tx(c("البريد الإلكتروني", "Email"), locale)}</Label>
           <div className="relative">
             <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
             <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className="auth-input pl-9 text-xs sm:text-sm h-10" required />
@@ -177,11 +187,15 @@ export default function Register() {
           <Label htmlFor="sector" dir="auto" className="text-xs font-semibold">{tx(c("القطاع / التطبيق المختار", "Business Sector / App"), locale)}</Label>
           <select id="sector" value={sector} onChange={(e) => setSector(e.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-xs sm:text-sm">
             {SECTORS.map((s) => (
-              <option key={s.id} value={s.id}>
+              <option key={s.id} value={s.id} disabled={!s.live}>
                 {locale === "en" ? s.labelEn : s.labelAr}
               </option>
             ))}
           </select>
+          <p className="text-[11px] text-muted-foreground">
+            {tx(c("قطاعك غير متاح بعد؟ تواصل معنا من صفحة المبيعات وسنخبرك عند الإطلاق.", "Your sector isn't live yet? Reach us from the sales page and we'll tell you at launch."), locale)}{" "}
+            <Link to="/contact-sales" className="auth-link">{tx(c("تواصل مع المبيعات", "Contact sales"), locale)}</Link>
+          </p>
         </div>
 
         {/* Number of branches */}
