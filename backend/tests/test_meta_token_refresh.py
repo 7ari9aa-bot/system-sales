@@ -194,6 +194,46 @@ async def test_a_failed_legacy_refresh_never_mirrors_the_fabricated_expiry(
     assert saved["_meta"]["refresh_status"] == "unsupported_legacy_token"
 
 
+async def test_the_sweep_skips_int_valued_expiry_rows(monkeypatch) -> None:
+    """Pre-existing rows that stored raw expires_in seconds: parse says
+    "unknown", and _due requires a str, so the row can never become due —
+    the sweep must skip it without ever calling Meta (only a reconnect can
+    record a real expiry)."""
+    from app.modules.platform.services.secrets import IntegrationCredentialsService
+
+    now = datetime.now(UTC)
+    integration = Integration(provider="instagram", credentials={})
+    session = SimpleNamespace(flush=lambda: None)
+
+    async def flush():
+        return None
+
+    session.flush = flush
+    credentials = {
+        "api_key": "page-token",
+        "_meta": {
+            "refreshable": True,
+            # Raw seconds, not an ISO timestamp — due yesterday, in seconds.
+            "expires_at": int((now - timedelta(days=1)).timestamp()),
+            "source_access_token": "user-token",
+            "page_id": "page-1",
+        },
+    }
+
+    async def decrypt(_session, _integration):
+        return credentials.copy()
+
+    monkeypatch.setattr(IntegrationCredentialsService, "decrypt", decrypt)
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        raise AssertionError("an int-valued expiry must never reach Meta")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        changed = await refresh.refresh_integration(session, integration, client)
+
+    assert changed is False
+
+
 async def test_refresh_integration_rotates_whatsapp_credential(monkeypatch) -> None:
     from app.modules.platform.services.secrets import IntegrationCredentialsService
 

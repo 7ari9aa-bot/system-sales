@@ -46,7 +46,10 @@ def token_state(expires_at: object, *, now: datetime | None = None) -> str:
 
     "unknown" is a real state, not a missing one: rows connected before the
     expiry was recorded, and rows whose stored value is not an ISO timestamp,
-    report it until a refresh (or a reconnect) records a real expiry.
+    report it until a reconnect records a real expiry. A refresh cannot
+    rescue them — the sweep only schedules from an ISO string (see
+    ``_due`` in meta_token_refresh), so a row holding raw ``expires_in``
+    seconds stays unknown forever, however close the number is to now.
     """
     expiry = parse_token_expiry(expires_at)
     if expiry is None:

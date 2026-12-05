@@ -47,6 +47,14 @@ def test_token_state_expired_in_the_past():
     assert token_state(_iso(past)) == "expired"
 
 
+def test_token_state_boundaries_are_exact():
+    now = datetime.now(UTC)
+    # Exactly at the refresh window's edge: still inside it.
+    assert token_state(_iso(now + TOKEN_EXPIRING_SOON), now=now) == "expiring_soon"
+    # Exactly now: expired, not expiring soon.
+    assert token_state(_iso(now), now=now) == "expired"
+
+
 def test_token_state_unknown_without_a_usable_date():
     assert token_state(None) == "unknown"
     assert token_state("") == "unknown"
