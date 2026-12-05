@@ -44,6 +44,7 @@ from app.modules.ai.providers import (
     MultimodalEmbeddingProvider,
     RerankerProvider,
 )
+from app.modules.ai.usage import PLATFORM_BUCKET, book_usage_best_effort
 
 # Budget management & financial guardrails (Section 42): the implementation
 # lives in budget.py; the gateway is the surface runtime, the message worker
@@ -666,6 +667,18 @@ class AIGateway:
                     status=status,
                 )
             )
+            # §42 ledger: the reservation above only HOLDS budget; the spend itself lands in
+            # ai_usage here, or the cap and the usage summary never see it (the runner books
+            # only its own chat calls). Best effort: a booking failure must not cost the caller
+            # its vectors.
+            await book_usage_best_effort(
+                session,
+                tenant_id,
+                agent_id=PLATFORM_BUCKET,
+                tokens_in=estimated_tokens,
+                tokens_out=0,
+                cost=estimated,
+            )
             # §42 settle: release the hold whether the call succeeded or not.
             try:
                 await asyncio.shield(settle_reservation(session, reservation_id))
@@ -802,6 +815,16 @@ class AIGateway:
                     status=status,
                 )
             )
+            # §42 ledger: same as embed() — the reservation only holds budget; the spend lands
+            # in ai_usage here, or vision spend stays invisible to the cap and the usage card.
+            await book_usage_best_effort(
+                session,
+                tenant_id,
+                agent_id=PLATFORM_BUCKET,
+                tokens_in=estimated_tokens,
+                tokens_out=0,
+                cost=estimated,
+            )
             try:
                 await asyncio.shield(settle_reservation(session, reservation_id))
                 await asyncio.shield(session.flush())
@@ -895,6 +918,16 @@ class AIGateway:
                     latency_ms=latency_ms,
                     status=status,
                 )
+            )
+            # §42 ledger: same as embed() — the reservation only holds budget; the spend lands
+            # in ai_usage here, or rerank spend stays invisible to the cap and the usage card.
+            await book_usage_best_effort(
+                session,
+                tenant_id,
+                agent_id=PLATFORM_BUCKET,
+                tokens_in=estimated_tokens,
+                tokens_out=0,
+                cost=estimated,
             )
             try:
                 await asyncio.shield(settle_reservation(session, reservation_id))
