@@ -18,7 +18,7 @@ export default function SalesReportSection({ rows }) {
     { key: "date", header: "التاريخ", render: (r) => <span className={CELL_MAIN}>{fmtDate(r.date)}</span> },
     { key: "invoices", header: "عدد الفواتير", align: "center", render: (r) => <span className={CELL_NUM}>{fmtInt(r.invoices)}</span> },
     { key: "pieces", header: "القطع المباعة", align: "center", render: (r) => <span className={CELL_NUM}>{fmtInt(r.pieces)}</span> },
-    { key: "gross", header: "إجمالي المبيعات", align: "end", render: (r) => <span className={CELL_NUM}>{fmtMoney(r.gross)}</span> },
+    { key: "gross", header: "الإجمالي قبل الخصم", align: "end", render: (r) => <span className={CELL_NUM}>{fmtMoney(r.gross)}</span> },
     { key: "discount", header: "الخصومات", align: "end", render: (r) => <span className={`${CELL_NUM} text-amber-600`}>{fmtMoney(r.discount)}</span> },
     { key: "returns", header: "المرتجعات", align: "end", render: (r) => <span className={`${CELL_NUM} text-rose-600`}>{fmtMoney(r.returns)}</span> },
     { key: "net", header: "صافي المبيعات", align: "end", render: (r) => <span className={CELL_ACCENT}>{fmtMoney(r.net)}</span> },
@@ -41,7 +41,7 @@ export default function SalesReportSection({ rows }) {
       columns={columns}
       rows={rows}
       totals={totals}
-      footnote={`عدد الأيام: ${rows.length} • متوسط قيمة الفاتورة: ${fmtMoney(sum.invoices ? sum.net / sum.invoices : 0)}`}
+      footnote={`عدد الأيام: ${rows.length} • متوسط قيمة الفاتورة: ${fmtMoney(sum.invoices ? sum.net / sum.invoices : 0)} • الإجمالي قبل الخصم − الخصومات = ما دفعه العملاء فعلاً، وهو نفس رقم «إجمالي الفواتير (بعد الخصم)» في تقرير Z`}
     />
   );
 }

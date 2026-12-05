@@ -29,6 +29,17 @@ function percentDelta(current, previous) {
   return ((now - before) / Math.abs(before)) * 100;
 }
 
+/**
+ * Return rate for one window, in percent with one decimal: refunded / gross. Null when
+ * nothing was sold — a rate over zero sales is not 0%, it does not exist.
+ */
+export function refundRatePct(gross, refunded) {
+  const g = Number(gross);
+  const r = Number(refunded);
+  if (!Number.isFinite(g) || !Number.isFinite(r) || g <= 0) return null;
+  return Math.round((r / g) * 1000) / 10;
+}
+
 /** أرقام المبيعات الحقيقية لآخر 30 يومًا من read models السيرفر:
  *  GET /analytics/dashboard للبيانات المساندة وGET /analytics/overview
  *  للمبيعات اليومية، محسوبة حسب المنطقة الزمنية لإعداد المتجر. */
@@ -124,6 +135,10 @@ export default function useSalesStats() {
     }));
     return {
       netSales: overview == null ? null : Number(overview.net_revenue ?? 0),
+      // The same window's gross and refunded totals, so a rate is never a guess: the
+      // Analytics page used to print a hard-coded 2.1% while the till had refunded ~24%.
+      grossRevenue: overview == null ? null : Number(overview.gross_revenue ?? 0),
+      refundedAmount: overview == null ? null : Number(overview.refunded_amount ?? 0),
       netSalesDelta: before ? percentDelta(overview?.net_revenue, before.net_revenue) : null,
       orders: overview == null ? null : overview.orders_count ?? 0,
       ordersDelta: before ? percentDelta(overview?.orders_count, before.orders_count) : null,
