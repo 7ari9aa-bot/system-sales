@@ -144,6 +144,57 @@ class HierarchyService:
         return ws
 
     @staticmethod
+    async def create_standalone_workspace(
+        session, *, name: str, slug: str, owner_user_id: uuid.UUID
+    ) -> Workspace:
+        """Create a workspace that belongs to NO tenant yet (fe2026120313).
+
+        The workspace-model inversion's creation path: the workspace is the
+        top-level org, and stores attach to it later (``tenants.workspace_id``).
+        The owner gets the grant row in the same flush, so the workspace is
+        never ownerless.
+
+        No HTTP route calls this yet — a standalone workspace has no tenant
+        context, so no tenant-bound route can authorise it, and adding a route
+        needs the OpenAPI lock regenerated with Python 3.13 (not available in
+        this pass). Callers are the provisioning/admin paths, which run with
+        no tenant GUC bound: under a tenant-bound session the ``workspaces``
+        RLS WITH CHECK refuses a NULL tenant_id, by design.
+
+        The slug must be unique among standalone workspaces: the
+        ``uq_workspaces_tenant_slug`` constraint treats NULL tenant ids as
+        distinct, so the check below is what actually enforces it.
+        """
+        from app.modules.identity.models import Role, WorkspaceMembership
+
+        dup = (
+            await session.execute(
+                sa.select(Workspace.id).where(
+                    Workspace.tenant_id.is_(None), Workspace.slug == slug
+                )
+            )
+        ).scalar_one_or_none()
+        if dup is not None:
+            raise ConflictError("a standalone workspace with this slug already exists")
+        owner_role_id = (
+            await session.execute(sa.select(Role.id).where(Role.code == "owner"))
+        ).scalar_one_or_none()
+        ws = Workspace(tenant_id=None, owner_user_id=owner_user_id, name=name, slug=slug)
+        session.add(ws)
+        await session.flush()
+        session.add(
+            WorkspaceMembership(
+                workspace_id=ws.id,
+                user_id=owner_user_id,
+                tenant_id=None,
+                role_id=owner_role_id,
+                is_default=True,
+            )
+        )
+        await session.flush()
+        return ws
+
+    @staticmethod
     async def get_workspace(session, tenant_id: uuid.UUID, workspace_id: uuid.UUID) -> Workspace:
         return await HierarchyService._get_workspace(session, tenant_id, workspace_id)
 

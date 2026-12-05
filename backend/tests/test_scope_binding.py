@@ -135,6 +135,52 @@ async def test_resolve_scope_refuses_foreign_workspace(db: AsyncSession, tenant_
         )
 
 
+async def test_resolve_scope_accepts_standalone_workspace(
+    db: AsyncSession, tenant_ctx
+) -> None:
+    """Workspace-first (fe2026120313): a workspace that belongs to NO tenant
+    is usable from a member's tenant — the workspace is the org boundary, and
+    a store attaches to it, not the other way round."""
+    from app.modules.identity.services.hierarchy import HierarchyService
+
+    ws = await HierarchyService.create_standalone_workspace(
+        db, name="Standalone", slug=f"standalone-{uuid.uuid4().hex[:8]}",
+        owner_user_id=tenant_ctx.user.id,
+    )
+    assert ws.tenant_id is None
+    resolved = await resolve_scope(
+        db,
+        tenant_id=tenant_ctx.tenant_id,
+        user_id=tenant_ctx.user.id,
+        workspace_id=ws.id,
+    )
+    assert resolved == (ws.id, None)
+
+
+async def test_resolve_scope_accepts_workspace_that_owns_the_tenant(
+    db: AsyncSession, tenant_ctx
+) -> None:
+    """A workspace born in another tenant is usable here when THIS tenant is
+    one of its stores (``tenants.workspace_id``) — the multi-store case."""
+    other = Tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other")
+    db.add(other)
+    await db.flush()
+    await bind_tenant(db, other.id)
+    foreign_ws = await _seed_workspace(db, other.id)
+    await _grant(db, foreign_ws, tenant_ctx.user.id)
+    await bind_tenant(db, tenant_ctx.tenant_id)
+    tenant_ctx.tenant.workspace_id = foreign_ws.id
+    await db.flush()
+
+    resolved = await resolve_scope(
+        db,
+        tenant_id=tenant_ctx.tenant_id,
+        user_id=tenant_ctx.user.id,
+        workspace_id=foreign_ws.id,
+    )
+    assert resolved == (foreign_ws.id, None)
+
+
 async def test_resolve_scope_foreign_workspace_carries_workspace_unavailable_code(
     db: AsyncSession, tenant_ctx
 ) -> None:

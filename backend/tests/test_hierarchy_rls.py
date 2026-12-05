@@ -73,6 +73,34 @@ async def test_workspace_insert_for_a_foreign_tenant_is_refused(
     await _rebind(db, tenant_ctx.tenant_id)
 
 
+async def test_standalone_workspace_visible_only_to_its_members(
+    db: AsyncSession, tenant_ctx
+) -> None:
+    """fe2026120313: a workspace with no tenant is visible to a member (via
+    the membership row) and invisible to a stranger tenant — the RLS policy
+    no longer makes a tenant-less row visible to nobody or to everybody."""
+    from app.modules.identity.services.hierarchy import HierarchyService
+
+    ws = await HierarchyService.create_standalone_workspace(
+        db,
+        name="Standalone",
+        slug=f"standalone-{uuid.uuid4().hex[:8]}",
+        owner_user_id=tenant_ctx.user.id,
+    )
+    mine = (await db.execute(select(Workspace).where(Workspace.id == ws.id))).scalars().all()
+    assert [w.id for w in mine] == [ws.id]
+
+    # A stranger: a different tenant AND a different person (the membership
+    # is user-keyed, so rebinding the tenant alone would still show it to
+    # its owner — which is the correct behaviour for a member).
+    await _rebind(db, uuid.uuid4())
+    await db.execute(
+        text("SELECT set_config('app.user_id', :u, true)"), {"u": str(uuid.uuid4())}
+    )
+    rows = (await db.execute(select(Workspace).where(Workspace.id == ws.id))).scalars().all()
+    assert rows == [], "a stranger must not see a standalone workspace they hold no grant for"
+
+
 async def test_location_rows_are_isolated_two_levels_deep(db: AsyncSession, tenant_ctx) -> None:
     """locations carry tenant_id directly — the same guard must hold there too."""
     ws = Workspace(tenant_id=tenant_ctx.tenant_id, name="Ops", slug=f"ops-{uuid.uuid4().hex[:6]}")

@@ -323,15 +323,26 @@ async def resolve_scope(
             )
         return loc.workspace_id, loc.id
     if workspace_id is not None:
+        # Workspace-first (migration fe2026120313 — the workspace-model
+        # inversion): the workspace is the org boundary, the tenant is one of
+        # its stores. A workspace is usable from this tenant when ANY of
+        # these holds: it was born inside this tenant (legacy link), it
+        # belongs to no tenant yet (standalone), or this tenant is one of its
+        # stores (tenants.workspace_id). A workspace owned by another tenant
+        # is still a 403 — the membership check below is the second gate.
         ws = (
-            await session.execute(
-                select(Workspace).where(
-                    Workspace.id == workspace_id, Workspace.tenant_id == tenant_id
-                )
-            )
+            await session.execute(select(Workspace).where(Workspace.id == workspace_id))
         ).scalar_one_or_none()
         if ws is None:
             raise WorkspaceUnavailableError("workspace not available for this tenant")
+        if ws.tenant_id is not None and ws.tenant_id != tenant_id:
+            owning_tenant = (
+                await session.execute(
+                    select(Tenant.workspace_id).where(Tenant.id == tenant_id)
+                )
+            ).scalar_one_or_none()
+            if owning_tenant != ws.id:
+                raise WorkspaceUnavailableError("workspace not available for this tenant")
         await _require_workspace_membership(session, workspace_id=ws.id, user_id=user_id)
         return ws.id, None
     return None, None
