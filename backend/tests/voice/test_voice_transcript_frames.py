@@ -28,7 +28,12 @@ class TestTranscriptFrames:
         await _tell(recorder, "user", "كام قميص اتباع النهاردة؟")
 
         assert recorder.frames == [
-            {"type": "transcript", "role": "user", "text": "كام قميص اتباع النهاردة؟"}
+            {
+                "type": "transcript",
+                "status": "final",
+                "role": "user",
+                "text": "كام قميص اتباع النهاردة؟",
+            }
         ]
 
     async def test_the_answer_carries_its_own_role(self) -> None:

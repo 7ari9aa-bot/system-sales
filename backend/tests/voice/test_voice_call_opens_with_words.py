@@ -13,7 +13,7 @@
 from __future__ import annotations
 
 from app.modules.voice.application.voice_profile import (
-    VOICE_GREETING_INSTRUCTIONS,
+    VOICE_GREETING_INSTRUCTIONS_FEMININE,
     VOICE_ROLE_INSTRUCTIONS,
     ShopVoiceSettings,
     resolve_voice_profile,
@@ -27,7 +27,10 @@ def _egyptian(shop_name: str = "محل النور") -> str:
 
 
 def test_the_call_is_told_to_open_with_a_greeting() -> None:
-    assert VOICE_GREETING_INSTRUCTIONS in _egyptian(), (
+    # The default voice (marin) is feminine, so the greeting follows her
+    # presentation: the masculine form would tell a feminine voice to open
+    # with "أنا جاهز".
+    assert VOICE_GREETING_INSTRUCTIONS_FEMININE in _egyptian(), (
         "من غير سطر الترحيب الموديل بيفتح المكالمة بسكوت، والمتصل يقراها مكالمة مش شغالة"
     )
 
@@ -35,7 +38,7 @@ def test_the_call_is_told_to_open_with_a_greeting() -> None:
 def test_a_shop_with_no_row_still_opens_with_a_greeting() -> None:
     """الحساب اللي مالقاش له صف إعدادات لسه بياخد بروفايل — والبروفايل لازم يفتح بكلام."""
     instructions = resolve_voice_profile(ShopVoiceSettings()).instructions
-    assert VOICE_GREETING_INSTRUCTIONS in instructions
+    assert VOICE_GREETING_INSTRUCTIONS_FEMININE in instructions
 
 
 def test_the_role_says_the_prepared_answer_is_spoken_as_it_is() -> None:
@@ -49,7 +52,7 @@ def test_the_role_comes_before_the_dialect_and_the_greeting_after_it() -> None:
     """الترتيب مقصود: الدور الأول، والترحيب آخر حاجة عشان يفضل حاضر في أول الدور."""
     instructions = _egyptian()
     role_at = instructions.index(VOICE_ROLE_INSTRUCTIONS)
-    greeting_at = instructions.index(VOICE_GREETING_INSTRUCTIONS)
+    greeting_at = instructions.index(VOICE_GREETING_INSTRUCTIONS_FEMININE)
     dialect_at = instructions.index("اتكلم بالمصري")
     assert role_at < dialect_at < greeting_at
 
@@ -57,7 +60,9 @@ def test_the_role_comes_before_the_dialect_and_the_greeting_after_it() -> None:
 def test_the_shop_name_still_reaches_the_model_between_them() -> None:
     instructions = _egyptian("محل النور")
     assert instructions.index(VOICE_ROLE_INSTRUCTIONS) < instructions.index("محل النور")
-    assert instructions.index("محل النور") < instructions.index(VOICE_GREETING_INSTRUCTIONS)
+    assert instructions.index("محل النور") < instructions.index(
+        VOICE_GREETING_INSTRUCTIONS_FEMININE
+    )
 
 
 def test_an_english_shop_keeps_its_own_instructions() -> None:

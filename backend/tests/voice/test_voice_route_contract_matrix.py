@@ -24,6 +24,10 @@ MATRIX: dict[str, set[str]] = {
     "/voice/sessions/{session_id}/close": {"POST"},
     "/voice/sessions/{session_id}/transport": {"POST"},
     "/voice/sessions/{session_id}/stream-ticket": {"POST"},
+    # Voice picker (agent redesign): the catalog list and the per-voice preview.
+    # Same VoiceCtx gate as every other voice route (CanUseAI + analytics:read).
+    "/voice/voices": {"GET"},
+    "/voice/voices/{voice_id}/preview": {"POST"},
 }
 
 #: مسار السوكت مسوّى بتذكرة ستريم مش ببوابة الصلاحية، فبينفصل وبيتحرس بحاله.
