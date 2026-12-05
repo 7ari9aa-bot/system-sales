@@ -272,4 +272,19 @@ class TenantLifecycleService:
 
             await dispatch_tenant_reactivated_hooks(session, tenant.id)
         await session.flush()
+        if target == "deleted":
+            # "deleted" is terminal in both senses: the state flips AND the
+            # data goes. The 30-day retention already happened in the
+            # offboarding state (exportable there); once the platform moves
+            # the tenant to deleted, the offboarding delete removes every
+            # tenant-scoped row child-first (services/offboarding.py) and the
+            # tenant row itself. The deletion's own security event is removed
+            # with the tenant's other security events; the anonymised audit
+            # row (tenant_id NULL, legal retention) is the surviving record.
+            # The returned tenant is expunged so the router can still read
+            # the state it just set from memory — the row no longer exists.
+            from app.modules.identity.services.offboarding import delete_tenant
+
+            await delete_tenant(session, tenant_id)
+            session.expunge(tenant)
         return tenant

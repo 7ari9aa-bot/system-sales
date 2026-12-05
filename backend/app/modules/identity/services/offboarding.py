@@ -1,0 +1,304 @@
+"""Tenant offboarding delete — remove a tenant and ALL of its data.
+
+A plain ``DELETE FROM tenants`` does not work: intra-apparel foreign keys are
+``ON DELETE RESTRICT`` (``customer_accounts``, ``customer_ledger``,
+``pos_receipts``, ``pos_return_lines``, ``goods_receipt_lines``, ...), so the
+cascade stops at the first child. The delete therefore walks the tenant-scoped
+tables child-first, in a topological order derived LIVE from the FK graph
+(the same algorithm the one-off wipe used), retries tables that were blocked
+by a cycle, and only then deletes the tenant row.
+
+Two tables refuse DELETE outright and are handled by the SECURITY DEFINER
+function ``public.offboarding_delete_guarded_rows`` (migration
+fe2026120314): ``apparel.customer_ledger`` (append-only trigger) and
+``public.agent_versions`` (published-version immutability). The function is
+the ONLY place the triggers are ever disabled, it re-enables them even on
+failure, and normal operations never call it — the triggers stay fully
+enforced for every other write.
+
+Deliberate exceptions to "delete everything":
+
+* ``audit_logs`` is legal retention (§56 — "never hard-delete"): its rows
+  are ANONYMISED (``tenant_id`` → NULL, inside the guarded function), never
+  deleted, so the trail survives without pointing at the tenant.
+* ``refresh_tokens`` ARE deleted (a deleted tenant must have no live
+  session). They are deleted while the tenant row still exists: their FK is
+  ``ON DELETE SET NULL``, so deleting the tenant first would strand them
+  as NULL-tenant orphans no query could attribute.
+* A workspace shared with another live tenant is NOT deleted: it is
+  detached from this tenant (``tenant_id`` → NULL) and survives for the
+  other store. Only workspaces no other tenant points at are removed.
+* ``users`` are global and are never deleted by a tenant offboarding — a
+  person may belong to other tenants. Removing a person is account closure,
+  not tenant offboarding.
+
+Services never commit: the caller owns the transaction, and this function
+only flushes. A failure anywhere raises, and the caller's rollback undoes
+every row (and any trigger disable, which is transactional).
+"""
+
+from __future__ import annotations
+
+import re
+import uuid
+from collections import defaultdict, deque
+
+import sqlalchemy as sa
+from sqlalchemy.ext.asyncio import AsyncSession
+
+#: Tables the generic topological delete must not touch directly: their rows
+#: are removed by the guarded function (trigger override), and the audit
+#: table is anonymised rather than deleted.
+_GUARDED_TABLES: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("apparel", "customer_ledger"),
+        ("public", "agent_versions"),
+    }
+)
+_SKIPPED_TABLES: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("public", "audit_logs"),  # anonymised by the guarded function, not deleted
+        ("public", "workspaces"),  # shared-workspace rule below; deleted separately
+    }
+)
+
+_NAME = re.compile(r"^[a-z_][a-z0-9_]*$")
+
+
+def _qualified(schema: str, table: str) -> str:
+    """A schema-qualified name from catalog data — never from user input."""
+    if not _NAME.match(schema) or not _NAME.match(table):
+        raise ValueError(f"unexpected table name: {schema}.{table}")
+    return f"{schema}.{table}"
+
+
+async def tenant_scoped_tables(session: AsyncSession) -> list[tuple[str, str]]:
+    """Every base table in ``public``/``apparel`` with a ``tenant_id`` column.
+
+    This is the orphan census too: a table with a ``tenant_id`` column but no
+    FK to ``tenants`` (``agent_versions``, ``chart_of_accounts``,
+    ``financial_entries``, ``webhook_events``, ...) is found here, not by
+    remembering its name — so a table added later is cleaned up, not missed.
+    """
+    rows = (
+        await session.execute(
+            sa.text(
+                """
+                SELECT table_schema, table_name
+                FROM information_schema.tables
+                WHERE table_schema IN ('public', 'apparel')
+                  AND table_type = 'BASE TABLE'
+                  AND EXISTS (
+                      SELECT 1 FROM information_schema.columns c
+                      WHERE c.table_schema = tables.table_schema
+                        AND c.table_name = tables.table_name
+                        AND c.column_name = 'tenant_id')
+                ORDER BY table_schema, table_name
+                """
+            )
+        )
+    ).all()
+    return [(row[0], row[1]) for row in rows]
+
+
+async def delete_order(session: AsyncSession) -> list[tuple[str, str]]:
+    """Tenant-scoped tables, children before parents (Kahn on the FK graph).
+
+    An edge child → parent exists for every FK between two scoped tables;
+    self-loops are ignored (a single-statement delete handles them) and
+    cycles are appended at the end in catalog order — the delete passes
+    retry those tables, which is what resolves a cycle one row at a time.
+    """
+    nodes = await tenant_scoped_tables(session)
+    node_set = set(nodes)
+    edges = (
+        await session.execute(
+            sa.text(
+                """
+                SELECT n.nspname AS cs, c.relname AS ct,
+                       rn.nspname AS ps, rc.relname AS pt
+                FROM pg_constraint k
+                JOIN pg_class c ON c.oid = k.conrelid
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                JOIN pg_class rc ON rc.oid = k.confrelid
+                JOIN pg_namespace rn ON rn.oid = rc.relnamespace
+                WHERE k.contype = 'f'
+                  AND n.nspname IN ('public', 'apparel')
+                  AND rn.nspname IN ('public', 'apparel')
+                """
+            )
+        )
+    ).all()
+    children: dict[tuple[str, str], set[tuple[str, str]]] = defaultdict(set)
+    indeg: dict[tuple[str, str], int] = {node: 0 for node in nodes}
+    for edge in edges:
+        child = (edge[0], edge[1])
+        parent = (edge[2], edge[3])
+        if child in node_set and parent in node_set and child != parent:
+            if parent not in children[child]:
+                children[child].add(parent)
+                indeg[parent] += 1
+    queue: deque[tuple[str, str]] = deque(n for n in nodes if indeg[n] == 0)
+    order: list[tuple[str, str]] = []
+    remaining_indeg = dict(indeg)
+    while queue:
+        node = queue.popleft()
+        order.append(node)
+        for parent in children[node]:
+            remaining_indeg[parent] -= 1
+            if remaining_indeg[parent] == 0:
+                queue.append(parent)
+    order.extend(n for n in nodes if n not in order)
+    return order
+
+
+async def _delete_where_tenant(
+    session: AsyncSession, schema: str, table: str, tenant_id: uuid.UUID
+) -> int:
+    result = await session.execute(
+        sa.text(f"DELETE FROM {_qualified(schema, table)} WHERE tenant_id = :tid"),
+        {"tid": tenant_id},
+    )
+    return int(result.rowcount or 0)
+
+
+async def delete_tenant(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
+    """Delete a tenant and all of its data. Returns a per-table summary.
+
+    Raises on the first table that still refuses after three passes — the
+    caller rolls back, so a half-deleted tenant cannot exist. Callers must
+    hold the tenant row locked (``TenantLifecycleService.get(for_update=True)``
+    does) so no writer lands rows for it mid-delete.
+    """
+    exists = (
+        await session.execute(
+            sa.text("SELECT 1 FROM public.tenants WHERE id = :tid"), {"tid": tenant_id}
+        )
+    ).scalar_one_or_none()
+    if exists is None:
+        raise ValueError(f"tenant not found: {tenant_id}")
+
+    deleted: dict[str, int] = {}
+    order = [
+        node
+        for node in await delete_order(session)
+        if node not in _GUARDED_TABLES and node not in _SKIPPED_TABLES
+    ]
+
+    # Passes 1–3: child-first deletes; a table blocked by a cycle (or by a
+    # guarded row) is retried, and only a table that still refuses after the
+    # third pass fails the offboarding. Each table deletes inside a SAVEPOINT:
+    # a refused DELETE aborts its own statement, and without the savepoint
+    # the whole transaction would be unusable for the next table.
+    failed: list[tuple[str, str]] = list(order)
+    for _attempt in range(1, 4):
+        still_failed: list[tuple[str, str]] = []
+        for schema, table in failed:
+            try:
+                async with session.begin_nested():
+                    count = await _delete_where_tenant(session, schema, table, tenant_id)
+                deleted[f"{schema}.{table}"] = deleted.get(f"{schema}.{table}", 0) + count
+            except sa.exc.SQLAlchemyError:
+                still_failed.append((schema, table))
+        failed = still_failed
+        if not failed:
+            break
+        if _attempt == 1:
+            # The guarded rows may be what blocks a table: remove them, then
+            # retry the failures before giving up.
+            await _delete_guarded_rows(session, tenant_id)
+    if failed:
+        raise RuntimeError(
+            "offboarding delete refused by: "
+            + ", ".join(f"{schema}.{table}" for schema, table in failed)
+        )
+
+    # The guarded rows, if the passes never needed them (a tenant with no
+    # ledger rows still has its audit rows to anonymise).
+    await _delete_guarded_rows(session, tenant_id)
+
+    # Workspaces: delete only the ones no other tenant points at. A workspace
+    # shared with a live tenant is detached instead (tenant_id → NULL) and
+    # survives for the other store — deleting it would strand that store.
+    shared = (
+        await session.execute(
+            sa.text(
+                """
+                SELECT DISTINCT workspace_id FROM public.tenants
+                WHERE id != :tid AND workspace_id IS NOT NULL
+                """
+            ),
+            {"tid": tenant_id},
+        )
+    ).scalars().all()
+    shared_ids = {str(w) for w in shared}
+    workspace_rows = (
+        await session.execute(
+            sa.text("SELECT id FROM public.workspaces WHERE tenant_id = :tid"),
+            {"tid": tenant_id},
+        )
+    ).scalars().all()
+    for ws_id in workspace_rows:
+        if str(ws_id) in shared_ids:
+            await session.execute(
+                sa.text("UPDATE public.workspaces SET tenant_id = NULL WHERE id = :wid"),
+                {"wid": ws_id},
+            )
+        else:
+            await session.execute(
+                sa.text("DELETE FROM public.workspaces WHERE id = :wid"), {"wid": ws_id}
+            )
+            deleted["public.workspaces"] = deleted.get("public.workspaces", 0) + 1
+
+    await session.execute(
+        sa.text("DELETE FROM public.tenants WHERE id = :tid"), {"tid": tenant_id}
+    )
+    await session.flush()
+
+    leftovers = await verify_no_orphans(session, tenant_id)
+    if leftovers:
+        raise RuntimeError(f"offboarding delete left orphan rows: {leftovers}")
+    return {"tenant_id": str(tenant_id), "deleted": deleted}
+
+
+async def _delete_guarded_rows(session: AsyncSession, tenant_id: uuid.UUID) -> None:
+    """The trigger-override step, and the audit anonymisation (one call)."""
+    await session.execute(
+        sa.text("SELECT public.offboarding_delete_guarded_rows(:tid)"), {"tid": tenant_id}
+    )
+
+
+async def verify_no_orphans(session: AsyncSession, tenant_id: uuid.UUID) -> dict[str, int]:
+    """Rows still pointing at ``tenant_id`` after a delete, per table.
+
+    ``audit_logs`` is excluded by design: its rows survive anonymised
+    (``tenant_id`` NULL, legal retention), so they never point at the tenant.
+    An empty dict is a clean delete; anything else is a bug in the delete
+    path, and ``delete_tenant`` raises on it.
+    """
+    remaining: dict[str, int] = {}
+    for schema, table in await tenant_scoped_tables(session):
+        if (schema, table) == ("public", "audit_logs"):
+            continue
+        count = (
+            await session.execute(
+                sa.text(
+                    f"SELECT count(*) FROM {_qualified(schema, table)} "
+                    "WHERE tenant_id = :tid"
+                ),
+                {"tid": tenant_id},
+            )
+        ).scalar_one()
+        if count:
+            remaining[f"{schema}.{table}"] = int(count)
+    tenant_left = (
+        await session.execute(
+            sa.text("SELECT 1 FROM public.tenants WHERE id = :tid"), {"tid": tenant_id}
+        )
+    ).scalar_one_or_none()
+    if tenant_left is not None:
+        remaining["public.tenants"] = 1
+    return remaining
+
+
+__all__ = ["delete_order", "delete_tenant", "tenant_scoped_tables", "verify_no_orphans"]

@@ -18,6 +18,7 @@ from app.modules.identity.services.account_closure import AccountClosureService
 from app.modules.identity.services.email_change import EmailChangeService
 from app.modules.identity.services.auth import AuthService, GoogleMfaRequired
 from app.modules.identity.services.hierarchy import HierarchyService
+from app.modules.identity.services.offboarding import delete_tenant, verify_no_orphans
 from app.modules.identity.services.lifecycle import (
     ALLOWED_TRANSITIONS,
     GRACE_PERIOD_DAYS,
@@ -64,6 +65,8 @@ __all__ = [
     "TenantService",
     "TenantSettingsService",
     "UserService",
+    "delete_tenant",
+    "verify_no_orphans",
     "_REFRESH_REUSE_GRACE_SECONDS",
     "_dummy_password_hash",
     "_hash_token",

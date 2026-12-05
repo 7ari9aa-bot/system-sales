@@ -530,6 +530,8 @@ password=<redacted>
     ).scalars().all()
     assert len(workspaces) == 1
     assert workspaces[0].slug == "main"
+    # The store points at its workspace from birth (fe2026120313).
+    assert tenant.workspace_id == workspaces[0].id
 
     membership = (
         await db.execute(

@@ -282,6 +282,9 @@ async def provision_default_workspace(
         created["workspace"] = True
     else:
         workspace = existing
+    # The store's workspace (fe2026120313 — the workspace owns the store):
+    # a fresh tenant points at its default workspace from birth.
+    tenant.workspace_id = workspace.id
 
     membership = (
         await session.execute(
