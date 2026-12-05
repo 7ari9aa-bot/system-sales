@@ -22,7 +22,7 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.identity.models import Location, UserLocationAccess, Workspace
+from app.modules.identity.models import Location, Tenant, UserLocationAccess, Workspace
 
 
 async def _rebind(session: AsyncSession, tenant_id: uuid.UUID) -> None:
@@ -182,3 +182,114 @@ async def test_location_access_is_self_or_tenant_owner(db: AsyncSession, tenant_
         .all()
     )
     assert stranger == [], "RLS — not the app filter — must hide the grant"
+
+
+async def test_non_owner_member_cannot_mint_a_workspace_grant(db: AsyncSession, tenant_ctx) -> None:
+    """H5: the tenant-bound WITH CHECK is owner-only (or a self-grant with a
+    non-owner role) — a staff member cannot mint a grant for another user,
+    and the owner cannot mint one for a workspace outside the tenant."""
+    from app.core.security import hash_password
+    from app.modules.identity.models import Role, TenantUser, User, WorkspaceMembership
+
+    ws = Workspace(tenant_id=tenant_ctx.tenant_id, name="HQ", slug=f"hq-{uuid.uuid4().hex[:6]}")
+    db.add(ws)
+    await db.flush()
+
+    staff = User(
+        email=f"staff-{uuid.uuid4().hex[:10]}@test.local",
+        password_hash=hash_password("secret-password"),
+        full_name="Staff Member",
+    )
+    db.add(staff)
+    await db.flush()
+    staff_role = (await db.execute(select(Role).where(Role.code == "staff"))).scalar_one()
+    db.add(TenantUser(tenant_id=tenant_ctx.tenant_id, user_id=staff.id, role_id=staff_role.id))
+    await db.flush()
+    target = User(
+        email=f"target-{uuid.uuid4().hex[:10]}@test.local",
+        password_hash=hash_password("secret-password"),
+        full_name="Grant Target",
+    )
+    db.add(target)
+    await db.flush()
+
+    # The staff member, writing as themself, cannot grant someone else.
+    await db.execute(text("SELECT set_config('app.user_id', :u, true)"), {"u": str(staff.id)})
+    with pytest.raises(Exception) as excinfo:
+        async with db.begin_nested():
+            db.add(
+                WorkspaceMembership(
+                    workspace_id=ws.id,
+                    user_id=target.id,
+                    tenant_id=tenant_ctx.tenant_id,
+                    role_id=staff_role.id,
+                )
+            )
+            await db.flush()
+    assert "row-level security" in str(excinfo.value).lower()
+
+    # ... but the owner can grant that same person.
+    await db.execute(
+        text("SELECT set_config('app.user_id', :u, true)"), {"u": str(tenant_ctx.user.id)}
+    )
+    db.add(
+        WorkspaceMembership(
+            workspace_id=ws.id,
+            user_id=target.id,
+            tenant_id=tenant_ctx.tenant_id,
+            role_id=staff_role.id,
+        )
+    )
+    await db.flush()
+
+    # ... and the owner cannot mint a grant for a workspace of another
+    # tenant that this tenant never adopted.
+    other = Tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other")
+    db.add(other)
+    await db.flush()
+    await _rebind(db, other.id)
+    foreign_ws = Workspace(
+        tenant_id=other.id, name="Foreign", slug=f"foreign-{uuid.uuid4().hex[:6]}"
+    )
+    db.add(foreign_ws)
+    await db.flush()
+    await _rebind(db, tenant_ctx.tenant_id)
+    with pytest.raises(Exception) as excinfo:
+        async with db.begin_nested():
+            db.add(
+                WorkspaceMembership(
+                    workspace_id=foreign_ws.id,
+                    user_id=target.id,
+                    tenant_id=tenant_ctx.tenant_id,
+                    role_id=staff_role.id,
+                )
+            )
+            await db.flush()
+    assert "row-level security" in str(excinfo.value).lower()
+
+
+async def test_create_workspace_grants_its_creator(db: AsyncSession, tenant_ctx) -> None:
+    """M1: a workspace created by the tenant owner names them owner and
+    carries their grant — otherwise the creator 403s on their own
+    workspace (resolve_scope reads the grant, not the tenant row)."""
+    from app.modules.identity.models import WorkspaceMembership
+    from app.modules.identity.services.hierarchy import HierarchyService
+
+    ws = await HierarchyService.create_workspace(
+        db,
+        tenant_ctx.tenant_id,
+        name="Second",
+        slug=f"second-{uuid.uuid4().hex[:6]}",
+        owner_user_id=tenant_ctx.user.id,
+    )
+    assert ws.owner_user_id == tenant_ctx.user.id
+    grant = (
+        await db.execute(
+            select(WorkspaceMembership).where(
+                WorkspaceMembership.workspace_id == ws.id,
+                WorkspaceMembership.user_id == tenant_ctx.user.id,
+            )
+        )
+    ).scalar_one_or_none()
+    assert grant is not None, "the creator holds no grant on the workspace they made"
+    assert grant.tenant_id == tenant_ctx.tenant_id

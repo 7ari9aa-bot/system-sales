@@ -817,3 +817,117 @@ def test_register_request_keeps_a_wellformed_visitor_id(good):
         RegisterRequest(email="a@example.com", password="Probe-1234", visitor_id=good).visitor_id
         == good
     )
+
+
+async def test_accept_invitation_grants_the_tenant_workspace(db) -> None:
+    """M1: accepting an invitation creates the workspace grant too — without
+    it resolve_scope 403s the new member on every workspace-scoped read,
+    even though they hold a TenantUser row."""
+    from app.modules.identity.models import WorkspaceMembership
+
+    owner, tenant = await AuthService.register(
+        db,
+        tenant_name="Invite Co",
+        tenant_slug=f"invite-{uuid.uuid4().hex[:8]}",
+        email=f"owner-{uuid.uuid4().hex[:8]}@test.local",
+        password="Invite-Test-99",
+        full_name="Invite Owner",
+    )
+    assert tenant.workspace_id is not None, "register must provision a workspace"
+    invitation = await TenantService.invite(
+        db,
+        tenant_id=tenant.id,
+        email=f"staff-{uuid.uuid4().hex[:8]}@test.local",
+        role_code="staff",
+        invited_by=owner.id,
+        inviter_role_code="owner",
+    )
+    user, _invitation = await TenantService.accept_invitation(
+        db, token=invitation._raw_token, password="Accept-Test-99", full_name="New Staff"
+    )
+    grant = (
+        await db.execute(
+            select(WorkspaceMembership).where(
+                WorkspaceMembership.workspace_id == tenant.workspace_id,
+                WorkspaceMembership.user_id == user.id,
+            )
+        )
+    ).scalar_one_or_none()
+    assert grant is not None, "the invitee holds no grant on the tenant's workspace"
+    assert grant.tenant_id == tenant.id
+
+
+async def test_remove_member_revokes_workspace_and_location_grants(db) -> None:
+    """M2: removing a member deletes the TenantUser row AND the workspace
+    grants and location grants that hung off it — otherwise the removed
+    person keeps entering workspaces and branches they no longer belong to."""
+    from app.modules.identity.models import UserLocationAccess, WorkspaceMembership
+    from app.modules.identity.services.hierarchy import HierarchyService
+
+    owner, tenant = await AuthService.register(
+        db,
+        tenant_name="Remove Co",
+        tenant_slug=f"remove-{uuid.uuid4().hex[:8]}",
+        email=f"owner-{uuid.uuid4().hex[:8]}@test.local",
+        password="Remove-Test-99",
+        full_name="Remove Owner",
+    )
+    invitation = await TenantService.invite(
+        db,
+        tenant_id=tenant.id,
+        email=f"staff-{uuid.uuid4().hex[:8]}@test.local",
+        role_code="staff",
+        invited_by=owner.id,
+        inviter_role_code="owner",
+    )
+    staff, _invitation = await TenantService.accept_invitation(
+        db, token=invitation._raw_token, password="Accept-Test-99", full_name="Doomed Staff"
+    )
+    location = (
+        await db.execute(select(Location).where(Location.tenant_id == tenant.id))
+    ).scalar_one()
+    await HierarchyService.grant_access(
+        db, tenant.id, location.id, user_id=staff.id, role_override=None, granted_by=owner.id
+    )
+    # Sanity: the grants exist before the removal.
+    assert (
+        await db.execute(
+            select(WorkspaceMembership).where(
+                WorkspaceMembership.workspace_id == tenant.workspace_id,
+                WorkspaceMembership.user_id == staff.id,
+            )
+        )
+    ).scalar_one_or_none() is not None
+    assert (
+        await db.execute(
+            select(UserLocationAccess).where(
+                UserLocationAccess.user_id == staff.id,
+                UserLocationAccess.location_id == location.id,
+            )
+        )
+    ).scalar_one_or_none() is not None
+
+    # The removal runs as the owner (not as the invitee the session still
+    # names after accept_invitation).
+    await db.execute(text("SELECT set_config('app.user_id', :u, true)"), {"u": str(owner.id)})
+    await TenantService.remove_member(
+        db,
+        tenant_id=tenant.id,
+        user_id=staff.id,
+        actor_user_id=owner.id,
+        actor_role_code="owner",
+    )
+
+    assert (
+        await db.execute(
+            select(TenantUser).where(
+                TenantUser.tenant_id == tenant.id, TenantUser.user_id == staff.id
+            )
+        )
+    ).scalar_one_or_none() is None
+    assert (
+        await db.execute(select(WorkspaceMembership).where(WorkspaceMembership.user_id == staff.id))
+    ).scalars().all() == []
+    assert (
+        await db.execute(select(UserLocationAccess).where(UserLocationAccess.user_id == staff.id))
+    ).scalars().all() == []

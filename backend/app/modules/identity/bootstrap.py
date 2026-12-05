@@ -313,14 +313,13 @@ async def provision_default_workspace(
         )
     ).scalar_one_or_none()
     if location is None:
-        session.add(
-            Location(
-                tenant_id=tenant.id,
-                workspace_id=workspace.id,
-                name="Main Branch",
-                code="main",
-            )
+        location = Location(
+            tenant_id=tenant.id,
+            workspace_id=workspace.id,
+            name="Main Branch",
+            code="main",
         )
+        session.add(location)
         await session.flush()
         created["location"] = True
 
@@ -330,6 +329,11 @@ async def provision_default_workspace(
         workspace.id,
         created,
     )
+    # The ids, not just the flags: registration seeds the tenant defaults
+    # under this workspace scope (set_current_scope in register), so the
+    # calendar / SLA rows carry the workspace instead of NULL.
+    created["workspace_id"] = workspace.id
+    created["location_id"] = location.id
     return created
 
 

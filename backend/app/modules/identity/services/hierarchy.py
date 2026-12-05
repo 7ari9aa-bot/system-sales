@@ -86,7 +86,14 @@ class HierarchyService:
         return ws
 
     @staticmethod
-    async def create_workspace(session, tenant_id: uuid.UUID, *, name: str, slug: str) -> Workspace:
+    async def create_workspace(
+        session,
+        tenant_id: uuid.UUID,
+        *,
+        name: str,
+        slug: str,
+        owner_user_id: uuid.UUID | None = None,
+    ) -> Workspace:
         dup = (
             await session.execute(
                 sa.select(Workspace.id).where(
@@ -131,9 +138,51 @@ class HierarchyService:
                 f"this tenant already has the maximum of {max_branches} workspaces"
             )
 
-        ws = Workspace(tenant_id=tenant_id, name=name, slug=slug)
+        # The creator owns the workspace they just made — but only when they
+        # are the tenant's owner. A workspace with no owner and no grant for
+        # its creator is one the creator then 403s on (resolve_scope reads
+        # the grant, not the tenant row). The grant INSERT is RLS-gated to
+        # the tenant owner (or a self-grant with a non-owner role), so a
+        # platform admin creating a workspace for a tenant gets no grant
+        # here — the tenant's owner must grant them in.
+        from app.modules.identity.models import Role, WorkspaceMembership
+
+        creator_role_id: uuid.UUID | None = None
+        if owner_user_id is not None:
+            creator_role_id = (
+                await session.execute(
+                    sa.select(TenantUser.role_id).where(
+                        TenantUser.tenant_id == tenant_id,
+                        TenantUser.user_id == owner_user_id,
+                    )
+                )
+            ).scalar_one_or_none()
+            creator_is_owner = False
+            if creator_role_id is not None:
+                creator_is_owner = (
+                    await session.execute(sa.select(Role.code).where(Role.id == creator_role_id))
+                ).scalar_one_or_none() == "owner"
+            if not creator_is_owner:
+                creator_role_id = None
+        ws = Workspace(
+            tenant_id=tenant_id,
+            name=name,
+            slug=slug,
+            owner_user_id=owner_user_id if creator_role_id is not None else None,
+        )
         session.add(ws)
         await session.flush()
+        if creator_role_id is not None:
+            session.add(
+                WorkspaceMembership(
+                    workspace_id=ws.id,
+                    user_id=owner_user_id,
+                    tenant_id=tenant_id,
+                    role_id=creator_role_id,
+                    is_default=False,
+                )
+            )
+            await session.flush()
         # A business created after the account subscribed has to arrive with the
         # products it already paid for, not as a shell the installation gates
         # cannot speak for. Imported inside the call so identity's module graph
@@ -154,12 +203,13 @@ class HierarchyService:
         The owner gets the grant row in the same flush, so the workspace is
         never ownerless.
 
-        No HTTP route calls this yet — a standalone workspace has no tenant
-        context, so no tenant-bound route can authorise it, and adding a route
-        needs the OpenAPI lock regenerated with Python 3.13 (not available in
-        this pass). Callers are the provisioning/admin paths, which run with
-        no tenant GUC bound: under a tenant-bound session the ``workspaces``
-        RLS WITH CHECK refuses a NULL tenant_id, by design.
+        # Callers are the provisioning/admin paths, which run with
+        # no tenant GUC bound. (The workspaces RLS WITH CHECK admits a NULL
+        # tenant_id — ``tenant_id = guard OR tenant_id IS NULL`` — so a
+        # NULL-tenant workspace is not refused by RLS; there is simply no
+        # tenant-bound route that could authorise creating one, and adding
+        # a route needs the OpenAPI lock regenerated with Python 3.13 (not
+        # available in this pass).)
 
         The slug must be unique among standalone workspaces: the
         ``uq_workspaces_tenant_slug`` constraint treats NULL tenant ids as

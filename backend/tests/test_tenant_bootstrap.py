@@ -26,7 +26,7 @@ from app.modules.identity.bootstrap import (
     DEFAULT_HOURS,
     seed_tenant_defaults,
 )
-from app.modules.identity.models import Tenant
+from app.modules.identity.models import Location, Tenant
 from app.modules.identity.service import AuthService
 from app.modules.operations.models import BusinessCalendar, SLAPolicy
 from app.modules.operations.sla import BusinessClock, validate_calendar
@@ -256,3 +256,40 @@ async def test_the_new_tenant_starts_active(db: AsyncSession, tenant_ctx):
     row = (await db.execute(select(Tenant).where(Tenant.id == tenant.id))).scalar_one()
     assert row.lifecycle_state in ("active", "trial")
     assert row.is_active is True
+
+
+async def test_register_seeds_defaults_under_the_new_workspace_scope(db: AsyncSession, tenant_ctx):
+    """M8: registration seeds the calendar and SLA policy under the new
+    workspace scope — not NULL-scoped. seed_tenant_defaults reads
+    current_scope(), so register must set it from the workspace and branch
+    provisioning just created."""
+    _, tenant = await AuthService.register(
+        db,
+        tenant_name="Scoped Co",
+        tenant_slug=f"scoped-{uuid.uuid4().hex[:8]}",
+        email=f"owner-{uuid.uuid4().hex[:10]}@test.local",
+        password="Scoped-Test-99",
+        full_name="Scoped Owner",
+    )
+    assert tenant.workspace_id is not None
+    branch = (
+        await db.execute(select(Location).where(Location.tenant_id == tenant.id))
+    ).scalar_one()
+
+    calendar = (
+        (await db.execute(select(BusinessCalendar).where(BusinessCalendar.tenant_id == tenant.id)))
+        .scalars()
+        .all()
+    )
+    assert len(calendar) == 1
+    assert calendar[0].workspace_id == tenant.workspace_id
+    assert calendar[0].location_id == branch.id
+
+    policy = (
+        (await db.execute(select(SLAPolicy).where(SLAPolicy.tenant_id == tenant.id)))
+        .scalars()
+        .all()
+    )
+    assert len(policy) == 1
+    assert policy[0].workspace_id == tenant.workspace_id
+    assert policy[0].location_id == branch.id

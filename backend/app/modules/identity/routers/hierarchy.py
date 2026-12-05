@@ -27,7 +27,7 @@ async def create_workspace(
     ctx: TenantContext = Depends(require_permission("settings:write")),
 ):
     return await service.HierarchyService.create_workspace(
-        ctx.session, ctx.tenant_id, name=body.name, slug=body.slug
+        ctx.session, ctx.tenant_id, name=body.name, slug=body.slug, owner_user_id=ctx.user.id
     )
 
 

@@ -150,9 +150,30 @@ def upgrade() -> None:
     # (standalone workspace) — in the latter case only the member it names
     # may see it, plus the member's own row when the workspace owns the
     # bound tenant (otherwise _require_workspace_membership could not find
-    # the grant for a workspace born in another tenant). A NULL-tenant grant
-    # may only be written by the workspace's owner: without that gate any
-    # user could mint a grant for themselves into any standalone workspace.
+    # the grant for a workspace born in another tenant).
+    #
+    # WRITES are owner-only on the tenant-bound branch: the old WITH CHECK
+    # (``tenant_id = guard``) let ANY tenant member mint a grant for ANY
+    # user, into ANY workspace, with ANY role — including the owner role.
+    # A tenant-bound row may now be written only by the tenant's owner, or
+    # as a self-grant (the row names the writer) into a workspace of this
+    # tenant — or one this tenant adopted — with a NON-owner role. The
+    # self-grant exists because invitation acceptance writes the invitee's
+    # grant with the invitee as the writer and no owner present; the
+    # non-owner-role clause keeps a self-grant from minting ownership.
+    # The workspace must belong to this tenant (born here or adopted via
+    # tenants.workspace_id): without that, a grant naming this tenant but
+    # another tenant's workspace would open that workspace, because
+    # _require_workspace_membership reads (workspace_id, user_id) only.
+    #
+    # Residual, deliberate: the USING clause still admits any member of
+    # the tenant for reads AND deletes, so DELETE is not owner-gated.
+    # Splitting the policy per command would break the offboarding delete
+    # (which a platform admin, not a tenant member, may trigger) and the
+    # orphan census (which would go blind for a non-member writer) — and
+    # no endpoint deletes membership rows, so the DELETE side is latent:
+    # only the offboarding delete ever issues one. The minting side, which
+    # is what an API caller could have reached, is closed.
     op.execute("DROP POLICY IF EXISTS tenant_isolation ON public.workspace_memberships")
     op.execute(
         f"""CREATE POLICY tenant_isolation ON public.workspace_memberships
@@ -162,7 +183,23 @@ def upgrade() -> None:
                        SELECT workspace_id FROM public.tenants
                        WHERE id = {_TENANT_GUARD})
                        AND user_id = {_USER_GUARD}))
-            WITH CHECK (tenant_id = {_TENANT_GUARD}
+            WITH CHECK ((tenant_id = {_TENANT_GUARD}
+                         AND (workspace_id IN (
+                                 SELECT id FROM public.workspaces
+                                 WHERE tenant_id = {_TENANT_GUARD})
+                              OR workspace_id IN (
+                                 SELECT workspace_id FROM public.tenants
+                                 WHERE id = {_TENANT_GUARD}))
+                         AND (EXISTS (
+                                 SELECT 1 FROM public.tenant_users tu
+                                 JOIN public.roles r ON r.id = tu.role_id
+                                 WHERE tu.tenant_id = {_TENANT_GUARD}
+                                   AND tu.user_id = {_USER_GUARD}
+                                   AND r.code = 'owner')
+                              OR (user_id = {_USER_GUARD}
+                                  AND role_id IS DISTINCT FROM (
+                                      SELECT id FROM public.roles
+                                      WHERE code = 'owner'))))
                         OR (tenant_id IS NULL AND workspace_id IN (
                             SELECT id FROM public.workspaces
                             WHERE owner_user_id = {_USER_GUARD})))"""
@@ -218,6 +255,24 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # Fail clearly, not opaquely: restoring NOT NULL refuses when a
+    # standalone row exists — but the workspace_memberships alter below
+    # runs BEFORE the workspaces one the old comment warned about, so
+    # without this guard the failure named the wrong column. Check both
+    # up front, before any alter runs.
+    op.execute(
+        """
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM public.workspaces WHERE tenant_id IS NULL) THEN
+                RAISE EXCEPTION 'cannot downgrade fe2026120313: standalone workspaces exist (tenant_id IS NULL); attach them to a tenant or delete them first';
+            END IF;
+            IF EXISTS (SELECT 1 FROM public.workspace_memberships WHERE tenant_id IS NULL) THEN
+                RAISE EXCEPTION 'cannot downgrade fe2026120313: standalone workspace memberships exist (tenant_id IS NULL); attach them to a tenant or delete them first';
+            END IF;
+        END $$;
+        """
+    )
     op.execute("DROP POLICY IF EXISTS tenant_isolation ON public.workspace_memberships")
     op.execute(
         f"""CREATE POLICY tenant_isolation ON public.workspace_memberships
@@ -239,9 +294,9 @@ def downgrade() -> None:
     op.drop_index("ix_workspaces_owner_user_id", table_name="workspaces")
     op.drop_index("ix_tenants_workspace_id", table_name="tenants")
     op.drop_column("tenants", "workspace_id")
-    # Restoring NOT NULL fails if a standalone workspace was created after
-    # this migration — that is the point: the downgrade refuses rather than
-    # silently dropping the ownership flip's data.
+    # Restoring NOT NULL refuses on standalone data — by design, and the
+    # guard at the top of downgrade() says so before any alter runs,
+    # rather than letting the memberships alter fail opaquely first.
     op.alter_column(
         "workspaces",
         "tenant_id",

@@ -266,10 +266,22 @@ class AuthService:
         # main branch are created in this same transaction, before any seed
         # row that assumes they exist. A registration must never land an
         # account without a workspace (49 of 75 pre-wipe tenants had none).
-        await provision_default_workspace(
+        provisioned = await provision_default_workspace(
             session, tenant=tenant, user=user, owner_role_id=owner_role.id
         )
-        await seed_tenant_defaults(session, tenant.id)
+        # Seed under the new workspace scope: seed_tenant_defaults reads
+        # current_scope() — a ContextVar, not the RLS GUCs — for the
+        # calendar / SLA workspace_id, so without this the seeded rows
+        # land NULL-scoped even though the workspace already exists.
+        from app.core.tenancy import reset_current_scope, set_current_scope
+
+        scope_token = set_current_scope(
+            provisioned.get("workspace_id"), provisioned.get("location_id")
+        )
+        try:
+            await seed_tenant_defaults(session, tenant.id)
+        finally:
+            reset_current_scope(scope_token)
         if sector or branches:
             import json
 

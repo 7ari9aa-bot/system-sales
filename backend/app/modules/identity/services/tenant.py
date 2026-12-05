@@ -6,7 +6,6 @@ Extracted from the original monolithic service.py.
 from __future__ import annotations
 
 import hashlib
-
 import secrets
 import uuid
 from datetime import timedelta
@@ -22,6 +21,7 @@ from app.modules.identity.models import (
     Tenant,
     TenantUser,
     User,
+    WorkspaceMembership,
 )
 from app.modules.identity.services._common import (
     _now,
@@ -38,6 +38,7 @@ def _invite_hash(token: str) -> str:
     to the inviting admin exactly once, at creation.
     """
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
 
 class TenantService:
     # Tenant role hierarchy — the ORDER of the roles provision.py seeds.
@@ -235,6 +236,29 @@ class TenantService:
                 )
         await session.delete(membership_row)
         await session.flush()
+        # The TenantUser row was the membership; the workspace grants and
+        # location grants that hung off it must go too, or the removed
+        # person keeps entering workspaces and branches they no longer
+        # belong to. (Location grants are best-effort under RLS when the
+        # actor is a platform admin rather than a tenant member — the
+        # location_access policy only admits a member writer — but they are
+        # unreachable without a workspace grant, which this always removes.)
+        await session.execute(
+            sa.text(
+                "DELETE FROM public.workspace_memberships WHERE tenant_id = :tid AND user_id = :uid"
+            ),
+            {"tid": tenant_id, "uid": user_id},
+        )
+        await session.execute(
+            sa.text(
+                "DELETE FROM public.user_location_access ula "
+                "WHERE ula.user_id = :uid AND EXISTS ("
+                "SELECT 1 FROM public.locations l "
+                "WHERE l.id = ula.location_id AND l.tenant_id = :tid)"
+            ),
+            {"uid": user_id, "tid": tenant_id},
+        )
+        await session.flush()
 
     @staticmethod
     async def revoke_invitation(
@@ -290,9 +314,7 @@ class TenantService:
             {"tenant_id": str(tenant_id)},
         )
         invitation = (
-            await session.execute(
-                select(Invitation).where(Invitation.token == _invite_hash(token))
-            )
+            await session.execute(select(Invitation).where(Invitation.token == _invite_hash(token)))
         ).scalar_one_or_none()
         if invitation is None:
             # A row created before tokens were hashed still holds the clear
@@ -369,6 +391,39 @@ class TenantService:
                 is_default=False,
             )
         )
+        await session.flush()
+        # The invitee needs a workspace grant for the tenant's workspace,
+        # or resolve_scope 403s them on every workspace-scoped read. The
+        # grant is written as a self-grant — the invitee is the writer here
+        # and no owner is present — which the RLS WITH CHECK admits into
+        # an in-scope workspace with a non-owner role; an invitation's role
+        # is never owner unless a platform admin issued it, and in that
+        # case the flushed owner TenantUser row above makes the writer the
+        # tenant owner, which the same check admits with any role. Tenants
+        # without a workspace yet (pre-provisioning) get no grant.
+        tenant_row = (
+            await session.execute(select(Tenant).where(Tenant.id == invitation.tenant_id))
+        ).scalar_one_or_none()
+        if tenant_row is not None and tenant_row.workspace_id is not None:
+            existing_grant = (
+                await session.execute(
+                    select(WorkspaceMembership).where(
+                        WorkspaceMembership.workspace_id == tenant_row.workspace_id,
+                        WorkspaceMembership.user_id == user.id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if existing_grant is None:
+                session.add(
+                    WorkspaceMembership(
+                        workspace_id=tenant_row.workspace_id,
+                        user_id=user.id,
+                        tenant_id=invitation.tenant_id,
+                        role_id=invitation.role_id,
+                        is_default=False,
+                    )
+                )
+                await session.flush()
         invitation.status = "accepted"
         invitation.accepted_at = _now()
         return user, invitation

@@ -139,7 +139,33 @@ def _rls_statements() -> list[str]:
                     f"OR (tenant_id IS NULL AND user_id = {user_guard}) "
                     f"OR (workspace_id IN ({owns_tenant}) "
                     f"AND user_id = {user_guard})) "
-                    f"WITH CHECK (tenant_id = {guard} "
+                    # Tenant-bound writes are owner-only (or a self-grant
+                    # with a non-owner role into an in-scope workspace —
+                    # invitation acceptance writes the invitee's own grant).
+                    # The old bare `tenant_id = guard` WITH CHECK let any
+                    # member mint a grant for any user, into any workspace,
+                    # with any role. USING is deliberately unchanged: the
+                    # offboarding delete (which a platform admin may
+                    # trigger) and the orphan census need it broad, and no
+                    # endpoint deletes membership rows. Kept byte-identical
+                    # to migration fe2026120313.
+                    f"WITH CHECK ((tenant_id = {guard} "
+                    f"AND (workspace_id IN ("
+                    f"SELECT id FROM public.workspaces "
+                    f"WHERE tenant_id = {guard}) "
+                    f"OR workspace_id IN ("
+                    f"SELECT workspace_id FROM public.tenants "
+                    f"WHERE id = {guard})) "
+                    f"AND (EXISTS ("
+                    f"SELECT 1 FROM public.tenant_users tu "
+                    f"JOIN public.roles r ON r.id = tu.role_id "
+                    f"WHERE tu.tenant_id = {guard} "
+                    f"AND tu.user_id = {user_guard} "
+                    f"AND r.code = 'owner') "
+                    f"OR (user_id = {user_guard} "
+                    f"AND role_id IS DISTINCT FROM ("
+                    f"SELECT id FROM public.roles "
+                    f"WHERE code = 'owner')))) "
                     f"OR (tenant_id IS NULL AND workspace_id IN ("
                     f"SELECT id FROM public.workspaces "
                     f"WHERE owner_user_id = {user_guard})));"
