@@ -167,12 +167,15 @@ def _rls_statements() -> list[str]:
                     f"OR (tenant_id IS NULL AND user_id = {user_guard}) "
                     f"OR (workspace_id IN ({owns_tenant}) "
                     f"AND user_id = {user_guard})) "
-                    # Tenant-bound writes are owner-only (or a self-grant
-                    # with a non-owner role into an in-scope workspace —
-                    # invitation acceptance writes the invitee's own grant).
-                    # The old bare `tenant_id = guard` WITH CHECK let any
-                    # member mint a grant for any user, into any workspace,
-                    # with any role. USING is deliberately unchanged: the
+                    # Tenant-bound writes are owner-only. The old
+                    # self-grant branch (any member minting a non-owner
+                    # grant for themselves) is gone (round 5, Sec-M1):
+                    # invitation acceptance mints the invitee's grant
+                    # through the narrow SECURITY DEFINER function
+                    # _workspace_grant_for_invitee (fe2026120317), which
+                    # requires a matching pending invitation — the
+                    # invitation is the authorization, not the caller's
+                    # say-so. USING is deliberately unchanged: the
                     # offboarding delete (which a platform admin may
                     # trigger) and the orphan census need it broad, and no
                     # endpoint deletes membership rows. Kept byte-identical
@@ -193,11 +196,7 @@ def _rls_statements() -> list[str]:
                     # fe2026120315: a workspace owner with no tenant_users
                     # row is still an owner — the workspace grant is the
                     # source of truth now, so the owner check reads it too.
-                    f"OR public._workspace_is_owner({user_guard}, workspace_id) "
-                    f"OR (user_id = {user_guard} "
-                    f"AND role_id IS DISTINCT FROM ("
-                    f"SELECT id FROM public.roles "
-                    f"WHERE code = 'owner')))) "
+                    f"OR public._workspace_is_owner({user_guard}, workspace_id))) "
                     f"OR (tenant_id IS NULL AND workspace_id IN ("
                     f"SELECT id FROM public.workspaces "
                     f"WHERE owner_user_id = {user_guard})));"
@@ -537,6 +536,19 @@ FUNCTION_EXECUTE_GRANTS: tuple[str, ...] = (
     # Workspace-owner check for the memberships WITH CHECK (fe2026120315) —
     # same deploy-order hole as the offboarding function above.
     "GRANT EXECUTE ON FUNCTION public._workspace_is_owner(uuid, uuid) TO sales_app",
+    # Narrow grant writers (fe2026120317) — the functions themselves are
+    # created by the migration only (no RLS policy references them, so
+    # provision never needs to re-create them); the grants are re-issued
+    # here for the same deploy-order hole as above.
+    # _workspace_set_member_role: the role-change sync for non-owner actors
+    # (security H2) — the function re-checks the actor's rank itself.
+    "GRANT EXECUTE ON FUNCTION public._workspace_set_member_role"
+    "(uuid, uuid, uuid, uuid, uuid) TO sales_app",
+    # _workspace_grant_for_invitee: invitation acceptance mints the
+    # invitee's workspace grant only on a matching pending invitation
+    # (Sec-M1).
+    "GRANT EXECUTE ON FUNCTION public._workspace_grant_for_invitee"
+    "(uuid, uuid, uuid, uuid) TO sales_app",
     # Invitation / security-notice delivery claims (fe2026120304, fe2026120308):
     # the same hole, pre-existing — the migrations grant these only under the
     # role-exists guard, so on a migrations-first database the app role could

@@ -440,6 +440,16 @@ class WorkspaceCreate(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     slug: str = Field(min_length=1, max_length=63, pattern=r"^[a-z0-9-]+$")
 
+    @field_validator("name", mode="before")
+    @classmethod
+    def _strip_name(cls, value):
+        """Strip the name before the length check (round 5, UX-L5): a
+        whitespace-only name passed min_length=1 and created a
+        blank-named workspace. Stripped to "" it now fails the bound."""
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
 
 class WorkspaceUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)

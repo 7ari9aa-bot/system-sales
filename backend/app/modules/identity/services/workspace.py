@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import uuid
 
+import sqlalchemy as sa
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,7 +40,7 @@ ADMIN_ROLES = ("owner", "admin")
 class WorkspaceService:
     @staticmethod
     async def _roster(
-        session: AsyncSession, tenant_id: uuid.UUID, workspace_id: uuid.UUID | None
+        session: AsyncSession, tenant_id: uuid.UUID | None, workspace_id: uuid.UUID | None
     ) -> tuple[uuid.UUID | None, str | None, list[dict]]:
         """Owner + member roster for one account workspace.
 
@@ -49,18 +50,22 @@ class WorkspaceService:
         ``memberships``). The owner is the workspace's ``owner_user_id``,
         falling back to the member who holds the owner grant, then to the
         tenant's owner row: a workspace must always show who owns it.
+        ``tenant_id`` is None for a standalone workspace (no tenant rows to
+        union — the grants are the whole roster).
         """
         by_user: dict[uuid.UUID, dict] = {}
-        tenant_rows = (
-            await session.execute(
-                select(TenantUser.user_id, User.full_name, Role.code)
-                .select_from(TenantUser)
-                .join(User, User.id == TenantUser.user_id)
-                .outerjoin(Role, Role.id == TenantUser.role_id)
-                .where(TenantUser.tenant_id == tenant_id)
-                .order_by(User.full_name.asc())
-            )
-        ).all()
+        tenant_rows = []
+        if tenant_id is not None:
+            tenant_rows = (
+                await session.execute(
+                    select(TenantUser.user_id, User.full_name, Role.code)
+                    .select_from(TenantUser)
+                    .join(User, User.id == TenantUser.user_id)
+                    .outerjoin(Role, Role.id == TenantUser.role_id)
+                    .where(TenantUser.tenant_id == tenant_id)
+                    .order_by(User.full_name.asc())
+                )
+            ).all()
         for row in tenant_rows:
             by_user[row.user_id] = {
                 "user_id": row.user_id,
@@ -120,6 +125,15 @@ class WorkspaceService:
         owned by workspaces the person belongs to, so a workspace-only
         member sees their stores in the switcher at all. Where both exist,
         the workspace role wins (it is the source of truth now).
+
+        Round 5, UX-M2 — standalone memberships are included too: a
+        workspace with no tenant (created via the API-only standalone
+        route) used to be invisible here, so its creator could never see
+        or enter it. A standalone entry carries the WORKSPACE id as its
+        ``id`` — the switcher sends that id as ``X-Workspace-Id``, and
+        ``resolve_scope`` accepts a standalone workspace by that id — and
+        ``lifecycle_state`` "active" (a standalone workspace has no tenant
+        lifecycle; it is enterable while ``is_active``).
         """
         legacy_rows = (
             await session.execute(
@@ -184,11 +198,52 @@ class WorkspaceService:
                 "is_active": row.is_active,
                 "workspace_id": row.workspace_id,
             }
+        # Standalone workspaces (round 5, UX-M2): grants on a workspace
+        # with no tenant at all. Keyed by the workspace id — there is no
+        # tenant id to key on, and the workspace id is what the switcher
+        # needs to enter it.
+        standalone_rows = (
+            await session.execute(
+                select(
+                    Workspace.id,
+                    Workspace.name,
+                    Workspace.slug,
+                    Workspace.is_active,
+                    Role.code,
+                )
+                .select_from(WorkspaceMembership)
+                .join(Workspace, Workspace.id == WorkspaceMembership.workspace_id)
+                .outerjoin(Role, Role.id == WorkspaceMembership.role_id)
+                .where(
+                    WorkspaceMembership.user_id == user_id,
+                    Workspace.tenant_id.is_(None),
+                    # A standalone-born workspace that later gained a
+                    # tenant (the register flow back-links it) is already
+                    # listed as that tenant above — without this it would
+                    # appear twice, once per id.
+                    ~sa.select(1).where(Tenant.workspace_id == Workspace.id).exists(),
+                )
+                .order_by(Workspace.name.asc())
+            )
+        ).all()
+        for row in standalone_rows:
+            merged[row.id] = {
+                "id": row.id,
+                "name": row.name,
+                "slug": row.slug,
+                "role_code": row.code,
+                "lifecycle_state": "active",
+                "is_active": row.is_active,
+                "workspace_id": row.id,
+                "_standalone": True,
+            }
         # The switcher shows who owns each workspace and who works in it, so
         # a row is never just a name: the owner and the roles are attached.
         for entry in merged.values():
             owner_id, owner_name, members = await WorkspaceService._roster(
-                session, entry["id"], entry["workspace_id"]
+                session,
+                None if entry.pop("_standalone", False) else entry["id"],
+                entry["workspace_id"],
             )
             entry["owner_user_id"] = owner_id
             entry["owner_display_name"] = owner_name

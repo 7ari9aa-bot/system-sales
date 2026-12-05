@@ -11,7 +11,7 @@ from datetime import timedelta
 
 from sqlalchemy import select
 
-from app.core.errors import ConflictError, NotFoundError, ValidationError
+from app.core.errors import ConflictError, NotFoundError, PermissionDeniedError, ValidationError
 from app.modules.identity.models import Tenant
 from app.modules.identity.services._common import (
     _now,
@@ -257,6 +257,7 @@ class TenantLifecycleService:
         reason: str | None = None,
         actor_user_id: uuid.UUID | None = None,
         waive_export: bool = False,
+        actor_is_platform_admin: bool = False,
     ) -> Tenant:
         """Move a tenant to `target`, or refuse with a clear conflict.
 
@@ -264,6 +265,14 @@ class TenantLifecycleService:
         skip the pre-delete export, but only by saying so explicitly — the
         waive is recorded on the tenant row and in the audit trail, never
         silent.
+
+        `actor_is_platform_admin` is enforced HERE, not only in the
+        routers (round 5, Sec-L4): the targets that restore service or
+        steer billing (``PLATFORM_ONLY_LIFECYCLE_TARGETS`` — active,
+        past_due, grace, trial_expired, deleted) refuse a non-admin
+        caller even when the call comes from a service rather than HTTP.
+        A platform-owned job with no user actor (the trial-expiry sweep)
+        passes True explicitly — it IS the platform, not a tenant.
         """
         if not isinstance(target, str) or target not in STATE_POLICIES:
             raise ValidationError(f"unknown tenant lifecycle state: {target!r}")
@@ -275,6 +284,11 @@ class TenantLifecycleService:
             )
         if target in _REASON_REQUIRED and not (reason or "").strip():
             raise ValidationError(f"a reason is required to move a tenant to {target}")
+        if target in PLATFORM_ONLY_LIFECYCLE_TARGETS and not actor_is_platform_admin:
+            raise PermissionDeniedError(
+                f"moving a tenant to {target} requires a platform admin — "
+                "tenant admins may only request offboarding"
+            )
 
         tenant = await TenantLifecycleService.get(session, tenant_id, for_update=True)
         current = tenant.lifecycle_state

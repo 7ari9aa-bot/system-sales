@@ -8,7 +8,7 @@ import { UserPlus, Mail, Lock, Loader2, Store, User, Phone, Shirt, CheckCircle2,
 import AuthLayout from "@/components/AuthLayout";
 import Turnstile, { turnstileEnabled } from "@/components/Turnstile";
 import { safeReturnTo } from "@/lib/authReturnTo";
-import { googleAuthorizeUrl } from "@/lib/googleAuth";
+import { googleAuthorizeUrl, googleErrorMessage } from "@/lib/googleAuth";
 import { COUNTRIES, registerPayload } from "@/lib/registerPayload";
 import { authErrorText } from "@/lib/errorMessages";
 
@@ -45,9 +45,13 @@ export default function Register() {
   const [branches, setBranches] = useState("1");
   const [country, setCountry] = useState("EG");
   const [terms, setTerms] = useState(false);
-  const [error, setError] = useState("");
   const { register, login } = useAuth();
   const [loading, setLoading] = useState(false);
+  // Round 5, UX-M3: a Google sign-up refused for want of a store name
+  // lands back HERE (?error=google_store_name_required) with the
+  // readable message, instead of on /login where the name cannot be
+  // supplied at all.
+  const [error, setError] = useState(() => googleErrorMessage(window.location.search, locale));
   const [captchaToken, setCaptchaToken] = useState(null);
   const [captchaReset, setCaptchaReset] = useState(0);
 
@@ -73,6 +77,14 @@ export default function Register() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    // Round 5, UX-L3: check the shop name here, with the specific
+    // message, instead of relying on the HTML `required` bubble (which
+    // says nothing useful) or the server's generic 422 wording.
+    if (!shopName.trim()) {
+      setError(tx(c("أدخل اسم المحل / البراند التجاري", "Enter your shop / brand name"), locale));
+      document.getElementById("shop-name")?.focus();
+      return;
+    }
     if (password !== confirmPassword) {
       setError(tx(c("كلمتا المرور غير متطابقتين", "Passwords do not match"), locale));
       return;

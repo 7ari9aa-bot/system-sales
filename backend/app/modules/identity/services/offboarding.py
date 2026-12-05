@@ -128,6 +128,18 @@ _SELF_REF_COLUMNS: dict[tuple[str, str], str] = {
 #: run at their documented points in ``delete_tenant``. ``public.tenants``
 #: itself is last: it has no tenant_id column, but the row is the final
 #: step of the same delete.
+#:
+#: EXEMPTION (round 5, Data-L2): the manifest lists ``public.workspaces``
+#: BEFORE ``public.tenants``, but execution deletes the tenant row FIRST
+#: and only then removes the workspaces the cascade missed (the
+#: backstop at the end of ``delete_tenant``). That order is required,
+#: not a bug: ``tenants.workspace_id`` is ON DELETE RESTRICT, so the
+#: tenant row must go before any workspace it points at can be removed,
+#: and the guarded function detaches shared workspaces (``tenant_id`` →
+#: NULL) rather than deleting them. Do not "fix" the manifest order to
+#: match execution — the manifest order is the FK order for the
+#: tenant-scoped tables, and the tenant row / workspace backstop are
+#: the two documented exceptions to it.
 DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.refresh_tokens", "revoke_then_delete"),
     ("public.outbox_events", "indirect"),

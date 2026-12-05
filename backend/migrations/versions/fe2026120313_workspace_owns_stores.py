@@ -210,7 +210,7 @@ def upgrade() -> None:
         """
         INSERT INTO workspaces
             (id, tenant_id, name, slug, is_active, created_at, updated_at)
-        SELECT gen_random_uuid(), t.id, t.name || ' Main Workspace', 'main',
+        SELECT gen_random_uuid(), t.id, LEFT(t.name, 239) || ' Main Workspace', 'main',
                true, now(), now()
         FROM tenants t
         WHERE NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.tenant_id = t.id)

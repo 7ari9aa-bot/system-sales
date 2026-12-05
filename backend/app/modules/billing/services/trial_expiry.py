@@ -159,7 +159,15 @@ async def lock_expired_trials(*, batch_size: int = 100, now: datetime | None = N
                     if not await _should_lock(session, tenant_id, lock_start, now):
                         continue
                     await TenantLifecycleService.transition(
-                        session, tenant_id, "trial_expired", reason=_REASON
+                        session,
+                        tenant_id,
+                        "trial_expired",
+                        reason=_REASON,
+                        # Platform-owned sweep, no user actor: trial_expired
+                        # is a PLATFORM_ONLY target, and the service enforces
+                        # that itself (round 5, Sec-L4) — the sweep IS the
+                        # platform, so it passes True explicitly.
+                        actor_is_platform_admin=True,
                     )
                     locked += 1
         except Exception:  # noqa: BLE001 - one tenant must not starve the batch

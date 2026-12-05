@@ -83,7 +83,13 @@ grant with no corresponding ``tenant_users`` row for any store that
 workspace owns — because under the old code that member would silently
 lose all access (the grant row itself stays in the database and
 re-activates on re-upgrade, so nothing is deleted, but the old code cannot
-see it). The backfilled grants never trip the guard: they were copied from
+see it). It also refuses, listing the affected users, when a grant's
+role matches none of the tenant_users roles for the stores that
+workspace owns — downgrading would silently restore a legacy role the
+member never held under the grant (round 5, Data-M1). A user who
+legitimately holds different roles across stores sharing one workspace
+does not trip it: the backfill resolves that case owner-wins, and the
+grant's role is one of the store roles. The backfilled grants never trip the guard: they were copied from
 ``tenant_users`` rows that still exist. The NOT NULL is relaxed back to
 nullable, the fe2026120313 policy is restored, and the helper is dropped.
 """
@@ -154,11 +160,7 @@ _POLICY_0315 = f"""CREATE POLICY tenant_isolation ON public.workspace_membership
                                  WHERE tu.tenant_id = {_TENANT_GUARD}
                                    AND tu.user_id = {_USER_GUARD}
                                    AND r.code = 'owner')
-                              OR public._workspace_is_owner({_USER_GUARD}, workspace_id)
-                              OR (user_id = {_USER_GUARD}
-                                  AND role_id IS DISTINCT FROM (
-                                      SELECT id FROM public.roles
-                                      WHERE code = 'owner'))))
+                              OR public._workspace_is_owner({_USER_GUARD}, workspace_id)))
                         OR (tenant_id IS NULL AND workspace_id IN (
                             SELECT id FROM public.workspaces
                             WHERE owner_user_id = {_USER_GUARD})))"""
@@ -187,7 +189,7 @@ def upgrade() -> None:
         """
         INSERT INTO workspaces
             (id, tenant_id, name, slug, is_active, created_at, updated_at)
-        SELECT gen_random_uuid(), t.id, t.name || ' Main Workspace', 'main',
+        SELECT gen_random_uuid(), t.id, LEFT(t.name, 239) || ' Main Workspace', 'main',
                true, now(), now()
         FROM tenants t
         WHERE NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.tenant_id = t.id)
@@ -206,6 +208,38 @@ def upgrade() -> None:
     # Derive the workspace grants from the tenant memberships they replace.
     # ON CONFLICT keeps an existing workspace grant untouched when the two
     # disagree: the workspace grant is the source of truth now.
+    # Data-H1 (round 5): a user who is owner of store A and staff of store B
+    # sharing one workspace yields TWO rows for the same (workspace, user)
+    # pair, and a bare ON CONFLICT DO NOTHING keeps whichever Postgres
+    # returns first — silently demoting an owner or promoting staff. The
+    # SELECT is therefore ordered owner-first with a deterministic
+    # tiebreak (earliest membership), so the first row inserted — the one
+    # DO NOTHING keeps — is always the owner grant when one exists.
+    # Conflicting pairs are reported (RAISE NOTICE) instead of silently
+    # resolved, so the deploy log names every (workspace, user) the
+    # ordering decided for.
+    op.execute(
+        """
+        DO $$
+        DECLARE
+            _rec record;
+        BEGIN
+            FOR _rec IN
+                SELECT t.workspace_id, tu.user_id,
+                       string_agg(DISTINCT r.code, ', ' ORDER BY r.code) AS codes
+                FROM tenant_users tu
+                JOIN tenants t ON t.id = tu.tenant_id
+                JOIN roles r ON r.id = tu.role_id
+                WHERE t.workspace_id IS NOT NULL
+                GROUP BY t.workspace_id, tu.user_id
+                HAVING count(DISTINCT tu.role_id) > 1
+            LOOP
+                RAISE NOTICE 'fe2026120315: conflicting tenant roles for workspace % user % (roles: %); owner wins, then earliest membership',
+                    _rec.workspace_id, _rec.user_id, _rec.codes;
+            END LOOP;
+        END $$;
+        """
+    )
     op.execute(
         """
         INSERT INTO workspace_memberships
@@ -215,7 +249,9 @@ def upgrade() -> None:
                tu.is_default, now(), now()
         FROM tenant_users tu
         JOIN tenants t ON t.id = tu.tenant_id
+        JOIN roles r ON r.id = tu.role_id
         WHERE t.workspace_id IS NOT NULL
+        ORDER BY (r.code = 'owner') DESC, tu.created_at
         ON CONFLICT (workspace_id, user_id) DO NOTHING
         """
     )
@@ -274,9 +310,23 @@ def downgrade() -> None:
     # tenant_users row for the old code to read, so downgrading would
     # silently strand that member with no access at all. The grant row
     # itself is never deleted — remove or convert those grants first.
+    # Data-M1 (round 5): the same refusal covers a grant whose role
+    # matches NONE of the tenant_users roles for the stores that
+    # workspace owns — downgrading would silently restore a legacy role
+    # the member never held under the grant (the old code reads the
+    # tenant_users row). A user who legitimately holds DIFFERENT roles
+    # across stores sharing one workspace does NOT trip this: the 0315
+    # backfill itself resolves that case owner-wins, and the grant's
+    # role is one of the store roles, so downgrading restores the
+    # per-store roles the member held before 0315 — no silent change.
+    # The guard lists the affected users instead of letting the
+    # divergence flip their permissions.
     op.execute(
         """
         DO $$
+        DECLARE
+            _n integer;
+            _sample text;
         BEGIN
             IF EXISTS (
                 SELECT 1 FROM public.workspace_memberships m
@@ -288,6 +338,26 @@ def downgrade() -> None:
                 )
             ) THEN
                 RAISE EXCEPTION 'cannot downgrade fe2026120315: workspace-only memberships exist (a workspace_memberships row with no tenant_users row for any store that workspace owns); give those members a tenant membership or delete their workspace grants first';
+            END IF;
+            SELECT count(*), string_agg(u.email, ', ' ORDER BY u.email)
+              INTO _n, _sample
+              FROM (
+                  SELECT DISTINCT m.user_id
+                  FROM public.workspace_memberships m
+                  WHERE NOT EXISTS (
+                      SELECT 1
+                      FROM public.tenants t
+                      JOIN public.tenant_users tu
+                        ON tu.tenant_id = t.id
+                       AND tu.user_id = m.user_id
+                      WHERE t.workspace_id = m.workspace_id
+                        AND tu.role_id IS NOT DISTINCT FROM m.role_id
+                  )
+              ) d
+              JOIN public.users u ON u.id = d.user_id;
+            IF _n > 0 THEN
+                RAISE EXCEPTION 'cannot downgrade fe2026120315: % member(s) hold a workspace role that matches none of their tenant_users roles for the stores that workspace owns (downgrading would silently restore a tenant_users role as effective): %',
+                    _n, _sample;
             END IF;
         END $$;
         """

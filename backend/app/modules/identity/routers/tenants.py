@@ -9,7 +9,7 @@ from datetime import datetime
 import sqlalchemy as sa
 from fastapi import APIRouter, Depends, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from app.core.errors import PermissionDeniedError, ValidationError
 from app.core.preauth_limit import check_email_quota
@@ -35,7 +35,11 @@ class LifecycleTransitionRequest(BaseModel):
     state: str = Field(min_length=1, max_length=31)
     reason: str | None = Field(default=None, max_length=255)
     password: str | None = Field(default=None, max_length=128)
-    waive_export: bool = False
+    # StrictBool (round 5, Sec-L1): a plain bool coerces "yes" / 1 to True
+    # before the service's fail-closed isinstance check ever sees it, so
+    # the check was unreachable from HTTP. Strict rejects non-booleans
+    # with a 422 instead.
+    waive_export: StrictBool = False
 
 
 class TenantCapabilityPolicyOut(BaseModel):
@@ -190,6 +194,10 @@ async def set_member_role(
         role_code=body.role_code,
         actor_role_code=ctx.role_code,
         actor_is_platform_admin=ctx.user.is_platform_admin,
+        # The grant sync for non-owner actors goes through the SECURITY
+        # DEFINER function, which re-checks the actor's rank — it needs
+        # the actor's id, not just their role code.
+        actor_user_id=ctx.user.id,
     )
     return Response(status_code=204)
 
@@ -300,6 +308,10 @@ async def transition_tenant_lifecycle(
         reason=body.reason,
         actor_user_id=ctx.user.id,
         waive_export=body.waive_export,
+        # The service enforces PLATFORM_ONLY_LIFECYCLE_TARGETS itself
+        # (round 5, Sec-L4); the flag passed here is the same DB-verified
+        # value the route's authority check above used.
+        actor_is_platform_admin=ctx.user.is_platform_admin,
     )
     return _lifecycle_out(tenant)
 

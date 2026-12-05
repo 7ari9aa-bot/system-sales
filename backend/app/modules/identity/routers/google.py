@@ -104,6 +104,14 @@ def _login_error(code: str) -> RedirectResponse:
     return RedirectResponse(url=f"/login?error={quote(code)}", status_code=302)
 
 
+def _register_error(code: str) -> RedirectResponse:
+    """The sign-UP page, not the sign-in page (round 5, UX-M3): a Google
+    sign-up that fails for want of a store name lands where the name is
+    supplied — /login has no name field, only a footer link back, and the
+    typed name died with the OAuth state, so the old redirect looped."""
+    return RedirectResponse(url=f"/register?error={quote(code)}", status_code=302)
+
+
 def _with_google_marker(url: str) -> str:
     """Append the one-time ``google_signed_in=1`` proof to the success redirect.
 
@@ -238,7 +246,7 @@ async def google_callback(
         # A brand-new Google address with no store name: register refuses
         # rather than naming the store after the email, and the sign-up page
         # is where the name is supplied.
-        return _login_error("google_store_name_required")
+        return _register_error("google_store_name_required")
     except PermissionDeniedError as exc:
         reason = str(exc)
         if "not verified" in reason:

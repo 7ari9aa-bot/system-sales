@@ -109,41 +109,64 @@ describe("Google sign-in clears the stored workspace scope only after it is prov
     AuthContext: new URL("./AuthContext.jsx", import.meta.url),
   };
 
+  // Round 5, Tests-M3: the wiring checks below match source text, so
+  // they normalise whitespace first — a prettier reflow must not break
+  // them spuriously. They also assert only on the anchor / handler /
+  // function they pin, never on the whole file: a whole-file
+  // not.toContain("clearStoredScope") is a tripwire for any legitimate
+  // future use elsewhere in the page.
+  const squash = (text) => text.replace(/\s+/g, " ");
+
   it("Login no longer clears scope on the Google anchor click", () => {
     const source = readFileSync(pages.Login, "utf8");
     const anchor = source.match(/<a\s[^>]*href=\{googleAuthorizeUrl\(.*?\)\}[^>]*>/s);
     expect(anchor, "no Google authorize anchor found").not.toBeNull();
     expect(anchor[0]).not.toContain("clearStoredScope");
-    expect(source).not.toContain("clearStoredScope");
   });
 
   it("Register asks for the store name, then navigates without clearing scope", () => {
-    const source = readFileSync(pages.Register, "utf8");
-    const anchor = source.match(/<a\s[^>]*href=\{googleAuthorizeUrl\(.*?\)\}[^>]*>/s);
+    const source = squash(readFileSync(pages.Register, "utf8"));
+    const anchor = source.match(/<a\s[^>]*href=\{googleAuthorizeUrl\(.*?\)\}[^>]*>/);
     expect(anchor, "no Google authorize anchor found").not.toBeNull();
     expect(anchor[0]).toContain("onClick={handleGoogleSignup}");
-    expect(source).toMatch(/googleAuthorizeUrl\(safeReturnTo\(\),\s*undefined,\s*shopName\)/);
-    const handler = source.match(/const handleGoogleSignup = \(e\) => \{[\s\S]*?\n  \};/);
+    expect(source).toContain("googleAuthorizeUrl(safeReturnTo(), undefined, shopName)");
+    const handler = source.match(/const handleGoogleSignup = \(e\) => \{.*?\};/);
     expect(handler, "no handleGoogleSignup found").not.toBeNull();
     expect(handler[0]).toContain("shopName.trim()");
     expect(handler[0]).not.toContain("clearStoredScope()");
-    expect(source).not.toContain("clearStoredScope");
+  });
+
+  it("Register shows the Google no-store-name error it is redirected with", () => {
+    const source = readFileSync(pages.Register, "utf8");
+    expect(source).toContain("googleErrorMessage(window.location.search");
   });
 
   it("AuthContext consumes the marker on mount and clears only on a proven session", () => {
-    const source = readFileSync(pages.AuthContext, "utf8");
+    const source = squash(readFileSync(pages.AuthContext, "utf8"));
     expect(source).toContain("consumeGoogleSignInMarker");
-    const mount = source.match(
-      /useEffect\(\(\) => \{\s*googleSignInRef\.current = consumeGoogleSignInMarker\(\);\s*void checkUserAuth\(\);\s*\}, \[checkUserAuth\]\)/
+    expect(source).toContain(
+      "useEffect(() => { googleSignInRef.current = consumeGoogleSignInMarker(); void checkUserAuth(); }, [checkUserAuth])"
     );
-    expect(mount, "no mount effect consuming the marker found").not.toBeNull();
-    // The clear sits inside the checkUserAuth success branch, gated on the
-    // ref — never in the mount effect itself, never unconditionally.
-    expect(source).toContain("if (googleSignInRef.current) {");
+    // Round 5, UX-M5: the flag is captured synchronously at check start
+    // (and the ref reset at once), and the clear in the checkUserAuth
+    // success branch is gated on the CAPTURED value — never on a ref
+    // read at completion, never unconditionally.
+    expect(source).toContain("const wasGoogle = googleSignInRef.current;");
     expect(source).toContain("googleSignInRef.current = false;");
-    const successClear = source.match(
-      /if \(googleSignInRef\.current\) \{[\s\S]*?clearStoredScope\(\);[\s\S]*?\}/
-    );
+    expect(source).toContain("if (wasGoogle) {");
+    const successClear = source.match(/if \(wasGoogle\) \{.*?clearStoredScope\(\);.*?\}/);
     expect(successClear, "no gated clear in checkUserAuth success").not.toBeNull();
+  });
+
+  it("AuthContext register clears the scope only after a proven sign-in", () => {
+    const source = squash(readFileSync(pages.AuthContext, "utf8"));
+    const register = source.match(/const register = useCallback\(async \(payload\) => \{.*?\}, \[\]\);/);
+    expect(register, "no register callback found").not.toBeNull();
+    // The clear sits AFTER the access_token check, not before the request.
+    const clearAt = register[0].indexOf("clearStoredScope()");
+    const tokenAt = register[0].indexOf("data?.access_token");
+    expect(clearAt).toBeGreaterThan(-1);
+    expect(tokenAt).toBeGreaterThan(-1);
+    expect(clearAt).toBeGreaterThan(tokenAt);
   });
 });

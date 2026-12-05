@@ -18,12 +18,15 @@ export default function DataSettings() {
   const isAr = lang === "ar";
   const tenantId = activeTenantId(user);
   const [lifecycle, setLifecycle] = React.useState(null);
+  const [offboardingStatus, setOffboardingStatus] = React.useState(null);
   const [loading, setLoading] = React.useState(true);
   const [exporting, setExporting] = React.useState(false);
   const [error, setError] = React.useState("");
 
   const offboarding = lifecycle?.lifecycle_state === "offboarding";
   const canExport = offboarding && Boolean(tenantId);
+  // Round 5, UX-M4: the state badge is translated (workspace.state.*),
+  // not the raw state slug — the slug is an API value, not UI copy.
 
   const downloadExport = async () => {
     if (!canExport || exporting) return;
@@ -55,7 +58,20 @@ export default function DataSettings() {
       return () => { alive = false; };
     }
     api(`/tenants/${tenantId}/lifecycle`)
-      .then((result) => alive && setLifecycle(result))
+      .then((result) => {
+        if (!alive) return;
+        setLifecycle(result);
+        // Round 5, UX-M4: the deletion-gate state lives on the
+        // offboarding/status endpoint (days remaining, export done /
+        // waived) — the lifecycle payload alone shows only an absolute
+        // deletion date. Fetched only while offboarding; any other state
+        // has no window to report.
+        if (result?.lifecycle_state === "offboarding") {
+          api(`/tenants/${tenantId}/offboarding/status`)
+            .then((status) => alive && setOffboardingStatus(status))
+            .catch(() => alive && setOffboardingStatus(null));
+        }
+      })
       .catch((err) => alive && setError(err?.message || (isAr ? "تعذر قراءة حالة مساحة العمل" : "Could not read workspace status")))
       .finally(() => alive && setLoading(false));
     return () => { alive = false; };
@@ -92,17 +108,35 @@ export default function DataSettings() {
             <SettingRow label={t("data.state")}>
               <span data-testid="workspace-state">
                 <Badge tone={lifecycle?.lifecycle_state === "active" || lifecycle?.lifecycle_state === "trial" ? "success" : "warning"}>
-                  {loading ? "…" : lifecycle?.lifecycle_state || "—"}
+                  {loading ? "…" : lifecycle?.lifecycle_state ? t(`workspace.state.${lifecycle.lifecycle_state}`) : "—"}
                 </Badge>
               </span>
             </SettingRow>
-            <SettingRow label={t("data.deletionDate")} last>
+            <SettingRow label={t("data.deletionDate")} last={!offboarding}>
               <span className="text-[13px] font-medium tabular-nums">
                 {lifecycle?.deletion_scheduled_at
                   ? <time dateTime={lifecycle.deletion_scheduled_at}>{new Date(lifecycle.deletion_scheduled_at).toLocaleString(isAr ? "ar-EG" : "en-US")}</time>
                   : "—"}
               </span>
             </SettingRow>
+            {offboarding && (
+              <>
+                <SettingRow label={t("data.daysRemaining")}>
+                  <span className="text-[13px] font-medium tabular-nums" data-testid="offboarding-days-remaining">
+                    {offboardingStatus?.remaining_days ?? "—"}
+                  </span>
+                </SettingRow>
+                <SettingRow label={t("data.exportStatus")} last>
+                  <span className="text-[13px] font-medium" data-testid="offboarding-export-status">
+                    {offboardingStatus?.exported_at
+                      ? t("data.export.done")
+                      : offboardingStatus?.export_waived
+                        ? t("data.export.waived")
+                        : t("data.export.pending")}
+                  </span>
+                </SettingRow>
+              </>
+            )}
           </div>
           <div className="mt-4 flex items-start gap-2 text-[11.5px] leading-relaxed text-warning">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />

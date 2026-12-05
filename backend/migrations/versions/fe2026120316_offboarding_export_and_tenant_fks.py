@@ -48,6 +48,45 @@ Two changes, one migration (platform-validation §5 and §6):
    loudly if orphan rows exist instead of silently leaving them. On an
    empty database both steps are trivial.
 
+   Pre-flight orphan census (round 5, Data-H2) — run BEFORE deploying
+   this migration against a non-empty database, because the first orphan
+   in any table rolls the whole migration back (it is transactional) and
+   the deploy is stuck until someone dispositions the orphans. Do NOT
+   auto-delete orphans inside the migration: deleting orphan
+   ``security_events`` / ``customer_ledger`` rows is deleting audit /
+   ledger history, a conscious decision, not deploy-time improvisation.
+   One SELECT per table (the 30 tables are the ``_TENANT_FKS`` list
+   below):
+
+       SELECT '<table>' AS table_name, count(*) AS orphan_count
+         FROM public.<table>
+        WHERE tenant_id NOT IN (SELECT id FROM public.tenants);
+
+   Generate the 30 statements from the catalog so no table is
+   forgotten (a table the list misses still fails VALIDATE the same
+   way — this only keeps the census honest):
+
+       SELECT format(
+           'SELECT %L AS table_name, count(*)::bigint AS orphan_count '
+           'FROM public.%I WHERE tenant_id NOT IN '
+           '(SELECT id FROM public.tenants);',
+           table_name, table_name)
+         FROM information_schema.columns
+        WHERE table_schema = 'public' AND column_name = 'tenant_id'
+          AND table_name = ANY(ARRAY['agent_versions', ... 30 tables ...])
+        ORDER BY table_name;
+
+   Live-DB census, 2026-12-05 (read-only SELECTs against the production
+   Supabase project ``sales`` via the Management API query endpoint):
+   3 tenants; 0 orphan rows in all 27 of the 30 tables that exist there
+   (``customer_accounts``, ``customer_ledger`` and
+   ``source_of_truth_policies`` do not exist on the live schema yet —
+   they arrive with a later branch — so there was nothing to count in
+   them). Disposition: none needed; VALIDATE is expected to pass on the
+   live database. If a future census finds orphans, the merge must wait
+   for the owner's per-table disposition (delete vs. re-attribute)
+   before this migration deploys.
+
    Consequence the code accounts for: with RESTRICT FKs in place, the
    hourly sweep (``OffboardingWorker.run_once``) can no longer purge via
    a bare ORM ``session.delete(tenant)`` — it would be refused while

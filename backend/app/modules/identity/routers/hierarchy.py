@@ -47,6 +47,11 @@ async def create_standalone_workspace(
     become the workspace's owner, with the owner grant, in the same flush.
     The user GUC is bound so the workspaces / workspace_memberships RLS
     owner branches admit the caller as the writer.
+
+    Creation stays API-only (round 5, UX-M2): no UI calls this route, by
+    design — a created standalone workspace DOES appear in the switcher
+    (``WorkspaceService.memberships`` lists standalone memberships) and is
+    enterable from there, but there is no create-workspace screen.
     """
     await bind_tenant_user(session, user.id)
     return await service.HierarchyService.create_standalone_workspace(

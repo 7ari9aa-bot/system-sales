@@ -39,6 +39,13 @@ export function AuthProvider({ children }) {
   }, [user]);
 
   const checkUserAuth = useCallback(async () => {
+    // Round 5, UX-M5: capture the Google flag synchronously at check
+    // start and reset the ref at once. Reading it only when /auth/me
+    // resolves meant a failed check never reset it, and a remount
+    // between start and resolve (StrictMode double effects) could
+    // overwrite it before the success branch ever read it.
+    const wasGoogle = googleSignInRef.current;
+    googleSignInRef.current = false;
     if (!getTokens()) {
       setUser(null);
       setAuthError(null);
@@ -50,9 +57,8 @@ export function AuthProvider({ children }) {
       const me = await api("/auth/me");
       setUser(me);
       setAuthError(null);
-      if (googleSignInRef.current) {
+      if (wasGoogle) {
         // The Google sign-in is proven by the session just confirmed.
-        googleSignInRef.current = false;
         clearStoredScope();
       }
       prefetchDashboard(); // بيانات الداشبورد تتجهز أول ما الجلسة تفتح
@@ -140,8 +146,6 @@ export function AuthProvider({ children }) {
   }, []);
 
   const register = useCallback(async (payload) => {
-    // Same stale-scope rule as login: a fresh account starts unscoped.
-    clearStoredScope();
     // Attribution: tell the server which tracked visitor is signing up. Omitted when this
     // browser was never tracked; the server also drops a malformed value, so this can
     // never make a signup fail.
@@ -149,6 +153,12 @@ export function AuthProvider({ children }) {
     const body = visitor_id ? { ...payload, visitor_id } : payload;
     const data = await api("/auth/register", { method: "POST", body });
     if (data?.access_token) {
+      // Same stale-scope rule as login: a fresh account starts unscoped —
+      // but only once the sign-in is proven. Clearing before the request
+      // wiped the previous account's scope on a 422 / duplicate email /
+      // network failure (round 5, UX-M1 — the exact M10 pattern fixed
+      // for login and verifyMfa).
+      clearStoredScope();
       setTokens({ access_token: data.access_token, refresh_token: data.refresh_token });
       const me = await api("/auth/me");
       setUser(me);
