@@ -20,7 +20,7 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import bind_scope, bind_tenant
-from app.core.errors import PermissionDeniedError
+from app.core.errors import PermissionDeniedError, WorkspaceUnavailableError
 from app.modules.identity.deps import (
     AuthedUser,
     TenantContext,
@@ -133,6 +133,35 @@ async def test_resolve_scope_refuses_foreign_workspace(db: AsyncSession, tenant_
             user_id=tenant_ctx.user.id,
             workspace_id=foreign_ws.id,
         )
+
+
+async def test_resolve_scope_foreign_workspace_carries_workspace_unavailable_code(
+    db: AsyncSession, tenant_ctx
+) -> None:
+    """The refusal is machine-readable: code `workspace_unavailable`, still a
+    PermissionDeniedError (403) so every existing `pytest.raises` still holds.
+
+    The client keys its stale-scope recovery off this code — clearing the
+    stored scope and showing the workspace picker — and must never key it off
+    the prose message, which is Arabic on the wire.
+    """
+    other = Tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other")
+    db.add(other)
+    await db.flush()
+    await bind_tenant(db, other.id)
+    foreign_ws = await _seed_workspace(db, other.id)
+    await bind_tenant(db, tenant_ctx.tenant_id)
+
+    with pytest.raises(WorkspaceUnavailableError) as refused:
+        await resolve_scope(
+            db,
+            tenant_id=tenant_ctx.tenant_id,
+            user_id=tenant_ctx.user.id,
+            workspace_id=foreign_ws.id,
+        )
+    assert refused.value.code == "workspace_unavailable"
+    assert refused.value.http_status == 403
+    assert isinstance(refused.value, PermissionDeniedError)
 
 
 async def test_resolve_scope_refuses_workspace_without_membership(

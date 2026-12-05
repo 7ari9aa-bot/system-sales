@@ -120,6 +120,24 @@ class PermissionDeniedError(DomainError):
     default_message = "Permission denied"
 
 
+class WorkspaceUnavailableError(PermissionDeniedError):
+    """The requested workspace/location scope does not belong to this account.
+
+    A subclass of PermissionDeniedError (same 403, same handler) with its own
+    ``code`` so a client can tell "the scope you sent is stale or ungranted"
+    from any other permission refusal without reading prose — the message a
+    merchant reads is Arabic now, so prose matching silently stops matching
+    (the same reason UnauthenticatedError carries its own code). Raised only
+    by ``identity.deps.resolve_scope``: a scope header that names a workspace
+    or location of another tenant, or one the caller holds no grant for. The
+    client answers by clearing the stored scope and offering the workspace
+    picker instead of repeating the same 403 on every card.
+    """
+
+    code = "workspace_unavailable"
+    default_message = "workspace not available for this tenant"
+
+
 class UnauthenticatedError(PermissionDeniedError):
     """No usable credential on the request: none sent, the wrong kind, or a
     malformed/expired access token.

@@ -27,6 +27,7 @@ from app.core.errors import (
     PermissionDeniedError,
     SessionRevokedError,
     UnauthenticatedError,
+    WorkspaceUnavailableError,
 )
 from app.core.routing import _mark_write
 from app.core.security import decode_token
@@ -275,7 +276,7 @@ async def _require_workspace_membership(
         )
     ).scalar_one_or_none()
     if row is None:
-        raise PermissionDeniedError("no access grant for this workspace")
+        raise WorkspaceUnavailableError("no access grant for this workspace")
 
 
 async def resolve_scope(
@@ -303,9 +304,9 @@ async def resolve_scope(
             )
         ).scalar_one_or_none()
         if loc is None:
-            raise PermissionDeniedError("location not available for this tenant")
+            raise WorkspaceUnavailableError("location not available for this tenant")
         if workspace_id is not None and loc.workspace_id != workspace_id:
-            raise PermissionDeniedError("location is not in the requested workspace")
+            raise WorkspaceUnavailableError("location is not in the requested workspace")
         grant = (
             await session.execute(
                 select(UserLocationAccess).where(
@@ -315,7 +316,7 @@ async def resolve_scope(
             )
         ).scalar_one_or_none()
         if grant is None:
-            raise PermissionDeniedError("no access grant for this location")
+            raise WorkspaceUnavailableError("no access grant for this location")
         if loc.workspace_id is not None:
             await _require_workspace_membership(
                 session, workspace_id=loc.workspace_id, user_id=user_id
@@ -330,7 +331,7 @@ async def resolve_scope(
             )
         ).scalar_one_or_none()
         if ws is None:
-            raise PermissionDeniedError("workspace not available for this tenant")
+            raise WorkspaceUnavailableError("workspace not available for this tenant")
         await _require_workspace_membership(session, workspace_id=ws.id, user_id=user_id)
         return ws.id, None
     return None, None
