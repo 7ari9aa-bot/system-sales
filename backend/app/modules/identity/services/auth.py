@@ -9,7 +9,7 @@ import logging
 import re
 import secrets
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import sqlalchemy as sa
 from sqlalchemy import select
@@ -22,7 +22,6 @@ from app.core.errors import (
     PermissionDeniedError,
     SessionRevokedError,
     UnauthenticatedError,
-    ValidationError,
 )
 from app.core.security import (
     create_access_token,
@@ -32,21 +31,14 @@ from app.core.security import (
 )
 from app.modules.identity.errors import (
     AccountLockedError,
+    AccountNotFoundError,
     AccountUnavailableError,
     CurrentPasswordIncorrectError,
     EmailNotVerifiedError,
-    AccountNotFoundError,
     InvalidCredentialsError,
     ResetTokenInvalidError,
     VerificationTokenInvalidError,
     WeakPasswordError,
-)
-from app.modules.identity.security_notices import (
-    NEW_DEVICE,
-    PASSWORD_CHANGED,
-    describe_device,
-    enqueue_security_notice,
-    local_time_text,
 )
 from app.modules.identity.models import (
     EmailVerificationToken,
@@ -58,10 +50,16 @@ from app.modules.identity.models import (
     User,
 )
 from app.modules.identity.schemas import TokenPair
+from app.modules.identity.security_notices import (
+    NEW_DEVICE,
+    PASSWORD_CHANGED,
+    describe_device,
+    enqueue_security_notice,
+    local_time_text,
+)
 from app.modules.identity.services._common import (
     _REFRESH_REUSE_GRACE_SECONDS,
     EmailAlreadyRegistered,
-    _dummy_password_hash,
     _hash_token,
     _lockout_op,
     _now,
@@ -87,9 +85,7 @@ def account_locked_error(status: auth_lockout.LockoutStatus) -> AccountLockedErr
     """
     minutes = max(1, -(-int(status.retry_after_seconds) // 60))
     return AccountLockedError(
-        f"محاولات دخول كثيرة خاطئة. حاول مرة أخرى بعد {minutes} دقيقة.".translate(
-            _ARABIC_DIGITS
-        ),
+        f"محاولات دخول كثيرة خاطئة. حاول مرة أخرى بعد {minutes} دقيقة.".translate(_ARABIC_DIGITS),
         retry_after_seconds=status.retry_after_seconds,
     )
 
@@ -110,9 +106,7 @@ class GoogleMfaRequired(PermissionDeniedError):
     """Google sign-in refused because the account has MFA (use password + code)."""
 
 
-def _validate_password_strength(
-    password: str, *, required: bool, email: str | None = None
-) -> None:
+def _validate_password_strength(password: str, *, required: bool, email: str | None = None) -> None:
     """Check a password against the tenant's policy (see password_policy.check).
 
     ``security.require_strong_passwords`` (default on) asks for twelve characters
@@ -992,7 +986,7 @@ class AuthService:
                 email=user.email,
                 kind=NEW_DEVICE,
                 device_label=label,
-                when_text=local_time_text(datetime.now(timezone.utc)),
+                when_text=local_time_text(datetime.now(UTC)),
             )
         except Exception:  # noqa: BLE001 - a failed alert never fails a sign-in
             logger.warning("new device notice could not be queued", exc_info=True)

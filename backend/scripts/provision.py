@@ -470,6 +470,24 @@ FUNCTION_EXECUTE_GRANTS: tuple[str, ...] = (
     # guarded grants cannot fire when CI runs alembic before the role exists.
     "GRANT EXECUTE ON FUNCTION public.auth_lookup_user_by_email(text) TO sales_app",
     "GRANT EXECUTE ON FUNCTION public.auth_user_is_tenant_member(uuid, uuid) TO sales_app",
+    # Offboarding guarded delete (fe2026120314) — same deploy-order hole: the
+    # migration grants EXECUTE only IF sales_app already exists, and CI runs
+    # alembic upgrade head BEFORE provision.py creates that role, so without
+    # this line a fresh deploy's offboarding fails with `permission denied
+    # for function offboarding_delete_guarded_rows`.
+    "GRANT EXECUTE ON FUNCTION public.offboarding_delete_guarded_rows(uuid) TO sales_app",
+    # Invitation / security-notice delivery claims (fe2026120304, fe2026120308):
+    # the same hole, pre-existing — the migrations grant these only under the
+    # role-exists guard, so on a migrations-first database the app role could
+    # not claim or finish a delivery (email_delivery.py calls all five).
+    "GRANT EXECUTE ON FUNCTION public.claim_invitation_delivery() TO sales_app",
+    "GRANT EXECUTE ON FUNCTION public.finish_invitation_delivery"
+    "(uuid, boolean, text, integer) TO sales_app",
+    "GRANT EXECUTE ON FUNCTION public.enqueue_security_notice"
+    "(uuid, uuid, text, text, text, text) TO sales_app",
+    "GRANT EXECUTE ON FUNCTION public.claim_security_notice() TO sales_app",
+    "GRANT EXECUTE ON FUNCTION public.finish_security_notice"
+    "(uuid, boolean, text, integer) TO sales_app",
 )
 
 #: fd2026100805's `sales_app_read` policies on the RBAC reference plane — the
