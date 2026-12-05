@@ -567,7 +567,7 @@ async def test_register_without_a_store_name_is_rejected(db):
                 tenant_name=missing,
                 tenant_slug=None,
                 email=f"missing-{uuid.uuid4().hex[:6]}@test.local",
-                password="Probe-1234",
+                password="Probe-Strong-1234",
                 full_name=None,
             )
 
@@ -582,7 +582,7 @@ async def test_register_names_tenant_and_workspace_after_the_store(db):
         tenant_name="براند كوتون",
         tenant_slug=None,
         email=email,
-        password="Probe-1234",
+        password="Probe-Strong-1234",
         full_name=None,
     )
     assert user.full_name == "Hamed Adel"
@@ -609,7 +609,7 @@ async def test_register_slug_falls_back_when_the_store_name_has_no_latin_letters
         tenant_name="!!!",
         tenant_slug=None,
         email=f"symbols-{uuid.uuid4().hex[:6]}@test.local",
-        password="Probe-1234",
+        password="Probe-Strong-1234",
         full_name=None,
     )
     assert tenant.name == "!!!"
@@ -625,7 +625,7 @@ async def test_register_minimal_slug_collision_dedupes(db):
         tenant_name="متجر مكرر",
         tenant_slug=None,
         email=f"first-{uuid.uuid4().hex[:6]}@test.local",
-        password="Probe-1234",
+        password="Probe-Strong-1234",
         full_name=None,
     )
     _u2, t2 = await AuthService.register(
@@ -633,7 +633,7 @@ async def test_register_minimal_slug_collision_dedupes(db):
         tenant_name="متجر مكرر",
         tenant_slug=None,
         email=f"second-{uuid.uuid4().hex[:6]}@other.local",
-        password="Probe-1234",
+        password="Probe-Strong-1234",
         full_name=None,
     )
     assert t1.slug != t2.slug
@@ -802,7 +802,7 @@ async def test_register_records_which_visitor_became_the_tenant(db):
         tenant_name="Visitor Store",
         tenant_slug=None,
         email=f"vis-{uuid.uuid4().hex[:8]}@test.local",
-        password="Probe-1234",
+        password="Probe-Strong-1234",
         full_name=None,
         visitor_id=visitor,
     )
@@ -821,7 +821,7 @@ async def test_register_without_a_visitor_id_still_works_and_stores_null(db):
         tenant_name="No Visitor Store",
         tenant_slug=None,
         email=f"novis-{uuid.uuid4().hex[:8]}@test.local",
-        password="Probe-1234",
+        password="Probe-Strong-1234",
         full_name=None,
     )
     stored = (
@@ -850,7 +850,10 @@ def test_register_request_drops_a_malformed_visitor_id_instead_of_refusing_signu
     from app.modules.identity.schemas import RegisterRequest
 
     body = RegisterRequest(
-        email="a@example.com", password="Probe-1234", shop_name="Visitor Store", visitor_id=raw
+        email="a@example.com",
+        password="Probe-Strong-1234",
+        shop_name="Visitor Store",
+        visitor_id=raw,
     )
     assert body.visitor_id is None
 
@@ -864,10 +867,10 @@ def test_register_request_refuses_a_signup_without_a_store_name():
     from app.modules.identity.schemas import RegisterRequest
 
     with pytest.raises(PydanticValidationError, match="shop_name is required"):
-        RegisterRequest(email="a@example.com", password="Probe-1234")
+        RegisterRequest(email="a@example.com", password="Probe-Strong-1234")
     with pytest.raises(PydanticValidationError, match="shop_name is required"):
         RegisterRequest(
-            email="a@example.com", password="Probe-1234", shop_name="   ", tenant_name=""
+            email="a@example.com", password="Probe-Strong-1234", shop_name="   ", tenant_name=""
         )
 
 
@@ -877,7 +880,7 @@ def test_register_request_accepts_tenant_name_as_the_store_name():
     from app.modules.identity.schemas import RegisterRequest
 
     body = RegisterRequest(
-        email="a@example.com", password="Probe-1234", tenant_name="Old Client Store"
+        email="a@example.com", password="Probe-Strong-1234", tenant_name="Old Client Store"
     )
     assert body.tenant_name == "Old Client Store"
 
@@ -889,7 +892,7 @@ def test_register_request_keeps_a_wellformed_visitor_id(good):
     assert (
         RegisterRequest(
             email="a@example.com",
-            password="Probe-1234",
+            password="Probe-Strong-1234",
             shop_name="Visitor Store",
             visitor_id=good,
         ).visitor_id

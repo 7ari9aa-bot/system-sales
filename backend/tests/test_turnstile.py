@@ -222,7 +222,11 @@ async def test_register_gate_runs_before_any_account_work(secret_on, monkeypatch
     async with _client() as c:
         r = await c.post(
             "/api/v1/auth/register",
-            json={"email": "bot@example.dev", "password": "strong-password-1"},
+            json={
+                "email": "bot@example.dev",
+                "password": "strong-password-1",
+                "shop_name": "Gate Store",
+            },
         )
     assert r.json()["error"]["code"] == "captcha_required"
     assert touched == []
