@@ -452,6 +452,7 @@ async def test_search_never_crosses_the_tenant_boundary(
         status="active",
     )
     db.add_all([mine, my_product])
+    await db.flush()
 
     # A second real tenant (customers.tenant_id is FK'd to tenants) holding
     # rows with the SAME names — a boundary test needs a genuine lookalike.

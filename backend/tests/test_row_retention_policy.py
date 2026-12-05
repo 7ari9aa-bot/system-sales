@@ -182,6 +182,11 @@ class _ForbiddenSession:
 
 
 def _app(session, permissions: set[str]):
+    from app.modules.analytics.routers._deps import _analytics_gate
+
+    app = create_app()
+    app.dependency_overrides[_analytics_gate] = lambda: None
+
     async def _ctx() -> TenantContext:
         return TenantContext(
             session=session,
@@ -191,7 +196,6 @@ def _app(session, permissions: set[str]):
             permission_codes=set(permissions),
         )
 
-    app = create_app()
     app.dependency_overrides[get_tenant_ctx] = _ctx
     return app
 

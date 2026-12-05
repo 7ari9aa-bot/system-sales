@@ -141,8 +141,13 @@ async def test_a_typed_turn_and_a_spoken_turn_are_two_carriers_of_one_conversati
     record = await _session(db, tenant_ctx)
     await ensure_session_thread(db, tenant_ctx, session_id=record.session_id, thread_id=typed.id)
 
-    async def _stub_turn(session, ctx, thread):
-        """Write the answer row the real runtime writes, without calling a model."""
+    async def _stub_turn(session, ctx, thread, *, on_delta=None):
+        """Write the answer row the real runtime writes, without calling a model.
+
+        ``run_chat_turn`` takes ``on_delta`` since the live-streaming turn
+        landed; the stub stands in for it, so it must accept the same call.
+        """
+        _ = on_delta
         sequence_no = (
             await session.execute(
                 sa.text(

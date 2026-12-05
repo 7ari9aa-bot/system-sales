@@ -84,7 +84,13 @@ async def committed_import(admin_url, sessions):
     engine = create_async_engine(admin_url, connect_args={"statement_cache_size": 0})
     async with engine.begin() as conn:
         await conn.execute(
-            sa.text("INSERT INTO tenants (id, slug, name) VALUES (:i, :s, :n)"),
+            sa.text(
+                "WITH ws AS (INSERT INTO workspaces (id, tenant_id, name, slug, "
+                "is_active, created_at, updated_at) VALUES (CAST(md5(:s || '::ws') AS "
+                "UUID), NULL, 'WS', :s || '-ws', true, now(), now())) INSERT INTO tenants "
+                "(id, slug, name, workspace_id) VALUES (:i, :s, :n, CAST(md5(:s || "
+                "'::ws') AS UUID))"
+            ),
             {"i": tenant_id, "s": f"crash-{uuid.uuid4().hex[:8]}", "n": _NAME},
         )
     await engine.dispose()
@@ -199,7 +205,13 @@ async def test_the_cleanup_refuses_to_delete_a_tenant_it_did_not_create(admin_ur
     try:
         async with engine.begin() as conn:
             await conn.execute(
-                sa.text("INSERT INTO tenants (id, slug, name) VALUES (:i, :s, 'Somebody Else')"),
+                sa.text(
+                    "WITH ws AS (INSERT INTO workspaces (id, tenant_id, name, slug, "
+                    "is_active, created_at, updated_at) VALUES (CAST(md5(:s || '::ws') AS "
+                    "UUID), NULL, 'WS', :s || '-ws', true, now(), now())) INSERT INTO tenants "
+                    "(id, slug, name, workspace_id) VALUES (:i, :s, 'Somebody Else', "
+                    "CAST(md5(:s || '::ws') AS UUID))"
+                ),
                 {"i": other, "s": f"other-{uuid.uuid4().hex[:8]}"},
             )
         with pytest.raises(AssertionError, match="refusing to purge"):

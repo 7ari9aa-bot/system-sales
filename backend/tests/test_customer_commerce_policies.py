@@ -299,12 +299,13 @@ async def test_policy_and_deposit_reads_are_tenant_isolated(
         db, tenant_id, name="First tenant", deposit_type="fixed", deposit_value="125"
     )
     # fe2026120315: tenants.workspace_id is NOT NULL — the fixture
-    # provisions the workspace first; currency is set after creation.
+    # provisions the workspace first; currency is set after binding the new
+    # tenant, because the tenants UPDATE policy only admits the bound tenant.
     other = await make_tenant(slug=f"commerce-{uuid.uuid4().hex[:10]}", name="Other")
-    other.currency = "USD"
-    await db.flush()
     other_id = other.id
     await bind_tenant(db, other_id)
+    other.currency = "USD"
+    await db.flush()
     assert (await _info(db, other_id, topic="return"))["items"] == []
     assert (await _info(db, other_id, topic="deposit"))["deposit_policy"] is None
     await policies.save_policy(db, other_id, "return", "الاسترجاع خلال 9 أيام.")

@@ -114,7 +114,13 @@ async def test_the_database_refuses_anything_off_the_list(admin_conn, bad: str) 
 async def test_a_new_shop_starts_with_no_choice(admin_conn) -> None:
     tid = uuid.uuid4()
     await admin_conn.execute(
-        sa.text("INSERT INTO tenants (id, slug, name) VALUES (:i, :s, 'T')"),
+        sa.text(
+            "WITH ws AS (INSERT INTO workspaces (id, tenant_id, name, slug, "
+            "is_active, created_at, updated_at) VALUES (CAST(md5(:s || '::ws') AS "
+            "UUID), NULL, 'WS', :s || '-ws', true, now(), now())) INSERT INTO tenants "
+            "(id, slug, name, workspace_id) VALUES (:i, :s, 'T', CAST(md5(:s || "
+            "'::ws') AS UUID))"
+        ),
         {"i": tid, "s": f"t-{tid.hex[:12]}"},
     )
     got = (

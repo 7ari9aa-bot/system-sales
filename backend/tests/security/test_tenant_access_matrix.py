@@ -138,6 +138,13 @@ _ALLOWED_PUBLIC_ROUTES: frozenset[str] = frozenset(
         # SEC-1: mints a 5-minute stream-scoped credential from the caller's
         # OWN authed identity — reads no tenant-scoped row, binds no GUC.
         "POST /api/v1/realtime/stream-token",
+        # Standalone workspace creation (fe2026120315): a workspace precedes
+        # any store — the caller may belong to no tenant yet — so there is no
+        # tenant context to resolve. Authenticated by get_current_user, and the
+        # caller becomes the new workspace's owner (owner grant written by the
+        # service). The Slack/Shopify shape: workspace creation is org-level,
+        # not store-scoped.
+        "POST /api/v1/hierarchy/workspaces/standalone",
         # Owner-console impersonation bridge (modules/platform/impersonation.py):
         # the caller is the OWNER CONSOLE (server-to-server), gated by the
         # shared platform token — NOT a browser session, so get_tenant_ctx is

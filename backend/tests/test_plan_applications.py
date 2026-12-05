@@ -129,8 +129,12 @@ async def test_two_accounts_on_one_plan_each_hold_their_own_inclusion(
     second = uuid.uuid4()
     await db.execute(
         text(
-            "INSERT INTO tenants (id, slug, name, lifecycle_state) "
-            "VALUES (:id, :slug, :name, 'active')"
+            "WITH ws AS (INSERT INTO workspaces (id, tenant_id, name, slug, "
+            "is_active, created_at, updated_at) VALUES "
+            "(CAST(md5(:slug || '::ws') AS UUID), NULL, 'WS', :slug || '-ws', "
+            "true, now(), now())) "
+            "INSERT INTO tenants (id, slug, name, lifecycle_state, workspace_id) "
+            "VALUES (:id, :slug, :name, 'active', CAST(md5(:slug || '::ws') AS UUID))"
         ),
         {"id": str(second), "slug": f"second-{second.hex[:8]}", "name": "Second account"},
     )

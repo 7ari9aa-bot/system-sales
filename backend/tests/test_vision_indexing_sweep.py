@@ -75,7 +75,13 @@ async def _new_tenant(maker, tenants: list[uuid.UUID]) -> uuid.UUID:
     tenant_id = uuid.uuid4()
     async with maker() as session:
         await session.execute(
-            text("INSERT INTO tenants (id, slug, name) VALUES (:id, :slug, :name)"),
+            text(
+                "WITH ws AS (INSERT INTO workspaces (id, tenant_id, name, slug, "
+                "is_active, created_at, updated_at) VALUES (CAST(md5(:slug || '::ws') AS "
+                "UUID), NULL, 'WS', :slug || '-ws', true, now(), now())) INSERT INTO "
+                "tenants (id, slug, name, workspace_id) VALUES (:id, :slug, :name, "
+                "CAST(md5(:slug || '::ws') AS UUID))"
+            ),
             {
                 "id": tenant_id,
                 "slug": f"vis-{uuid.uuid4().hex[:10]}",
