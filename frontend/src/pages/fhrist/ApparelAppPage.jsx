@@ -109,7 +109,7 @@ export default function ApparelAppPage({ locale }) {
   const faqs = [
     {
       q: c('هل يدعم النظام بيع منتج واحد بعدة مقاسات وألوان مختلفة؟', 'Does the system support one product with multiple sizes and colors?'),
-      a: c('نعم بالتأكيد! هذا هو صلب نظام قطاع الملابس في فهرس. يمكنك إنشاء موديل مثل «قميص كاجوال»، وتحديد الألوان والمقاسات، وسيتتبّع النظام رصيد وسعر وباركود كل مقاس ولون بشكل مستقل تماماً.', 'Yes, absolutely! This is the core foundation of our apparel solution. You can create a style and generate all size/color combinations with individual barcodes and stock quantities.'),
+      a: c('نعم بالتأكيد! هذا هو صلب نظام قطاع الملابس في فهرست. يمكنك إنشاء موديل مثل «قميص كاجوال»، وتحديد الألوان والمقاسات، وسيتتبّع النظام رصيد وسعر وباركود كل مقاس ولون بشكل مستقل تماماً.', 'Yes, absolutely! This is the core foundation of our apparel solution. You can create a style and generate all size/color combinations with individual barcodes and stock quantities.'),
     },
     {
       q: c('هل يمكن استخدام طابعات الباركود الحرارية الحالية لدي؟', 'Can I use my existing thermal barcode printer?'),
@@ -306,7 +306,7 @@ export default function ApparelAppPage({ locale }) {
             <p className="text-sm sm:text-base text-primary-foreground/80 max-w-2xl mx-auto mb-8 leading-relaxed">
               {tx(
                 c(
-                  'انضم لمئات متاجر وبراندات الأزياء التي تعتمد على فهرس في الكاشير والمقاسات وإدارة الفروع.',
+                  'انضم لمئات متاجر وبراندات الأزياء التي تعتمد على فهرست في الكاشير والمقاسات وإدارة الفروع.',
                   'Join fashion retailers and apparel brands running rapid checkout, size matrices, and multi-branch inventory with FIHRIST.'
                 ),
                 locale

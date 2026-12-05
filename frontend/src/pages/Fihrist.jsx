@@ -68,8 +68,8 @@ export const pageMeta = {
   download: c('تحميل برامج كاشير FIHRIST | ديسكتوب وموبايل ونقاط البيع', 'Download FIHRIST POS Apps | Desktop & Mobile Hardware'),
   apps: c('تطبيقات القطاعات المتخصصة | ملابس ومطاعم وصيدليات', 'Industry Applications | Apparel, Food & Pharmacy | FIHRIST'),
   'apps-apparel': c('تطبيق قطاع ومتاجر الملابس والأزياء | كاشير ومقاسات ومخزون', 'Apparel & Fashion POS | Size Matrix & Inventory | FIHRIST'),
-  'apps-restaurants': c('تطبيق قطاع المطاعم والكافيهات | قريباً في فهرس', 'Restaurants & Cafes System | Coming Soon | FIHRIST'),
-  'apps-pharmacies': c('تطبيق قطاع الصيدليات والمستلزمات الطبية | قريباً في فهرس', 'Pharmacies & Healthcare System | Coming Soon | FIHRIST'),
+  'apps-restaurants': c('تطبيق قطاع المطاعم والكافيهات | قريباً في فهرست', 'Restaurants & Cafes System | Coming Soon | FIHRIST'),
+  'apps-pharmacies': c('تطبيق قطاع الصيدليات والمستلزمات الطبية | قريباً في فهرست', 'Pharmacies & Healthcare System | Coming Soon | FIHRIST'),
   // The root no longer asks anything: it resolves the visitor's market and
   // moves them there, so the tab title must not promise a picker.
   selector: c('FIHRIST | نظام تشغيل المبيعات للمتاجر', 'FIHRIST | Sales OS for Stores'),
@@ -91,7 +91,7 @@ export const pageDescription = {
   'data-deletion': c('تعرّف على طريقة حذف بياناتك التي وصلت إلى FIHRIST عبر فيسبوك أو إنستجرام، وما الذي يحدث بعد طلب الحذف.', 'Learn how to delete the data that reached FIHRIST through Facebook or Instagram, and what happens after you request deletion.'),
   'contact-sales': c('تواصل مع فريق FIHRIST لمناقشة احتياجاتك في محادثات العملاء والطلبات والمخزون وقراءة أداء المبيعات.', 'Contact the FIHRIST team to discuss customer conversations, orders, inventory, and sales performance insights.'),
   support: c('اعثر على إرشادات استخدام FIHRIST لمتابعة المحادثات والمنتجات والطلبات وتحديد الخطوة التالية لفريقك.', 'Find practical guidance for using FIHRIST to follow conversations, products, and orders and choose your team’s next step.'),
-  download: c('حمل برامج كاشير فهرس لنقاط البيع على الكمبيوتر والموبايل. كاشير سريع، بيع دون اتصال، ودعم طابعات الإيصالات وقارئات الباركود وأدراج النقدية.', 'Download Fihrist POS apps for Desktop & Mobile. Fast cashier, offline sales, barcode scanners, cash drawers, and thermal receipt printing.'),
+  download: c('حمل برامج كاشير فهرست لنقاط البيع على الكمبيوتر والموبايل. كاشير سريع، بيع دون اتصال، ودعم طابعات الإيصالات وقارئات الباركود وأدراج النقدية.', 'Download Fihrist POS apps for Desktop & Mobile. Fast cashier, offline sales, barcode scanners, cash drawers, and thermal receipt printing.'),
   apps: c('حلول وأنظمة متخصصة لكل قطاع تجاري: الملابس والأزياء، المطاعم والكافيهات، الصيدليات والمستلزمات الطبية.', 'Specialized industry POS and ERP solutions for apparel, restaurants, and pharmacies.'),
   'apps-apparel': c('نظام كاشير ومخزون ومبيعات متكامل لمتاجر الملابس: مصفوفة المقاسات والألوان، باركود لكل قطعة، بيع أوفلاين، وربط واتساب وإنستجرام.', 'Integrated fashion POS, size-color variant matrix, unique barcode per size, offline cashier, and chat commerce.'),
   'apps-restaurants': c('منظومة تشغيل وإدارة المطاعم: شاشات المطابخ KDS، إدارة الطاولات، تكلفة الوجبات، ومنيو QR إلكتروني.', 'All-in-one restaurant system: KDS, table floor management, recipe costing, and digital menus.'),
