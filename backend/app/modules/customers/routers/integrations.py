@@ -144,6 +144,12 @@ def _integration_output(integration: Integration) -> dict:
     display_name = connection.get("display_name")
     if not isinstance(display_name, str):
         display_name = None
+    # The token-expiry mirror (app.core.meta_tokens): the settings screen
+    # shows "needs reconnect" before the first failed send, from the same
+    # source as GET /channels/status.
+    from app.core.meta_tokens import parse_token_expiry, token_state
+
+    token_expiry_value = parse_token_expiry(connection.get("token_expires_at"))
     public_key = (
         config.get("public_key")
         if integration.provider in {"webchat", "telegram"} and integration.kind == "channel"
@@ -162,6 +168,10 @@ def _integration_output(integration: Integration) -> dict:
         "credentials_verified": bool(verified_at) and integration.status in {"active", "connected"},
         "display_name": display_name,
         "verified_at": verified_at,
+        "token_expires_at": (
+            token_expiry_value.isoformat() if token_expiry_value is not None else None
+        ),
+        "token_state": token_state(connection.get("token_expires_at")),
         "webhook_status": _webhook_status(integration),
         "last_webhook_at": _last_webhook_at(integration),
         "webhook_url": webhook_url,

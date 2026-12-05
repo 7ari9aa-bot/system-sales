@@ -28,6 +28,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import DomainError, ExternalProviderError, ValidationError
+from app.core.meta_tokens import mirror_token_expiry, token_expiry
 from app.core.secrets import encrypt_credentials_dict
 from app.modules.platform.models import Integration
 
@@ -202,7 +203,10 @@ async def exchange_and_connect(
         # otherwise would make the Page flows act on an id that does not exist.
         "login": LOGIN_MARKER,
         "_meta": {
-            "expires_at": account["expires_in"],
+            # An ISO timestamp like every other Meta flow: the raw seconds
+            # used to be stored here, which no reader could place on a clock
+            # (the refresh sweep silently never treated these tokens as due).
+            "expires_at": token_expiry(account["expires_in"]),
             "refreshable": True,
             "login": LOGIN_MARKER,
         },
@@ -215,6 +219,11 @@ async def exchange_and_connect(
         "login": LOGIN_MARKER,
     }
     integration_config = {**config, "_connection": connection_meta}
+    # Mirror the token expiry to plaintext _connection metadata so the status
+    # endpoints can show it without decrypting on every read.
+    integration_config = mirror_token_expiry(
+        integration_config, credentials.get("_meta", {}).get("expires_at")
+    )
     encrypted = encrypt_credentials_dict(credentials)
     try:
         if existing is None:

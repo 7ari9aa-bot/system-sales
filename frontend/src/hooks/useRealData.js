@@ -46,6 +46,10 @@ export function mapIntegrations(rows) {
       displayName: integration?.display_name ?? null,
       credentialsVerified: integration?.credentials_verified === true,
       verifiedAt: integration?.verified_at ?? null,
+      // When the provider token dies (Meta long-lived tokens last ~60 days),
+      // the owner must see it here before the first failed send.
+      tokenExpiresAt: integration?.token_expires_at ?? null,
+      tokenState: integration?.token_state ?? "unknown",
       webhookStatus: integration?.webhook_status ?? "not_configured",
       lastWebhookAt: integration?.last_webhook_at ?? null,
       webhookUrl: integration?.webhook_url ?? null,

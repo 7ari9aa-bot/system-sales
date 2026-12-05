@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.meta_tokens import parse_token_expiry, token_state
 from app.modules.platform.channel_specs.registry import list_connection_specs
 from app.modules.platform.models import ChannelUserAccess, Integration
 from app.modules.platform.services.audit import AuditService
@@ -54,10 +55,41 @@ def _webhook_status(integration: Integration) -> str:
     return "not_connected"
 
 
+def _token_expiry(integration: Integration | None) -> tuple[str | None, str]:
+    """(token_expires_at, token_state) for one channel row.
+
+    Read from the plaintext mirror in ``config._connection`` (see
+    ``app.core.meta_tokens.mirror_token_expiry``), never by decrypting the
+    credentials on a status read. No mirror — or a mirror that is not an ISO
+    timestamp — is ``(None, "unknown")``.
+    """
+    if integration is None:
+        return None, "unknown"
+    connection = (integration.config or {}).get("_connection") or {}
+    raw = connection.get("token_expires_at")
+    expiry = parse_token_expiry(raw)
+    return (expiry.isoformat() if expiry is not None else None, token_state(raw))
+
+
 def _connected(integration: Integration | None) -> bool:
+    """Whether the channel is connected — with a warning, not a lockout, for
+    legacy rows.
+
+    DECISION (channels fix, 2026-12-05): an ``active``/``connected`` row
+    WITHOUT ``verified_at`` reads as connected. Every connect flow stamps
+    ``verified_at`` at connect time, so a missing stamp on a live row can
+    only mean the row predates the field — not that verification never
+    happened. Locking those channels out of the inbox (the old behaviour)
+    hid working channels; the warning lives in ``credentials_verified``
+    (false), which the settings screen already renders as "Verification
+    required". Backfilling a verification timestamp that was never recorded
+    would be the dishonest alternative. The send path still enforces live
+    credentials at send time: a dead token fails the send with a reason and
+    flips the channel to ``reauth_required``.
+    """
     if integration is None:
         return False
-    return integration.status in ("active", "connected") and _verified_at(integration) is not None
+    return integration.status in ("active", "connected")
 
 
 async def access_rows(
@@ -170,6 +202,7 @@ async def channel_status(
             True if all_allowed else (access.is_enabled if access is not None else True)
         )
         connected = _connected(integration)
+        token_expires_at, token_expiry_state = _token_expiry(integration)
         result.append(
             {
                 "provider": spec.name,
@@ -184,6 +217,10 @@ async def channel_status(
                 "credentials_verified": (
                     _verified_at(integration) is not None if integration else False
                 ),
+                # Proactive token state: an owner must see "needs reconnect"
+                # BEFORE the first failed send, not after it.
+                "token_expires_at": token_expires_at,
+                "token_state": token_expiry_state,
                 "webhook_status": _webhook_status(integration) if integration else "not_connected",
                 "account_name": _display_name(integration),
                 "last_webhook_at": (

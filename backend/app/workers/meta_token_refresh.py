@@ -9,7 +9,7 @@ import httpx
 from sqlalchemy import select
 
 from app.core.db import SessionLocal, bind_tenant
-from app.core.meta_tokens import token_expiry
+from app.core.meta_tokens import mirror_token_expiry, token_expiry
 from app.modules.platform.models import Integration
 
 logger = logging.getLogger(__name__)
@@ -193,12 +193,16 @@ async def refresh_integration(session, integration: Integration, http: httpx.Asy
         metadata["expires_at"] = expiry
         credentials["_meta"] = metadata
         integration.credentials = encrypt_credentials_dict(credentials)
+        # The new expiry is mirrored to plaintext _connection metadata so the
+        # status endpoints can show it without decrypting on every read.
+        integration.config = mirror_token_expiry(integration.config, metadata.get("expires_at"))
         await session.flush()
         logger.info("meta_token_refresh.succeeded provider=%s", integration.provider)
         return True
     except MetaNeedsReauthorization:
         credentials["_meta"] = metadata
         integration.credentials = encrypt_credentials_dict(credentials)
+        integration.config = mirror_token_expiry(integration.config, metadata.get("expires_at"))
         if integration.status == "active":
             Integration.validate_transition("active", "reauth_required")
             integration.status = "reauth_required"
@@ -228,6 +232,7 @@ async def refresh_integration(session, integration: Integration, http: httpx.Asy
             metadata["refresh_status"] = "unsupported_legacy_token"
         credentials["_meta"] = metadata
         integration.credentials = encrypt_credentials_dict(credentials)
+        integration.config = mirror_token_expiry(integration.config, metadata.get("expires_at"))
         await session.flush()
         logger.warning(
             "meta_token_refresh.failed provider=%s",
