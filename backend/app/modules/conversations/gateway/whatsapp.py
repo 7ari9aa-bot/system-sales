@@ -161,11 +161,7 @@ class WhatsAppAdapter(ChannelAdapter):
                     **{k: value for k, value in payload.items() if k != "entry"},
                     "entry": [
                         {
-                            **{
-                                k: v
-                                for k, v in origins[key].items()
-                                if v is not None
-                            },
+                            **{k: v for k, v in origins[key].items() if v is not None},
                             "changes": changes,
                         }
                     ],

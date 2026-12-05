@@ -108,7 +108,6 @@ async def test_exchange_and_connect_mirrors_the_expiry_as_iso(db, tenant_ctx, mo
     """The stored credentials carry _meta.expires_at as ISO, and the same
     timestamp is mirrored to config._connection.token_expires_at so the
     status endpoints can show it without decrypting."""
-    import uuid
     from datetime import datetime
 
     import sqlalchemy as sa

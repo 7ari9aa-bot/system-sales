@@ -625,7 +625,10 @@ async def test_connect_reconnect_preserves_the_mirrored_token_expiry(
         provider="facebook",
         config={
             "page_id": "123456789",
-            "_connection": {"verified_at": datetime.now(UTC).isoformat(), "token_expires_at": expiry},
+            "_connection": {
+                "verified_at": datetime.now(UTC).isoformat(),
+                "token_expires_at": expiry,
+            },
         },
     )
     db.add(row)
@@ -655,9 +658,7 @@ async def test_connect_reconnect_preserves_the_mirrored_token_expiry(
         ctx,
     )
 
-    stored = (
-        await db.execute(select(Integration).where(Integration.id == row.id))
-    ).scalar_one()
+    stored = (await db.execute(select(Integration).where(Integration.id == row.id))).scalar_one()
     assert stored.config["_connection"]["token_expires_at"] == expiry
 
 

@@ -513,8 +513,7 @@ async def test_a_batch_with_an_account_level_change_keeps_entry_ids_and_tenants(
     account_level = [
         row
         for row in mine
-        if row.payload["entry"][0]["changes"][0].get("field")
-        == "message_template_status_update"
+        if row.payload["entry"][0]["changes"][0].get("field") == "message_template_status_update"
     ]
     assert len(account_level) == 1
     assert account_level[0].payload["entry"][0]["id"] == "WABA-1"

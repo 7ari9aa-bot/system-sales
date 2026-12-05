@@ -150,9 +150,7 @@ async def test_a_connected_number_mirrors_its_token_expiry(monkeypatch, db, tena
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         if path.endswith("/oauth/access_token"):
-            return httpx.Response(
-                200, json={"access_token": "TOKEN-123", "expires_in": 5184000}
-            )
+            return httpx.Response(200, json={"access_token": "TOKEN-123", "expires_in": 5184000})
         return _fake_meta(status="PENDING", seen=[])(request)
 
     r = await _connect(monkeypatch, db, tenant_ctx, handler)

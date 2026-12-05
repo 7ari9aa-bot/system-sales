@@ -94,7 +94,6 @@ def _send_error_code(error: str | None) -> int | None:
     return int(match.group(1)) if match else None
 
 
-
 async def _allowed_channels(ctx: TenantContext) -> set[str] | None:
     return await _channel_access.allowed_providers(
         ctx.session, ctx.tenant_id, ctx.user.id, ctx.role_code

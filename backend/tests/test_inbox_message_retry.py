@@ -146,10 +146,8 @@ async def test_retry_refuses_a_closed_conversation(db, tenant_ctx):
 async def test_retry_refuses_a_message_owned_by_another_tenant(db, tenant_ctx):
     """A message (and conversation) under a different tenant must not be
     retryable from this tenant — not even to learn it exists."""
-    from unittest.mock import MagicMock
-
-    from app.modules.identity.models import Tenant
     from app.core.db import bind_tenant
+    from app.modules.identity.models import Tenant
 
     other = Tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other Tenant")
     db.add(other)
@@ -185,9 +183,7 @@ async def test_retry_refuses_a_message_owned_by_another_tenant(db, tenant_ctx):
     assert row.status == "failed"
 
 
-async def test_deliver_one_fails_a_message_whose_conversation_closed_after_retry(
-    db, tenant_ctx
-):
+async def test_deliver_one_fails_a_message_whose_conversation_closed_after_retry(db, tenant_ctx):
     """The retry re-queued the message, but the conversation was closed
     before the worker picked it up: _deliver_one must not send it."""
     from unittest.mock import MagicMock
@@ -240,9 +236,7 @@ async def test_list_messages_serializes_the_provider_error_code(db, tenant_ctx):
     assert presented["error_code"] == 131030
 
 
-async def test_list_messages_serializes_no_error_code_for_a_server_written_reason(
-    db, tenant_ctx
-):
+async def test_list_messages_serializes_no_error_code_for_a_server_written_reason(db, tenant_ctx):
     conv = await _conversation(db, tenant_ctx)
     msg = await _outbound(db, tenant_ctx, conv, error="blocked by messaging policy: window")
 
@@ -265,6 +259,7 @@ async def test_list_messages_serializes_no_error_for_a_healthy_message(db, tenan
 
 
 # ---- true concurrency: two sessions racing the same failed row ------------
+
 
 @pytest.fixture
 async def race_shop(db_url, admin_url):
@@ -308,9 +303,7 @@ async def race_shop(db_url, admin_url):
     finally:
         # purge_test_tenant does not know conversations/messages/outbox, so
         # delete those first (conversations cascade to messages).
-        admin_engine = create_async_engine(
-            admin_url, connect_args={"statement_cache_size": 0}
-        )
+        admin_engine = create_async_engine(admin_url, connect_args={"statement_cache_size": 0})
         try:
             async with admin_engine.begin() as conn:
                 # Outbox rows carry no tenant column; the staged row is keyed
