@@ -44,7 +44,9 @@ _COMMON_PASSWORDS = frozenset(
 
 #: A password made only of one repeated character, or a straight run.
 _REPEATED = re.compile(r"^(.)\1+$")
-_RUN = re.compile(r"^(?:0123456789|9876543210|abcdefghijklmnopqrstuvwxyz|qwertyuiop|asdfghjkl|zxcvbnm)+$")
+_RUN = re.compile(
+    r"^(?:0123456789|9876543210|abcdefghijklmnopqrstuvwxyz|qwertyuiop|asdfghjkl|zxcvbnm)+$"
+)
 
 
 def _normalise(password: str) -> str:

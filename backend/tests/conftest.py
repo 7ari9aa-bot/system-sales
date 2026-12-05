@@ -67,9 +67,11 @@ if not os.environ.get("PYTEST_ALLOW_DOTENV"):
 
     _config.Settings.model_config["env_file"] = None
 
-import pytest
-import sqlalchemy as sa
-from sqlalchemy.ext.asyncio import (
+# These imports must stay below the env_file suppression above, so the test
+# settings never read a developer's backend/.env.
+import pytest  # noqa: E402
+import sqlalchemy as sa  # noqa: E402
+from sqlalchemy.ext.asyncio import (  # noqa: E402
     AsyncConnection,
     AsyncSession,
     async_sessionmaker,
@@ -81,12 +83,12 @@ from sqlalchemy.ext.asyncio import (
 # imports app.modules.settings, so "settings.changed" would be missing from
 # the runtime EVENT_TYPES registry — the test_every_literal_event_type_is_registered
 # guard catches it, but only if the import happens before collection.
-import app.modules.settings.events  # noqa: F401
-from app.core.config import get_settings
-from app.core.db import bind_tenant
-from app.core.ids import uuid7
-from app.core.security import hash_password
-from app.modules.identity.models import Role, Tenant, TenantUser, User, Workspace
+import app.modules.settings.events  # noqa: E402, F401
+from app.core.config import get_settings  # noqa: E402
+from app.core.db import bind_tenant  # noqa: E402
+from app.core.ids import uuid7  # noqa: E402
+from app.core.security import hash_password  # noqa: E402
+from app.modules.identity.models import Role, Tenant, TenantUser, User, Workspace  # noqa: E402
 
 
 @pytest.fixture(scope="session")

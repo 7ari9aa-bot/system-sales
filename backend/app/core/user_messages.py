@@ -99,7 +99,8 @@ ARABIC_MESSAGES: dict[str, str] = {
     "owner invitations require a platform admin": "دعوة مالك تتطلب مسؤول منصة.",
     "ownership is transferred, not reassigned": "نقل الملكية يتم بنقلها لا بإسنادها.",
     "platform admin access required": "هذه العملية تتطلب صلاحية مسؤول منصة.",
-    "this account's email is not verified — confirm the address (or complete a password reset) before accepting this invitation": (
+    "this account's email is not verified — confirm the address "
+    "(or complete a password reset) before accepting this invitation": (
         "بريد هذا الحساب غير مؤكد. أكّد العنوان أو أكمل إعادة تعيين كلمة المرور قبل قبول الدعوة."
     ),
     # Registration and sign-in branching

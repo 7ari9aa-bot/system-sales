@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import io
-import pytest
 
+import pytest
 from openpyxl import load_workbook
 
 from app.modules.imports.fields import (

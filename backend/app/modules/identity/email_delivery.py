@@ -4,13 +4,15 @@ Reset tokens are validated from their hash in Postgres. The encrypted copy is
 used only by this worker to retry delivery until expiry or a terminal failure.
 """
 
+# ruff: noqa: E501 — the Arabic email shell below is one triple-quoted HTML
+# string; splitting its lines would change the email bytes.
 from __future__ import annotations
 
 import logging
 import uuid
-from html import escape as _escape
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from html import escape as _escape
 from urllib.parse import quote
 
 import httpx
@@ -23,10 +25,7 @@ from app.core.secrets import get_envelope_store
 from app.modules.identity.models import (
     EmailChangeToken,
     EmailVerificationToken,
-    Invitation,
     PasswordResetToken,
-    Role,
-    Tenant,
     User,
 )
 

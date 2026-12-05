@@ -35,7 +35,8 @@ def _builders() -> list[tuple[str, str]]:
                     if depth == 0:
                         break
                 i += 1
-            found.append((f"{path.name}:{source[:match.start()].count(chr(10)) + 1}", source[match.start():i]))
+            label = f"{path.name}:{source[:match.start()].count(chr(10)) + 1}"
+            found.append((label, source[match.start():i]))
     return found
 
 

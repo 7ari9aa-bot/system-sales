@@ -22,7 +22,6 @@ from app.core.errors import (
     PermissionDeniedError,
     SessionRevokedError,
     UnauthenticatedError,
-    ValidationError,
 )
 from app.core.ids import uuid7
 from app.core.security import (

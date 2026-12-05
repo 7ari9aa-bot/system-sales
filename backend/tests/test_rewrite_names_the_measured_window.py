@@ -10,8 +10,8 @@ from __future__ import annotations
 
 from app.modules.ai.agents.sales_intelligence.coverage import (
     build_rejection_instruction,
-    rewrite_output_budget,
     measured_windows,
+    rewrite_output_budget,
 )
 
 EVIDENCE = {

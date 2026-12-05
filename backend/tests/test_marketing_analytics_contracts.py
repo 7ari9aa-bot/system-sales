@@ -76,13 +76,13 @@ from pydantic import ValidationError as PydanticValidationError
 
 from app.main import create_app
 from app.modules.analytics import retention
-from app.modules.analytics.routers._deps import _analytics_gate
-from app.modules.marketing.routers._deps import _marketing_gate
 from app.modules.analytics import router as analytics_router
+from app.modules.analytics.routers._deps import _analytics_gate
 from app.modules.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
 from app.modules.marketing import analytics as marketing_analytics
 from app.modules.marketing import router as marketing_router
 from app.modules.marketing.attribution_service import AttributionService
+from app.modules.marketing.routers._deps import _marketing_gate
 from app.modules.marketing.service import MarketingService
 
 TENANT = uuid.UUID("22222222-2222-2222-2222-222222222222")

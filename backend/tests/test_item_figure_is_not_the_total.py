@@ -13,11 +13,11 @@
 from __future__ import annotations
 
 from app.modules.ai.agents.sales_intelligence.response import (
-    stock_scope_totals,
-    stock_total_contradiction,
     allowed_numbers_from_facts,
     item_figure_stated_as_total,
     item_only_numbers,
+    stock_scope_totals,
+    stock_total_contradiction,
     validate_answer,
 )
 

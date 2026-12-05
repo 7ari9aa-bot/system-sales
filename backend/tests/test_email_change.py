@@ -11,8 +11,8 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError as PydanticValidationError
 
-from app.modules.identity.routers import auth as auth_router
 from app.modules.identity import schemas
+from app.modules.identity.routers import auth as auth_router
 from app.modules.identity.services.email_change import CHANGE_TTL, SIDES
 
 

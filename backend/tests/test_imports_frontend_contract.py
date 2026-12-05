@@ -5,8 +5,8 @@ renamed or moved here, the screen breaks without any Python test failing: this f
 """
 
 from __future__ import annotations
-import pytest
 
+import pytest
 from sqlalchemy import select
 
 from app.modules.inventory.models import Warehouse

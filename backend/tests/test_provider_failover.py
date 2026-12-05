@@ -65,8 +65,18 @@ def _fresh_breakers():
 @pytest.fixture()
 def wired(monkeypatch):
     configs = {
-        "fast": {"provider": "wav", "model": "primary-model", "base_url": "https://wav", "api_key": "k"},
-        "fallback": {"provider": "wav", "model": "backup-model", "base_url": "https://wav", "api_key": "k"},
+        "fast": {
+            "provider": "wav",
+            "model": "primary-model",
+            "base_url": "https://wav",
+            "api_key": "k",
+        },
+        "fallback": {
+            "provider": "wav",
+            "model": "backup-model",
+            "base_url": "https://wav",
+            "api_key": "k",
+        },
     }
 
     async def fake_resolve(session, tenant_id, alias):
@@ -112,7 +122,9 @@ def wired(monkeypatch):
             return True
 
     monkeypatch.setattr(gateway_module, "consume_fairness", _Fairness.consume, raising=False)
-    monkeypatch.setattr(gateway_module, "ResourceType", type("R", (), {"AI_TOKENS": "ai"}), raising=False)
+    monkeypatch.setattr(
+        gateway_module, "ResourceType", type("R", (), {"AI_TOKENS": "ai"}), raising=False
+    )
     return configs
 
 
