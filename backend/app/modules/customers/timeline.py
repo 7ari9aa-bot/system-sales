@@ -103,6 +103,7 @@ class Customer360Service:
         )
 
         orders = await Customer360Service._orders(session, tenant_id, customer_id, limit)
+        orders_total = await Customer360Service._orders_count(session, tenant_id, customer_id)
         conversations = await Customer360Service._conversations(
             session, tenant_id, customer_id, limit
         )
@@ -166,6 +167,7 @@ class Customer360Service:
             "payments": payments,
             "stats": Customer360Service._stats(
                 orders=orders,
+                orders_total=orders_total,
                 conversations=conversations,
                 tasks=tasks,
                 payments=payments,
@@ -175,6 +177,28 @@ class Customer360Service:
         }
 
     # ------------------------------------------------------------ sections --
+
+    @staticmethod
+    async def _orders_count(session: AsyncSession, tenant_id: UUID, customer_id: UUID) -> int:
+        """How many orders this customer has in total — not how many the page shows.
+
+        ``_orders`` is capped by ``limit`` (50 on the drawer), so ``orders_shown`` counted
+        the page, and a customer with more orders than the page showed "Total Orders" equal
+        to the page size while their lifetime value summed every order. The drawer divides
+        lifetime value by this count for the average order, so the same miscount deflated
+        that too.
+        """
+        return int(
+            (
+                await session.execute(
+                    text(
+                        "SELECT COUNT(*) FROM orders "
+                        "WHERE tenant_id = :tenant_id AND customer_id = :customer_id"
+                    ),
+                    {"tenant_id": tenant_id, "customer_id": customer_id},
+                )
+            ).scalar_one()
+        )
 
     @staticmethod
     async def _orders(
@@ -451,6 +475,7 @@ class Customer360Service:
     def _stats(
         *,
         orders: list[dict],
+        orders_total: int,
         conversations: list[dict],
         tasks: list[dict],
         payments: dict,
@@ -468,6 +493,7 @@ class Customer360Service:
         )
         return {
             "orders_shown": len(orders),
+            "orders_total": orders_total,
             "conversations_shown": len(conversations),
             "tasks_shown": len(tasks),
             "open_tasks": open_tasks,

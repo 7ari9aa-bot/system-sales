@@ -412,3 +412,18 @@ async def test_events_written_by_record_event_are_readable(db: AsyncSession, ten
     events = await CustomerService.list_events(db, tenant_id, customer.id)
     assert events[0].event_type == "customer.created"
     assert events[0].payload == {"source": "whatsapp"}
+
+
+async def test_360_stats_counts_every_order_not_just_the_page(db: AsyncSession, tenant_ctx):
+    """Total Orders is the count, not the page: build() defaults to 20 rows, so a customer
+    with 25 orders showed 20 (and an average order value divided by 20)."""
+    tenant_id = tenant_ctx.tenant_id
+    customer = await _customer(db, tenant_id)
+    for minutes in range(25):
+        await _order(db, tenant_id, customer.id, minutes=minutes)
+
+    record = await Customer360Service.build(db, tenant_id, customer.id, limit=20)
+
+    assert len(record["orders"]) == 20
+    assert record["stats"]["orders_shown"] == 20
+    assert record["stats"]["orders_total"] == 25

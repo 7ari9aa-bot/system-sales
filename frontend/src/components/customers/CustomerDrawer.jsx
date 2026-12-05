@@ -99,7 +99,11 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
   const notes = record?.notes || [];
 
   const ltv = Number(profile.lifetime_value || 0);
-  const ordersCount = orders.length || record?.stats?.orders_shown || 0;
+  // Total orders is the server's count, not the length of the page it returned: the
+  // drawer asks for at most 50 orders, so a customer with more showed "Total Orders: 50"
+  // (and an average order value divided by 50). Older responses without the count fall
+  // back to the page length.
+  const ordersCount = record?.stats?.orders_total ?? orders.length ?? record?.stats?.orders_shown ?? 0;
   const aov = ordersCount > 0 ? ltv / ordersCount : 0;
   const isVip = ltv >= 1000 || ordersCount >= 3;
 
@@ -277,13 +281,16 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
           <div className="p-2 rounded-xl bg-card border border-border/80">
             <div className="text-[11px] text-muted-foreground">{isAr ? "عدد الطلبات" : "Total Orders"}</div>
             <div className="font-display text-[15px] font-bold text-foreground tabular-nums mt-0.5">
-              {ordersCount}
+              {/* While the 360 record is still loading the order list is empty but the
+                  lifetime value already came from the list row: printing 0 here next to
+                  real spending is the "spent with 0 orders" contradiction. */}
+              {loading ? "…" : ordersCount}
             </div>
           </div>
           <div className="p-2 rounded-xl bg-card border border-border/80">
             <div className="text-[11px] text-muted-foreground">{isAr ? "متوسط الطلب" : "Avg Order"}</div>
             <div className="font-display text-[15px] font-bold text-foreground tabular-nums mt-0.5">
-              {formatCurrency(aov)}
+              {loading ? "…" : formatCurrency(aov)}
             </div>
           </div>
           <div className="p-2 rounded-xl bg-card border border-border/80">
