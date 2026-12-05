@@ -26,10 +26,19 @@ Deliberate exceptions to "delete everything":
 * ``audit_logs`` is legal retention (§56 — "never hard-delete"): its rows
   are ANONYMISED (``tenant_id`` → NULL, inside the guarded function), never
   deleted, so the trail survives without pointing at the tenant.
-* ``refresh_tokens`` ARE deleted (a deleted tenant must have no live
-  session). They are deleted while the tenant row still exists: their FK is
-  ``ON DELETE SET NULL``, so deleting the tenant first would strand them
-  as NULL-tenant orphans no query could attribute.
+* ``refresh_tokens`` ARE revoked and then deleted (a deleted tenant must
+  have no live session). They are removed while the tenant row still
+  exists: their FK is ``ON DELETE SET NULL``, so deleting the tenant first
+  would strand them as NULL-tenant orphans no query could attribute. The
+  two steps are both needed: the RLS purge policy
+  (``refresh_tokens_purge_delete``) only admits deleting DEAD tokens, so a
+  live token cannot be deleted outright — and merely revoking is not
+  enough either, because ``AuthService.refresh`` tolerates a just-revoked
+  token inside the 45s reuse grace and would still mint a pair for it.
+  Revoke-then-delete leaves no row for ``refresh()`` to find at all.
+  (Tokens with ``tenant_id`` NULL — issued before any tenant was bound —
+  cannot be attributed to a tenant and are left alone; the person is
+  global and may belong to other tenants.)
 * A workspace shared with another live tenant is NOT deleted: it is
   detached from this tenant (``tenant_id`` → NULL, inside the guarded
   function — an UPDATE may not move a row out of RLS visibility) and
@@ -71,8 +80,24 @@ _SKIPPED_TABLES: frozenset[tuple[str, str]] = frozenset(
     {
         ("public", "audit_logs"),  # anonymised by the guarded function, not deleted
         ("public", "workspaces"),  # shared-workspace rule below; deleted separately
+        ("public", "refresh_tokens"),  # revoked-then-deleted up front (see below)
     }
 )
+
+#: Self-referencing ON DELETE RESTRICT FKs: a row that another row of the
+#: same table points at cannot be deleted while the pointer survives. The
+#: delete therefore removes leaves first — rows no remaining row points
+#: at — and repeats until the table is empty for this tenant. (A single
+#: DELETE of the whole chain happens to succeed on PostgreSQL 17, where the
+#: RI checks run at statement end, but the code must not lean on that
+#: firing order: leaf-first is correct by construction on any version.)
+#: customer_ledger is guarded, so its leaf loop lives inside the SECURITY
+#: DEFINER function instead (migration fe2026120314).
+_SELF_REF_COLUMNS: dict[tuple[str, str], str] = {
+    ("public", "customer_ledger"): "reverses_entry_id",
+    ("public", "pos_receipts"): "exchange_return_receipt_id",
+    ("public", "supplier_payments"): "reverses_payment_id",
+}
 
 _NAME = re.compile(r"^[a-z_][a-z0-9_]*$")
 
@@ -117,7 +142,9 @@ async def delete_order(session: AsyncSession) -> list[tuple[str, str]]:
     """Tenant-scoped tables, children before parents (Kahn on the FK graph).
 
     An edge child → parent exists for every FK between two scoped tables;
-    self-loops are ignored (a single-statement delete handles them) and
+    self-loops are ignored here because the delete passes handle them
+    leaf-first (``_SELF_REF_COLUMNS``) — a single-statement delete of a
+    self-referencing chain is not something the ordering can express — and
     cycles are appended at the end in catalog order — the delete passes
     retry those tables, which is what resolves a cycle one row at a time.
     """
@@ -164,9 +191,79 @@ async def delete_order(session: AsyncSession) -> list[tuple[str, str]]:
     return order
 
 
+async def _revoke_and_delete_refresh_tokens(session: AsyncSession, tenant_id: uuid.UUID) -> int:
+    """Revoke, then delete, every refresh token of the tenant (H2).
+
+    Runs BEFORE the tenant row is deleted (the FK is ON DELETE SET NULL)
+    and before the generic passes: the generic DELETE would be refused by
+    the RLS purge policy for a live token, and a merely-revoked token still
+    mints inside the 45s reuse grace. After this, no row exists for
+    ``AuthService.refresh`` to find. Returns the number of rows removed.
+    """
+    await session.execute(
+        sa.text(
+            "UPDATE public.refresh_tokens SET revoked_at = now() "
+            "WHERE tenant_id = :tid AND revoked_at IS NULL"
+        ),
+        {"tid": tenant_id},
+    )
+    result = await session.execute(
+        sa.text("DELETE FROM public.refresh_tokens WHERE tenant_id = :tid"),
+        {"tid": tenant_id},
+    )
+    return int(result.rowcount or 0)
+
+
+async def _delete_self_ref_leaf_first(
+    session: AsyncSession, schema: str, table: str, column: str, tenant_id: uuid.UUID
+) -> int:
+    """Delete a self-referencing table's rows for a tenant, leaves first.
+
+    Each pass removes only rows no remaining row points at, so an
+    ON DELETE RESTRICT self-FK can never refuse the statement. The
+    reference check is deliberately unscoped by tenant: a row another
+    tenant's row still points at is not a leaf, and deleting it would
+    break that tenant's data. If a pass removes nothing while rows remain,
+    the chain is blocked from outside the tenant (corrupt cross-tenant
+    reference) and the delete fails loudly instead of spinning.
+    """
+    if not _NAME.match(column):
+        raise ValueError(f"unexpected column name: {column}")
+    qualified = _qualified(schema, table)
+    total = 0
+    for _ in range(100):
+        result = await session.execute(
+            sa.text(
+                f"DELETE FROM {qualified} t WHERE t.tenant_id = :tid AND NOT EXISTS ("
+                f"SELECT 1 FROM {qualified} r WHERE r.{column} = t.id)"
+            ),
+            {"tid": tenant_id},
+        )
+        removed = int(result.rowcount or 0)
+        total += removed
+        if removed == 0:
+            break
+    remaining = (
+        await session.execute(
+            sa.text(f"SELECT count(*) FROM {qualified} WHERE tenant_id = :tid"),
+            {"tid": tenant_id},
+        )
+    ).scalar_one()
+    if remaining:
+        raise RuntimeError(
+            f"offboarding delete refused: {qualified} still holds {remaining} rows "
+            f"for tenant {tenant_id} after 100 leaf passes"
+        )
+    return total
+
+
 async def _delete_where_tenant(
     session: AsyncSession, schema: str, table: str, tenant_id: uuid.UUID
 ) -> int:
+    if (schema, table) in _SELF_REF_COLUMNS:
+        return await _delete_self_ref_leaf_first(
+            session, schema, table, _SELF_REF_COLUMNS[(schema, table)], tenant_id
+        )
     result = await session.execute(
         sa.text(f"DELETE FROM {_qualified(schema, table)} WHERE tenant_id = :tid"),
         {"tid": tenant_id},
@@ -194,6 +291,11 @@ async def delete_tenant(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
         raise ValueError(f"tenant not found: {tenant_id}")
 
     deleted: dict[str, int] = {}
+    # Refresh tokens first: a live token must be gone before the tenant row
+    # (ON DELETE SET NULL would orphan it) and before the generic passes
+    # (their DELETE would be refused by the purge policy for a live token).
+    deleted["public.refresh_tokens"] = await _revoke_and_delete_refresh_tokens(session, tenant_id)
+
     order = [
         node
         for node in await delete_order(session)

@@ -59,14 +59,30 @@ def upgrade() -> None:
         SECURITY DEFINER
         SET search_path = public, pg_temp
         AS $func$
+        DECLARE
+            _deleted integer;
         BEGIN
             ALTER TABLE public.customer_ledger
                 DISABLE TRIGGER customer_ledger_append_only;
             ALTER TABLE public.agent_versions
                 DISABLE TRIGGER agent_versions_published_immutability;
             BEGIN
-                DELETE FROM public.customer_ledger
-                    WHERE tenant_id = p_tenant_id;
+                -- customer_ledger is self-referencing (reverses_entry_id,
+                -- ON DELETE RESTRICT): delete leaves first — rows no
+                -- remaining row points at — and repeat until none is left,
+                -- so the delete never depends on the order rows happen to
+                -- be scanned in. The reference check is unscoped by
+                -- tenant: a row another tenant's row still points at is
+                -- not a leaf, and deleting it would break that tenant.
+                LOOP
+                    DELETE FROM public.customer_ledger c
+                        WHERE c.tenant_id = p_tenant_id
+                          AND NOT EXISTS (
+                              SELECT 1 FROM public.customer_ledger r
+                              WHERE r.reverses_entry_id = c.id);
+                    GET DIAGNOSTICS _deleted = ROW_COUNT;
+                    EXIT WHEN _deleted = 0;
+                END LOOP;
                 DELETE FROM public.agent_versions
                     WHERE tenant_id = p_tenant_id;
                 -- The five tables provision.py revokes DELETE on: the app
