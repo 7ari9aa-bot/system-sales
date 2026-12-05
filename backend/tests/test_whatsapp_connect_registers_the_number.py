@@ -138,3 +138,29 @@ async def test_a_cloud_api_only_number_is_refused_and_stores_nothing(
         .all()
     )
     assert rows == []
+
+
+async def test_a_connected_number_mirrors_its_token_expiry(monkeypatch, db, tenant_ctx) -> None:
+    """The signup mirror call site (meta_whatsapp_signup.py): when Meta's
+    token response carries expires_in, the ISO expiry is stored in
+    credentials._meta AND mirrored to config._connection for the status
+    endpoints."""
+    from datetime import datetime
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.endswith("/oauth/access_token"):
+            return httpx.Response(
+                200, json={"access_token": "TOKEN-123", "expires_in": 5184000}
+            )
+        return _fake_meta(status="PENDING", seen=[])(request)
+
+    r = await _connect(monkeypatch, db, tenant_ctx, handler)
+    assert r.status_code == 201, r.text
+
+    row = await _stored(db, tenant_ctx)
+    creds = decrypt_credentials_dict(row.credentials)
+    expires_at = creds["_meta"]["expires_at"]
+    assert expires_at is not None
+    datetime.fromisoformat(expires_at)  # ISO, not raw seconds
+    assert row.config["_connection"]["token_expires_at"] == expires_at

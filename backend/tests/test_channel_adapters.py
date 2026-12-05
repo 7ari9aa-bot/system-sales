@@ -22,6 +22,7 @@ from app.core.errors import ExternalProviderError
 from app.modules.conversations.gateway import registry as gateway_registry
 from app.modules.conversations.gateway.base import OutboundMessage, ProviderCredentials
 from app.modules.conversations.gateway.email import email_adapter
+from app.modules.conversations.gateway.facebook import facebook_adapter
 from app.modules.conversations.gateway.instagram import instagram_adapter
 from app.modules.conversations.gateway.messenger import messenger_adapter
 from app.modules.conversations.gateway.registry import ADAPTERS
@@ -584,6 +585,7 @@ ALL_ADAPTERS = [
     messenger_adapter,
     instagram_adapter,
     telegram_adapter,
+    facebook_adapter,
     email_adapter,
     webchat_adapter,
 ]
@@ -649,6 +651,22 @@ _CANONICAL_INBOUND = {
             "from": {"first_name": "Sara"},
             "text": "مرحبا",
         },
+    },
+    # Facebook Page reuses Messenger's protocol verbatim (same entry shape,
+    # same endpoint) under its own provider name.
+    "facebook": {
+        "entry": [
+            {
+                "id": "PAGE-1",
+                "messaging": [
+                    {
+                        "sender": {"id": "PSID-1"},
+                        "recipient": {"id": "PAGE-1"},
+                        "message": {"mid": "mid.c1", "text": "مرحبا"},
+                    }
+                ],
+            }
+        ]
     },
     "email": {
         "from": "Alice <alice@example.test>",
@@ -832,6 +850,78 @@ def test_whatsapp_split_keeps_the_entry_id_on_an_account_level_only_batch():
     assert whatsapp_adapter.resolve_template_account(by_id["WABA-2"]) == "WABA-2"
 
 
+def test_messenger_split_by_account_splits_a_two_page_batch():
+    """A batched delivery naming two Pages splits per Page, so the router
+    can tenant-resolve each part separately (the multi-account override at
+    messenger.py:118 was never exercised in splitting mode)."""
+    payload = {
+        "entry": [
+            {
+                "id": "PAGE-1",
+                "messaging": [
+                    {
+                        "sender": {"id": "PSID-1"},
+                        "recipient": {"id": "PAGE-1"},
+                        "message": {"mid": "mid.one", "text": "one"},
+                    }
+                ],
+            },
+            {
+                "id": "PAGE-2",
+                "messaging": [
+                    {
+                        "sender": {"id": "PSID-2"},
+                        "recipient": {"id": "PAGE-2"},
+                        "message": {"mid": "mid.two", "text": "two"},
+                    }
+                ],
+            },
+        ]
+    }
+    parts = messenger_adapter.split_by_account(payload)
+    assert len(parts) == 2
+    bodies = sorted(msg.body for part in parts for msg in messenger_adapter.parse_inbound(part))
+    assert bodies == ["one", "two"]
+    keys = sorted(messenger_adapter.resolve_tenant_key(part) for part in parts)
+    assert keys == ["PAGE-1", "PAGE-2"]
+
+
+def test_instagram_split_by_account_splits_a_two_account_batch():
+    """A batched delivery naming two Instagram accounts splits per account
+    (the multi-account override at instagram.py:341 was never exercised in
+    splitting mode)."""
+    payload = {
+        "entry": [
+            {
+                "id": "IG-1",
+                "messaging": [
+                    {
+                        "sender": {"id": "IG-USER-1"},
+                        "recipient": {"id": "IG-1"},
+                        "message": {"mid": "mid.one", "text": "one"},
+                    }
+                ],
+            },
+            {
+                "id": "IG-2",
+                "messaging": [
+                    {
+                        "sender": {"id": "IG-USER-2"},
+                        "recipient": {"id": "IG-2"},
+                        "message": {"mid": "mid.two", "text": "two"},
+                    }
+                ],
+            },
+        ]
+    }
+    parts = instagram_adapter.split_by_account(payload)
+    assert len(parts) == 2
+    bodies = sorted(msg.body for part in parts for msg in instagram_adapter.parse_inbound(part))
+    assert bodies == ["one", "two"]
+    accounts = sorted(instagram_adapter.account_ids(part)[0] for part in parts)
+    assert accounts == ["IG-1", "IG-2"]
+
+
 @pytest.mark.parametrize("adapter", ALL_ADAPTERS, ids=ALL_ADAPTER_IDS)
 def test_adapter_contract_no_handshake_for_unconfigured_channels(adapter):
     """With nothing configured, the GET handshake verifies NOTHING — None."""
@@ -880,6 +970,7 @@ async def test_adapter_contract_send_returns_a_provider_id_string():
         "messenger": ProviderCredentials(config={"api_key": "PAGE-TOKEN"}),
         "instagram": ProviderCredentials(config={"api_key": "IG-TOKEN", "account_id": "IG-1"}),
         "telegram": ProviderCredentials(config={"bot_token": "BOT"}),
+        "facebook": ProviderCredentials(config={"api_key": "PAGE-TOKEN"}),
         "email": ProviderCredentials(config={"api_key": "ESP-KEY"}),
         "webchat": ProviderCredentials(config={}),
     }
@@ -888,6 +979,7 @@ async def test_adapter_contract_send_returns_a_provider_id_string():
         "messenger": "mid.out1",
         "instagram": "mid.out1",
         "telegram": "77",
+        "facebook": "mid.out1",
         "email": "sg-out-1",
         "webchat": None,  # local id — asserted by type only
     }

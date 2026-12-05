@@ -262,3 +262,111 @@ async def test_list_messages_serializes_no_error_for_a_healthy_message(db, tenan
     )
     [presented] = [item for item in result["items"] if item["id"] == str(msg.id)]
     assert presented["error"] is None
+
+
+# ---- true concurrency: two sessions racing the same failed row ------------
+
+@pytest.fixture
+async def race_shop(db_url, admin_url):
+    """A committed tenant (separate connections, real commits) for the race:
+    the per-test transactional session cannot race itself."""
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from tests._pos_helpers import in_tx, make_tenant, purge_test_tenant
+
+    engine, factory, tenant_id, user_id = await make_tenant(db_url, "retry-race")
+
+    async def _setup(s):
+        customer = Customer(tenant_id=tenant_id, name="Race test")
+        s.add(customer)
+        await s.flush()
+        conv = Conversation(
+            tenant_id=tenant_id,
+            customer_id=customer.id,
+            channel="whatsapp",
+            status="open",
+        )
+        s.add(conv)
+        await s.flush()
+        msg = Message(
+            tenant_id=tenant_id,
+            conversation_id=conv.id,
+            channel="whatsapp",
+            direction="outbound",
+            sender_type="agent",
+            body="العرض لسه موجود",
+            status="failed",
+            error="Meta refused: 131047",
+        )
+        s.add(msg)
+        await s.flush()
+        return conv.id, msg.id
+
+    conv_id, msg_id = await in_tx(factory, tenant_id, _setup)
+    try:
+        yield factory, tenant_id, user_id, conv_id, msg_id
+    finally:
+        # purge_test_tenant does not know conversations/messages/outbox, so
+        # delete those first (conversations cascade to messages).
+        admin_engine = create_async_engine(
+            admin_url, connect_args={"statement_cache_size": 0}
+        )
+        try:
+            async with admin_engine.begin() as conn:
+                # Outbox rows carry no tenant column; the staged row is keyed
+                # by the retried message's id.
+                await conn.execute(
+                    sa.text("DELETE FROM outbox_events WHERE aggregate_id = :m"),
+                    {"m": msg_id},
+                )
+                await conn.execute(
+                    sa.text("DELETE FROM conversations WHERE tenant_id = :t"),
+                    {"t": tenant_id},
+                )
+                await conn.execute(
+                    sa.text("DELETE FROM customers WHERE tenant_id = :t"),
+                    {"t": tenant_id},
+                )
+        finally:
+            await admin_engine.dispose()
+        await engine.dispose()
+        await purge_test_tenant(admin_url, tenant_id, user_id)
+
+
+async def test_two_concurrent_retries_send_exactly_once(race_shop):
+    """The sequential second-retry test proves the row flips; this one proves
+    the claim under a real race: two sessions, one winner, one ConflictError,
+    exactly one staged outbox event — never a double-send."""
+    import asyncio
+    from types import SimpleNamespace
+
+    factory, tenant_id, user_id, conv_id, msg_id = race_shop
+
+    async def _attempt(s):
+        ctx = await ctx_for(
+            s,
+            SimpleNamespace(user=SimpleNamespace(id=user_id), tenant_id=tenant_id),
+            "owner",
+        )
+        return await retry_message(conv_id, msg_id, ctx=ctx)
+
+    from tests._pos_helpers import in_tx
+
+    first, second = await asyncio.gather(
+        in_tx(factory, tenant_id, _attempt),
+        in_tx(factory, tenant_id, _attempt),
+    )
+    outcomes = [first, second]
+    winners = [o for o in outcomes if isinstance(o, dict)]
+    losers = [o for o in outcomes if isinstance(o, ConflictError)]
+    assert len(winners) == 1, f"exactly one retry must win, got {outcomes!r}"
+    assert len(losers) == 1, f"exactly one retry must lose, got {outcomes!r}"
+
+    async with factory() as s:
+        from app.core.db import bind_tenant
+
+        await bind_tenant(s, tenant_id)
+        row = (await s.execute(sa.select(Message).where(Message.id == msg_id))).scalar_one()
+        assert row.status == "queued"
+        staged = await _outbox_for(s, msg_id)
+        assert len(staged) == 1, "the loser's outbox event must never be staged"

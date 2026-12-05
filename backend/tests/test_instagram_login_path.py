@@ -101,3 +101,65 @@ async def test_the_gateway_sends_a_standalone_token_to_instagram_not_facebook():
 
     assert urls and urls[0].startswith("https://graph.instagram.com/")
     assert "graph.facebook.com" not in urls[0]
+
+
+@pytest.mark.asyncio
+async def test_exchange_and_connect_mirrors_the_expiry_as_iso(db, tenant_ctx, monkeypatch):
+    """The stored credentials carry _meta.expires_at as ISO, and the same
+    timestamp is mirrored to config._connection.token_expires_at so the
+    status endpoints can show it without decrypting."""
+    import uuid
+    from datetime import datetime
+
+    import sqlalchemy as sa
+
+    from app.core.secrets import decrypt_credentials_dict
+    from app.modules.platform.models import Integration
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if str(request.url).startswith("https://api.instagram.com/oauth/access_token"):
+            return httpx.Response(200, json={"access_token": "short", "user_id": 1789})
+        if "grant_type=ig_exchange_token" in str(request.url):
+            return httpx.Response(200, json={"access_token": "long-lived", "expires_in": 5184000})
+        if str(request.url).startswith("https://graph.instagram.com/me"):
+            return httpx.Response(
+                200,
+                json={"user_id": "1789", "username": "fihrist.store", "account_type": "BUSINESS"},
+            )
+        raise AssertionError(f"unexpected call {request.url}")
+
+    async def allow_channel(_session, _tenant_id, _provider) -> None:
+        return None
+
+    monkeypatch.setattr(
+        "app.modules.billing.service.EntitlementService.ensure_channel_allowed",
+        staticmethod(allow_channel),
+    )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        provider, display = await instagram_login.exchange_and_connect(
+            db,
+            http,
+            code="c-1",
+            tenant_id=tenant_ctx.tenant_id,
+            app_id="ig-app",
+            app_secret="sec",
+            redirect_uri="https://api/cb",
+        )
+
+    assert provider == "instagram"
+    assert display == "fihrist.store"
+    row = (
+        await db.execute(
+            sa.select(Integration).where(
+                Integration.tenant_id == tenant_ctx.tenant_id,
+                Integration.provider == "instagram",
+            )
+        )
+    ).scalar_one()
+    stored = decrypt_credentials_dict(row.credentials)
+    expires_at = stored["_meta"]["expires_at"]
+    assert expires_at is not None
+    datetime.fromisoformat(expires_at)  # ISO, not raw seconds
+    assert stored["_meta"]["refreshable"] is False  # no source token: never swept
+    assert row.config["_connection"]["token_expires_at"] == expires_at

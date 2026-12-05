@@ -361,3 +361,160 @@ class _FakeRequest:
 
     async def body(self) -> bytes:
         return self._raw
+
+
+@pytest.mark.usefixtures("_whatsapp_secret")
+async def test_a_batch_with_an_account_level_change_keeps_entry_ids_and_tenants(
+    db, tenant_ctx, app_sessions_on_test_connection, monkeypatch
+) -> None:
+    """Finding 3 at router level: a batched delivery with two phone numbers
+    AND an account-level template update must land as three ingress rows —
+    two tenants for the messages, and the template news under the tenant
+    that owns the business account, with its entry id intact (the split
+    used to drop entry ids, so the account-level part was unplaceable)."""
+    import app.modules.conversations.router as cr
+
+    other = Tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other Tenant")
+    db.add(other)
+    await db.flush()
+    db.add(
+        Integration(
+            id=uuid.uuid4(),
+            tenant_id=tenant_ctx.tenant_id,
+            provider="whatsapp",
+            kind="channel",
+            status="active",
+            config={"phone_number_id": "201000000001"},
+            credentials=encrypt_credentials_dict({"access_token": "t1"}),
+        )
+    )
+    await db.flush()
+    await bind_tenant(db, other.id)
+    db.add(
+        Integration(
+            id=uuid.uuid4(),
+            tenant_id=other.id,
+            provider="whatsapp",
+            kind="channel",
+            status="active",
+            config={"phone_number_id": "201000000002"},
+            credentials=encrypt_credentials_dict({"access_token": "t2"}),
+        )
+    )
+    await db.flush()
+    await bind_tenant(db, tenant_ctx.tenant_id)
+
+    async def _resolve(_session, _channel, phone_id):
+        return {
+            "201000000001": tenant_ctx.tenant_id,
+            "201000000002": other.id,
+        }.get(phone_id)
+
+    async def _resolve_account(_session, waba_id):
+        return {"WABA-1": tenant_ctx.tenant_id}.get(waba_id)
+
+    from app.modules.conversations.routers import webhooks as webhook_routes
+
+    adapter = webhook_routes.default_get_adapter("whatsapp")
+    monkeypatch.setattr(webhook_routes, "default_get_adapter", lambda _channel: adapter)
+    monkeypatch.setattr(
+        "app.modules.conversations.routers.webhooks.IngestService.resolve_tenant", _resolve
+    )
+    monkeypatch.setattr(
+        "app.modules.conversations.routers.webhooks.IngestService.resolve_account_tenant",
+        _resolve_account,
+    )
+    monkeypatch.setattr(
+        "app.modules.conversations.gateway.whatsapp.whatsapp_adapter.check_signature",
+        lambda _headers, _body: True,
+    )
+
+    payload = {
+        "entry": [
+            {
+                "id": "WABA-1",
+                "time": 1_700_000_000,
+                "changes": [
+                    {
+                        "value": {
+                            "metadata": {"phone_number_id": "201000000001"},
+                            "messages": [
+                                {
+                                    "id": "wamid.tenant1",
+                                    "from": "1001",
+                                    "type": "text",
+                                    "text": {"body": "one"},
+                                }
+                            ],
+                        }
+                    }
+                ],
+            },
+            {
+                "id": "WABA-2",
+                "time": 1_700_000_001,
+                "changes": [
+                    {
+                        "value": {
+                            "metadata": {"phone_number_id": "201000000002"},
+                            "messages": [
+                                {
+                                    "id": "wamid.tenant2",
+                                    "from": "1002",
+                                    "type": "text",
+                                    "text": {"body": "two"},
+                                }
+                            ],
+                        }
+                    }
+                ],
+            },
+            {
+                "id": "WABA-1",
+                "time": 1_700_000_002,
+                "changes": [
+                    {
+                        "field": "message_template_status_update",
+                        "value": {
+                            "event": "APPROVED",
+                            "message_template_name": "hello_world",
+                            "message_template_language": "en_US",
+                        },
+                    }
+                ],
+            },
+        ]
+    }
+    raw = json.dumps(payload).encode()
+    response = await cr.channel_webhook("whatsapp", _FakeRequest(raw), db)
+
+    assert response == {"ok": True, "queued": True, "accounts": 3}
+
+    async def _rows_for(tenant_id):
+        await bind_tenant(db, tenant_id)
+        return (
+            (
+                await db.execute(
+                    select(WebhookEvent).where(
+                        WebhookEvent.tenant_id == tenant_id,
+                        WebhookEvent.provider == "whatsapp",
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+    mine = await _rows_for(tenant_ctx.tenant_id)
+    theirs = await _rows_for(other.id)
+    assert len(mine) == 2, "tenant 1 gets its message part AND its template news"
+    assert len(theirs) == 1
+    assert theirs[0].payload["entry"][0]["id"] == "WABA-2"
+    account_level = [
+        row
+        for row in mine
+        if row.payload["entry"][0]["changes"][0].get("field")
+        == "message_template_status_update"
+    ]
+    assert len(account_level) == 1
+    assert account_level[0].payload["entry"][0]["id"] == "WABA-1"
