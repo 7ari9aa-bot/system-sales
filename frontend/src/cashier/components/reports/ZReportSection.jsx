@@ -73,7 +73,7 @@ export default function ZReportSection({ rows }) {
         columns={columns}
         rows={rows}
         totals={footTotals}
-        footnote={`الورديات: ${fmtInt(rows.length)} • المغلقة: ${fmtInt(closed.length)}`}
+        footnote={`الورديات: ${fmtInt(rows.length)} • المغلقة: ${fmtInt(closed.length)} • فرق الاستبدال محسوب داخل إجمالي الفواتير والمرتجعات، ويُعرض هنا للتوضيح فقط — لا تُضِفه مرة أخرى`}
       />
     </div>
   );

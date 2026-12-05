@@ -41,7 +41,7 @@ export default function SalesReportSection({ rows }) {
       columns={columns}
       rows={rows}
       totals={totals}
-      footnote={`عدد الأيام: ${rows.length} • متوسط قيمة الفاتورة: ${fmtMoney(sum.invoices ? sum.net / sum.invoices : 0)} • الإجمالي قبل الخصم − الخصومات = ما دفعه العملاء فعلاً، وهو نفس رقم «إجمالي الفواتير (بعد الخصم)» في تقرير Z`}
+      footnote={`عدد الأيام: ${rows.length} • متوسط قيمة الفاتورة: ${fmtMoney(sum.invoices ? sum.net / sum.invoices : 0)} • الإجمالي قبل الخصم − الخصومات = ما دُفع عند الكاشير قبل المرتجعات، وهو نفس رقم «إجمالي الفواتير (بعد الخصم)» في تقرير Z لنفس الفترة والورديات المغلقة، وقبل الشحن والضريبة إن وُجدا`}
     />
   );
 }
