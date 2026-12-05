@@ -261,19 +261,24 @@ async def test_the_summary_reports_the_zone_and_which_layer_answered(
     """``timezone`` alone is not honest: a reader has to be able to tell the
     merchant's own zone apart from the deployment's guess."""
 
-    async def _money(session, tenant_id, *, since, until):
-        return Decimal("0.00")
+    async def _aggregates(session, tenant_id, *, since, until):  # noqa: ANN001
+        # The one combined aggregate the summary reads (gross, refunded, count).
+        return Decimal("0.00"), Decimal("0.00"), 0
 
-    async def _count(session, tenant_id, *, since, until):
-        return 0
+    async def _locale(session, tenant_id, caller_timezone=None):  # noqa: ANN001
+        # The zone + currency arrive in one lookup now, not two; the tenant's
+        # column is still the layer that answers when the caller names none.
+        return resolve_timezone(caller_timezone, tenant_timezone="Africa/Cairo"), "EGP"
 
-    async def _currency(session, tenant_id):
-        return "EGP"
+    monkeypatch.setattr(analytics_service, "resolve_locale", _locale)
+    # NOTE: ``app.modules.analytics.services.revenue`` cannot be addressed by
+    # dotted path: the services package imports a FUNCTION named ``revenue``
+    # into its namespace, which shadows the submodule attribute. The real
+    # module still lives in sys.modules — patch the object, not the path.
+    import sys
 
-    monkeypatch.setattr(analytics_service, "revenue", _money)
-    monkeypatch.setattr(analytics_service, "refunded_amount", _money)
-    monkeypatch.setattr(analytics_service, "orders_count", _count)
-    monkeypatch.setattr(analytics_service, "resolve_tenant_currency", _currency)
+    revenue_module = sys.modules["app.modules.analytics.services.revenue"]
+    monkeypatch.setattr(revenue_module, "_summary_aggregates", _aggregates)
 
     summary = await analytics_service.revenue_summary(
         _StubSession("Africa/Cairo"),

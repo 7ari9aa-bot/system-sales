@@ -31,6 +31,7 @@ import pathlib
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -80,7 +81,12 @@ class _NoSqlSession:
 
 
 class _ZeroCountsSession:
-    """Answers the dashboard's plain row counts with 0, nothing else."""
+    """Answers the dashboard's plain row counts with 0, nothing else.
+
+    The counts used to arrive as five scalar queries (``.scalar_one()``
+    each); they now arrive as ONE row of five columns (``.one()``), so the
+    fake answers both shapes with the same zeros.
+    """
 
     def __init__(self) -> None:
         self.stmts: list[object] = []
@@ -91,6 +97,15 @@ class _ZeroCountsSession:
 
     def scalar_one(self) -> int:
         return 0
+
+    def one(self) -> SimpleNamespace:
+        return SimpleNamespace(
+            open_conversations=0,
+            unread_messages=0,
+            total_customers=0,
+            active_products=0,
+            ai_orders=0,
+        )
 
 
 def _canonical_rows() -> list[dict]:
