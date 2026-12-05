@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createIntentKeys, fingerprint } from "./intentKeys";
-import { appendLocalMessage, sendReply, setMyReaction, TIMEOUT_MESSAGE, uploadMedia } from "./inboxSend";
+import { appendLocalMessage, retryMessage, sendReply, setMyReaction, TIMEOUT_MESSAGE, uploadMedia } from "./inboxSend";
 
 const fresh = () => createIntentKeys("msg");
 const err = (props) => Object.assign(new Error(props.message ?? "boom"), props);
@@ -442,5 +442,24 @@ describe("sendReply with a WhatsApp interactive message", () => {
     await send(api, intents);
     await sendReply("c1", "", { api, intents });
     expect(api.mock.calls[1][1].headers["Idempotency-Key"]).not.toBe(api.mock.calls[0][1].headers["Idempotency-Key"]);
+  });
+});
+
+describe("retryMessage", () => {
+  it("posts to the retry endpoint and returns the re-queued message", async () => {
+    const api = vi.fn(async () => ({ id: "m1", status: "queued" }));
+    const out = await retryMessage("c1", "m1", { api });
+    expect(out).toEqual({ ok: true, message: { id: "m1", status: "queued" } });
+    const [path, init] = api.mock.calls[0];
+    expect(path).toBe("/conversations/c1/messages/m1/retry");
+    expect(init.method).toBe("POST");
+  });
+
+  it("reports a refusal (not failed, or a retry already in flight) as an error", async () => {
+    const api = vi.fn(async () => {
+      throw err({ status: 409, message: "message is not failed" });
+    });
+    const out = await retryMessage("c1", "m1", { api });
+    expect(out).toEqual({ ok: false, error: "message is not failed" });
   });
 });

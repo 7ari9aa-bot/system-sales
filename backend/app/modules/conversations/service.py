@@ -758,3 +758,47 @@ class ConversationService:
         if results:
             await session.flush()
         return results
+
+    @staticmethod
+    async def retry_failed_message(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        conversation_id: uuid.UUID,
+        message_id: uuid.UUID,
+    ) -> Message:
+        """Re-queue a failed outbound message for one more send attempt.
+
+        Only from ``failed``: a message already queued, sending, sent or
+        delivered must never be sent again, and an ``unknown`` one may already
+        have reached the customer (§130 reconciliation guard). The claim is a
+        single conditional UPDATE — ``WHERE status='failed'`` — so two agents
+        pressing Retry at once cannot double-send: the loser sees rowcount 0
+        and gets a ConflictError instead of a second send. The caller stages
+        the ``message.outbound`` event in the same transaction; the worker's
+        own QUEUED→SENDING claim (§129) is what actually sends it.
+        """
+        from sqlalchemy import update as sa_update
+
+        conversation = await ConversationService.get(session, tenant_id, conversation_id)
+        if conversation.status == "closed":
+            raise ConflictError("conversation is closed")
+        message = await ConversationService.find_message(session, tenant_id, message_id)
+        if message is None or message.conversation_id != conversation_id:
+            raise NotFoundError("message not found")
+        if message.direction != "outbound":
+            raise ConflictError("only outbound messages can be retried")
+        claimed = await session.execute(
+            sa_update(Message)
+            .where(
+                Message.tenant_id == tenant_id,
+                Message.id == message_id,
+                Message.status == "failed",
+            )
+            .values(status="queued", error=None)
+        )
+        if claimed.rowcount == 0:
+            # Already re-queued (or picked up) by a concurrent retry.
+            raise ConflictError("message is not failed")
+        await session.flush()
+        await session.refresh(message)
+        return message

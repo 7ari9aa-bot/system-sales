@@ -295,6 +295,10 @@ def _present_messages(rows, media_urls: dict, outside_page: dict | None = None) 
                 "content_type": m.content_type,
                 "card": None if m.deleted else _present_card(m),
                 "status": m.status,
+                # Why this send failed (provider refusal, closed window, dead
+                # token). The bubble shows it with a Retry button; without the
+                # field the frontend could only draw a silent red icon.
+                "error": None if m.deleted else m.error,
                 "edited": bool(m.edited),
                 "deleted": bool(m.deleted),
                 "created_at": m.created_at.isoformat(),
@@ -688,6 +692,39 @@ async def send_message(
     )
     if media is not None:
         await OutboundMediaService.attach(ctx.session, media, message)
+    await add_outbox_event(
+        ctx.session,
+        aggregate_type="message",
+        aggregate_id=message.id,
+        event_type="message.outbound",
+        tenant_id=ctx.tenant_id,
+        payload={"message_id": str(message.id), "conversation_id": str(conversation_id)},
+    )
+    return {"id": str(message.id), "status": message.status}
+
+
+@router.post("/conversations/{conversation_id}/messages/{message_id}/retry")
+async def retry_message(
+    conversation_id: uuid.UUID,
+    message_id: uuid.UUID,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    """Re-send a message that failed — the same authorization as sending.
+
+    Only from ``failed`` (the service's conditional claim refuses anything
+    else, so a second retry while one is in flight is a 409, never a second
+    send). The message is re-queued and a fresh ``message.outbound`` event is
+    staged in the same transaction, so "row re-queued + work queued" is
+    atomic; the worker's QUEUED→SENDING claim is what actually sends it.
+    """
+    from app.core.events.writer import add_outbox_event
+
+    conversation = await ConversationService.get(ctx.session, ctx.tenant_id, conversation_id)
+    await _ensure_channel_access(ctx, conversation)
+    await _ensure_channel_send(ctx, conversation)
+    message = await ConversationService.retry_failed_message(
+        ctx.session, ctx.tenant_id, conversation_id, message_id
+    )
     await add_outbox_event(
         ctx.session,
         aggregate_type="message",

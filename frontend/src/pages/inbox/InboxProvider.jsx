@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 import { channelFromSearch, inboxPathFor } from "./channelFromSearch";
 import { useInstagramPosts } from "@/hooks/useInstagramPosts";
 import { useProfileBackfill } from "@/hooks/useProfileBackfill";
-import { appendLocalMessage, sendReaction, sendReply, setMyReaction } from "@/lib/inboxSend";
+import { appendLocalMessage, retryMessage, sendReaction, sendReply, setMyReaction } from "@/lib/inboxSend";
 import { previewLine } from "@/lib/inboxPreview";
 import { useI18n, useT } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
@@ -59,6 +59,9 @@ function toMessage(message) {
     time: displayTime(message.created_at),
     createdAt: message.created_at,
     status: message.status,
+    // Why a send failed, when the server knows (provider refusal, closed
+    // window, dead token). The bubble shows it with a Retry button.
+    error: message.error || null,
     senderType: message.sender_type,
     ai: message.sender_type === "ai",
     // Where an outbound message was written: the phone's WhatsApp Business app, the app's own
@@ -396,6 +399,10 @@ export function InboxProvider({ children }) {
         locked: status ? Boolean(status.locked) : true,
         lifecycle: status?.lifecycle || "not_connected",
         webhookStatus: status?.webhook_status || "not_connected",
+        // When the provider token is about to die (or already did), the owner
+        // should see it here before the first failed send, not after.
+        tokenState: status?.token_state || "unknown",
+        tokenExpiresAt: status?.token_expires_at || null,
       };
     });
   }, [channelStatus, channelStatusFailed, convMap, demoAccount]);
@@ -723,6 +730,65 @@ export function InboxProvider({ children }) {
     return true;
   }
 
+  // Re-send a message that failed. The row flips to queued at once so the red
+  // failure clears while the worker picks it up; if the server refuses (the
+  // message is no longer failed, or a retry is already in flight) the failure
+  // is put back with the refusal reason, so the screen never claims a retry
+  // that did not happen.
+  async function handleRetryMessage(conversationId, messageId) {
+    const channelId = activeChannel;
+    if (isDemoConversation(conversationId)) return false;
+    setConvMap((previous) => ({
+      ...previous,
+      [channelId]: (previous[channelId] || []).map((row) =>
+        row.id === conversationId
+          ? {
+              ...row,
+              messages: (row.messages || []).map((m) =>
+                m.id === messageId ? { ...m, status: "queued", error: null, retrying: true } : m
+              ),
+            }
+          : row
+      ),
+    }));
+    const result = await retryMessage(conversationId, messageId);
+    if (!result.ok) {
+      setConvMap((previous) => ({
+        ...previous,
+        [channelId]: (previous[channelId] || []).map((row) =>
+          row.id === conversationId
+            ? {
+                ...row,
+                messages: (row.messages || []).map((m) =>
+                  m.id === messageId
+                    ? { ...m, status: "failed", error: result.error, retrying: false }
+                    : m
+                ),
+              }
+            : row
+        ),
+      }));
+      setError(result.error);
+      return false;
+    }
+    setConvMap((previous) => ({
+      ...previous,
+      [channelId]: (previous[channelId] || []).map((row) =>
+        row.id === conversationId
+          ? {
+              ...row,
+              messages: (row.messages || []).map((m) =>
+                m.id === messageId
+                  ? { ...m, status: result.message?.status || "queued", error: null, retrying: false }
+                  : m
+              ),
+            }
+          : row
+      ),
+    }));
+    return true;
+  }
+
   async function decideApproval(approval, decision) {
     if (!approval) return false;
     setPendingDecision(true);
@@ -854,6 +920,7 @@ export function InboxProvider({ children }) {
     changeListState,
     handleSend,
     handleReact,
+    handleRetryMessage,
     decideApproval,
     addInstagramPageReply,
   };
