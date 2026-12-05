@@ -28,6 +28,15 @@ describe("productToForm", () => {
     expect(before.variants[0]).toMatchObject({ id: "v1", barcode: "2990000000011", sellPrice: "450.00" });
     expect(before.brandId).toBe("");
   });
+  it("reads a matrix variant's Arabic keys instead of dropping its colour and size", () => {
+    const f = productToForm({
+      ...backend,
+      variants: [{ id: "v9", sku: "SKU-9", price: "450.00", option_values: { المقاس: "S", اللون: "أسود" }, is_active: true }],
+    });
+    expect(f.variants[0]).toMatchObject({ color: "أسود", size: "S" });
+    expect(f.colors).toEqual(["أسود"]);
+    expect(f.sizes).toEqual(["S"]);
+  });
 });
 
 describe("planProductEdit sends only what changed", () => {
