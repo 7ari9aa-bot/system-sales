@@ -221,23 +221,31 @@ async def delete_tenant(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
     # shared with a live tenant is detached instead (tenant_id → NULL) and
     # survives for the other store — deleting it would strand that store.
     shared = (
-        await session.execute(
-            sa.text(
-                """
+        (
+            await session.execute(
+                sa.text(
+                    """
                 SELECT DISTINCT workspace_id FROM public.tenants
                 WHERE id != :tid AND workspace_id IS NOT NULL
                 """
-            ),
-            {"tid": tenant_id},
+                ),
+                {"tid": tenant_id},
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     shared_ids = {str(w) for w in shared}
     workspace_rows = (
-        await session.execute(
-            sa.text("SELECT id FROM public.workspaces WHERE tenant_id = :tid"),
-            {"tid": tenant_id},
+        (
+            await session.execute(
+                sa.text("SELECT id FROM public.workspaces WHERE tenant_id = :tid"),
+                {"tid": tenant_id},
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     for ws_id in workspace_rows:
         if str(ws_id) in shared_ids:
             await session.execute(
@@ -250,9 +258,7 @@ async def delete_tenant(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
             )
             deleted["public.workspaces"] = deleted.get("public.workspaces", 0) + 1
 
-    await session.execute(
-        sa.text("DELETE FROM public.tenants WHERE id = :tid"), {"tid": tenant_id}
-    )
+    await session.execute(sa.text("DELETE FROM public.tenants WHERE id = :tid"), {"tid": tenant_id})
     await session.flush()
 
     leftovers = await verify_no_orphans(session, tenant_id)
@@ -282,10 +288,7 @@ async def verify_no_orphans(session: AsyncSession, tenant_id: uuid.UUID) -> dict
             continue
         count = (
             await session.execute(
-                sa.text(
-                    f"SELECT count(*) FROM {_qualified(schema, table)} "
-                    "WHERE tenant_id = :tid"
-                ),
+                sa.text(f"SELECT count(*) FROM {_qualified(schema, table)} WHERE tenant_id = :tid"),
                 {"tid": tenant_id},
             )
         ).scalar_one()

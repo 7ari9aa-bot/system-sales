@@ -15,10 +15,9 @@ from app.modules.identity.services._common import (
     _revoke_family_on_reuse,
 )
 from app.modules.identity.services.account_closure import AccountClosureService
-from app.modules.identity.services.email_change import EmailChangeService
 from app.modules.identity.services.auth import AuthService, GoogleMfaRequired
+from app.modules.identity.services.email_change import EmailChangeService
 from app.modules.identity.services.hierarchy import HierarchyService
-from app.modules.identity.services.offboarding import delete_tenant, verify_no_orphans
 from app.modules.identity.services.lifecycle import (
     ALLOWED_TRANSITIONS,
     GRACE_PERIOD_DAYS,
@@ -32,6 +31,7 @@ from app.modules.identity.services.lifecycle import (
     TenantCapabilityPolicy,
     TenantLifecycleService,
 )
+from app.modules.identity.services.offboarding import delete_tenant, verify_no_orphans
 from app.modules.identity.services.session import (
     SignedInDeviceService,
     describe_device,

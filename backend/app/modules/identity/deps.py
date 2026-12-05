@@ -337,9 +337,7 @@ async def resolve_scope(
             raise WorkspaceUnavailableError("workspace not available for this tenant")
         if ws.tenant_id is not None and ws.tenant_id != tenant_id:
             owning_tenant = (
-                await session.execute(
-                    select(Tenant.workspace_id).where(Tenant.id == tenant_id)
-                )
+                await session.execute(select(Tenant.workspace_id).where(Tenant.id == tenant_id))
             ).scalar_one_or_none()
             if owning_tenant != ws.id:
                 raise WorkspaceUnavailableError("workspace not available for this tenant")

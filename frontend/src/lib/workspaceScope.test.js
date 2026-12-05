@@ -189,6 +189,8 @@ describe("a refused scope", () => {
     expect(getWorkspaceScope().workspaceId).toBeNull();
   });
 });
+
+describe("switching business", () => {
   it("cannot serve the previous business's cached rows", async () => {
     const fetchMock = vi
       .fn()

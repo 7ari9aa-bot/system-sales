@@ -94,9 +94,7 @@ async def test_standalone_workspace_visible_only_to_its_members(
     # is user-keyed, so rebinding the tenant alone would still show it to
     # its owner — which is the correct behaviour for a member).
     await _rebind(db, uuid.uuid4())
-    await db.execute(
-        text("SELECT set_config('app.user_id', :u, true)"), {"u": str(uuid.uuid4())}
-    )
+    await db.execute(text("SELECT set_config('app.user_id', :u, true)"), {"u": str(uuid.uuid4())})
     rows = (await db.execute(select(Workspace).where(Workspace.id == ws.id))).scalars().all()
     assert rows == [], "a stranger must not see a standalone workspace they hold no grant for"
 

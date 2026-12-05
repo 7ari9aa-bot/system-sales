@@ -135,16 +135,16 @@ async def test_resolve_scope_refuses_foreign_workspace(db: AsyncSession, tenant_
         )
 
 
-async def test_resolve_scope_accepts_standalone_workspace(
-    db: AsyncSession, tenant_ctx
-) -> None:
+async def test_resolve_scope_accepts_standalone_workspace(db: AsyncSession, tenant_ctx) -> None:
     """Workspace-first (fe2026120313): a workspace that belongs to NO tenant
     is usable from a member's tenant — the workspace is the org boundary, and
     a store attaches to it, not the other way round."""
     from app.modules.identity.services.hierarchy import HierarchyService
 
     ws = await HierarchyService.create_standalone_workspace(
-        db, name="Standalone", slug=f"standalone-{uuid.uuid4().hex[:8]}",
+        db,
+        name="Standalone",
+        slug=f"standalone-{uuid.uuid4().hex[:8]}",
         owner_user_id=tenant_ctx.user.id,
     )
     assert ws.tenant_id is None

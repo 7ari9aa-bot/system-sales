@@ -169,9 +169,7 @@ class HierarchyService:
 
         dup = (
             await session.execute(
-                sa.select(Workspace.id).where(
-                    Workspace.tenant_id.is_(None), Workspace.slug == slug
-                )
+                sa.select(Workspace.id).where(Workspace.tenant_id.is_(None), Workspace.slug == slug)
             )
         ).scalar_one_or_none()
         if dup is not None:

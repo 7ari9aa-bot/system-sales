@@ -521,13 +521,15 @@ async def test_register_provisions_workspace_membership_and_branch(db):
         tenant_name="Provisioned Tenant",
         tenant_slug=f"prov-{uuid.uuid4().hex[:8]}",
         email=email,
-password=<redacted>
+        password="Offboard-Test-99",
         full_name="Provisioned Owner",
     )
 
     workspaces = (
-        await db.execute(select(Workspace).where(Workspace.tenant_id == tenant.id))
-    ).scalars().all()
+        (await db.execute(select(Workspace).where(Workspace.tenant_id == tenant.id)))
+        .scalars()
+        .all()
+    )
     assert len(workspaces) == 1
     assert workspaces[0].slug == "main"
     # The store points at its workspace from birth (fe2026120313).
@@ -546,8 +548,10 @@ password=<redacted>
     assert membership.tenant_id == tenant.id
 
     locations = (
-        await db.execute(select(Location).where(Location.workspace_id == workspaces[0].id))
-    ).scalars().all()
+        (await db.execute(select(Location).where(Location.workspace_id == workspaces[0].id)))
+        .scalars()
+        .all()
+    )
     assert len(locations) == 1
     assert locations[0].tenant_id == tenant.id
 

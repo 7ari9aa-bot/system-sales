@@ -30,7 +30,7 @@ async def _register(db: AsyncSession, slug_prefix: str = "offboard"):
         tenant_name=f"{slug_prefix} Tenant",
         tenant_slug=f"{slug_prefix}-{uuid.uuid4().hex[:8]}",
         email=email,
-password=<redacted>
+        password="Offboard-Test-99",
         full_name="Offboard Owner",
     )
     return user, tenant
@@ -43,9 +43,7 @@ async def test_deleted_transition_removes_tenant_and_all_its_data(db: AsyncSessi
     user, tenant = await _register(db)
     tenant_id = tenant.id
 
-    await TenantLifecycleService.transition(
-        db, tenant_id, "offboarding", reason="closing shop"
-    )
+    await TenantLifecycleService.transition(db, tenant_id, "offboarding", reason="closing shop")
     deleted = await TenantLifecycleService.transition(
         db, tenant_id, "deleted", reason="retention window over"
     )
@@ -91,7 +89,9 @@ async def test_offboarding_delete_keeps_a_workspace_shared_with_another_tenant(
 
     await delete_tenant(db, tenant_a.id)
 
-    surviving = (await db.execute(select(Workspace).where(Workspace.id == workspace_b.id))).scalar_one_or_none()
+    surviving = (
+        await db.execute(select(Workspace).where(Workspace.id == workspace_b.id))
+    ).scalar_one_or_none()
     assert surviving is not None
     assert surviving.tenant_id is None
     assert (
