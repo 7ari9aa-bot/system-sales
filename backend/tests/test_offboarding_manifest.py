@@ -79,7 +79,10 @@ async def test_manifest_has_no_duplicates_or_unknown_tables(db: AsyncSession) ->
         "shared_workspace",
         "tenant_row",
     }, f"unknown handling in DELETION_MANIFEST: {handlings}"
-    assert len(DELETION_MANIFEST) == 231
+    # Tests-M4 (round 5): the hardcoded count (was `== 231`) is deleted
+    # on purpose — the coverage test above already pins the invariant
+    # (every tenant_id table is in the manifest), and a bare count broke
+    # on every legitimate manifest change without saying why.
 
 
 async def test_manifest_order_matches_the_live_fk_graph(db: AsyncSession) -> None:

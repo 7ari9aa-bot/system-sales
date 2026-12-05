@@ -348,6 +348,11 @@ async def test_offboarding_delete_keeps_a_workspace_shared_with_another_tenant(
     # to the bound tenant, so deleting from another tenant's session would
     # silently match zero rows.
     await bind_tenant(db, tenant_a.id)
+    # Sec-M3 (round 5): the guarded delete refuses an active tenant —
+    # move it to offboarding first, the way the lifecycle transition does.
+    await TenantLifecycleService.transition(
+        db, tenant_a.id, "offboarding", reason="test offboarding"
+    )
     await delete_tenant(db, tenant_a.id)
 
     # The check must run bound to the SURVIVING tenant: the session is still
@@ -430,6 +435,9 @@ async def test_offboarding_delete_removes_a_published_agent_version(
                 {"tid": tenant.id},
             )
 
+    # Sec-M3 (round 5): the guarded delete refuses an active tenant —
+    # move it to offboarding first, the way the lifecycle transition does.
+    await TenantLifecycleService.transition(db, tenant.id, "offboarding", reason="test offboarding")
     await delete_tenant(db, tenant.id)
     remaining = (
         await db.execute(
@@ -480,6 +488,9 @@ async def test_offboarding_delete_anonymises_audit_logs_instead_of_deleting_them
     )
     await db.flush()
 
+    # Sec-M3 (round 5): the guarded delete refuses an active tenant —
+    # move it to offboarding first, the way the lifecycle transition does.
+    await TenantLifecycleService.transition(db, tenant.id, "offboarding", reason="test offboarding")
     await delete_tenant(db, tenant.id)
 
     # NULL-tenant audit rows are visible only to a platform-admin request
@@ -523,6 +534,9 @@ async def test_offboarding_delete_revokes_a_live_refresh_token(db: AsyncSession)
     await _insert_refresh_token(db, tenant_id=tenant_b.id, user_id=_user_b.id, raw=other_raw)
 
     await bind_tenant(db, tenant.id)
+    # Sec-M3 (round 5): the guarded delete refuses an active tenant —
+    # move it to offboarding first, the way the lifecycle transition does.
+    await TenantLifecycleService.transition(db, tenant.id, "offboarding", reason="test offboarding")
     await delete_tenant(db, tenant.id)
 
     with pytest.raises(SessionRevokedError):
@@ -548,6 +562,9 @@ async def test_offboarding_delete_handles_self_referencing_rows(db: AsyncSession
     _user, tenant = await _register(db)
     ids = await _seed_commerce(db, tenant.id)
 
+    # Sec-M3 (round 5): the guarded delete refuses an active tenant —
+    # move it to offboarding first, the way the lifecycle transition does.
+    await TenantLifecycleService.transition(db, tenant.id, "offboarding", reason="test offboarding")
     await delete_tenant(db, tenant.id)
 
     for table, col, value in (
@@ -580,6 +597,9 @@ async def test_offboarding_delete_removes_guarded_commerce_rows(db: AsyncSession
     await _seed_commerce(db, tenant_b.id)
 
     await bind_tenant(db, tenant.id)
+    # Sec-M3 (round 5): the guarded delete refuses an active tenant —
+    # move it to offboarding first, the way the lifecycle transition does.
+    await TenantLifecycleService.transition(db, tenant.id, "offboarding", reason="test offboarding")
     await delete_tenant(db, tenant.id)
 
     await bind_tenant(db, tenant.id)
@@ -614,3 +634,40 @@ async def test_offboarding_delete_removes_guarded_commerce_rows(db: AsyncSession
             )
         ).scalar_one()
         assert count > 0, f"{table} lost the surviving tenant's rows"
+
+
+async def test_guarded_delete_refuses_an_active_tenant(db: AsyncSession) -> None:
+    """Sec-M3 (round 5): the SECURITY DEFINER delete asserts the lifecycle
+    state first — calling delete_tenant on an active tenant raises from the
+    guard (the function refuses anything that is not offboarding/deleted),
+    and moving the tenant to offboarding first lets the same delete go
+    through."""
+    _user, tenant = await _register(db)
+    await bind_tenant(db, tenant.id)
+    with pytest.raises(sa.exc.DBAPIError, match="not offboarding or deleted"):
+        async with db.begin_nested():
+            await delete_tenant(db, tenant.id)
+    # The tenant is untouched by the refused delete.
+    assert (
+        await db.execute(select(Tenant).where(Tenant.id == tenant.id))
+    ).scalar_one_or_none() is not None
+
+    await TenantLifecycleService.transition(db, tenant.id, "offboarding", reason="test offboarding")
+    await delete_tenant(db, tenant.id)
+    assert (
+        await db.execute(select(Tenant).where(Tenant.id == tenant.id))
+    ).scalar_one_or_none() is None
+
+
+async def test_guarded_function_refuses_an_active_tenant_directly(db: AsyncSession) -> None:
+    """Sec-M3 (round 5): the guard lives in the function itself, so even a
+    direct SELECT against it — not only the service — refuses an active
+    tenant."""
+    _user, tenant = await _register(db)
+    await bind_tenant(db, tenant.id)
+    with pytest.raises(sa.exc.DBAPIError, match="not offboarding or deleted"):
+        async with db.begin_nested():
+            await db.execute(
+                text("SELECT public.offboarding_delete_guarded_rows(:tid)"),
+                {"tid": tenant.id},
+            )

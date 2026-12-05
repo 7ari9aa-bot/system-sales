@@ -1,0 +1,401 @@
+"""Data-M3 (round 5): automated upgrade → downgrade → upgrade for
+fe2026120315, fe2026120316 and fe2026120317.
+
+Each test gets its own scratch database (created/dropped as the postgres
+superuser from DATABASE_URL_ADMIN) and drives the real alembic CLI in a
+subprocess — the same binary path CI uses — because env.py reads its URL
+from get_settings(), which is cached per process and cannot be repointed
+in-process. The tests skip loudly when DATABASE_URL_ADMIN is absent:
+a skipped migration test proves nothing, and the report must say so.
+
+- 0315: a seeded conflicting-roles fixture (one user owner of store A,
+  staff of store B, both stores sharing one workspace) upgrades to
+  exactly one grant, owner; the downgrade guard refuses while a
+  workspace-only member exists and succeeds once their grant is gone;
+  re-upgrade restores the owner grant. This is also the Data-H1
+  fresh-DB verification.
+- 0316: all 30 tenant FKs + the 4 export columns exist after upgrade,
+  are gone after downgrade to 0315, and come back cleanly on re-upgrade.
+- 0317: the two helper functions exist at head, the guarded delete
+  refuses an active tenant, downgrade to 0316 drops the helpers and
+  restores the 0314 function body, re-upgrade restores the guard.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import uuid
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from migrations.versions.fe2026120316_offboarding_export_and_tenant_fks import (
+    _TENANT_FKS as FK_TABLES,
+)
+
+BACKEND = Path(__file__).resolve().parent.parent
+
+EXPORT_COLUMNS = (
+    "data_export_path",
+    "data_exported_at",
+    "data_export_waived",
+    "data_export_waived_at",
+)
+
+
+def _alembic_bin() -> str:
+    found = shutil.which("alembic")
+    if found:
+        return found
+    fallback = (
+        Path.home() / "workspace/goals/fihrist-system-testing/hidden_files/work/bevenv/bin/alembic"
+    )
+    if fallback.exists():
+        return str(fallback)
+    pytest.skip("no alembic binary on PATH — migration round-trips need one")
+
+
+@pytest.fixture
+def admin_url() -> str:
+    url = os.environ.get("DATABASE_URL_ADMIN")
+    if not url:
+        pytest.skip(
+            "DATABASE_URL_ADMIN is not set — migration round-trips need a "
+            "postgres superuser URL (see the fix report)"
+        )
+    return url
+
+
+@pytest.fixture
+async def scratch_db(admin_url):
+    """A fresh, empty database on the local Postgres, dropped afterwards."""
+    base = make_url(admin_url)
+    name = f"sales_m3_{uuid.uuid4().hex[:8]}"
+    root_url = str(base.set(database="postgres"))
+    engine = create_async_engine(
+        root_url, connect_args={"statement_cache_size": 0}, isolation_level="AUTOCOMMIT"
+    )
+    async with engine.connect() as conn:
+        await conn.execute(text(f'CREATE DATABASE "{name}"'))
+    await engine.dispose()
+    try:
+        yield str(base.set(database=name))
+    finally:
+        engine = create_async_engine(
+            root_url,
+            connect_args={"statement_cache_size": 0},
+            isolation_level="AUTOCOMMIT",
+        )
+        async with engine.connect() as conn:
+            await conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+        await engine.dispose()
+
+
+def _alembic(url: str, *args: str) -> subprocess.CompletedProcess:
+    env = dict(os.environ)
+    env["DATABASE_URL_ADMIN"] = url
+    env["ENVIRONMENT"] = "local"
+    return subprocess.run(
+        [_alembic_bin(), *args],
+        cwd=BACKEND,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
+
+
+def _alembic_ok(url: str, *args: str) -> str:
+    result = _alembic(url, *args)
+    assert result.returncode == 0, (
+        f"alembic {' '.join(args)} failed:\nSTDOUT:\n{result.stdout}\nSTDERR:\n{result.stderr}"
+    )
+    return result.stdout + result.stderr
+
+
+async def _seed_conflicting_roles(url: str) -> dict:
+    """At 0314: workspace W owns stores A + B; user U is owner of A and
+    staff of B; user V holds a workspace-only grant (no tenant_users row
+    for any store W owns). Returns the seeded ids."""
+    engine = create_async_engine(url, connect_args={"statement_cache_size": 0})
+    ids = {
+        "workspace": uuid.uuid4(),
+        "tenant_a": uuid.uuid4(),
+        "tenant_b": uuid.uuid4(),
+        "user_u": uuid.uuid4(),
+        "user_v": uuid.uuid4(),
+        "role_owner": uuid.uuid4(),
+        "role_manager": uuid.uuid4(),
+        "role_staff": uuid.uuid4(),
+    }
+    t1 = datetime.now(UTC) - timedelta(days=2)
+    t2 = datetime.now(UTC) - timedelta(days=1)
+    try:
+        async with engine.begin() as conn:
+            for role_id, code in (
+                (ids["role_owner"], "owner"),
+                (ids["role_manager"], "manager"),
+                (ids["role_staff"], "staff"),
+            ):
+                await conn.execute(
+                    text("INSERT INTO roles (id, code, name) VALUES (:id, :code, :code)"),
+                    {"id": role_id, "code": code},
+                )
+            for user_id, email in (
+                (ids["user_u"], f"u-{uuid.uuid4().hex[:8]}@test.local"),
+                (ids["user_v"], f"v-{uuid.uuid4().hex[:8]}@test.local"),
+            ):
+                await conn.execute(
+                    text(
+                        "INSERT INTO users (id, email, password_hash, full_name)"
+                        " VALUES (:id, :email, 'x', 'Seed')"
+                    ),
+                    {"id": user_id, "email": email},
+                )
+            await conn.execute(
+                text("INSERT INTO workspaces (id, name, slug) VALUES (:id, 'W', :slug)"),
+                {"id": ids["workspace"], "slug": f"w-{uuid.uuid4().hex[:8]}"},
+            )
+            for tenant_id, slug in (
+                (ids["tenant_a"], f"a-{uuid.uuid4().hex[:8]}"),
+                (ids["tenant_b"], f"b-{uuid.uuid4().hex[:8]}"),
+            ):
+                await conn.execute(
+                    text(
+                        "INSERT INTO tenants (id, slug, name, workspace_id)"
+                        " VALUES (:id, :slug, :slug, :wid)"
+                    ),
+                    {"id": tenant_id, "slug": slug, "wid": ids["workspace"]},
+                )
+            # U: owner of A (earlier), staff of B (later) — the conflict.
+            await conn.execute(
+                text(
+                    "INSERT INTO tenant_users (tenant_id, user_id, role_id, created_at)"
+                    " VALUES (:tid, :uid, :rid, :at)"
+                ),
+                {"tid": ids["tenant_a"], "uid": ids["user_u"], "rid": ids["role_owner"], "at": t1},
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO tenant_users (tenant_id, user_id, role_id, created_at)"
+                    " VALUES (:tid, :uid, :rid, :at)"
+                ),
+                {"tid": ids["tenant_b"], "uid": ids["user_u"], "rid": ids["role_staff"], "at": t2},
+            )
+            # V: a workspace-only member — the downgrade guard's tripwire.
+            await conn.execute(
+                text(
+                    "INSERT INTO workspace_memberships"
+                    " (workspace_id, user_id, tenant_id, role_id, is_default)"
+                    " VALUES (:wid, :uid, NULL, :rid, false)"
+                ),
+                {"wid": ids["workspace"], "uid": ids["user_v"], "rid": ids["role_staff"]},
+            )
+    finally:
+        await engine.dispose()
+    return ids
+
+
+async def _grants_for(url: str, workspace_id, user_id) -> list:
+    engine = create_async_engine(url, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.connect() as conn:
+            rows = (
+                await conn.execute(
+                    text(
+                        "SELECT m.role_id, r.code FROM workspace_memberships m "
+                        "JOIN roles r ON r.id = m.role_id "
+                        "WHERE m.workspace_id = :wid AND m.user_id = :uid"
+                    ),
+                    {"wid": workspace_id, "uid": user_id},
+                )
+            ).all()
+            return [(row[0], row[1]) for row in rows]
+    finally:
+        await engine.dispose()
+
+
+async def _fk_count(url: str) -> int:
+    engine = create_async_engine(url, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.connect() as conn:
+            count = 0
+            for table in FK_TABLES:
+                row = (
+                    await conn.execute(
+                        text(
+                            "SELECT count(*) FROM pg_constraint c "
+                            "JOIN pg_class t ON t.oid = c.conrelid "
+                            "JOIN pg_attribute a ON a.attrelid = t.oid "
+                            "  AND a.attnum = ANY(c.conkey) "
+                            "WHERE t.relname = :table AND a.attname = 'tenant_id' "
+                            "  AND c.contype = 'f' AND c.confdeltype = 'r'"
+                        ),
+                        {"table": table},
+                    )
+                ).scalar_one()
+                count += row
+            return count
+    finally:
+        await engine.dispose()
+
+
+async def _export_columns_present(url: str) -> set[str]:
+    engine = create_async_engine(url, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.connect() as conn:
+            rows = (
+                await conn.execute(
+                    text(
+                        "SELECT column_name FROM information_schema.columns "
+                        "WHERE table_schema = 'public' AND table_name = 'tenants' "
+                        "  AND column_name = ANY(:cols)"
+                    ),
+                    {"cols": list(EXPORT_COLUMNS)},
+                )
+            ).all()
+            return {row[0] for row in rows}
+    finally:
+        await engine.dispose()
+
+
+async def _function_exists(url: str, name: str) -> bool:
+    engine = create_async_engine(url, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.connect() as conn:
+            return bool(
+                (
+                    await conn.execute(
+                        text(
+                            "SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
+                            "WHERE n.nspname = 'public' AND p.proname = :name"
+                        ),
+                        {"name": name},
+                    )
+                ).scalar_one_or_none()
+            )
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.timeout(900)
+async def test_0315_roundtrip_owner_wins_and_guard(scratch_db) -> None:
+    """Data-H1 + Data-M1: the 0315 backfill resolves a conflicting-roles
+    pair owner-wins (exactly one grant), and the downgrade guard refuses
+    while a workspace-only member exists, then succeeds once their grant
+    is gone — and re-upgrade restores the owner grant."""
+    _alembic_ok(scratch_db, "upgrade", "fe2026120314")
+    ids = await _seed_conflicting_roles(scratch_db)
+
+    out = _alembic_ok(scratch_db, "upgrade", "fe2026120315")
+    assert "conflicting" in out.lower(), (
+        "the backfill should NOTICE the conflicting (workspace, user) pair; "
+        f"alembic output was:\n{out}"
+    )
+    grants = await _grants_for(scratch_db, ids["workspace"], ids["user_u"])
+    assert [code for _, code in grants] == ["owner"], (
+        f"expected exactly one owner grant for the conflicting user, got {grants}"
+    )
+
+    # The guard refuses while the workspace-only member V exists.
+    refused = _alembic(scratch_db, "downgrade", "fe2026120314")
+    assert refused.returncode != 0
+    assert "workspace-only" in refused.stdout + refused.stderr
+
+    # Remove V's grant: the guard lets the downgrade through. The
+    # divergent-but-legitimate pair (owner of A, staff of B) must NOT
+    # trip it — the grant's role is one of the store roles.
+    engine = create_async_engine(scratch_db, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "DELETE FROM workspace_memberships WHERE workspace_id = :wid AND user_id = :uid"
+                ),
+                {"wid": ids["workspace"], "uid": ids["user_v"]},
+            )
+    finally:
+        await engine.dispose()
+    _alembic_ok(scratch_db, "downgrade", "fe2026120314")
+    current = _alembic_ok(scratch_db, "current")
+    assert "fe2026120314" in current
+
+    # Re-upgrade: the owner grant is restored (ON CONFLICT DO NOTHING
+    # keeps the surviving grant; the backfill re-creates it if dropped).
+    _alembic_ok(scratch_db, "upgrade", "fe2026120315")
+    grants = await _grants_for(scratch_db, ids["workspace"], ids["user_u"])
+    assert [code for _, code in grants] == ["owner"]
+
+
+@pytest.mark.timeout(900)
+async def test_0316_roundtrip_fks_and_export_columns(scratch_db) -> None:
+    """Data-M3: all 30 tenant FKs + the 4 export columns exist after
+    upgrade to 0316, are gone after downgrade to 0315, and come back
+    cleanly on re-upgrade."""
+    _alembic_ok(scratch_db, "upgrade", "fe2026120315")
+    _alembic_ok(scratch_db, "upgrade", "fe2026120316")
+    assert await _fk_count(scratch_db) == len(FK_TABLES) == 30
+    assert await _export_columns_present(scratch_db) == set(EXPORT_COLUMNS)
+
+    _alembic_ok(scratch_db, "downgrade", "fe2026120315")
+    assert await _fk_count(scratch_db) == 0
+    assert await _export_columns_present(scratch_db) == set()
+
+    _alembic_ok(scratch_db, "upgrade", "fe2026120316")
+    assert await _fk_count(scratch_db) == len(FK_TABLES) == 30
+    assert await _export_columns_present(scratch_db) == set(EXPORT_COLUMNS)
+
+
+@pytest.mark.timeout(900)
+async def test_0317_roundtrip_guard_helpers(scratch_db) -> None:
+    """Data-M3 + Sec-M3: at head the two 0317 helpers exist and the
+    guarded delete refuses an active tenant; downgrade to 0316 drops
+    the helpers and restores the 0314 function body; re-upgrade to head
+    restores the guard."""
+    _alembic_ok(scratch_db, "upgrade", "head")
+    assert await _function_exists(scratch_db, "_workspace_set_member_role")
+    assert await _function_exists(scratch_db, "_workspace_grant_for_invitee")
+    assert await _function_exists(scratch_db, "offboarding_delete_guarded_rows")
+
+    # The guard refuses an active tenant: seed one tenant row and call
+    # the function directly (tenants default to lifecycle 'active').
+    engine = create_async_engine(scratch_db, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.begin() as conn:
+            tenant_id = uuid.uuid4()
+            workspace_id = uuid.uuid4()
+            await conn.execute(
+                text("INSERT INTO workspaces (id, name, slug) VALUES (:id, 'G', :slug)"),
+                {"id": workspace_id, "slug": f"g-{uuid.uuid4().hex[:8]}"},
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO tenants (id, slug, name, workspace_id)"
+                    " VALUES (:id, :slug, :slug, :wid)"
+                ),
+                {"id": tenant_id, "slug": f"g-{uuid.uuid4().hex[:8]}", "wid": workspace_id},
+            )
+            with pytest.raises(Exception, match="not offboarding or deleted"):
+                async with conn.begin_nested():
+                    await conn.execute(
+                        text("SELECT public.offboarding_delete_guarded_rows(:tid)"),
+                        {"tid": tenant_id},
+                    )
+    finally:
+        await engine.dispose()
+
+    _alembic_ok(scratch_db, "downgrade", "fe2026120316")
+    assert not await _function_exists(scratch_db, "_workspace_set_member_role")
+    assert not await _function_exists(scratch_db, "_workspace_grant_for_invitee")
+    # The 0314 function body is restored verbatim by the downgrade.
+    assert await _function_exists(scratch_db, "offboarding_delete_guarded_rows")
+
+    _alembic_ok(scratch_db, "upgrade", "head")
+    assert await _function_exists(scratch_db, "_workspace_set_member_role")
+    assert await _function_exists(scratch_db, "_workspace_grant_for_invitee")

@@ -145,6 +145,9 @@ async def test_lifecycle_transition_emits_a_security_event(
         target,
         reason="operator action",
         actor_user_id=actor,
+        # Sec-L4 (round 5): "deleted" and "active" are platform-only
+        # targets now, so the stubbed event test calls as a platform admin.
+        actor_is_platform_admin=True,
     )
 
     assert [c["event_type"] for c in recorded] == [event_type]
@@ -163,7 +166,12 @@ async def test_routine_transition_is_still_recorded(recorded) -> None:
     tenant = _tenant("trial")
 
     await TenantLifecycleService.transition(
-        _StubSession(tenant), tenant.id, "active", actor_user_id=uuid.uuid4()
+        _StubSession(tenant),
+        tenant.id,
+        "active",
+        actor_user_id=uuid.uuid4(),
+        # Sec-L4 (round 5): "active" is a platform-only target.
+        actor_is_platform_admin=True,
     )
 
     assert [c["event_type"] for c in recorded] == ["tenant_lifecycle_changed"]

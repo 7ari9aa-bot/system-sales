@@ -62,12 +62,15 @@ async def _role(db: AsyncSession, code: str) -> Role:
     return (await db.execute(sa.select(Role).where(Role.code == code))).scalar_one()
 
 
-async def _member_user(db: AsyncSession, *, email_prefix: str) -> User:
+async def _member_user(
+    db: AsyncSession, *, email_prefix: str, is_platform_admin: bool = False
+) -> User:
     """A user with a real password hash and NO tenant_users row anywhere."""
     user = User(
         email=f"{email_prefix}-{uuid.uuid4().hex[:10]}@test.local",
         password_hash=hash_password("secret-password"),
         full_name="Workspace Member",
+        is_platform_admin=is_platform_admin,
     )
     db.add(user)
     await db.flush()
@@ -345,6 +348,46 @@ async def test_standalone_workspace_created_via_http_route(db: AsyncSession, ten
         assert again.status_code == 409
 
 
+async def test_standalone_workspace_appears_in_the_switcher(db: AsyncSession, tenant_ctx) -> None:
+    """UX-M2 (round 5): a created standalone workspace appears in
+    GET /workspaces — the switcher — with its own id, so the creator can
+    enter it (resolve_scope accepts standalone workspaces by that id)."""
+    caller = AuthedUser(id=tenant_ctx.user.id, tenant_id=None, role_code=None)
+    app = _app_with_user(db, caller)
+    slug = f"switcher-{uuid.uuid4().hex[:8]}"
+    async with await _http(app) as client:
+        created = await client.post(
+            "/api/v1/hierarchy/workspaces/standalone",
+            json={"name": "Switcher Org", "slug": slug},
+        )
+        assert created.status_code == 201, created.text
+        ws_id = created.json()["id"]
+
+        listed = await client.get(
+            "/api/v1/workspaces",
+            # get_tenant_ctx needs a tenant context even though the list
+            # itself is not scoped to it — the caller's own (active) tenant.
+            headers={"x-tenant-id": str(tenant_ctx.tenant_id)},
+        )
+        assert listed.status_code == 200, listed.text
+        entries = listed.json()
+        match = [e for e in entries if e["id"] == ws_id]
+        assert match, f"standalone workspace {ws_id} missing from switcher: {entries}"
+        assert match[0]["role_code"] == "owner"
+
+
+async def test_standalone_workspace_blank_name_is_rejected() -> None:
+    """UX-L5 (round 5): a whitespace-only standalone workspace name is
+    stripped server-side and fails validation — it never becomes a
+    nameless workspace."""
+    from pydantic import ValidationError as PydanticValidationError
+
+    from app.modules.identity.schemas import WorkspaceCreate
+
+    with pytest.raises(PydanticValidationError):
+        WorkspaceCreate(name="   ", slug="blank-name")
+
+
 async def test_standalone_workspace_route_requires_auth(db: AsyncSession, tenant_ctx) -> None:
     app = _app_with_user(db, None)
     async with await _http(app) as client:
@@ -532,7 +575,11 @@ async def test_tenant_without_a_workspace_is_refused_at_commit(db_url) -> None:
     except AssertionError:
         raise
     except Exception as exc:  # noqa: BLE001 — the commit itself must refuse
-        assert "null value" in str(exc).lower() and "workspace_id" in str(exc)
+        # Tests-L4 (round 5): assert the exception TYPE, not the message
+        # text — Postgres wording ("null value in column ...") is not a
+        # contract, and the test broke on rewording. The NOT NULL violation
+        # surfaces as IntegrityError through SQLAlchemy.
+        assert isinstance(exc, sa.exc.IntegrityError), type(exc).__name__
     finally:
         await engine.dispose()
 
@@ -583,6 +630,204 @@ async def test_set_member_role_syncs_the_workspace_grant(db: AsyncSession, tenan
     user = AuthedUser(id=member.id, tenant_id=tenant_ctx.tenant_id, role_code=None)
     ctx = await get_tenant_ctx(_fake_request(), db, user)
     assert ctx.role_code == "manager"
+
+
+async def test_platform_admin_demote_syncs_the_workspace_grant(
+    db: AsyncSession, tenant_ctx
+) -> None:
+    """Security H2 (round 5): a NON-owner actor's role change reaches the
+    workspace grant too. A platform admin demotes a manager to staff — the
+    grant moves (it used to stay manager, so the demotion never took
+    effect: resolve_effective_membership reads the grant first)."""
+    ws = await _owning_workspace(db, tenant_ctx)
+    member = await _member_user(db, email_prefix="ws-demoted")
+    manager = await _role(db, "manager")
+    db.add(TenantUser(tenant_id=tenant_ctx.tenant_id, user_id=member.id, role_id=manager.id))
+    await db.flush()
+    await _grant(
+        db,
+        workspace_id=ws.id,
+        user_id=member.id,
+        role_code="manager",
+        tenant_id=tenant_ctx.tenant_id,
+    )
+    admin = await _member_user(db, email_prefix="ws-admin", is_platform_admin=True)
+
+    await TenantService.set_member_role(
+        db,
+        tenant_id=tenant_ctx.tenant_id,
+        user_id=member.id,
+        role_code="staff",
+        actor_role_code=None,
+        actor_is_platform_admin=True,
+        actor_user_id=admin.id,
+    )
+
+    grant = (
+        await db.execute(
+            sa.select(WorkspaceMembership).where(
+                WorkspaceMembership.workspace_id == ws.id,
+                WorkspaceMembership.user_id == member.id,
+            )
+        )
+    ).scalar_one()
+    staff = await _role(db, "staff")
+    assert grant.role_id == staff.id
+
+    user = AuthedUser(id=member.id, tenant_id=tenant_ctx.tenant_id, role_code=None)
+    ctx = await get_tenant_ctx(_fake_request(), db, user)
+    assert ctx.role_code == "staff"
+
+
+async def test_manager_role_change_mints_the_missing_workspace_grant(
+    db: AsyncSession, tenant_ctx
+) -> None:
+    """Security H2 (round 5): a manager's role change syncs through the
+    narrow SECURITY DEFINER helper, and mints the grant when the member
+    has only a legacy row. Before the fix the sync was owner-gated, so no
+    grant row appeared at all."""
+    ws = await _owning_workspace(db, tenant_ctx)
+    manager_user = await _member_user(db, email_prefix="ws-mgr")
+    manager = await _role(db, "manager")
+    db.add(TenantUser(tenant_id=tenant_ctx.tenant_id, user_id=manager_user.id, role_id=manager.id))
+    await db.flush()
+    await _grant(
+        db,
+        workspace_id=ws.id,
+        user_id=manager_user.id,
+        role_code="manager",
+        tenant_id=tenant_ctx.tenant_id,
+    )
+    member = await _member_user(db, email_prefix="ws-minted")
+    staff = await _role(db, "staff")
+    db.add(TenantUser(tenant_id=tenant_ctx.tenant_id, user_id=member.id, role_id=staff.id))
+    await db.flush()
+
+    await TenantService.set_member_role(
+        db,
+        tenant_id=tenant_ctx.tenant_id,
+        user_id=member.id,
+        role_code="staff",
+        actor_role_code="manager",
+        actor_user_id=manager_user.id,
+    )
+
+    grant = (
+        await db.execute(
+            sa.select(WorkspaceMembership).where(
+                WorkspaceMembership.workspace_id == ws.id,
+                WorkspaceMembership.user_id == member.id,
+            )
+        )
+    ).scalar_one()
+    assert grant.role_id == staff.id
+
+
+async def _manager_actor(db, tenant_ctx):
+    """A manager member (legacy row + workspace grant) to act as the
+    non-owner actor in the H2 refusal tests."""
+    ws = await _owning_workspace(db, tenant_ctx)
+    manager_user = await _member_user(db, email_prefix="ws-mgr2")
+    manager = await _role(db, "manager")
+    db.add(TenantUser(tenant_id=tenant_ctx.tenant_id, user_id=manager_user.id, role_id=manager.id))
+    await db.flush()
+    await _grant(
+        db,
+        workspace_id=ws.id,
+        user_id=manager_user.id,
+        role_code="manager",
+        tenant_id=tenant_ctx.tenant_id,
+    )
+    return ws, manager_user
+
+
+async def test_manager_cannot_escalate_self(db: AsyncSession, tenant_ctx) -> None:
+    """Security H2 (round 5): the sync cannot be used to escalate. The
+    service refuses a manager assigning owner to themselves, and the
+    helper itself refuses a self-change even at the SQL level."""
+    ws, manager_user = await _manager_actor(db, tenant_ctx)
+    with pytest.raises(PermissionDeniedError):
+        await TenantService.set_member_role(
+            db,
+            tenant_id=tenant_ctx.tenant_id,
+            user_id=manager_user.id,
+            role_code="owner",
+            actor_role_code="manager",
+            actor_user_id=manager_user.id,
+        )
+    staff = await _role(db, "staff")
+    with pytest.raises(sa.exc.DBAPIError):
+        async with db.begin_nested():
+            await db.execute(
+                sa.text("SELECT public._workspace_set_member_role(:ws, :uid, :rid, :tid, :actor)"),
+                {
+                    "ws": ws.id,
+                    "uid": manager_user.id,
+                    "rid": staff.id,
+                    "tid": tenant_ctx.tenant_id,
+                    "actor": manager_user.id,
+                },
+            )
+
+
+async def test_manager_cannot_touch_the_owners_grant(db: AsyncSession, tenant_ctx) -> None:
+    """Security H2 (round 5): ownership is transferred, not reassigned —
+    a manager cannot change the owner's grant, at the service or at the
+    helper level."""
+    ws, manager_user = await _manager_actor(db, tenant_ctx)
+    with pytest.raises(PermissionDeniedError):
+        await TenantService.set_member_role(
+            db,
+            tenant_id=tenant_ctx.tenant_id,
+            user_id=tenant_ctx.user.id,
+            role_code="staff",
+            actor_role_code="manager",
+            actor_user_id=manager_user.id,
+        )
+    staff = await _role(db, "staff")
+    with pytest.raises(sa.exc.DBAPIError):
+        async with db.begin_nested():
+            await db.execute(
+                sa.text("SELECT public._workspace_set_member_role(:ws, :uid, :rid, :tid, :actor)"),
+                {
+                    "ws": ws.id,
+                    "uid": tenant_ctx.user.id,
+                    "rid": staff.id,
+                    "tid": tenant_ctx.tenant_id,
+                    "actor": manager_user.id,
+                },
+            )
+
+
+async def test_rank_guard_reads_the_effective_role_not_the_legacy_row(
+    db: AsyncSession, tenant_ctx
+) -> None:
+    """Security H2 (round 5): the rank guard reads the target's EFFECTIVE
+    role. The member's legacy row says staff but their workspace grant
+    says manager — a manager actor may not touch them (equal rank), even
+    though the legacy row alone would have let the change through."""
+    ws, manager_user = await _manager_actor(db, tenant_ctx)
+    member = await _member_user(db, email_prefix="ws-divergent")
+    staff = await _role(db, "staff")
+    db.add(TenantUser(tenant_id=tenant_ctx.tenant_id, user_id=member.id, role_id=staff.id))
+    await db.flush()
+    await _grant(
+        db,
+        workspace_id=ws.id,
+        user_id=member.id,
+        role_code="manager",
+        tenant_id=tenant_ctx.tenant_id,
+    )
+
+    with pytest.raises(PermissionDeniedError):
+        await TenantService.set_member_role(
+            db,
+            tenant_id=tenant_ctx.tenant_id,
+            user_id=member.id,
+            role_code="staff",
+            actor_role_code="manager",
+            actor_user_id=manager_user.id,
+        )
 
 
 async def test_remove_member_drops_the_workspace_grant(db: AsyncSession, tenant_ctx) -> None:
@@ -717,5 +962,9 @@ async def test_staff_member_cannot_mint_a_workspace_grant(db: AsyncSession, tena
             role_id=staff.id,
         )
     )
-    with pytest.raises(Exception, match="row-level security|violates"):
+    with pytest.raises(Exception, match="row-level security") as excinfo:
         await db.flush()
+    # Tests-M1 (round 5): the refusal must be the RLS policy, not a
+    # constraint — an IntegrityError here would mean the policy let the
+    # row through and the database caught it instead.
+    assert not isinstance(excinfo.value, sa.exc.IntegrityError)

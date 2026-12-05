@@ -220,18 +220,26 @@ def test_only_an_explicit_true_counts_as_verified(app_client, monkeypatch, flag)
 
 
 @pytest.mark.parametrize(
-    ("exc", "expected"),
+    ("exc", "expected", "page"),
     [
-        (GoogleMfaRequired("mfa"), "google_mfa_required"),
-        (PermissionDeniedError("account email is not verified"), "google_email_unverified"),
-        (PermissionDeniedError("workspace is suspended"), "google_account_unavailable"),
-        (PermissionDeniedError("account disabled"), "google_account_unavailable"),
+        (GoogleMfaRequired("mfa"), "google_mfa_required", "login"),
+        (
+            PermissionDeniedError("account email is not verified"),
+            "google_email_unverified",
+            "login",
+        ),
+        (PermissionDeniedError("workspace is suspended"), "google_account_unavailable", "login"),
+        (PermissionDeniedError("account disabled"), "google_account_unavailable", "login"),
         # A brand-new Google address with no store name: register refuses
-        # rather than naming the store after the email.
-        (ValidationError("a store name is required"), "google_store_name_required"),
+        # rather than naming the store after the email — and the redirect
+        # goes to the SIGN-UP page (UX-M3, round 5), where the name is
+        # supplied, not the login page.
+        (ValidationError("a store name is required"), "google_store_name_required", "register"),
     ],
 )
-def test_service_refusals_become_a_readable_login_error(app_client, monkeypatch, exc, expected):
+def test_service_refusals_become_a_readable_login_error(
+    app_client, monkeypatch, exc, expected, page
+):
     _fake_google(monkeypatch, {"email": "a@b.com", "email_verified": True})
 
     async def fake_login(session, **kw):
@@ -241,7 +249,7 @@ def test_service_refusals_become_a_readable_login_error(app_client, monkeypatch,
     res = app_client.get(
         "/api/v1/auth/google/callback", params={"code": "c", "state": _valid_state()}
     )
-    assert res.headers["location"] == f"/login?error={expected}"
+    assert res.headers["location"] == f"/{page}?error={expected}"
     assert not res.headers.get_list("set-cookie")
 
 
@@ -337,11 +345,16 @@ async def test_a_new_google_address_without_a_store_name_is_refused_and_creates_
     from app.core.errors import ValidationError
 
     email = _addr()
+    # Tests-L2 (round 5): the global `== []` assertion assumed the test
+    # database held no other tenants — count before/after instead, so a
+    # tenant created by another test (or a shared DB) cannot false-fail it.
+    tenants_before = len((await db.execute(select(Tenant))).scalars().all())
     with pytest.raises(ValidationError, match="store name is required"):
         await AuthService.login_with_google(db, email=email, email_verified=True)
     assert (await db.execute(select(User).where(User.email == email))).scalar_one_or_none() is None
     # The refusal happens before any row is written: no tenant at all.
-    assert (await db.execute(select(Tenant))).scalars().all() == []
+    tenants_after = len((await db.execute(select(Tenant))).scalars().all())
+    assert tenants_after == tenants_before
 
 
 async def test_google_session_is_recorded_so_logout_and_refresh_work(db):

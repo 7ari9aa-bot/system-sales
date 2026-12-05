@@ -93,7 +93,9 @@ async def test_active_tenant_cannot_skip_straight_to_deleted(db: AsyncSession) -
     the move is refused and the message says to offboard first."""
     _user, tenant = await _register(db)
     with pytest.raises(ConflictError, match="offboarding"):
-        await TenantLifecycleService.transition(db, tenant.id, "deleted", reason="purge now")
+        await TenantLifecycleService.transition(
+            db, tenant.id, "deleted", reason="purge now", actor_is_platform_admin=True
+        )
 
 
 async def test_deleted_before_the_retention_window_elapses_is_refused(
@@ -105,7 +107,7 @@ async def test_deleted_before_the_retention_window_elapses_is_refused(
     await _enter_offboarding(db, tenant.id)
     with pytest.raises(ConflictError, match="retention"):
         await TenantLifecycleService.transition(
-            db, tenant.id, "deleted", reason="retention window over"
+            db, tenant.id, "deleted", reason="retention window over", actor_is_platform_admin=True
         )
 
 
@@ -118,7 +120,7 @@ async def test_offboarding_without_a_scheduled_deletion_is_refused(db: AsyncSess
     await _set_deletion_scheduled_at(db, tenant.id, when=None)
     with pytest.raises(ConflictError, match="offboard"):
         await TenantLifecycleService.transition(
-            db, tenant.id, "deleted", reason="retention window over"
+            db, tenant.id, "deleted", reason="retention window over", actor_is_platform_admin=True
         )
 
 
@@ -133,7 +135,7 @@ async def test_deleted_after_the_window_without_an_export_is_refused(
     await _set_deletion_scheduled_at(db, tenant.id, when=datetime.now(UTC) - timedelta(days=1))
     with pytest.raises(ConflictError, match="export"):
         await TenantLifecycleService.transition(
-            db, tenant.id, "deleted", reason="retention window over"
+            db, tenant.id, "deleted", reason="retention window over", actor_is_platform_admin=True
         )
 
 
@@ -158,7 +160,7 @@ async def test_deleted_after_the_window_with_a_recorded_export_succeeds(
     assert len(export["data"]["products"]) == 1
 
     deleted = await TenantLifecycleService.transition(
-        db, tenant.id, "deleted", reason="retention window over"
+        db, tenant.id, "deleted", reason="retention window over", actor_is_platform_admin=True
     )
     assert deleted.lifecycle_state == "deleted"
     assert (
@@ -177,7 +179,12 @@ async def test_deleted_after_the_window_with_an_explicit_waive_succeeds_and_is_a
     await _enter_offboarding(db, tenant.id)
     await _set_deletion_scheduled_at(db, tenant.id, when=datetime.now(UTC) - timedelta(days=1))
     deleted = await TenantLifecycleService.transition(
-        db, tenant.id, "deleted", reason="retention window over", waive_export=True
+        db,
+        tenant.id,
+        "deleted",
+        reason="retention window over",
+        waive_export=True,
+        actor_is_platform_admin=True,
     )
     assert deleted.lifecycle_state == "deleted"
 
@@ -210,6 +217,7 @@ async def test_waive_export_must_be_a_real_bool(db: AsyncSession) -> None:
             "deleted",
             reason="retention window over",
             waive_export="yes",  # type: ignore[arg-type]
+            actor_is_platform_admin=True,
         )
 
 
@@ -294,3 +302,165 @@ async def test_lifecycle_route_refuses_deleted_without_export_or_waive(
             LifecycleTransitionRequest(state="deleted", reason="retention window over"),
             _platform_ctx(db, tenant_ctx),
         )
+
+
+# --- Tests-M2 (round 5): the 409 over real HTTP --------------------------------
+#
+# The tenant lifecycle route cannot produce this 409 over HTTP: its
+# dependency gates offboarding tenants off that path entirely (deliberate —
+# the route is not a recovery path), and it requires membership in the
+# target tenant. The only HTTP route that reaches transition() for a
+# matured offboarding tenant is the platform-admin break-glass route
+# PATCH /platform/admin/tenants/{id}/status, so the ASGI tests go through
+# it, with a one-shot capability seeded in a fake Redis the way
+# test_break_glass_redis.py seeds them. The caller's own tenant stays
+# active, so the lifecycle gate never fires on the caller's context; the
+# target tenant is a second, matured offboarding tenant.
+from collections.abc import AsyncIterator  # noqa: E402
+
+import pytest as _pytest  # noqa: E402
+from fastapi import FastAPI  # noqa: E402
+from httpx import ASGITransport, AsyncClient  # noqa: E402
+
+from app.core import break_glass as _bg  # noqa: E402
+from app.core.db import get_db  # noqa: E402
+from app.main import create_app  # noqa: E402
+from app.modules.identity.deps import AuthedUser as _AuthedUser  # noqa: E402
+from app.modules.identity.deps import get_current_user  # noqa: E402
+
+
+@_pytest.fixture
+async def _fake_redis() -> AsyncIterator:
+    from fakeredis.aioredis import FakeRedis
+
+    client = FakeRedis(decode_responses=True)
+    yield client
+    await client.aclose()
+
+
+def _app_as_platform_admin(db, tenant_ctx) -> FastAPI:
+    app = create_app()
+
+    async def _db():
+        yield db
+
+    app.dependency_overrides[get_db] = _db
+
+    async def _user() -> _AuthedUser:
+        return _AuthedUser(
+            id=tenant_ctx.user.id,
+            tenant_id=tenant_ctx.tenant_id,
+            role_code="owner",
+            is_platform_admin=True,
+            is_active=True,
+        )
+
+    app.dependency_overrides[get_current_user] = _user
+    return app
+
+
+async def _http(app: FastAPI) -> AsyncClient:
+    return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
+
+
+async def _seed_capability(fake_redis, *, tenant_id, user_id) -> str:
+    """Store a one-shot capability exactly the way break_glass() does."""
+    import json as _json
+
+    token = f"cap-{uuid.uuid4().hex}"
+    payload = _json.dumps(
+        {
+            "tenant_id": str(tenant_id),
+            "user_id": str(user_id),
+            "action": "tenant_status_change",
+            "resource_type": "tenant",
+            "resource_id": str(tenant_id),
+            "reason": "Tests-M2: matured offboarding deletion over HTTP",
+            "expires_at": "2099-01-01T00:00:00+00:00",
+        }
+    )
+    await fake_redis.set(_bg._capability_key(token), payload, ex=_bg.CAPABILITY_TTL_MINUTES * 60)
+    return token
+
+
+async def _matured_offboarding_target(db) -> uuid.UUID:
+    _user, tenant = await _register(db, slug_prefix="m2")
+    await _enter_offboarding(db, tenant.id)
+    await _set_deletion_scheduled_at(db, tenant.id, when=datetime.now(UTC) - timedelta(days=1))
+    return tenant.id
+
+
+async def _admin_status_patch(
+    db, tenant_ctx, monkeypatch, fake_redis, target_id, *, waive: str | None
+) -> tuple[int, dict]:
+    # Production sets this GUC in get_current_user (deps.py) from the DB
+    # user row; the ASGI override bypasses that, so set it the same way
+    # here — without it the caller's session cannot even read the target
+    # tenant's row through RLS.
+    await db.execute(text("SELECT set_config('app.is_platform_admin', 'true', true)"))
+    monkeypatch.setattr("app.core.break_glass.get_redis", lambda: fake_redis)
+    token = await _seed_capability(fake_redis, tenant_id=target_id, user_id=tenant_ctx.user.id)
+    app = _app_as_platform_admin(db, tenant_ctx)
+    params = {"status": "deleted", "reason": "retention window over"}
+    if waive is not None:
+        params["waive_export"] = waive
+    async with await _http(app) as client:
+        resp = await client.patch(
+            f"/api/v1/platform/admin/tenants/{target_id}/status",
+            params=params,
+            headers={"x-break-glass-token": token},
+        )
+    return resp.status_code, resp.json()
+
+
+async def test_admin_route_409_over_http_without_export_or_waive(
+    db, tenant_ctx, monkeypatch, _fake_redis, app_sessions_on_test_connection
+) -> None:
+    """Tests-M2: window elapsed, no export, no waive → 409 over real HTTP,
+    and the tenant is still there in offboarding afterwards."""
+    target_id = await _matured_offboarding_target(db)
+    status, body = await _admin_status_patch(
+        db, tenant_ctx, monkeypatch, _fake_redis, target_id, waive=None
+    )
+    assert status == 409, body
+    row = (await db.execute(select(Tenant).where(Tenant.id == target_id))).scalar_one()
+    assert row.lifecycle_state == "offboarding"
+
+
+async def test_admin_route_200_with_waive_export_true(
+    db, tenant_ctx, monkeypatch, _fake_redis, app_sessions_on_test_connection
+) -> None:
+    """Tests-M2: the same call with ?waive_export=true succeeds — the
+    tenant is deleted and the response carries the after-image."""
+    target_id = await _matured_offboarding_target(db)
+    status, body = await _admin_status_patch(
+        db, tenant_ctx, monkeypatch, _fake_redis, target_id, waive="true"
+    )
+    assert status == 200, body
+    assert body["lifecycle_state"] == "deleted"
+    assert (
+        await db.execute(select(Tenant).where(Tenant.id == target_id))
+    ).scalar_one_or_none() is None
+
+
+async def test_admin_route_422_on_waive_export_yes_and_token_survives(
+    db, tenant_ctx, monkeypatch, _fake_redis, app_sessions_on_test_connection
+) -> None:
+    """Tests-M2 / Sec-L1: ?waive_export=yes is a 422, not a silent coerce —
+    and the request validation runs BEFORE the capability is consumed, so
+    the one-shot token is still valid afterwards."""
+    target_id = await _matured_offboarding_target(db)
+    await db.execute(text("SELECT set_config('app.is_platform_admin', 'true', true)"))
+    monkeypatch.setattr("app.core.break_glass.get_redis", lambda: _fake_redis)
+    token = await _seed_capability(_fake_redis, tenant_id=target_id, user_id=tenant_ctx.user.id)
+    app = _app_as_platform_admin(db, tenant_ctx)
+    async with await _http(app) as client:
+        resp = await client.patch(
+            f"/api/v1/platform/admin/tenants/{target_id}/status",
+            params={"status": "deleted", "reason": "retention window over", "waive_export": "yes"},
+            headers={"x-break-glass-token": token},
+        )
+    assert resp.status_code == 422, resp.text
+    assert await _fake_redis.exists(_bg._capability_key(token)) == 1
+    row = (await db.execute(select(Tenant).where(Tenant.id == target_id))).scalar_one()
+    assert row.lifecycle_state == "offboarding"
