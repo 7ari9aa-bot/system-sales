@@ -24,6 +24,8 @@ describe('public SEO routes (country-aware marketing)', () => {
     expect(paths).toContain('/');
     expect(paths).toContain('/eg/ar');
     expect(paths).toContain('/eg/en');
+    expect(paths).toContain('/eg/ar/features');
+    expect(paths).toContain('/eg/en/features');
     expect(paths).toContain('/eg/en/solutions/whatsapp-sales-system');
     expect(paths).toContain('/sa/ar/pricing');
     expect(paths).toContain('/sa/en/pricing');
@@ -50,6 +52,8 @@ describe('public SEO routes (country-aware marketing)', () => {
 
     // Route matching
     expect(routeForPath('/eg/en/solutions/unified-inbox')).toMatchObject({ key: 'solution:unified-inbox', locale: 'en', country: 'eg' });
+    expect(routeForPath('/eg/en/features')).toMatchObject({ key: 'features', locale: 'en', country: 'eg' });
+    expect(routeForPath('/eg/ar/features')).toMatchObject({ key: 'features', locale: 'ar', country: 'eg' });
     expect(routeForPath('/sa/ar/pricing')).toMatchObject({ key: 'pricing', locale: 'ar', country: 'sa' });
     expect(routeForPath('/nonexistent')).toBeNull();
     expect(routeForPath('/en/nonexistent')).toBeNull();

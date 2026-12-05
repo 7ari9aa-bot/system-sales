@@ -24,7 +24,10 @@ const CHANNEL_LABELS = {
 // bullet. `null` means unlimited; `channels: "*"` means every channel.
 // Unknown keys are entitlement internals, not marketing copy, so they are
 // skipped rather than rendered.
-function featureBullets(features, locale) {
+// Exported for tests: the bullet rules are the F2 contract (dict features
+// -> per-plan bullets; null = unlimited, '*' = all channels, unknown keys
+// skipped, no invented limits).
+export function featureBullets(features, locale) {
   if (!features || typeof features !== 'object' || Array.isArray(features)) return [];
   const isAr = locale === 'ar';
   const bullets = [];
