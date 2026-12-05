@@ -15,6 +15,7 @@
 import React from "react";
 import { useT } from "@/lib/i18n";
 import AgentSection, { Field, Segmented } from "./AgentSection";
+import { useAgentDraft } from "./useAgentDraft";
 import {
   ANSWER_LENGTHS,
   CHARACTER_LEVELS,
@@ -23,13 +24,11 @@ import {
   normalizePersonality,
 } from "@/lib/agentSettings";
 
-export default function PersonalitySection({ agent, voice, canSave, onSave }) {
+export default function PersonalitySection({ agent, voice, voicesLoaded = true, canSave, onSave }) {
   const t = useT();
-  const [personality, setPersonality] = React.useState(() => normalizePersonality(agent?.personality));
-
-  React.useEffect(() => {
-    setPersonality(normalizePersonality(agent?.personality));
-  }, [agent?.id]);
+  const [personality, setPersonality] = useAgentDraft(agent?.id, () =>
+    normalizePersonality(agent?.personality),
+  );
 
   const set = (patch) => setPersonality((cur) => ({ ...cur, ...patch }));
   const instructions = personality.custom_instructions ?? "";
@@ -40,6 +39,10 @@ export default function PersonalitySection({ agent, voice, canSave, onSave }) {
   // The form the assistant speaks in follows the chosen voice, never a guess:
   // the voice's presentation comes from GET /voice/voices. A voice with no
   // presentation in the catalog gets the "unknown" line, not an invented form.
+  // The note is always there once the voice list has loaded — when the voice
+  // itself is missing (an id the catalog no longer carries) it says so instead
+  // of vanishing, and while the list is still loading it says nothing rather
+  // than flashing the wrong form for a frame.
   const voiceGenderKey =
     voice?.presentation === "feminine"
       ? "feminine"
@@ -57,9 +60,13 @@ export default function PersonalitySection({ agent, voice, canSave, onSave }) {
       onSave={save}
       saveDisabled={!canSave}
     >
-      {voice ? (
+      {voicesLoaded && voice ? (
         <p data-testid="personality-voice-gender" className="rounded-lg bg-surface px-3 py-2 text-[12.5px] leading-6 text-muted-foreground">
           {t(`agentSettings.personality.voiceGender.${voiceGenderKey}`).replace("{name}", voice.label)}
+        </p>
+      ) : voicesLoaded && agent?.voice_id ? (
+        <p data-testid="personality-voice-gender" className="rounded-lg bg-surface px-3 py-2 text-[12.5px] leading-6 text-muted-foreground">
+          {t("agentSettings.personality.voiceGender.unknown").replace("{name}", agent.voice_id)}
         </p>
       ) : null}
       <Field label={t("agentSettings.personality.tone")}>
@@ -101,8 +108,9 @@ export default function PersonalitySection({ agent, voice, canSave, onSave }) {
           }))}
         />
       </Field>
-      <Field label={t("agentSettings.personality.nickname")} hint={t("agentSettings.personality.nicknameHint")}>
+      <Field label={t("agentSettings.personality.nickname")} hint={t("agentSettings.personality.nicknameHint")} htmlFor="agent-nickname">
         <input
+          id="agent-nickname"
           type="text"
           value={personality.nickname}
           onChange={(e) => set({ nickname: e.target.value })}
@@ -110,8 +118,9 @@ export default function PersonalitySection({ agent, voice, canSave, onSave }) {
           className="w-full max-w-md rounded-lg border border-border bg-background px-3 py-2 text-[13.5px] outline-none focus:border-primary/40"
         />
       </Field>
-      <Field label={t("agentSettings.personality.instructions")} hint={t("agentSettings.personality.instructionsHint")}>
+      <Field label={t("agentSettings.personality.instructions")} hint={t("agentSettings.personality.instructionsHint")} htmlFor="agent-instructions">
         <textarea
+          id="agent-instructions"
           value={instructions}
           onChange={(e) => set({ custom_instructions: e.target.value })}
           rows={5}

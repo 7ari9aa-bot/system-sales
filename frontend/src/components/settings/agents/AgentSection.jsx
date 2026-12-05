@@ -2,15 +2,48 @@
  *  single Save button with honest feedback.
  *
  *  Save feedback has three states, and the difference matters: "saved" means the
- *  server sent the values back on re-read; "not stored" means the PATCH answered
- *  but the server row does not carry the field yet (the backend for the new
- *  agent-config fields lands in parallel) — the choice is kept in the section,
- *  not silently dropped; "error" is a failed request with the server's reason.
+ *  server sent the values back on re-read; "not stored" names the fields the
+ *  server row does not carry yet (the verification below reports them instead
+ *  of pretending they persisted) — the choice is kept in the section, not
+ *  silently dropped; "error" is a failed request, translated into the owner's
+ *  words for the common cases instead of the raw server message.
  */
 
 import React from "react";
 import { Check, TriangleAlert } from "lucide-react";
 import { useT } from "@/lib/i18n";
+
+/** The field names the save-verification reports, in the owner's words.
+ *  A field the server never returns (a future one, or a rename) falls back to
+ *  its raw key rather than disappearing from the message. */
+export function fieldLabel(field, t) {
+  return t(`agentSettings.field.${field}`, field);
+}
+
+/** "Not stored" lists the fields, so the owner knows what saved and what
+ *  didn't instead of guessing from one generic line. */
+export function notStoredText(unstored, t) {
+  const names = (Array.isArray(unstored) ? unstored : []).map((field) => fieldLabel(field, t));
+  return names.length > 0
+    ? `${t("agentSettings.notStored")} — ${names.join("، ")}`
+    : t("agentSettings.notStored");
+}
+
+/** The save error in the owner's words. Version conflicts (another save won
+ *  the race), permission denials and network failures each get their own line;
+ *  anything else keeps the server's message, so nothing real is hidden. */
+export function saveErrorText(err, t) {
+  const status = err?.status;
+  const message = typeof err?.message === "string" ? err.message : "";
+  if (status === 412 || /(^|\D)412(\D|$)|version/i.test(message)) {
+    return t("agentSettings.saveErrorConflict");
+  }
+  if (status === 403) return t("agentSettings.saveErrorForbidden");
+  if (status === 0 || /network|Failed to fetch/i.test(message)) {
+    return t("agentSettings.saveErrorNetwork");
+  }
+  return message ? `${t("agentSettings.saveError")} — ${message}` : t("agentSettings.saveError");
+}
 
 export default function AgentSection({
   title,
@@ -34,7 +67,7 @@ export default function AgentSection({
         setStatus({ kind: "saved" });
       }
     } catch (err) {
-      setStatus({ kind: "error", message: err?.message || "" });
+      setStatus({ kind: "error", error: err });
     }
   };
 
@@ -64,12 +97,12 @@ export default function AgentSection({
         {status.kind === "partial" ? (
           <span data-testid={`${testId}-not-stored`} className="flex items-center gap-1.5 text-[12.5px] text-warning">
             <TriangleAlert className="h-4 w-4" />
-            {t("agentSettings.notStored")}
+            {notStoredText(status.unstored, t)}
           </span>
         ) : null}
         {status.kind === "error" ? (
           <span data-testid={`${testId}-error`} role="alert" className="text-[12.5px] text-destructive">
-            {t("agentSettings.saveError")}{status.message ? ` — ${status.message}` : ""}
+            {saveErrorText(status.error, t)}
           </span>
         ) : null}
       </div>
@@ -77,11 +110,13 @@ export default function AgentSection({
   );
 }
 
-/** A labeled field row, the same shape in every section. */
-export function Field({ label, hint, children }) {
+/** A labeled field row, the same shape in every section. `htmlFor` links the
+ *  label to its field (the field carries the same `id`), so a screen reader
+ *  announces them together. */
+export function Field({ label, hint, htmlFor, children }) {
   return (
     <div>
-      <label className="block text-[13px] font-medium">{label}</label>
+      <label htmlFor={htmlFor} className="block text-[13px] font-medium">{label}</label>
       {hint ? <p className="mt-0.5 text-[12px] text-muted-foreground">{hint}</p> : null}
       <div className="mt-2">{children}</div>
     </div>

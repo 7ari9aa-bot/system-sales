@@ -16,11 +16,12 @@
  *  enums (backend/app/modules/ai/personality.py): sending anything else is a
  *  422, so the frontend list MUST stay in step with that file.
  *
- *  Not every section the page shows has a backend field yet: memory_auto_save,
- *  handoff_rules and channels are dropped by the server (Pydantic ignores
- *  unknown fields) and the save-verification below reports them as unstored
- *  instead of pretending they persisted. Per-agent language has no backend
- *  field either, so the page does not offer it.
+ *  The new agent-config fields ARE stored by the server now (migrations
+ *  fe2026120513/fe2026120514): memory_auto_save, handoff_rules and channels
+ *  round-trip through PATCH. The save-verification below still reports a field
+ *  as unstored when the re-read row comes back without it — that path is a
+ *  safety net for an older server, not the normal case. Per-agent language has
+ *  no backend field either, so the page does not offer it.
  *
  *  The backend for the new fields is landing in parallel. Two honest guards:
  *  `supportsAgentConfig` probes the rows the server actually returned — if the

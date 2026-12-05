@@ -3,23 +3,35 @@
  *
  *  The tools list is read-only here: the tool set comes from the agent registry
  *  (the agent's allowed_tools), and narrowing it is a publish-time tool policy,
- *  not a settings toggle. The channels are the choice the owner makes.
+ *  not a settings toggle. The channels are the choice the owner makes. Tool
+ *  names are shown in the owner's words (the registry's snake_case is a
+ *  developer name, not a label); a tool the dictionary does not know falls
+ *  back to its registry name rather than vanishing.
+ *
+ *  Reply channels belong to the reply agent only: the store assistant answers
+ *  no channel, so on its tab the toggles are replaced by a line saying so.
+ *  Its tools stay visible — reading store data is what the assistant does.
  */
 
 import React from "react";
 import { useT } from "@/lib/i18n";
 import AgentSection, { Field } from "./AgentSection";
-import { CHANNEL_OPTIONS } from "@/lib/agentSettings";
+import { useAgentDraft } from "./useAgentDraft";
+import { AGENT_KINDS, CHANNEL_OPTIONS } from "@/lib/agentSettings";
+
+/** A tool's label in the owner's words, from the registry's own descriptions.
+ *  Unknown tools keep their registry name: inventing a description for a tool
+ *  nobody documented would be worse than showing its name. */
+export function toolLabel(tool, t) {
+  return t(`agentSettings.channels.tool.${tool}`, tool);
+}
 
 export default function ChannelsSection({ agent, canSave, onSave }) {
   const t = useT();
+  const isAssistant = agent?.kind === AGENT_KINDS.assistant;
   const initial = Array.isArray(agent?.channels) && agent.channels.length > 0 ? agent.channels : [...CHANNEL_OPTIONS];
-  const [channels, setChannels] = React.useState(initial);
+  const [channels, setChannels] = useAgentDraft(agent?.id, () => initial);
   const tools = Array.isArray(agent?.allowed_tools) ? agent.allowed_tools : [];
-
-  React.useEffect(() => {
-    setChannels(Array.isArray(agent?.channels) && agent.channels.length > 0 ? agent.channels : [...CHANNEL_OPTIONS]);
-  }, [agent?.id]);
 
   const toggle = (channel) =>
     setChannels((cur) =>
@@ -36,37 +48,43 @@ export default function ChannelsSection({ agent, canSave, onSave }) {
       onSave={save}
       saveDisabled={!canSave}
     >
-      <Field label={t("agentSettings.channels.replyOn")}>
-        <div className="flex flex-wrap gap-1.5">
-          {CHANNEL_OPTIONS.map((channel) => {
-            const on = channels.includes(channel);
-            return (
-              <button
-                key={channel}
-                type="button"
-                aria-pressed={on}
-                onClick={() => toggle(channel)}
-                className={`rounded-lg border px-3 py-1.5 text-[12.5px] font-medium transition-colors ${
-                  on
-                    ? "border-primary bg-primary/10 text-primary"
-                    : "border-border bg-surface text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {t(`agentSettings.channels.${channel}`)}
-              </button>
-            );
-          })}
-        </div>
-      </Field>
+      {isAssistant ? (
+        <p className="rounded-lg bg-surface px-3 py-2 text-[12.5px] leading-6 text-muted-foreground">
+          {t("agentSettings.channels.assistantOnly")}
+        </p>
+      ) : (
+        <Field label={t("agentSettings.channels.replyOn")}>
+          <div className="flex flex-wrap gap-1.5">
+            {CHANNEL_OPTIONS.map((channel) => {
+              const on = channels.includes(channel);
+              return (
+                <button
+                  key={channel}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => toggle(channel)}
+                  className={`rounded-lg border px-3 py-1.5 text-[12.5px] font-medium transition-colors ${
+                    on
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border bg-surface text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {t(`agentSettings.channels.${channel}`)}
+                </button>
+              );
+            })}
+          </div>
+        </Field>
+      )}
       <Field label={t("agentSettings.channels.tools")} hint={t("agentSettings.channels.toolsHint")}>
         {tools.length > 0 ? (
           <ul className="flex flex-wrap gap-1.5">
             {tools.map((tool) => (
               <li
                 key={tool}
-                className="rounded-md bg-surface px-2 py-1 font-mono text-[11.5px] text-muted-foreground"
+                className="rounded-md bg-surface px-2 py-1 text-[11.5px] text-muted-foreground"
               >
-                {tool}
+                {toolLabel(tool, t)}
               </li>
             ))}
           </ul>

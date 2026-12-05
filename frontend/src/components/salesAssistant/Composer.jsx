@@ -27,6 +27,15 @@ import {
   voiceErrorKey,
 } from "./voiceInput";
 
+/** The call button's label says what a press will do in this state: starting
+ *  a call, ending one, or — while the full screen is open — only collapsing
+ *  it. One label for two behaviours hid the collapse. */
+export function callButtonLabel({ calling, expanded }, t) {
+  if (expanded) return t("salesAssistant.callCollapse");
+  if (calling) return t("salesAssistant.callStop");
+  return t("salesAssistant.callStart");
+}
+
 export default function Composer({ value, onChange, onSend, disabled, error, threadId }) {
   const { t, lang } = useI18n();
   const voice = useVoice();
@@ -221,8 +230,8 @@ export default function Composer({ value, onChange, onSend, disabled, error, thr
               onClick={() => voice.toggleCall(threadId)}
               disabled={disabled}
               aria-pressed={calling}
-              aria-label={calling ? t("salesAssistant.callStop") : t("salesAssistant.callStart")}
-              title={calling ? t("salesAssistant.callStop") : t("salesAssistant.callStart")}
+              aria-label={callButtonLabel({ calling, expanded: voice.expanded }, t)}
+              title={callButtonLabel({ calling, expanded: voice.expanded }, t)}
               className={`grid h-8 w-8 shrink-0 place-items-center rounded-full transition-colors disabled:opacity-40 ${
                 calling ? "bg-destructive/15 text-destructive" : "text-muted-foreground hover:bg-surface hover:text-foreground"
               }`}

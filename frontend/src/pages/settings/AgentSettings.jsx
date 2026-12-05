@@ -24,6 +24,7 @@ import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import {
   AGENT_KINDS,
+  DEFAULT_VOICE_ID,
   agentByKind,
   loadAgents,
   loadVoices,
@@ -128,7 +129,10 @@ export default function AgentSettings() {
             </div>
           ) : null}
 
-          <div role="tablist" aria-label={t("settings.agents.title")} className="flex gap-1 rounded-xl border border-border bg-surface/60 p-1">
+          {/* Two plain toggle buttons, not a tab pattern: the page has no
+              tabpanel and no arrow-key navigation, so role="tab" promised an
+              interaction that was not there. aria-pressed says what they do. */}
+          <div role="group" aria-label={t("settings.agents.title")} className="flex gap-1 rounded-xl border border-border bg-surface/60 p-1">
             {[
               ["assistant", "settings.agents.storeAssistant"],
               ["reply", "settings.agents.replyAgent"],
@@ -136,8 +140,7 @@ export default function AgentSettings() {
               <button
                 key={key}
                 type="button"
-                role="tab"
-                aria-selected={tab === key}
+                aria-pressed={tab === key}
                 onClick={() => setTab(key)}
                 className={`flex-1 rounded-lg px-3 py-2 text-[13.5px] font-medium transition-colors ${
                   tab === key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
@@ -159,7 +162,17 @@ export default function AgentSettings() {
           ) : (
             <>
               <IdentitySection agent={agent} canSave={canSave} onSave={saveSection} />
-              <PersonalitySection agent={agent} voice={voiceById(voices, agent?.voice_id)} canSave={canSave} onSave={saveSection} />
+              <PersonalitySection
+                agent={agent}
+                // The EFFECTIVE voice, not the raw id: an agent with no voice
+                // set speaks with the default (marin), and the personality
+                // note follows that. voicesLoaded gates the note so it never
+                // flashes "unknown" for a frame while the list loads.
+                voice={voiceById(voices, agent?.voice_id || DEFAULT_VOICE_ID)}
+                voicesLoaded={voices.length > 0}
+                canSave={canSave}
+                onSave={saveSection}
+              />
               <VoiceSection agent={agent} voices={voices} voicesFromServer={voicesFromServer} canSave={canSave} onSave={saveSection} />
               <MemorySection agent={agent} canSave={canSave} onSave={saveSection} />
               <BehaviourSection agent={agent} canSave={canSave} onSave={saveSection} />

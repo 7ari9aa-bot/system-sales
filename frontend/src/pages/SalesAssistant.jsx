@@ -5,12 +5,14 @@
  *  فراغ hero بدل شاشة فاضية. */
 
 import React from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BarChart3,
   MessageSquareText,
   PanelLeftClose,
   PanelLeftOpen,
+  Settings,
   ShieldCheck,
   Sparkles,
   X,
@@ -21,7 +23,7 @@ import Composer from "@/components/salesAssistant/Composer";
 import { sendErrorMessageKey } from "@/lib/assistantSendError";
 import { memoryUpdatedOf } from "@/lib/agentSettings";
 import { useVoice } from "@/voice/VoiceProvider";
-import MessageList from "@/components/salesAssistant/MessageList";
+import MessageList, { unsavedLiveLines } from "@/components/salesAssistant/MessageList";
 import ThreadListPanel from "@/components/salesAssistant/ThreadListPanel";
 import {
   SIDEBAR_MAX,
@@ -128,6 +130,23 @@ export default function SalesAssistant() {
   const voice = useVoice();
   const activeIdRef = React.useRef(null);
   activeIdRef.current = activeId;
+  // Lines of a finished call the server never saved: the provider keeps the
+  // transcript after the call ends, and the re-fetch after the call is what
+  // proves which lines landed. Until a line appears in the thread it stays on
+  // screen marked "not saved" instead of vanishing with the call.
+  const [endedTranscript, setEndedTranscript] = React.useState(null);
+  const callingRef = React.useRef(false);
+  React.useEffect(() => {
+    if (voice.calling) {
+      callingRef.current = true;
+      setEndedTranscript(null);
+    } else if (callingRef.current) {
+      callingRef.current = false;
+      if (voice.transcript.length > 0) {
+        setEndedTranscript({ threadId: voice.callThreadId, lines: voice.transcript });
+      }
+    }
+  }, [voice.calling, voice.transcript, voice.callThreadId]);
   React.useEffect(() => {
     voice.setChatHooks({
       onCallEnd: () => {
@@ -283,6 +302,15 @@ export default function SalesAssistant() {
   const threads = threadsQuery.data ?? [];
   const activeThread = threads.find((th) => th.id === activeId) ?? null;
   const messages = messagesQuery.data ?? [];
+  // The finished call's lines the re-fetch has not confirmed yet, for this
+  // thread only — a line drops out of this list the moment it appears in the
+  // thread, so only genuinely unsaved lines keep the "not saved" mark.
+  const endedUnsaved =
+    !voice.calling &&
+    endedTranscript &&
+    (endedTranscript.threadId == null || endedTranscript.threadId === activeId)
+      ? unsavedLiveLines(endedTranscript.lines, messages)
+      : [];
   const examples = isAr ? EXAMPLES_AR : EXAMPLES_EN;
 
   // hold the scroll at the newest turn whenever the thread grows
@@ -413,7 +441,9 @@ export default function SalesAssistant() {
             liveTranscript={
               voice.calling && (voice.callThreadId == null || voice.callThreadId === activeId)
                 ? { lines: voice.transcript, interim: voice.interim }
-                : null
+                : endedUnsaved.length > 0
+                  ? { lines: endedUnsaved, interim: null, unsaved: true }
+                  : null
             }
           />
         )}
@@ -464,6 +494,15 @@ export default function SalesAssistant() {
         />
         {t("salesAssistant.showArchived")}
       </label>
+      {/* The agent settings page is reachable from here, not by URL only. */}
+      <Link
+        to="/settings/agents"
+        data-testid="assistant-agent-settings-link"
+        className="flex items-center gap-2 border-t border-border px-4 py-2.5 text-[12px] font-medium text-primary hover:underline"
+      >
+        <Settings className="h-3.5 w-3.5" />
+        {t("salesAssistant.agentSettings")}
+      </Link>
     </>
   );
 

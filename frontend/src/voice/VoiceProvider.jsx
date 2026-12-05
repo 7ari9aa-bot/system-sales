@@ -328,6 +328,8 @@ export default function VoiceProvider({ children }) {
         message={callError ?? ""}
         meter={meterRef.current}
         transcript={transcript}
+        inactivePrompt={inactivePrompt}
+        onStillHere={markActivity}
         interrupted={interrupted}
         note={note}
         onGesture={micPrompt ? resumeMic : null}

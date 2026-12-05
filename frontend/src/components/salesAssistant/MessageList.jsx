@@ -6,7 +6,6 @@
 import React from "react";
 import Markdown from "react-markdown";
 import { Check, Copy, Mic, RotateCcw } from "lucide-react";
-import { Badge } from "@/components/dashboard/ui";
 import Logo from "@/components/dashboard/Logo";
 import BlockRenderer from "@/components/salesAssistant/BlockRenderer";
 import TracePanel from "@/components/salesAssistant/TracePanel";
@@ -15,6 +14,37 @@ import { generatingRow, stepsOf, withoutUnfinished } from "@/components/salesAss
 import { useFormatters } from "@/lib/dates";
 import { useT } from "@/lib/i18n";
 import { memoryUpdatedOf } from "@/lib/agentSettings";
+
+/** A failed turn in the owner's words, not the raw error code: `run_failed`
+ *  is the only code the server produces, and anything else falls back to the
+ *  same plain line instead of a snake_case badge. */
+export function turnErrorText(code, t) {
+  if (typeof code === "string" && code) {
+    return t(`salesAssistant.turnError.${code}`, t("salesAssistant.turnError.unknown"));
+  }
+  return t("salesAssistant.turnError.run_failed");
+}
+
+/** Lines of a finished call the server never saved into the thread. A line
+ *  counts as saved when a message in the thread carries the same role and
+ *  text; everything else stays on screen marked "not saved" instead of
+ *  vanishing when the call ends. */
+export function unsavedLiveLines(lines, messages) {
+  const saved = new Set(
+    (Array.isArray(messages) ? messages : []).map((m) => {
+      const text =
+        m?.structured_content?.find?.((b) => b?.type === "text")?.body ?? m?.content ?? "";
+      return `${m?.role ?? ""}:${typeof text === "string" ? text.trim() : ""}`;
+    }),
+  );
+  return (Array.isArray(lines) ? lines : []).filter(
+    (line) =>
+      line &&
+      typeof line.text === "string" &&
+      line.text.trim() &&
+      !saved.has(`${line.role === "assistant" ? "assistant" : "user"}:${line.text.trim()}`),
+  );
+}
 
 function CopyButton({ text }) {
   const t = useT();
@@ -171,7 +201,9 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
                   <Thinking steps={m.steps ?? []} trace={m.trace ?? null} />
                 ) : isFailed ? (
                   <div className="space-y-2.5">
-                    <Badge tone="destructive">{m.error_code || "run_failed"}</Badge>
+                    <p data-testid="assistant-turn-error" className="text-[12.5px] leading-6 text-destructive">
+                      {turnErrorText(m.error_code, t)}
+                    </p>
                     <div>
                       <button
                         type="button"
@@ -247,6 +279,11 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
       })}
       {liveTranscript?.lines?.length || liveTranscript?.interim ? (
         <div data-testid="assistant-live-transcript" aria-live="polite" className="space-y-6">
+          {liveTranscript.unsaved ? (
+            <p data-testid="assistant-live-unsaved" className="text-[12px] font-medium text-warning">
+              {t("salesAssistant.liveNotSaved")}
+            </p>
+          ) : null}
           {(liveTranscript.lines ?? []).map((line, i) => {
             const lineIsUser = line.role === "user";
             return (
@@ -283,12 +320,19 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
           {liveTranscript.interim ? (
             <div
               data-testid="assistant-live-interim"
+              role="status"
               aria-label={t("salesAssistant.liveInterim")}
               className={`flex gap-3 opacity-60 ${liveTranscript.interim.role === "user" ? "justify-end" : "justify-start"}`}
             >
-              <p className="max-w-[85%] rounded-3xl bg-surface px-4 py-2.5 text-[13.5px] leading-6 whitespace-pre-wrap break-words">
-                {liveTranscript.interim.text}
-              </p>
+              <div className="max-w-[85%]">
+                <p className="mb-1 flex items-center gap-1 px-1 text-[11px] text-muted-foreground">
+                  <Mic className="h-3 w-3" />
+                  {t("salesAssistant.liveInterim")}
+                </p>
+                <p className="rounded-3xl bg-surface px-4 py-2.5 text-[13.5px] leading-6 whitespace-pre-wrap break-words">
+                  {liveTranscript.interim.text}
+                </p>
+              </div>
             </div>
           ) : null}
         </div>
