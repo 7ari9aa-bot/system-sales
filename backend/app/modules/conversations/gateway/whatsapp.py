@@ -16,6 +16,7 @@ from app.core.circuit_breaker import PROVIDER_WHATSAPP, get_breaker
 from app.core.config import get_settings
 from app.core.errors import ExternalProviderError
 from app.modules.conversations.gateway.base import (
+    ChannelAdapter,
     InboundMessage,
     OutboundMessage,
     ProviderCredentials,
@@ -74,7 +75,7 @@ def _restriction_detail(event: str, value: dict) -> str:
     return _short(info.get("violation_type")) if isinstance(info, dict) else ""
 
 
-class WhatsAppAdapter:
+class WhatsAppAdapter(ChannelAdapter):
     name = "whatsapp"
 
     # ---------- webhook auth ----------

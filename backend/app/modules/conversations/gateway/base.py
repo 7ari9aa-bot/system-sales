@@ -231,6 +231,19 @@ class ChannelAdapter(Protocol):
         (phone_number_id / bot id / public key) — looked up in integrations."""
         ...
 
+    def split_by_account(self, payload: dict) -> list[dict]:
+        """One envelope per provider account named in a delivery.
+
+        Meta may batch several accounts (phone numbers, Pages) in one signed
+        envelope, and the webhook router resolves the tenant per envelope — so
+        a delivery that is not split files the second account's messages
+        under the first tenant. Adapters that serve one account per delivery
+        keep this default (the payload untouched); WhatsApp, Messenger and
+        Instagram override it. The router calls this directly: an adapter
+        that forgets the hook gets the safe default, never a silent skip.
+        """
+        return [payload]
+
     async def send(self, credentials: ProviderCredentials, message: OutboundMessage) -> str:
         """Deliver an outbound message; return the provider message id."""
         ...

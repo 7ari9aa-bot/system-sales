@@ -13,6 +13,7 @@ from app.core.circuit_breaker import PROVIDER_TELEGRAM, get_breaker
 from app.core.config import get_settings
 from app.core.errors import ExternalProviderError
 from app.modules.conversations.gateway.base import (
+    ChannelAdapter,
     InboundMessage,
     OutboundMessage,
     ProviderCredentials,
@@ -43,7 +44,7 @@ _MEDIA_CONTENT: dict[str, str] = {
 }
 
 
-class TelegramAdapter:
+class TelegramAdapter(ChannelAdapter):
     name = "telegram"
 
     def verify_request(self, query_params: dict[str, str]) -> str | None:

@@ -101,9 +101,10 @@ async def channel_webhook(channel: str, request: Request, session: DbSession):
 
     # One signed delivery can name several accounts (Meta batches entries). The tenant is resolved
     # per account, so each gets an envelope of its own; otherwise a second account's messages would
-    # be filed under the first one's tenant. Adapters without the hook are single-account.
-    splitter = getattr(adapter, "split_by_account", None)
-    parts = splitter(payload) if callable(splitter) else [payload]
+    # be filed under the first one's tenant. The split is a protocol hook
+    # (ChannelAdapter.split_by_account): adapters serving one account per delivery keep the
+    # default, which returns the payload untouched.
+    parts = adapter.split_by_account(payload)
     if len(parts) <= 1:
         return await _ingest_one(
             session, channel, adapter, parts[0] if parts else payload, _delivery_digest(raw)

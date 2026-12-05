@@ -719,6 +719,74 @@ def test_adapter_contract_resolves_a_tenant_key_from_the_canonical_payload(adapt
 
 
 @pytest.mark.parametrize("adapter", ALL_ADAPTERS, ids=ALL_ADAPTER_IDS)
+def test_adapter_contract_split_by_account_is_a_protocol_hook(adapter):
+    """Every adapter answers split_by_account; each part still normalizes.
+
+    The webhook router used to call this through getattr with a silent
+    fallback, so a missing hook filed every account's messages under the first
+    tenant. The hook is now on the ChannelAdapter protocol and the router
+    calls it directly — a missing implementation is a loud error, not a
+    silent mis-file. Single-account channels return [payload] unchanged.
+    """
+    parts = adapter.split_by_account(_CANONICAL_INBOUND[adapter.name])
+    assert isinstance(parts, list) and len(parts) >= 1
+    for part in parts:
+        assert isinstance(part, dict)
+        assert adapter.parse_inbound(part)
+
+
+def test_whatsapp_split_by_account_splits_a_two_number_batch():
+    """A batched Meta delivery naming two phone_number_ids splits per account,
+    so the router can tenant-resolve each part separately."""
+    payload = {
+        "entry": [
+            {
+                "changes": [
+                    {
+                        "value": {
+                            "metadata": {"phone_number_id": "PNID-ONE"},
+                            "contacts": [{"wa_id": "201000000001"}],
+                            "messages": [
+                                {
+                                    "id": "wamid.one",
+                                    "from": "201000000001",
+                                    "type": "text",
+                                    "text": {"body": "one"},
+                                }
+                            ],
+                        }
+                    }
+                ]
+            },
+            {
+                "changes": [
+                    {
+                        "value": {
+                            "metadata": {"phone_number_id": "PNID-TWO"},
+                            "contacts": [{"wa_id": "201000000002"}],
+                            "messages": [
+                                {
+                                    "id": "wamid.two",
+                                    "from": "201000000002",
+                                    "type": "text",
+                                    "text": {"body": "two"},
+                                }
+                            ],
+                        }
+                    }
+                ]
+            },
+        ]
+    }
+    parts = whatsapp_adapter.split_by_account(payload)
+    assert len(parts) == 2
+    bodies = sorted(msg.body for part in parts for msg in whatsapp_adapter.parse_inbound(part))
+    assert bodies == ["one", "two"]
+    keys = sorted(whatsapp_adapter.resolve_tenant_key(part) for part in parts)
+    assert keys == ["PNID-ONE", "PNID-TWO"]
+
+
+@pytest.mark.parametrize("adapter", ALL_ADAPTERS, ids=ALL_ADAPTER_IDS)
 def test_adapter_contract_no_handshake_for_unconfigured_channels(adapter):
     """With nothing configured, the GET handshake verifies NOTHING — None."""
     assert adapter.verify_request({}) is None
