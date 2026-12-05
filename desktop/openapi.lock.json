@@ -1,7 +1,7 @@
 {
   "measured": {
-    "operations": 734,
-    "sha256": "9e7f3f55b36bdc0106105eec16839a01757a65853bda32bb9f81b7d1a244aa53",
+    "operations": 735,
+    "sha256": "7cfeefd9f9eb5ab88607495401eab1fe8b6621aca955fcaa7b572430ed0d1593",
     "typed_operations": 411
   },
   "spec": {
@@ -82510,6 +82510,102 @@
             }
           },
           "summary": "Top Products Report",
+          "tags": [
+            "pos"
+          ]
+        }
+      },
+      "/api/v1/pos/return-policy": {
+        "get": {
+          "description": "The shop's return and exchange choices with no shift open.",
+          "operationId": "return_policy_for_tenant_api_v1_pos_return_policy_get",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Return Policy For Tenant",
           "tags": [
             "pos"
           ]
