@@ -6,6 +6,15 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/hooks/useSalesStats", () => ({
   default: vi.fn(),
+  // Mirrors the pure helper in useSalesStats.js (cashier's measured refund
+  // rate, added to Analytics.jsx by the cashier merge). The page calls it
+  // unconditionally, so the mock must provide it or every render throws.
+  refundRatePct: (gross, refunded) => {
+    const g = Number(gross);
+    const r = Number(refunded);
+    if (!Number.isFinite(g) || !Number.isFinite(r) || g <= 0) return null;
+    return Math.round((r / g) * 1000) / 10;
+  },
 }));
 
 // Server rendering has no browser. Stub only what these pages read while rendering, so the test
