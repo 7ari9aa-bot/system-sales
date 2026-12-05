@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 735,
-    "sha256": "f92ef0fbff41fa5bb4d2b2a3199a727a7d6269c71541ecbdae6b90e069b87b55",
+    "sha256": "4bb534adfb8353aac4f9173df539140a83be108caf38fb1b6257b5db84c6f6fa",
     "typed_operations": 412
   },
   "spec": {
@@ -12845,7 +12845,7 @@
           "type": "object"
         },
         "LifecycleTransitionRequest": {
-          "description": "Platform-admin request to move a tenant to another §48 state.\n\n``password`` is the §146 step-up for the one tenant-side-requestable\ntransition (offboarding): it is ignored for platform-admin callers, whose\nauthority gate is the DB-verified platform flag.",
+          "description": "Platform-admin request to move a tenant to another §48 state.\n\n``password`` is the §146 step-up for the one tenant-side-requestable\ntransition (offboarding): it is ignored for platform-admin callers, whose\nauthority gate is the DB-verified platform flag.\n\n``waive_export`` applies only to ``deleted``: the platform admin may\nskip the pre-delete export, but only by saying so explicitly — the\nservice records the waive on the tenant row and in the audit trail.",
           "properties": {
             "password": {
               "anyOf": [
@@ -12876,6 +12876,11 @@
               "minLength": 1,
               "title": "State",
               "type": "string"
+            },
+            "waive_export": {
+              "default": false,
+              "title": "Waive Export",
+              "type": "boolean"
             }
           },
           "required": [
@@ -24807,6 +24812,23 @@
         },
         "TenantLifecycleOut": {
           "properties": {
+            "data_export_waived": {
+              "default": false,
+              "title": "Data Export Waived",
+              "type": "boolean"
+            },
+            "data_exported_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Data Exported At"
+            },
             "deletion_scheduled_at": {
               "anyOf": [
                 {
@@ -76013,7 +76035,7 @@
       },
       "/api/v1/platform/admin/tenants/{tenant_id}/status": {
         "patch": {
-          "description": "§160/§48: move a tenant's lifecycle state (suspend, reactivate, ...).\n\n§147: this is a cross-tenant privileged action, so platform-admin rights\nalone are NOT enough — the caller must present a one-shot break-glass\ncapability scoped to this tenant and ``tenant_status_change``.\n\nThe mutation runs through TenantLifecycleService.transition — the single\nwriter that validates the state machine, keeps ``is_active`` consistent\nand writes the before/after audit + security trail (§66/§67). Request\nvalidation happens BEFORE the capability is consumed: a bad request must\nnot destroy the one-shot token.",
+          "description": "§160/§48: move a tenant's lifecycle state (suspend, reactivate, ...).\n\n§147: this is a cross-tenant privileged action, so platform-admin rights\nalone are NOT enough — the caller must present a one-shot break-glass\ncapability scoped to this tenant and ``tenant_status_change``.\n\nThe mutation runs through TenantLifecycleService.transition — the single\nwriter that validates the state machine, keeps ``is_active`` consistent\nand writes the before/after audit + security trail (§66/§67). Request\nvalidation happens BEFORE the capability is consumed: a bad request must\nnot destroy the one-shot token.\n\n``waive_export`` applies only to ``deleted`` (§5): the explicit,\naudited skip of the pre-delete export. Without it (and without a\nrecorded export) the transition refuses once the window has elapsed.",
           "operationId": "admin_update_tenant_status_api_v1_platform_admin_tenants__tenant_id__status_patch",
           "parameters": [
             {
@@ -76049,6 +76071,16 @@
                   }
                 ],
                 "title": "Reason"
+              }
+            },
+            {
+              "in": "query",
+              "name": "waive_export",
+              "required": false,
+              "schema": {
+                "default": false,
+                "title": "Waive Export",
+                "type": "boolean"
               }
             },
             {
@@ -103655,7 +103687,7 @@
       },
       "/api/v1/tenants/{tenant_id}/offboarding/export": {
         "post": {
-          "description": "§49: export all tenant data during the offboarding window.\n\nOnly available when the tenant is in the 'offboarding' state — the\nadmin uses this to take their data out before the retention window\nexpires and the data is purged.",
+          "description": "§49: export all tenant data during the offboarding window.\n\nOnly available when the tenant is in the 'offboarding' state — the\nadmin uses this to take their data out before the retention window\nexpires and the data is purged.\n\nThe download is the same file the `deleted` gate reads: recording the\nexport (path + time on the tenant row) is what lets the platform admin\nmove the tenant to `deleted` once the window has elapsed.",
           "operationId": "export_tenant_data_api_v1_tenants__tenant_id__offboarding_export_post",
           "parameters": [
             {
