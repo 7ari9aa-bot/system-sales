@@ -20,7 +20,7 @@ const groups = [
     body: c('بيع سريع، ورديات، وتقفيل يومي.', 'Fast checkout, shifts, and a daily close.'),
     items: [
       { icon: ShoppingCart, title: c('كاشير سريع وورديات', 'Fast cashier and shifts'), body: c('افتح وردية، بِع، واقفل اليومية بمطابقة النقدية وتقرير Z.', 'Open a shift, sell, and close the day reconciling cash with a Z report.'), href: '/download' },
-      { icon: RotateCcw, title: c('مرتجعات واستبدال', 'Returns and exchanges'), body: c('أرجع صنفًا أو استبدله، مع رد مبلغ البطاقة برقم مرجعي (RRN).', 'Return or exchange an item, with card refunds tracked by reference (RRN).'), href: '/download' },
+      { icon: RotateCcw, title: c('مرتجعات واستبدال', 'Returns and exchanges'), body: c('أرجع صنفًا أو استبدله، مع رد مبلغ البطاقة برقم مرجعي للاسترجاع (RRN).', 'Return or exchange an item, with card refunds tracked by retrieval reference number (RRN).'), href: '/download' },
       { icon: WifiOff, title: c('بيع دون اتصال وأجهزة', 'Offline sales and hardware'), body: c('كاشير يعمل دون اتصال، مع طابعات إيصالات وقارئات باركود وأدراج نقدية.', 'A cashier that works offline, with receipt printers, barcode scanners, and cash drawers.'), href: '/download' },
     ],
   },
@@ -85,6 +85,14 @@ export default function Features({ locale }) {
         title={c('كل ما يدير متجرك، في مكان واحد.', 'Everything that runs your store, in one place.')}
         body={c('كاشير ومخزون ومشتريات ومحادثات وعملاء وذكاء اصطناعي وتقارير — مربوطة بمسار بيع واحد من سؤال العميل إلى المتابعة.', 'Cashier, inventory, purchasing, conversations, customers, AI, and reports — connected in one sales journey from a customer question to follow-up.')}
         icon={Layers3}
+        footLabel={c('الميزات', 'Features')}
+        steps={[
+          c('كاشير ومخزون', 'Cashier and inventory'),
+          c('محادثات وعملاء', 'Conversations and customers'),
+          c('مشتريات ومصروفات', 'Purchasing and expenses'),
+          c('ذكاء اصطناعي وتقارير', 'AI and reports'),
+          c('متابعة وأمان', 'Follow-up and security'),
+        ]}
       />
       {groups.map((group) => (
         <section className="section section-features" key={group.kicker.ar}>

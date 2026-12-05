@@ -72,6 +72,8 @@ export default function SolutionPage({ slug, locale }) {
     }))
   return (
     <>
+      {/* No custom steps: page.points are benefits ("what you get"), not a
+          sequence, so the hero keeps the default sales-journey steps. */}
       <DetailHero
         locale={locale}
         kicker={page.kicker}
@@ -80,7 +82,6 @@ export default function SolutionPage({ slug, locale }) {
         icon={Icon}
         ctaHref={localizePath('/contact-sales', locale, country)}
         ctaLabel={c('تواصل مع المبيعات', 'Contact sales')}
-        steps={page.points.slice(0, 5).map((p) => p.title)}
       />
       <section className="section">
         <div className="container">

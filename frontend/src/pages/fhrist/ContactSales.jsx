@@ -17,13 +17,20 @@ export default function ContactSales({ locale }) {
   async function onSubmit(event) {
     event.preventDefault()
     if (status === 'sending') return
+    // Proper validation with Arabic messages: the native type=email +
+    // required bubbles are browser-locale (often English) and say nothing
+    // useful, so the form is noValidate and checks the address itself.
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError(tx(c('أدخل بريدًا مهنيًا صحيحًا، مثل name@company.com.', 'Enter a valid work email, e.g. name@company.com.'), locale))
+      return
+    }
     setStatus('sending')
     setError('')
     try {
       const res = await fetch('/api/v1/public/leads', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, topic: focus, message: note || null, country_code: country }),
+        body: JSON.stringify({ email: email.trim(), topic: focus, message: note || null, country_code: country }),
       })
       if (!res.ok) throw new Error(`leads ${res.status}`)
       setStatus('sent')
@@ -90,9 +97,9 @@ export default function ContactSales({ locale }) {
               <a href="mailto:support@fihrist.world">support@fihrist.world</a>
             </p>
           </div>
-          <form className="contact-form" onSubmit={onSubmit}>
+          <form className="contact-form" onSubmit={onSubmit} noValidate>
             <label>{tx(c('البريد المهني', 'Work email'), locale)}
-              <input type="email" required placeholder="you@company.com" value={email} onChange={(event) => setEmail(event.target.value)} />
+              <input type="email" placeholder="you@company.com" value={email} onChange={(event) => { setEmail(event.target.value); if (error) setError('') }} aria-invalid={error ? true : undefined} />
             </label>
             <label>{tx(c('المسار الأقرب', 'Closest path'), locale)}
               <select value={focus} onChange={(event) => setFocus(event.target.value)}>

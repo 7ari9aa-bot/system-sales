@@ -9,9 +9,9 @@ const pillars = [
 ]
 
 const operations = [
-  { icon: RotateCcw, title: c('مرتجعات واستبدال', 'Returns and exchanges'), body: c('أرجع صنفًا أو استبدله من نفس عملية البيع، مع رد مبلغ البطاقة برقم مرجعي (RRN).', 'Return or exchange an item from the same sale, with card refunds tracked by reference (RRN).'), href: '/download' },
+  { icon: RotateCcw, title: c('مرتجعات واستبدال', 'Returns and exchanges'), body: c('أرجع صنفًا أو استبدله من نفس عملية البيع، مع رد مبلغ البطاقة برقم مرجعي للاسترجاع (RRN).', 'Return or exchange an item from the same sale, with card refunds tracked by retrieval reference number (RRN).'), href: '/download' },
   { icon: Truck, title: c('مشتريات وموردون', 'Purchasing and suppliers'), body: c('أوامر شراء واستلام لكل مقاس ولون، ومرتجعات موردين مع حساب كل مورد وما له وما عليه.', 'Purchase orders and receiving per size and colour, and supplier returns with each supplier account.'), href: '/features' },
-  { icon: Receipt, title: c('مصروفات المتجر', 'Store expenses'), body: c('سجّل مصروفات المتجر لتظهر في تقارير الربح بعد المبيعات.', 'Record store expenses so they show up in profit reports after sales.'), href: '/features' },
+  { icon: Receipt, title: c('مصروفات المتجر', 'Store expenses'), body: c('سجّل مصروفات المتجر لتظهر في تقارير الربح.', 'Record store expenses so they show up in profit reports.'), href: '/features' },
   { icon: TrendingUp, title: c('تقييم المخزون ومعدل البيع', 'Inventory valuation and sell-through'), body: c('اعرف قيمة مخزونك وتكلفة كل قطعة، وما يتحرك من المنتجات وما يتوقف.', 'See what your stock is worth and what sells through versus what stalls.'), href: '/features' },
   { icon: UserRound, title: c('سجل العميل وقيمته', 'Customer record and value'), body: c('محادثات العميل وطلباته ومنتجاته في صفحة واحدة، مع قيمة العميل لمتجرك (LTV).', 'A customer’s conversations, orders, and products on one page, with lifetime value (LTV).'), href: '/context' },
   { icon: LineChart, title: c('تقارير أرباح واستهلاك توكن', 'Profit reports and token usage'), body: c('اقرأ الربح بعد المصروفات، وتابع استهلاك توكن الذكاء الاصطناعي لكل مساعد.', 'Read profit after expenses, and follow AI token usage per assistant.'), href: '/assistant' },

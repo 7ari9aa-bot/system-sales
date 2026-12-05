@@ -35,14 +35,33 @@
       <nav aria-label="صفحات شائعة">
         <p>صفحات شائعة</p>
         <ul>
-          <li><a href="/eg/ar/product">المنصة</a></li>
-          <li><a href="/eg/ar/features">الميزات</a></li>
-          <li><a href="/eg/ar/pricing">الأسعار</a></li>
-          <li><a href="/eg/ar/download">تحميل التطبيق</a></li>
-          <li><a href="/eg/ar/support">الدعم</a></li>
-          <li><a href="/eg/ar/contact-sales">تواصل مع المبيعات</a></li>
+          <li><a href="/eg/ar/product" data-route="product">المنصة</a></li>
+          <li><a href="/eg/ar/features" data-route="features">الميزات</a></li>
+          <li><a href="/eg/ar/pricing" data-route="pricing">الأسعار</a></li>
+          <li><a href="/eg/ar/download" data-route="download">تحميل التطبيق</a></li>
+          <li><a href="/eg/ar/support" data-route="support">الدعم</a></li>
+          <li><a href="/eg/ar/contact-sales" data-route="contact-sales">تواصل مع المبيعات</a></li>
         </ul>
       </nav>
     </main>
+    <script>
+      // The popular links used to hardcode /eg/ar/ even for a visitor on
+      // /sa/en/... — derive the country/language from the requested URL
+      // (/{country}/{lang}/... or legacy /{lang}/...), falling back to
+      // eg/ar. The hrefs above are the no-JS fallback.
+      (function () {
+        var parts = window.location.pathname.split('/').filter(Boolean);
+        var country = 'eg', lang = 'ar';
+        if (parts.length >= 2 && /^[a-z]{2}$/.test(parts[0]) && (parts[1] === 'ar' || parts[1] === 'en')) {
+          country = parts[0].toLowerCase(); lang = parts[1];
+        } else if (parts[0] === 'ar' || parts[0] === 'en') {
+          lang = parts[0];
+        }
+        document.documentElement.lang = lang;
+        document.querySelectorAll('nav a[data-route]').forEach(function (a) {
+          a.href = '/' + country + '/' + lang + '/' + a.getAttribute('data-route');
+        });
+      })();
+    </script>
   </body>
 </html>

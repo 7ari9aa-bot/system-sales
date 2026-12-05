@@ -2,10 +2,13 @@
  *  لصفحة الدخول من الراوتر نفسه. تظهر بهوية الموقع العام (خلفية داكنة
  *  وروابط شائعة) لأن معظم من يصل إليها زائر من رابط عام قديم، لكنها لا
  *  تعتمد على أي سياق (Provider) حتى تعمل في مسارات الداشبورد والمصادقة
- *  أيضًا. اللغة تُستنتج من بادئة المسار ‎/en‎ فقط. */
+ *  أيضًا. اللغة تُستنتج من المسار نفسه عبر resolveLocalizedPath: العناوين
+ *  الحية هي ‎/{country}/{lang}/...‎ (مثل ‎/eg/en/pricing‎)، ففحص
+ *  startsWith("/en") كان يخطئ في الإنجليزية، و useT() يقرأ localStorage
+ *  لا العنوان — وكلاهما لا يعكس لغة الصفحة المطلوبة. */
 
 import { Link } from "react-router-dom";
-import { useT } from "@/lib/i18n";
+import { resolveLocalizedPath } from "@/lib/public-seo-routes.mjs";
 
 const POPULAR_LINKS = [
   { href: "/product", ar: "المنصة", en: "Platform" },
@@ -17,8 +20,13 @@ const POPULAR_LINKS = [
 ];
 
 export default function PageNotFound() {
-  const t = useT();
-  const isEn = window.location.pathname.startsWith("/en");
+  const isEn = resolveLocalizedPath(window.location.pathname).locale === "en";
+  // The two strings come from the URL locale too, not from useT(): the
+  // dashboard i18n reads localStorage, so an English URL with an Arabic
+  // stored preference would otherwise render an Arabic title under
+  // English links. (Same literals as i18n "notfound.title"/"notfound.back".)
+  const title = isEn ? "Page not found" : "هذه الصفحة غير موجودة";
+  const back = isEn ? "Back home" : "ارجع للرئيسية";
   const pick = (link) => (isEn ? link.en : link.ar);
   return (
     <div className="min-h-screen bg-[#0A0B0C] text-white">
@@ -32,9 +40,9 @@ export default function PageNotFound() {
       </header>
       <main className="mx-auto max-w-6xl px-6 py-16 text-center">
         <div className="font-display text-[64px] font-bold leading-none tracking-tight">404</div>
-        <p className="mt-3 text-[16px] text-[#C6D9D4]">{t("notfound.title")}</p>
+        <p className="mt-3 text-[16px] text-[#C6D9D4]">{title}</p>
         <Link to="/" className="mt-6 inline-flex rounded-full bg-[#4F6B5E] px-6 py-3 text-sm font-medium text-white hover:bg-[#3B5347]">
-          {t("notfound.back")}
+          {back}
         </Link>
         <div className="mx-auto mt-14 max-w-2xl">
           <p className="text-sm text-[#A8D8C0]">{isEn ? "Popular pages" : "صفحات شائعة"}</p>

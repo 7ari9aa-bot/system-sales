@@ -60,6 +60,16 @@ describe('public SEO routes (country-aware marketing)', () => {
     expect(routeForPath('/xx/en/pricing')).toBeNull(); // Unknown country
   });
 
+  it('still resolves the locale for unknown paths, so the 404 page can use it', () => {
+    // PageNotFound renders for URLs no route matches; the locale must still
+    // come from the URL (/{country}/{lang}/...), not from startsWith("/en")
+    // — which missed live /eg/en/... URLs — nor from localStorage.
+    expect(resolveLocalizedPath('/eg/en/no-such-page')).toMatchObject({ locale: 'en', country: 'eg' });
+    expect(resolveLocalizedPath('/sa/en/old-link')).toMatchObject({ locale: 'en', country: 'sa' });
+    expect(resolveLocalizedPath('/eg/ar/no-such-page')).toMatchObject({ locale: 'ar', country: 'eg' });
+    expect(resolveLocalizedPath('/en/no-such-page')).toMatchObject({ locale: 'en', country: 'eg', isLegacy: true });
+  });
+
   it('strictly isolates country-specific capabilities and tax regimes', () => {
     // Saudi-specific capability does not leak to Egypt or Qatar
     expect(MARKETS.sa.capabilities).toContain('mada_payments');
