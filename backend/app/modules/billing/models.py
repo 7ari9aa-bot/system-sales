@@ -20,6 +20,7 @@ from sqlalchemy import (
     Index,
     Numeric,
     String,
+    Text,
     UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -48,6 +49,13 @@ class Plan(IdMixin, TimestampMixin, Base):
     # interval: month | year
     interval: Mapped[str] = mapped_column(String(15), server_default="month")
     features: Mapped[dict] = mapped_column(JSONB, server_default="{}")
+    # Per-plan marketing copy (F3): one description per plan, Arabic +
+    # English, owned by the catalogue — the frontend used to pick copy by
+    # price/index, so the two free plans shared one text and Basic/Pro/
+    # Business shared another. Nullable: plans created before this column
+    # existed have no copy until the migration backfills them.
+    description_ar: Mapped[str | None] = mapped_column(Text, nullable=True)
+    description_en: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(default=True, server_default="true")
     # The Polar product that sells this plan; NULL = not sold online (starter, enterprise).
     polar_product_id: Mapped[str | None] = mapped_column(String(63), nullable=True)

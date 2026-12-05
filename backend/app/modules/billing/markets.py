@@ -14,9 +14,56 @@ from sqlalchemy import select
 
 from app.core.country import get_country
 from app.modules.billing.models import Plan, PlanPrice
+from app.modules.billing.plan_copy import (
+    FALLBACK_FEATURES,
+    FALLBACK_MONTHLY_PRICES,
+    PLAN_DESCRIPTIONS,
+    annual_price,
+)
 from app.modules.identity.deps import DbSession
 
 router = APIRouter(tags=["markets"])
+
+
+def _fallback_plans_for_country(country: str, currency: str) -> list[PublicPlanOut]:
+    """The catalogue served when the database is unreachable (F1, F6).
+
+    Explicit per-country prices from `plan_copy` — no FX ratio anywhere —
+    with yearly rows at the advertised 15% saving, per-plan descriptions,
+    and Enterprise marked custom-priced so it never renders as 0.0.
+    """
+    monthly = FALLBACK_MONTHLY_PRICES.get(country) or FALLBACK_MONTHLY_PRICES["EG"]
+    order = ["starter", "basic", "pro", "business", "enterprise"]
+    names = {
+        "starter": "Starter",
+        "basic": "Basic",
+        "pro": "Pro",
+        "business": "Business",
+        "enterprise": "Enterprise",
+    }
+    plans: list[PublicPlanOut] = []
+    for plan_code in order:
+        month_price = monthly.get(plan_code, 0)
+        description_ar, description_en = PLAN_DESCRIPTIONS[plan_code]
+        prices = [PlanPriceOut(interval="month", price=month_price, currency=currency)]
+        if month_price > 0:
+            prices.append(
+                PlanPriceOut(
+                    interval="year", price=annual_price(month_price), currency=currency
+                )
+            )
+        plans.append(
+            PublicPlanOut(
+                code=plan_code,
+                name=names[plan_code],
+                features=dict(FALLBACK_FEATURES[plan_code]),
+                prices=prices,
+                description_ar=description_ar,
+                description_en=description_en,
+                custom_price=plan_code == "enterprise",
+            )
+        )
+    return plans
 
 
 class PlanPriceOut(BaseModel):
@@ -30,6 +77,13 @@ class PublicPlanOut(BaseModel):
     name: str
     features: dict[str, Any]
     prices: list[PlanPriceOut]
+    # Per-plan marketing copy, owned by the catalogue (F3).
+    description_ar: str | None = None
+    description_en: str | None = None
+    # True when the plan has no fixed price (Enterprise): the page shows
+    # "contact sales", never a 0.0 price (F4). Set from
+    # features["custom"] or from a non-Starter plan whose prices are all 0.
+    custom_price: bool = False
 
 
 class PaymentMethodInfo(BaseModel):
@@ -160,33 +214,39 @@ async def get_public_market(
                         currency=plan.currency or spec.currency,
                     )
                 ]
+            features = plan.features or {}
+            # Enterprise is custom-priced, never 0.0 (F4): the seed marks it
+            # with features["custom"], and a non-Starter plan whose prices
+            # are all zero is the same data bug wearing another coat.
+            custom_price = bool(features.get("custom")) or (
+                plan.code != "starter"
+                and matched_prices
+                and all(p.price == 0 for p in matched_prices)
+            )
             public_plans.append(
                 PublicPlanOut(
                     code=plan.code,
                     name=plan.name,
-                    features=plan.features or {},
+                    features=features,
                     prices=matched_prices,
+                    description_ar=plan.description_ar,
+                    description_en=plan.description_en,
+                    custom_price=custom_price,
                 )
             )
     except Exception:
         # Fallback catalog when database is unreachable
-        ratio = 0.08 if spec.currency != "EGP" else 1.0
-        fallback_catalog = [
-            ("starter", "Starter", 0.0, {"max_users": 3, "ai_agents": 1}),
-            ("basic", "Basic", round(590.0 * ratio, 2), {"max_users": 5, "ai_agents": 1}),
-            ("pro", "Pro", round(1500.0 * ratio, 2), {"max_users": 15, "ai_agents": 10}),
-            ("business", "Business", round(3500.0 * ratio, 2), {"max_users": 40, "ai_agents": 25}),
-            ("enterprise", "Enterprise", 0.0, {"max_users": 100, "ai_agents": 100}),
-        ]
-        public_plans = [
-            PublicPlanOut(
-                code=code_p,
-                name=name_p,
-                features=feats,
-                prices=[PlanPriceOut(interval="month", price=pr, currency=spec.currency)],
-            )
-            for code_p, name_p, pr, feats in fallback_catalog
-        ]
+        public_plans = _fallback_plans_for_country(code, spec.currency)
+
+    # Display order: free first, then paid by price, custom-priced
+    # (Enterprise) last. The query orders by price, which puts a 0-priced
+    # Enterprise second — ahead of the paid tiers it outranks.
+    public_plans.sort(
+        key=lambda p: (
+            p.custom_price,
+            min((pr.price for pr in p.prices), default=0),
+        )
+    )
 
     # Resolve database-driven effective tax rate if available
     tax_standard_rate = spec.tax_standard_rate
