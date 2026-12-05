@@ -207,7 +207,14 @@ async def exchange_and_connect(
             # used to be stored here, which no reader could place on a clock
             # (the refresh sweep silently never treated these tokens as due).
             "expires_at": token_expiry(account["expires_in"]),
-            "refreshable": True,
+            # NOT refreshable: the sweep refreshes by exchanging a stored
+            # source token and re-minting the Page token, and this flow
+            # stores neither — there is no Page (see above) and the login
+            # token itself is the credential, not a source token to
+            # exchange. Marking it refreshable only bought an error log on
+            # every sweep ("missing_source") for a token the worker can
+            # never renew; when it expires the owner reconnects.
+            "refreshable": False,
             "login": LOGIN_MARKER,
         },
     }

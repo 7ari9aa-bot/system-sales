@@ -170,7 +170,12 @@ async def refresh_integration(session, integration: Integration, http: httpx.Asy
         else metadata.get("source_access_token")
     )
     if not isinstance(source_token, str) or not source_token:
-        logger.error("meta_token_refresh.missing_source provider=%s", integration.provider)
+        # Rows that were stored refreshable without a source token (notably
+        # pre-fix Instagram Login rows) can never be refreshed — the sweep
+        # used to log an error for each one on every pass, forever. Skip
+        # them quietly: the token still works until it expires, and expiry
+        # is visible in the status payload.
+        logger.debug("meta_token_refresh.missing_source provider=%s", integration.provider)
         return False
 
     try:
