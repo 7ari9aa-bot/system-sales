@@ -1,7 +1,7 @@
 {
   "measured": {
-    "operations": 738,
-    "sha256": "51813ae3b41d4f8edd5f1c68eb6659cb7f927f13e52b62628c325e5b83f91272",
+    "operations": 739,
+    "sha256": "f1ee4ca6faf826c5aeae7a1e71287691a95480a3612d8bb7ed461e59d22f9144",
     "typed_operations": 414
   },
   "spec": {
@@ -6423,6 +6423,10 @@
               "title": "Orders Shown",
               "type": "integer"
             },
+            "orders_total": {
+              "title": "Orders Total",
+              "type": "integer"
+            },
             "outstanding": {
               "description": "str(Decimal) (§47); committed-not-yet-collected.",
               "title": "Outstanding",
@@ -6439,6 +6443,7 @@
           },
           "required": [
             "orders_shown",
+            "orders_total",
             "conversations_shown",
             "tasks_shown",
             "open_tasks",
@@ -17083,6 +17088,17 @@
         },
         "PoLineOut": {
           "properties": {
+            "color": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Color"
+            },
             "id": {
               "anyOf": [
                 {
@@ -17098,9 +17114,31 @@
               "title": "Line Total",
               "type": "string"
             },
+            "product_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Name"
+            },
             "quantity": {
               "title": "Quantity",
               "type": "integer"
+            },
+            "size": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Size"
             },
             "unit_cost": {
               "title": "Unit Cost",
@@ -20436,13 +20474,46 @@
         },
         "ReturnLineOut": {
           "properties": {
+            "color": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Color"
+            },
             "line_total": {
               "title": "Line Total",
               "type": "string"
             },
+            "product_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Name"
+            },
             "quantity": {
               "title": "Quantity",
               "type": "integer"
+            },
+            "size": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Size"
             },
             "unit_cost": {
               "title": "Unit Cost",
@@ -32413,7 +32484,7 @@
       },
       "/api/v1/ai/evaluations/{evaluation_id}/canary-measure": {
         "post": {
-          "description": "Run the canary monitor's measurement for one evaluation, on demand.\n\nThe monitor (``AIEvaluationService.measure_canary``) is the only writer of\n``canary_success_rate``: it computes the candidate version's real success rate\nfrom finished agent runs and writes it, so ``ramp_canary`` can advance. A\ncanary with too few finished runs answers 409 (unmeasured) rather than being\ngiven a rate. The periodic pass is ``run_canary_monitor``; this endpoint is\nthe manual run + the operator's way to see what the monitor would write.",
+          "description": "Run the canary monitor's measurement for one evaluation, on demand.\n\nThe monitor (``AIEvaluationService.measure_canary``) is the only writer of\n``canary_success_rate``: it computes the candidate version's real success rate\nfrom finished agent runs and writes it, so ``ramp_canary`` can advance. A\ncanary with too few finished runs answers 409 (unmeasured) rather than being\ngiven a rate. The periodic pass is ``run_canary_monitor``; this endpoint is\nthe manual run + the operator's way to see what the monitor would write.\n\nApprove-gated (``ai:approve``), not settings:write: a measurement arms a\nramp, so writing one is a rollout decision, not a settings edit. Only a\ncanarying evaluation can be measured.",
           "operationId": "measure_canary_api_v1_ai_evaluations__evaluation_id__canary_measure_post",
           "parameters": [
             {
@@ -82993,6 +83064,102 @@
           ]
         }
       },
+      "/api/v1/pos/return-policy": {
+        "get": {
+          "description": "The shop's return and exchange choices with no shift open.",
+          "operationId": "return_policy_for_tenant_api_v1_pos_return_policy_get",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Return Policy For Tenant",
+          "tags": [
+            "pos"
+          ]
+        }
+      },
       "/api/v1/pos/sessions": {
         "get": {
           "description": "Resume the till: sessions behind this drawer, newest first (default 50, at most 500;\n``offset`` pages further back).",
@@ -107402,7 +107569,7 @@
       },
       "/api/v1/voice/voices/{voice_id}/preview": {
         "post": {
-          "description": "A short audio sample of one voice (cached per voice, at most one provider call).",
+          "description": "A short audio sample of one voice (cached per voice, at most one provider call).\n\nCache hits cost nothing and are not rate-limited. A cold cache spends one\nTTS call: rate-limited per caller (10/min, same as session opens), guarded\nby a per-voice lock so concurrent first-taps synthesise exactly once, and\nbooked into ``ai_usage``. A refused voice is remembered briefly so every\ntap does not re-call the provider.",
           "operationId": "preview_voice_api_v1_voice_voices__voice_id__preview_post",
           "parameters": [
             {
