@@ -268,13 +268,27 @@ async def _insert_refresh_token(
 async def test_deleted_transition_removes_tenant_and_all_its_data(db: AsyncSession) -> None:
     """offboarding → deleted removes the tenant row, its workspace, its
     memberships, its branch and its seeded defaults — and leaves no row
-    anywhere pointing at it (verify_no_orphans is empty)."""
+    anywhere pointing at it (verify_no_orphans is empty).
+
+    Round 4 (§5): the transition is gated — the retention window must have
+    elapsed and the export must exist (or be waived). The test moves the
+    clock past the window and waives the export explicitly, so what is
+    exercised here is the delete mechanics, not the gate (the gate has its
+    own file: test_offboarding_retention_export.py)."""
     user, tenant = await _register(db)
     tenant_id = tenant.id
 
     await TenantLifecycleService.transition(db, tenant_id, "offboarding", reason="closing shop")
+    # Bound first (the tenants UPDATE policy only lets a bound tenant mutate
+    # itself), and set through the ORM instance — a raw SQL UPDATE would
+    # leave the session's identity-mapped tenant stale, and transition()
+    # reads the gate off that instance.
+    await bind_tenant(db, tenant_id)
+    tenant = await TenantLifecycleService.get(db, tenant_id)
+    tenant.deletion_scheduled_at = datetime.now(UTC) - timedelta(days=1)
+    await db.flush()
     deleted = await TenantLifecycleService.transition(
-        db, tenant_id, "deleted", reason="retention window over"
+        db, tenant_id, "deleted", reason="retention window over", waive_export=True
     )
     assert deleted.lifecycle_state == "deleted"
 

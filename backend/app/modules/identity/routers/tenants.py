@@ -26,11 +26,16 @@ class LifecycleTransitionRequest(BaseModel):
     ``password`` is the §146 step-up for the one tenant-side-requestable
     transition (offboarding): it is ignored for platform-admin callers, whose
     authority gate is the DB-verified platform flag.
+
+    ``waive_export`` applies only to ``deleted``: the platform admin may
+    skip the pre-delete export, but only by saying so explicitly — the
+    service records the waive on the tenant row and in the audit trail.
     """
 
     state: str = Field(min_length=1, max_length=31)
     reason: str | None = Field(default=None, max_length=255)
     password: str | None = Field(default=None, max_length=128)
+    waive_export: bool = False
 
 
 class TenantCapabilityPolicyOut(BaseModel):
@@ -54,6 +59,12 @@ class TenantLifecycleOut(BaseModel):
     suspended_at: datetime | None = None
     grace_ends_at: datetime | None = None
     deletion_scheduled_at: datetime | None = None
+    # §5 deletion gate, in one glance: when the export was recorded, and
+    # whether it was waived instead. The export's file path itself is NOT
+    # exposed here — it is a server-local path, and the operator reads it
+    # from the tenant row / audit trail.
+    data_exported_at: datetime | None = None
+    data_export_waived: bool = False
     policy: TenantCapabilityPolicyOut
 
 
@@ -103,6 +114,8 @@ def _lifecycle_out(tenant) -> TenantLifecycleOut:
         suspended_at=tenant.suspended_at,
         grace_ends_at=tenant.grace_ends_at,
         deletion_scheduled_at=tenant.deletion_scheduled_at,
+        data_exported_at=tenant.data_exported_at,
+        data_export_waived=bool(tenant.data_export_waived),
         policy=TenantCapabilityPolicyOut(**asdict(policy)),
     )
 
@@ -286,6 +299,7 @@ async def transition_tenant_lifecycle(
         body.state,
         reason=body.reason,
         actor_user_id=ctx.user.id,
+        waive_export=body.waive_export,
     )
     return _lifecycle_out(tenant)
 
@@ -445,6 +459,10 @@ async def export_tenant_data(
     Only available when the tenant is in the 'offboarding' state — the
     admin uses this to take their data out before the retention window
     expires and the data is purged.
+
+    The download is the same file the `deleted` gate reads: recording the
+    export (path + time on the tenant row) is what lets the platform admin
+    move the tenant to `deleted` once the window has elapsed.
     """
     if ctx.tenant_id != tenant_id:
         raise PermissionDeniedError("tenant mismatch")
@@ -455,9 +473,11 @@ async def export_tenant_data(
             f"(current state: {tenant.lifecycle_state})",
             details={"lifecycle_state": tenant.lifecycle_state},
         )
+    from app.modules.identity.services.offboarding import record_data_export
     from app.workers.retention_worker import OffboardingWorker
 
     export = await OffboardingWorker.export_data(ctx.session, tenant_id)
+    await record_data_export(ctx.session, tenant_id, export)
     return JSONResponse(
         content=export,
         headers={
@@ -495,4 +515,8 @@ async def offboarding_status(
         "remaining_days": remaining_days,
         "can_export": True,
         "retention_days": 30,
+        # §5 gate state: whether the pre-delete export exists (and when),
+        # or was explicitly waived — what the `deleted` transition reads.
+        "exported_at": tenant.data_exported_at.isoformat() if tenant.data_exported_at else None,
+        "export_waived": bool(tenant.data_export_waived),
     }

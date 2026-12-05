@@ -60,6 +60,17 @@ class Tenant(TimestampMixin, Base):
     suspended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     grace_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     deletion_scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Pre-delete data export (§5, platform-validation): the §49 export
+    # (orders, customers, products — everything tenant-scoped) written to
+    # disk before the `deleted` transition, and when it was written. The
+    # `deleted` gate refuses the purge until one of these is set — or the
+    # export is explicitly waived (below), which is audited, never silent.
+    # The path is a local file path (Supabase Storage is a flagged
+    # follow-up); it is deliberately NOT exposed through the tenant API.
+    data_export_path: Mapped[str | None] = mapped_column(Text)
+    data_exported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    data_export_waived: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    data_export_waived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Why the tenant is in its current (usually restrictive) state — without it
     # a suspended tenant is indistinguishable from a billing mistake.
     status_reason: Mapped[str | None] = mapped_column(String(255))

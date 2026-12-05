@@ -313,7 +313,10 @@ async def test_platform_admin_member_may_move_the_state(
 #
 # The fixture tenant is in `active` (the column's server_default), so the
 # platform-admin row exercises exactly the edges ALLOWED_TRANSITIONS["active"]
-# draws: past_due, suspended, offboarding, deleted.
+# draws: past_due, suspended, offboarding. `deleted` is NOT among them:
+# since round 4 it is reachable only from `offboarding`, after the 30-day
+# retention window and the pre-delete export (platform-validation §5) — a
+# platform admin asking for it from `active` gets a 409, not a purge.
 
 import httpx  # noqa: E402
 
@@ -345,12 +348,13 @@ TRANSITION_MATRIX: dict[tuple[str, str], int] = {
         # The RBAC gate fires first for a settings:write-less member.
         ("manager", 403),
         # Full authority → the state machine decides: from `active` the graph
-        # only draws past_due / suspended / offboarding / deleted.
+        # only draws trial_expired / past_due / suspended / offboarding.
+        # `deleted` is deliberately NOT drawn from `active` (§5): it needs
+        # the offboarding state, the elapsed retention window and the
+        # export (or its audited waive) first.
         (
             "platform_admin",
-            200
-            if target in ("trial_expired", "past_due", "suspended", "offboarding", "deleted")
-            else 409,
+            200 if target in ("trial_expired", "past_due", "suspended", "offboarding") else 409,
         ),
         # No credentials → the auth chain refuses with 401 unauthenticated
         # (stable code the frontend branches on), not 403: 403 means "known

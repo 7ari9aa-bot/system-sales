@@ -192,12 +192,15 @@ class RetentionWorker(StreamWorker):
 #   3. After the retention window expires, SchedulerWorker's global hourly
 #      sweep calls `run_once()` in a tenant-bound transaction for hard delete.
 #
-# The hard delete is a CASCADE: deleting the tenant row cascades to all
-# tenant-scoped tables (customers, conversations, messages, orders, etc.)
-# via the FK ON DELETE CASCADE. The tenant.data_purged audit row commits
-# INSIDE the delete transaction; the independent `tenant_data_purged`
-# security event is emitted by OffboardingWorker.sweep_expired AFTER that
-# commit succeeds — an audit row inside the transaction, an event after it.
+# The hard delete goes through offboarding.delete_tenant, driven by the
+# DELETION_MANIFEST: tenant-scoped tables in the reviewed order, guarded
+# ledger rows via the SECURITY DEFINER function, audit_logs anonymised.
+# (The CASCADE-only story ended with fe2026120316: the RESTRICT FKs on
+# ledger/financial tables refuse a bare tenant-row delete.) The
+# tenant.data_purged audit row commits INSIDE the delete transaction; the
+# independent `tenant_data_purged` security event is emitted by
+# OffboardingWorker.sweep_expired AFTER that commit succeeds — an audit row
+# inside the transaction, an event after it.
 
 
 class OffboardingWorker:
@@ -254,9 +257,15 @@ class OffboardingWorker:
             }
 
         # The retention window has expired — preserve a minimal global audit
-        # row, then hard-delete the tenant. Its business tables cascade from
-        # tenants.id; audit_logs.tenant_id is ON DELETE SET NULL, so the purge
-        # record survives without retaining the deleted tenant's data.
+        # row, then hard-delete the tenant via the manifest. Its business
+        # tables go in the reviewed order; audit_logs.tenant_id is
+        # anonymised to NULL by the guarded function, so the purge record
+        # survives without retaining the deleted tenant's data. (A bare
+        # session.delete(tenant) used to rely on the CASCADE — the
+        # RESTRICT FKs added in fe2026120316 refuse that while ledger
+        # rows exist, so the sweep must go through delete_tenant too.)
+        from app.modules.identity.services.offboarding import delete_tenant
+
         session.add(
             AuditLog(
                 tenant_id=tenant_id,
@@ -268,14 +277,13 @@ class OffboardingWorker:
                     "lifecycle_state": tenant.lifecycle_state,
                     "deletion_scheduled_at": tenant.deletion_scheduled_at.isoformat(),
                 },
-                after={"action": "hard_delete_cascade"},
+                after={"action": "hard_delete"},
             )
         )
-        await session.delete(tenant)
-        await session.flush()
+        await delete_tenant(session, tenant_id)
 
         logger.info(
-            "offboarding.finalized tenant=%s — data purged via cascade",
+            "offboarding.finalized tenant=%s — data purged via manifest",
             tenant_id,
         )
         return {
@@ -468,7 +476,7 @@ class OffboardingWorker:
                     purged += 1
                     await _record_security_event(
                         "tenant_data_purged",
-                        details={"tenant_id": str(tenant_id), "action": "hard_delete_cascade"},
+                        details={"tenant_id": str(tenant_id), "action": "hard_delete"},
                     )
             except Exception:  # noqa: BLE001 — one blocked tenant must not starve the batch
                 logger.exception("offboarding.purge_failed tenant=%s", tenant_id)

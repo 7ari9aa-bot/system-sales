@@ -55,9 +55,12 @@ every row (and any trigger disable, which is transactional).
 
 from __future__ import annotations
 
+import json
 import re
 import uuid
 from collections import defaultdict, deque
+from datetime import UTC, datetime
+from pathlib import Path
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -98,6 +101,266 @@ _SELF_REF_COLUMNS: dict[tuple[str, str], str] = {
     ("public", "pos_receipts"): "exchange_return_receipt_id",
     ("public", "supplier_payments"): "reverses_payment_id",
 }
+
+#: Explicit deletion manifest (platform-validation §6) — the delete
+#: order for every tenant-scoped table, reviewed as code. Generated from
+#: the live FK graph (``offboarding.delete_order``) on sales_consol at head
+#: fe2026120316, 2026-12-05; regenerate the same way after a schema change
+#: (a new table fails ``test_offboarding_manifest`` until it is added here
+#: — the coverage guarantee, but loud instead of silent).
+#:
+#: Each step is (table, handling):
+#:   "delete" — generic ``DELETE WHERE tenant_id`` in the manifest's order.
+#:   "guarded" — removed only by the SECURITY DEFINER function
+#:     (trigger override / DELETE revoked from the app role).
+#:   "anonymise" — audit_logs: ``tenant_id`` → NULL, never deleted (§56).
+#:   "revoke_then_delete" — refresh_tokens: revoked, then deleted, FIRST.
+#:   "shared_workspace" — workspaces: shared ones are detached, exclusive
+#:     ones go with the tenant (via the tenant-row CASCADE + backstop).
+#:   "indirect" — outbox_events has no tenant_id column; its rows are
+#:     identified by the §19 envelope (``meta->>'tenant_id'``) and deleted
+#:     so the relay can never publish a stale event post-delete.
+#:   "tenant_row" — public.tenants itself: deleted by the explicit
+#:     statement at the end of ``delete_tenant``, never by the generic
+#:     passes (it has no tenant_id column to match on).
+#: The manifest's order is the FK-topological order for the "delete" and
+#: "guarded" tables (a child always precedes its parent); the specials
+#: run at their documented points in ``delete_tenant``. ``public.tenants``
+#: itself is last: it has no tenant_id column, but the row is the final
+#: step of the same delete.
+DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
+    ("public.refresh_tokens", "revoke_then_delete"),
+    ("public.outbox_events", "indirect"),
+    ("public.addresses", "delete"),
+    ("public.agent_deployments", "delete"),
+    ("public.ai_budget_policies", "delete"),
+    ("public.ai_budget_reservations", "delete"),
+    ("public.ai_evaluations", "delete"),
+    ("public.ai_handovers", "delete"),
+    ("public.ai_provider_policies", "delete"),
+    ("public.ai_sessions", "delete"),
+    ("public.ai_usage", "delete"),
+    ("public.ai_usage_2026_12", "delete"),
+    ("public.ai_usage_2027_01", "delete"),
+    ("public.ai_usage_2027_02", "delete"),
+    ("public.ai_usage_2027_03", "delete"),
+    ("public.ai_usage_default", "delete"),
+    ("public.ai_usage_pre_partition", "delete"),
+    ("public.analysis_findings", "delete"),
+    ("public.approval_requests", "delete"),
+    ("public.assignments", "delete"),
+    ("public.attachments", "delete"),
+    ("public.attributions", "delete"),
+    ("public.audit_logs", "anonymise"),
+    ("public.authority_leases", "delete"),
+    ("public.automations", "delete"),
+    ("public.budget_reservations", "delete"),
+    ("public.business_calendars", "delete"),
+    ("public.business_profiles", "delete"),
+    ("public.call_legs", "delete"),
+    ("public.call_recordings", "delete"),
+    ("public.campaign_runs", "delete"),
+    ("public.channel_user_access", "delete"),
+    ("public.consents", "delete"),
+    ("public.conversation_agent_states", "delete"),
+    ("public.customer_accounts", "delete"),
+    ("public.customer_events", "delete"),
+    ("public.customer_identities", "delete"),
+    ("public.customer_ledger", "guarded"),
+    ("public.data_subject_requests", "delete"),
+    ("public.decision_dependencies", "delete"),
+    ("public.delivery_attempts", "delete"),
+    ("public.deposit_policies", "delete"),
+    ("public.discount_rules", "delete"),
+    ("public.document_counters", "delete"),
+    ("public.effect_ledger", "guarded"),
+    ("public.einvoice_documents", "delete"),
+    ("public.einvoice_notifications", "delete"),
+    ("public.entitlements", "delete"),
+    ("public.event_log", "delete"),
+    ("public.evidence_facts", "delete"),
+    ("public.evidence_sets", "delete"),
+    ("public.expenses", "delete"),
+    ("public.feature_flags", "delete"),
+    ("public.financial_entries", "guarded"),
+    ("public.goods_receipt_lines", "delete"),
+    ("public.identity_merge_candidates", "delete"),
+    ("public.identity_merge_events", "delete"),
+    ("public.import_rows", "delete"),
+    ("public.inbound_message_dedupe", "delete"),
+    ("public.incoming_stock", "delete"),
+    ("public.integrations", "delete"),
+    ("public.inventory_balances", "delete"),
+    ("public.inventory_channel_allocations", "delete"),
+    ("public.inventory_cost_layers", "delete"),
+    ("public.inventory_inspection_results", "delete"),
+    ("public.inventory_landed_cost_lines", "delete"),
+    ("public.inventory_location_balances", "delete"),
+    ("public.inventory_location_movements", "delete"),
+    ("public.inventory_movements", "guarded"),
+    ("public.inventory_policies", "delete"),
+    ("public.inventory_reconciliation_findings", "delete"),
+    ("public.inventory_reservations", "delete"),
+    ("public.inventory_serials", "delete"),
+    ("public.inventory_transfer_lines", "delete"),
+    ("public.inventory_transfer_receipt_lines", "delete"),
+    ("public.inventory_transfer_shipment_lines", "delete"),
+    ("public.invitations", "delete"),
+    ("public.invoices", "delete"),
+    ("public.ivr_sessions", "delete"),
+    ("public.journey_runs", "delete"),
+    ("public.knowledge_items", "delete"),
+    ("public.leads", "delete"),
+    ("public.memories", "delete"),
+    ("public.metric_definitions", "delete"),
+    ("public.model_calls", "delete"),
+    ("public.model_configs", "delete"),
+    ("public.notes", "delete"),
+    ("public.notification_digests", "delete"),
+    ("public.notification_preferences", "delete"),
+    ("public.notifications", "delete"),
+    ("public.order_items", "delete"),
+    ("public.order_status_history", "delete"),
+    ("public.owner_memories", "delete"),
+    ("public.owner_memory_settings", "delete"),
+    ("public.page_activity", "delete"),
+    ("public.plan_application_inclusions", "delete"),
+    ("public.pos_cash_movements", "delete"),
+    ("public.pos_daily_sales", "delete"),
+    ("public.pos_held_carts", "delete"),
+    ("public.pos_profile_users", "delete"),
+    ("public.pos_return_lines", "delete"),
+    ("public.pos_session_floats", "delete"),
+    ("public.pos_session_handovers", "delete"),
+    ("public.pos_session_reconciliations", "delete"),
+    ("public.price_list_items", "delete"),
+    ("public.product_attributes", "delete"),
+    ("public.product_bundle_lines", "delete"),
+    ("public.product_embeddings", "delete"),
+    ("public.product_identifiers", "delete"),
+    ("public.product_prices", "delete"),
+    ("public.product_variant_option_values", "delete"),
+    ("public.prompts", "delete"),
+    ("public.refunds", "delete"),
+    ("public.reorder_suggestions", "delete"),
+    ("public.retention_policies", "delete"),
+    ("public.sagas", "delete"),
+    ("public.saved_views", "delete"),
+    ("public.scheduled_jobs", "delete"),
+    ("public.secret_references", "delete"),
+    ("public.secret_values", "delete"),
+    ("public.security_events", "guarded"),
+    ("public.security_notices", "delete"),
+    ("public.segments", "delete"),
+    ("public.setting_change_requests", "delete"),
+    ("public.setting_migration_log", "guarded"),
+    ("public.shipments", "delete"),
+    ("public.shop_colours", "delete"),
+    ("public.shop_size_sets", "delete"),
+    ("public.sku_counters", "delete"),
+    ("public.sla_events", "delete"),
+    ("public.social_comments", "delete"),
+    ("public.social_posts", "delete"),
+    ("public.source_of_truth_policies", "delete"),
+    ("public.stocktake_assignments", "delete"),
+    ("public.stocktake_lines", "delete"),
+    ("public.subscription_items", "delete"),
+    ("public.supplier_payments", "delete"),
+    ("public.supplier_return_lines", "delete"),
+    ("public.support_playbooks", "delete"),
+    ("public.tags", "delete"),
+    ("public.tasks", "delete"),
+    ("public.tax_classes", "delete"),
+    ("public.team_members", "delete"),
+    ("public.template_approvals", "delete"),
+    ("public.tenant_restore_jobs", "delete"),
+    ("public.tenant_settings_history", "delete"),
+    ("public.tenant_users", "delete"),
+    ("public.tool_calls", "delete"),
+    ("public.usage_records", "delete"),
+    ("public.variant_cost_history", "delete"),
+    ("public.variant_costs", "delete"),
+    ("public.variant_stock_settings", "delete"),
+    ("public.variant_tracking_policies", "delete"),
+    ("public.voice_turns", "delete"),
+    ("public.webhook_events", "delete"),
+    ("public.whatsapp_contact_tombstones", "delete"),
+    ("public.whatsapp_sync_runs", "delete"),
+    ("public.workflow_failures", "delete"),
+    ("public.workflow_versions", "delete"),
+    ("public.workspace_app_installations", "delete"),
+    ("public.workspace_memberships", "delete"),
+    ("public.analysis_evidence", "delete"),
+    ("public.conversions", "delete"),
+    ("public.capability_grants", "delete"),
+    ("public.autonomy_budgets", "delete"),
+    ("public.call_sessions", "delete"),
+    ("public.decisions", "delete"),
+    ("public.webhook_deliveries", "delete"),
+    ("public.messages", "delete"),
+    ("public.einvoice_devices", "delete"),
+    ("public.expense_categories", "delete"),
+    ("public.financial_transactions", "delete"),
+    ("public.chart_of_accounts", "delete"),
+    ("public.purchase_order_lines", "delete"),
+    ("public.goods_receipts", "delete"),
+    ("public.import_sessions", "delete"),
+    ("public.inventory_quality_inspections", "delete"),
+    ("public.inventory_landed_costs", "delete"),
+    ("public.inventory_lots", "delete"),
+    ("public.inventory_transfer_receipts", "delete"),
+    ("public.journeys", "delete"),
+    ("public.pos_receipts", "delete"),
+    ("public.price_lists", "delete"),
+    ("public.product_bundles", "delete"),
+    ("public.product_images", "delete"),
+    ("public.product_option_values", "delete"),
+    ("public.order_payments", "delete"),
+    ("public.sla_policies", "delete"),
+    ("public.warehouse_locations", "delete"),
+    ("public.stocktakes", "delete"),
+    ("public.subscriptions", "delete"),
+    ("public.supplier_returns", "delete"),
+    ("public.teams", "delete"),
+    ("public.message_templates", "delete"),
+    ("public.tenant_settings", "delete"),
+    ("public.agent_tools", "delete"),
+    ("public.ai_chat_messages", "delete"),
+    ("public.voice_sessions", "delete"),
+    ("public.workflow_executions", "delete"),
+    ("public.touchpoints", "delete"),
+    ("public.calls", "delete"),
+    ("public.webhooks", "delete"),
+    ("public.jobs", "delete"),
+    ("public.inventory_transfer_shipments", "delete"),
+    ("public.product_variants", "delete"),
+    ("public.product_options", "delete"),
+    ("public.orders", "delete"),
+    ("public.pos_sessions", "delete"),
+    ("public.purchase_orders", "delete"),
+    ("public.agent_runs", "delete"),
+    ("public.ai_chat_threads", "delete"),
+    ("public.workflows", "delete"),
+    ("public.ads", "delete"),
+    ("public.phone_numbers", "delete"),
+    ("public.inventory_transfers", "delete"),
+    ("public.products", "delete"),
+    ("public.pos_registers", "delete"),
+    ("public.suppliers", "delete"),
+    ("public.conversations", "delete"),
+    ("public.agent_versions", "guarded"),
+    ("public.agents", "delete"),
+    ("public.ad_sets", "delete"),
+    ("public.brands", "delete"),
+    ("public.categories", "delete"),
+    ("public.pos_profiles", "delete"),
+    ("public.campaigns", "delete"),
+    ("public.customers", "delete"),
+    ("public.warehouses", "delete"),
+    ("public.locations", "delete"),
+    ("public.workspaces", "shared_workspace"),
+    ("public.tenants", "tenant_row"),  # the row itself, last
+)
 
 _NAME = re.compile(r"^[a-z_][a-z0-9_]*$")
 
@@ -214,6 +477,49 @@ async def _revoke_and_delete_refresh_tokens(session: AsyncSession, tenant_id: uu
     return int(result.rowcount or 0)
 
 
+async def _suppress_stale_outbox_events(session: AsyncSession, tenant_id: uuid.UUID) -> int:
+    """Delete the tenant's staged outbox rows so the relay can never publish them.
+
+    Runs early in the delete (manifest step 2, right after the refresh
+    tokens): a publish that lands after the tenant is gone would carry a
+    tenant nobody can resolve. outbox_events has no tenant_id column —
+    tenancy lives in the §19 envelope ``meta`` — so rows are identified
+    by ``meta->>'tenant_id'``, plus the aggregate identity for rows that
+    carry it (``aggregate_type='tenant'``). Every status goes: pending,
+    publishing, published and failed are all queue residue, not a log —
+    the audit trail is ``event_log``, which has a tenant_id and is
+    covered by the manifest. Returns the number of rows removed.
+    """
+    result = await session.execute(
+        sa.text(
+            "DELETE FROM public.outbox_events "
+            "WHERE meta->>'tenant_id' = :tid_text "
+            "OR (aggregate_type = 'tenant' AND aggregate_id = :tid_uuid)"
+        ),
+        {"tid_text": str(tenant_id), "tid_uuid": tenant_id},
+    )
+    return int(result.rowcount or 0)
+
+
+async def _assert_manifest_covers_tenant_tables(session: AsyncSession) -> None:
+    """Fail closed if a tenant_id-bearing table is missing from the manifest.
+
+    A table added after the manifest was generated would otherwise be
+    silently skipped by the delete (its rows would survive, orphaned, or
+    refuse the tenant-row delete via RESTRICT). The coverage test pins
+    this too, but the check at delete time is the production backstop.
+    """
+    census = {f"{schema}.{table}" for schema, table in await tenant_scoped_tables(session)}
+    manifest = {qualified for qualified, _handling in DELETION_MANIFEST}
+    missing = sorted(census - manifest)
+    if missing:
+        raise RuntimeError(
+            "offboarding delete refused: DELETION_MANIFEST does not cover "
+            + ", ".join(missing)
+            + " — add the table to the manifest first"
+        )
+
+
 async def _delete_self_ref_leaf_first(
     session: AsyncSession, schema: str, table: str, column: str, tenant_id: uuid.UUID
 ) -> int:
@@ -290,16 +596,26 @@ async def delete_tenant(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
     if exists is None:
         raise ValueError(f"tenant not found: {tenant_id}")
 
+    # Fail closed on an incomplete manifest before anything is removed.
+    await _assert_manifest_covers_tenant_tables(session)
+
     deleted: dict[str, int] = {}
     # Refresh tokens first: a live token must be gone before the tenant row
     # (ON DELETE SET NULL would orphan it) and before the generic passes
     # (their DELETE would be refused by the purge policy for a live token).
     deleted["public.refresh_tokens"] = await _revoke_and_delete_refresh_tokens(session, tenant_id)
+    # Outbox rows next, so no stale event can be published mid-delete.
+    deleted["public.outbox_events"] = await _suppress_stale_outbox_events(session, tenant_id)
 
+    # Driven by DELETION_MANIFEST — the reviewed order — not by the live
+    # graph: delete_order() is the manifest's generator (kept for
+    # regeneration and for the coverage test), and the manifest is what
+    # code review signs off. "delete" is the only handling that reaches
+    # the generic passes; guarded/skipped rows are handled below.
     order = [
-        node
-        for node in await delete_order(session)
-        if node not in _GUARDED_TABLES and node not in _SKIPPED_TABLES
+        (qualified.split(".", 1)[0], qualified.split(".", 1)[1])
+        for qualified, handling in DELETION_MANIFEST
+        if handling == "delete"
     ]
 
     # Passes 1–3: child-first deletes; a table blocked by a cycle (or by a
@@ -411,6 +727,71 @@ async def _delete_guarded_rows(session: AsyncSession, tenant_id: uuid.UUID) -> N
     )
 
 
+def _export_storage_dir(storage_dir: str | Path | None) -> Path:
+    """Where pre-delete exports live: the caller's dir, else the setting.
+
+    A relative setting resolves against the backend directory (not the
+    process working directory, which differs between uvicorn, pytest and
+    the workers). Tests pass an explicit tmp dir.
+    """
+    if storage_dir is not None:
+        return Path(storage_dir)
+    from app.core.config import get_settings
+
+    raw = Path(get_settings().tenant_export_dir)
+    if raw.is_absolute():
+        return raw
+    return Path(__file__).resolve().parents[4] / raw
+
+
+async def record_data_export(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    export: dict | None = None,
+    *,
+    storage_dir: str | Path | None = None,
+) -> str:
+    """Generate the §49 pre-delete export, write it to disk, record it.
+
+    Reuses ``OffboardingWorker.export_data`` — the existing JSON export
+    (every tenant-scoped table incl. orders, customers and products,
+    credential material redacted) — rather than building a second
+    exporter. Pass an already-built export to avoid generating it twice
+    (the export route does); otherwise it is generated here. The file is
+    the durable copy; the tenant row carries its path + time, which is
+    what the `deleted` gate in ``TenantLifecycleService.transition``
+    reads. The export route only serves tenants in `offboarding`, so a
+    recorded export is in-window by construction; the gate checks
+    existence, not freshness.
+
+    Local disk is the deliberately simple storage for this round (the
+    task's call): the file lives on the app server, so the operator owns
+    backup/retention of the export dir, and Supabase Storage integration
+    is the flagged follow-up. Services never commit — the caller owns
+    the transaction; this only flushes.
+    """
+    from app.modules.identity.models import Tenant
+    from app.workers.retention_worker import OffboardingWorker
+
+    tenant = (
+        await session.execute(sa.select(Tenant).where(Tenant.id == tenant_id))
+    ).scalar_one_or_none()
+    if tenant is None:
+        raise ValueError(f"tenant not found: {tenant_id}")
+    if export is None:
+        export = await OffboardingWorker.export_data(session, tenant_id)
+    directory = _export_storage_dir(storage_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    path = directory / f"tenant-{tenant_id}_{stamp}_{uuid.uuid4().hex[:8]}.json"
+    path.write_text(json.dumps(export, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+    now = datetime.now(UTC)
+    tenant.data_export_path = str(path)
+    tenant.data_exported_at = now
+    await session.flush()
+    return str(path)
+
+
 async def verify_no_orphans(session: AsyncSession, tenant_id: uuid.UUID) -> dict[str, int]:
     """Rows still pointing at ``tenant_id`` after a delete, per table.
 
@@ -431,6 +812,20 @@ async def verify_no_orphans(session: AsyncSession, tenant_id: uuid.UUID) -> dict
         ).scalar_one()
         if count:
             remaining[f"{schema}.{table}"] = int(count)
+    # outbox_events has no tenant_id column: the envelope match from
+    # _suppress_stale_outbox_events is the check here too.
+    outbox = (
+        await session.execute(
+            sa.text(
+                "SELECT count(*) FROM public.outbox_events "
+                "WHERE meta->>'tenant_id' = :tid_text "
+                "OR (aggregate_type = 'tenant' AND aggregate_id = :tid_uuid)"
+            ),
+            {"tid_text": str(tenant_id), "tid_uuid": tenant_id},
+        )
+    ).scalar_one()
+    if outbox:
+        remaining["public.outbox_events"] = int(outbox)
     tenant_left = (
         await session.execute(
             sa.text("SELECT 1 FROM public.tenants WHERE id = :tid"), {"tid": tenant_id}
@@ -441,4 +836,11 @@ async def verify_no_orphans(session: AsyncSession, tenant_id: uuid.UUID) -> dict
     return remaining
 
 
-__all__ = ["delete_order", "delete_tenant", "tenant_scoped_tables", "verify_no_orphans"]
+__all__ = [
+    "DELETION_MANIFEST",
+    "delete_order",
+    "delete_tenant",
+    "record_data_export",
+    "tenant_scoped_tables",
+    "verify_no_orphans",
+]

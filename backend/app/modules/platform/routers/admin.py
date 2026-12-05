@@ -132,6 +132,7 @@ async def admin_update_tenant_status(
     status: str,
     reason: str | None = None,
     x_break_glass_token: Annotated[str | None, Header()] = None,
+    waive_export: bool = False,
 ):
     """§160/§48: move a tenant's lifecycle state (suspend, reactivate, ...).
 
@@ -144,6 +145,10 @@ async def admin_update_tenant_status(
     and writes the before/after audit + security trail (§66/§67). Request
     validation happens BEFORE the capability is consumed: a bad request must
     not destroy the one-shot token.
+
+    ``waive_export`` applies only to ``deleted`` (§5): the explicit,
+    audited skip of the pre-delete export. Without it (and without a
+    recorded export) the transition refuses once the window has elapsed.
     """
     _require_platform_admin(ctx)
     from app.modules.identity.models import Tenant
@@ -180,6 +185,7 @@ async def admin_update_tenant_status(
         status,
         reason=reason,
         actor_user_id=ctx.user.id,
+        waive_export=waive_export,
     )
     return {
         "id": str(tenant.id),

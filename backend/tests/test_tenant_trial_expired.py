@@ -48,8 +48,8 @@ def test_only_a_trial_or_a_fresh_tenant_can_expire_and_paying_moves_it_on() -> N
     sources = {s for s, targets in ALLOWED_TRANSITIONS.items() if "trial_expired" in targets}
     assert sources == {"trial", "active"}
     assert ALLOWED_TRANSITIONS["trial_expired"] == frozenset(
-        {"active", "suspended", "offboarding", "deleted"}
-    )
+        {"active", "suspended", "offboarding"}
+    )  # `deleted` is reachable only from `offboarding` (§5, round 4)
 
 
 def test_an_unpaid_trial_cannot_become_past_due_or_grace() -> None:

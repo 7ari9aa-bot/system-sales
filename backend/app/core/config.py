@@ -305,6 +305,14 @@ class Settings(BaseSettings):
     s3_bucket: str = ""
     s3_access_key_id: str = ""
     s3_secret_access_key: str = ""
+    # Pre-delete tenant data exports (§5): the local directory the
+    # offboarding export is written to, recorded on the tenant row as
+    # `data_export_path`. A relative value resolves against the backend
+    # directory. Supabase Storage integration is a flagged follow-up, not
+    # this round — until then the file lives on the app server's disk, and
+    # the operator is responsible for backing it up / deleting it with the
+    # tenant's retention schedule.
+    tenant_export_dir: str = "var/tenant-exports"
     # Supabase Storage S3-compatible credentials are server-side only. Private
     # media is returned through short-lived presigned GET URLs.
     s3_signed_url_ttl_seconds: int = 900

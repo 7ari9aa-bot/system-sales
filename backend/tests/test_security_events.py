@@ -36,6 +36,11 @@ class _Result:
     def scalar_one_or_none(self):
         return self._value
 
+    def first(self):
+        # resolve_effective_membership reads the legacy grant row this way;
+        # the stub returns the same single value .scalar_one_or_none() would.
+        return self._value
+
     # The lifecycle reactivation dispatch runs the registered ai hooks against
     # this stub; their UPDATE results are read via rowcount (lift_hard_stop).
     rowcount = 0
@@ -53,6 +58,9 @@ class _StubSession:
 
     def add(self, obj) -> None:
         self.added.append(obj)
+
+    def expunge(self, obj) -> None:
+        return None
 
     async def flush(self) -> None:
         return None
@@ -103,16 +111,33 @@ def _tenant(state: str) -> Tenant:
     [
         ("active", "suspended", "tenant_suspended"),
         ("active", "offboarding", "tenant_offboarding_started"),
-        ("active", "deleted", "tenant_deleted"),
+        # `deleted` is reachable only from `offboarding` (§5, round 4) —
+        # the old ("active", "deleted") case pinned a bypass the gate now
+        # refuses, so the case starts in `offboarding` with the window
+        # elapsed and an export recorded.
+        ("offboarding", "deleted", "tenant_deleted"),
         ("suspended", "active", "tenant_reactivated"),
         ("offboarding", "active", "tenant_reactivated"),
     ],
 )
 async def test_lifecycle_transition_emits_a_security_event(
-    recorded, current: str, target: str, event_type: str
+    recorded, monkeypatch, current: str, target: str, event_type: str
 ) -> None:
     tenant = _tenant(current)
     actor = uuid.uuid4()
+    if target == "deleted":
+        # The stub cannot run a real delete, so the delete itself is
+        # stubbed out — this test pins the EVENT, and the delete mechanics
+        # live in the DB-backed offboarding tests.
+        from datetime import UTC, datetime, timedelta
+
+        tenant.deletion_scheduled_at = datetime.now(UTC) - timedelta(days=1)
+        tenant.data_export_path = "/tmp/stub-export.json"
+
+        async def _noop_delete(session, tenant_id):
+            return {"tenant_id": str(tenant_id), "deleted": {}}
+
+        monkeypatch.setattr("app.modules.identity.services.offboarding.delete_tenant", _noop_delete)
 
     await TenantLifecycleService.transition(
         _StubSession(tenant),
@@ -126,7 +151,11 @@ async def test_lifecycle_transition_emits_a_security_event(
     call = recorded[0]
     assert call["tenant_id"] == tenant.id
     assert call["actor_user_id"] == actor
-    assert call["details"] == {"from": current, "to": target, "reason": "operator action"}
+    expected_details = {"from": current, "to": target, "reason": "operator action"}
+    if target == "deleted":
+        # The §5 gate decision (export vs waive) rides with the event.
+        expected_details["export_waived"] = False
+    assert call["details"] == expected_details
 
 
 async def test_routine_transition_is_still_recorded(recorded) -> None:
