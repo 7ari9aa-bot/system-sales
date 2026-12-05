@@ -236,6 +236,100 @@ async def seed_tenant_defaults(
     return created
 
 
+async def provision_default_workspace(
+    session: AsyncSession,
+    *,
+    tenant,
+    user,
+    owner_role_id: uuid.UUID | None = None,
+) -> dict:
+    """Create the default workspace + owner membership + main branch for a tenant.
+
+    Part of registration's single transaction (called from
+    ``AuthService.register`` right after the owner ``TenantUser`` row): a
+    fresh account must never land without a workspace. Before this, register
+    created a tenant, a user and the owner membership — and no workspace — so
+    49 of 75 pre-wipe tenants had none, and a new account in a browser that
+    still held another account's workspace id was refused on every card.
+
+    Idempotent: a tenant that already has a workspace (a re-run, a backfill)
+    keeps it; only the missing owner membership / main branch are added.
+    Returns what was created so the caller can log it, like
+    ``seed_tenant_defaults``.
+    """
+    from sqlalchemy import select as _select
+
+    from app.modules.identity.models import Location, Workspace, WorkspaceMembership
+
+    created = {"workspace": False, "membership": False, "location": False}
+
+    existing = (
+        await session.execute(
+            _select(Workspace)
+            .where(Workspace.tenant_id == tenant.id)
+            .order_by(Workspace.created_at)
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if existing is None:
+        workspace = Workspace(
+            tenant_id=tenant.id,
+            name=f"{tenant.name} Main Workspace",
+            slug="main",
+        )
+        session.add(workspace)
+        await session.flush()
+        created["workspace"] = True
+    else:
+        workspace = existing
+
+    membership = (
+        await session.execute(
+            _select(WorkspaceMembership).where(
+                WorkspaceMembership.workspace_id == workspace.id,
+                WorkspaceMembership.user_id == user.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if membership is None:
+        session.add(
+            WorkspaceMembership(
+                workspace_id=workspace.id,
+                user_id=user.id,
+                tenant_id=tenant.id,
+                role_id=owner_role_id,
+                is_default=True,
+            )
+        )
+        await session.flush()
+        created["membership"] = True
+
+    location = (
+        await session.execute(
+            _select(Location).where(Location.workspace_id == workspace.id).limit(1)
+        )
+    ).scalar_one_or_none()
+    if location is None:
+        session.add(
+            Location(
+                tenant_id=tenant.id,
+                workspace_id=workspace.id,
+                name="Main Branch",
+                code="main",
+            )
+        )
+        await session.flush()
+        created["location"] = True
+
+    logger.info(
+        "tenant.workspace_provisioned tenant=%s workspace=%s created=%s",
+        tenant.id,
+        workspace.id,
+        created,
+    )
+    return created
+
+
 __all__ = [
     "DEFAULT_BUDGET_WARNING_THRESHOLD",
     "DEFAULT_FIRST_RESPONSE_MINUTES",
@@ -243,5 +337,6 @@ __all__ = [
     "DEFAULT_PLAN_CODE",
     "DEFAULT_RESOLUTION_MINUTES",
     "DEFAULT_TRIAL_DAYS",
+    "provision_default_workspace",
     "seed_tenant_defaults",
 ]

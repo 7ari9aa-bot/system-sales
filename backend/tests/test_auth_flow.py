@@ -20,11 +20,14 @@ from app.core.security import decode_token
 from app.modules.identity.deps import _role_permissions
 from app.modules.identity.models import (
     EmailVerificationToken,
+    Location,
     PasswordResetToken,
     RefreshToken,
     Role,
     TenantUser,
     User,
+    Workspace,
+    WorkspaceMembership,
 )
 from app.modules.identity.service import (
     _REFRESH_REUSE_GRACE_SECONDS,
@@ -504,6 +507,47 @@ async def test_rbac_permission_matrix(db, tenant_ctx):
     staff_perms = await _role_permissions(db, staff_role.id)
     assert "conversations:write" in staff_perms
     assert "settings:write" not in staff_perms
+
+
+async def test_register_provisions_workspace_membership_and_branch(db):
+    """Atomic provisioning: a fresh registration lands with a workspace, an
+    owner grant on it and a main branch — in the same transaction as the
+    tenant and the user. Before this fix register created no workspace at
+    all, which is how 49 of 75 pre-wipe tenants ended up with none.
+    """
+    email = f"owner-{uuid.uuid4().hex[:8]}@test.local"
+    user, tenant = await AuthService.register(
+        db,
+        tenant_name="Provisioned Tenant",
+        tenant_slug=f"prov-{uuid.uuid4().hex[:8]}",
+        email=email,
+password=<redacted>
+        full_name="Provisioned Owner",
+    )
+
+    workspaces = (
+        await db.execute(select(Workspace).where(Workspace.tenant_id == tenant.id))
+    ).scalars().all()
+    assert len(workspaces) == 1
+    assert workspaces[0].slug == "main"
+
+    membership = (
+        await db.execute(
+            select(WorkspaceMembership).where(
+                WorkspaceMembership.workspace_id == workspaces[0].id,
+                WorkspaceMembership.user_id == user.id,
+            )
+        )
+    ).scalar_one_or_none()
+    assert membership is not None
+    assert membership.is_default is True
+    assert membership.tenant_id == tenant.id
+
+    locations = (
+        await db.execute(select(Location).where(Location.workspace_id == workspaces[0].id))
+    ).scalars().all()
+    assert len(locations) == 1
+    assert locations[0].tenant_id == tenant.id
 
 
 async def test_register_minimal_email_password_only(db):

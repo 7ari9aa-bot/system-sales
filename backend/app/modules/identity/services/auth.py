@@ -263,8 +263,18 @@ class AuthService:
             TenantUser(tenant_id=tenant.id, user_id=user.id, role_id=owner_role.id, is_default=True)
         )
         await session.flush()
-        from app.modules.identity.bootstrap import seed_tenant_defaults
+        from app.modules.identity.bootstrap import (
+            provision_default_workspace,
+            seed_tenant_defaults,
+        )
 
+        # Atomic provisioning: the workspace, the owner's grant on it and the
+        # main branch are created in this same transaction, before any seed
+        # row that assumes they exist. A registration must never land an
+        # account without a workspace (49 of 75 pre-wipe tenants had none).
+        await provision_default_workspace(
+            session, tenant=tenant, user=user, owner_role_id=owner_role.id
+        )
         await seed_tenant_defaults(session, tenant.id)
         if sector or branches:
             import json
