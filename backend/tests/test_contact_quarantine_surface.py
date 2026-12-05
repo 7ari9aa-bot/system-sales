@@ -49,7 +49,6 @@ from app.modules.customers.router import router as customers_router
 from app.modules.customers.service import CustomerService
 from app.modules.errors import NotFoundError
 from app.modules.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
-from app.modules.identity.models import Tenant
 
 EGYPT = "+201001234567"
 FABRICATED = "+9640201001234567"
@@ -453,7 +452,7 @@ async def test_an_unknown_issue_name_is_a_400(db: AsyncSession, tenant_ctx) -> N
 
 
 async def test_foreign_quarantined_rows_are_invisible_and_unresolvable(
-    db: AsyncSession, tenant_ctx
+    db: AsyncSession, make_tenant, tenant_ctx
 ) -> None:
     """Another tenant's quarantine is invisible AND unwritable — proved twice.
 
@@ -466,9 +465,7 @@ async def test_foreign_quarantined_rows_are_invisible_and_unresolvable(
     stay checked as the caller, and the surviving mark is read as its OWNER,
     where a real clearing would be visible.
     """
-    other = Tenant(slug=f"foreign-{uuid.uuid4().hex[:8]}", name="Foreign Tenant")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"foreign-{uuid.uuid4().hex[:8]}", name="Foreign Tenant")
     async with _seen_as(db, other.id):
         foreign_id = await _marked(db, other.id, flag=dict(_REVIEW_MARK), name="Foreign")
 

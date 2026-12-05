@@ -23,6 +23,7 @@ from app.core.errors import (
     SessionRevokedError,
     UnauthenticatedError,
 )
+from app.core.ids import uuid7
 from app.core.security import (
     create_access_token,
     create_refresh_token,
@@ -48,6 +49,7 @@ from app.modules.identity.models import (
     Tenant,
     TenantUser,
     User,
+    Workspace,
 )
 from app.modules.identity.schemas import TokenPair
 from app.modules.identity.security_notices import (
@@ -237,22 +239,59 @@ class AuthService:
                 raise ConflictError("tenant slug already taken")
 
         owner_role = (await session.execute(select(Role).where(Role.code == "owner"))).scalar_one()
-        tenant = Tenant(slug=tenant_slug, name=tenant_name, signup_visitor_id=visitor_id)
-        if country_code is not None:
-            tenant.country_code = country_code
         user = User(
+            id=uuid.uuid4(),
             email=email.strip().lower(),
             password_hash=await hash_password_async(password) if password else "",
             full_name=full_name,
             phone=phone,
             email_verified=email_verified,
         )
-        session.add_all([tenant, user])
-        await session.flush()
+        # fe2026120315 — one store, exactly one workspace: tenants.workspace_id
+        # is NOT NULL, and the two rows reference each other, so the workspace
+        # is created FIRST as a standalone workspace (tenant_id NULL is legal)
+        # and the tenant points at it from birth; the back-link below makes it
+        # the tenant's born-in workspace. The workspace is flushed on its own
+        # FIRST: the two tables form an FK cycle, so one flush cannot order
+        # the inserts and the tenant row would point at a workspace that does
+        # not exist yet. The registration stays one atomic transaction — a
+        # failure anywhere still rolls everything back. The ids are assigned
+        # explicitly: column defaults fire at flush, so workspace.id / user.id
+        # would still be None when the other row points at them.
+        workspace = Workspace(
+            id=uuid7(),
+            tenant_id=None,
+            owner_user_id=user.id,
+            name=f"{tenant_name} Main Workspace",
+            slug="main",
+        )
+        # Bind the user GUC BEFORE the workspace insert: the INSERT ... RETURNING
+        # needs the row to pass the workspaces USING policy too, and the
+        # tenant-less row is admitted only via the owner branch
+        # (owner_user_id = app.user_id).
         await session.execute(
             sa.text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user.id)}
         )
+        session.add_all([user, workspace])
+        await session.flush()
+        tenant = Tenant(
+            slug=tenant_slug,
+            name=tenant_name,
+            signup_visitor_id=visitor_id,
+            workspace_id=workspace.id,
+        )
+        if country_code is not None:
+            tenant.country_code = country_code
+        session.add(tenant)
+        await session.flush()
+        # Bind BEFORE the back-link: the workspaces UPDATE policy admits the
+        # row while it is still tenant-less only via the owner branch
+        # (owner_user_id = app.user_id), and admits the new tenant link only
+        # once app.tenant_id is bound — with neither GUC the UPDATE matches
+        # no row and the flush raises StaleDataError.
         await bind_tenant(session, tenant.id)
+        workspace.tenant_id = tenant.id
+        await session.flush()
         session.add(
             TenantUser(tenant_id=tenant.id, user_id=user.id, role_id=owner_role.id, is_default=True)
         )
@@ -461,33 +500,25 @@ class AuthService:
             )
             raise EmailNotVerifiedError()
 
-        membership = (
-            await session.execute(
-                select(TenantUser)
-                .where(TenantUser.user_id == user.id)
-                .order_by(TenantUser.is_default.desc())
-                .limit(1)
-            )
-        ).scalar_one_or_none()
-        tenant_id = membership.tenant_id if membership else None
-        if membership is not None:
+        # fe2026120315 — the default tenant comes from the workspace grant
+        # too: a workspace-only member (no tenant_users row) lands in their
+        # workspace's store instead of nowhere.
+        from app.modules.identity.deps import default_tenant_for_user
+
+        tenant_id = await default_tenant_for_user(session, user_id=user.id)
+        if tenant_id is not None:
             try:
                 await AuthService._assert_tenant_allows_login(
                     session, tenant_id, user_id=user.id, ip=ip
                 )
             except PermissionDeniedError:
-                candidates = (
-                    (
-                        await session.execute(
-                            select(TenantUser.tenant_id).where(
-                                TenantUser.user_id == user.id,
-                                TenantUser.tenant_id != tenant_id,
-                            )
-                        )
-                    )
-                    .scalars()
-                    .all()
-                )
+                from app.modules.identity.deps import tenant_ids_for_user
+
+                candidates = [
+                    tid
+                    for tid in await tenant_ids_for_user(session, user_id=user.id)
+                    if tid != tenant_id
+                ]
                 tenant_id = None
                 for candidate in candidates:
                     try:
@@ -608,15 +639,10 @@ class AuthService:
             await session.execute(
                 sa.text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user.id)}
             )
-            membership = (
-                await session.execute(
-                    select(TenantUser)
-                    .where(TenantUser.user_id == user.id)
-                    .order_by(TenantUser.is_default.desc())
-                    .limit(1)
-                )
-            ).scalar_one_or_none()
-            tenant_id = membership.tenant_id if membership else None
+            # fe2026120315 — same workspace-aware default as password login.
+            from app.modules.identity.deps import default_tenant_for_user
+
+            tenant_id = await default_tenant_for_user(session, user_id=user.id)
             await AuthService._assert_tenant_allows_login(
                 session, tenant_id, user_id=user.id, ip=ip
             )
@@ -827,13 +853,11 @@ class AuthService:
             raise ResetTokenInvalidError()
 
         # Find the user's tenant so we can read the strong-password setting.
-        user_tenant_id = (
-            await session.execute(
-                select(TenantUser.tenant_id)
-                .where(TenantUser.user_id == user.id, TenantUser.is_default.is_(True))
-                .limit(1)
-            )
-        ).scalar_one_or_none()
+        # fe2026120315 — a workspace-only member has no tenant_users row, so
+        # the default tenant comes from the workspace grant too.
+        from app.modules.identity.deps import default_tenant_for_user
+
+        user_tenant_id = await default_tenant_for_user(session, user_id=user.id)
         _validate_password_strength(
             password,
             required=await _tenant_strong_passwords_required(session, user_tenant_id),
@@ -904,13 +928,11 @@ class AuthService:
         if current_password == new_password:
             raise WeakPasswordError("the new password must be different from the current one")
 
-        user_tenant_id = (
-            await session.execute(
-                select(TenantUser.tenant_id)
-                .where(TenantUser.user_id == user.id, TenantUser.is_default.is_(True))
-                .limit(1)
-            )
-        ).scalar_one_or_none()
+        # fe2026120315 — the default tenant comes from the workspace grant
+        # too (same lookup as the reset path above).
+        from app.modules.identity.deps import default_tenant_for_user
+
+        user_tenant_id = await default_tenant_for_user(session, user_id=user.id)
         _validate_password_strength(
             new_password,
             required=await _tenant_strong_passwords_required(session, user_tenant_id),
@@ -1111,12 +1133,20 @@ class AuthService:
             )
         ).scalar_one_or_none()
         if membership is None:
-            await _record_security_event(
-                "cross_tenant_access_denied",
-                details={"requested_tenant_id": str(tenant_id)},
-                actor_user_id=user.id,
+            # fe2026120315 — a workspace-only member holds no tenant_users
+            # row; the grant on the store's owning workspace is membership.
+            from app.modules.identity.deps import resolve_effective_membership
+
+            _, _, is_member = await resolve_effective_membership(
+                session, user_id=user.id, tenant_id=tenant_id
             )
-            raise PermissionDeniedError("not a member of this tenant")
+            if not is_member:
+                await _record_security_event(
+                    "cross_tenant_access_denied",
+                    details={"requested_tenant_id": str(tenant_id)},
+                    actor_user_id=user.id,
+                )
+                raise PermissionDeniedError("not a member of this tenant")
         await AuthService._assert_tenant_allows_login(session, tenant_id, user_id=user.id)
         if not refresh_token:
             raise UnauthenticatedError("no refresh token supplied")

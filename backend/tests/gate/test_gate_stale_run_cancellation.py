@@ -48,7 +48,7 @@ from app.modules.ai.models import Agent
 from app.modules.ai.runtime import AgentRunner
 from app.modules.conversations.service import ConversationService
 from app.modules.customers.models import Customer
-from app.modules.identity.models import Tenant
+from app.modules.identity.models import User
 
 pytestmark = [pytest.mark.gate]
 
@@ -82,10 +82,24 @@ async def _seed(engine: AsyncEngine) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID]:
     """Commit a tenant with an active agent and a conversation. Returns
     (tenant_id, agent_id, conversation_id) as plain UUIDs."""
     factory = async_sessionmaker(engine, expire_on_commit=False)
+    from tests._tenant_factory import make_tenant_row
+
     async with factory() as session, session.begin():
-        tenant = Tenant(slug=f"stale-{uuid.uuid4().hex[:10]}", name="Stale Run Gate")
-        session.add(tenant)
+        owner = User(
+            email=f"stale-{uuid.uuid4().hex[:8]}@test.local",
+            password_hash="x",
+            full_name="Gate Owner",
+        )
+        session.add(owner)
         await session.flush()
+        # fe2026120315: tenants.workspace_id is NOT NULL — the factory
+        # provisions the workspace first.
+        tenant = await make_tenant_row(
+            session,
+            slug=f"stale-{uuid.uuid4().hex[:10]}",
+            name="Stale Run Gate",
+            owner_user_id=owner.id,
+        )
         tid = tenant.id
         await bind_tenant(session, tid)
         agent = Agent(tenant_id=tid, name="Gate Agent", model="fast", is_active=True)

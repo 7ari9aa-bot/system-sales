@@ -94,15 +94,12 @@ async def test_a_session_without_a_thread_still_opens_its_own(db, tenant_ctx) ->
     assert await _threads(db, tenant_ctx.tenant_id) == 1
 
 
-async def test_another_shops_thread_is_never_adopted(db, tenant_ctx) -> None:
-    from app.modules.identity.models import Tenant
+async def test_another_shops_thread_is_never_adopted(db, make_tenant, tenant_ctx) -> None:
 
     await _agent(db, tenant_ctx.tenant_id)
     mine = await chat_service.create_thread(db, tenant_ctx, title="محادثة")
 
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Shop")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Shop")
     # The row must BELONG to the other shop: voice_sessions is RLS-forced, so inserting it while
     # bound to a different tenant is refused — and a test that only passes because the row went
     # in under the wrong tenant proves nothing about isolation.

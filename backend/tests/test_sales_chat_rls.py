@@ -36,7 +36,7 @@ async def _si_agent(db, tenant_id) -> Agent:
     return agent
 
 
-async def test_thread_policy_hides_other_tenant_rows_as_app_role(db, tenant_ctx):
+async def test_thread_policy_hides_other_tenant_rows_as_app_role(db, make_tenant, tenant_ctx):
     agent = await _si_agent(db, tenant_ctx.tenant_id)
     thread = AIChatThread(
         tenant_id=tenant_ctx.tenant_id,
@@ -48,11 +48,8 @@ async def test_thread_policy_hides_other_tenant_rows_as_app_role(db, tenant_ctx)
     await db.flush()
 
     # A second REAL tenant (the FK lesson again — no synthetic uuid tenants).
-    from app.modules.identity.models import Tenant  # noqa: PLC0415 — test-local import
 
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Tenant")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Tenant")
 
     # Rebind the GUC to the OTHER tenant: RLS must hide tenant A's thread.
     await bind_tenant(db, other.id)

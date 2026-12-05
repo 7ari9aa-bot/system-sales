@@ -357,15 +357,32 @@ class TestTwoSendersAtOnce:
         from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
         from app.core.db import bind_tenant
-        from app.modules.identity.models import Tenant
+        from app.modules.identity.models import User
 
         eng = create_async_engine(db_url, connect_args={"statement_cache_size": 0})
         admin = create_async_engine(admin_url)
         factory = async_sessionmaker(eng, expire_on_commit=False)
         tid = uuid.uuid4()
         try:
+            from tests._tenant_factory import make_tenant_row
+
             async with factory() as s, s.begin():
-                s.add(Tenant(id=tid, slug=f"cc-{uuid.uuid4().hex[:8]}", name="Concurrent"))
+                owner = User(
+                    email=f"cc-{uuid.uuid4().hex[:8]}@test.local",
+                    password_hash="x",
+                    full_name="Concurrent Owner",
+                )
+                s.add(owner)
+                await s.flush()
+                # fe2026120315: tenants.workspace_id is NOT NULL — the
+                # factory provisions the workspace first.
+                await make_tenant_row(
+                    s,
+                    tenant_id=tid,
+                    slug=f"cc-{uuid.uuid4().hex[:8]}",
+                    name="Concurrent",
+                    owner_user_id=owner.id,
+                )
             async with factory() as s, s.begin():
                 await bind_tenant(s, tid)
                 dev = await _till(s, tid)

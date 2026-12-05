@@ -357,6 +357,148 @@ async def _role_permissions(session: AsyncSession, role_id: uuid.UUID) -> set[st
     return {code for (code,) in rows}
 
 
+async def resolve_workspace_role(
+    session: AsyncSession, *, user_id: uuid.UUID, workspace_id: uuid.UUID
+) -> tuple[uuid.UUID | None, str | None] | None:
+    """The role a user holds in ONE workspace, from ``workspace_memberships``.
+
+    Returns ``(role_id, role_code)`` or ``None`` when there is no grant. The
+    role may itself be ``None`` (a grant with no role) — that is a member
+    with no permissions, not a non-member.
+    """
+    row = (
+        await session.execute(
+            select(WorkspaceMembership.role_id, Role.code)
+            .outerjoin(Role, Role.id == WorkspaceMembership.role_id)
+            .where(
+                WorkspaceMembership.workspace_id == workspace_id,
+                WorkspaceMembership.user_id == user_id,
+            )
+        )
+    ).first()
+    if row is None:
+        return None
+    return row[0], row[1]
+
+
+async def resolve_effective_membership(
+    session: AsyncSession, *, user_id: uuid.UUID, tenant_id: uuid.UUID
+) -> tuple[uuid.UUID | None, str | None, bool]:
+    """The (role_id, role_code, is_member) a user runs as inside one tenant.
+
+    fe2026120315 — the workspace grant is the source of truth (Slack /
+    GitHub / Shopify Organizations all govern access from the workspace-org
+    membership and its role, not from a second per-store membership table).
+    The grant consulted is the one on the store's OWNING workspace
+    (``tenants.workspace_id``) — that workspace governs the store, so a
+    grant on some other workspace the user happens to belong to never
+    upgrades their permissions here, and naming a standalone workspace in
+    the scope header cannot mint owner rights on a store where the caller
+    is staff. ``tenant_users`` is only the legacy fallback, for rows the
+    migration backfill could not see; where the two disagree, the workspace
+    grant wins. ``is_member`` is False only when NEITHER table has a row.
+
+    Readable before any tenant GUC is bound: both tables expose a caller's
+    own rows via the ``app.user_id`` self-access branch, so this runs in
+    the pre-bind phase of ``build_tenant_context`` (before the lifecycle
+    gate, so a non-member never learns the tenant's state).
+    """
+    owning_workspace_id = (
+        await session.execute(select(Tenant.workspace_id).where(Tenant.id == tenant_id))
+    ).scalar_one_or_none()
+    if owning_workspace_id is not None:
+        grant = await resolve_workspace_role(
+            session, user_id=user_id, workspace_id=owning_workspace_id
+        )
+        if grant is not None:
+            return grant[0], grant[1], True
+    legacy = (
+        await session.execute(
+            select(TenantUser.role_id, Role.code)
+            .outerjoin(Role, Role.id == TenantUser.role_id)
+            .where(TenantUser.user_id == user_id, TenantUser.tenant_id == tenant_id)
+        )
+    ).first()
+    if legacy is not None:
+        return legacy[0], legacy[1], True
+    return None, None, False
+
+
+async def tenant_ids_for_user(session: AsyncSession, *, user_id: uuid.UUID) -> list[uuid.UUID]:
+    """Every tenant this user can enter.
+
+    Legacy ``tenant_users`` rows first (stable order for the login fallback
+    loop), then the stores owned by workspaces the user belongs to — a
+    workspace-only member's stores arrive here even though they hold no
+    ``tenant_users`` row at all. ``tenants`` is pre-auth readable, so this
+    runs with only the ``app.user_id`` GUC bound.
+    """
+    legacy = (
+        (await session.execute(select(TenantUser.tenant_id).where(TenantUser.user_id == user_id)))
+        .scalars()
+        .all()
+    )
+    derived = (
+        (
+            await session.execute(
+                select(Tenant.id)
+                .join(
+                    WorkspaceMembership,
+                    WorkspaceMembership.workspace_id == Tenant.workspace_id,
+                )
+                .where(WorkspaceMembership.user_id == user_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    seen: set[uuid.UUID] = set()
+    out: list[uuid.UUID] = []
+    for tenant_id in [*legacy, *derived]:
+        if tenant_id not in seen:
+            seen.add(tenant_id)
+            out.append(tenant_id)
+    return out
+
+
+async def default_tenant_for_user(session: AsyncSession, *, user_id: uuid.UUID) -> uuid.UUID | None:
+    """The tenant login lands in.
+
+    The default legacy membership first (existing behaviour, unchanged),
+    then a default workspace grant's store, then any membership. A user
+    whose only membership is a workspace grant lands in that workspace's
+    store instead of nowhere.
+    """
+    row = (
+        await session.execute(
+            select(TenantUser.tenant_id).where(
+                TenantUser.user_id == user_id, TenantUser.is_default.is_(True)
+            )
+        )
+    ).scalar_one_or_none()
+    if row is not None:
+        return row
+    row = (
+        await session.execute(
+            select(Tenant.id)
+            .join(
+                WorkspaceMembership,
+                WorkspaceMembership.workspace_id == Tenant.workspace_id,
+            )
+            .where(
+                WorkspaceMembership.user_id == user_id,
+                WorkspaceMembership.is_default.is_(True),
+            )
+            .order_by(WorkspaceMembership.created_at)
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if row is not None:
+        return row
+    ids = await tenant_ids_for_user(session, user_id=user_id)
+    return ids[0] if ids else None
+
+
 async def get_tenant_ctx(
     request: Request,
     session: DbSession,
@@ -419,21 +561,21 @@ async def build_tenant_context(
     """
     workspace_hdr = workspace_id
     location_hdr = location_id
-    # Bind the user GUC first: the tenant_users self-access policy requires
-    # it before any membership row is visible (pre-tenant-context stage).
+    # Bind the user GUC first: the tenant_users AND workspace_memberships
+    # self-access policies require it before any membership row is visible
+    # (pre-tenant-context stage).
     await session.execute(
         sa.text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user.id)}
     )
-    membership = (
-        await session.execute(
-            select(TenantUser, Role.code)
-            .outerjoin(Role, Role.id == TenantUser.role_id)
-            .where(TenantUser.user_id == user.id, TenantUser.tenant_id == tenant_id)
-        )
-    ).first()
-    if membership is None:
+    # fe2026120315 — the workspace grant is the RBAC source of truth (see
+    # resolve_effective_membership): a workspace member with no tenant_users
+    # row is a member here, with the permissions their workspace role
+    # implies, and where the two grants disagree the workspace grant wins.
+    role_id, role_code, is_member = await resolve_effective_membership(
+        session, user_id=user.id, tenant_id=tenant_id
+    )
+    if not is_member:
         raise PermissionDeniedError("not a member of this tenant")
-    _, role_code = membership
 
     # §48 — the lifecycle state gates the API. Checked AFTER membership so the
     # state is never disclosed to a non-member, and BEFORE binding the tenant
@@ -460,16 +602,8 @@ async def build_tenant_context(
         )
 
     perms: set[str] = set()
-    if role_code:
-        role_id = (
-            await session.execute(
-                sa.select(TenantUser.role_id).where(
-                    TenantUser.user_id == user.id, TenantUser.tenant_id == tenant_id
-                )
-            )
-        ).scalar_one_or_none()
-        if role_id:
-            perms = await _role_permissions(session, role_id)
+    if role_id:
+        perms = await _role_permissions(session, role_id)
 
     await bind_tenant(session, tenant_id)
     # Publish the resolved tenant for infrastructure that runs OUTSIDE this
@@ -526,7 +660,8 @@ async def build_tenant_context_for_user(
         raise PermissionDeniedError("this caller is no longer active")
     # ``role_code`` is required and there is no such column on ``users``: the role is a
     # property of the membership, and ``build_tenant_context`` below resolves it from
-    # ``tenant_users`` itself. Omitting the field (what this line used to do) raised
+    # ``workspace_memberships`` (with the ``tenant_users`` legacy fallback) itself.
+    # Omitting the field (what this line used to do) raised
     # ``TypeError: AuthedUser.__init__() missing 1 required positional argument:
     # 'role_code'`` on the FIRST line of every spoken turn, so no voice turn ever
     # reached the model - measured live as turn_ms=160 with ``voice.delegation_failed``.
@@ -587,12 +722,16 @@ __all__ = [
     "DbSession",
     "TenantContext",
     "TenantCtxDep",
+    "default_tenant_for_user",
     "get_current_user",
     "get_db",
     "get_optional_user",
     "get_tenant_ctx",
+    "resolve_effective_membership",
     "resolve_scope",
+    "resolve_workspace_role",
     "require_permission",
     "require_platform_admin",
+    "tenant_ids_for_user",
     "NotFoundError",
 ]

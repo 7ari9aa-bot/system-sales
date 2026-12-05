@@ -422,7 +422,9 @@ class WorkspaceOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    tenant_id: uuid.UUID
+    # NULL for a standalone workspace (fe2026120313): it belongs to no tenant
+    # yet, and stores attach to it later.
+    tenant_id: uuid.UUID | None = None
     name: str
     slug: str
     is_active: bool

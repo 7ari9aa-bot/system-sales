@@ -92,13 +92,20 @@ class Tenant(TimestampMixin, Base):
     # compatibility with zero downtime for all existing tenants.
     country_code: Mapped[str] = mapped_column(String(2), default="EG", server_default="EG")
     # The workspace this store belongs to (migration fe2026120313 — the
-    # workspace-model inversion). A workspace owns many stores; a store is a
-    # child of exactly one workspace. NULL on rows written before the
-    # inversion backfilled them, and on a store whose workspace was deleted.
-    workspace_id: Mapped[uuid.UUID | None] = mapped_column(
+    # workspace-model inversion; made non-nullable by fe2026120315). A
+    # workspace owns many stores; a store is a child of exactly one
+    # workspace. Registration creates the workspace before the tenant row
+    # (as a standalone workspace, back-linked right after) because the two
+    # rows reference each other and the tenant row may never be flushed
+    # workspace-less.
+    # fe2026120315 — RESTRICT, not SET NULL: workspace_id is NOT NULL, so a
+    # SET NULL action could never succeed; deleting a workspace a live store
+    # points at must be refused outright. The offboarding delete removes the
+    # tenant row first (its workspaces cascade), so it never hits this.
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
-        ForeignKey("workspaces.id", ondelete="SET NULL"),
-        nullable=True,
+        ForeignKey("workspaces.id", ondelete="RESTRICT"),
+        nullable=False,
         index=True,
     )
 
@@ -299,13 +306,18 @@ role_permissions = Table(
 class TenantUser(TimestampMixin, Base):
     """A person's role in one tenant (store).
 
-    DEPRECATED as a source of truth for workspace access: whether a person
-    may work in a workspace is decided by ``workspace_memberships`` alone
-    (``resolve_scope`` never reads this table). This table still carries the
-    tenant-level role that ``build_tenant_context`` turns into permission
-    codes — moving the role onto the workspace membership is the remaining
-    step of the workspace-model inversion (migration fe2026120313), not done
-    here because every route's RBAC reads it.
+    LEGACY MIRROR, not a source of truth. Whether a person may work in a
+    workspace — and with which role — is decided by
+    ``workspace_memberships`` alone (``build_tenant_context`` reads the
+    workspace grant first and this row only as a fallback for grants the
+    fe2026120315 backfill could not see). This table is kept in sync by the
+    same writes that maintain the workspace grants (invite acceptance,
+    ``set_member_role``, member removal, registration) so the older readers
+    that still join it — billing seat counts, team listings, the AI
+    handover notifiers — keep seeing the same membership. Do NOT read it
+    for permissions: the two can diverge, and when they do the workspace
+    grant wins. Dropping the table entirely is a later slice, once those
+    readers move over.
     """
 
     __tablename__ = "tenant_users"
@@ -329,9 +341,11 @@ class TenantUser(TimestampMixin, Base):
 class WorkspaceMembership(TimestampMixin, Base):
     """Which businesses inside an account a user may work in.
 
-    THE one membership table for workspace access: ``resolve_scope`` reads
-    only this table, and ``tenant_users`` is deprecated as a source of truth
-    for it (see ``TenantUser``). A row is the grant — belonging to the tenant
+    THE one membership table — for workspace access AND for RBAC
+    (fe2026120315): ``build_tenant_context`` derives the request's role and
+    permission codes from the grant on the store's workspace (or on the
+    workspace in scope), and ``tenant_users`` is only a legacy mirror kept
+    in sync by the same writes. A row is the grant — belonging to the tenant
     used to be enough, and a staff member of the Cairo shop could name the
     distribution company's id and read it. The row is the grant, and its
     absence is a 403 rather than a silent widening.

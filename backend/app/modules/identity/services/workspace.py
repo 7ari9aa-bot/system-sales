@@ -18,10 +18,10 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.identity.models import Role, Tenant, TenantUser
+from app.modules.identity.models import Role, Tenant, TenantUser, WorkspaceMembership
 
 #: The roles that administer a workspace on its own. "Owner" is the single account
 #: holder; "admin" is a delegated administrator. Both are shown on the ownership
@@ -37,8 +37,13 @@ class WorkspaceService:
         One query over the memberships the person actually holds — this is what the
         switcher lists, so it must not depend on the workspace they are currently in.
         A deleted workspace is not offered: switching into it would land on a wall.
+
+        fe2026120315 — the union of the legacy tenant rows and the stores
+        owned by workspaces the person belongs to, so a workspace-only
+        member sees their stores in the switcher at all. Where both exist,
+        the workspace role wins (it is the source of truth now).
         """
-        rows = (
+        legacy_rows = (
             await session.execute(
                 select(
                     Tenant.id,
@@ -58,8 +63,29 @@ class WorkspaceService:
                 .order_by(Tenant.name.asc())
             )
         ).all()
-        return [
-            {
+        derived_rows = (
+            await session.execute(
+                select(
+                    Tenant.id,
+                    Tenant.name,
+                    Tenant.slug,
+                    Tenant.lifecycle_state,
+                    Tenant.is_active,
+                    Role.code,
+                )
+                .select_from(WorkspaceMembership)
+                .join(Tenant, Tenant.workspace_id == WorkspaceMembership.workspace_id)
+                .outerjoin(Role, Role.id == WorkspaceMembership.role_id)
+                .where(
+                    WorkspaceMembership.user_id == user_id,
+                    Tenant.lifecycle_state != "deleted",
+                )
+                .order_by(Tenant.name.asc())
+            )
+        ).all()
+        merged: dict[uuid.UUID, dict] = {}
+        for row in legacy_rows:
+            merged[row.id] = {
                 "id": row.id,
                 "name": row.name,
                 "slug": row.slug,
@@ -67,8 +93,16 @@ class WorkspaceService:
                 "lifecycle_state": row.lifecycle_state,
                 "is_active": row.is_active,
             }
-            for row in rows
-        ]
+        for row in derived_rows:
+            merged[row.id] = {
+                "id": row.id,
+                "name": row.name,
+                "slug": row.slug,
+                "role_code": row.code,
+                "lifecycle_state": row.lifecycle_state,
+                "is_active": row.is_active,
+            }
+        return [merged[key] for key in sorted(merged, key=lambda tid: merged[tid]["name"])]
 
     @staticmethod
     async def overview(session: AsyncSession, tenant_id: uuid.UUID, user_id: uuid.UUID) -> dict:
@@ -79,22 +113,38 @@ class WorkspaceService:
         """
         tenant = (await session.execute(select(Tenant).where(Tenant.id == tenant_id))).scalar_one()
 
-        member_count = (
-            await session.execute(
-                select(func.count())
-                .select_from(TenantUser)
-                .where(TenantUser.tenant_id == tenant_id)
-            )
-        ).scalar_one()
+        # fe2026120315 — the member count is the people who can work in the
+        # store: the union of the legacy tenant rows and the grants on the
+        # store's owning workspace (a workspace-only member counts, and a
+        # person in both tables counts once). The role is the effective one
+        # (workspace grant first) — see resolve_effective_membership.
+        from app.modules.identity.deps import resolve_effective_membership
 
-        role_code = (
-            await session.execute(
-                select(Role.code)
-                .select_from(TenantUser)
-                .outerjoin(Role, Role.id == TenantUser.role_id)
-                .where(TenantUser.tenant_id == tenant_id, TenantUser.user_id == user_id)
+        _, role_code, _ = await resolve_effective_membership(
+            session, user_id=user_id, tenant_id=tenant_id
+        )
+        member_ids = set(
+            (
+                await session.execute(
+                    select(TenantUser.user_id).where(TenantUser.tenant_id == tenant_id)
+                )
             )
-        ).scalar_one_or_none()
+            .scalars()
+            .all()
+        )
+        if tenant.workspace_id is not None:
+            member_ids |= set(
+                (
+                    await session.execute(
+                        select(WorkspaceMembership.user_id).where(
+                            WorkspaceMembership.workspace_id == tenant.workspace_id
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+        member_count = len(member_ids)
 
         return {
             "id": tenant.id,
@@ -119,15 +169,34 @@ class WorkspaceService:
         The owner is returned separately because there is exactly one and it is the
         account that cannot walk away (see ``AccountClosureService``), so the screen
         must not present it as just another row in a list.
+
+        fe2026120315 — the admins are read from the grants on the store's
+        owning workspace (the source of truth), falling back to the legacy
+        tenant rows only when the workspace holds no admin grants at all.
         """
-        rows = (
-            await session.execute(
-                select(TenantUser.user_id, Role.code)
-                .select_from(TenantUser)
-                .join(Role, Role.id == TenantUser.role_id)
-                .where(TenantUser.tenant_id == tenant_id, Role.code.in_(ADMIN_ROLES))
-            )
-        ).all()
+        tenant = (await session.execute(select(Tenant).where(Tenant.id == tenant_id))).scalar_one()
+        rows: list = []
+        if tenant.workspace_id is not None:
+            rows = (
+                await session.execute(
+                    select(WorkspaceMembership.user_id, Role.code)
+                    .select_from(WorkspaceMembership)
+                    .join(Role, Role.id == WorkspaceMembership.role_id)
+                    .where(
+                        WorkspaceMembership.workspace_id == tenant.workspace_id,
+                        Role.code.in_(ADMIN_ROLES),
+                    )
+                )
+            ).all()
+        if not rows:
+            rows = (
+                await session.execute(
+                    select(TenantUser.user_id, Role.code)
+                    .select_from(TenantUser)
+                    .join(Role, Role.id == TenantUser.role_id)
+                    .where(TenantUser.tenant_id == tenant_id, Role.code.in_(ADMIN_ROLES))
+                )
+            ).all()
         owner_ids = [row.user_id for row in rows if row.code == "owner"]
         return {
             "owner_user_id": owner_ids[0] if owner_ids else None,

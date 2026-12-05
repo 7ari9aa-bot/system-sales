@@ -74,9 +74,23 @@ async def admin_conn():
 
 async def _tenant(conn, dialect: str | None) -> uuid.UUID:
     tid = uuid.uuid4()
+    wid = uuid.uuid4()
+    # fe2026120315: tenants.workspace_id is NOT NULL — the workspace row
+    # goes first (standalone, tenant_id NULL); no back-link needed here,
+    # the test only exercises the dialect CHECK.
     await conn.execute(
-        sa.text("INSERT INTO tenants (id, slug, name, dialect) VALUES (:i, :s, 'T', :d)"),
-        {"i": tid, "s": f"t-{tid.hex[:12]}", "d": dialect},
+        sa.text(
+            "INSERT INTO workspaces (id, tenant_id, name, slug, is_active, "
+            "created_at, updated_at) VALUES (:w, NULL, 'Dialect WS', :s, true, now(), now())"
+        ),
+        {"w": wid, "s": f"ws-{tid.hex[:12]}"},
+    )
+    await conn.execute(
+        sa.text(
+            "INSERT INTO tenants (id, slug, name, dialect, workspace_id) "
+            "VALUES (:i, :s, 'T', :d, :w)"
+        ),
+        {"i": tid, "s": f"t-{tid.hex[:12]}", "d": dialect, "w": wid},
     )
     return tid
 

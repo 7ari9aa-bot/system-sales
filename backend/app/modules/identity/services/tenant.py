@@ -46,7 +46,17 @@ class TenantService:
 
     @staticmethod
     async def list_for_user(session, user_id: uuid.UUID) -> list[tuple[Tenant, str | None]]:
-        rows = (
+        """Every tenant this user can enter, with their role in each.
+
+        fe2026120315 — the union of the legacy ``tenant_users`` rows and the
+        stores owned by workspaces the user belongs to. A workspace-only
+        member's stores arrive here even though they hold no ``tenant_users``
+        row at all. Where both exist, the workspace role wins (it is the
+        source of truth now); ``/auth/me`` and the switcher list from this,
+        so a workspace-only member sees their stores instead of an empty
+        switcher.
+        """
+        legacy_rows = (
             await session.execute(
                 select(Tenant, Role.code)
                 .join(TenantUser, TenantUser.tenant_id == Tenant.id)
@@ -54,7 +64,23 @@ class TenantService:
                 .where(TenantUser.user_id == user_id, Tenant.is_active.is_(True))
             )
         ).all()
-        return [(tenant, role_code) for tenant, role_code in rows]
+        derived_rows = (
+            await session.execute(
+                select(Tenant, Role.code)
+                .join(
+                    WorkspaceMembership,
+                    WorkspaceMembership.workspace_id == Tenant.workspace_id,
+                )
+                .outerjoin(Role, Role.id == WorkspaceMembership.role_id)
+                .where(WorkspaceMembership.user_id == user_id, Tenant.is_active.is_(True))
+            )
+        ).all()
+        merged: dict[uuid.UUID, tuple[Tenant, str | None]] = {}
+        for tenant, role_code in legacy_rows:
+            merged[tenant.id] = (tenant, role_code)
+        for tenant, role_code in derived_rows:
+            merged[tenant.id] = (tenant, role_code)
+        return list(merged.values())
 
     @staticmethod
     async def invite(
@@ -195,6 +221,45 @@ class TenantService:
 
         membership_row.role_id = new_role.id
         await session.flush()
+        # fe2026120315 — the workspace grant is the source of truth, so the
+        # role change must land there too, or the two grants diverge and the
+        # member keeps the old permissions. The grant lives on the store's
+        # owning workspace; a member with no grant yet (legacy row only) gets
+        # one, so the next request reads the new role from the workspace.
+        # Owner actors only: the memberships WITH CHECK admits grant writes
+        # by the workspace/tenant owner (or a self-grant with a non-owner
+        # role), so a manager-initiated change cannot write the grant row —
+        # it updates the legacy row here and the workspace grant is synced
+        # the next time an owner saves the same member's role. Letting the
+        # write attempt run for a manager would fail the whole request on
+        # RLS; widening the gate to managers needs a per-command policy and
+        # is a follow-up, not this slice.
+        if actor_role_code == "owner":
+            tenant_row = (
+                await session.execute(select(Tenant).where(Tenant.id == tenant_id))
+            ).scalar_one_or_none()
+            if tenant_row is not None and tenant_row.workspace_id is not None:
+                grant = (
+                    await session.execute(
+                        select(WorkspaceMembership).where(
+                            WorkspaceMembership.workspace_id == tenant_row.workspace_id,
+                            WorkspaceMembership.user_id == user_id,
+                        )
+                    )
+                ).scalar_one_or_none()
+                if grant is None:
+                    session.add(
+                        WorkspaceMembership(
+                            workspace_id=tenant_row.workspace_id,
+                            user_id=user_id,
+                            tenant_id=tenant_id,
+                            role_id=new_role.id,
+                            is_default=False,
+                        )
+                    )
+                else:
+                    grant.role_id = new_role.id
+                await session.flush()
 
     @staticmethod
     async def remove_member(
@@ -243,12 +308,27 @@ class TenantService:
         # actor is a platform admin rather than a tenant member — the
         # location_access policy only admits a member writer — but they are
         # unreachable without a workspace grant, which this always removes.)
+        # fe2026120315: delete by the owning workspace as well as by the
+        # tenant id — a grant written while the workspace was standalone
+        # carries tenant_id NULL, so the tenant-scoped delete alone would
+        # leave the removed person inside the store's own workspace.
+        owning_workspace_id = (
+            await session.execute(select(Tenant.workspace_id).where(Tenant.id == tenant_id))
+        ).scalar_one_or_none()
         await session.execute(
             sa.text(
                 "DELETE FROM public.workspace_memberships WHERE tenant_id = :tid AND user_id = :uid"
             ),
             {"tid": tenant_id, "uid": user_id},
         )
+        if owning_workspace_id is not None:
+            await session.execute(
+                sa.text(
+                    "DELETE FROM public.workspace_memberships "
+                    "WHERE workspace_id = :wid AND user_id = :uid"
+                ),
+                {"wid": owning_workspace_id, "uid": user_id},
+            )
         await session.execute(
             sa.text(
                 "DELETE FROM public.user_location_access ula "

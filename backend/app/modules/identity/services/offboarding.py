@@ -374,13 +374,29 @@ async def delete_tenant(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
             raise RuntimeError(
                 f"offboarding delete refused: workspace {ws_id} is still shared with a live tenant"
             )
-        await session.execute(
-            sa.text("DELETE FROM public.workspaces WHERE id = :wid"), {"wid": ws_id}
-        )
-        deleted["public.workspaces"] = deleted.get("public.workspaces", 0) + 1
 
+    # fe2026120315 — the tenant row goes FIRST now. tenants.workspace_id is
+    # NOT NULL and its FK action is RESTRICT, so deleting the store's
+    # workspace while the store still points at it is refused; deleting the
+    # tenant first lets workspaces.tenant_id ON DELETE CASCADE take the
+    # born-here workspaces with it (shared ones were already detached by
+    # the guarded function and survive). The explicit DELETE below is the
+    # backstop for a workspace the cascade somehow missed — by then no
+    # tenant points at it, so the delete cannot trip the RESTRICT.
     await session.execute(sa.text("DELETE FROM public.tenants WHERE id = :tid"), {"tid": tenant_id})
     await session.flush()
+    for ws_id in workspace_rows:
+        still_there = (
+            await session.execute(
+                sa.text("SELECT 1 FROM public.workspaces WHERE id = :wid"),
+                {"wid": ws_id},
+            )
+        ).scalar_one_or_none()
+        if still_there is not None:
+            await session.execute(
+                sa.text("DELETE FROM public.workspaces WHERE id = :wid"), {"wid": ws_id}
+            )
+        deleted["public.workspaces"] = deleted.get("public.workspaces", 0) + 1
 
     leftovers = await verify_no_orphans(session, tenant_id)
     if leftovers:

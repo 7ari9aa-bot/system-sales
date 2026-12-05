@@ -46,7 +46,7 @@ from app.modules.conversations.service import ConversationService
 from app.modules.customers.models import Customer
 from app.modules.customers.service import CustomerService, IdentityMergeService
 from app.modules.identity.deps import AuthedUser, resolve_scope
-from app.modules.identity.models import Location, Role, Tenant, TenantUser, User, Workspace
+from app.modules.identity.models import Location, Role, TenantUser, User, Workspace
 from app.modules.orders.models import Order
 from app.modules.orders.service import OrderService
 from app.modules.platform.router import _require_platform_admin
@@ -302,9 +302,15 @@ async def _seed_foreign_tenant(db: AsyncSession, *, tag: str) -> uuid.UUID:
         password_hash=hash_password("secret-password"),
         full_name="Tenant B Owner",
     )
-    tenant_b = Tenant(slug=f"b-{tag}-{uuid.uuid4().hex[:8]}", name="Tenant B")
-    db.add_all([tenant_b, owner])
+    from tests._tenant_factory import make_tenant_row
+
+    db.add(owner)
     await db.flush()
+    # fe2026120315: tenants.workspace_id is NOT NULL — the factory
+    # provisions the workspace first, owned by this user.
+    tenant_b = await make_tenant_row(
+        db, slug=f"b-{tag}-{uuid.uuid4().hex[:8]}", name="Tenant B", owner_user_id=owner.id
+    )
     await db.execute(text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(owner.id)})
     owner_role_id = (await db.execute(select(Role.id).where(Role.code == "owner"))).scalar_one()
     db.add(TenantUser(tenant_id=tenant_b.id, user_id=owner.id, role_id=owner_role_id))

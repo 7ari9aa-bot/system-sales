@@ -89,16 +89,15 @@ async def test_an_unbound_query_sees_nothing_which_is_why_the_sweep_binds(db, te
 
 
 @pytest.mark.asyncio
-async def test_another_shops_expired_call_is_never_closed_by_my_sweep(db, tenant_ctx) -> None:
+async def test_another_shops_expired_call_is_never_closed_by_my_sweep(
+    db, make_tenant, tenant_ctx
+) -> None:
     """الكنس بيعدّي على الأنشطة واحد واحد: معاملة نشاط ما بتقفلش جلسات نشاط تاني."""
-    from app.modules.identity.models import Tenant
 
     past = dt.datetime.now(dt.UTC) - dt.timedelta(minutes=5)
     await _live_session(db, tenant_ctx, expires_at=past)
 
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Shop")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Shop")
     await bind_tenant(db, other.id)
 
     closed = await close_expired_live_sessions(db, manager=VoiceSessionManager(SqlSessionStore(db)))

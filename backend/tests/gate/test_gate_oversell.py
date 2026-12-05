@@ -37,7 +37,7 @@ from sqlalchemy.ext.asyncio import (
 
 from app.core.db import bind_tenant
 from app.modules.catalog.service import CatalogService
-from app.modules.identity.models import Tenant
+from app.modules.identity.models import User
 from app.modules.inventory.models import Warehouse
 from app.modules.inventory.service import InventoryService
 from app.modules.orders.errors import InsufficientStockError
@@ -68,10 +68,24 @@ async def _seed(engine: AsyncEngine, *, on_hand: int) -> tuple[uuid.UUID, uuid.U
     Returns plain UUIDs — never ORM objects — so nothing lazy-loads later.
     """
     factory = async_sessionmaker(engine, expire_on_commit=False)
+    from tests._tenant_factory import make_tenant_row
+
     async with factory() as session, session.begin():
-        tenant = Tenant(slug=f"oversell-{uuid.uuid4().hex[:10]}", name="Oversell Gate")
-        session.add(tenant)
+        owner = User(
+            email=f"oversell-{uuid.uuid4().hex[:8]}@test.local",
+            password_hash="x",
+            full_name="Gate Owner",
+        )
+        session.add(owner)
         await session.flush()
+        # fe2026120315: tenants.workspace_id is NOT NULL — the factory
+        # provisions the workspace first.
+        tenant = await make_tenant_row(
+            session,
+            slug=f"oversell-{uuid.uuid4().hex[:10]}",
+            name="Oversell Gate",
+            owner_user_id=owner.id,
+        )
         tenant_id = tenant.id
         await bind_tenant(session, tenant_id)
 

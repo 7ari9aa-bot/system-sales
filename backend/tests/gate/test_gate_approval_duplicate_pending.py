@@ -43,7 +43,7 @@ from app.modules.ai.approvals import ApprovalService
 from app.modules.ai.models import ApprovalRequest
 from app.modules.conversations.models import Conversation
 from app.modules.customers.models import Customer
-from app.modules.identity.models import Tenant
+from app.modules.identity.models import User
 
 pytestmark = [pytest.mark.gate]
 
@@ -71,10 +71,21 @@ async def committed_engine(db_url: str):
 async def _seed_with_conversation(engine: AsyncEngine) -> dict:
     factory = async_sessionmaker(engine, expire_on_commit=False)
     slug = uuid.uuid4().hex[:10]
+    from tests._tenant_factory import make_tenant_row
+
     async with factory() as session, session.begin():
-        tenant = Tenant(slug=f"pendup-{slug}", name="Pending Dedupe Gate")
-        session.add(tenant)
+        owner = User(
+            email=f"pendup-{slug}@test.local",
+            password_hash="x",
+            full_name="Gate Owner",
+        )
+        session.add(owner)
         await session.flush()
+        # fe2026120315: tenants.workspace_id is NOT NULL — the factory
+        # provisions the workspace first.
+        tenant = await make_tenant_row(
+            session, slug=f"pendup-{slug}", name="Pending Dedupe Gate", owner_user_id=owner.id
+        )
         tenant_id = tenant.id
         await bind_tenant(session, tenant_id)
         customer = Customer(tenant_id=tenant_id, name="Gate Customer")
@@ -193,10 +204,22 @@ async def test_gate_null_conversation_race_parks_one_pending_approval(committed_
     """
     factory = async_sessionmaker(committed_engine, expire_on_commit=False)
     slug = uuid.uuid4().hex[:10]
+    from tests._tenant_factory import make_tenant_row
+
     async with factory() as session, session.begin():
-        tenant = Tenant(slug=f"pendupn-{slug}", name="Pending Dedupe Gate (no conv)")
-        session.add(tenant)
+        owner = User(
+            email=f"pendupn-{slug}@test.local",
+            password_hash="x",
+            full_name="Gate Owner",
+        )
+        session.add(owner)
         await session.flush()
+        tenant = await make_tenant_row(
+            session,
+            slug=f"pendupn-{slug}",
+            name="Pending Dedupe Gate (no conv)",
+            owner_user_id=owner.id,
+        )
         ids = {"tenant_id": tenant.id}
     try:
         tally = await _race_request(committed_engine, ids)

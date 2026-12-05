@@ -116,9 +116,11 @@ async def _order(
 
 async def _foreign_tenant(db: AsyncSession) -> uuid.UUID:
     """A second tenant, bound as the current RLS subject on return."""
-    other = Tenant(slug=f"dp-{uuid.uuid4().hex[:10]}", name="Deposit Stranger")
-    db.add(other)
-    await db.flush()
+    from tests._tenant_factory import make_tenant_row
+
+    # fe2026120315: tenants.workspace_id is NOT NULL — the factory
+    # provisions the workspace first (owner: the bound tenant_ctx user).
+    other = await make_tenant_row(db, slug=f"dp-{uuid.uuid4().hex[:10]}", name="Deposit Stranger")
     return other.id
 
 

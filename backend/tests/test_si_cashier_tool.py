@@ -439,16 +439,13 @@ async def test_facts_carry_the_money_and_counts(db, tenant_ctx):
     assert {"pos_sales_total", "pos_invoice_count", "pos_net_sales"} <= metrics
 
 
-async def test_one_shop_never_sees_another_shops_till(db, tenant_ctx):
+async def test_one_shop_never_sees_another_shops_till(db, make_tenant, tenant_ctx):
     from app.core.db import bind_tenant
-    from app.modules.identity.models import Tenant
 
     mine = tenant_ctx.tenant_id
     sh = await _shift(db, mine)
     await _sale(db, mine, sh, 777)
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other")
     await bind_tenant(db, other.id)
     r = await _si_cashier_summary(db, other.id, days=30)
     assert r["status"] == "no_data"

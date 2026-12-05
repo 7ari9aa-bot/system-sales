@@ -22,7 +22,6 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async
 
 from app.core.db import bind_tenant
 from app.core.sequences import next_sequence
-from app.modules.identity.models import Tenant
 
 pytestmark = [pytest.mark.gate]
 
@@ -46,11 +45,24 @@ async def committed_engine(db_url: str):
 
 
 async def _tenant(engine: AsyncEngine) -> uuid.UUID:
+    from app.core.security import hash_password
+    from app.modules.identity.models import User
+    from tests._tenant_factory import make_tenant_row
+
     factory = async_sessionmaker(engine, expire_on_commit=False)
     async with factory() as session, session.begin():
-        tenant = Tenant(slug=f"seq-{uuid.uuid4().hex[:10]}", name="Sequence Gate")
-        session.add(tenant)
+        # fe2026120315: tenants.workspace_id is NOT NULL — the factory
+        # provisions the workspace first (it needs an owner for the RLS
+        # owner branch, so a throwaway user is created for it).
+        user = User(
+            id=uuid.uuid4(),
+            email=f"seq-{uuid.uuid4().hex[:8]}@test.local",
+            password_hash=hash_password("x-secret-pw"),
+            full_name="Sequence Gate",
+        )
+        session.add(user)
         await session.flush()
+        tenant = await make_tenant_row(session, name="Sequence Gate", owner_user_id=user.id)
         return tenant.id
 
 
@@ -63,6 +75,9 @@ async def _cleanup(engine: AsyncEngine, tenant_id: uuid.UUID) -> None:
                 text("DELETE FROM document_counters WHERE tenant_id = :t"), {"t": tenant_id}
             )
         async with factory() as session, session.begin():
+            # The tenant DELETE is RLS-bound: without the tenant GUC it
+            # matches zero rows and the throw-away tenant leaks.
+            await bind_tenant(session, tenant_id)
             await session.execute(text("DELETE FROM tenants WHERE id = :t"), {"t": tenant_id})
     except Exception:  # noqa: BLE001 - cleanup must never mask the real assertion
         pass

@@ -141,10 +141,11 @@ def _client(db, tenant_id: uuid.UUID, user_id: uuid.UUID, permissions: set[str])
 
 
 async def _second_tenant(db) -> Tenant:
-    other = Tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other Tenant")
-    db.add(other)
-    await db.flush()
-    return other
+    from tests._tenant_factory import make_tenant_row
+
+    # fe2026120315: tenants.workspace_id is NOT NULL — a bare Tenant row
+    # cannot be flushed; the factory provisions the workspace first.
+    return await make_tenant_row(db, name="Other Tenant")
 
 
 # ------------------------------------------------------------- outbox (§19) --

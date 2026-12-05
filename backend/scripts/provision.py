@@ -94,6 +94,27 @@ def _rls_statements() -> list[str]:
     )
     stmts.append("REVOKE ALL ON FUNCTION public._workspace_is_member(uuid, uuid) FROM PUBLIC;")
     stmts.append("GRANT EXECUTE ON FUNCTION public._workspace_is_member(uuid, uuid) TO sales_app;")
+    # fe2026120315: the workspace-owner check for the memberships WITH CHECK.
+    # Same SECURITY DEFINER shape as _workspace_is_member — the check must
+    # read the grant table from inside its own policy, which a plain subquery
+    # cannot do (infinite recursion). Kept byte-identical to the migration.
+    stmts.append(
+        """
+        CREATE OR REPLACE FUNCTION public._workspace_is_owner(
+               p_user_id uuid, p_workspace_id uuid
+           ) RETURNS boolean
+           LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+           SELECT EXISTS (
+               SELECT 1 FROM public.workspace_memberships m
+               JOIN public.roles r ON r.id = m.role_id
+               WHERE m.workspace_id = p_workspace_id
+                 AND m.user_id = p_user_id
+                 AND r.code = 'owner'
+           )
+       $$"""
+    )
+    stmts.append("REVOKE ALL ON FUNCTION public._workspace_is_owner(uuid, uuid) FROM PUBLIC;")
+    stmts.append("GRANT EXECUTE ON FUNCTION public._workspace_is_owner(uuid, uuid) TO sales_app;")
 
     for name in _tenant_tables():
         stmts.append(f"ALTER TABLE public.{name} ENABLE ROW LEVEL SECURITY;")
@@ -110,14 +131,15 @@ def _rls_statements() -> list[str]:
                 f"WITH CHECK (tenant_id = {guard} OR user_id = {user_guard});"
             )
         elif name in ("workspaces", "workspace_memberships"):
-            # Workspace-model inversion (migration fe2026120313): the
-            # workspace is the org boundary, so a tenant-less row belongs to
-            # its members, not to nobody — and a workspace that OWNS the bound
-            # tenant (tenants.workspace_id) is visible from that tenant even
-            # though it was born in another one, or resolve_scope could never
-            # accept the multi-store case. A NULL-tenant grant may only be
-            # written by the workspace's owner: without that gate any user
-            # could mint a grant for themselves into any standalone workspace.
+            # Workspace-model inversion (migration fe2026120313, RBAC moved
+            # onto workspace_memberships by fe2026120315): the workspace is
+            # the org boundary, so a tenant-less row belongs to its members,
+            # not to nobody — and a workspace that OWNS the bound tenant
+            # (tenants.workspace_id) is visible from that tenant even though
+            # it was born in another one, or resolve_scope could never accept
+            # the multi-store case. A NULL-tenant grant may only be written
+            # by the workspace's owner: without that gate any user could mint
+            # a grant for themselves into any standalone workspace.
             # Kept byte-identical to the migration so an already-migrated
             # database converges.
             user_guard = f"NULLIF(current_setting('{USER_GUC}', true), '')::uuid"
@@ -136,6 +158,12 @@ def _rls_statements() -> list[str]:
                 stmts.append(
                     f"CREATE POLICY tenant_isolation ON public.{name} "
                     f"USING (tenant_id = {guard} "
+                    # fe2026120315: a user reads their OWN grant rows even
+                    # before any tenant GUC is bound — login, tenant switching
+                    # and /auth/me discover a workspace-only member's stores
+                    # from these rows. Same self-discovery branch tenant_users
+                    # already has; it exposes only the caller's own rows.
+                    f"OR user_id = {user_guard} "
                     f"OR (tenant_id IS NULL AND user_id = {user_guard}) "
                     f"OR (workspace_id IN ({owns_tenant}) "
                     f"AND user_id = {user_guard})) "
@@ -148,7 +176,7 @@ def _rls_statements() -> list[str]:
                     # offboarding delete (which a platform admin may
                     # trigger) and the orphan census need it broad, and no
                     # endpoint deletes membership rows. Kept byte-identical
-                    # to migration fe2026120313.
+                    # to migration fe2026120315.
                     f"WITH CHECK ((tenant_id = {guard} "
                     f"AND (workspace_id IN ("
                     f"SELECT id FROM public.workspaces "
@@ -162,6 +190,10 @@ def _rls_statements() -> list[str]:
                     f"WHERE tu.tenant_id = {guard} "
                     f"AND tu.user_id = {user_guard} "
                     f"AND r.code = 'owner') "
+                    # fe2026120315: a workspace owner with no tenant_users
+                    # row is still an owner — the workspace grant is the
+                    # source of truth now, so the owner check reads it too.
+                    f"OR public._workspace_is_owner({user_guard}, workspace_id) "
                     f"OR (user_id = {user_guard} "
                     f"AND role_id IS DISTINCT FROM ("
                     f"SELECT id FROM public.roles "
@@ -502,6 +534,9 @@ FUNCTION_EXECUTE_GRANTS: tuple[str, ...] = (
     # this line a fresh deploy's offboarding fails with `permission denied
     # for function offboarding_delete_guarded_rows`.
     "GRANT EXECUTE ON FUNCTION public.offboarding_delete_guarded_rows(uuid) TO sales_app",
+    # Workspace-owner check for the memberships WITH CHECK (fe2026120315) —
+    # same deploy-order hole as the offboarding function above.
+    "GRANT EXECUTE ON FUNCTION public._workspace_is_owner(uuid, uuid) TO sales_app",
     # Invitation / security-notice delivery claims (fe2026120304, fe2026120308):
     # the same hole, pre-existing — the migrations grant these only under the
     # role-exists guard, so on a migrations-first database the app role could

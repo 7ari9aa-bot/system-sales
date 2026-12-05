@@ -253,17 +253,14 @@ async def test_every_number_the_model_may_quote_is_registered_evidence(db, tenan
     assert ("stock_available", "5") in facts or ("stock_available", 5) in facts
 
 
-async def test_one_shop_never_sees_another_shops_stock(db, tenant_ctx):
+async def test_one_shop_never_sees_another_shops_stock(db, make_tenant, tenant_ctx):
     from app.core.db import bind_tenant
-    from app.modules.identity.models import Tenant
 
     mine = tenant_ctx.tenant_id
     wh = await _warehouse(db, mine)
     v = await _variant(db, mine, "Private Jacket")
     await _stock(db, mine, wh, v, on_hand=0)
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other")
     await bind_tenant(db, other.id)
     result = await _run(db, other.id)
     assert result["summary"]["items"] == []

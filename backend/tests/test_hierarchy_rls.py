@@ -22,7 +22,7 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.identity.models import Location, Tenant, UserLocationAccess, Workspace
+from app.modules.identity.models import Location, UserLocationAccess, Workspace
 
 
 async def _rebind(session: AsyncSession, tenant_id: uuid.UUID) -> None:
@@ -184,7 +184,9 @@ async def test_location_access_is_self_or_tenant_owner(db: AsyncSession, tenant_
     assert stranger == [], "RLS — not the app filter — must hide the grant"
 
 
-async def test_non_owner_member_cannot_mint_a_workspace_grant(db: AsyncSession, tenant_ctx) -> None:
+async def test_non_owner_member_cannot_mint_a_workspace_grant(
+    db: AsyncSession, tenant_ctx, make_tenant
+) -> None:
     """H5: the tenant-bound WITH CHECK is owner-only (or a self-grant with a
     non-owner role) — a staff member cannot mint a grant for another user,
     and the owner cannot mint one for a workspace outside the tenant."""
@@ -244,9 +246,7 @@ async def test_non_owner_member_cannot_mint_a_workspace_grant(db: AsyncSession, 
 
     # ... and the owner cannot mint a grant for a workspace of another
     # tenant that this tenant never adopted.
-    other = Tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other")
     await _rebind(db, other.id)
     foreign_ws = Workspace(
         tenant_id=other.id, name="Foreign", slug=f"foreign-{uuid.uuid4().hex[:6]}"
@@ -274,7 +274,13 @@ async def test_create_workspace_grants_its_creator(db: AsyncSession, tenant_ctx)
     workspace (resolve_scope reads the grant, not the tenant row)."""
     from app.modules.identity.models import WorkspaceMembership
     from app.modules.identity.services.hierarchy import HierarchyService
+    from app.modules.settings.service import SettingsService
 
+    # fe2026120315: the tenant is born with its Main workspace, so creating
+    # a second one needs multi_branch on.
+    await SettingsService(db, tenant_ctx.tenant_id).set(
+        "organization.multi_branch", True, permissions=None
+    )
     ws = await HierarchyService.create_workspace(
         db,
         tenant_ctx.tenant_id,

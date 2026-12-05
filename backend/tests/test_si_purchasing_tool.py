@@ -289,16 +289,13 @@ async def test_facts_carry_the_money_numbers(db, tenant_ctx):
     assert {"purchased_total", "total_owed"} <= metrics
 
 
-async def test_one_shop_never_sees_another_shops_suppliers(db, tenant_ctx):
+async def test_one_shop_never_sees_another_shops_suppliers(db, make_tenant, tenant_ctx):
     from app.core.db import bind_tenant
-    from app.modules.identity.models import Tenant
 
     mine = tenant_ctx.tenant_id
     s = await _supplier(db, mine)
     await _order(db, mine, s, 1000)
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other")
     await bind_tenant(db, other.id)
     r = await _si_purchasing_summary(db, other.id, days=30)
     assert r["status"] == "no_data"
@@ -325,17 +322,16 @@ async def test_top_suppliers_are_ordered_whatever_order_they_were_created_in(db,
     ]
 
 
-async def test_a_name_clash_with_another_shops_supplier_cannot_leak_money(db, tenant_ctx):
+async def test_a_name_clash_with_another_shops_supplier_cannot_leak_money(
+    db, make_tenant, tenant_ctx
+):
     """A purchase order points at its own shop's supplier; the join must stay inside the tenant."""
     from app.core.db import bind_tenant
-    from app.modules.identity.models import Tenant
 
     mine = tenant_ctx.tenant_id
     s = await _supplier(db, mine, "Shared")
     await _order(db, mine, s, 1234)
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other")
     await bind_tenant(db, other.id)
     their = await _supplier(db, other.id, "Theirs")
     await _order(db, other.id, their, 55)

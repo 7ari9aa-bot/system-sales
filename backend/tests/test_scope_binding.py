@@ -29,7 +29,6 @@ from app.modules.identity.deps import (
 )
 from app.modules.identity.models import (
     Location,
-    Tenant,
     UserLocationAccess,
     Workspace,
     WorkspaceMembership,
@@ -118,10 +117,10 @@ async def test_resolve_scope_accepts_tenant_workspace(db: AsyncSession, tenant_c
     assert resolved == (ws.id, None)
 
 
-async def test_resolve_scope_refuses_foreign_workspace(db: AsyncSession, tenant_ctx) -> None:
-    other = Tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other")
-    db.add(other)
-    await db.flush()
+async def test_resolve_scope_refuses_foreign_workspace(
+    db: AsyncSession, tenant_ctx, make_tenant
+) -> None:
+    other = await make_tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other")
     await bind_tenant(db, other.id)
     foreign_ws = await _seed_workspace(db, other.id)
     await bind_tenant(db, tenant_ctx.tenant_id)
@@ -158,13 +157,11 @@ async def test_resolve_scope_accepts_standalone_workspace(db: AsyncSession, tena
 
 
 async def test_resolve_scope_accepts_workspace_that_owns_the_tenant(
-    db: AsyncSession, tenant_ctx
+    db: AsyncSession, tenant_ctx, make_tenant
 ) -> None:
     """A workspace born in another tenant is usable here when THIS tenant is
     one of its stores (``tenants.workspace_id``) — the multi-store case."""
-    other = Tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other")
     await bind_tenant(db, other.id)
     foreign_ws = await _seed_workspace(db, other.id)
     await _grant(db, foreign_ws, tenant_ctx.user.id)
@@ -182,7 +179,7 @@ async def test_resolve_scope_accepts_workspace_that_owns_the_tenant(
 
 
 async def test_resolve_scope_foreign_workspace_carries_workspace_unavailable_code(
-    db: AsyncSession, tenant_ctx
+    db: AsyncSession, tenant_ctx, make_tenant
 ) -> None:
     """The refusal is machine-readable: code `workspace_unavailable`, still a
     PermissionDeniedError (403) so every existing `pytest.raises` still holds.
@@ -191,9 +188,7 @@ async def test_resolve_scope_foreign_workspace_carries_workspace_unavailable_cod
     stored scope and showing the workspace picker — and must never key it off
     the prose message, which is Arabic on the wire.
     """
-    other = Tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other")
     await bind_tenant(db, other.id)
     foreign_ws = await _seed_workspace(db, other.id)
     await bind_tenant(db, tenant_ctx.tenant_id)
@@ -316,10 +311,10 @@ async def test_resolve_scope_refuses_location_outside_bound_workspace(
         )
 
 
-async def test_resolve_scope_refuses_foreign_tenant_location(db: AsyncSession, tenant_ctx) -> None:
-    other = Tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other")
-    db.add(other)
-    await db.flush()
+async def test_resolve_scope_refuses_foreign_tenant_location(
+    db: AsyncSession, tenant_ctx, make_tenant
+) -> None:
+    other = await make_tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other")
     await bind_tenant(db, other.id)
     foreign_ws = await _seed_workspace(db, other.id)
     foreign_loc = await _seed_location(db, foreign_ws)

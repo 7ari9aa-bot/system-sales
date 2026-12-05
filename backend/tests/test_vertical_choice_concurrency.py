@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.core.db import bind_tenant
 from app.core.security import hash_password
 from app.core.shop_type import APPAREL_STARTER_TREE, choose_vertical
-from app.modules.identity.models import Role, Tenant, TenantUser, User
+from app.modules.identity.models import Role, TenantUser, User
 
 RACERS = 8
 EXPECTED = len(APPAREL_STARTER_TREE) + sum(len(v) for v in APPAREL_STARTER_TREE.values())
@@ -37,9 +37,19 @@ async def committed_tenant(db_url):
             password_hash=hash_password("x-secret-pw"),
             full_name="V",
         )
-        tenant = Tenant(id=tenant_id, slug=f"v-{uuid.uuid4().hex[:8]}", name="VerticalRace")
-        s.add_all([tenant, user])
+        from tests._tenant_factory import make_tenant_row
+
+        s.add(user)
         await s.flush()
+        # fe2026120315: tenants.workspace_id is NOT NULL — the factory
+        # provisions the workspace first, owned by this user.
+        await make_tenant_row(
+            s,
+            tenant_id=tenant_id,
+            slug=f"v-{uuid.uuid4().hex[:8]}",
+            name="VerticalRace",
+            owner_user_id=user.id,
+        )
         await s.execute(sa.text("SELECT set_config('app.user_id', :u, true)"), {"u": str(user.id)})
         s.add(TenantUser(tenant_id=tenant_id, user_id=user.id, role_id=role.id))
         await s.commit()

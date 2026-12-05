@@ -20,17 +20,20 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+import sqlalchemy as sa
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from _bootstrap import session_factory  # noqa: E402
 
 from app.core.db import bind_tenant  # noqa: E402
+from app.core.ids import uuid7
 from app.core.model_registry import Base  # noqa: F401 — full metadata for FKs
 from app.modules.ai.agents.sales_intelligence.agent import run_sales_analysis
 from app.modules.analytics.evaluation.synthetic import Scenario, generate_store
 from app.modules.customers.models import Customer
-from app.modules.identity.models import Tenant
+from app.modules.identity.models import Tenant, User, Workspace
 from app.modules.orders.models import Order, OrderPayment, Shipment
 
 
@@ -100,10 +103,39 @@ async def main() -> int:
 
     factory = session_factory()
     async with factory() as session:
-        tenant = Tenant(name="SI Demo Tenant", slug=f"si-demo-{uuid.uuid4().hex[:8]}")
+        # fe2026120315: tenants.workspace_id is NOT NULL — the workspace is
+        # born standalone and back-linked after the tenant exists (the two
+        # rows reference each other). The owner user is needed for the RLS
+        # owner branch on the workspace INSERT.
+        owner = User(
+            email=f"si-demo-{uuid.uuid4().hex[:8]}@test.local",
+            password_hash="x",
+            full_name="SI Demo Owner",
+        )
+        session.add(owner)
+        await session.flush()
+        await session.execute(
+            sa.text("SELECT set_config('app.user_id', :u, true)"), {"u": str(owner.id)}
+        )
+        workspace = Workspace(
+            id=uuid7(),
+            tenant_id=None,
+            owner_user_id=owner.id,
+            name="SI Demo Main Workspace",
+            slug="main",
+        )
+        session.add(workspace)
+        await session.flush()
+        tenant = Tenant(
+            name="SI Demo Tenant",
+            slug=f"si-demo-{uuid.uuid4().hex[:8]}",
+            workspace_id=workspace.id,
+        )
         session.add(tenant)
         await session.flush()
         tenant_id = tenant.id
+        workspace.tenant_id = tenant_id
+        await session.flush()
         await bind_tenant(session, tenant_id)
 
         agent_id = await configure_agent(session, tenant_id, api_key=key)
