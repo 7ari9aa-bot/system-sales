@@ -288,7 +288,13 @@ async def test_deleted_transition_removes_tenant_and_all_its_data(db: AsyncSessi
     tenant.deletion_scheduled_at = datetime.now(UTC) - timedelta(days=1)
     await db.flush()
     deleted = await TenantLifecycleService.transition(
-        db, tenant_id, "deleted", reason="retention window over", waive_export=True
+        db,
+        tenant_id,
+        "deleted",
+        reason="retention window over",
+        waive_export=True,
+        # Sec-L4 (round 5): "deleted" is a platform-only target.
+        actor_is_platform_admin=True,
     )
     assert deleted.lifecycle_state == "deleted"
 
@@ -494,7 +500,7 @@ async def test_offboarding_delete_anonymises_audit_logs_instead_of_deleting_them
     await delete_tenant(db, tenant.id)
 
     # NULL-tenant audit rows are visible only to a platform-admin request
-    # (the audit SELECT policy); read the surviving row back as one.
+    # (the audit SELECT policy); read the surviving rows back as one.
     await db.execute(text("SELECT set_config('app.is_platform_admin', 'true', true)"))
     rows = (
         await db.execute(
@@ -502,8 +508,12 @@ async def test_offboarding_delete_anonymises_audit_logs_instead_of_deleting_them
             {"rid": str(tenant.id)},
         )
     ).all()
-    assert len(rows) == 1
-    assert rows[0][0] is None
+    # No exact count: the offboarding transition above writes its own
+    # tenant.lifecycle_changed audit row, so the surviving set is the
+    # seeded row PLUS the transition's row. The invariant is that every
+    # surviving row is anonymised (tenant_id NULL), not how many there are.
+    assert rows, "the tenant's audit rows were deleted instead of anonymised"
+    assert all(row[0] is None for row in rows)
 
 
 async def test_delete_tenant_refuses_an_unknown_tenant(db: AsyncSession) -> None:

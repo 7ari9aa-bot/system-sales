@@ -395,8 +395,11 @@ async def _admin_status_patch(
     # Production sets this GUC in get_current_user (deps.py) from the DB
     # user row; the ASGI override bypasses that, so set it the same way
     # here — without it the caller's session cannot even read the target
-    # tenant's row through RLS.
-    await db.execute(text("SELECT set_config('app.is_platform_admin', 'true', true)"))
+    # tenant's row through RLS. Session-level (not SET LOCAL): the test
+    # session runs with join_transaction_mode="create_savepoint", and a
+    # SET LOCAL value reverts at the first savepoint boundary — long
+    # before the request's audit INSERT needs it.
+    await db.execute(text("SELECT set_config('app.is_platform_admin', 'true', false)"))
     monkeypatch.setattr("app.core.break_glass.get_redis", lambda: fake_redis)
     token = await _seed_capability(fake_redis, tenant_id=target_id, user_id=tenant_ctx.user.id)
     app = _app_as_platform_admin(db, tenant_ctx)
@@ -442,14 +445,14 @@ async def test_admin_route_200_with_waive_export_true(
     ).scalar_one_or_none() is None
 
 
-async def test_admin_route_422_on_waive_export_yes_and_token_survives(
+async def test_admin_route_400_on_waive_export_yes_and_token_survives(
     db, tenant_ctx, monkeypatch, _fake_redis, app_sessions_on_test_connection
 ) -> None:
-    """Tests-M2 / Sec-L1: ?waive_export=yes is a 422, not a silent coerce —
+    """Tests-M2 / Sec-L1: ?waive_export=yes is a 400, not a silent coerce —
     and the request validation runs BEFORE the capability is consumed, so
     the one-shot token is still valid afterwards."""
     target_id = await _matured_offboarding_target(db)
-    await db.execute(text("SELECT set_config('app.is_platform_admin', 'true', true)"))
+    await db.execute(text("SELECT set_config('app.is_platform_admin', 'true', false)"))
     monkeypatch.setattr("app.core.break_glass.get_redis", lambda: _fake_redis)
     token = await _seed_capability(_fake_redis, tenant_id=target_id, user_id=tenant_ctx.user.id)
     app = _app_as_platform_admin(db, tenant_ctx)
@@ -459,7 +462,9 @@ async def test_admin_route_422_on_waive_export_yes_and_token_survives(
             params={"status": "deleted", "reason": "retention window over", "waive_export": "yes"},
             headers={"x-break-glass-token": token},
         )
-    assert resp.status_code == 422, resp.text
+    assert resp.status_code == 400, resp.text
+    # This app maps ValidationError to 400 (not FastAPI's 422): the
+    # handler's error envelope carries the validation_error code.
     assert await _fake_redis.exists(_bg._capability_key(token)) == 1
     row = (await db.execute(select(Tenant).where(Tenant.id == target_id))).scalar_one()
     assert row.lifecycle_state == "offboarding"

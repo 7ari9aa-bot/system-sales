@@ -263,7 +263,16 @@ def _rls_statements() -> list[str]:
             stmts.append(f"DROP POLICY IF EXISTS {policy} ON public.{audit};")
         stmts.append(
             f"CREATE POLICY {audit}_insert ON public.{audit} FOR INSERT "
-            f"WITH CHECK (tenant_id IS NULL OR tenant_id = {guard});"
+            f"WITH CHECK (tenant_id IS NULL OR tenant_id = {guard}"
+            # Round 5, Tests-M2: a DB-verified platform admin may write
+            # audit rows for ANY tenant. transition() writes its audit
+            # row through the caller's session, so the platform-admin
+            # break-glass route — which transitions a tenant the caller
+            # does not belong to — died at this INSERT on every
+            # cross-tenant transition and could never succeed. The
+            # security_events twin keeps the old check: its writer opens
+            # its own session bound to the event's tenant.
+            f"{' OR ' + admin_guard if audit == 'audit_logs' else ''});"
         )
         stmts.append(
             f"CREATE POLICY {audit}_tenant_read ON public.{audit} FOR SELECT "

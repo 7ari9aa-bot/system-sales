@@ -15,7 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import bind_tenant
-from app.modules.identity.service import AuthService
+from app.modules.identity.service import AuthService, TenantLifecycleService
 from app.modules.identity.services import offboarding
 from app.modules.identity.services.offboarding import (
     DELETION_MANIFEST,
@@ -212,6 +212,9 @@ async def test_delete_tenant_removes_rows_in_newly_fk_tables(db: AsyncSession) -
     )
     await db.flush()
 
+    # Sec-M3 (round 5): the guarded delete refuses an active tenant —
+    # move it to offboarding first, the way the lifecycle transition does.
+    await TenantLifecycleService.transition(db, tid, "offboarding", reason="test offboarding")
     summary = await delete_tenant(db, tid)
 
     assert summary["deleted"]["public.webhook_events"] == 1

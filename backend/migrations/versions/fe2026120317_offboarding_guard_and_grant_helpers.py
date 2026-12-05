@@ -34,7 +34,12 @@ Three changes, one migration (Step-3 review fix-ups, round 5):
    for the cases it can see, so a raw call cannot escalate either. Ranks
    mirror ``TenantService._ROLE_RANK`` (owner 3, manager 2, staff 1);
    a role code outside that map ranks 0 and can neither act nor be
-   assigned through this function.
+   assigned through this function. The target's role is read EFFECTIVE
+   — grant first, legacy ``tenant_users`` row as fallback, workspace
+   ``owner_user_id`` as a last resort — so a grant-less owner is still
+   recognised as the owner (the first version read only the grant, and
+   a manager could mint a staff grant over a grant-less owner through
+   the backstop).
 
 3. Sec-M1 — the invitee grant writer. The old WITH CHECK self-grant
    branch (fe2026120315) let any tenant member mint a non-owner workspace
@@ -230,6 +235,30 @@ _SET_MEMBER_ROLE_SQL = """
                    RAISE EXCEPTION
                        '_workspace_set_member_role: actor holds no grant on this workspace';
                END IF;
+               -- The target's EFFECTIVE role: the workspace grant first,
+               -- the legacy tenant_users row as fallback (the same read
+               -- resolve_effective_membership does), and the workspace's
+               -- recorded owner as a last resort. A target with NO grant
+               -- row at all must still be recognised as the owner — the
+               -- first version of this function only looked at the grant,
+               -- so a manager could mint a staff grant over a grant-less
+               -- owner and demote them through the backstop (caught by
+               -- test_manager_cannot_touch_the_owners_grant, round 5).
+               SELECT COALESCE(
+                   (SELECT r.code
+                      FROM public.workspace_memberships m
+                      JOIN public.roles r ON r.id = m.role_id
+                     WHERE m.workspace_id = p_workspace_id
+                       AND m.user_id = p_user_id),
+                   (SELECT r.code
+                      FROM public.tenant_users tu
+                      JOIN public.roles r ON r.id = tu.role_id
+                     WHERE tu.tenant_id = p_tenant_id
+                       AND tu.user_id = p_user_id),
+                   (SELECT 'owner' FROM public.workspaces w
+                     WHERE w.id = p_workspace_id
+                       AND w.owner_user_id = p_user_id)
+               ) INTO _target_code;
                IF NOT COALESCE(_actor_is_admin, false) THEN
                    IF p_user_id = p_actor_user_id THEN
                        RAISE EXCEPTION
@@ -256,11 +285,6 @@ _SET_MEMBER_ROLE_SQL = """
                            '_workspace_set_member_role: actor cannot assign a role '
                            'at or above their own rank';
                    END IF;
-                   SELECT r.code INTO _target_code
-                     FROM public.workspace_memberships m
-                     JOIN public.roles r ON r.id = m.role_id
-                    WHERE m.workspace_id = p_workspace_id
-                      AND m.user_id = p_user_id;
                    IF _target_code IS NOT NULL THEN
                        IF _target_code = 'owner' THEN
                            RAISE EXCEPTION
@@ -280,11 +304,6 @@ _SET_MEMBER_ROLE_SQL = """
                    -- A DB-verified platform admin may assign any role
                    -- (including owner), but ownership is still transferred,
                    -- not reassigned, even by an admin.
-                   SELECT r.code INTO _target_code
-                     FROM public.workspace_memberships m
-                     JOIN public.roles r ON r.id = m.role_id
-                    WHERE m.workspace_id = p_workspace_id
-                      AND m.user_id = p_user_id;
                    IF _target_code = 'owner' THEN
                        RAISE EXCEPTION
                            '_workspace_set_member_role: ownership is transferred, '
@@ -385,9 +404,66 @@ def upgrade() -> None:
         END $$;
         """
     )
+    # Round 5, Tests-M2 — audit_logs_insert admits a platform admin
+    # (discovered by the ASGI 200 test, pre-existing production bug):
+    # transition() writes its audit row through the caller's session, so
+    # the platform-admin break-glass route — which transitions a tenant
+    # the caller does not belong to — died at the audit INSERT on every
+    # cross-tenant transition and could never succeed. The old check
+    # admitted only tenant_id IS NULL or the BOUND tenant. The admin
+    # branch reuses the same admin_guard provision.py already uses for
+    # audit_logs_system_read (DB-verified via get_current_user, never
+    # trusted from the JWT). Kept identical in provision.py.
+    op.execute("DROP POLICY IF EXISTS audit_logs_insert ON public.audit_logs")
+    op.execute(
+        """
+        CREATE POLICY audit_logs_insert ON public.audit_logs FOR INSERT
+        WITH CHECK (tenant_id IS NULL
+                    OR tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid
+                    OR coalesce(current_setting('app.is_platform_admin', true), '') = 'true')
+        """
+    )
+    # Round 5, Tests-M2 — same bug, second half. The bulk of
+    # delete_tenant runs inside the SECURITY DEFINER guarded function
+    # (RLS bypassed), but the final DELETE FROM public.tenants runs as
+    # sales_app through tenants_bound_delete, which admitted only the
+    # BOUND tenant — so a cross-tenant delete silently matched zero
+    # rows and verify_no_orphans raised on the surviving tenant row.
+    # fd2026100410 gave the sibling tenants_bound_update the admin
+    # branch with the exact justification "keeps the §147 break-glass
+    # route alive"; the DELETE policy was left without it. Add the same
+    # branch here (admin_guard, DB-verified via get_current_user).
+    op.execute("DROP POLICY IF EXISTS tenants_bound_delete ON public.tenants")
+    op.execute(
+        """
+        CREATE POLICY tenants_bound_delete ON public.tenants FOR DELETE
+        USING (id = NULLIF(current_setting('app.tenant_id', true), '')::uuid
+               OR coalesce(current_setting('app.is_platform_admin', true), '') = 'true')
+        """
+    )
 
 
 def downgrade() -> None:
+    # The audit_logs_insert admin branch is a tightening of the 0317
+    # upgrade: restore the pre-0317 check (tenant_id IS NULL or the
+    # bound tenant) so a downgraded database behaves exactly as at 0316.
+    op.execute("DROP POLICY IF EXISTS audit_logs_insert ON public.audit_logs")
+    op.execute(
+        """
+        CREATE POLICY audit_logs_insert ON public.audit_logs FOR INSERT
+        WITH CHECK (tenant_id IS NULL
+                    OR tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+        """
+    )
+    # Same for tenants_bound_delete: restore the fd2026100410 original
+    # (bound tenant only, no admin branch).
+    op.execute("DROP POLICY IF EXISTS tenants_bound_delete ON public.tenants")
+    op.execute(
+        """
+        CREATE POLICY tenants_bound_delete ON public.tenants FOR DELETE
+        USING (id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+        """
+    )
     op.execute("DROP FUNCTION IF EXISTS public._workspace_grant_for_invitee(uuid, uuid, uuid, uuid)")
     op.execute(
         "DROP FUNCTION IF EXISTS "

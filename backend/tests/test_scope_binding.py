@@ -29,6 +29,7 @@ from app.modules.identity.deps import (
 )
 from app.modules.identity.models import (
     Location,
+    Role,
     UserLocationAccess,
     Workspace,
     WorkspaceMembership,
@@ -88,13 +89,37 @@ async def _seed_workspace(db: AsyncSession, tenant_id: uuid.UUID) -> Workspace:
     return ws
 
 
-async def _grant(db: AsyncSession, ws: Workspace, user_id: uuid.UUID) -> None:
+_USE_WS_TENANT = object()
+
+
+async def _grant(
+    db: AsyncSession,
+    ws: Workspace,
+    user_id: uuid.UUID,
+    tenant_id: uuid.UUID | None | object = _USE_WS_TENANT,
+) -> None:
     """The row IS the grant: account membership alone opens nothing (§151).
 
     Every acceptance test has to write it, because a workspace a user may not
     enter is refused with 403 even when the user belongs to the account.
+
+    The grant carries a real role (staff) and, by default, the workspace's
+    tenant: the round-5 Sec-M1 policy removed the self-grant branch, so a
+    role-less grant row for oneself no longer passes the WITH CHECK — and
+    a grant with no role was never a meaningful fixture here (scope
+    resolution only needs membership). ``tenant_id=None`` writes a
+    tenant-less grant, which only the workspace's owner may write (the
+    standalone-workspace branch of the policy).
     """
-    db.add(WorkspaceMembership(workspace_id=ws.id, user_id=user_id, tenant_id=ws.tenant_id))
+    staff = (await db.execute(sa.select(Role).where(Role.code == "staff"))).scalar_one()
+    db.add(
+        WorkspaceMembership(
+            workspace_id=ws.id,
+            user_id=user_id,
+            tenant_id=ws.tenant_id if tenant_id is _USE_WS_TENANT else tenant_id,
+            role_id=staff.id,
+        )
+    )
     await db.flush()
 
 
@@ -164,7 +189,15 @@ async def test_resolve_scope_accepts_workspace_that_owns_the_tenant(
     other = await make_tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other")
     await bind_tenant(db, other.id)
     foreign_ws = await _seed_workspace(db, other.id)
-    await _grant(db, foreign_ws, tenant_ctx.user.id)
+    # The grant is written as the workspace's owner (branch 2 of the
+    # policy: a tenant-less grant may only be written by the workspace's
+    # owner). The old test relied on the round-5-removed self-grant
+    # branch to mint this row for oneself on a foreign workspace; the
+    # membership itself is what resolve_scope reads, not the grant's
+    # tenant link.
+    foreign_ws.owner_user_id = tenant_ctx.user.id
+    await db.flush()
+    await _grant(db, foreign_ws, tenant_ctx.user.id, tenant_id=None)
     await bind_tenant(db, tenant_ctx.tenant_id)
     tenant_ctx.tenant.workspace_id = foreign_ws.id
     await db.flush()

@@ -45,7 +45,9 @@ async def _db_confdeltype(db: AsyncSession, table: str) -> str | None:
     row = (
         await db.execute(
             text(
-                "SELECT c.confdeltype FROM pg_constraint c "
+                # confdeltype is pg's internal "char": it comes back as
+                # bytes from asyncpg, so cast it to text to compare.
+                "SELECT c.confdeltype::text FROM pg_constraint c "
                 "JOIN pg_class t ON t.oid = c.conrelid "
                 "JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(c.conkey) "
                 "WHERE t.relname = :table AND a.attname = 'tenant_id' AND c.contype = 'f'"

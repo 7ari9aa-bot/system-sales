@@ -37,7 +37,7 @@ async def _register(db: AsyncSession, slug_prefix: str = "sweep") -> tuple:
         tenant_name=f"{slug_prefix} Tenant",
         tenant_slug=f"{slug_prefix}-{uuid.uuid4().hex[:8]}",
         email=email,
-        password="<redacted>",
+        password="sweep-test-password-1",
         full_name="Sweep Owner",
     )
     return user, tenant
@@ -94,38 +94,51 @@ async def test_sweep_keeps_an_existing_export_instead_of_writing_a_second(
 
 
 @pytest.fixture
-def _sweep_cleanup() -> dict:
+async def _sweep_cleanup() -> dict:
     """Remove the e2e test's COMMITTED setup rows for real, after the
     test transaction has rolled back. It must tear down LAST (so it is
     listed first in the test signature — fixtures tear down in reverse
     setup order): the sweep's run_once holds a FOR UPDATE lock on the
     tenant row until the test transaction ends, and any cleanup inside
-    the test itself would block on that lock. The purge runs against
-    the committed rows with the default export dir (the operational
-    location); the file it writes is the sweep's real export."""
+    the test itself would block on that lock. Async (not asyncio.run):
+    the teardown runs inside the test's event loop, and a second loop
+    cannot be started from it. The purge runs against the committed
+    rows with the default export dir (the operational location); the
+    file it writes is the sweep's real export.
+
+    The sweep itself does NOT run inside the test transaction:
+    retention_worker captured `SessionLocal` at import time (PEP 562
+    `__getattr__` in app/core/db.py resolves it once), so the
+    app_sessions_on_test_connection patch of get_sessionmaker never
+    reaches it — the sweep opens its own session on the app engine and
+    COMMITS the purge. That is the production behaviour (a worker's
+    purge must survive), and the test's assertions already prove it.
+    So the cleanup usually finds nothing left ("skipped / tenant is
+    missing") — that is the expected outcome, not a failure. It only
+    purges for real when the test died before the sweep ran."""
     holder: dict = {}
     yield holder
     target_id = holder.get("target_id")
     db_url = holder.get("db_url")
     if target_id is None or db_url is None:
         return
-    import asyncio
+    engine = create_async_engine(db_url, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.begin() as conn:
+            from sqlalchemy.ext.asyncio import async_sessionmaker
 
-    async def _purge() -> None:
-        engine = create_async_engine(db_url, connect_args={"statement_cache_size": 0})
-        try:
-            async with engine.begin() as conn:
-                from sqlalchemy.ext.asyncio import async_sessionmaker
-
-                factory = async_sessionmaker(bind=conn, expire_on_commit=False)
-                async with factory() as session:
-                    await bind_tenant(session, target_id)
-                    result = await OffboardingWorker.run_once(session, target_id)
+            factory = async_sessionmaker(bind=conn, expire_on_commit=False)
+            async with factory() as session:
+                await bind_tenant(session, target_id)
+                result = await OffboardingWorker.run_once(session, target_id)
+                if result["action"] == "skipped":
+                    # The sweep already committed the purge on its own
+                    # connection: nothing is left to clean up.
+                    assert "missing" in result["reason"], result
+                else:
                     assert result["action"] == "purged", result
-        finally:
-            await engine.dispose()
-
-    asyncio.run(_purge())
+    finally:
+        await engine.dispose()
 
 
 async def test_sweep_expired_end_to_end_purges_and_events_the_export(
@@ -211,7 +224,13 @@ async def test_export_omits_credential_material(db: AsyncSession, tmp_path: Path
 
     path = await record_data_export(db, tenant.id, storage_dir=tmp_path)
     blob = Path(path).read_text(encoding="utf-8")
+    export = json.loads(blob)
 
-    assert "refresh_tokens" not in blob
+    # The export NAMES the omitted tables (omitted_tables) on purpose —
+    # transparency about what was left out — so the table name itself
+    # legitimately appears in the file. What must not appear is any
+    # credential material, nor any refresh_tokens ROWS in the data.
+    assert "refresh_tokens" not in export["data"]
+    assert "refresh_tokens" in export["omitted_tables"]
     assert raw not in blob
     assert _hash_token(raw) not in blob

@@ -256,7 +256,14 @@ async def test_paying_unlocks_a_locked_tenant(db, lock_on) -> None:
     await lock_expired_trials(now=NOW)
     assert (await _state(db, tenant_id))[0] == "trial_expired"
 
-    await TenantLifecycleService.transition(db, tenant_id, "active")
+    await TenantLifecycleService.transition(
+        db,
+        tenant_id,
+        "active",
+        # Sec-L4 (round 5): "active" is a platform-only target — paying
+        # is the billing system's move, not a tenant admin's.
+        actor_is_platform_admin=True,
+    )
 
     assert await _state(db, tenant_id) == ("active", True)
 
