@@ -196,11 +196,11 @@ def _client() -> AsyncClient:
 def _stub_readers(monkeypatch: pytest.MonkeyPatch, seen: list[tuple], zones: list[Any]) -> None:
     """Replace the canonical readers with recorders of the window they were given."""
 
-    async def summary(session, tenant_id, *, since, until, timezone=None):  # noqa: ANN001
+    async def summary(session, tenant_id, *, since, until, timezone=None, zone=None, currency=None):  # noqa: ANN001
         seen.append((since, until))
         return dict(_SUMMARY)
 
-    async def series(session, tenant_id, *, since, until, timezone=None):  # noqa: ANN001
+    async def series(session, tenant_id, *, since, until, timezone=None, zone=None):  # noqa: ANN001
         seen.append((since, until))
         return []
 
@@ -215,6 +215,13 @@ def _stub_readers(monkeypatch: pytest.MonkeyPatch, seen: list[tuple], zones: lis
         zones.append(caller_timezone)
         return ResolvedTimezone("Africa/Cairo", source="tenant")
 
+    async def locale(session, tenant_id, caller_timezone=None):  # noqa: ANN001
+        # The overview route resolves zone + currency once and hands the pair
+        # down; the caller's ask is the one resolution, recorded like the old
+        # single-purpose one.
+        zones.append(caller_timezone)
+        return ResolvedTimezone("Africa/Cairo", source="tenant"), "EGP"
+
     async def currency(session, tenant_id):  # noqa: ANN001
         return "EGP"
 
@@ -223,6 +230,7 @@ def _stub_readers(monkeypatch: pytest.MonkeyPatch, seen: list[tuple], zones: lis
     monkeypatch.setattr(analytics_service, "stock_health", stock)
     monkeypatch.setattr(analytics_service, "compute_metric", metric)
     monkeypatch.setattr(analytics_service, "resolve_report_timezone", zone)
+    monkeypatch.setattr(analytics_service, "resolve_locale", locale)
     monkeypatch.setattr(analytics_router, "resolve_tenant_currency", currency)
 
 
@@ -443,23 +451,16 @@ async def test_the_summary_echoes_the_instant_it_bound_not_the_clock_it_was_hand
     be produced there too — and a window given in another offset must come back
     as the same instant, not as the caller's spelling."""
 
-    async def money(session, tenant_id, *, since, until):
-        return Decimal("100.00")
+    async def aggregates(session, tenant_id, *, since, until):  # noqa: ANN001
+        # The one combined aggregate the summary reads (gross, refunded, count).
+        return Decimal("100.00"), Decimal("0.00"), 1
 
-    async def count(session, tenant_id, *, since, until):
-        return 1
+    async def locale(session, tenant_id, caller_timezone=None):  # noqa: ANN001
+        # The zone + currency arrive in one lookup now, not two.
+        return ResolvedTimezone("Africa/Cairo", source="tenant"), "EGP"
 
-    async def currency(session, tenant_id):  # noqa: ANN001
-        return "EGP"
-
-    async def zone(session, tenant_id, caller_timezone=None):  # noqa: ANN001
-        return ResolvedTimezone("Africa/Cairo", source="tenant")
-
-    monkeypatch.setattr(analytics_service, "revenue", money)
-    monkeypatch.setattr(analytics_service, "refunded_amount", money)
-    monkeypatch.setattr(analytics_service, "orders_count", count)
-    monkeypatch.setattr(analytics_service, "resolve_report_timezone", zone)
-    monkeypatch.setattr(analytics_service, "resolve_tenant_currency", currency)
+    monkeypatch.setattr("app.modules.analytics.services.revenue._summary_aggregates", aggregates)
+    monkeypatch.setattr(analytics_service, "resolve_locale", locale)
 
     cairo = ZoneInfo("Africa/Cairo")
     summary = await analytics_service.revenue_summary(

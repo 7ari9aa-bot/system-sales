@@ -512,11 +512,29 @@ async def test_daily_orders_buckets_a_late_utc_sale_into_the_merchant_day(
 
     utc_day = instant.astimezone(UTC).date().isoformat()
     dubai_day = (instant + timedelta(hours=4)).date().isoformat()
-    assert {r["day"] for r in utc_rows} == {utc_day}
-    assert {r["day"] for r in local_rows} == {dubai_day}
+    # Zero-filled: a 30-day window returns every merchant day in it (30-31
+    # rows depending on where midnight falls), not only the days that sold.
+    # The sale still lands on its own day in each zone; the rest read zero.
     assert dubai_day != utc_day
-    assert local_rows[0]["orders"] == 1
-    assert Decimal(local_rows[0]["gross_revenue"]) == Decimal("70.00")
+    assert 30 <= len(utc_rows) <= 31
+    assert 30 <= len(local_rows) <= 31
+    by_utc = {r["day"]: r for r in utc_rows}
+    by_local = {r["day"]: r for r in local_rows}
+    assert utc_day in by_utc and dubai_day in by_local
+    assert by_utc[utc_day]["orders"] == 1
+    assert Decimal(by_utc[utc_day]["gross_revenue"]) == Decimal("70.00")
+    assert by_local[dubai_day]["orders"] == 1
+    assert Decimal(by_local[dubai_day]["gross_revenue"]) == Decimal("70.00")
+    assert all(
+        row["orders"] == 0 and Decimal(row["gross_revenue"]) == Decimal("0.00")
+        for day, row in by_utc.items()
+        if day != utc_day
+    )
+    assert all(
+        row["orders"] == 0 and Decimal(row["gross_revenue"]) == Decimal("0.00")
+        for day, row in by_local.items()
+        if day != dubai_day
+    )
 
 
 async def test_orders_summary_agrees_with_the_analytics_dashboard(

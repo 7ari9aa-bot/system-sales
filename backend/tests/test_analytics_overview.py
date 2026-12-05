@@ -164,14 +164,14 @@ def _refuse_declarations(where: str, *values: Any) -> None:
 def _stub_readers(monkeypatch: pytest.MonkeyPatch, calls: list[tuple]) -> None:
     """Replace the canonical readers with recorders — the router must ONLY call."""
 
-    async def summary(session, tenant_id, *, since, until, timezone=None):  # noqa: ANN001
-        _refuse_declarations("revenue_summary", since, until, timezone)
-        calls.append(("revenue_summary", tenant_id, since, until, timezone))
+    async def summary(session, tenant_id, *, since, until, timezone=None, zone=None, currency=None):  # noqa: ANN001
+        _refuse_declarations("revenue_summary", since, until, timezone, zone, currency)
+        calls.append(("revenue_summary", tenant_id, since, until, zone))
         return _summary()
 
-    async def series(session, tenant_id, *, since, until, timezone=None):  # noqa: ANN001
-        _refuse_declarations("daily_revenue_series", since, until, timezone)
-        calls.append(("daily_revenue_series", tenant_id, since, until, timezone))
+    async def series(session, tenant_id, *, since, until, timezone=None, zone=None):  # noqa: ANN001
+        _refuse_declarations("daily_revenue_series", since, until, timezone, zone)
+        calls.append(("daily_revenue_series", tenant_id, since, until, zone))
         return _series()
 
     async def stock(session, tenant_id, *, low_stock_threshold=2):  # noqa: ANN001
@@ -179,9 +179,21 @@ def _stub_readers(monkeypatch: pytest.MonkeyPatch, calls: list[tuple]) -> None:
         calls.append(("stock_health", tenant_id, low_stock_threshold))
         return _stock()
 
+    async def locale(session, tenant_id, caller_timezone=None):  # noqa: ANN001
+        # The router resolves the zone + currency ONCE and hands the pair down,
+        # so this is a lookup, not a figure — it is stubbed but not recorded in
+        # ``calls`` (the delegation test asserts the exact set of figure readers).
+        from app.modules.analytics.timekit import ResolvedTimezone
+
+        return (
+            ResolvedTimezone(caller_timezone or "Africa/Cairo", source="tenant"),
+            "EGP",
+        )
+
     monkeypatch.setattr(analytics_service, "revenue_summary", summary)
     monkeypatch.setattr(analytics_service, "daily_revenue_series", series)
     monkeypatch.setattr(analytics_service, "stock_health", stock)
+    monkeypatch.setattr(analytics_service, "resolve_locale", locale)
 
 
 def _money_calls(calls: list[tuple]) -> list[tuple]:
