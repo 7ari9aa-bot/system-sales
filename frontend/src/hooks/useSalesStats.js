@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { apiCached, peekCache } from "@/lib/api";
+import { apiCached, isWorkspaceUnavailableError, peekCache } from "@/lib/api";
 import { setRegionalConfig, useRegional } from "@/lib/regional";
 
 function overviewPath(timezone) {
@@ -40,6 +40,11 @@ export default function useSalesStats() {
   const [dashboardError, setDashboardError] = useState("");
   const [dashboardAttempt, setDashboardAttempt] = useState(0);
   const [overviewAttempt, setOverviewAttempt] = useState(0);
+  // The stored workspace/branch scope was refused by the server (stale scope
+  // from a previous account, or a grant that no longer exists). api() already
+  // cleared the stored scope; the dashboard must show ONE picker state for
+  // this, never the raw 403 on every card — see WorkspaceUnavailableNotice.
+  const [workspaceUnavailable, setWorkspaceUnavailable] = useState(false);
   const { country } = useRegional();
   const timezone = dash?.orders?.timezone || country.timezone;
   const path = useMemo(() => overviewPath(timezone), [timezone]);
@@ -59,6 +64,7 @@ export default function useSalesStats() {
     const cached = peekCache("/analytics/dashboard");
     if (cached) setDash(cached);
     setDashboardError("");
+    setWorkspaceUnavailable(false);
     apiCached("/analytics/dashboard")
       .then((d) => {
         if (!alive) return;
@@ -67,7 +73,14 @@ export default function useSalesStats() {
       })
       .catch((error) => {
         if (!alive) return;
-        setDashboardError(error?.message || "Could not load dashboard data");
+        // A refused scope is not a failed read: the cards must not render
+        // the 403 text (or retry it) — the dashboard shows the picker state.
+        if (isWorkspaceUnavailableError(error)) {
+          setWorkspaceUnavailable(true);
+          setDashboardError("");
+        } else {
+          setDashboardError(error?.message || "Could not load dashboard data");
+        }
       });
     return () => {
       alive = false;
@@ -84,7 +97,12 @@ export default function useSalesStats() {
       .catch((error) => {
         if (!alive) return;
         setOverviewState({ path, data: null });
-        setOverviewFailure({ path, error: error?.message || "Could not load sales overview" });
+        if (isWorkspaceUnavailableError(error)) {
+          setWorkspaceUnavailable(true);
+          setOverviewFailure({ path, error: "" });
+        } else {
+          setOverviewFailure({ path, error: error?.message || "Could not load sales overview" });
+        }
       });
     return () => {
       alive = false;
@@ -110,6 +128,15 @@ export default function useSalesStats() {
   }, [prevPath]);
 
   return useMemo(() => {
+    if (workspaceUnavailable) {
+      return {
+        workspaceUnavailable: true,
+        dashboardError: "",
+        overviewError: "",
+        retryDashboard,
+        retryOverview,
+      };
+    }
     if (!dash) {
       return dashboardError
         ? { dashboardError, retryDashboard, overviewError, retryOverview }
@@ -139,8 +166,9 @@ export default function useSalesStats() {
       overviewLoading: overview == null && !overviewError,
       overviewError,
       dashboardError,
+      workspaceUnavailable: false,
       retryDashboard,
       retryOverview,
     };
-  }, [dash, overview, previous, prevPath, dashboardError, overviewError, retryDashboard, retryOverview]);
+  }, [dash, overview, previous, prevPath, dashboardError, overviewError, workspaceUnavailable, retryDashboard, retryOverview]);
 }
