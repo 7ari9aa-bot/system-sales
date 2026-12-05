@@ -48,7 +48,9 @@
       // The popular links used to hardcode /eg/ar/ even for a visitor on
       // /sa/en/... — derive the country/language from the requested URL
       // (/{country}/{lang}/... or legacy /{lang}/...), falling back to
-      // eg/ar. The hrefs above are the no-JS fallback.
+      // eg/ar. The hrefs above are the no-JS fallback. The visible copy
+      // is Arabic-only in the markup, so swap it too: an English visitor
+      // otherwise reads an Arabic page under English links.
       (function () {
         var parts = window.location.pathname.split('/').filter(Boolean);
         var country = 'eg', lang = 'ar';
@@ -57,10 +59,44 @@
         } else if (parts[0] === 'ar' || parts[0] === 'en') {
           lang = parts[0];
         }
+        var STRINGS = {
+          ar: {
+            title: 'الصفحة غير موجودة | FIHRIST',
+            heading: 'الصفحة غير موجودة',
+            sub: 'قد يكون الرابط غير صحيح أو أن الصفحة نُقلت.',
+            cta: 'العودة إلى الصفحة الرئيسية',
+            popular: 'صفحات شائعة',
+            links: ['المنصة', 'الميزات', 'الأسعار', 'تحميل التطبيق', 'الدعم', 'تواصل مع المبيعات'],
+          },
+          en: {
+            title: 'Page not found | FIHRIST',
+            heading: 'Page not found',
+            sub: 'The link may be wrong or the page may have moved.',
+            cta: 'Back to the homepage',
+            popular: 'Popular pages',
+            links: ['Platform', 'Features', 'Pricing', 'Download the app', 'Support', 'Contact sales'],
+          },
+        };
+        var s = STRINGS[lang];
         document.documentElement.lang = lang;
-        document.querySelectorAll('nav a[data-route]').forEach(function (a) {
-          a.href = '/' + country + '/' + lang + '/' + a.getAttribute('data-route');
-        });
+        document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+        document.title = s.title;
+        var h1 = document.querySelector('h1');
+        if (h1) h1.textContent = s.heading;
+        var sub = document.querySelector('main p:not(.code)');
+        if (sub) sub.textContent = s.sub;
+        var cta = document.querySelector('a.cta');
+        if (cta) cta.textContent = s.cta;
+        var nav = document.querySelector('nav');
+        if (nav) {
+          nav.setAttribute('aria-label', s.popular);
+          var navTitle = nav.querySelector('p');
+          if (navTitle) navTitle.textContent = s.popular;
+          nav.querySelectorAll('a[data-route]').forEach(function (a, i) {
+            a.href = '/' + country + '/' + lang + '/' + a.getAttribute('data-route');
+            if (s.links[i]) a.textContent = s.links[i];
+          });
+        }
       })();
     </script>
   </body>

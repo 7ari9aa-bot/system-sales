@@ -111,7 +111,7 @@ export default function ContactSales({ locale }) {
             <label>{tx(c('ملاحظة قصيرة', 'A short note'), locale)}
               <textarea rows={3} placeholder={tx(c('ما الذي تريد أن تراه في الجلسة؟', 'What should we cover?'), locale)} value={note} onChange={(event) => setNote(event.target.value)} />
             </label>
-            {status === 'error' && <p role="alert">{error}</p>}
+            {error && <p role="alert">{error}</p>}
             <button className="btn btn-primary" type="submit" disabled={status === 'sending'}>
               {status === 'sending'
                 ? tx(c('جارٍ الإرسال…', 'Sending…'), locale)

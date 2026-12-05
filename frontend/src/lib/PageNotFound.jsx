@@ -20,7 +20,13 @@ const POPULAR_LINKS = [
 ];
 
 export default function PageNotFound() {
-  const isEn = resolveLocalizedPath(window.location.pathname).locale === "en";
+  const resolved = resolveLocalizedPath(window.location.pathname);
+  const isEn = resolved.locale === "en";
+  // Popular links (and home) must keep the visitor's market: a bare
+  // /product drops an /sa/en/ visitor onto the Arabic page. Country is
+  // null only on '/' (the selector, never a 404) — fall back to eg.
+  const prefix = `/${resolved.country || "eg"}/${resolved.locale}`;
+  const homeHref = prefix;
   // The two strings come from the URL locale too, not from useT(): the
   // dashboard i18n reads localStorage, so an English URL with an Arabic
   // stored preference would otherwise render an Arabic title under
@@ -31,7 +37,7 @@ export default function PageNotFound() {
   return (
     <div className="min-h-screen bg-[#0A0B0C] text-white">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
-        <Link to="/" className="text-lg font-bold tracking-tight">
+        <Link to={homeHref} className="text-lg font-bold tracking-tight">
           FIHRIST <span className="text-[#A8D8C0]">فهرست</span>
         </Link>
         <a href="mailto:support@fihrist.world" className="text-sm text-[#C6D9D4] hover:underline">
@@ -41,7 +47,7 @@ export default function PageNotFound() {
       <main className="mx-auto max-w-6xl px-6 py-16 text-center">
         <div className="font-display text-[64px] font-bold leading-none tracking-tight">404</div>
         <p className="mt-3 text-[16px] text-[#C6D9D4]">{title}</p>
-        <Link to="/" className="mt-6 inline-flex rounded-full bg-[#4F6B5E] px-6 py-3 text-sm font-medium text-white hover:bg-[#3B5347]">
+        <Link to={homeHref} className="mt-6 inline-flex rounded-full bg-[#4F6B5E] px-6 py-3 text-sm font-medium text-white hover:bg-[#3B5347]">
           {back}
         </Link>
         <div className="mx-auto mt-14 max-w-2xl">
@@ -50,7 +56,7 @@ export default function PageNotFound() {
             {POPULAR_LINKS.map((link) => (
               <Link
                 key={link.href}
-                to={link.href}
+                to={`${prefix}${link.href}`}
                 className="rounded-full border border-white/20 px-4 py-2 text-sm text-white hover:border-white/50"
               >
                 {pick(link)}

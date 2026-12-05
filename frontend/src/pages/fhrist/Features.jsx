@@ -49,7 +49,7 @@ const groups = [
     title: c('عميل واحد، سجل واحد.', 'One customer, one record.'),
     body: c('محادثات وسجل وقيمة.', 'Conversations, record, and value.'),
     items: [
-      { icon: MessagesSquare, title: c('صندوق محادثات موحد', 'Unified inbox'), body: c('واتساب وماسنجر وإنستجرام وشات الموقع في قائمة واحدة.', 'WhatsApp, Messenger, Instagram, and web chat in a single list.'), href: '/conversations' },
+      { icon: MessagesSquare, title: c('صندوق محادثات موحد', 'Unified inbox'), body: c('واتساب وماسنجر وإنستجرام وتيليجرام وشات الموقع في قائمة واحدة.', 'WhatsApp, Messenger, Instagram, Telegram, and web chat in a single list.'), href: '/conversations' },
       { icon: UserRound, title: c('سجل عميل 360°', '360° customer record'), body: c('محادثاته وطلباته ومنتجاته وملاحظاته في صفحة واحدة.', 'Conversations, orders, products, and notes on one page.'), href: '/context' },
       { icon: HeartHandshake, title: c('قيمة العميل (LTV)', 'Customer lifetime value'), body: c('اعرف من اشترى ومن توقف، وقيمة كل عميل لمتجرك.', 'See who bought, who went quiet, and what each customer is worth to your store.'), href: '/context' },
     ],
@@ -69,7 +69,7 @@ const groups = [
     title: c('لا محادثة بلا مسؤول، ولا تغيير بلا سجل.', 'No conversation without an owner, no change without a record.'),
     body: c('متابعة وصلاحيات وتدقيق.', 'Follow-up, permissions, and audit.'),
     items: [
-      { icon: BellRing, title: c('قواعد متابعة وتذكيرات', 'Follow-up rules and reminders'), body: c('ذكّر الفريق بمهام المتابعة والتذكيرات التي يحددها.', 'Remind the team of the follow-up tasks and reminders you set.'), href: '/automation' },
+      { icon: BellRing, title: c('قواعد متابعة وتذكيرات', 'Follow-up rules and reminders'), body: c('ذكّر الفريق بمهام المتابعة والتذكيرات التي تحددها.', 'Remind the team of the follow-up tasks and reminders you set.'), href: '/automation' },
       { icon: ShieldCheck, title: c('صلاحيات وسجل تدقيق', 'Permissions and audit log'), body: c('حدد من يرى ماذا ويفعل ماذا، وراجع سجل تدقيق الأنشطة.', 'Decide who sees and does what, and review an audit log of activities.'), href: '/security' },
       { icon: Store, title: c('فروع ومواقع', 'Branches and locations'), body: c('أدر فروعًا متعددة بمخزون وصلاحيات لكل فرع.', 'Run multiple branches with stock and permissions per branch.'), href: '/security' },
     ],
@@ -86,6 +86,7 @@ export default function Features({ locale }) {
         body={c('كاشير ومخزون ومشتريات ومحادثات وعملاء وذكاء اصطناعي وتقارير — مربوطة بمسار بيع واحد من سؤال العميل إلى المتابعة.', 'Cashier, inventory, purchasing, conversations, customers, AI, and reports — connected in one sales journey from a customer question to follow-up.')}
         icon={Layers3}
         footLabel={c('الميزات', 'Features')}
+        numbered={false}
         steps={[
           c('كاشير ومخزون', 'Cashier and inventory'),
           c('محادثات وعملاء', 'Conversations and customers'),

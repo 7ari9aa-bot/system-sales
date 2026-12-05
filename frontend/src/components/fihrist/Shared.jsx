@@ -175,7 +175,7 @@ export function ProductFrame({ variant = 'inbox', locale }) {
   )
 }
 
-export function Workflow({ locale, compact = false, steps: customSteps = null, descs: customDescs = null }) {
+export function Workflow({ locale, compact = false, steps: customSteps = null, descs: customDescs = null, numbered = true }) {
   const defaultSteps = locale === 'ar'
     ? ['ابدأ من سؤال العميل', 'اربط العميل بالمنتج', 'سجّل الطلب والبيع', 'حدّث المخزون بما بيع وما بقي', 'تابع الخطوة التالية واقرأ الأداء']
     : ['Start with a customer question', 'Connect the customer and product', 'Record the order and sale', 'Update inventory with what sold and what remains', 'Follow up and review performance']
@@ -186,13 +186,13 @@ export function Workflow({ locale, compact = false, steps: customSteps = null, d
   const descs = customDescs || defaultDescs
   const localized = (value) => (typeof value === 'string' ? value : tx(value, locale))
   return (
-    <div className={`workflow ${compact ? 'compact' : ''}`}>
+    <div className={`workflow ${compact ? 'compact' : ''} ${numbered ? '' : 'plain'}`}>
       {steps.map((step, i) => (
         <div className="workflow-step" key={i}>
-          <span className="step-number">0{i + 1}</span>
+          {numbered && <span className="step-number">0{i + 1}</span>}
           <span>{localized(step)}</span>
           {!compact && <small className="step-desc">{localized(descs[i])}</small>}
-          {i < steps.length - 1 && <span className="step-line" />}
+          {numbered && i < steps.length - 1 && <span className="step-line" />}
         </div>
       ))}
     </div>
@@ -201,13 +201,13 @@ export function Workflow({ locale, compact = false, steps: customSteps = null, d
 
 
 
-export function PrincipleCard({ icon: Icon, locale, title = null, steps = null, descs = null, footLabel = null }) {
+export function PrincipleCard({ icon: Icon, locale, title = null, steps = null, descs = null, footLabel = null, numbered = true }) {
   return (
     <div className="principle-card">
       <span className="principle-mark"><Icon size={26}/></span>
       <DemoBadge locale={locale}/>
       {title && <h3>{tx(title, locale)}</h3>}
-      <Workflow locale={locale} compact steps={steps} descs={descs}/>
+      <Workflow locale={locale} compact steps={steps} descs={descs} numbered={numbered}/>
       <div className="principle-foot">
         <span>{tx(footLabel || c('مسار البيع', 'Sales journey'), locale)}</span>
         <span className="tag teal">{tx(c('توضيحي', 'Illustrative'), locale)}</span>
@@ -218,7 +218,7 @@ export function PrincipleCard({ icon: Icon, locale, title = null, steps = null, 
 
 // `legal` drops the decorative sales-journey card (its "Illustrative" badges do not belong on a
 // privacy policy or terms page).
-export function DetailHero({ locale, kicker, title, body, icon: Icon, variant, ctaLabel, ctaHref, legal = false, steps = null, descs = null, footLabel = null }) {
+export function DetailHero({ locale, kicker, title, body, icon: Icon, variant, ctaLabel, ctaHref, legal = false, steps = null, descs = null, footLabel = null, numbered = true }) {
   return (
     <section className="detail-hero">
       <div className="container detail-grid">
@@ -234,7 +234,7 @@ export function DetailHero({ locale, kicker, title, body, icon: Icon, variant, c
         {!legal && <div className="detail-visual">
           {variant
             ? <ProductFrame locale={locale} variant={variant}/>
-            : <PrincipleCard icon={Icon} locale={locale} steps={steps} descs={descs} footLabel={footLabel} />}
+            : <PrincipleCard icon={Icon} locale={locale} steps={steps} descs={descs} footLabel={footLabel} numbered={numbered} />}
         </div>}
       </div>
     </section>
