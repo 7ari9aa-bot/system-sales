@@ -129,10 +129,10 @@ async def test_workspace_foreign_tenant_is_404_not_leak(
     ws_out = sa.text(
         "INSERT INTO workspaces (id, tenant_id, name, slug, is_active, "
         "created_at, updated_at, owner_user_id)"
-        " VALUES (:id, :t, 'Foreign', 'foreign', true, now(), now())"
+        " VALUES (:id, :t, 'Foreign', 'foreign', true, now(), now(), :o)"
     )
     foreign_id = uuid.uuid4()
-    await db.execute(ws_out, {"id": foreign_id, "t": other.id})
+    await db.execute(ws_out, {"id": foreign_id, "t": other.id, "o": tenant_ctx.user.id})
     await bind_tenant(db, tenant_ctx.tenant_id)
 
     app = _app(_make_ctx(db, tenant_ctx, ALL_PERMS))
