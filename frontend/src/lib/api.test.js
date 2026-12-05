@@ -271,3 +271,40 @@ describe("apiCached()", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("prefetchDashboard()", () => {
+  // The prefetch must warm the EXACT key the dashboard hook requests, or it
+  // is a wasted duplicate: the hook asks for the overview bucketed in the
+  // store's zone, so a prefetch without the timezone never matches.
+  async function flushPrefetch() {
+    // prefetchDashboard fires apiCached without awaiting it; flush the
+    // microtask chain so every fetch has started (fake timers stay on).
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+  }
+
+  it("prefetches the overview with the stored country's timezone", async () => {
+    const fetchMock = vi.fn(async () => json(200, {}));
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("window", {
+      location: { origin: "http://localhost" },
+      localStorage: { getItem: (key) => (key === "salesos.country" ? "SA" : null) },
+    });
+    const { prefetchDashboard } = await load();
+    prefetchDashboard();
+    await flushPrefetch();
+    const urls = fetchMock.mock.calls.map(([url]) => String(url));
+    expect(urls).toContain("/api/v1/analytics/overview?days=30&timezone=Asia%2FRiyadh");
+    expect(urls).toHaveLength(5);
+    expect(urls.some((u) => u.includes("/analytics/summary"))).toBe(false);
+  });
+
+  it("falls back to Africa/Cairo when no country is stored", async () => {
+    const fetchMock = vi.fn(async () => json(200, {}));
+    vi.stubGlobal("fetch", fetchMock);
+    const { prefetchDashboard } = await load();
+    prefetchDashboard();
+    await flushPrefetch();
+    const urls = fetchMock.mock.calls.map(([url]) => String(url));
+    expect(urls).toContain("/api/v1/analytics/overview?days=30&timezone=Africa%2FCairo");
+  });
+});
