@@ -383,7 +383,7 @@
 .principle-card h3{color:#fff}
 .principle-card .workflow-step{color:#fff}
 .principle-card .step-number{color:#A8D8C0}
-.principle-card .step-desc{color:#C6D9D4}
+.principle-card .demo-badge{color:#e9c4ae}
 .principle-mark{width:48px;height:48px;display:grid;place-items:center;background:rgba(255,255,255,.12);color:#fff;border-radius:10px}
 .principle-foot{display:flex;align-items:center;justify-content:space-between;padding-top:18px;border-top:1px solid rgba(255,255,255,.15);font:600 11px Inter,sans-serif;color:#C6D9D4}.detail-points article{background:rgba(255,255,255,.34);transition:transform .25s ease,border-color .25s ease,background-color .25s ease}.detail-points article:hover{transform:translateY(-4px);background:rgba(255,255,255,.64);border-color:#abc4b8}.point-index{color:var(--coral)}.section-dark{background:#0A1A17}
 .app.theme-dark .section-dark{background:#0A1A17}.pricing-toolbar{display:flex;align-items:end;justify-content:space-between;gap:24px;padding:18px 0 26px}.pricing-toolbar strong{display:block;margin-top:7px;font:600 20px var(--display)}.billing-toggle{display:inline-flex;gap:3px;padding:4px;background:#dfe6df;border-radius:10px}.billing-toggle button{padding:8px 13px;border-radius:7px;color:#60746e;font-size:11px}.billing-toggle button.active{background:#f8f6f0;color:var(--teal-dark);box-shadow:0 2px 7px rgba(23,53,54,.1)}.billing-toggle em{display:inline-block;margin-inline-start:5px;color:#ad684e;font-size:9px;font-style:normal}.pricing-note{display:flex;align-items:center;gap:10px;background:#fff4ec;border:1px solid rgba(232,120,95,.45);border-radius:8px;padding:12px 14px;font-size:12px;color:var(--coral);margin-bottom:24px}
@@ -392,7 +392,7 @@
 @media(max-width:950px){.pricing-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:720px){.pricing-grid{grid-template-columns:1fr}}
 .plan-kicker{font:700 11px Inter,sans-serif;color:var(--teal);letter-spacing:.06em;text-transform:uppercase;display:block;margin-bottom:8px}
-.price{font:700 36px var(--display);color:var(--ink);margin:8px 0 16px;display:flex;align-items:baseline;gap:6px}
+.price{font:700 36px var(--display);color:var(--ink);margin:8px 0 16px;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px}
 .price small{font:600 11px Inter,sans-serif;color:var(--muted);font-weight:400}
 .price-card{border:1px solid var(--line);background:rgba(255,255,255,.37);border-radius:10px;padding:28px;display:flex;flex-direction:column}
 .price-card h3{font-size:22px;margin:0 0 4px}
@@ -959,6 +959,7 @@ html[lang="en"] .app :where(h1,h2,h3,h4,p,li,small,b,strong,label,option,.kicker
 .app.theme-dark :is(.contact-form input, .contact-form select, .contact-form textarea) { color: var(--ink); border-color: var(--line); }
 .app.theme-dark :is(.contact-form input, .contact-form textarea)::placeholder { color: #AAB6AF; }
 .app.theme-dark .principle-card { background: linear-gradient(145deg, #304139, #26332D); box-shadow: 0 18px 46px rgba(7, 13, 10, .24); }
+.app.theme-dark .principle-card .demo-badge{color:#e9c4ae}
 .app.theme-dark .principle-foot { border-color: var(--line); color: #B1BCB5; }
 .app.theme-dark .theme-switch,
 .app.theme-dark .lang-switch,
