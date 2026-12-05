@@ -4,7 +4,7 @@
 // contact-sales plan, never a 0.0 price.
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { featureBullets } from './Pricing.jsx'
+import { featureBullets, formatCount } from './Pricing.jsx'
 
 const src = readFileSync(new URL('./Pricing.jsx', import.meta.url), 'utf8')
 
@@ -41,9 +41,38 @@ describe('featureBullets', () => {
       ar,
     )
     expect(bullets).toHaveLength(3)
-    expect(bullets.join(' ')).toContain('5')
-    expect(bullets.join(' ')).toContain('2')
+    expect(bullets.join(' ')).toContain('5 مستخدمين')
+    // 2 uses the Arabic dual, so no numeral "2" appears in the bullet.
+    expect(bullets.join(' ')).toContain('مساعدا ذكاء اصطناعي')
     expect(bullets.join(' ')).toContain('واتساب')
+  })
+
+  it('uses correct Arabic number grammar for users and AI agents (B4)', () => {
+    // 1: singular + "واحد"; 3-10: plural; 11+: singular accusative.
+    expect(featureBullets({ max_users: 1 }, ar)).toEqual(['مستخدم واحد'])
+    expect(featureBullets({ max_users: 3 }, ar)).toEqual(['3 مستخدمين'])
+    expect(featureBullets({ max_users: 5 }, ar)).toEqual(['5 مستخدمين'])
+    expect(featureBullets({ max_users: 15 }, ar)).toEqual(['15 مستخدمًا'])
+    expect(featureBullets({ max_users: 40 }, ar)).toEqual(['40 مستخدمًا'])
+    expect(featureBullets({ ai_agents: 1 }, ar)).toEqual(['مساعد ذكاء اصطناعي واحد'])
+    expect(featureBullets({ ai_agents: 3 }, ar)).toEqual(['3 مساعدي ذكاء اصطناعي'])
+    expect(featureBullets({ ai_agents: 5 }, ar)).toEqual(['5 مساعدي ذكاء اصطناعي'])
+    expect(featureBullets({ ai_agents: 15 }, ar)).toEqual(['15 مساعد ذكاء اصطناعي'])
+    expect(featureBullets({ ai_agents: 40 }, ar)).toEqual(['40 مساعد ذكاء اصطناعي'])
+    // English: 1 singular, anything else plural (was "1 AI Agents").
+    expect(featureBullets({ max_users: 1 }, 'en')).toEqual(['1 Team Member'])
+    expect(featureBullets({ max_users: 15 }, 'en')).toEqual(['15 Team Members'])
+    expect(featureBullets({ ai_agents: 1 }, 'en')).toEqual(['1 AI Agent'])
+    expect(featureBullets({ ai_agents: 40 }, 'en')).toEqual(['40 AI Agents'])
+  })
+
+  it('formatCount covers the dual and the 10/11 boundary', () => {
+    const users = { one: 'مستخدم واحد', two: 'مستخدمان', few: 'مستخدمين', many: 'مستخدمًا' }
+    const en = { one: 'Team Member', other: 'Team Members' }
+    expect(formatCount(2, users, en, ar)).toBe('مستخدمان')
+    expect(formatCount(10, users, en, ar)).toBe('10 مستخدمين')
+    expect(formatCount(11, users, en, ar)).toBe('11 مستخدمًا')
+    expect(formatCount(2, users, en, 'en')).toBe('2 Team Members')
   })
 
   it('renders null as unlimited and * as all channels', () => {

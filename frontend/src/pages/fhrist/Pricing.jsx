@@ -20,6 +20,29 @@ const CHANNEL_LABELS = {
   webchat: { ar: 'شات الموقع', en: 'Web chat' },
 };
 
+// Arabic count grammar (B4): 1 takes the singular + "واحد", 2 the dual,
+// 3-10 the plural, 11+ the singular accusative. English: 1 singular,
+// anything else plural. The old bullets wrote "3 مستخدم" and "1 AI Agents".
+// ar: { one: full "noun + واحد" phrase, two: dual, few: 3-10 plural,
+// many: 11+ singular accusative }; en: { one: singular, other: plural }.
+// Exported for tests: the grammar rules are the B4 contract.
+export function formatCount(n, ar, en, locale) {
+  if (locale !== 'ar') return `${n} ${n === 1 ? en.one : en.other}`
+  if (n === 1) return ar.one
+  if (n === 2) return ar.two
+  if (n >= 3 && n <= 10) return `${n} ${ar.few}`
+  return `${n} ${ar.many}`
+}
+
+const USERS_COUNT = {
+  ar: { one: 'مستخدم واحد', two: 'مستخدمان', few: 'مستخدمين', many: 'مستخدمًا' },
+  en: { one: 'Team Member', other: 'Team Members' },
+}
+const AI_AGENTS_COUNT = {
+  ar: { one: 'مساعد ذكاء اصطناعي واحد', two: 'مساعدا ذكاء اصطناعي', few: 'مساعدي ذكاء اصطناعي', many: 'مساعد ذكاء اصطناعي' },
+  en: { one: 'AI Agent', other: 'AI Agents' },
+}
+
 // Plan.features is a dict of limits (F2): render each limit as a real
 // bullet. `null` means unlimited; `channels: "*"` means every channel.
 // Unknown keys are entitlement internals, not marketing copy, so they are
@@ -35,14 +58,14 @@ export function featureBullets(features, locale) {
     bullets.push(
       features.max_users == null
         ? isAr ? 'مستخدمون بلا حد' : 'Unlimited users'
-        : isAr ? `${features.max_users} مستخدم` : `${features.max_users} Team Members`
+        : formatCount(features.max_users, USERS_COUNT.ar, USERS_COUNT.en, locale)
     );
   }
   if ('ai_agents' in features) {
     bullets.push(
       features.ai_agents == null
         ? isAr ? 'مساعدو ذكاء اصطناعي بلا حد' : 'Unlimited AI Agents'
-        : isAr ? `${features.ai_agents} مساعد ذكاء اصطناعي` : `${features.ai_agents} AI Agents`
+        : formatCount(features.ai_agents, AI_AGENTS_COUNT.ar, AI_AGENTS_COUNT.en, locale)
     );
   }
   if ('channels' in features) {
