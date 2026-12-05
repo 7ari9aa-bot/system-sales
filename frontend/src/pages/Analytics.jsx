@@ -213,9 +213,22 @@ export default function Analytics() {
                 {formatCurrency(estimatedProfit)}
               </div>
               <div className="text-[11.5px] text-emerald-600 dark:text-emerald-400 font-medium">
-                {refundRate === null
-                  ? (isAr ? "لا توجد مبيعات بعد لحساب نسبة المرتجعات" : "No sales yet to measure a return rate")
-                  : (isAr ? `نسبة المرتجعات: ${refundRate}%` : `Return rate: ${refundRate}%`)}
+                {!live || live.overviewLoading
+                  ? (isAr ? "جارٍ التحميل…" : "Loading…")
+                  : live.overviewError
+                    ? (
+                      <span>
+                        {isAr ? "تعذّر تحميل نسبة المرتجعات" : "Could not load the return rate"}{" "}
+                        <button type="button" onClick={live.retryOverview} className="text-primary underline">
+                          {t("common.retry", "Retry")}
+                        </button>
+                      </span>
+                    )
+                    : refundRate === null
+                      ? (isAr ? "لا توجد مبيعات بعد لحساب نسبة المرتجعات" : "No sales yet to measure a return rate")
+                      : (isAr
+                        ? `نسبة المرتجعات: ${refundRate}% — قيمة المرتجعات ÷ إجمالي مبيعات آخر 30 يومًا (رقم محسوب من مبيعاتك، مش تقدير)`
+                        : `Return rate: ${refundRate}% — refunds ÷ gross sales, last 30 days (measured from your sales, not an estimate)`)}
               </div>
             </div>
           </div>
@@ -228,8 +241,12 @@ export default function Analytics() {
             </div>
             <p className="text-[13.5px] text-foreground leading-relaxed">
               {isAr
-                ? `مبيعات متجرك تسير بوتيرة ممتازة؛ تشكل محادثات الواتساب القوة الأكبر في جذب الطلبات وتثبيت الصفقات، بينما يتميز الكاشير المباشر بمتوسط سلة شراء سريع. هامش الربح الإجمالي صحي${refundRate === null ? "" : refundRate <= 5 ? " ومعدل المرتجعات منخفض مقارنة بمتوسط السوق" : ` ومعدل المرتجعات ${refundRate}% — راجع أسباب الإرجاع قبل الاحتفال بالنمو`}.`
-                : `Your store sales are performing smoothly. WhatsApp conversations represent the primary acquisition driver, while in-store POS drives fast basket conversion. Gross margins remain healthy${refundRate === null ? "" : refundRate <= 5 ? " with very low return rates" : ` with a ${refundRate}% return rate — check the return reasons before celebrating the growth`}.`}
+                ? (refundRate !== null && refundRate > 5
+                  ? `مبيعات متجرك مستمرة، لكن معدل المرتجعات ${refundRate}% من إجمالي مبيعات آخر 30 يومًا — راجع أسباب الإرجاع قبل الاحتفال بالنمو. تشكل محادثات الواتساب القوة الأكبر في جذب الطلبات وتثبيت الصفقات، بينما يتميز الكاشير المباشر بمتوسط سلة شراء سريع.`
+                  : `مبيعات متجرك تسير بوتيرة ممتازة؛ تشكل محادثات الواتساب القوة الأكبر في جذب الطلبات وتثبيت الصفقات، بينما يتميز الكاشير المباشر بمتوسط سلة شراء سريع. هامش الربح الإجمالي صحي${refundRate === null ? "" : refundRate <= 5 ? " ومعدل المرتجعات أقل من 5% من إجمالي المبيعات" : ""}.`)
+                : (refundRate !== null && refundRate > 5
+                  ? `Your store sales are continuing, but the return rate is ${refundRate}% of gross sales in the last 30 days — check the return reasons before celebrating the growth. WhatsApp conversations represent the primary acquisition driver, while in-store POS drives fast basket conversion.`
+                  : `Your store sales are performing smoothly. WhatsApp conversations represent the primary acquisition driver, while in-store POS drives fast basket conversion. Gross margins remain healthy${refundRate === null ? "" : refundRate <= 5 ? " with a return rate under 5% of gross sales" : ""}.`)}
             </p>
           </div>
 
