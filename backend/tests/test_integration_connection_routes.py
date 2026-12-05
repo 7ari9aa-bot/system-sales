@@ -604,3 +604,114 @@ async def test_verification_failure_demotes_the_channel_and_audits(
     ).scalar_one()
     assert audit == 1
     assert row.status == "reauth_required"
+
+
+async def test_connect_reconnect_preserves_the_mirrored_token_expiry(
+    db, tenant_ctx, monkeypatch
+) -> None:
+    """A pasted-token reconnect rebuilds config from scratch; the mirrored
+    expiry recorded by an earlier OAuth connect must survive it, or the
+    status silently goes back to \"unknown\"."""
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import select
+
+    from app.modules.customers.router import connect_integration
+    from app.modules.customers.schemas import IntegrationConnectBody
+
+    expiry = (datetime.now(UTC) + timedelta(days=30)).isoformat()
+    row = _channel_row(
+        tenant_id=tenant_ctx.tenant_id,
+        provider="facebook",
+        config={
+            "page_id": "123456789",
+            "_connection": {"verified_at": datetime.now(UTC).isoformat(), "token_expires_at": expiry},
+        },
+    )
+    db.add(row)
+    await db.flush()
+
+    async def allow_channel(_session, _tenant_id, _provider) -> None:
+        return None
+
+    async def verify(_provider, _credentials, _config) -> VerifiedChannel:
+        return VerifiedChannel({"page_id": "123456789"}, "Shop")
+
+    monkeypatch.setattr(
+        "app.modules.customers.routers.integrations.EntitlementService.ensure_channel_allowed",
+        staticmethod(allow_channel),
+    )
+    monkeypatch.setattr(
+        "app.modules.customers.routers.integrations.verify_channel_credentials", verify
+    )
+    ctx = _settings_ctx(db, tenant_ctx)
+
+    await connect_integration(
+        IntegrationConnectBody(
+            provider="facebook",
+            credentials={"page_access_token": "new-secret"},
+            config={"page_id": "123456789"},
+        ),
+        ctx,
+    )
+
+    stored = (
+        await db.execute(select(Integration).where(Integration.id == row.id))
+    ).scalar_one()
+    assert stored.config["_connection"]["token_expires_at"] == expiry
+
+
+async def test_upsert_mirrors_a_carried_expiry_and_preserves_it_on_update(
+    db, tenant_ctx, monkeypatch
+) -> None:
+    """The generic upsert used to write config wholesale: a credentials
+    payload carrying an expiry never reached the mirror, and a later
+    config-only update deleted an existing mirror."""
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import select
+
+    from app.modules.customers.routers.integrations import upsert_integration
+    from app.modules.customers.schemas import IntegrationBody
+
+    async def allow_channel(_session, _tenant_id, _provider) -> None:
+        return None
+
+    monkeypatch.setattr(
+        "app.modules.customers.routers.integrations.EntitlementService.ensure_channel_allowed",
+        staticmethod(allow_channel),
+    )
+    ctx = _settings_ctx(db, tenant_ctx)
+    expiry = (datetime.now(UTC) + timedelta(days=30)).isoformat()
+
+    created = await upsert_integration(
+        IntegrationBody(
+            provider="slack",
+            kind="integration",
+            config={},
+            credentials={"token": "x", "_meta": {"expires_at": expiry}},
+            status="connected",
+        ),
+        ctx,
+    )
+    stored = (
+        await db.execute(select(Integration).where(Integration.id == uuid.UUID(created["id"])))
+    ).scalar_one()
+    assert stored.config["_connection"]["token_expires_at"] == expiry
+
+    # A config-only re-register must not wipe the mirror.
+    await upsert_integration(
+        IntegrationBody(
+            provider="slack",
+            kind="integration",
+            config={"team": "t1"},
+            credentials={},
+            status="connected",
+        ),
+        ctx,
+    )
+    stored = (
+        await db.execute(select(Integration).where(Integration.id == uuid.UUID(created["id"])))
+    ).scalar_one()
+    assert stored.config["_connection"]["token_expires_at"] == expiry
+    assert stored.config["team"] == "t1"

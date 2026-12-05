@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.core.errors import ConflictError, ExternalProviderError, NotFoundError, ValidationError
+from app.core.meta_tokens import mirror_token_expiry, parse_token_expiry, token_expiry
 from app.core.secrets import encrypt_credentials_dict
 from app.modules.billing.service import EntitlementService
 from app.modules.customers import meta_unsubscribe, schemas
@@ -46,6 +47,38 @@ _CHANNEL_PROVIDERS = frozenset(
 # new channel needs no edit here. Drift is pinned by tests/test_channel_connections.py.
 _CHANNEL_CREDENTIAL_FIELDS, _CHANNEL_CONFIG_FIELDS = channel_field_allow_lists()
 _SIGNED_WEBHOOK_PROVIDERS = signed_webhook_providers()
+
+
+def _carry_token_expiry(
+    existing_config: dict | None, new_config: dict, credentials: dict | None
+) -> dict:
+    """Keep the token-expiry mirror alive across a generic config write.
+
+    The OAuth/signup flows mirror ``credentials._meta.expires_at`` into
+    ``config._connection.token_expires_at`` at connect time, but the generic
+    routes rebuild ``config`` wholesale — a reconnect or re-register wiped
+    the mirror and the status silently went back to ``unknown``. When the
+    credentials being stored carry an expiry (``_meta.expires_at`` as ISO,
+    or ``expires_in`` seconds), mirror that; otherwise keep the row's
+    existing mirror when the new config does not carry one. A value that is
+    not a usable expiry mirrors nothing.
+    """
+    credentials = credentials or {}
+    meta = credentials.get("_meta")
+    meta = meta if isinstance(meta, dict) else {}
+    raw = meta.get("expires_at") or credentials.get("expires_at")
+    if isinstance(raw, str) and parse_token_expiry(raw) is not None:
+        return mirror_token_expiry(new_config, raw)
+    iso = token_expiry(meta.get("expires_in") or credentials.get("expires_in"))
+    if iso is not None:
+        return mirror_token_expiry(new_config, iso)
+    existing = existing_config if isinstance(existing_config, dict) else {}
+    connection = existing.get("_connection")
+    connection = connection if isinstance(connection, dict) else {}
+    mirrored = connection.get("token_expires_at")
+    if isinstance(mirrored, str) and parse_token_expiry(mirrored) is not None:
+        return mirror_token_expiry(new_config, mirrored)
+    return new_config
 
 
 def _last_webhook_at(integration: Integration) -> str | None:
@@ -365,6 +398,12 @@ async def connect_integration(
             verified_at=verified_at, display_name=verified.display_name
         ),
     }
+    # A pasted-token reconnect rebuilds config from scratch; without this the
+    # row's mirrored expiry (recorded by an earlier OAuth connect) would be
+    # wiped and the status would silently go back to "unknown".
+    integration_config = _carry_token_expiry(
+        existing.config if existing else None, integration_config, credentials
+    )
 
     if existing is None:
         integration = Integration(
@@ -1121,7 +1160,7 @@ async def upsert_integration(
                         ),
                     },
                 ) from exc
-        existing.config = body.config
+        existing.config = _carry_token_expiry(existing.config, body.config, body.credentials)
         # §68: credentials are encrypted at rest BEFORE they touch the row.
         # Merge semantics (§145): an update WITHOUT a credentials payload is
         # the documented idempotent re-register (webhook/config refresh) and
@@ -1144,7 +1183,7 @@ async def upsert_integration(
         tenant_id=ctx.tenant_id,
         provider=body.provider,
         kind=body.kind,
-        config=body.config,
+        config=_carry_token_expiry(None, body.config, body.credentials),
         # §68: credentials are encrypted at rest BEFORE they touch the row.
         credentials=encrypt_credentials_dict(body.credentials),
         status=body.status,
