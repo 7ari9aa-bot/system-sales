@@ -193,10 +193,18 @@ describe("mapping", () => {
     expect(o.receipt).toBe("received");
     expect(o.payment).toBe("unpaid");
   });
-  it("unknown supplier degrades to a dash; an unnamed variant is a deleted item, not a dash", () => {
+  it("unknown supplier names the loss; an unnamed variant is a deleted item, not a dash", () => {
     const o = orderFromApi(api());
-    expect(o.supplierName).toBe("—");
+    expect(o.supplierName).toBe("مورّد محذوف");
     expect(o.items[0].name).toBe("صنف محذوف");
+  });
+  it("a return with no known order names the loss instead of a dash", () => {
+    const r = returnFromApi(
+      { id: "r1", number: "SR-1", supplier_id: "s1", purchase_order_id: "o1", settlement: "credit", status: "review", total: "240.00", return_date: "2026-10-20", lines: [{ variant_id: V1, quantity: 3, unit_cost: "80.00", line_total: "240.00" }] },
+      {},
+    );
+    expect(r.supplierName).toBe("مورّد محذوف");
+    expect(r.poNumber).toBe("فاتورة غير معروفة");
   });
   it("prefers the name the server read from the catalog over the sellable-catalog lookup", () => {
     const o = orderFromApi(api({ lines: [{ variant_id: V1, quantity: 2, unit_cost: "100.00", line_total: "200.00", product_name: "تيشيرت قطن", color: "أسود", size: "S" }] }), { variants: { [V1]: { productName: "اسم قديم", color: "أبيض", size: "L" } } });

@@ -40,6 +40,16 @@ describe("optionAxis", () => {
     expect(optionAxis({ colour: "blue", Size: "XL" })).toEqual({ color: "blue", size: "XL" });
     expect(optionAxis({ color: "", colour: "green", size: " " })).toEqual({ color: "green", size: "" });
   });
+  it("reads the Arabic axis first when a variant carries both spellings, like the backend", () => {
+    expect(optionAxis({ المقاس: "S", size: "L" })).toEqual({ color: "", size: "S" });
+    expect(optionAxis({ اللون: "أسود", color: "red" })).toEqual({ color: "أسود", size: "" });
+    expect(optionAxis({ المقاس: "S", مقاس: "M" })).toEqual({ color: "", size: "S" });
+  });
+  it("reads upper-case English keys and keys with stray whitespace from imports", () => {
+    expect(optionAxis({ COLOR: "red", SIZE: "XL" })).toEqual({ color: "red", size: "XL" });
+    expect(optionAxis({ COLOUR: "blue", size: "L" })).toEqual({ color: "blue", size: "L" });
+    expect(optionAxis({ " color ": "red", " size ": "L" })).toEqual({ color: "red", size: "L" });
+  });
   it("never returns undefined for missing or non-object options", () => {
     expect(optionAxis(null)).toEqual({ color: "", size: "" });
     expect(optionAxis({})).toEqual({ color: "", size: "" });

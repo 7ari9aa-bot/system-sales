@@ -14,15 +14,20 @@ const price = (wire) => parseMoney(wire).minor / 100;
  * The spellings a variant's `option_values` may carry for each axis. The product form posts
  * English keys while the variant matrix writes the Arabic axis names ("المقاس"/"اللون"), so
  * reading one spelling only made every matrix variant lose its colour (and land its colour in
- * the size slot): the same key list the backend's `catalog/apparel/matrix.py` already reads.
+ * the size slot). The order is the backend's `catalog/apparel/matrix.py` order — Arabic first —
+ * so a variant carrying both spellings reads the same axis on both sides; the upper-case
+ * English forms and the bare nouns arrive from imports and shopkeepers' typing.
  */
-export const SIZE_KEYS = ["size", "Size", "SIZE", "مقاس", "المقاس"];
-export const COLOR_KEYS = ["color", "colour", "Color", "Colour", "لون", "اللون"];
+export const SIZE_KEYS = ["المقاس", "مقاس", "size", "Size", "SIZE"];
+export const COLOR_KEYS = ["اللون", "لون", "color", "colour", "Color", "Colour", "COLOR", "COLOUR"];
 
 function axisValue(optionValues, keys) {
   const o = optionValues && typeof optionValues === "object" ? optionValues : {};
+  // Keys arrive with stray whitespace from imports (" color "); match on the trimmed key.
+  const lookup = {};
+  for (const [k, v] of Object.entries(o)) lookup[String(k).trim()] = v;
   for (const key of keys) {
-    const value = o[key];
+    const value = lookup[key];
     if (typeof value === "string" && value.trim()) return value.trim();
     if (value !== null && value !== undefined && typeof value !== "string") {
       const text = String(value).trim();
