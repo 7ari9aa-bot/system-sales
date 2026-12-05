@@ -307,17 +307,37 @@ async def test_purchasing_lines_name_their_goods_even_off_the_catalog(db, tenant
     db.add(var)
     await db.flush()
 
+    # A second line stored under the bare nouns ("مقاس"/"لون"): the same labels must
+    # come back, or a shopkeeper's spelling leaves the line anonymous again.
+    var_bare = ProductVariant(
+        tenant_id=tid,
+        product_id=prod.id,
+        sku="TEE-WHT-M",
+        title="M",
+        price=Decimal("250"),
+        is_active=False,
+        option_values={"مقاس": "M", "لون": "أبيض"},
+    )
+    db.add(var_bare)
+    await db.flush()
+
     po_in = PoIn(
         supplier_id=sup.id,
         warehouse_id=wh.id,
         order_date="2026-12-03",
-        lines=[PoLineIn(variant_id=var.id, quantity="10", unit_cost="100.00")],
+        lines=[
+            PoLineIn(variant_id=var.id, quantity="10", unit_cost="100.00"),
+            PoLineIn(variant_id=var_bare.id, quantity="5", unit_cost="100.00"),
+        ],
     )
     po = await create_purchase_order(po_in, ctx)
     po_id = uuid.UUID(po.id)
     assert po.lines[0].product_name == "تيشيرت قطن"
     assert po.lines[0].color == "أسود"
     assert po.lines[0].size == "S"
+    assert po.lines[1].product_name == "تيشيرت قطن"
+    assert po.lines[1].color == "أبيض"
+    assert po.lines[1].size == "M"
 
     ret = SupplierReturn(
         tenant_id=tid,

@@ -54,6 +54,7 @@ async def variant_labels(
             .join(Product, Product.id == ProductVariant.product_id)
             .where(
                 ProductVariant.tenant_id == tenant_id,
+                Product.tenant_id == tenant_id,
                 ProductVariant.id.in_(wanted),
             )
         )
