@@ -52,6 +52,21 @@ export default function Register() {
   const [captchaToken, setCaptchaToken] = useState(null);
   const [captchaReset, setCaptchaReset] = useState(0);
 
+  const handleGoogleSignup = (e) => {
+    e.preventDefault();
+    // The store name travels with the Google round trip (signed OAuth state)
+    // so the new account's store is named after it. A Google sign-up with no
+    // store name is refused server-side rather than named after the email,
+    // so the name is asked for here, on this page, before leaving for Google.
+    if (!shopName.trim()) {
+      setError(tx(c("أدخل اسم المحل / البراند التجاري أولاً قبل التسجيل بجوجل", "Enter your shop / brand name first to sign up with Google"), locale));
+      document.getElementById("shop-name")?.focus();
+      return;
+    }
+    clearStoredScope();
+    window.location.href = googleAuthorizeUrl(safeReturnTo(), undefined, shopName);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
@@ -219,8 +234,8 @@ export default function Register() {
         </div>
 
         <a
-          href={googleAuthorizeUrl(safeReturnTo())}
-          onClick={clearStoredScope}
+          href={googleAuthorizeUrl(safeReturnTo(), undefined, shopName)}
+          onClick={handleGoogleSignup}
           className="flex items-center justify-center gap-2 w-full rounded-md border border-border bg-background px-4 py-2.5 text-xs sm:text-sm font-medium transition-colors hover:bg-accent"
         >
           <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" className="shrink-0">

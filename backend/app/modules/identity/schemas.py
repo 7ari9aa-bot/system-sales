@@ -14,8 +14,15 @@ _VISITOR_ID_RE = re.compile(r"[A-Za-z0-9_-]{8,64}")
 
 
 class RegisterRequest(BaseModel):
-    """email + password only is the minimal signup contract; the tenant
-    name/slug and display name are derived server-side when omitted."""
+    """email + password + the store/brand name is the minimal signup contract.
+
+    The store name is REQUIRED (``shop_name`` on the sign-up form, with the
+    legacy ``tenant_name`` accepted as an alias): it names the tenant and its
+    workspace, and the tenant slug is derived from it. Shopify and Slack both
+    ask for the store/workspace name as a required signup step — neither
+    invents one from the email address, and neither do we. The display name
+    is derived server-side from the email only as a last resort for the
+    USER's own name, never for the store or workspace."""
 
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
@@ -39,8 +46,9 @@ class RegisterRequest(BaseModel):
 
     captcha_token: str | None = Field(default=None, max_length=2048)
 
-    # The shop's own name, the market it trades in, and whether the owner accepted the terms. All
-    # optional: an email and a password alone still make an account, exactly as before.
+    # The shop's own name is REQUIRED (see the model validator below): it is
+    # what names the tenant and the workspace. The market it trades in and
+    # whether the owner accepted the terms stay optional.
     shop_name: str | None = Field(default=None, max_length=255)
     country_code: str | None = Field(default=None, max_length=2)
     terms_accepted: bool | None = None
@@ -52,6 +60,26 @@ class RegisterRequest(BaseModel):
             value = value.strip()
             return value or None
         return value
+
+    @field_validator("tenant_name", mode="before")
+    @classmethod
+    def _blank_tenant_name_is_none(cls, value):
+        if isinstance(value, str):
+            value = value.strip()
+            return value or None
+        return value
+
+    @model_validator(mode="after")
+    def _store_name_is_required(self):
+        # A signup without a store name used to mint a tenant named after the
+        # owner's email address. Refused (422) instead: the name is the
+        # store's identity, and only the person creating it can supply it.
+        if not (self.shop_name or self.tenant_name):
+            raise ValueError(
+                "shop_name is required: the store/brand name names the tenant "
+                "and its workspace, and is never derived from the email address"
+            )
+        return self
 
     @field_validator("country_code", mode="after")
     @classmethod
@@ -418,6 +446,19 @@ class WorkspaceUpdate(BaseModel):
     is_active: bool | None = None
 
 
+class WorkspaceMemberOut(BaseModel):
+    """One member of a workspace, with the role they hold in it.
+
+    The roster is what makes the owner and the roles visible on the workspace
+    pages instead of a bare member count: a workspace whose owner and roles
+    cannot be seen is one nobody can tell apart from any other.
+    """
+
+    user_id: uuid.UUID
+    display_name: str
+    role_code: str | None = None
+
+
 class WorkspaceOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -428,6 +469,12 @@ class WorkspaceOut(BaseModel):
     name: str
     slug: str
     is_active: bool
+    # Who owns this workspace, and who works in it with which role. The
+    # hierarchy endpoints attach these (see HierarchyService details); the
+    # ORM row alone carries only owner_user_id.
+    owner_user_id: uuid.UUID | None = None
+    owner_display_name: str | None = None
+    members: list[WorkspaceMemberOut] = Field(default_factory=list)
 
 
 class WorkspaceListOut(BaseModel):
@@ -556,6 +603,11 @@ class WorkspaceMembershipOut(BaseModel):
     role_code: str | None = None
     lifecycle_state: str
     is_active: bool
+    # Who owns this workspace, and who works in it with which role, so the
+    # switcher can show the owner and the roles instead of a bare name.
+    owner_user_id: uuid.UUID | None = None
+    owner_display_name: str | None = None
+    members: list[WorkspaceMemberOut] = Field(default_factory=list)
 
 
 class WorkspaceOverviewOut(BaseModel):
@@ -578,6 +630,10 @@ class WorkspaceOverviewOut(BaseModel):
     dialect: str | None = None
     member_count: int
     created_at: datetime
+    # Who owns this workspace, and who works in it with which role.
+    owner_user_id: uuid.UUID | None = None
+    owner_display_name: str | None = None
+    members: list[WorkspaceMemberOut] = Field(default_factory=list)
 
 
 class WorkspaceAdminsOut(BaseModel):

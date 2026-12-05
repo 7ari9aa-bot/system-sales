@@ -16,7 +16,7 @@ from app.core.country import country_refusal, get_country
 from app.core.currency import storage_refusal
 from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.modules.identity.dialects import dialect_refusal
-from app.modules.identity.models import Tenant
+from app.modules.identity.models import Tenant, Workspace
 from app.modules.identity.services._common import _record_audit
 
 #: ``tenants.name`` is ``VARCHAR(255)``; bound it here so an over-long rename is a
@@ -89,6 +89,18 @@ class TenantSettingsService:
             return tenant
 
         tenant.name = cleaned
+        # The born-in workspace is named after the store ("<name> Main
+        # Workspace"): a rename that leaves it behind shows the old store
+        # name on every workspace surface. Only the DERIVED name moves — a
+        # workspace the owner renamed themselves keeps its own name.
+        workspace_name = None
+        if tenant.workspace_id is not None:
+            ws = (
+                await session.execute(select(Workspace).where(Workspace.id == tenant.workspace_id))
+            ).scalar_one_or_none()
+            if ws is not None and ws.slug == "main" and ws.name == f"{previous} Main Workspace":
+                ws.name = f"{cleaned} Main Workspace"
+                workspace_name = ws.name
         await _record_audit(
             session,
             tenant.id,
@@ -97,7 +109,8 @@ class TenantSettingsService:
             "tenant",
             tenant.id,
             before={"name": previous},
-            after={"name": cleaned},
+            after={"name": cleaned}
+            | ({"workspace_name": workspace_name} if workspace_name else {}),
         )
         await session.flush()
         return tenant

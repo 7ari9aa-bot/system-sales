@@ -680,6 +680,8 @@ export default {
   "workspace.overview.state": "الحالة والإقليم",
   "workspace.overview.state.desc": "وضع مساحة العمل والعملة والمنطقة الزمنية التي تعمل بها.",
   "workspace.overview.members": "عدد الأعضاء",
+  "workspace.overview.memberList": "الأعضاء وأدوارهم",
+  "workspace.overview.memberList.desc": "من يعمل في هذه المساحة وبأي دور.",
   "workspace.overview.zoneDefault": "افتراضي المنصة",
   "workspace.overview.next": "الخطوة التالية",
   "workspace.overview.next.desc": "أربع صفحات تكمل إعداد مساحة العمل.",

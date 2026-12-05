@@ -22,6 +22,7 @@ from app.core.errors import (
     PermissionDeniedError,
     SessionRevokedError,
     UnauthenticatedError,
+    ValidationError,
 )
 from app.core.ids import uuid7
 from app.core.security import (
@@ -164,6 +165,80 @@ async def _verification_link_was_delivered(session, user_id: uuid.UUID) -> bool:
     return row is not None
 
 
+# Arabic letters transliterated to the Latin slug alphabet, so a store named
+# in Arabic still gets a readable URL slug ("براند كوتون" -> "brand-kwtwn")
+# instead of an empty one. Shopify does the same: the store name a merchant
+# types becomes their store URL, transliterated, never the email address.
+_ARABIC_TO_LATIN = {
+    "ا": "a",
+    "أ": "a",
+    "إ": "i",
+    "آ": "a",
+    "ٱ": "a",
+    "ب": "b",
+    "ت": "t",
+    "ث": "th",
+    "ج": "j",
+    "ح": "h",
+    "خ": "kh",
+    "د": "d",
+    "ذ": "dh",
+    "ر": "r",
+    "ز": "z",
+    "س": "s",
+    "ش": "sh",
+    "ص": "s",
+    "ض": "d",
+    "ط": "t",
+    "ظ": "z",
+    "ع": "a",
+    "غ": "gh",
+    "ف": "f",
+    "ق": "q",
+    "ك": "k",
+    "ل": "l",
+    "م": "m",
+    "ن": "n",
+    "ه": "h",
+    "و": "w",
+    "ي": "y",
+    "ى": "a",
+    "ة": "a",
+    "ء": "a",
+    "ئ": "y",
+    "ؤ": "w",
+    "٠": "0",
+    "١": "1",
+    "٢": "2",
+    "٣": "3",
+    "٤": "4",
+    "٥": "5",
+    "٦": "6",
+    "٧": "7",
+    "٨": "8",
+    "٩": "9",
+}
+
+
+def _slugify_store_name(name: str) -> str:
+    """A URL slug from a store/brand name (Arabic transliterated, Latin kept).
+
+    Returns "" when nothing in the name survives as a slug character, so the
+    caller can fall back to a generated slug instead of inventing one from
+    the owner's email address.
+    """
+    out: list[str] = []
+    for char in name:
+        if "a" <= char.lower() <= "z" or char in "0123456789":
+            out.append(char.lower())
+        elif char in _ARABIC_TO_LATIN:
+            out.append(_ARABIC_TO_LATIN[char])
+        elif char.isspace() or char in "-_.":
+            out.append("-")
+        # Diacritics and anything else are dropped, never kept raw.
+    return re.sub(r"-+", "-", "".join(out)).strip("-")[:40].strip("-")
+
+
 class AuthService:
     @staticmethod
     async def register(
@@ -190,17 +265,38 @@ class AuthService:
         password hash (``verify_password`` never accepts it, so it can only be
         entered through the provider or after a password reset) and no
         verification email is sent.
+
+        The store/brand name is REQUIRED: it names the tenant and its
+        workspace, and the tenant slug is derived from it (transliterated
+        when Arabic). Nothing here is ever derived from the email address
+        for the store or the workspace — Shopify and Slack both ask for the
+        store/workspace name as a required signup step instead of inventing
+        one from the email. The email local part is still used as a
+        last-resort fallback for the USER's own display name only
+        (``full_name``), never for the store or workspace.
         """
         from app.core.errors import ConflictError
+
+        # The store name is the tenant's name: cleaned, and refused (400)
+        # when missing rather than silently replaced by the email.
+        store_name = " ".join((tenant_name or "").split())
+        if not store_name:
+            raise ValidationError(
+                "a store name is required to create an account: the store/brand "
+                "name names the tenant and its workspace, and is never derived "
+                "from the email address"
+            )
+        tenant_name = store_name
 
         local_part = email.split("@", 1)[0]
         # Display name ignores plus-addressing and trailing unique suffixes
         # ("hamed.adel+a12@x.com", "hamed.adel-3f2a1b@x.com" -> "Hamed Adel").
+        # This feeds ONLY the user's own name (full_name below): a store or
+        # workspace must never be named after an email address.
         segments = [seg for seg in re.split(r"[._-]+", local_part.split("+", 1)[0]) if seg]
         if len(segments) > 1 and re.fullmatch(r"\d+|[0-9a-f]{6,}", segments[-1]):
             segments = segments[:-1]
         display_name = " ".join(segments).strip().title() or local_part
-        tenant_name = tenant_name or display_name
         full_name = full_name or display_name
 
         existing_email = (
@@ -220,7 +316,10 @@ class AuthService:
             )
 
         if tenant_slug is None:
-            base = re.sub(r"[^a-z0-9]+", "-", local_part.lower()).strip("-")[:40] or "workspace"
+            # The slug comes from the STORE name, transliterated when Arabic
+            # ("براند كوتون" -> "brand-kwtwn"). A name with no slug characters
+            # at all gets a generated slug, never the owner's email.
+            base = _slugify_store_name(tenant_name) or f"store-{uuid.uuid4().hex[:6]}"
             tenant_slug = base
             for _attempt in range(6):
                 taken = (
@@ -582,6 +681,7 @@ class AuthService:
         *,
         email: str,
         email_verified: bool,
+        tenant_name: str | None = None,
         full_name: str | None = None,
         visitor_id: str | None = None,
         user_agent: str | None = None,
@@ -595,6 +695,12 @@ class AuthService:
         workspace cannot enter, MFA is not bypassed, and the token pair is
         recorded like any other session. A brand-new address gets a full
         workspace via ``register`` instead of an orphan user.
+
+        ``tenant_name`` is the store/brand name the person typed on the
+        sign-up page BEFORE the Google round trip (carried in the signed
+        OAuth state): Slack asks for the workspace name after Google sign-in
+        rather than skipping the step, and so do we — a new Google account
+        with no store name is refused instead of being named after the email.
         """
         email = email.strip().lower()
         if not email_verified:
@@ -607,7 +713,7 @@ class AuthService:
         if user is None:
             user, tenant = await AuthService.register(
                 session,
-                tenant_name=None,
+                tenant_name=tenant_name,
                 tenant_slug=None,
                 email=email,
                 password=None,

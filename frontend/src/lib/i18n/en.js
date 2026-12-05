@@ -680,6 +680,8 @@ export default {
   "workspace.overview.state": "State and region",
   "workspace.overview.state.desc": "Where the workspace stands, and the currency and zone it works in.",
   "workspace.overview.members": "Members",
+  "workspace.overview.memberList": "Members and roles",
+  "workspace.overview.memberList.desc": "Who works in this workspace, and with which role.",
   "workspace.overview.zoneDefault": "Platform default",
   "workspace.overview.next": "Where to go next",
   "workspace.overview.next.desc": "Four pages finish setting the workspace up.",
