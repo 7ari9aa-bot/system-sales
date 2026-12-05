@@ -343,6 +343,32 @@ export function friendlySendError(raw, errorCode, isAr) {
   );
 }
 
+/** "Expires in N days" / "expired N days ago" next to the bare date (UX S3).
+ *
+ * A date alone does not say how urgent the reconnect is; the relative part
+ * does. Arabic day counts follow the usual forms (يوم واحد / يومين /
+ * أيام / يومًا). `now` is injectable for tests.
+ */
+export function tokenExpiryRelative(expiresAt, isAr, now = Date.now()) {
+  const expiry = new Date(expiresAt).getTime();
+  if (Number.isNaN(expiry)) return "";
+  const daysLeft = Math.ceil((expiry - now) / 86_400_000);
+  if (daysLeft > 0) {
+    if (!isAr) return `expires in ${daysLeft} day${daysLeft === 1 ? "" : "s"}`;
+    if (daysLeft === 1) return "ينتهي خلال يوم واحد";
+    if (daysLeft === 2) return "ينتهي خلال يومين";
+    if (daysLeft <= 10) return `ينتهي خلال ${daysLeft} أيام`;
+    return `ينتهي خلال ${daysLeft} يومًا`;
+  }
+  const ago = Math.max(0, Math.floor((now - expiry) / 86_400_000));
+  if (!isAr) return ago === 0 ? "expired today" : `expired ${ago} day${ago === 1 ? "" : "s"} ago`;
+  if (ago === 0) return "انتهى اليوم";
+  if (ago === 1) return "انتهى منذ يوم واحد";
+  if (ago === 2) return "انتهى منذ يومين";
+  if (ago <= 10) return `انتهى منذ ${ago} أيام`;
+  return `انتهى منذ ${ago} يومًا`;
+}
+
 /** Open a centered popup window. */
 /**
  * How long the one-time code may wait for the signup window to report the new number.

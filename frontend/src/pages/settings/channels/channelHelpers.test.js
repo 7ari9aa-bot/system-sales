@@ -1,5 +1,39 @@
 import { describe, expect, test } from "vitest";
-import { friendlySendError } from "./channelHelpers";
+import { friendlySendError, tokenExpiryRelative } from "./channelHelpers";
+
+// UX S3: a bare date does not say how urgent the reconnect is.
+describe("tokenExpiryRelative", () => {
+  const now = new Date("2026-12-05T12:00:00Z").getTime();
+  const day = 86_400_000;
+  test("counts down in days, with Arabic day forms", () => {
+    expect(tokenExpiryRelative(new Date(now + 3 * day).toISOString(), true, now)).toBe(
+      "ينتهي خلال 3 أيام",
+    );
+    expect(tokenExpiryRelative(new Date(now + day).toISOString(), true, now)).toBe(
+      "ينتهي خلال يوم واحد",
+    );
+    expect(tokenExpiryRelative(new Date(now + 2 * day).toISOString(), true, now)).toBe(
+      "ينتهي خلال يومين",
+    );
+    expect(tokenExpiryRelative(new Date(now + 3 * day).toISOString(), false, now)).toBe(
+      "expires in 3 days",
+    );
+  });
+  test("counts up after expiry, including today", () => {
+    expect(tokenExpiryRelative(new Date(now - 2 * day).toISOString(), true, now)).toBe(
+      "انتهى منذ يومين",
+    );
+    expect(tokenExpiryRelative(new Date(now - 60_000).toISOString(), true, now)).toBe(
+      "انتهى اليوم",
+    );
+    expect(tokenExpiryRelative(new Date(now - 2 * day).toISOString(), false, now)).toBe(
+      "expired 2 days ago",
+    );
+  });
+  test("an unparseable date says nothing", () => {
+    expect(tokenExpiryRelative("not-a-date", true, now)).toBe("");
+  });
+});
 
 // UX B1: the worker stores the provider's refusal verbatim; the bubble must
 // show a sentence the owner can act on, never the raw JSON.
