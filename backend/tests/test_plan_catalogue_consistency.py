@@ -4,7 +4,7 @@ Basic and Business exist in two places: the migration that adds them to a live d
 `PLANS` list `scripts/provision.py` seeds into a brand new one. If those drift, a new install and a
 migrated install sell different limits under the same plan name, and nothing would say so.
 
-The same holds for the per-plan descriptions (migration fe2026120501) and the yearly prices:
+The same holds for the per-plan descriptions (migration fe2026120511) and the yearly prices:
 the migration carries the same literals as `app/modules/billing/plan_copy.py`, which provision.py
 seeds from. The tests below pin all three copies equal.
 """
@@ -34,7 +34,7 @@ def _seed_plans() -> dict[str, dict]:
 
 
 def _migration_descriptions() -> dict[str, tuple[str, str]]:
-    migration = BACKEND / "migrations/versions/fe2026120501_plan_descriptions_and_year_prices.py"
+    migration = BACKEND / "migrations/versions/fe2026120511_plan_descriptions_and_year_prices.py"
     text = migration.read_text()
     tree = ast.parse(text)
     for node in tree.body:

@@ -1,7 +1,7 @@
 """leads: public sales-intake table for the contact-sales form.
 
-Revision ID: fe2026120502
-Revises: fe2026120501
+Revision ID: fe2026120512
+Revises: fe2026120511
 Create Date: 2026-12-05
 
 The contact-sales form used to discard every submission (audit F7): it
@@ -19,8 +19,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import UUID
 
-revision: str = "fe2026120502"
-down_revision: str | None = "fe2026120501"
+revision: str = "fe2026120512"
+down_revision: str | None = "fe2026120511"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

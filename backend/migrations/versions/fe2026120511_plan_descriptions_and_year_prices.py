@@ -1,6 +1,6 @@
 """plans: per-plan descriptions + yearly prices at the advertised 15% saving.
 
-Revision ID: fe2026120501
+Revision ID: fe2026120511
 Revises: fe2026120312
 Create Date: 2026-12-05
 
@@ -29,7 +29,12 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "fe2026120501"
+revision: str = "fe2026120511"
+# NOTE (merge order): this re-points to fe2026120315 once the identity branch
+# (fix/workspace-model-and-scope, 0312 -> 0313 -> 0314 -> 0315) merges first.
+# 0315 does not exist on this branch yet, so pointing at it here would leave
+# alembic with a dangling down_revision and a broken chain; 0312 is this
+# branch's real head. Re-point + re-verify `alembic heads` at merge time.
 down_revision: str | None = "fe2026120312"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
