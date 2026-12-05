@@ -1,11 +1,13 @@
 """Where an answer's time went, and what the model thought, written while the answer is produced.
 
-The owner sees how long the assistant thought, can open each step to read the model's own thinking,
-and gets a plain reason when an answer was slow. Every event is MEASURED where it happens: a model
-call is timed around the provider request (in the gateway), a tool around its handler, so nothing
-here is estimated or invented. Events are appended to ``ai_chat_messages.trace`` on their own
-session while the row is still ``generating``; the page polls the row, so a step appears when it
-begins and its thinking when it ends.
+The owner sees how long the assistant thought and why the answer took what it took. The model's
+own thinking is stored on the row (for the timing report and audit) but NEVER sent to the client:
+every route rebuilds the trace through :func:`client_trace` first (issue #143). What the client
+shows is the measured step — what was read, how long it took — never the model's words.
+Every event is MEASURED where it happens: a model call is timed around the provider request (in
+the gateway), a tool around its handler, so nothing here is estimated or invented. Events are
+appended to ``ai_chat_messages.trace`` on their own session while the row is still ``generating``;
+the page polls the row, so a step appears when it begins and its timing when it ends.
 
 Append-only on purpose. A call writes ``start`` when it begins and ``end`` (with its duration,
 tokens and thinking) when it returns, and the page joins them by ``id``. Two writers close together
@@ -105,6 +107,67 @@ def clip_reasoning(reasoning: str | None) -> tuple[str | None, bool]:
     if len(reasoning) <= REASONING_MAX_CHARS:
         return reasoning, False
     return reasoning[:REASONING_MAX_CHARS].rstrip(), True
+
+
+#: Keys that carry raw model thinking, at any depth of a trace event. The stored row keeps them
+#: for the timing report and audit; the wire never carries them (issue #143): what the client
+#: shows is the measured step — what was read, how long it took — never the model's own words.
+#: ``reasoning_cut`` is a flag about the thinking, so it goes with it.
+REASONING_KEYS: frozenset[str] = frozenset(
+    {
+        "reasoning",
+        "reasoning_content",
+        "thinking",
+        "thought",
+        "chain_of_thought",
+        "chain_of_thoughts",
+        "internal_reasoning",
+        "analysis",
+        "scratchpad",
+        "reasoning_cut",
+    }
+)
+
+
+def _strip_reasoning(value):
+    """`value` with every reasoning key removed, at any depth.
+
+    Dicts and lists are rebuilt without those keys. A string that parses as a JSON object or
+    array is stripped the same way (a tool that echoed a message dict) and re-serialised, so a
+    reasoning field nested inside a JSON string does not reach the client either. Anything else
+    passes through unchanged.
+    """
+    if isinstance(value, dict):
+        return {k: _strip_reasoning(v) for k, v in value.items() if k not in REASONING_KEYS}
+    if isinstance(value, list):
+        return [_strip_reasoning(v) for v in value]
+    if isinstance(value, str):
+        text = value.strip()
+        if len(text) >= 2 and text[0] in "{[":
+            try:
+                parsed = json.loads(text)
+            except ValueError:
+                return value
+            if isinstance(parsed, (dict, list)):
+                stripped = _strip_reasoning(parsed)
+                if stripped != parsed:
+                    return json.dumps(stripped, ensure_ascii=False)
+        return value
+    return value
+
+
+def client_trace(events: list[dict] | None) -> list[dict] | None:
+    """The trace the client may see: the same events, with raw model thinking removed.
+
+    Every route that returns a message rebuilds its trace through here first (see
+    ``chat/schemas.py`` ``MessageOut``), so the wire never carries reasoning however the row was
+    written. The stored row is untouched: the timing report and audit still read it.
+    """
+    if events is None:
+        return None
+    if not isinstance(events, list):
+        return events
+    return [_strip_reasoning(ev) for ev in events]
 
 
 async def _close(turn: _Turn) -> None:

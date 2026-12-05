@@ -1,10 +1,11 @@
-/** "Thought for N s": the answer's measured steps, each opening to the model's own thinking, and
- *  why the answer took what it took. While the answer is written it is open and live; once done it
- *  folds into one line above the reply, like ChatGPT. All logic is in traceView.js. */
+/** "Thought for N s": the answer's measured steps and why the answer took what it took. While
+ *  the answer is written it is open and live; once done it folds into one line above the reply,
+ *  like ChatGPT. Steps show what was read and how long it took — never the model's own thinking
+ *  (the server strips it before serialisation, issue #143). All logic is in traceView.js. */
 import React, { useEffect, useRef, useState } from "react";
 import { Brain, Check, ChevronDown, Clock, Database, PenLine, X } from "lucide-react";
 import { useT } from "@/lib/i18n";
-import { canOpen, seconds, stepLabel, thinkingMs, traceSteps, traceSummary } from "./traceView";
+import { seconds, stepLabel, thinkingMs, traceSteps, traceSummary } from "./traceView";
 
 /** Ticks while something is open, so a running step shows its seconds going up. */
 function useNow(active) {
@@ -31,7 +32,6 @@ export default function TracePanel({ trace, live = false }) {
   const steps = traceSteps(trace);
   const summary = traceSummary(trace);
   const [open, setOpen] = useState(live);
-  const [opened, setOpened] = useState(() => new Set());
   // when the page first saw each running step: the server's clock is not the browser's, so a
   // running step's seconds are counted from when it appeared here, and replaced by the measured
   // value as soon as the server writes it
@@ -45,14 +45,6 @@ export default function TracePanel({ trace, live = false }) {
   }, [live]);
 
   if (steps.length === 0 && !summary) return null;
-
-  const toggle = (id) =>
-    setOpened((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
 
   const header = live
     ? t("salesAssistant.trace.thinkingNow")
@@ -77,38 +69,15 @@ export default function TracePanel({ trace, live = false }) {
           <ul data-testid="assistant-trace-steps" className="space-y-0.5">
             {steps.map((s) => {
               const ms = s.done ? s.ms : now - (firstSeen.current.get(s.id) ?? now);
-              const expandable = canOpen(s);
-              const isOpen = opened.has(s.id);
               return (
                 <li key={s.id} data-testid="assistant-trace-step" data-kind={s.kind} data-done={s.done ? "true" : "false"}>
-                  <button
-                    type="button"
-                    disabled={!expandable}
-                    aria-expanded={expandable ? isOpen : undefined}
-                    onClick={() => expandable && toggle(s.id)}
-                    className={`flex w-full items-center gap-2 rounded-md px-1 py-0.5 text-start ${
-                      expandable ? "hover:bg-surface cursor-pointer" : "cursor-default"
-                    } ${s.done ? "text-muted-foreground" : "text-foreground"}`}
-                  >
+                  <div className={`flex w-full items-center gap-2 rounded-md px-1 py-0.5 text-start ${s.done ? "text-muted-foreground" : "text-foreground"}`}>
                     <StepIcon step={s} />
                     <span className="min-w-0 flex-1 truncate">{stepLabel(s, steps, t)}</span>
                     <span className="num shrink-0 tabular-nums text-[11.5px] text-muted-foreground/80">
                       {seconds(ms)} {t("salesAssistant.trace.sec")}
                     </span>
-                    {expandable && (
-                      <ChevronDown className={`h-3 w-3 shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`} />
-                    )}
-                  </button>
-                  {expandable && isOpen && (
-                    <div
-                      data-testid="assistant-trace-reasoning"
-                      dir="auto"
-                      className="ms-6 mt-1 mb-1.5 max-h-64 overflow-y-auto scroll-slim whitespace-pre-wrap break-words rounded-lg bg-surface px-2.5 py-2 text-[11.5px] leading-5 text-muted-foreground"
-                    >
-                      {s.reasoning}
-                      {s.reasoningCut ? <span className="block mt-1 italic">{t("salesAssistant.trace.cut")}</span> : null}
-                    </div>
-                  )}
+                  </div>
                 </li>
               );
             })}
