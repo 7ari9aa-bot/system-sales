@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import ValidationError
 from app.core.events.writer import add_outbox_event
 from app.modules.conversations.gateway.base import InboundMessage
+from app.modules.conversations.media import is_safe_media_url
 from app.modules.conversations.models import Conversation, Message
 from app.modules.conversations.service import ConversationService
 from app.modules.customers.service import CustomerService
@@ -520,6 +521,11 @@ class IngestService:
         provider_metadata = {"imported_from": source}
         if reply_ref:
             provider_metadata["reply_to_provider_id"] = reply_ref
+        # F22: the import path stores media_url raw, bypassing add_message's
+        # allowlist — a stored `javascript:` URL would render in the inbox.
+        # Drop unsafe URLs to None; the message (and its body) still imports.
+        raw_media_url = item.get("media_url")
+        media_url = raw_media_url if is_safe_media_url(raw_media_url) else None
         session.add(
             Message(
                 tenant_id=tenant_id,
@@ -528,7 +534,7 @@ class IngestService:
                 direction=direction,
                 sender_type=sender_type,
                 body=item.get("body"),
-                media_url=item.get("media_url"),
+                media_url=media_url,
                 media_type=item.get("media_type"),
                 content_type=item.get("content_type") or "text",
                 channel_message_id=mid,

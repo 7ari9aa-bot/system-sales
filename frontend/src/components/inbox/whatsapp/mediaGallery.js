@@ -1,12 +1,16 @@
 // Which messages a viewer can page through, and how it moves between them.
 // Kept free of React so the rules can be tested without a DOM.
+import { isSafeMediaUrl, safeMediaUrl } from "@/lib/safeMediaUrl";
 
 const IMAGE_URL = /\.(jpg|jpeg|png|webp|gif)(\?|$)/i;
 
 /** A message the viewer can show: an image with a real, openable address. */
 export function isViewableImage(m) {
   if (!m || m.deleted || !m.mediaUrl) return false;
-  if (String(m.mediaUrl).startsWith("blob:")) return true; // a local preview still opens
+  if (String(m.mediaUrl).startsWith("blob:")) return isSafeMediaUrl(m.mediaUrl); // a local preview still opens
+  // F22: a stored `javascript:`/`data:` URL must never reach an <img> src,
+  // even when it carries an image extension or mediaType.
+  if (!isSafeMediaUrl(m.mediaUrl)) return false;
   return m.mediaType === "image" || IMAGE_URL.test(m.mediaUrl);
 }
 
@@ -14,7 +18,7 @@ export function isViewableImage(m) {
 export function galleryOf(messages) {
   return (messages || []).filter(isViewableImage).map((m) => ({
     id: m.id,
-    url: m.mediaUrl,
+    url: safeMediaUrl(m.mediaUrl),
     caption: m.text && !String(m.text).startsWith("blob:") && m.text !== m.mediaType ? m.text : "",
     time: m.time || "",
     side: m.side,

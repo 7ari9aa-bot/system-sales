@@ -420,7 +420,7 @@ class AuthService:
             provisioned.get("workspace_id"), provisioned.get("location_id")
         )
         try:
-            await seed_tenant_defaults(session, tenant.id, plan_code=plan_code)
+            await seed_tenant_defaults(session, tenant.id, plan_code=plan_code, email=email)
         finally:
             reset_current_scope(scope_token)
         if sector or branches:

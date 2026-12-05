@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Search, Bell, CircleHelp, Menu, BookOpen, LifeBuoy, Keyboard, Settings2 } from "lucide-react";
 import { api, apiCached } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
-import { useT } from "@/lib/i18n";
+import { useI18n, useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import TokenIndicator from "@/components/dashboard/TokenIndicator";
 import GlobalSearch from "@/components/dashboard/GlobalSearch";
@@ -31,6 +31,8 @@ function greeting(t) {
 export default function Header({ onMenu }) {
   const navigate = useNavigate();
   const t = useT();
+  const { lang } = useI18n();
+  const isAr = lang === "ar";
   const { user } = useAuth();
   const [searchOpen, setSearchOpen] = useState(false);
 
@@ -177,8 +179,11 @@ export default function Header({ onMenu }) {
                     >
                       <span className={cn("mt-1.5 h-1.5 w-1.5 rounded-full shrink-0", n.read_at == null ? "bg-primary" : "bg-muted-foreground/40")} />
                       <div className="min-w-0">
-                        <div className="text-[12.5px] font-medium leading-snug">{n.title || n.kind}</div>
-                        <div className="text-[11.5px] text-muted-foreground leading-snug">{n.body}</div>
+                        {/* MEDIUM-4: the bell renders the Arabic copy when the
+                            UI is Arabic and the row carries one; otherwise the
+                            English copy — a row with no Arabic text still reads. */}
+                        <div className="text-[12.5px] font-medium leading-snug">{(isAr && n.title_ar) || n.title || n.kind}</div>
+                        <div className="text-[11.5px] text-muted-foreground leading-snug">{(isAr && n.body_ar) || n.body}</div>
                       </div>
                     </button>
                   ))

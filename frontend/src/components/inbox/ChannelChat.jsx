@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isSafeMediaLink, safeMediaUrl } from "@/lib/safeMediaUrl";
+import { approvalPayloadLines } from "@/lib/approvalPayload";
 import ConversationAvatar from "@/components/inbox/ConversationAvatar";
 import { MESSENGER_CHAT_THEMES } from "@/lib/channels";
 
@@ -631,10 +632,28 @@ export default function ChannelChat({
           >
             <div className="font-medium mb-1">{t("inbox.approval.title")}</div>
             <p className="opacity-90">{approval.action}</p>
-            {approval.payload?.arguments && (
-              <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-black/5 p-2 text-[11px]">
-                {JSON.stringify(approval.payload.arguments, null, 2)}
-              </pre>
+            {approval.payload?.arguments && approvalPayloadLines(approval.payload.arguments, t).length > 0 && (
+              <dl className="mt-2 space-y-0.5 text-[11px]">
+                {approvalPayloadLines(approval.payload.arguments, t).map(({ key, label, display, children }) => (
+                  <div key={key} className="flex gap-1.5 break-words">
+                    <dt className="shrink-0 font-medium">{label}</dt>
+                    <dd className="min-w-0 break-all">
+                      {children ? (
+                        <span className="block">
+                          {children.map((c) => (
+                            <span key={c.key} className="block">
+                              <span className="font-medium">{c.label}: </span>
+                              {c.display}
+                            </span>
+                          ))}
+                        </span>
+                      ) : (
+                        display
+                      )}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
             )}
             <div className="flex gap-2 mt-2.5">
               <button

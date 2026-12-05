@@ -22,6 +22,11 @@ import useUsageSummary from "@/hooks/useUsageSummary";
 import useApprovals from "@/hooks/useApprovals";
 import { formatCurrency } from "@/lib/regional";
 import { useI18n, useT } from "@/lib/i18n";
+import {
+  approvalEntityLabel,
+  approvalPayloadLines,
+  approvalRiskLabel,
+} from "@/lib/approvalPayload";
 import { api, apiCached, invalidateCache, peekCache } from "@/lib/api";
 import DialectCard from "@/components/settings/DialectCard";
 import AnalyticsAgentCard from "@/components/settings/AnalyticsAgentCard";
@@ -31,34 +36,6 @@ import WorkspaceUnavailableNotice from "@/components/dashboard/WorkspaceUnavaila
 // shape it cannot iterate, or one odd response blanks a page the owner can still use.
 function listOrNull(value) {
   return Array.isArray(value) ? value : null;
-}
-
-/**
- * An approval's payload is a machine record — ids, codes, amounts. The old
- * render dumped it as JSON with the braces stripped, so a reviewer saw raw
- * UUIDs and quoted keys and had to guess what the approval was about. Render
- * it as a key/value list instead, with UUID-shaped values redacted: the id
- * is an internal pointer, not something a human decides on (the action and
- * entity lines above already say what the item is).
- */
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const UUID_ANYWHERE_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
-
-function approvalPayloadLines(payload) {
-  if (!payload || typeof payload !== "object") return [];
-  return Object.entries(payload).map(([key, value]) => {
-    let display;
-    if (typeof value === "string" && UUID_RE.test(value)) {
-      display = "—";
-    } else if (value === null || value === undefined) {
-      display = "—";
-    } else if (typeof value === "object") {
-      display = JSON.stringify(value).replace(UUID_ANYWHERE_RE, "…");
-    } else {
-      display = String(value).replace(UUID_ANYWHERE_RE, "…");
-    }
-    return { key, display };
-  });
 }
 
 function Stat({ icon: Icon, label, value, tone }) {
@@ -452,13 +429,26 @@ export default function AI() {
                 {pendingItems.slice(0, 5).map((item) => (
                   <div key={item.id} className="border-b border-border py-2.5">
                     <div className="text-[12px] font-medium truncate">{item.action}</div>
-                    <div className="text-[10.5px] text-muted-foreground mt-0.5">{item.risk_level} · {item.entity_type}</div>
+                    <div className="text-[10.5px] text-muted-foreground mt-0.5">{approvalRiskLabel(t, item.risk_level)} · {approvalEntityLabel(t, item.entity_type)}</div>
                     {item.payload && Object.keys(item.payload).length > 0 && (
                       <dl className="mt-1.5 space-y-0.5 text-[11px] text-muted-foreground">
-                        {approvalPayloadLines(item.payload).map(({ key, display }) => (
+                        {approvalPayloadLines(item.payload, t).map(({ key, label, display, children }) => (
                           <div key={key} className="flex gap-1.5 break-words">
-                            <dt className="shrink-0 font-medium text-foreground/70">{key}</dt>
-                            <dd className="min-w-0 break-all">{display}</dd>
+                            <dt className="shrink-0 font-medium text-foreground/70">{label}</dt>
+                            <dd className="min-w-0 break-all">
+                              {children ? (
+                                <span className="block">
+                                  {children.map((c) => (
+                                    <span key={c.key} className="block">
+                                      <span className="font-medium text-foreground/70">{c.label}: </span>
+                                      {c.display}
+                                    </span>
+                                  ))}
+                                </span>
+                              ) : (
+                                display
+                              )}
+                            </dd>
                           </div>
                         ))}
                       </dl>

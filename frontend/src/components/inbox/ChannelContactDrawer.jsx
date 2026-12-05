@@ -12,6 +12,7 @@ import {
   User,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { isSafeMediaUrl, safeMediaUrl } from "@/lib/safeMediaUrl";
 import ConversationAvatar from "@/components/inbox/ConversationAvatar";
 import { formatCurrency } from "@/lib/regional";
 import MessengerDetails from "@/components/inbox/MessengerDetails";
@@ -43,8 +44,13 @@ export default function ChannelContactDrawer({
   const handle = conversation.username || (conversation.customer ? `@${conversation.customer.toLowerCase().replace(/\s+/g, "_")}` : "@customer");
   const messages = conversation.messages || [];
 
-  // Extract shared media/images from messages
-  const sharedMedia = messages.filter((m) => m.mediaUrl || m.mediaType === "image" || m.text?.includes("🖼️"));
+  // Extract shared media/images from messages.
+  // F22: a message whose mediaUrl fails the allowlist is dropped here, so
+  // neither render site below can put a `javascript:`/`data:` URL in an
+  // <img> src. Messages with no URL at all still render the placeholder icon.
+  const sharedMedia = messages.filter((m) =>
+    m.mediaUrl ? isSafeMediaUrl(m.mediaUrl) : m.mediaType === "image" || m.text?.includes("🖼️"),
+  );
 
   return (
     <div
@@ -133,8 +139,8 @@ export default function ChannelContactDrawer({
                 {activeMediaTab === "media" && sharedMedia.length > 0 ? (
                   sharedMedia.slice(0, 3).map((item, idx) => (
                     <div key={idx} className="h-20 rounded-lg bg-surface border border-border/80 overflow-hidden flex items-center justify-center">
-                      {item.mediaUrl ? (
-                        <img src={item.mediaUrl} alt="media" className="h-full w-full object-cover" />
+                      {item.mediaUrl && safeMediaUrl(item.mediaUrl) ? (
+                        <img src={safeMediaUrl(item.mediaUrl)} alt="media" className="h-full w-full object-cover" />
                       ) : (
                         <ImageIcon className="h-6 w-6 text-muted-foreground" />
                       )}
@@ -293,7 +299,7 @@ export default function ChannelContactDrawer({
                 {sharedMedia.length > 0 ? (
                   sharedMedia.slice(0, 6).map((m, idx) => (
                     <div key={idx} className="aspect-square bg-surface rounded-md overflow-hidden">
-                      {m.mediaUrl ? <img src={m.mediaUrl} alt="shared" className="h-full w-full object-cover" /> : <div className="h-full grid place-items-center text-xs text-muted-foreground">Photo</div>}
+                      {m.mediaUrl && safeMediaUrl(m.mediaUrl) ? <img src={safeMediaUrl(m.mediaUrl)} alt="shared" className="h-full w-full object-cover" /> : <div className="h-full grid place-items-center text-xs text-muted-foreground">Photo</div>}
                     </div>
                   ))
                 ) : (

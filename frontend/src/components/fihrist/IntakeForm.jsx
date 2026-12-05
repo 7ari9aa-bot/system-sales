@@ -27,9 +27,13 @@ export default function IntakeForm({
   successTitle,
   successBody,
   againLabel,
+  initialTopic,
 }) {
   const [email, setEmail] = useState('')
-  const [topic, setTopic] = useState(topics[0]?.value || '')
+  const [name, setName] = useState('')
+  const [topic, setTopic] = useState(
+    topics.some((t) => t.value === initialTopic) ? initialTopic : topics[0]?.value || '',
+  )
   const [message, setMessage] = useState('')
   const [sent, setSent] = useState(false)
   const [sending, setSending] = useState(false)
@@ -53,6 +57,7 @@ export default function IntakeForm({
         body: {
           kind,
           email,
+          name: name.trim() || undefined,
           topic,
           message,
           locale,
@@ -62,7 +67,11 @@ export default function IntakeForm({
       })
       setSent(true)
     } catch (e) {
-      setError(e?.message || tx(c('تعذر إرسال الرسالة. حاول مرة أخرى.', 'Could not send your message. Please try again.'), locale))
+      // LOW-1: the server answers in English (or with a raw code); the form
+      // only ever shows a translated message from this known set, never a
+      // raw server string. Anything unknown falls back to the generic one.
+      const known = e?.code && KNOWN_ERRORS[e.code]
+      setError(known ? tx(known, locale) : tx(c('تعذر إرسال الرسالة. حاول مرة أخرى.', 'Could not send your message. Please try again.'), locale))
       setCaptchaReset((n) => n + 1)
       setCaptchaToken(null)
     } finally {
@@ -77,7 +86,7 @@ export default function IntakeForm({
         <span className="kicker">{tx(c('تم الاستلام', 'Received'), locale)}</span>
         <h2>{tx(successTitle, locale)}</h2>
         <p>{tx(successBody, locale)}</p>
-        <button className="btn btn-secondary" type="button" onClick={() => { setSent(false); setEmail(''); setMessage(''); }}>{tx(againLabel, locale)}</button>
+        <button className="btn btn-secondary" type="button" onClick={() => { setSent(false); setEmail(''); setName(''); setMessage(''); }}>{tx(againLabel, locale)}</button>
       </div>
     )
   }
@@ -87,20 +96,31 @@ export default function IntakeForm({
       <label>{tx(emailLabel, locale)}
         <input type="email" required placeholder="you@company.com" value={email} onChange={(event) => setEmail(event.target.value)} />
       </label>
+      <label>{tx(c('الاسم', 'Name'), locale)}
+        <input type="text" placeholder={tx(c('اختياري', 'Optional'), locale)} value={name} onChange={(event) => setName(event.target.value)} />
+      </label>
       <label>{tx(topicLabel, locale)}
         <select value={topic} onChange={(event) => setTopic(event.target.value)}>
           {topics.map((t) => <option key={t.value} value={t.value}>{tx(t.label, locale)}</option>)}
         </select>
       </label>
       <label>{tx(messageLabel, locale)}
-        <textarea rows={3} placeholder={tx(messagePlaceholder, locale)} value={message} onChange={(event) => setMessage(event.target.value)} />
+        <textarea rows={3} required placeholder={tx(messagePlaceholder, locale)} value={message} onChange={(event) => setMessage(event.target.value)} />
       </label>
       <Turnstile onToken={setCaptchaToken} resetKey={captchaReset} action="contact-intake" />
       {error && <p role="alert" className="form-error">{error}</p>}
       <button className="btn btn-primary" type="submit" disabled={sending}>
-        {tx(submitLabel, locale)}
-        <ArrowRight size={16} />
+        {sending ? tx(c('جارٍ الإرسال…', 'Sending…'), locale) : (<>{tx(submitLabel, locale)}<ArrowRight size={16} /></>)}
       </button>
     </form>
   )
+}
+
+// Server error codes the form translates; anything else shows the generic
+// send failure (see handleSubmit). The codes are the backend error
+// envelope's (CaptchaRequiredError → captcha_required, rate limit →
+// rate_limit_exceeded).
+const KNOWN_ERRORS = {
+  captcha_required: c('أكمل التحقق الأمني أولاً.', 'Complete the security check first.'),
+  rate_limit_exceeded: c('طلبات كثيرة جداً — حاول مرة أخرى بعد قليل.', 'Too many requests — try again shortly.'),
 }

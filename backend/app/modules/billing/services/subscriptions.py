@@ -21,6 +21,12 @@ from app.modules.billing.models import (
 
 from ._common import _DERIVED_USAGE
 
+# The plans a visitor may buy (and therefore trial) without talking to
+# Sales — the self-serve catalogue (scripts/provision.py PLANS minus
+# enterprise). See resolve_signup_plan for why this is a code allowlist
+# rather than a price test.
+SELF_SERVE_PLAN_CODES = frozenset({"starter", "basic", "pro", "business"})
+
 
 class BillingService:
     """Subscription lifecycle, plan verification, and usage metering."""
@@ -118,6 +124,29 @@ class BillingService:
         ).scalar_one_or_none() is not None
 
     @staticmethod
+    async def auto_renew_enabled(session: AsyncSession, tenant_id: uuid.UUID) -> bool:
+        """The tenant's ``billing.auto_renew`` preference (registry default True).
+
+        Read with direct SQL, not through settings: billing -> settings would
+        grow the cyclic SCC (the same reason trial_expiry reads it this way).
+        The settings page lets the owner toggle it; the subscription read
+        carries it so the plan panel can say honestly whether the plan
+        renews, instead of inferring it from ``cancel_at_period_end``.
+        """
+        row = (
+            await session.execute(
+                text(
+                    "SELECT value->'v' FROM tenant_settings "
+                    "WHERE tenant_id = :t AND key = 'billing.auto_renew' AND scope = 'tenant'"
+                ),
+                {"t": tenant_id},
+            )
+        ).scalar_one_or_none()
+        if row is None:
+            return True
+        return bool(row)
+
+    @staticmethod
     async def plan_exists(session: AsyncSession, plan_code: str) -> bool:
         """Is this a real plan code? Lets a caller probe before ``start_trial``."""
         return (
@@ -132,20 +161,26 @@ class BillingService:
         be dropped on the floor — every signup trialled on starter no matter
         which card was clicked. A requested code is honoured only when it is a
         plan a visitor may actually buy themselves: it exists, it is active,
-        and it is either starter or priced. Enterprise is contact-sales (its
-        catalogue price is 0 — audit F4) and an unknown code is a stale link,
-        so both fall back to starter rather than failing the signup or
-        handing out a plan nobody sells. The fallback is logged by the caller.
+        and it is one of the self-serve catalogue codes. Enterprise is
+        contact-sales (its catalogue price is 0 — audit F4) and an unknown code
+        is a stale link, so both fall back to starter rather than failing the
+        signup or handing out a plan nobody sells. The fallback is logged by
+        the caller.
+
+        The "buyable" test is the code allowlist, not the price: a future
+        priced-but-not-sold-online plan (enterprise with a custom price) must
+        not become triallable through ``?plan=``. The sales-channel test would
+        be ``polar_product_id IS NOT NULL``, but the seeded catalogue carries
+        NULL there for every plan (no payment provider is configured yet), so
+        that test would refuse pro/business today; the allowlist is the same
+        invariant until Polar is wired, and then it should move to the
+        product id.
         """
         if requested:
             plan = (
                 await session.execute(select(Plan).where(Plan.code == requested))
             ).scalar_one_or_none()
-            if (
-                plan is not None
-                and plan.is_active
-                and (plan.code == "starter" or (plan.price or 0) > 0)
-            ):
+            if plan is not None and plan.is_active and plan.code in SELF_SERVE_PLAN_CODES:
                 return plan.code
         return "starter"
 

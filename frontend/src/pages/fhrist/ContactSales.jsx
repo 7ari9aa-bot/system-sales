@@ -7,7 +7,19 @@ const TOPICS = [
   { value: 'workflow', label: c('محادثات العملاء والمنتجات', 'Customer conversations and products') },
   { value: 'context', label: c('الطلبات والمخزون', 'Orders and inventory') },
   { value: 'governance', label: c('رؤية الأداء والمتابعة', 'Performance insight and follow-up') },
+  { value: 'waitlist', label: c('قائمة الانتظار — قطاع قادم', 'Waitlist — upcoming sector') },
 ]
+
+// The topic the visitor was sent here for (?topic=waitlist from the register
+// page's not-live-sector hint). Read off window.location, not the router:
+// this page is also rendered without a Router in tests.
+function topicFromUrl() {
+  try {
+    return new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').get('topic') || undefined
+  } catch {
+    return undefined
+  }
+}
 
 export default function ContactSales({ locale }) {
   return (
@@ -32,6 +44,7 @@ export default function ContactSales({ locale }) {
             locale={locale}
             kind="contact_sales"
             topics={TOPICS}
+            initialTopic={topicFromUrl()}
             emailLabel={c('البريد المهني', 'Work email')}
             topicLabel={c('المسار الأقرب', 'Closest path')}
             messageLabel={c('ملاحظة قصيرة', 'A short note')}

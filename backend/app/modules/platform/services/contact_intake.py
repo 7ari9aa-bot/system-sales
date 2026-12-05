@@ -12,6 +12,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 from sqlalchemy import func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,6 +31,7 @@ TOPICS = frozenset(
         "billing",
         "technical",
         "account",
+        "waitlist",
         "other",
     }
 )
@@ -63,6 +65,15 @@ async def create_contact_lead(
     """
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {sorted(KINDS)}")
+    # M2: source_url is caller-supplied (the page the visitor was on) and is
+    # rendered in the owner console — only an https: URL with a host is kept.
+    # Anything else (javascript:, data:, relative, unparseable) is dropped to
+    # None rather than refused: a bad referrer must not lose the lead.
+    source_url_clean = (source_url.strip() or None) if source_url else None
+    if source_url_clean:
+        parts = urlsplit(source_url_clean)
+        if parts.scheme.lower() != "https" or not parts.netloc:
+            source_url_clean = None
     now = datetime.now(UTC)
     lead_id = uuid.uuid4()
     await session.execute(
@@ -75,7 +86,7 @@ async def create_contact_lead(
             message=(message.strip() or None) if message else None,
             locale=(locale.strip() or None) if locale else None,
             country=(country.strip().upper() or None) if country else None,
-            source_url=(source_url.strip() or None) if source_url else None,
+            source_url=source_url_clean,
             status="new",
             created_at=now,
             updated_at=now,

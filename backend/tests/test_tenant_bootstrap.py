@@ -166,6 +166,7 @@ async def test_registering_a_tenant_that_already_has_defaults_is_safe(db: AsyncS
         "subscription": False,
         "budget_policy": False,
         "metric_definitions": False,
+        "enterprise_lead": False,
     }
 
     calendars = (

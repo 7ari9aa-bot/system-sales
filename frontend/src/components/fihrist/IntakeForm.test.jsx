@@ -62,6 +62,18 @@ describe('contact pages', () => {
     expect(html).not.toMatch(/معاينة النموذج|المحتوى المعروض توضيحي/)
   })
 
+  it('the form asks for an optional name and requires the message', () => {
+    const html = renderToStaticMarkup(<ContactSales locale="ar" />)
+    // LOW-2: optional "الاسم" field (placeholder "اختياري") and a required
+    // message textarea — the server already accepts name in the body.
+    expect(html).toContain('الاسم')
+    expect(html).toContain('اختياري')
+    expect(html).toMatch(/<textarea[^>]*required/)
+    // The waitlist topic exists (HIGH-1): the register page's not-live-sector
+    // hint links here with ?topic=waitlist.
+    expect(html).toContain('قائمة الانتظار')
+  })
+
   it('Support renders the intake form and the support email', () => {
     const html = renderToStaticMarkup(<Support locale="ar" />)
     expect(html).toContain('<form')

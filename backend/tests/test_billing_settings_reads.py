@@ -82,6 +82,9 @@ async def test_the_subscription_carries_its_plan(db: AsyncSession, tenant_ctx) -
     # Money leaves the API as a string: a float would round a Numeric column on the way out.
     assert isinstance(body["plan"]["price"], str)
     assert body["cancel_at_period_end"] is False
+    # The renewal mechanism the plan panel renders: the tenant's
+    # billing.auto_renew preference (registry default True).
+    assert body["auto_renew"] is True
 
 
 async def test_no_subscription_is_still_an_answer_not_an_error(
@@ -124,8 +127,8 @@ async def test_a_seat_limit_is_counted_from_live_rows(db: AsyncSession, tenant_c
     response = await _get(_app_for(db, tenant_ctx.tenant_id), "/api/v1/billing/usage/summary")
 
     rows = {row["feature"]: row for row in response.json()["items"]}
-    if "max_users" in rows:
-        assert rows["max_users"]["used"] == 1
+    assert "max_users" in rows, "a seat limit must be listed, not silently absent"
+    assert rows["max_users"]["used"] == 1
 
 
 async def test_no_subscription_means_no_limits_rather_than_zero_limits(

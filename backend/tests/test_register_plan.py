@@ -13,12 +13,14 @@ from __future__ import annotations
 import uuid
 
 from sqlalchemy import select
+from sqlalchemy import text as sa_text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.billing.models import Plan
 from app.modules.billing.service import BillingService
 from app.modules.identity.schemas import RegisterRequest
 from app.modules.identity.services.auth import AuthService
+from app.modules.platform.models import ContactLead
 
 
 async def _require_seeded_plan(db: AsyncSession, code: str) -> Plan:
@@ -130,3 +132,75 @@ def test_register_request_keeps_a_wellformed_plan_code():
         plan_code="pro",
     )
     assert request.plan_code == "pro"
+
+
+class _FakePlanRow:
+    def __init__(self, code, price):
+        self.code = code
+        self.price = price
+        self.is_active = True
+
+
+class _FakePlanResult:
+    def __init__(self, plan):
+        self._plan = plan
+
+    def scalar_one_or_none(self):
+        return self._plan
+
+
+class _FakePlanSession:
+    """resolve_signup_plan only runs one SELECT and reads the row, so a stub
+    session pins the allowlist without touching the plans table — which the
+    runtime role cannot write (SELECT-only by grant)."""
+
+    def __init__(self, plan):
+        self._plan = plan
+
+    async def execute(self, stmt):
+        return _FakePlanResult(self._plan)
+
+
+async def test_resolve_signup_plan_refuses_a_priced_but_not_sold_plan():
+    # M1: the old rule honoured any priced plan, so an enterprise with a
+    # custom price would have been triallable through ?plan=enterprise.
+    # The buyable test is the self-serve allowlist now, not the price.
+    enterprise = _FakePlanRow("enterprise", 9999)
+    assert (
+        await BillingService.resolve_signup_plan(_FakePlanSession(enterprise), "enterprise")
+        == "starter"
+    )
+
+
+async def test_resolve_signup_plan_honours_a_priced_self_serve_plan():
+    pro = _FakePlanRow("pro", 1500)
+    assert await BillingService.resolve_signup_plan(_FakePlanSession(pro), "pro") == "pro"
+
+
+async def test_register_with_enterprise_plan_records_a_sales_lead(db: AsyncSession):
+    # MEDIUM-3: enterprise falls back to starter, but the intent is kept as
+    # a contact_sales lead so Sales learns of it.
+    await _require_seeded_plan(db, "starter")
+    await _require_seeded_plan(db, "enterprise")
+
+    email = _email()
+    _user, tenant = await AuthService.register(
+        db,
+        tenant_name="Plan Tenant",
+        tenant_slug=f"plan-{uuid.uuid4().hex[:8]}",
+        email=email,
+        password="Str0ng-Test-Passphrase-2026",
+        full_name="Plan Owner",
+        plan_code="enterprise",
+    )
+
+    assert await _trial_plan_code(db, tenant.id) == "starter"
+    await db.execute(sa_text("SELECT set_config('app.is_platform_admin', 'true', true)"))
+    lead = (
+        await db.execute(select(ContactLead).where(ContactLead.email == email))
+    ).scalar_one_or_none()
+    assert lead is not None
+    assert lead.kind == "contact_sales"
+    assert lead.topic == "billing"
+    assert lead.source_url == "/register?plan=enterprise"
+    assert lead.status == "new"

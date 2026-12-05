@@ -31,3 +31,42 @@ describe("the Messenger details panel", () => {
     expect(html).not.toContain("مشفر");
   });
 });
+
+describe("F22: unsafe media URLs", () => {
+  test("a javascript: image in the WhatsApp drawer renders no <img> src", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(ChannelContactDrawer, {
+        isOpen: true,
+        onClose() {},
+        channel: { id: "whatsapp", name: "WhatsApp" },
+        conversation: {
+          id: "c1",
+          customer: "Ahmed Adel",
+          channel: "whatsapp",
+          messages: [{ id: "m1", mediaUrl: "javascript:alert(1)", mediaType: "image" }],
+        },
+        lang: "ar",
+      }),
+    );
+    expect(html).not.toContain("javascript:");
+    expect(html).not.toContain("<img");
+  });
+  test("a javascript: image in the Instagram drawer renders no <img> src", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(ChannelContactDrawer, {
+        isOpen: true,
+        onClose() {},
+        channel: { id: "instagram", name: "Instagram" },
+        conversation: {
+          id: "c1",
+          customer: "Ahmed Adel",
+          channel: "instagram",
+          messages: [{ id: "m1", mediaUrl: "javascript:alert(1)", mediaType: "image" }],
+        },
+        lang: "ar",
+      }),
+    );
+    expect(html).not.toContain("javascript:");
+    expect(html).not.toContain("<img");
+  });
+});

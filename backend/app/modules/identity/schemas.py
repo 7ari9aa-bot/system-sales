@@ -13,6 +13,11 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, mo
 _VISITOR_ID_RE = re.compile(r"[A-Za-z0-9_-]{8,64}")
 _PLAN_CODE_RE = re.compile(r"[a-z0-9-]{1,31}")
 
+# The sectors the product actually serves — the same live flags the register
+# page's SECTORS list carries (apparel, retail). Restaurants/pharmacies are
+# waitlist-only until they launch.
+LIVE_SECTORS = frozenset({"apparel", "retail"})
+
 
 class RegisterRequest(BaseModel):
     """email + password + the store/brand name is the minimal signup contract.
@@ -33,6 +38,23 @@ class RegisterRequest(BaseModel):
     phone: str | None = Field(default=None, max_length=32)
     sector: str | None = Field(default=None, max_length=64)
     branches: str | None = Field(default=None, max_length=64)
+
+    @field_validator("sector", mode="before")
+    @classmethod
+    def _refuse_not_live_sector(cls, value):
+        # H3: the live-sector set is the frontend's (Register.jsx SECTORS live
+        # flags: apparel, retail). The select only hides the rest, and the URL
+        # can still carry one (?sector=restaurants) — refuse it here with 422
+        # instead of registering into an apparel-only dashboard. Enforced at
+        # the HTTP layer only, deliberately: AuthService.register still stores
+        # any sector value, and test_signup_shop_choices pins that an unknown
+        # sector is stored without a vertical at the service level.
+        if value is None:
+            return None
+        if isinstance(value, str) and value.strip().lower() in LIVE_SECTORS:
+            return value.strip().lower()
+        raise ValueError("sector is not live yet")
+
     # The anonymous id the website tracker keeps in localStorage. Optional, and
     # a malformed value is DROPPED, never a reason to refuse a signup: attribution
     # must not be able to break registration.

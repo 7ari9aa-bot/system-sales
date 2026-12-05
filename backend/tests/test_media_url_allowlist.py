@@ -11,6 +11,7 @@ refusing: a webhook carrying a hostile URL must not fail the whole ingest.
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ValidationError
@@ -130,3 +131,76 @@ async def test_add_message_drops_data_media_url(tenant_ctx):
         media_type="image",
     )
     assert message.media_url is None
+
+
+async def test_imported_message_drops_javascript_media_url_but_keeps_the_message(
+    tenant_ctx,
+):
+    # H2: _store_imported_message bypasses add_message (no 24h policy, real
+    # historical timestamps), so it must apply the same allowlist itself.
+    from app.modules.conversations.gateway.ingest import IngestService
+    from app.modules.conversations.models import Message
+
+    db = tenant_ctx.session
+    stored = await IngestService._store_imported_message(
+        db,
+        tenant_ctx.tenant_id,
+        "webchat",
+        {
+            "channel_message_id": "imported-hostile-1",
+            "customer_ref": "imported-customer-1",
+            "body": "photo",
+            "media_url": "javascript:alert(1)",
+            "media_type": "image",
+            "content_type": "image",
+        },
+        direction="inbound",
+        sender_type="customer",
+        source="history",
+        status="read",
+    )
+    assert stored == 1
+    message = (
+        await db.execute(
+            select(Message).where(
+                Message.tenant_id == tenant_ctx.tenant_id,
+                Message.channel_message_id == "imported-hostile-1",
+            )
+        )
+    ).scalar_one()
+    assert message.body == "photo"
+    assert message.media_url is None
+
+
+async def test_imported_message_keeps_https_media_url(tenant_ctx):
+    from app.modules.conversations.gateway.ingest import IngestService
+    from app.modules.conversations.models import Message
+
+    db = tenant_ctx.session
+    stored = await IngestService._store_imported_message(
+        db,
+        tenant_ctx.tenant_id,
+        "webchat",
+        {
+            "channel_message_id": "imported-safe-1",
+            "customer_ref": "imported-customer-2",
+            "body": "photo",
+            "media_url": "https://cdn.example.com/m/1.jpg",
+            "media_type": "image",
+            "content_type": "image",
+        },
+        direction="inbound",
+        sender_type="customer",
+        source="history",
+        status="read",
+    )
+    assert stored == 1
+    message = (
+        await db.execute(
+            select(Message).where(
+                Message.tenant_id == tenant_ctx.tenant_id,
+                Message.channel_message_id == "imported-safe-1",
+            )
+        )
+    ).scalar_one()
+    assert message.media_url == "https://cdn.example.com/m/1.jpg"

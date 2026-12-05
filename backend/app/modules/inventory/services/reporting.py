@@ -228,16 +228,16 @@ class InventoryReportingService:
                         )
                     variant_label = f"{product.title} — {detail}" if detail else product.title
                 elif variant is not None:
-                    variant_label = variant.title or variant.sku or "Unknown variant"
+                    variant_label = variant.title or variant.sku or "صنف غير معروف"
                 else:
-                    variant_label = "Unknown variant"
+                    variant_label = "صنف غير معروف"
                 alerts.append(
                     {
                         "variant_id": str(pol.variant_id),
                         "warehouse_id": str(pol.warehouse_id),
                         "variant_label": variant_label,
                         "warehouse_name": (
-                            warehouse.name if warehouse is not None else "Unknown warehouse"
+                            warehouse.name if warehouse is not None else "مخزن غير معروف"
                         ),
                         "available": available,
                         "min_stock": pol.min_stock,

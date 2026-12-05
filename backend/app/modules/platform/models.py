@@ -357,6 +357,12 @@ class Notification(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):
     title: Mapped[str | None] = mapped_column(String(127), nullable=True)
     subject: Mapped[str | None] = mapped_column(String(512), nullable=True)
     body: Mapped[str] = mapped_column(Text)
+    # MEDIUM-4: the Arabic render of title/body, stored beside the English
+    # so the bell can render per UI language (Header.jsx). Producers that
+    # have no Arabic copy leave these NULL and the English text is the
+    # fallback — the UI is Arabic-first, so new producers should fill both.
+    title_ar: Mapped[str | None] = mapped_column(String(127), nullable=True)
+    body_ar: Mapped[str | None] = mapped_column(Text, nullable=True)
     action_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     payload: Mapped[dict] = mapped_column(JSONB, server_default="{}")
     # allowed: queued | sent | failed

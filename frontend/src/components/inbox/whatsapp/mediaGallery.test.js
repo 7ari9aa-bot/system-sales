@@ -17,6 +17,11 @@ describe("isViewableImage", () => {
   test("a local preview opens", () => {
     expect(isViewableImage({ id: "p", mediaType: "image", mediaUrl: "blob:http://x/1" })).toBe(true);
   });
+  test("F22: a javascript: URL is never viewable, even as an image", () => {
+    expect(isViewableImage(img("j", { mediaUrl: "javascript:alert(1)" }))).toBe(false);
+    expect(isViewableImage(img("j", { mediaUrl: "javascript:alert(1).jpg" }))).toBe(false);
+    expect(isViewableImage(img("j", { mediaUrl: "data:image/png;base64,AAAA" }))).toBe(false);
+  });
 });
 
 describe("galleryOf", () => {
@@ -32,6 +37,11 @@ describe("galleryOf", () => {
   });
   test("is empty for no messages", () => {
     expect(galleryOf(undefined)).toEqual([]);
+  });
+  test("F22: a javascript: image never becomes a slide", () => {
+    const g = galleryOf([img("a"), img("j", { mediaUrl: "javascript:alert(1)" }), img("b")]);
+    expect(g.map((s) => s.id)).toEqual(["a", "b"]);
+    expect(g.every((s) => typeof s.url === "string" && s.url.startsWith("https://"))).toBe(true);
   });
 });
 

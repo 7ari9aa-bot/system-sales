@@ -1195,6 +1195,13 @@ async def _handle_low_stock_alerts(session, tenant_id, payload: dict) -> dict:
     created = 0
     for alert in alerts:
         dedup = f"low_stock:{alert['variant_id']}:{alert['warehouse_id']}:{today}"
+        # L1: the payload is rendered in the bell — it carries no ids. The
+        # variant/warehouse stay in the dedup key, which is never shown.
+        # The body never falls back to a raw UUID either: an unlabeled
+        # variant reads "Unknown variant".
+        variant_label = alert.get("variant_label") or "Unknown variant"
+        warehouse_name = alert.get("warehouse_name") or "Unknown warehouse"
+        payload = {k: v for k, v in alert.items() if k not in ("variant_id", "warehouse_id")}
         for uid in owner_ids:
             await NotificationService.create(
                 session,
@@ -1202,12 +1209,16 @@ async def _handle_low_stock_alerts(session, tenant_id, payload: dict) -> dict:
                 uid,
                 kind="low_stock",
                 title="Low stock alert",
+                title_ar="تنبيه انخفاض المخزون",
                 body=(
-                    f"{alert.get('variant_label') or alert['variant_id']} in "
-                    f"{alert.get('warehouse_name') or alert['warehouse_id']} "
+                    f"{variant_label} in {warehouse_name} "
                     f"is at {alert['available']} (min: {alert['min_stock']})."
                 ),
-                payload=alert,
+                body_ar=(
+                    f"{variant_label} في {warehouse_name} "
+                    f"وصل إلى {alert['available']} (الحد الأدنى: {alert['min_stock']})."
+                ),
+                payload=payload,
                 dedup_key=dedup,
             )
             created += 1

@@ -30,6 +30,18 @@ const BRANCH_OPTIONS = [
   { id: "online", labelAr: "متجر أونلاين فقط بدون محل", labelEn: "Online store only" },
 ];
 
+// The plan names the pricing page links with (/register?plan=<code>) — the
+// same catalogue the seed carries (provision.py PLANS) and the pricing page
+// falls back to. Unknown codes show no banner: a stale link registers on
+// starter exactly as before.
+const PLAN_NAMES = {
+  starter: "Starter",
+  basic: "Basic",
+  pro: "Pro",
+  business: "Business",
+  enterprise: "Enterprise",
+};
+
 export default function Register() {
   const [searchParams] = useSearchParams();
   const sectorFromUrl = searchParams.get("sector") || searchParams.get("app") || "apparel";
@@ -145,6 +157,22 @@ export default function Register() {
 
       {error && <div className="auth-error mb-4" dir="auto">{error}</div>}
 
+      {/* MEDIUM-2: the plan the pricing page sent (?plan=<code>), named so the
+          visitor knows what the free trial will be on. Enterprise is
+          contact-sales, so it says so and names the starter it starts on. */}
+      {PLAN_NAMES[planFromUrl] && (
+        <div className="mb-4 p-3.5 rounded-xl border border-emerald-500/20 bg-emerald-500/10 flex items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+            {planFromUrl === "enterprise"
+              ? tx(c("باقة Enterprise تتم عبر المبيعات — ستبدأ على Starter", "The Enterprise plan goes through Sales — you'll start on Starter"), locale)
+              : tx(c(`ستبدأ بالباقة ${PLAN_NAMES[planFromUrl]} — تجربة مجانية`, `You'll start on the ${PLAN_NAMES[planFromUrl]} plan — free trial`), locale)}
+          </span>
+          <Link to="/pricing" className="shrink-0 text-[11px] text-emerald-600/80 bg-emerald-500/15 px-2 py-0.5 rounded-full font-medium">
+            {tx(c("تغيير الباقة", "Change plan"), locale)}
+          </Link>
+        </div>
+      )}
+
       <form onSubmit={handleSubmit} className="space-y-3.5">
         {/* Full Name */}
         <div className="space-y-1.5">
@@ -194,7 +222,7 @@ export default function Register() {
           </select>
           <p className="text-[11px] text-muted-foreground">
             {tx(c("قطاعك غير متاح بعد؟ تواصل معنا من صفحة المبيعات وسنخبرك عند الإطلاق.", "Your sector isn't live yet? Reach us from the sales page and we'll tell you at launch."), locale)}{" "}
-            <Link to="/contact-sales" className="auth-link">{tx(c("تواصل مع المبيعات", "Contact sales"), locale)}</Link>
+            <Link to="/contact-sales?topic=waitlist" className="auth-link">{tx(c("تواصل مع المبيعات", "Contact sales"), locale)}</Link>
           </p>
         </div>
 

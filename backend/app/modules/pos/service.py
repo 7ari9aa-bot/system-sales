@@ -2034,7 +2034,8 @@ class PosService(PosReceiptReads):
                         # The body names the till and the day, never the raw
                         # session UUID — a UUID in a notification is noise a
                         # manager cannot act on (and a raw id leaking into the
-                        # UI). The id stays in the payload for the deep link.
+                        # UI). The session stays out of the payload too (L1);
+                        # the frontend deep-links on action_url only.
                         register = (
                             await session.execute(
                                 select(PosRegister).where(
@@ -2046,18 +2047,29 @@ class PosService(PosReceiptReads):
                         register_name = register.name if register is not None else "register"
                         opened = pos_session.opened_at
                         opened_day = opened.strftime("%Y-%m-%d") if opened is not None else "—"
+                        # L1: the payload is rendered in the bell — it carries
+                        # no ids. The session stays reachable through the
+                        # dedup key, and the frontend deep-links on action_url
+                        # only (Header.jsx never reads payload.session_id).
+                        # MEDIUM-4: the Arabic body formats the amount the way
+                        # the UI reads it — sign, currency, and عجز/زيادة.
                         await NotificationService.create(
                             session,
                             tenant_id,
                             uid,
                             kind="pos_variance",
                             title="Drawer variance at close",
+                            title_ar="فرق نقدي عند إغلاق الدرج",
                             body=(
                                 f"Shift close on {register_name} ({opened_day}) "
                                 f"recorded a cash variance of {_variance_amount}."
                             ),
+                            body_ar=(
+                                f"إغلاق الوردية على {register_name} ({opened_day}) سجّل "
+                                f"فرقًا نقديًا \u200e{_variance_amount:+.2f} ج.م "
+                                f"({'عجز' if _variance_amount < 0 else 'زيادة'})."
+                            ),
                             payload={
-                                "session_id": str(pos_session.id),
                                 "variance": str(_variance_amount),
                             },
                             dedup_key=f"pos_variance:{pos_session.id}",

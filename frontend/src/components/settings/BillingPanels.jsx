@@ -126,12 +126,22 @@ export function SubscriptionPanel() {
             }
             value={body.current_period_end ? formatDate(body.current_period_end) : "—"}
           />
+          {/* The renewal row is by status, not by cancel_at_period_end alone:
+              trials never auto-renew (an expired trial locks the tenant), so
+              a trial says so plainly; a live plan auto-renews only when the
+              tenant's billing.auto_renew preference is on — there is no
+              payment provider yet, so the preference IS the renewal
+              mechanism; anything else shows no renewal at all. */}
           <Row
             label={t("settings.billing.plan.renewal")}
             value={
-              body.cancel_at_period_end
-                ? (isAr ? "متوقف في نهاية الفترة" : "Ends at period end")
-                : t("settings.billing.plan.autoRenews")
+              body.status === "trialing"
+                ? t("settings.billing.plan.trialNoCharge")
+                : body.cancel_at_period_end
+                ? t("settings.billing.plan.endsAtPeriodEnd")
+                : body.status === "active" && body.auto_renew
+                ? t("settings.billing.plan.autoRenews")
+                : "—"
             }
             last
           />

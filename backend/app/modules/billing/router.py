@@ -226,6 +226,10 @@ async def get_subscription(ctx: TenantCtxDep):
             subscription.current_period_end.isoformat() if subscription.current_period_end else None
         ),
         "cancel_at_period_end": bool(subscription.cancel_at_period_end),
+        # The renewal mechanism the plan panel renders: the tenant's
+        # billing.auto_renew preference (registry default True). Trials never
+        # auto-renew — the panel says so from the status, not from this flag.
+        "auto_renew": await BillingService.auto_renew_enabled(ctx.session, ctx.tenant_id),
         "plan": (
             {
                 "code": plan.code,
