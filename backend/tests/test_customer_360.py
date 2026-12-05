@@ -427,3 +427,24 @@ async def test_360_stats_counts_every_order_not_just_the_page(db: AsyncSession, 
     assert len(record["orders"]) == 20
     assert record["stats"]["orders_shown"] == 20
     assert record["stats"]["orders_total"] == 25
+
+
+async def test_360_orders_total_counts_only_committed_orders(db: AsyncSession, tenant_ctx):
+    """Total Orders is the divisor of the average order value, and the average is over
+    committed value — so a draft, a cancellation or a soft-deleted order must not inflate
+    the count while its money is excluded from the numerator."""
+    tenant_id = tenant_ctx.tenant_id
+    customer = await _customer(db, tenant_id)
+
+    await _order(db, tenant_id, customer.id, minutes=10, total="100.00")
+    await _order(db, tenant_id, customer.id, minutes=20, total="500.00", status="cancelled")
+    await _order(db, tenant_id, customer.id, minutes=30, total="200.00", status="draft")
+    deleted = await _order(db, tenant_id, customer.id, minutes=40, total="400.00")
+    deleted.deleted_at = _at(50)
+    await db.flush()
+
+    record = await Customer360Service.build(db, tenant_id, customer.id)
+
+    assert len(record["orders"]) == 4  # history still lists every order
+    assert record["stats"]["orders_total"] == 1
+    assert Decimal(record["payments"]["orders_total"]) == Decimal("100.00")
