@@ -56,9 +56,10 @@ class InventoryReservationService:
         moved — phantom stock and oversell, invisible to reconciliation
         because ledger and balance agree on the wrong number.
 
-        Rows already CONVERTED are skipped, so a retry never sells twice.
-        An order with NO reservation rows at all keeps the historical
-        no-op (legacy orders predate the machinery).
+        Rows already CONVERTED are skipped, so a retry never sells twice. CANCELLED rows are
+        skipped too: the order was cancelled, so there is nothing to sell — converting one
+        used to sell its stock from on_hand anyway. An order with NO reservation rows at all
+        keeps the historical no-op (legacy orders predate the machinery).
         """
         rows = (
             (
@@ -74,21 +75,32 @@ class InventoryReservationService:
             .scalars()
             .all()
         )
-        pending = [r for r in rows if r.status != "CONVERTED"]
+        pending = [r for r in rows if r.status in ("ACTIVE", "EXPIRED")]
         if not pending:
             return 0
 
         # Aggregate demand per (variant, warehouse): a group can mix an
         # ACTIVE hold with an already-expired one, and the sale covers both.
+        # `active_qty` is tracked separately: the expiry sweep already
+        # decremented `reserved` for the EXPIRED rows, so only the ACTIVE
+        # part of a group still holds stock — releasing the whole demand
+        # would free another order's live hold and pair the release row to
+        # its reservation.
         demand: dict[tuple[UUID, UUID], int] = {}
+        active_qty: dict[tuple[UUID, UUID], int] = {}
         active_ref: dict[tuple[UUID, UUID], InventoryReservation] = {}
         for reservation in pending:
             key = (reservation.variant_id, reservation.warehouse_id)
             demand[key] = demand.get(key, 0) + reservation.quantity
-            if reservation.status == "ACTIVE" and key not in active_ref:
-                active_ref[key] = reservation
+            if reservation.status == "ACTIVE":
+                active_qty[key] = active_qty.get(key, 0) + reservation.quantity
+                if key not in active_ref:
+                    active_ref[key] = reservation
 
-        for (variant_id, warehouse_id), quantity in demand.items():
+        # Variant-id order, like create_order's reserve loop: two concurrent
+        # converts holding the same variants in opposite orders would
+        # otherwise deadlock on the FOR UPDATE row locks.
+        for (variant_id, warehouse_id), quantity in sorted(demand.items()):
             balance = await BalanceServiceMixin._locked_balance(
                 session, tenant_id, variant_id, warehouse_id
             )
@@ -99,7 +111,10 @@ class InventoryReservationService:
                 warehouse_id=warehouse_id,
                 context=f"converting reservations for order {order_id}",
             )
-            freed = min(balance.reserved, quantity)
+            # Only an ACTIVE hold still occupies `reserved`: an EXPIRED row's
+            # hold was already freed by the sweep, so capping by the whole
+            # demand would eat another order's live hold.
+            freed = min(balance.reserved, active_qty.get((variant_id, warehouse_id), 0))
             # The release row states where the shelf stood when the hold was freed, which is
             # BEFORE the physical settlement below: a hold never moved on_hand, so releasing it
             # leaves the count untouched. Measured live on fihrist.world: the release rows were
@@ -109,12 +124,12 @@ class InventoryReservationService:
             balance.reserved -= freed
             balance.on_hand -= sold
             if freed:
-                # Attribute the release to THIS group's ACTIVE hold; when the
-                # group has none (the sweep freed it already — freed>0 can
-                # only come from another group's hold, so this is defensive),
-                # pass None and let _pair_release_with_reservation resolve the
-                # right row instead of referencing a foreign group's
-                # reservation (deep self-review).
+                # Attribute the release to THIS group's ACTIVE hold. `freed`
+                # is capped by the group's ACTIVE quantity, so a group with
+                # no ACTIVE hold frees nothing and writes no release row —
+                # the sweep already wrote one for its expired rows, and
+                # pairing a new row here would attribute it to another
+                # order's reservation.
                 await MovementServiceMixin._append_release(
                     session,
                     tenant_id,
