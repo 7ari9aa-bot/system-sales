@@ -18,6 +18,7 @@ import sqlalchemy as sa
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.db import bind_tenant
 from app.modules.identity.models import Location, Tenant, TenantUser, Workspace, WorkspaceMembership
 from app.modules.identity.service import AuthService, TenantLifecycleService
 from app.modules.identity.services.offboarding import delete_tenant, verify_no_orphans
@@ -74,29 +75,66 @@ async def test_deleted_transition_removes_tenant_and_all_its_data(db: AsyncSessi
 async def test_offboarding_delete_keeps_a_workspace_shared_with_another_tenant(
     db: AsyncSession,
 ) -> None:
-    """A workspace that owns two stores survives the deletion of one of them:
-    it is detached (tenant_id NULL) instead of deleted, and the other store
-    keeps working."""
+    """A workspace shared with another live tenant survives the deletion of
+    one of its stores — and a workspace the deleted store owned is detached
+    (tenant_id NULL) instead of deleted, so the other store keeps working."""
     _user_a, tenant_a = await _register(db, "offboard-a")
     _user_b, tenant_b = await _register(db, "offboard-b")
+    # Each store's workspace is only visible bound to that store (or its
+    # owner/member), so bind each in turn for the lookup.
     workspace_b = (
         await db.execute(select(Workspace).where(Workspace.tenant_id == tenant_b.id))
     ).scalar_one()
-    # Tenant A adopts B's workspace as its own store (the multi-store case).
-    tenant_b.workspace_id = workspace_b.id
+    await bind_tenant(db, tenant_a.id)
+    workspace_a = (
+        await db.execute(select(Workspace).where(Workspace.tenant_id == tenant_a.id))
+    ).scalar_one()
+    # Cross-adoption (the multi-store case): A adopts B's workspace, and B
+    # adopts A's workspace. The tenants UPDATE policy only lets a bound
+    # tenant mutate itself, so bind each store before pointing it elsewhere.
+    # (Each store already points at its own workspace: provisioning sets
+    # tenants.workspace_id at register.)
+    await bind_tenant(db, tenant_a.id)
     tenant_a.workspace_id = workspace_b.id
     await db.flush()
+    await bind_tenant(db, tenant_b.id)
+    tenant_b.workspace_id = workspace_a.id
+    await db.flush()
 
+    # The offboarding runs in the deleted store's own scope (as the
+    # lifecycle transition does): the final tenant-row DELETE is RLS-bound
+    # to the bound tenant, so deleting from another tenant's session would
+    # silently match zero rows.
+    await bind_tenant(db, tenant_a.id)
     await delete_tenant(db, tenant_a.id)
 
-    surviving = (
+    # The check must run bound to the SURVIVING tenant: the session is still
+    # bound to the deleted tenant A, and a workspace is only visible from
+    # a tenant it owns (or a member's session) — not from a deleted one.
+    await bind_tenant(db, tenant_b.id)
+    surviving_b = (
         await db.execute(select(Workspace).where(Workspace.id == workspace_b.id))
     ).scalar_one_or_none()
-    assert surviving is not None
-    assert surviving.tenant_id is None
+    # B's own workspace is untouched: it still belongs to B.
+    assert surviving_b is not None
+    await db.refresh(surviving_b)
+    assert surviving_b.tenant_id == tenant_b.id
+    # A's workspace survives for B, detached from the deleted store.
+    surviving_a = (
+        await db.execute(select(Workspace).where(Workspace.id == workspace_a.id))
+    ).scalar_one_or_none()
+    assert surviving_a is not None
+    # The detach ran inside the guarded function (raw SQL), so the ORM
+    # instance is stale — refresh before reading its columns.
+    await db.refresh(surviving_a)
+    assert surviving_a.tenant_id is None
     assert (
         await db.execute(select(Tenant).where(Tenant.id == tenant_b.id))
     ).scalar_one_or_none() is not None
+    # Orphan verification must run bound to the DELETED tenant: bound to B,
+    # rows that still point at A are invisible to RLS and the check would
+    # pass vacuously.
+    await bind_tenant(db, tenant_a.id)
     assert await verify_no_orphans(db, tenant_a.id) == {}
 
 

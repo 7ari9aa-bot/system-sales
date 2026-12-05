@@ -8,13 +8,18 @@ tables child-first, in a topological order derived LIVE from the FK graph
 (the same algorithm the one-off wipe used), retries tables that were blocked
 by a cycle, and only then deletes the tenant row.
 
-Two tables refuse DELETE outright and are handled by the SECURITY DEFINER
+Seven tables refuse DELETE outright and are handled by the SECURITY DEFINER
 function ``public.offboarding_delete_guarded_rows`` (migration
-fe2026120314): ``apparel.customer_ledger`` (append-only trigger) and
-``public.agent_versions`` (published-version immutability). The function is
-the ONLY place the triggers are ever disabled, it re-enables them even on
-failure, and normal operations never call it — the triggers stay fully
-enforced for every other write.
+fe2026120314): ``public.customer_ledger`` (append-only trigger) and
+``public.agent_versions`` (published-version immutability) — plus the five
+tables ``provision.py`` revokes DELETE on from the app role
+(``inventory_movements``, ``financial_entries``, ``effect_ledger``,
+``security_events``, ``setting_migration_log``). A direct DELETE on any of
+them raises even when it would match zero rows (the privilege check comes
+first), so the generic passes skip them entirely. The function is the ONLY
+place the triggers are ever disabled, it re-enables them even on failure,
+and normal operations never call it — the triggers stay fully enforced for
+every other write.
 
 Deliberate exceptions to "delete everything":
 
@@ -26,8 +31,10 @@ Deliberate exceptions to "delete everything":
   ``ON DELETE SET NULL``, so deleting the tenant first would strand them
   as NULL-tenant orphans no query could attribute.
 * A workspace shared with another live tenant is NOT deleted: it is
-  detached from this tenant (``tenant_id`` → NULL) and survives for the
-  other store. Only workspaces no other tenant points at are removed.
+  detached from this tenant (``tenant_id`` → NULL, inside the guarded
+  function — an UPDATE may not move a row out of RLS visibility) and
+  survives for the other store. Only workspaces no other tenant points at
+  are removed.
 * ``users`` are global and are never deleted by a tenant offboarding — a
   person may belong to other tenants. Removing a person is account closure,
   not tenant offboarding.
@@ -47,12 +54,17 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 #: Tables the generic topological delete must not touch directly: their rows
-#: are removed by the guarded function (trigger override), and the audit
-#: table is anonymised rather than deleted.
+#: are removed by the guarded function (trigger override / DELETE revoked
+#: from the app role), and the audit table is anonymised rather than deleted.
 _GUARDED_TABLES: frozenset[tuple[str, str]] = frozenset(
     {
-        ("apparel", "customer_ledger"),
+        ("public", "customer_ledger"),
         ("public", "agent_versions"),
+        ("public", "inventory_movements"),
+        ("public", "financial_entries"),
+        ("public", "effect_ledger"),
+        ("public", "security_events"),
+        ("public", "setting_migration_log"),
     }
 )
 _SKIPPED_TABLES: frozenset[tuple[str, str]] = frozenset(
@@ -73,7 +85,7 @@ def _qualified(schema: str, table: str) -> str:
 
 
 async def tenant_scoped_tables(session: AsyncSession) -> list[tuple[str, str]]:
-    """Every base table in ``public``/``apparel`` with a ``tenant_id`` column.
+    """Every base table in ``public`` with a ``tenant_id`` column.
 
     This is the orphan census too: a table with a ``tenant_id`` column but no
     FK to ``tenants`` (``agent_versions``, ``chart_of_accounts``,
@@ -86,7 +98,7 @@ async def tenant_scoped_tables(session: AsyncSession) -> list[tuple[str, str]]:
                 """
                 SELECT table_schema, table_name
                 FROM information_schema.tables
-                WHERE table_schema IN ('public', 'apparel')
+                WHERE table_schema = 'public'
                   AND table_type = 'BASE TABLE'
                   AND EXISTS (
                       SELECT 1 FROM information_schema.columns c
@@ -123,8 +135,8 @@ async def delete_order(session: AsyncSession) -> list[tuple[str, str]]:
                 JOIN pg_class rc ON rc.oid = k.confrelid
                 JOIN pg_namespace rn ON rn.oid = rc.relnamespace
                 WHERE k.contype = 'f'
-                  AND n.nspname IN ('public', 'apparel')
-                  AND rn.nspname IN ('public', 'apparel')
+                  AND n.nspname = 'public'
+                  AND rn.nspname = 'public'
                 """
             )
         )
@@ -168,7 +180,10 @@ async def delete_tenant(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
     Raises on the first table that still refuses after three passes — the
     caller rolls back, so a half-deleted tenant cannot exist. Callers must
     hold the tenant row locked (``TenantLifecycleService.get(for_update=True)``
-    does) so no writer lands rows for it mid-delete.
+    does) so no writer lands rows for it mid-delete — and the session must
+    be bound to the tenant being deleted (``bind_tenant``): the final
+    tenant-row DELETE is RLS-bound to the bound tenant, so deleting from
+    another tenant's session would silently match zero rows.
     """
     exists = (
         await session.execute(
@@ -218,8 +233,11 @@ async def delete_tenant(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
     await _delete_guarded_rows(session, tenant_id)
 
     # Workspaces: delete only the ones no other tenant points at. A workspace
-    # shared with a live tenant is detached instead (tenant_id → NULL) and
-    # survives for the other store — deleting it would strand that store.
+    # shared with a live tenant was already detached (tenant_id → NULL) by
+    # the guarded function — the detach cannot run here because an UPDATE may
+    # not move a row out of RLS visibility (the new NULL-tenant row would
+    # fail the workspaces USING policy for this session) — so by this point
+    # the only rows left with this tenant_id are the exclusive ones.
     shared = (
         (
             await session.execute(
@@ -248,15 +266,16 @@ async def delete_tenant(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
     )
     for ws_id in workspace_rows:
         if str(ws_id) in shared_ids:
-            await session.execute(
-                sa.text("UPDATE public.workspaces SET tenant_id = NULL WHERE id = :wid"),
-                {"wid": ws_id},
+            # Belt and braces: the guarded function already detached this
+            # one; if it is still here, refuse rather than delete a live
+            # tenant's workspace.
+            raise RuntimeError(
+                f"offboarding delete refused: workspace {ws_id} is still shared with a live tenant"
             )
-        else:
-            await session.execute(
-                sa.text("DELETE FROM public.workspaces WHERE id = :wid"), {"wid": ws_id}
-            )
-            deleted["public.workspaces"] = deleted.get("public.workspaces", 0) + 1
+        await session.execute(
+            sa.text("DELETE FROM public.workspaces WHERE id = :wid"), {"wid": ws_id}
+        )
+        deleted["public.workspaces"] = deleted.get("public.workspaces", 0) + 1
 
     await session.execute(sa.text("DELETE FROM public.tenants WHERE id = :tid"), {"tid": tenant_id})
     await session.flush()
