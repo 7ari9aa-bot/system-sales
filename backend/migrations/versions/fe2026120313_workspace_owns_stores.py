@@ -21,9 +21,18 @@ columns so the schema can express that:
 
 RLS follows the same flip. ``tenant_isolation`` stays the policy name (the
 boot reconciler only checks the name), but a tenant-less row is no longer
-invisible to everyone: it is visible to its members (``user_id =
-app.user_id``) and insertable with a NULL tenant — while minting a row for a
-FOREIGN tenant is still refused by the WITH CHECK.
+invisible to everyone: a standalone workspace is visible to its owner and to
+its members, and a workspace that OWNS the bound tenant
+(``tenants.workspace_id``) is visible from that tenant even though it was
+born in another one. A NULL-tenant grant may only be written by the
+workspace's owner — without that gate any user could mint a grant for
+themselves into any standalone workspace. Minting a row for a FOREIGN
+tenant is still refused by the WITH CHECK.
+
+NOTE: the canonical policy lives in two places that must stay
+byte-identical — this migration and ``scripts/provision.py``
+(``_rls_statements``). Provision DROP+CREATEs every ``tenant_isolation``
+policy on every run, so a migration-only change is silently clobbered.
 
 Backfill (idempotent, safe to re-run): tenants with no workspace get one
 ("<tenant> Main Workspace", slug "main"); workspaces with no grants at all
@@ -86,27 +95,77 @@ def upgrade() -> None:
     )
 
     # --- RLS: a tenant-less row belongs to its members, not to nobody -------
-    # workspaces: visible when it belongs to the bound tenant, or when it
-    # belongs to no tenant and the caller is a member of it. Insertable when
-    # it belongs to the bound tenant or to no tenant — never for a foreign
-    # tenant (the existing hierarchy RLS test pins that refusal).
+    # A policy expression may not reference another table whose own policy
+    # references this one back: Postgres detects the mutual reference as
+    # "infinite recursion" even when each clause alone would terminate. So
+    # the member check below goes through a SECURITY DEFINER helper
+    # (precedent: _location_tenant_allowed) instead of a subquery on
+    # workspace_memberships — the function body runs as the table owner and
+    # is opaque to the recursion check.
+    op.execute(
+        """
+        CREATE OR REPLACE FUNCTION public._workspace_is_member(
+               p_user_id uuid, p_workspace_id uuid
+           ) RETURNS boolean
+           LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+           SELECT EXISTS (
+               SELECT 1 FROM public.workspace_memberships m
+               WHERE m.workspace_id = p_workspace_id AND m.user_id = p_user_id
+           )
+       $$"""
+    )
+    op.execute(
+        "REVOKE ALL ON FUNCTION public._workspace_is_member(uuid, uuid) FROM PUBLIC"
+    )
+    op.execute(
+        """
+        DO $$
+        BEGIN
+          IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sales_app') THEN
+            GRANT EXECUTE ON FUNCTION public._workspace_is_member(uuid, uuid)
+              TO sales_app;
+          END IF;
+        END $$"""
+    )
+    # workspaces: visible when it belongs to the bound tenant, when it
+    # belongs to no tenant and the caller owns it or holds a grant on it, or
+    # when it OWNS the bound tenant (tenants.workspace_id) — the multi-store
+    # case, where the workspace was born in another tenant and resolve_scope
+    # must still be able to read it. Insertable when it belongs to the bound
+    # tenant or to no tenant — never for a foreign tenant (the existing
+    # hierarchy RLS test pins that refusal).
     op.execute("DROP POLICY IF EXISTS tenant_isolation ON public.workspaces")
     op.execute(
         f"""CREATE POLICY tenant_isolation ON public.workspaces
             USING (tenant_id = {_TENANT_GUARD}
-                   OR (tenant_id IS NULL AND id IN (
-                       SELECT workspace_id FROM public.workspace_memberships
-                       WHERE user_id = {_USER_GUARD})))
+                   OR (tenant_id IS NULL AND owner_user_id = {_USER_GUARD})
+                   OR (tenant_id IS NULL
+                       AND public._workspace_is_member({_USER_GUARD}, id))
+                   OR id IN (
+                       SELECT workspace_id FROM public.tenants
+                       WHERE id = {_TENANT_GUARD}))
             WITH CHECK (tenant_id = {_TENANT_GUARD} OR tenant_id IS NULL)"""
     )
-    # workspace_memberships: a grant names its tenant, or no tenant (standalone
-    # workspace) — in the latter case only the member it names may see it.
+    # workspace_memberships: a grant names its tenant, or no tenant
+    # (standalone workspace) — in the latter case only the member it names
+    # may see it, plus the member's own row when the workspace owns the
+    # bound tenant (otherwise _require_workspace_membership could not find
+    # the grant for a workspace born in another tenant). A NULL-tenant grant
+    # may only be written by the workspace's owner: without that gate any
+    # user could mint a grant for themselves into any standalone workspace.
     op.execute("DROP POLICY IF EXISTS tenant_isolation ON public.workspace_memberships")
     op.execute(
         f"""CREATE POLICY tenant_isolation ON public.workspace_memberships
             USING (tenant_id = {_TENANT_GUARD}
-                   OR (tenant_id IS NULL AND user_id = {_USER_GUARD}))
-            WITH CHECK (tenant_id = {_TENANT_GUARD} OR tenant_id IS NULL)"""
+                   OR (tenant_id IS NULL AND user_id = {_USER_GUARD})
+                   OR (workspace_id IN (
+                       SELECT workspace_id FROM public.tenants
+                       WHERE id = {_TENANT_GUARD})
+                       AND user_id = {_USER_GUARD}))
+            WITH CHECK (tenant_id = {_TENANT_GUARD}
+                        OR (tenant_id IS NULL AND workspace_id IN (
+                            SELECT id FROM public.workspaces
+                            WHERE owner_user_id = {_USER_GUARD})))"""
     )
 
     # --- backfill: no tenant without a workspace, no workspace without grants
@@ -190,3 +249,6 @@ def downgrade() -> None:
         nullable=False,
     )
     op.drop_column("workspaces", "owner_user_id")
+    # Last: the helper the workspaces policy called — the policies that
+    # referenced it are already restored above.
+    op.execute("DROP FUNCTION IF EXISTS public._workspace_is_member(uuid, uuid)")

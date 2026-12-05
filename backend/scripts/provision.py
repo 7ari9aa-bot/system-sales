@@ -72,6 +72,28 @@ def _tenant_tables() -> list[str]:
 def _rls_statements() -> list[str]:
     stmts: list[str] = []
     guard = f"NULLIF(current_setting('{GUC}', true), '')::uuid"
+    # The workspaces policy calls _workspace_is_member, so the helper must
+    # exist before any policy is (re)created in this run. Kept byte-identical
+    # to migration fe2026120313's function: it runs in either order. The
+    # helper is SECURITY DEFINER because a policy subquery on
+    # workspace_memberships would reference a table whose own policy
+    # references workspaces back — Postgres detects that mutual reference as
+    # "infinite recursion". The function body runs as the table owner and is
+    # opaque to the recursion check (precedent: _location_tenant_allowed).
+    stmts.append(
+        """
+        CREATE OR REPLACE FUNCTION public._workspace_is_member(
+               p_user_id uuid, p_workspace_id uuid
+           ) RETURNS boolean
+           LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+           SELECT EXISTS (
+               SELECT 1 FROM public.workspace_memberships m
+               WHERE m.workspace_id = p_workspace_id AND m.user_id = p_user_id
+           )
+       $$"""
+    )
+    stmts.append("REVOKE ALL ON FUNCTION public._workspace_is_member(uuid, uuid) FROM PUBLIC;")
+    stmts.append("GRANT EXECUTE ON FUNCTION public._workspace_is_member(uuid, uuid) TO sales_app;")
 
     for name in _tenant_tables():
         stmts.append(f"ALTER TABLE public.{name} ENABLE ROW LEVEL SECURITY;")
@@ -87,6 +109,41 @@ def _rls_statements() -> list[str]:
                 f"USING (tenant_id = {guard} OR user_id = {user_guard}) "
                 f"WITH CHECK (tenant_id = {guard} OR user_id = {user_guard});"
             )
+        elif name in ("workspaces", "workspace_memberships"):
+            # Workspace-model inversion (migration fe2026120313): the
+            # workspace is the org boundary, so a tenant-less row belongs to
+            # its members, not to nobody — and a workspace that OWNS the bound
+            # tenant (tenants.workspace_id) is visible from that tenant even
+            # though it was born in another one, or resolve_scope could never
+            # accept the multi-store case. A NULL-tenant grant may only be
+            # written by the workspace's owner: without that gate any user
+            # could mint a grant for themselves into any standalone workspace.
+            # Kept byte-identical to the migration so an already-migrated
+            # database converges.
+            user_guard = f"NULLIF(current_setting('{USER_GUC}', true), '')::uuid"
+            owns_tenant = f"SELECT workspace_id FROM public.tenants WHERE id = {guard}"
+            if name == "workspaces":
+                stmts.append(
+                    f"CREATE POLICY tenant_isolation ON public.{name} "
+                    f"USING (tenant_id = {guard} "
+                    f"OR (tenant_id IS NULL AND owner_user_id = {user_guard}) "
+                    f"OR (tenant_id IS NULL "
+                    f"AND public._workspace_is_member({user_guard}, id)) "
+                    f"OR id IN ({owns_tenant})) "
+                    f"WITH CHECK (tenant_id = {guard} OR tenant_id IS NULL);"
+                )
+            else:
+                stmts.append(
+                    f"CREATE POLICY tenant_isolation ON public.{name} "
+                    f"USING (tenant_id = {guard} "
+                    f"OR (tenant_id IS NULL AND user_id = {user_guard}) "
+                    f"OR (workspace_id IN ({owns_tenant}) "
+                    f"AND user_id = {user_guard})) "
+                    f"WITH CHECK (tenant_id = {guard} "
+                    f"OR (tenant_id IS NULL AND workspace_id IN ("
+                    f"SELECT id FROM public.workspaces "
+                    f"WHERE owner_user_id = {user_guard})));"
+                )
         else:
             stmts.append(
                 f"CREATE POLICY tenant_isolation ON public.{name} "
