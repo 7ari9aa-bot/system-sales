@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from app.modules.applications.dependencies import workspace_gate
 from app.modules.identity.deps import TenantContext, get_tenant_ctx, require_permission
+from app.modules.purchasing.catalog_lookup import variant_labels
 from app.modules.purchasing.service import (
     CostService,
     GoodsReceiptService,
@@ -178,6 +179,11 @@ class PoLineOut(BaseModel):
     quantity: int
     unit_cost: str
     line_total: str
+    # What the line is, read from the catalog by the server: the screens used to resolve
+    # names from the sellable catalog, so a deactivated variant rendered as "—".
+    product_name: str | None = None
+    color: str | None = None
+    size: str | None = None
 
 
 class PoOut(BaseModel):
@@ -202,6 +208,7 @@ async def _po_out(ctx, order) -> PoOut:
     lines = await PurchaseService._lines_in(ctx.session, ctx.tenant_id, order.id)
     paid = await PurchaseService.paid_for(ctx.session, ctx.tenant_id, order.id)
     total = Decimal(order.total)
+    labels = await variant_labels(ctx.session, ctx.tenant_id, [ln.variant_id for ln in lines])
     return PoOut(
         id=str(order.id),
         number=order.number,
@@ -223,6 +230,9 @@ async def _po_out(ctx, order) -> PoOut:
                 quantity=ln.quantity,
                 unit_cost=_m(ln.unit_cost),
                 line_total=_m(ln.line_total),
+                product_name=labels.get(str(ln.variant_id), {}).get("product_name"),
+                color=labels.get(str(ln.variant_id), {}).get("color"),
+                size=labels.get(str(ln.variant_id), {}).get("size"),
             )
             for ln in lines
         ],
@@ -502,6 +512,11 @@ class ReturnLineOut(BaseModel):
     quantity: int
     unit_cost: str
     line_total: str
+    # What the line is, read from the catalog by the server (see PoLineOut): a return of a
+    # deactivated variant still names its goods.
+    product_name: str | None = None
+    color: str | None = None
+    size: str | None = None
 
 
 class ReturnOut(BaseModel):
@@ -520,6 +535,7 @@ class ReturnOut(BaseModel):
 
 async def _return_out(ctx, ret) -> ReturnOut:
     lines = await SupplierReturnService.lines_of(ctx.session, ctx.tenant_id, ret.id)
+    labels = await variant_labels(ctx.session, ctx.tenant_id, [ln.variant_id for ln in lines])
     return ReturnOut(
         id=str(ret.id),
         number=ret.number,
@@ -537,6 +553,9 @@ async def _return_out(ctx, ret) -> ReturnOut:
                 quantity=ln.quantity,
                 unit_cost=_m(ln.unit_cost),
                 line_total=_m(ln.line_total),
+                product_name=labels.get(str(ln.variant_id), {}).get("product_name"),
+                color=labels.get(str(ln.variant_id), {}).get("color"),
+                size=labels.get(str(ln.variant_id), {}).get("size"),
             )
             for ln in lines
         ],

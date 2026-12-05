@@ -204,9 +204,11 @@ export function supplierFromApi(s) {
 export function orderFromApi(o, { suppliers = {}, variants = {} } = {}) {
   const items = (o.lines ?? []).map((l) => ({
     variantId: l.variant_id,
-    name: variants[l.variant_id]?.productName ?? "—",
-    color: variants[l.variant_id]?.color ?? "",
-    size: variants[l.variant_id]?.size ?? "",
+    // The server names the line now; the sellable catalog is only a fallback for older
+    // responses. A line no source can name is a deleted item, not a dash.
+    name: l.product_name ?? variants[l.variant_id]?.productName ?? "صنف محذوف",
+    color: l.color ?? variants[l.variant_id]?.color ?? "",
+    size: l.size ?? variants[l.variant_id]?.size ?? "",
     qty: l.quantity,
     unitCost: l.unit_cost,
     total: l.line_total,
@@ -232,9 +234,9 @@ export function orderFromApi(o, { suppliers = {}, variants = {} } = {}) {
 export function returnFromApi(r, { suppliers = {}, variants = {}, orders = {} } = {}) {
   const items = (r.lines ?? []).map((l) => ({
     variantId: l.variant_id,
-    name: variants[l.variant_id]?.productName ?? "—",
-    color: variants[l.variant_id]?.color ?? "",
-    size: variants[l.variant_id]?.size ?? "",
+    name: l.product_name ?? variants[l.variant_id]?.productName ?? "صنف محذوف",
+    color: l.color ?? variants[l.variant_id]?.color ?? "",
+    size: l.size ?? variants[l.variant_id]?.size ?? "",
     qty: l.quantity,
     unitCost: l.unit_cost,
     total: l.line_total,
