@@ -15,6 +15,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from app.core.errors import ValidationError
 from app.modules.ai.core.registry import (
     AgentCapability,
     AgentDefinition,
@@ -1111,10 +1112,23 @@ async def test_ai_evaluation_service_unified_lifecycle() -> None:
     assert len(evals) == 1
     assert evals[0].id == eval_item.id
 
-    # 3. update_evaluation_status
+    # 3. update_evaluation_status — rollout_status is NOT writable here: only
+    # approve/ramp/rollback may set it, so a direct write is refused outright,
+    # never silently dropped (security M1). The status + metrics write still
+    # works without it.
     mock_res_single = MagicMock()
     mock_res_single.scalar_one_or_none.return_value = eval_item
     mock_session.execute.return_value = mock_res_single
+
+    with pytest.raises(ValidationError, match="rollout_status"):
+        await AIEvaluationService.update_evaluation_status(
+            mock_session,
+            tenant_id,
+            eval_item.id,
+            status="passed",
+            quality_metrics={"score": 0.98},
+            rollout_status="approved",
+        )
 
     updated = await AIEvaluationService.update_evaluation_status(
         mock_session,
@@ -1122,7 +1136,5 @@ async def test_ai_evaluation_service_unified_lifecycle() -> None:
         eval_item.id,
         status="passed",
         quality_metrics={"score": 0.98},
-        rollout_status="approved",
     )
-    assert updated.rollout_status == "approved"
     assert updated.quality_metrics["score"] == 0.98

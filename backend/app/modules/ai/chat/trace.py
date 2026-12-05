@@ -505,12 +505,11 @@ async def finish_failed(
 #: are stripped from the stored trace; the measured steps and the summary stay.
 REASONING_RETENTION_DAYS = 30
 
-# The reasoning keys, as a chained ``- 'key'`` removal for the purge below.
-_REASONING_KEYS_SQL = " - ".join(f"'{key}'" for key in sorted(REASONING_KEYS))
 
-
-async def purge_stale_reasoning(session, *, days: int = REASONING_RETENTION_DAYS) -> int:
-    """Strip reasoning keys from stored traces older than ``days``. Returns rows touched.
+async def purge_stale_reasoning(
+    session, *, days: int = REASONING_RETENTION_DAYS, limit: int = 500
+) -> int:
+    """Strip reasoning keys from stored traces older than ``days``. Returns rows changed.
 
     The purge removes the model's thinking from the stored row (the same keys
     ``client_trace`` strips on the wire) and leaves the measured events and the
@@ -518,21 +517,43 @@ async def purge_stale_reasoning(session, *, days: int = REASONING_RETENTION_DAYS
     trace has no reasoning key is untouched. Best-effort by design: the caller is
     a maintenance job, and a failure here must never break a turn — it raises, and
     the caller logs it.
+
+    Two fixes over the first version: the candidate match looks for ANY
+    reasoning key (the old ``LIKE '%reasoning%'`` never matched a trace whose
+    only thinking keys were ``thinking`` / ``scratchpad`` / ``thought`` ...),
+    and the strip itself reuses :func:`_strip_reasoning`, so reasoning nested
+    inside a dict value or a JSON string is removed too (the old
+    ``elem - 'key'`` only stripped top-level keys of each trace element).
+    The candidate LIKEs are a superset on purpose — a row that only mentions
+    a key word in plain text is loaded, compared, and left alone. At most
+    ``limit`` rows per call; the daily scheduler sweep picks up the next batch
+    tomorrow, oldest first.
     """
-    result = await session.execute(
-        text(
-            "UPDATE ai_chat_messages "
-            "   SET trace = ( "
-            "     SELECT jsonb_agg(elem - "
-            + _REASONING_KEYS_SQL
-            + ") FROM jsonb_array_elements(trace) AS elem) "
-            " WHERE created_at < :cutoff "
-            "   AND trace IS NOT NULL "
-            "   AND trace::text LIKE '%reasoning%'"
-        ),
-        {"cutoff": datetime.now(UTC) - timedelta(days=days)},
-    )
-    return int(result.rowcount or 0)
+    like = " OR ".join(f"trace::text LIKE '%{key}%'" for key in sorted(REASONING_KEYS))
+    rows = (
+        await session.execute(
+            text(
+                "SELECT id, trace FROM ai_chat_messages "
+                " WHERE created_at < :cutoff "
+                "   AND trace IS NOT NULL "
+                f"  AND ({like}) "
+                " ORDER BY created_at ASC "
+                " LIMIT :limit"
+            ),
+            {"cutoff": datetime.now(UTC) - timedelta(days=days), "limit": limit},
+        )
+    ).all()
+    touched = 0
+    for row_id, trace in rows:
+        stripped = _strip_reasoning(trace)
+        if stripped == trace:
+            continue
+        await session.execute(
+            text("UPDATE ai_chat_messages SET trace = CAST(:trace AS jsonb) WHERE id = :id"),
+            {"trace": json.dumps(stripped, ensure_ascii=False), "id": row_id},
+        )
+        touched += 1
+    return touched
 
 
 # What each reason code is called in the shop report: the same causes, without one answer's numbers.

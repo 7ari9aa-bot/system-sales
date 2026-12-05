@@ -226,7 +226,7 @@ async def approve_evaluation(agent_version_id: uuid.UUID, ctx: ApproveCtx):
 
 
 @router.post("/evaluations/{evaluation_id}/canary-measure", response_model=EvaluationOut)
-async def measure_canary(evaluation_id: uuid.UUID, ctx: SettingsCtx):
+async def measure_canary(evaluation_id: uuid.UUID, ctx: ApproveCtx):
     """Run the canary monitor's measurement for one evaluation, on demand.
 
     The monitor (``AIEvaluationService.measure_canary``) is the only writer of
@@ -235,6 +235,10 @@ async def measure_canary(evaluation_id: uuid.UUID, ctx: SettingsCtx):
     canary with too few finished runs answers 409 (unmeasured) rather than being
     given a rate. The periodic pass is ``run_canary_monitor``; this endpoint is
     the manual run + the operator's way to see what the monitor would write.
+
+    Approve-gated (``ai:approve``), not settings:write: a measurement arms a
+    ramp, so writing one is a rollout decision, not a settings edit. Only a
+    canarying evaluation can be measured.
     """
     from app.modules.ai.evaluation import AIEvaluationService
 

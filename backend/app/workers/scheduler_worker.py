@@ -115,6 +115,15 @@ RECURRING_JOBS: dict[str, tuple[timedelta, dict]] = {
     # §settings: security.audit_retention_days — a daily sweep that deletes
     # audit_logs older than the retention window. 0 means skip (no deletion).
     "audit_retention_sweep": (timedelta(hours=24), {}),
+    # §169: the canary monitor exists but nothing ever ran it, so every
+    # approved canary sat at canary_5 forever. Hourly: the ramp is 4 steps
+    # over a 24h window, and each pass measures then ramps one step when the
+    # rate holds — hourly reaches full rollout in ~4h of good measurements.
+    "ai.canary_monitor": (timedelta(hours=1), {}),
+    # Stored model thinking is kept 30 days for the timing report and audit,
+    # then stripped (ai.chat.trace.purge_stale_reasoning). Daily is plenty:
+    # the retention window is a month, so a day's drift is invisible.
+    "ai.reasoning_purge": (timedelta(hours=24), {}),
 }
 
 
@@ -1303,3 +1312,49 @@ async def _handle_audit_retention_sweep(session, tenant_id, payload: dict) -> di
 
 
 register_job_handler("audit_retention_sweep", _handle_audit_retention_sweep)
+
+
+async def _handle_ai_canary_monitor(session, tenant_id, payload: dict) -> dict:
+    """§169: one monitor pass over this tenant's canarying evaluations.
+
+    The measurement half existed (``measure_canary``) but no caller ever ran
+    it and nothing could ramp, so every approved canary sat at ``canary_5``
+    forever. This recurring job is the producer that was missing: measure
+    each canary from finished runs, then ramp one step (or roll back on a
+    degraded rate). A canary with too few runs is left where it is and
+    reported ``unmeasured`` — the monitor never invents a rate to unstick it.
+    """
+    from app.modules.ai.evaluation import AIEvaluationService
+
+    outcomes = await AIEvaluationService.run_canary_monitor(session, tenant_id)
+    moved = [o for o in outcomes if o.get("outcome", "").startswith("canary_")]
+    logger.info(
+        "scheduler.ai_canary_monitor tenant=%s canaries=%d ramped=%d unmeasured=%d",
+        tenant_id,
+        len(outcomes),
+        len(moved),
+        sum(1 for o in outcomes if o.get("outcome") == "unmeasured"),
+    )
+    return {"canaries": len(outcomes), "outcomes": outcomes}
+
+
+register_job_handler("ai.canary_monitor", _handle_ai_canary_monitor)
+
+
+async def _handle_ai_reasoning_purge(session, tenant_id, payload: dict) -> dict:
+    """Strip stored model thinking from traces older than the retention window.
+
+    ``ai_chat_messages.trace`` keeps raw model thinking for the timing report
+    and audit, but not forever: ``purge_stale_reasoning`` strips the reasoning
+    keys and leaves the measured steps and the summary. Tenant-scoped by
+    construction: the scheduler binds the tenant GUC before calling this
+    handler, so the purge only touches this tenant's rows.
+    """
+    from app.modules.ai.chat.trace import purge_stale_reasoning
+
+    touched = await purge_stale_reasoning(session)
+    logger.info("scheduler.ai_reasoning_purge tenant=%s rows=%d", tenant_id, touched)
+    return {"rows_purged": touched}
+
+
+register_job_handler("ai.reasoning_purge", _handle_ai_reasoning_purge)

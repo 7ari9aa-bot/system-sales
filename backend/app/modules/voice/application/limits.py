@@ -34,6 +34,11 @@ MAX_DURATION_REASON = "max_duration"
 #: How often one caller may open a session or ask for a stream ticket.
 CALL_OPENS_PER_WINDOW = 10
 TICKET_MINTS_PER_WINDOW = 20
+#: How often one caller may synthesise a voice preview. A preview is a paid TTS
+#: call per voice (cached per voice after the first one, but the first tap
+#: spends), so the same 10/min per caller as session opens stops a loop from
+#: re-spending across voices. Cache hits cost nothing and are not counted.
+PREVIEW_SYNTHS_PER_WINDOW = 10
 WINDOW = timedelta(minutes=1)
 
 
@@ -91,3 +96,4 @@ def caller_key(tenant_id: uuid.UUID | str, user_id: uuid.UUID | str) -> tuple[st
 #: The process-wide windows. Tests build their own with a fake clock.
 call_opens = SlidingWindow(limit=CALL_OPENS_PER_WINDOW)
 ticket_mints = SlidingWindow(limit=TICKET_MINTS_PER_WINDOW)
+preview_synth = SlidingWindow(limit=PREVIEW_SYNTHS_PER_WINDOW)
