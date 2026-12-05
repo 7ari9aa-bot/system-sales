@@ -40,20 +40,20 @@ export default function ContactSales({ locale }) {
           locale={locale}
           kicker={c('تواصل مع المبيعات', 'Contact sales')}
           title={c('وصلتنا رسالتك.', 'We received your message.')}
-          body={c('سنرد عليك على بريدك المهني لمناقشة ما تحتاجه.', 'We will reply to your work email to discuss what you need.')}
+          body={c('وصلتنا رسالتك وسُجّلت.', 'We received your message and recorded it.')}
           icon={MessageCircle}
           steps={[
             c('وصلتنا رسالتك', 'We received your message'),
-            c('نراجع احتياجك', 'We review what you need'),
-            c('نرد على بريدك', 'We reply to your email'),
+            c('سُجّلت رسالتك', 'Your message is recorded'),
+            c('راسلنا مباشرة عند الحاجة', 'Write to us directly if needed'),
           ]}
         />
         <section className="section contact-section" id="form">
           <div className="container form-success">
             <span className="success-mark"><Check size={22}/></span>
             <span className="kicker">{tx(c('تم الاستلام', 'Received'), locale)}</span>
-            <h2>{tx(c('سنرد عليك على بريدك.', 'We will reply to your email.'), locale)}</h2>
-            <p>{tx(c(`وصلتنا رسالتك وسنرد على ${email}.`, `We received your message and will reply to ${email}.`), locale)}</p>
+            <h2>{tx(c('تم استلام رسالتك.', 'Your message was received.'), locale)}</h2>
+            <p>{tx(c(`وصلتنا رسالتك من ${email} وسُجّلت.`, `We received your message from ${email} and recorded it.`), locale)}</p>
             <button className="btn btn-secondary" onClick={() => { setStatus('idle'); setNote('') }}>{tx(c('إرسال رسالة أخرى', 'Send another message'), locale)}</button>
           </div>
         </section>
@@ -76,7 +76,7 @@ export default function ContactSales({ locale }) {
           c('اختر المسار', 'Pick a path'),
           c('اكتب بريدك وملاحظتك', 'Write your email and note'),
           c('أرسل الرسالة', 'Send the message'),
-          c('نرد عليك', 'We reply to you'),
+          c('تُسجَّل رسالتك', 'Your message is recorded'),
         ]}
       />
       <section className="section contact-section" id="form">
@@ -84,7 +84,7 @@ export default function ContactSales({ locale }) {
           <div>
             <span className="kicker">{tx(c('جلسة تعريفية', 'Introductory session'), locale)}</span>
             <h2>{tx(c('أخبرنا أين تتعطل الخطوة التالية.', 'Tell us where the next action gets stuck.'), locale)}</h2>
-            <p>{tx(c('اختر المسار الأقرب لاحتياجك وسنرد عليك على بريدك.', 'Choose the path closest to your needs and we will reply to your email.'), locale)}</p>
+            <p>{tx(c('اختر المسار الأقرب لاحتياجك وأرسل رسالتك.', 'Choose the path closest to your needs and send your message.'), locale)}</p>
             <p>
               {tx(c('أو راسلنا مباشرة: ', 'Or write to us directly: '), locale)}
               <a href="mailto:support@fihrist.world">support@fihrist.world</a>
@@ -111,7 +111,7 @@ export default function ContactSales({ locale }) {
                 : tx(c('إرسال الرسالة', 'Send message'), locale)}
               <ArrowRight size={16}/>
             </button>
-            <small>{tx(c('نرد على بريدك المهني.', 'We reply to your work email.'), locale)}</small>
+            <small>{tx(c('تصلنا رسالتك وتُسجَّل.', 'Your message reaches us and is recorded.'), locale)}</small>
           </form>
         </div>
       </section>

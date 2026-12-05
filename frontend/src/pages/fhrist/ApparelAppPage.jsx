@@ -306,8 +306,8 @@ export default function ApparelAppPage({ locale }) {
             <p className="text-sm sm:text-base text-primary-foreground/80 max-w-2xl mx-auto mb-8 leading-relaxed">
               {tx(
                 c(
-                  'انضم لمتاجر وبراندات الأزياء التي تعتمد على فهرست في الكاشير والمقاسات وإدارة الفروع.',
-                  'Join fashion retailers and apparel brands running rapid checkout, size matrices, and multi-branch inventory with FIHRIST.'
+                  'انضم لمتاجر وبراندات الأزياء التي تريد نظامًا واحدًا للكاشير والمقاسات وإدارة الفروع.',
+                  'Join fashion retailers and apparel brands looking for one system for rapid checkout, size matrices, and multi-branch inventory.'
                 ),
                 locale
               )}

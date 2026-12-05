@@ -51,7 +51,7 @@ export default function Support({ locale }) {
           <SectionIntro
             kicker={tx(c('حل المشكلات', 'Troubleshooting'), locale)}
             title={tx(c('المشكلات الشائعة وحلولها.', 'Common issues and their solutions.'), locale)}
-            body={tx(c('قبل أن تسأل الدعم، جرب الحلول الثلاثة الأكثر شيوعًا.', 'Before asking support, try the three most common solutions.'), locale)}
+            body={tx(c('قبل أن تسأل الدعم، جرب هذه الحلول الشائعة.', 'Before asking support, try these common solutions.'), locale)}
           />
           <DetailPoints points={troubleshootingPoints} locale={locale} />
         </div>

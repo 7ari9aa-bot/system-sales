@@ -34,7 +34,7 @@ const desktopFeatures = [
   {
     icon: ShieldCheck,
     title: c('إدارة ورديات الكاشير وتقفيل اليومية', 'Shift & Daily Register Reconciliation'),
-    body: c('فتح وإغلاق جلسات العمل، مطابقة النقدية الفعلية مع المتوقع، تسجيل السحوبات والإيداعات، وطباعة تقرير الـ X/Z اليومي.', 'Open and close cashier shifts, reconcile expected cash against drawer tally, record drop/payout, and print X/Z reports.'),
+    body: c('فتح وإغلاق جلسات العمل، مطابقة النقدية الفعلية مع المتوقع، تسجيل السحوبات والإيداعات، وطباعة تقرير Z اليومي.', 'Open and close cashier shifts, reconcile expected cash against drawer tally, record drop/payout, and print the daily Z report.'),
   },
 ]
 

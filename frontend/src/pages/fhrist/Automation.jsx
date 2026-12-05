@@ -9,14 +9,14 @@ const ruleSteps = [
   c('من يتابع', 'Who follows up'),
 ]
 const ruleDescs = [
-  c('عندما لا يرد العميل خلال مدة تحددها أو يتحقق شرط تختاره', 'When a customer does not reply within a time you set or a condition you define is met'),
+  c('عند وقوع حدث تختاره أو تحقق شرط تحدده', 'When an event you choose happens or a condition you define is met'),
   c('تحدد القاعدة متى تنطبق على العميل أو الطلب', 'The rule sets when it applies to a customer or order'),
   c('أنشئ تذكيرًا أو مهمة متابعة داخل FIHRIST', 'Create a reminder or follow-up task within FIHRIST'),
   c('حدد عضو الفريق الذي يتولى الخطوة التالية', 'Choose the teammate responsible for the next step'),
 ]
 
 const templates = [
-  { icon: Clock, title: c('متابعة عميل لم يرد', 'Follow up with a customer who has not replied'), body: c('إذا لم يرد العميل خلال المدة المحددة، أنشئ تذكيرًا للفريق بمتابعته.', 'If the customer does not reply within the set time, remind the team to follow up.') },
+  { icon: Clock, title: c('تذكير بمتابعة عميل', 'A reminder to follow up a customer'), body: c('أنشئ تذكيرًا للفريق بمتابعة العميل في الوقت الذي تحدده.', 'Create a reminder for the team to follow up with the customer at the time you set.') },
   { icon: Zap, title: c('مهمة عند تحقق شرط', 'A task when a condition is met'), body: c('عندما يتحقق شرط تحدده، أنشئ تذكيرًا للفريق بالخطوة التالية.', 'When a condition you define is met, remind the team of the next step.') },
   { icon: WorkflowIcon, title: c('تذكير للفريق', 'A team reminder'), body: c('وجّه مهمة متابعة إلى عضو الفريق المسؤول عن العميل.', 'Assign a follow-up task to the teammate responsible for the customer.') },
 ]
@@ -34,7 +34,7 @@ export default function Automation({ locale }) {
         locale={locale}
         kicker={c('التذكيرات والمتابعة', 'Reminders and follow-up')}
         title={c('نظّم المتابعة داخل FIHRIST.', 'Organize follow-up within FIHRIST.')}
-        body={c('أنشئ قواعد تذكّر الفريق بالمتابعة إذا لم يرد العميل خلال مدة تحددها أو عند تحقق شرط تختاره، وحدد من يتولى المهمة.', 'Set rules that remind the team to follow up if a customer does not reply within a time you choose or when a condition you define is met, and assign the task.')}
+        body={c('أنشئ قواعد تذكّر الفريق بالمتابعة عند وقوع حدث تختاره أو تحقق شرط تحدده، وحدد من يتولى المهمة.', 'Set rules that remind the team to follow up when an event you choose happens or a condition you define is met, and assign the task.')}
         icon={WorkflowIcon}
         variant="automation"
       />
