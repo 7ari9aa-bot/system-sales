@@ -98,7 +98,7 @@ def test_yearly_prices_are_15_percent_off_monthly() -> None:
     assert annual_price(590) == 6018.0
     assert annual_price(1500) == 15300.0
     assert annual_price(3500) == 35700.0
-    assert annual_price(47.20) == 481.92
+    assert annual_price(47.20) == 481.44
     assert annual_price(0) == 0
     module = _provision_module()
     for country, prices in module.FALLBACK_MONTHLY_PRICES.items():
