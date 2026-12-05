@@ -633,3 +633,124 @@ async def test_dashboard_separates_an_empty_shelf_from_a_low_one(
     assert summary["out_of_stock_count"] == 2
     assert summary["low_stock_threshold"] == analytics_service.LOW_STOCK_THRESHOLD
     assert "low_stock" not in summary
+
+
+async def test_dashboard_counts_come_from_the_combined_query_on_real_rows(
+    db: AsyncSession, tenant_ctx
+) -> None:
+    """S1: the five dashboard counts had zero DB-backed coverage; the
+    consolidation makes the gap load-bearing — one combined SELECT now carries
+    all five, so a wrong predicate in any subquery is invisible unless a real
+    database answers it. This seeds every branch of every predicate (open vs
+    closed, unread on a closed conversation, active vs draft/archived, ai vs
+    web, inside vs outside the 30-day window) PLUS a second tenant's rows,
+    and asserts all five numbers. A real DB session, not the
+    ``_ZeroCountsSession`` stub — the stub answers hardcoded zeros, which is
+    exactly what this test must not do."""
+    from app.core.db import bind_tenant
+    from app.modules.catalog.models import Product
+    from app.modules.conversations.models import Conversation
+    from app.modules.customers.models import Customer
+    from app.modules.identity.models import Tenant
+
+    tid = tenant_ctx.tenant_id
+    now = datetime.now(UTC)
+
+    async def _customer(tenant_id: uuid.UUID, name: str) -> Customer:
+        customer = Customer(tenant_id=tenant_id, name=name)
+        db.add(customer)
+        await db.flush()
+        return customer
+
+    async def _order(
+        tenant_id: uuid.UUID,
+        customer_id: uuid.UUID,
+        *,
+        channel: str,
+        created_at: datetime,
+    ) -> Order:
+        order = Order(
+            tenant_id=tenant_id,
+            customer_id=customer_id,
+            number=f"SO-{uuid.uuid4().hex[:10].upper()}",
+            status="completed",
+            grand_total=Decimal("10.00"),
+            placed_at=created_at,
+            channel=channel,
+            created_at=created_at,
+        )
+        db.add(order)
+        await db.flush()
+        return order
+
+    # Conversations: 2 open (unread 3 + 0), 1 closed (unread 5). The unread
+    # total sums over ALL conversations, so the closed row still counts there.
+    c1 = await _customer(tid, "Open One")
+    c2 = await _customer(tid, "Open Two")
+    c3 = await _customer(tid, "Closed One")
+    for customer, status, unread in (
+        (c1, "open", 3),
+        (c2, "open", 0),
+        (c3, "closed", 5),
+    ):
+        db.add(
+            Conversation(
+                tenant_id=tid,
+                customer_id=customer.id,
+                channel="whatsapp",
+                status=status,
+                unread_count=unread,
+            )
+        )
+    await db.flush()
+
+    # Products: 2 active, 1 draft, 1 archived.
+    for status in ("active", "active", "draft", "archived"):
+        db.add(
+            Product(
+                tenant_id=tid,
+                title=f"P-{uuid.uuid4().hex[:8]}",
+                slug=f"p-{uuid.uuid4().hex[:8]}",
+                status=status,
+            )
+        )
+    await db.flush()
+
+    # Orders: 1 ai inside the window, 1 ai 40 days old, 1 web inside it.
+    await _order(tid, c1.id, channel="ai", created_at=now - timedelta(hours=2))
+    await _order(tid, c1.id, channel="ai", created_at=now - timedelta(days=40))
+    await _order(tid, c1.id, channel="web", created_at=now - timedelta(hours=2))
+
+    # A second tenant's rows — an open conversation, a customer, an active
+    # product and a fresh ai order — must not leak into any count.
+    other = Tenant(slug=f"other-{uuid.uuid4().hex[:10]}", name="Other Tenant")
+    db.add(other)
+    await db.flush()
+    await bind_tenant(db, other.id)
+    other_customer = await _customer(other.id, "Other Buyer")
+    db.add(
+        Conversation(
+            tenant_id=other.id,
+            customer_id=other_customer.id,
+            channel="whatsapp",
+            status="open",
+            unread_count=7,
+        )
+    )
+    db.add(
+        Product(
+            tenant_id=other.id,
+            title=f"P-{uuid.uuid4().hex[:8]}",
+            slug=f"p-{uuid.uuid4().hex[:8]}",
+            status="active",
+        )
+    )
+    await _order(other.id, other_customer.id, channel="ai", created_at=now)
+    await bind_tenant(db, tid)
+
+    summary = await analytics.dashboard_summary(db, tid)
+
+    assert summary["conversations"] == {"open": 2, "unread": 8}
+    assert summary["customers"] == 3
+    assert summary["products_active"] == 2
+    assert summary["ai_orders_30d"] == 1

@@ -115,21 +115,25 @@ class _StubResult:
 
 
 class _StubSession:
-    """A session that answers ONLY the tenant's zone lookup.
+    """A session that answers ONLY the tenant-row lookup.
 
     Enough to drive the resolution wiring with no database: the lookup is the
-    new input, and everything above it is the chain under test.
+    new input, and everything above it is the chain under test. It answers
+    the row as ``(zone, currency)`` — the two columns ``tenant_locale`` reads
+    — not a 1-tuple: a stub that answers one column silently pins the wrong
+    shape for every reader that takes the pair.
     """
 
-    def __init__(self, zone: str | None) -> None:
+    def __init__(self, zone: str | None, currency: str | None = "EGP") -> None:
         self.zone = zone
+        self.currency = currency
         self.lookups = 0
 
     async def execute(self, statement, _params=None):  # noqa: ANN001
         sql = str(statement)
-        assert "tenants" in sql, f"not the tenant-zone lookup: {sql[:60]}"
+        assert "tenants" in sql, f"not the tenant-row lookup: {sql[:60]}"
         self.lookups += 1
-        return _StubResult((self.zone,))
+        return _StubResult((self.zone, self.currency))
 
 
 # ================================================= the order, in one place ==
@@ -222,6 +226,19 @@ async def test_a_reader_asks_the_tenants_row_for_its_zone() -> None:
     assert zone == "Africa/Cairo"
     assert zone.source == "tenant"
     assert session.lookups == 1
+
+
+async def test_the_locale_stub_answers_both_columns_of_the_tenant_row() -> None:
+    """N3: the stub used to answer a 1-tuple ``(zone,)`` — ``tenant_locale``
+    reads two columns, so the shape it pins has to be the pair, or a reader
+    that takes the pair is tested against a row that cannot exist."""
+    zone, currency = await analytics_service.resolve_locale(
+        _StubSession("Africa/Cairo", "SAR"), TENANT
+    )
+
+    assert zone == "Africa/Cairo"
+    assert zone.source == "tenant"
+    assert currency == "SAR"
 
 
 async def test_a_tenant_with_no_column_keeps_the_deployment_behaviour(

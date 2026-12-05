@@ -9,6 +9,8 @@ from decimal import Decimal
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.analytics.timekit import ResolvedTimezone, resolve_timezone
+
 
 async def _resolve_tenant_currency(session, tenant_id):
     from app.modules.analytics import service as analytics_service
@@ -260,7 +262,7 @@ async def revenue_summary(
     since: datetime,
     until: datetime,
     timezone: str | None = None,
-    zone=None,
+    zone: ResolvedTimezone | str | None = None,
     currency: str | None = None,
 ) -> dict:
     """Every money figure for one window, each labelled with its own family.
@@ -271,10 +273,22 @@ async def revenue_summary(
     caller already resolved it and passes ``zone``/``currency`` (the overview
     route resolves once and shares it with the daily series instead of every
     reader re-querying the same row).
+
+    Pre-resolved inputs are normalised, not trusted blindly: a bare-string
+    zone carries no provenance, so it is read as the caller's own choice
+    (source ``param`` — the same rule ``resolve_timezone`` applies to a
+    ``?timezone=`` value), and a currency is stripped and upper-cased the way
+    ``resolve_locale`` upper-cases the tenant row's. Passing a plain string
+    used to raise ``AttributeError`` on ``zone.source``; a lowercase currency
+    used to reach the wire as-is.
     """
     from app.modules.analytics import service as analytics_service
 
     since, until = bind_window(since, until)
+    if isinstance(zone, str) and not isinstance(zone, ResolvedTimezone):
+        zone = resolve_timezone(zone)
+    if isinstance(currency, str):
+        currency = currency.strip().upper() or None
     gross, refunded, count = await _summary_aggregates(session, tenant_id, since=since, until=until)
     net, excess = net_of(gross, refunded)
     if zone is None or currency is None:
@@ -325,6 +339,13 @@ async def daily_revenue_series(
     from app.modules.analytics import service as analytics_service
 
     since, until = bind_window(since, until)
+    if since >= until:
+        # An empty window is empty: the old sparse series returned [] here
+        # (no bucket could exist), but the zero-fill loop below turns
+        # ``since == until`` at a non-midnight instant into one zero row for
+        # the day both edges sit in. Refuse before resolving the zone, so an
+        # empty window costs no query at all.
+        return []
     if zone is None:
         zone = await analytics_service.resolve_report_timezone(session, tenant_id, timezone)
     zone_name = str(zone)
