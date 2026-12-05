@@ -64,6 +64,11 @@ export default function Analytics() {
   const [chartMetric, setChartMetric] = useState("revenue");
 
   const trendData = live?.trend || [];
+  // While `live` is null the numbers below are UNKNOWN, not zero: rendering
+  // 0 here made the page flash "0 sales / 0 orders" on every visit before the
+  // real figures arrived (the dashboard KPI cards render "—" for the same
+  // state). Keep the `?? 0` defaults for the derived maths, but gate every
+  // render on `live` — see the metric strip and the channels/customers tabs.
   const netSales = live?.netSales ?? 0;
   const ordersCount = live?.orders ?? 0;
   const aov = ordersCount > 0 ? netSales / ordersCount : 0;
@@ -174,7 +179,7 @@ export default function Analytics() {
                 </span>
               </div>
               <div className="font-display text-[22px] font-bold text-foreground tabular-nums">
-                {formatCurrency(netSales)}
+                {live ? formatCurrency(netSales) : "—"}
               </div>
               <div className="text-[11.5px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-medium">
                 <TrendingUp className="h-3.5 w-3.5" />
@@ -190,7 +195,7 @@ export default function Analytics() {
                 </span>
               </div>
               <div className="font-display text-[22px] font-bold text-foreground tabular-nums">
-                {ordersCount.toLocaleString()}
+                {live ? ordersCount.toLocaleString() : "—"}
               </div>
               <div className="text-[11.5px] text-muted-foreground">
                 {isAr ? "من الكاشير والقنوات" : "From POS & channels"}
@@ -205,7 +210,7 @@ export default function Analytics() {
                 </span>
               </div>
               <div className="font-display text-[22px] font-bold text-foreground tabular-nums">
-                {formatCurrency(aov)}
+                {live ? formatCurrency(aov) : "—"}
               </div>
               <div className="text-[11.5px] text-muted-foreground">
                 {isAr ? "لكل عملية بيع ناجحة" : "Per completed sale"}
@@ -220,7 +225,7 @@ export default function Analytics() {
                 </span>
               </div>
               <div className="font-display text-[22px] font-bold text-foreground tabular-nums">
-                {formatCurrency(estimatedProfit)}
+                {live ? formatCurrency(estimatedProfit) : "—"}
               </div>
               <div className="text-[11.5px] text-emerald-600 dark:text-emerald-400 font-medium">
                 {!live || live.overviewLoading
@@ -484,7 +489,14 @@ export default function Analytics() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {sources.map((s, idx) => {
+                  {!live ? (
+                    <tr>
+                      <td colSpan={4} className="py-6 text-center text-[13px] text-muted-foreground">
+                        {t("common.loading", "Loading…")}
+                      </td>
+                    </tr>
+                  ) : (
+                    sources.map((s, idx) => {
                     const rev = Number(s.revenue || 0);
                     const share = netSales > 0 ? Math.round((rev / netSales) * 100) : 0;
                     return (
@@ -504,7 +516,8 @@ export default function Analytics() {
                         </td>
                       </tr>
                     );
-                  })}
+                  })
+                  )}
                 </tbody>
               </table>
             </div>
@@ -525,7 +538,7 @@ export default function Analytics() {
             </div>
             <div className="p-5 rounded-2xl border border-border bg-card space-y-2">
               <div className="text-[12px] text-muted-foreground">{isAr ? "متوسط القيمة الدائمة للعميل" : "Average Customer LTV"}</div>
-              <div className="font-display text-[26px] font-bold text-foreground tabular-nums">{formatCurrency(aov * 2.4)}</div>
+              <div className="font-display text-[26px] font-bold text-foreground tabular-nums">{live ? formatCurrency(aov * 2.4) : "—"}</div>
               <p className="text-[11.5px] text-muted-foreground">{isAr ? "إجمالي ما ينفقه العميل طوال فترة تعامله." : "Average total spend across customer lifetime."}</p>
             </div>
             <div className="p-5 rounded-2xl border border-border bg-card space-y-2">
