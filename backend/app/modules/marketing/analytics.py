@@ -31,7 +31,6 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.marketing.models import Attribution, Campaign, Conversion, Touchpoint
-from app.modules.orders.models import Order
 
 # What the ratio on a ROI row was divided by. §167 (metric definitions) demands a
 # metric carry its own source, and in this schema the only source is a plan.
@@ -352,59 +351,45 @@ async def dashboard_summary(session: AsyncSession, tenant_id: UUID) -> dict:
 
     The ``orders`` block is :func:`orders_summary`, so it carries the money
     strings with it; every other key here is a count, and counts stay numbers.
+
+    Four statements: the orders window (two, after ``revenue_summary`` was
+    consolidated), one combined count query below, and stock health. The five
+    counts used to await their own round trip each, so the dashboard paid
+    five latencies for five integers. They are scalar subqueries in one
+    SELECT now — each table is still read once, and the ``tenant_id`` filter
+    stays explicit on every subquery (RLS protects too, but never rely on it
+    alone).
     """
-
-    from app.modules.catalog.models import Product
-    from app.modules.conversations.models import Conversation
-    from app.modules.customers.models import Customer
-
     orders = await orders_summary(session, tenant_id, days=30)
-
-    conv_open = (
+    row = (
         await session.execute(
-            select(func.count())
-            .select_from(Conversation)
-            .where(Conversation.tenant_id == tenant_id, Conversation.status == "open")
-        )
-    ).scalar_one()
-    conv_unread = (
-        await session.execute(
-            select(func.coalesce(func.sum(Conversation.unread_count), 0)).where(
-                Conversation.tenant_id == tenant_id
-            )
-        )
-    ).scalar_one()
-    customers_count = (
-        await session.execute(
-            select(func.count()).select_from(Customer).where(Customer.tenant_id == tenant_id)
-        )
-    ).scalar_one()
-    products_active = (
-        await session.execute(
-            select(func.count())
-            .select_from(Product)
-            .where(Product.tenant_id == tenant_id, Product.status == "active")
-        )
-    ).scalar_one()
-    ai_orders = (
-        await session.execute(
-            select(func.count())
-            .select_from(Order)
-            .where(
-                Order.tenant_id == tenant_id,
-                Order.channel == "ai",
-                Order.created_at >= _cutoff(30),
+            sa.text(
+                """
+                SELECT
+                  (SELECT COUNT(*) FROM conversations
+                    WHERE tenant_id = :tenant_id AND status = 'open') AS open_conversations,
+                  (SELECT COALESCE(SUM(unread_count), 0) FROM conversations
+                    WHERE tenant_id = :tenant_id) AS unread_messages,
+                  (SELECT COUNT(*) FROM customers
+                    WHERE tenant_id = :tenant_id) AS total_customers,
+                  (SELECT COUNT(*) FROM products
+                    WHERE tenant_id = :tenant_id AND status = 'active') AS active_products,
+                  (SELECT COUNT(*) FROM orders
+                    WHERE tenant_id = :tenant_id AND channel = 'ai'
+                      AND created_at >= :cutoff) AS ai_orders
+                """
             ),
+            {"tenant_id": str(tenant_id), "cutoff": _cutoff(30)},
         )
-    ).scalar_one()
+    ).one()
     health = await (await _canonical()).stock_health(session, tenant_id)
 
     return {
         "orders": orders,
-        "ai_orders_30d": ai_orders,
-        "conversations": {"open": conv_open, "unread": int(conv_unread)},
-        "customers": customers_count,
-        "products_active": products_active,
+        "ai_orders_30d": row.ai_orders,
+        "conversations": {"open": row.open_conversations, "unread": int(row.unread_messages)},
+        "customers": row.total_customers,
+        "products_active": row.active_products,
         # Two bands, named: a sold-out shelf used to be counted as "low stock",
         # which made the alert mostly noise and hid what needed reordering.
         "low_stock_count": health["low_stock_count"],
