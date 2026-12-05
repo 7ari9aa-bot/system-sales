@@ -726,7 +726,10 @@ async def test_a_tenant_with_its_own_zone_gets_its_own_day_labels(
         db, cairo, since=W1_SINCE, until=W1_UNTIL
     )
     own_summary = await analytics_service.revenue_summary(db, cairo, since=W1_SINCE, until=W1_UNTIL)
-    assert [r["day"] for r in own_rows] == ["2026-03-15"]
+    # Zero-filled: the window covers Mar 1 02:00 .. Mar 15 02:00 Cairo, so the
+    # series is Mar 1-15 (15 rows); the sale lands on the 15th, the rest zero.
+    assert [r["day"] for r in own_rows] == [f"2026-03-{day:02d}" for day in range(1, 16)]
+    assert {r["day"]: r for r in own_rows}["2026-03-15"]["gross_revenue"] == Decimal("70.00")
     assert own_summary["timezone"] == "Africa/Cairo"
     assert own_summary["timezone_source"] == "tenant"
 
@@ -743,7 +746,13 @@ async def test_a_tenant_with_its_own_zone_gets_its_own_day_labels(
     other_summary = await analytics_service.revenue_summary(
         db, plain.id, since=W1_SINCE, until=W1_UNTIL
     )
-    assert [r["day"] for r in other_rows] == ["2026-03-14"]
+    # Deployment zone (New York): the window opens Feb 28 19:00 EST and closes
+    # Mar 14 20:00 EDT, so the series is Feb 28 .. Mar 14 (15 rows); the same
+    # instant is still the 14th here.
+    assert [r["day"] for r in other_rows] == ["2026-02-28"] + [
+        f"2026-03-{day:02d}" for day in range(1, 15)
+    ]
+    assert {r["day"]: r for r in other_rows}["2026-03-14"]["gross_revenue"] == Decimal("70.00")
     assert other_summary["timezone"] == DEPLOYMENT
     assert other_summary["timezone_source"] == "deployment"
 

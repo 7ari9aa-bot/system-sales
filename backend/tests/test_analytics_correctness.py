@@ -399,14 +399,35 @@ async def test_daily_series_buckets_a_late_utc_sale_in_the_merchant_day(
     await _collected(db, tid, amount="70.00", paid_at=datetime(2026, 3, 14, 23, 30, tzinfo=UTC))
 
     utc_rows = await daily_revenue_series(db, tid, since=W1_SINCE, until=W2_UNTIL, timezone="UTC")
-    assert [r["day"] for r in utc_rows] == ["2026-03-14"]
+    # Zero-filled: every merchant day in the window gets a row (Mar 1-31), not
+    # only the days that sold — a 30-day chart over sparse data used to render
+    # a single point. The sale still lands on its own day; the rest read zero.
+    assert [r["day"] for r in utc_rows] == [f"2026-03-{day:02d}" for day in range(1, 32)]
+    by_utc_day = {r["day"]: r for r in utc_rows}
+    assert by_utc_day["2026-03-14"]["gross_revenue"] == Decimal("70.00")
+    assert by_utc_day["2026-03-14"]["orders_count"] == 1
+    assert all(
+        row["gross_revenue"] == Decimal("0.00") and row["orders_count"] == 0
+        for day, row in by_utc_day.items()
+        if day != "2026-03-14"
+    )
 
     local_rows = await daily_revenue_series(
         db, tid, since=W1_SINCE, until=W2_UNTIL, timezone="Asia/Dubai"
     )
-    assert [r["day"] for r in local_rows] == ["2026-03-15"]
-    assert local_rows[0]["gross_revenue"] == Decimal("70.00")
-    assert local_rows[0]["orders_count"] == 1
+    # Dubai is UTC+4: the window opens Mar 1 04:00 and closes Apr 1 04:00 local,
+    # so the series runs Mar 1 .. Apr 1 (32 days) and the sale lands Mar 15.
+    assert [r["day"] for r in local_rows] == [f"2026-03-{day:02d}" for day in range(1, 32)] + [
+        "2026-04-01"
+    ]
+    by_local_day = {r["day"]: r for r in local_rows}
+    assert by_local_day["2026-03-15"]["gross_revenue"] == Decimal("70.00")
+    assert by_local_day["2026-03-15"]["orders_count"] == 1
+    assert all(
+        row["gross_revenue"] == Decimal("0.00") and row["orders_count"] == 0
+        for day, row in by_local_day.items()
+        if day != "2026-03-15"
+    )
 
 
 async def test_daily_series_net_never_goes_negative_on_a_refund_only_day(

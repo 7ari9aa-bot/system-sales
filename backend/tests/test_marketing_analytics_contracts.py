@@ -904,6 +904,16 @@ def _stub_analytics_readers(monkeypatch) -> None:  # noqa: ANN001
     async def zone(session, tenant_id, caller_timezone=None):  # noqa: ANN001, ARG001
         return "Africa/Cairo"
 
+    async def locale(session, tenant_id, caller_timezone=None):  # noqa: ANN001, ARG001
+        # The overview route resolves zone + currency once and hands the pair
+        # down, so the single-purpose lookups above are no longer the seam.
+        from app.modules.analytics.timekit import ResolvedTimezone
+
+        return (
+            ResolvedTimezone(caller_timezone or "Africa/Cairo", source="tenant"),
+            "EGP",
+        )
+
     async def currency(session, tenant_id):  # noqa: ANN001, ARG001
         return "EGP"
 
@@ -912,6 +922,7 @@ def _stub_analytics_readers(monkeypatch) -> None:  # noqa: ANN001
     monkeypatch.setattr(service, "stock_health", stock)
     monkeypatch.setattr(service, "compute_metric", metric)
     monkeypatch.setattr(service, "resolve_report_timezone", zone)
+    monkeypatch.setattr(service, "resolve_locale", locale)
     monkeypatch.setattr(analytics_router, "resolve_tenant_currency", currency)
 
 
