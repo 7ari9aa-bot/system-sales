@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 725,
-    "sha256": "3a96a83c5831529c94f302d4764afd124601c4b920275137a0e282431c019c52",
-    "typed_operations": 408
+    "operations": 735,
+    "sha256": "dbf4938567d956a4598fc2c306921cd2146f765c6cf8be2e10f83f9519e2eb75",
+    "typed_operations": 412
   },
   "spec": {
     "components": {
@@ -75,6 +75,12 @@
               "title": "Mode",
               "type": "string"
             },
+            "password": {
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Password",
+              "type": "string"
+            },
             "reason": {
               "anyOf": [
                 {
@@ -89,7 +95,8 @@
             }
           },
           "required": [
-            "mode"
+            "mode",
+            "password"
           ],
           "title": "AccountClosureRequestIn",
           "type": "object"
@@ -112,6 +119,18 @@
                 }
               ],
               "title": "Decided At"
+            },
+            "effective_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Effective At"
             },
             "id": {
               "format": "uuid",
@@ -258,8 +277,15 @@
               "title": "Actor Name"
             },
             "amount": {
-              "title": "Amount",
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Amount"
             },
             "detail": {
               "anyOf": [
@@ -5276,6 +5302,46 @@
               ],
               "title": "Attributes"
             },
+            "brand_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Brand Id"
+            },
+            "category_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category Id"
+            },
+            "cost": {
+              "anyOf": [
+                {
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cost"
+            },
             "description": {
               "anyOf": [
                 {
@@ -6169,6 +6235,58 @@
             "status"
           ],
           "title": "Customer360Task",
+          "type": "object"
+        },
+        "CustomerCreate": {
+          "description": "``POST /customers`` — the merchant adds a customer BEFORE selling to them.\n\nS-01: the only way a customer row used to come into being was implicitly,\nfrom a till sale carrying ``customer_phone``. A shop owner who wants to\nregister a regular (and open their credit account) first had no route at\nall. The body is deliberately the same vocabulary as ``CustomerUpdate``:\none create, one edit, one set of names to learn.",
+          "properties": {
+            "email": {
+              "anyOf": [
+                {
+                  "maxLength": 320,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Email"
+            },
+            "locale": {
+              "anyOf": [
+                {
+                  "maxLength": 15,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Locale"
+            },
+            "name": {
+              "maxLength": 255,
+              "minLength": 1,
+              "title": "Name",
+              "type": "string"
+            },
+            "phone": {
+              "anyOf": [
+                {
+                  "maxLength": 31,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Phone"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "title": "CustomerCreate",
           "type": "object"
         },
         "CustomerDetail": {
@@ -8580,6 +8698,43 @@
             "status"
           ],
           "title": "EffectResolve",
+          "type": "object"
+        },
+        "EmailChangeConfirm": {
+          "properties": {
+            "token": {
+              "maxLength": 128,
+              "minLength": 8,
+              "title": "Token",
+              "type": "string"
+            }
+          },
+          "required": [
+            "token"
+          ],
+          "title": "EmailChangeConfirm",
+          "type": "object"
+        },
+        "EmailChangeRequest": {
+          "description": "Changing the address needs the password: an unlocked laptop is not enough.",
+          "properties": {
+            "email": {
+              "format": "email",
+              "title": "Email",
+              "type": "string"
+            },
+            "password": {
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Password",
+              "type": "string"
+            }
+          },
+          "required": [
+            "email",
+            "password"
+          ],
+          "title": "EmailChangeRequest",
           "type": "object"
         },
         "EntryCreate": {
@@ -20187,8 +20342,41 @@
           "type": "object"
         },
         "RevokedSessionsOut": {
-          "description": "How many chains a revoke call closed — never who they were.",
+          "description": "How many chains a revoke call closed — never who they were.\n\n``access_token`` and ``refresh_token`` are answered only by the call that\nsigns out *other* devices. Closing other chains moves the account's auth\nversion, which retires every access token issued before it, the caller's\nincluded; so the route hands the caller a fresh pair instead of leaving the\ndevice that asked holding a token it just invalidated.",
           "properties": {
+            "access_token": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            },
+            "expires_in": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Expires In"
+            },
+            "refresh_token": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Refresh Token"
+            },
             "revoked": {
               "title": "Revoked",
               "type": "integer"
@@ -22088,6 +22276,34 @@
           "title": "SetSettingRequest",
           "type": "object"
         },
+        "SetUnitCostRequest": {
+          "properties": {
+            "unit_cost": {
+              "anyOf": [
+                {
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                }
+              ],
+              "title": "Unit Cost"
+            },
+            "variant_id": {
+              "format": "uuid",
+              "title": "Variant Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "variant_id",
+            "unit_cost"
+          ],
+          "title": "SetUnitCostRequest",
+          "type": "object"
+        },
         "SetVariantOptionsRequest": {
           "description": "§179/P2: replace-all — one value per option axis on the variant.",
           "properties": {
@@ -22825,6 +23041,10 @@
         },
         "StockRow": {
           "properties": {
+            "available": {
+              "title": "Available",
+              "type": "integer"
+            },
             "avg_cost": {
               "anyOf": [
                 {
@@ -22984,6 +23204,7 @@
             "avg_cost",
             "on_hand",
             "reserved",
+            "available",
             "reorder_level",
             "status",
             "stock_cost_value",
@@ -28716,14 +28937,20 @@
               "type": "string"
             },
             "tenant_id": {
-              "format": "uuid",
-              "title": "Tenant Id",
-              "type": "string"
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tenant Id"
             }
           },
           "required": [
             "id",
-            "tenant_id",
             "name",
             "slug",
             "is_active"
@@ -35213,6 +35440,122 @@
           ]
         }
       },
+      "/api/v1/ai/sales-chat/threads/{thread_id}/messages/stream": {
+        "post": {
+          "description": "The same turn as ``POST .../messages``, delivered while it is being written.\n\nWhy: on a measured production turn the answer was finished at 4.2 s but the person saw\nnothing until 6.3 s, because nothing left the server until the whole completion had arrived,\nbeen validated and been committed. OpenAI's latency guide is explicit that streaming does not\nshorten an answer, it moves what the reader waits for onto the first token — 1.76 s on that\nsame trace. So the write-out round hands every fragment here, and the frames are:\n\n* ``event: delta`` — a piece of the answer, shown as it arrives;\n* ``event: done`` — the STORED message as JSON. Always the authority: if the numbers gate\n  changed the draft, this is the corrected text, and a client replaces what it was showing\n  rather than keeping a number the server refused;\n* ``event: error`` — the turn failed; nothing was stored, the same shape as the JSON route.\n\nThe answer is persisted exactly once, by the turn, whether or not anyone is still listening:\na client that closes the tab loses the picture, never the record or the cost row.",
+          "operationId": "stream_sales_chat_message_api_v1_ai_sales_chat_threads__thread_id__messages_stream_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "thread_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Thread Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageSendRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Stream Sales Chat Message",
+          "tags": [
+            "ai"
+          ]
+        }
+      },
       "/api/v1/ai/sales-chat/threads/{thread_id}/messages/{message_id}/retry": {
         "post": {
           "operationId": "retry_sales_chat_message_api_v1_ai_sales_chat_threads__thread_id__messages__message_id__retry_post",
@@ -38418,6 +38761,104 @@
           ]
         }
       },
+      "/api/v1/auth/email-change/confirm": {
+        "post": {
+          "description": "Confirm one side; the swap runs when the other side is already confirmed.",
+          "operationId": "confirm_email_change_api_v1_auth_email_change_confirm_post",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailChangeConfirm"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Confirm Email Change",
+          "tags": [
+            "auth"
+          ]
+        }
+      },
+      "/api/v1/auth/email-change/request": {
+        "post": {
+          "description": "Send one link to the current address and one to the new address.\n\nThe change applies only when both are confirmed. The current password is\nrequired because a change moves the account's identity, and the swap signs\nevery other device out.",
+          "operationId": "request_email_change_api_v1_auth_email_change_request_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailChangeRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "202": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Request Email Change",
+          "tags": [
+            "auth"
+          ]
+        }
+      },
       "/api/v1/auth/google/authorize": {
         "get": {
           "description": "Redirect the browser to Google's consent screen.",
@@ -39224,7 +39665,7 @@
       },
       "/api/v1/auth/sessions/revoke-others": {
         "post": {
-          "description": "Sign out every device except the one asking.",
+          "description": "Sign out every device except the one asking, and keep that one signed in.\n\nThe caller's own chain is recognised by the refresh cookie. Without it the\nroute cannot tell which device is asking, and the earlier behaviour was to\nclose every chain — signing the caller out too while the screen believed it\nhad kept this device. Refusing is the honest answer.",
           "operationId": "revoke_other_sessions_api_v1_auth_sessions_revoke_others_post",
           "parameters": [
             {
@@ -45071,6 +45512,112 @@
           "tags": [
             "customers"
           ]
+        },
+        "post": {
+          "description": "S-01: register a customer before selling to them.\n\nThe only way a row used to appear was implicitly, from a till sale carrying\na phone number — so an owner who wanted a regular in the book, and a credit\naccount opened against them, got 405 from this path. ``customers:write``,\nthe same gate as every other human write in this module.\n\nRefusals are the service's, not invented here: a number another live\ncustomer already holds is 409 (never a second row for the same person, the\nrule the CSV intake already enforces), and a number that cannot be\ncanonicalised is 400 rather than a fabricated ``+…``.",
+          "operationId": "create_customer_api_v1_customers_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerCreate"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/CustomerSummary"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Create Customer",
+          "tags": [
+            "customers"
+          ]
         }
       },
       "/api/v1/customers/contact-data-issues": {
@@ -45178,6 +45725,115 @@
             }
           },
           "summary": "List Contact Data Issues",
+          "tags": [
+            "customers"
+          ]
+        }
+      },
+      "/api/v1/customers/lookup": {
+        "get": {
+          "description": "S-02: the ONE customer holding this number, or 404.\n\nRegistered BEFORE ``/customers/{customer_id}`` — a literal path under that\nroute name would be swallowed by the UUID parameter (422), the same trap the\ncontact-data-issues queue documents.\n\nThe list's ``search=`` is a fuzzy, paginated thing: a client that takes its\nfirst item to open a credit account can land on the wrong person when a\nname or a partial number matches first. This answers exactly one row, with\nthe Egyptian spellings (``+20``/``0020``/leading zero, spaces, dashes)\nresolved to the same number, and 404 when nobody holds it — so \"who is this\nnumber\" has a single, checkable answer.",
+          "operationId": "lookup_customer_by_phone_api_v1_customers_lookup_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "phone",
+              "required": true,
+              "schema": {
+                "maxLength": 31,
+                "minLength": 3,
+                "title": "Phone",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/CustomerSummary"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Lookup Customer By Phone",
           "tags": [
             "customers"
           ]
@@ -49653,6 +50309,40 @@
               }
             },
             {
+              "in": "query",
+              "name": "since",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Since"
+              }
+            },
+            {
+              "in": "query",
+              "name": "until",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Until"
+              }
+            },
+            {
               "in": "header",
               "name": "x-tenant-id",
               "required": false,
@@ -50051,6 +50741,206 @@
             }
           },
           "summary": "Create Category",
+          "tags": [
+            "expenses"
+          ]
+        }
+      },
+      "/api/v1/expenses/totals": {
+        "get": {
+          "description": "The totals on their own, so a screen does not have to add the rows up in the browser.\n\nDeclared before `/{expense_id}` because that path parses a UUID and would answer 422 to the\nword \"totals\". Same filters and same since/until refusal as the list, so the number here is\nalways the sum of the rows the list would return.",
+          "operationId": "expense_totals_api_v1_expenses_totals_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "date_from",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Date From"
+              }
+            },
+            {
+              "in": "query",
+              "name": "date_to",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Date To"
+              }
+            },
+            {
+              "in": "query",
+              "name": "category_id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Category Id"
+              }
+            },
+            {
+              "in": "query",
+              "name": "payment_method",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "pattern": "^(cash|card|wallet|bank_transfer)$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payment Method"
+              }
+            },
+            {
+              "in": "query",
+              "name": "since",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Since"
+              }
+            },
+            {
+              "in": "query",
+              "name": "until",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Until"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ExpenseTotalsOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Expense Totals",
           "tags": [
             "expenses"
           ]
@@ -55235,6 +56125,66 @@
           ]
         }
       },
+      "/api/v1/hierarchy/workspaces/standalone": {
+        "post": {
+          "description": "Create a workspace that belongs to NO tenant yet (fe2026120315).\n\nDeliberately NOT tenant-scoped: the workspace is the top-level org and\nstores attach to it later, so the caller may hold no tenant at all (a\nbrand-new account creates its workspace before its first store, exactly\nlike Slack's \"create a workspace\" or Shopify's \"create a store from\ninside the organization\"). Only the authenticated user is required; they\nbecome the workspace's owner, with the owner grant, in the same flush.\nThe user GUC is bound so the workspaces / workspace_memberships RLS\nowner branches admit the caller as the writer.",
+          "operationId": "create_standalone_workspace_api_v1_hierarchy_workspaces_standalone_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceCreate"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/WorkspaceOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Create Standalone Workspace",
+          "tags": [
+            "hierarchy"
+          ]
+        }
+      },
       "/api/v1/hierarchy/workspaces/{workspace_id}": {
         "get": {
           "operationId": "get_workspace_api_v1_hierarchy_workspaces__workspace_id__get",
@@ -59219,15 +60169,63 @@
       },
       "/api/v1/inventory/balances": {
         "get": {
+          "description": "Balances, optionally for one item or one warehouse.\n\nThe filters are not decoration: a shop with thousands of items reads one item's balance with\n``?variant_id=``, and a filter this route accepts but ignores answers with a wrong row.",
           "operationId": "list_balances_api_v1_inventory_balances_get",
           "parameters": [
+            {
+              "in": "query",
+              "name": "variant_id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Variant Id"
+              }
+            },
+            {
+              "in": "query",
+              "name": "warehouse_id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Warehouse Id"
+              }
+            },
             {
               "in": "query",
               "name": "limit",
               "required": false,
               "schema": {
                 "default": 200,
+                "maximum": 500,
+                "minimum": 1,
                 "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Offset",
                 "type": "integer"
               }
             },
@@ -59804,6 +60802,218 @@
             }
           },
           "summary": "Get Channel Availability",
+          "tags": [
+            "inventory"
+          ]
+        }
+      },
+      "/api/v1/inventory/costs/cover-missing": {
+        "post": {
+          "description": "Price every stocked variant that has no cost, from evidence already in the books.\n\nStock that arrived by intake, opening balance or adjustment carried no moving average, so\nthe valuation and the profit report treated it as free. Each variant is priced from the\nlast price actually paid for it, else its sibling sizes on the same product, else the last\ncost ever recorded for it. Whatever has no evidence comes back by name instead of being\nvalued at zero. `apply=false` reports what would change without writing.",
+          "operationId": "cover_missing_costs_api_v1_inventory_costs_cover_missing_post",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "apply",
+              "required": false,
+              "schema": {
+                "default": true,
+                "title": "Apply",
+                "type": "boolean"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Cover Missing Costs",
+          "tags": [
+            "inventory"
+          ]
+        }
+      },
+      "/api/v1/inventory/costs/set": {
+        "post": {
+          "description": "Record the cost the shop states for a variant that has none.\n\nA product created with a price and no cost sat at ``avg_cost = NULL``, so its stock was\nvalued as free and its sales dropped out of the margin. The product form can only state a\ncost while creating the product, so a shop that already has the item had no way to say what\nit paid for it. This records that one cost: it never overwrites an average the books\ncomputed, and it is appended to the cost history with ``received_quantity = 0`` so a typed\ncost is always distinguishable from a delivered one. When the variant is already priced the\nanswer says so and returns the cost in force instead of silently changing it.",
+          "operationId": "set_unit_cost_api_v1_inventory_costs_set_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetUnitCostRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Set Unit Cost",
           "tags": [
             "inventory"
           ]
@@ -60672,7 +61882,7 @@
       },
       "/api/v1/inventory/movements": {
         "get": {
-          "description": "The stock ledger, newest first.\n\n`reservation_id` answers \"what reserved this, and was it released\": it\nreturns the hold row behind that reservation plus every release row that\nnames it. `reason` is filtered against the closed vocabulary, so a typo is a\n422 rather than a silently empty 200.",
+          "description": "The stock ledger, newest first.\n\n`reservation_id` answers \"what reserved this, and was it released\": it\nreturns the hold row behind that reservation plus every release row that\nnames it. `reason` is filtered against the closed vocabulary, so a typo is a\n422 rather than a silently empty 200.\n\n`offset` walks the ledger a page at a time. Without it the only window a\ncaller could see was the newest `limit` rows, so the movements screen — which\nsearched and date-filtered what it had already loaded — showed an empty month\nto any shop past that count and totalled only the window. The service always\npaged; the route simply never said so.\n\n`warehouse_id` scopes the ledger to one branch. The stock grid filters by branch, so a ledger\nthat kept summing every branch would contradict the row it was opened from.",
           "operationId": "list_movements_api_v1_inventory_movements_get",
           "parameters": [
             {
@@ -60728,11 +61938,41 @@
             },
             {
               "in": "query",
+              "name": "warehouse_id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Warehouse Id"
+              }
+            },
+            {
+              "in": "query",
               "name": "limit",
               "required": false,
               "schema": {
                 "default": 50,
+                "maximum": 500,
+                "minimum": 1,
                 "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Offset",
                 "type": "integer"
               }
             },
@@ -61253,6 +62493,102 @@
             }
           },
           "summary": "Resolve Reconciliation Finding",
+          "tags": [
+            "inventory"
+          ]
+        }
+      },
+      "/api/v1/inventory/reconciliation/run": {
+        "post": {
+          "description": "Check the ledger against the projection now, and answer what it found.\n\nThe check only ran as a scheduled job, so a shop had no way to ask \"is my ledger clean\nright now?\" and the findings on screen were whatever the last run left behind — measured\nlive as 150 open findings with zero ever resolved while the same rows replayed clean.",
+          "operationId": "run_reconciliation_api_v1_inventory_reconciliation_run_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Run Reconciliation",
           "tags": [
             "inventory"
           ]
@@ -80777,16 +82113,23 @@
       },
       "/api/v1/pos/reports/daily": {
         "get": {
-          "description": "The event-fed daily projection: one row per register for the date.",
+          "description": "The event-fed daily projection: one row per register for the date.\n\n``business_date`` is the only date this report takes. Missing it, or sending start/end like the\nranged reports, answers a message that says so instead of a silent 422.",
           "operationId": "daily_report_api_v1_pos_reports_daily_get",
           "parameters": [
             {
               "in": "query",
               "name": "business_date",
-              "required": true,
+              "required": false,
               "schema": {
-                "title": "Business Date",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Business Date"
               }
             },
             {
@@ -80804,6 +82147,38 @@
                   }
                 ],
                 "title": "Register Id"
+              }
+            },
+            {
+              "in": "query",
+              "name": "start",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Start"
+              }
+            },
+            {
+              "in": "query",
+              "name": "end",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "End"
               }
             },
             {
@@ -83331,7 +84706,7 @@
       },
       "/api/v1/pos/stock": {
         "get": {
-          "description": "One joined row per active variant: names, options, barcode, price, cost, on-hand, level.",
+          "description": "One joined row per active variant: names, options, barcode, price, cost, on-hand, level.\n\n``warehouse_id`` scopes the quantities to ONE branch. Left out, the row is the whole shop's,\nwhich is right for a shop with a single warehouse and wrong the moment it opens a second one.",
           "operationId": "list_stock_api_v1_pos_stock_get",
           "parameters": [
             {
@@ -83421,6 +84796,40 @@
             },
             {
               "in": "query",
+              "name": "size",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "maxLength": 40,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Size"
+              }
+            },
+            {
+              "in": "query",
+              "name": "color",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "maxLength": 40,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Color"
+              }
+            },
+            {
+              "in": "query",
               "name": "status",
               "required": false,
               "schema": {
@@ -83434,6 +84843,40 @@
                   }
                 ],
                 "title": "Status"
+              }
+            },
+            {
+              "in": "query",
+              "name": "warehouse_id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Warehouse Id"
+              }
+            },
+            {
+              "in": "query",
+              "name": "variant_id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Variant Id"
               }
             },
             {
@@ -83648,6 +85091,40 @@
             },
             {
               "in": "query",
+              "name": "size",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "maxLength": 40,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Size"
+              }
+            },
+            {
+              "in": "query",
+              "name": "color",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "maxLength": 40,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Color"
+              }
+            },
+            {
+              "in": "query",
               "name": "status",
               "required": false,
               "schema": {
@@ -83661,6 +85138,23 @@
                   }
                 ],
                 "title": "Status"
+              }
+            },
+            {
+              "in": "query",
+              "name": "warehouse_id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Warehouse Id"
               }
             },
             {
@@ -83875,6 +85369,23 @@
           "description": "Totals over every active variant, not over the page the screen shows.",
           "operationId": "stock_summary_api_v1_pos_stock_summary_get",
           "parameters": [
+            {
+              "in": "query",
+              "name": "warehouse_id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Warehouse Id"
+              }
+            },
             {
               "in": "header",
               "name": "x-tenant-id",
@@ -94656,7 +96167,7 @@
       },
       "/api/v1/settings/{key}": {
         "delete": {
-          "description": "Revert a setting at the given scope to its inherited value.",
+          "description": "Revert a setting at the given scope to its inherited value.\n\nThe body is optional on purpose: `DELETE /settings/{key}` with no payload is the\nplain \"give me the shop default back\" call, so it reverts the tenant override\ninstead of failing with 422. A caller that wants a branch/user override (or a\nreason on the audit trail) sends the payload exactly as before.",
           "operationId": "reset_setting_api_v1_settings__key__delete",
           "parameters": [
             {
@@ -94737,11 +96248,18 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ResetSettingRequest"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ResetSettingRequest"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Body"
                 }
               }
-            },
-            "required": true
+            }
           },
           "responses": {
             "200": {
