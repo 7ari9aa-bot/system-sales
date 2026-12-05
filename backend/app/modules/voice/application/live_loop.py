@@ -262,9 +262,11 @@ class LiveCallLoop:
         if kind == OUTPUT_TRANSCRIPT_DELTA:
             # The model's spoken words, captioned live. The stored answer is still the
             # text turn the delegation runs — this caption is display-only, never
-            # written to the thread.
+            # written to the thread. Without a caption listener the frame is still
+            # "ignored", exactly as before: the model's words are never fed back
+            # to it as the question, and nothing else reads them here.
             delta = event.get("delta")
-            if isinstance(delta, str) and delta:
+            if isinstance(delta, str) and delta and self._on_partial_transcript is not None:
                 await self._emit_partial("assistant", delta)
                 return self._count("transcript")
             return "ignored"

@@ -752,6 +752,37 @@ async def test_live_loop_forwards_partial_transcripts_for_both_speakers():
     assert partials == [("user", "كام مبي"), ("assistant", "المبيعات")]
 
 
+async def test_model_words_without_a_caption_listener_stay_ignored():
+    """Regression: the model's spoken words are never fed back as the question.
+
+    With no on_partial_transcript listener, an output-transcript delta is
+    "ignored" (the pre-redesign behaviour the live-loop tests pin); with a
+    listener it is a captioned "transcript" frame instead.
+    """
+    loop = LiveCallLoop(
+        _LoopProvider([{"type": "session.output_transcript.delta", "delta": "هقولك حالًا"}]),
+        _LoopDelegations(),
+        audio_sink=lambda pcm: None,
+    )
+    await loop.start(voice_session_id="11111111-1111-1111-1111-111111111111", config={})
+    assert await loop.pump() == "ignored"
+
+    partials: list[tuple[str, str]] = []
+
+    async def capture(role: str, text: str) -> None:
+        partials.append((role, text))
+
+    captioned = LiveCallLoop(
+        _LoopProvider([{"type": "session.output_transcript.delta", "delta": "هقولك حالًا"}]),
+        _LoopDelegations(),
+        audio_sink=lambda pcm: None,
+        on_partial_transcript=capture,
+    )
+    await captioned.start(voice_session_id="11111111-1111-1111-1111-111111111111", config={})
+    assert await captioned.pump() == "transcript"
+    assert partials == [("assistant", "هقولك حالًا")]
+
+
 async def test_partial_transcript_frames_carry_status_partial():
     from app.modules.voice.application.browser_call import _partial, _tell
 

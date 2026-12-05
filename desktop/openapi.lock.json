@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 735,
-    "sha256": "7cfeefd9f9eb5ab88607495401eab1fe8b6621aca955fcaa7b572430ed0d1593",
-    "typed_operations": 411
+    "operations": 738,
+    "sha256": "51813ae3b41d4f8edd5f1c68eb6659cb7f927f13e52b62628c325e5b83f91272",
+    "typed_operations": 414
   },
   "spec": {
     "components": {
@@ -690,6 +690,32 @@
         },
         "AgentCreateRequest": {
           "properties": {
+            "autonomy": {
+              "anyOf": [
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Autonomy"
+            },
+            "channels": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Channels"
+            },
             "description": {
               "anyOf": [
                 {
@@ -701,11 +727,33 @@
               ],
               "title": "Description"
             },
+            "handoff_rules": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Handoff Rules"
+            },
             "kind": {
               "default": "customer",
               "maxLength": 63,
               "title": "Kind",
               "type": "string"
+            },
+            "memory_auto_save": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Memory Auto Save"
             },
             "model": {
               "anyOf": [
@@ -736,6 +784,18 @@
               ],
               "title": "Persona Prompt"
             },
+            "personality": {
+              "anyOf": [
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Personality"
+            },
             "system_prompt": {
               "anyOf": [
                 {
@@ -746,6 +806,30 @@
                 }
               ],
               "title": "System Prompt"
+            },
+            "voice_id": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Voice Id"
+            },
+            "voice_settings": {
+              "anyOf": [
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Voice Settings"
             }
           },
           "required": [
@@ -757,6 +841,25 @@
         "AgentDetailOut": {
           "description": "The settings:write view of one agent — the only contract that may carry\nthe prompts (a business secret; AgentOut omits them on purpose because\nGET /ai/agents is tenant-readable by every member). ``version`` is the\noptimistic-concurrency token the PATCH round-trips.",
           "properties": {
+            "autonomy": {
+              "additionalProperties": true,
+              "title": "Autonomy",
+              "type": "object"
+            },
+            "channels": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Channels"
+            },
             "description": {
               "anyOf": [
                 {
@@ -767,6 +870,17 @@
                 }
               ],
               "title": "Description"
+            },
+            "handoff_rules": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Handoff Rules"
             },
             "id": {
               "format": "uuid",
@@ -780,6 +894,17 @@
             "kind": {
               "title": "Kind",
               "type": "string"
+            },
+            "memory_auto_save": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Memory Auto Save"
             },
             "model": {
               "anyOf": [
@@ -807,6 +932,11 @@
               ],
               "title": "Persona Prompt"
             },
+            "personality": {
+              "additionalProperties": true,
+              "title": "Personality",
+              "type": "object"
+            },
             "system_prompt": {
               "anyOf": [
                 {
@@ -821,6 +951,22 @@
             "version": {
               "title": "Version",
               "type": "integer"
+            },
+            "voice_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Voice Id"
+            },
+            "voice_settings": {
+              "additionalProperties": true,
+              "title": "Voice Settings",
+              "type": "object"
             }
           },
           "required": [
@@ -1016,6 +1162,32 @@
         "AgentUpdateRequest": {
           "description": "PATCH /ai/agents/{id} — the tenant edits ITS OWN agent (ADR-060).\n\nThe prompt is the tenant's business secret and their lever on the agent's\nbehavior: editing is settings:write gated, tenant-scoped by the same WHERE\nthe read uses, versioned, and audited. Two prompt halves, two fields:\n``system_prompt`` is the base (canonical instructions and prohibitions),\n``persona_prompt`` is the store's voice (agent name, tone, store name) —\nthe runtime composes base first, persona last.",
           "properties": {
+            "autonomy": {
+              "anyOf": [
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Autonomy"
+            },
+            "channels": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Channels"
+            },
             "description": {
               "anyOf": [
                 {
@@ -1027,6 +1199,17 @@
               ],
               "title": "Description"
             },
+            "handoff_rules": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Handoff Rules"
+            },
             "is_active": {
               "anyOf": [
                 {
@@ -1037,6 +1220,17 @@
                 }
               ],
               "title": "Is Active"
+            },
+            "memory_auto_save": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Memory Auto Save"
             },
             "model": {
               "anyOf": [
@@ -1075,6 +1269,18 @@
               ],
               "title": "Persona Prompt"
             },
+            "personality": {
+              "anyOf": [
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Personality"
+            },
             "system_prompt": {
               "anyOf": [
                 {
@@ -1086,6 +1292,30 @@
                 }
               ],
               "title": "System Prompt"
+            },
+            "voice_id": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Voice Id"
+            },
+            "voice_settings": {
+              "anyOf": [
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Voice Settings"
             }
           },
           "title": "AgentUpdateRequest",
@@ -1098,6 +1328,36 @@
               "format": "uuid",
               "title": "Agent Id",
               "type": "string"
+            },
+            "autonomy": {
+              "additionalProperties": true,
+              "title": "Autonomy",
+              "type": "object"
+            },
+            "channels": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Channels"
+            },
+            "handoff_rules": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Handoff Rules"
             },
             "id": {
               "format": "uuid",
@@ -1114,6 +1374,17 @@
                 }
               ],
               "title": "Max Output Tokens"
+            },
+            "memory_auto_save": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Memory Auto Save"
             },
             "model": {
               "anyOf": [
@@ -1137,9 +1408,15 @@
               ],
               "title": "Persona Prompt"
             },
+            "personality": {
+              "additionalProperties": true,
+              "title": "Personality",
+              "type": "object"
+            },
             "published_at": {
               "anyOf": [
                 {
+                  "format": "date-time",
                   "type": "string"
                 },
                 {
@@ -1199,6 +1476,22 @@
             "version": {
               "title": "Version",
               "type": "integer"
+            },
+            "voice_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Voice Id"
+            },
+            "voice_settings": {
+              "additionalProperties": true,
+              "title": "Voice Settings",
+              "type": "object"
             }
           },
           "required": [
@@ -6130,10 +6423,6 @@
               "title": "Orders Shown",
               "type": "integer"
             },
-            "orders_total": {
-              "title": "Orders Total",
-              "type": "integer"
-            },
             "outstanding": {
               "description": "str(Decimal) (§47); committed-not-yet-collected.",
               "title": "Outstanding",
@@ -6150,7 +6439,6 @@
           },
           "required": [
             "orders_shown",
-            "orders_total",
             "conversations_shown",
             "tasks_shown",
             "open_tasks",
@@ -13849,6 +14137,14 @@
               "title": "Id",
               "type": "string"
             },
+            "memory_updated": {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Memory Updated",
+              "type": "array"
+            },
             "modality": {
               "anyOf": [
                 {
@@ -15644,6 +15940,33 @@
           "title": "OwnerChannelMatrixOut",
           "type": "object"
         },
+        "OwnerMemoryAutoSaveIn": {
+          "additionalProperties": false,
+          "properties": {
+            "auto_save": {
+              "title": "Auto Save",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "auto_save"
+          ],
+          "title": "OwnerMemoryAutoSaveIn",
+          "type": "object"
+        },
+        "OwnerMemoryAutoSaveOut": {
+          "properties": {
+            "auto_save": {
+              "title": "Auto Save",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "auto_save"
+          ],
+          "title": "OwnerMemoryAutoSaveOut",
+          "type": "object"
+        },
         "OwnerMemoryEnabledIn": {
           "additionalProperties": false,
           "properties": {
@@ -15673,6 +15996,10 @@
         },
         "OwnerMemoryOut": {
           "properties": {
+            "auto_save": {
+              "title": "Auto Save",
+              "type": "boolean"
+            },
             "enabled": {
               "title": "Enabled",
               "type": "boolean"
@@ -15695,6 +16022,7 @@
           },
           "required": [
             "enabled",
+            "auto_save",
             "notes",
             "max_notes",
             "max_chars"
@@ -16755,17 +17083,6 @@
         },
         "PoLineOut": {
           "properties": {
-            "color": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Color"
-            },
             "id": {
               "anyOf": [
                 {
@@ -16781,31 +17098,9 @@
               "title": "Line Total",
               "type": "string"
             },
-            "product_name": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Product Name"
-            },
             "quantity": {
               "title": "Quantity",
               "type": "integer"
-            },
-            "size": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Size"
             },
             "unit_cost": {
               "title": "Unit Cost",
@@ -20141,46 +20436,13 @@
         },
         "ReturnLineOut": {
           "properties": {
-            "color": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Color"
-            },
             "line_total": {
               "title": "Line Total",
               "type": "string"
             },
-            "product_name": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Product Name"
-            },
             "quantity": {
               "title": "Quantity",
               "type": "integer"
-            },
-            "size": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Size"
             },
             "unit_cost": {
               "title": "Unit Cost",
@@ -32149,6 +32411,114 @@
           ]
         }
       },
+      "/api/v1/ai/evaluations/{evaluation_id}/canary-measure": {
+        "post": {
+          "description": "Run the canary monitor's measurement for one evaluation, on demand.\n\nThe monitor (``AIEvaluationService.measure_canary``) is the only writer of\n``canary_success_rate``: it computes the candidate version's real success rate\nfrom finished agent runs and writes it, so ``ramp_canary`` can advance. A\ncanary with too few finished runs answers 409 (unmeasured) rather than being\ngiven a rate. The periodic pass is ``run_canary_monitor``; this endpoint is\nthe manual run + the operator's way to see what the monitor would write.",
+          "operationId": "measure_canary_api_v1_ai_evaluations__evaluation_id__canary_measure_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "evaluation_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Evaluation Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/EvaluationOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Measure Canary",
+          "tags": [
+            "ai"
+          ]
+        }
+      },
       "/api/v1/ai/handovers": {
         "get": {
           "operationId": "list_handovers_api_v1_ai_handovers_get",
@@ -33839,6 +34209,114 @@
             }
           },
           "summary": "Add Owner Memory",
+          "tags": [
+            "ai"
+          ]
+        }
+      },
+      "/api/v1/ai/owner-memory/auto-save": {
+        "put": {
+          "description": "The auto-save toggle: off means the post-turn extraction never saves (explicit\n\"remember\" still works). ON by default.",
+          "operationId": "set_owner_memory_auto_save_api_v1_ai_owner_memory_auto_save_put",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerMemoryAutoSaveIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/OwnerMemoryAutoSaveOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Set Owner Memory Auto Save",
           "tags": [
             "ai"
           ]
@@ -82515,102 +82993,6 @@
           ]
         }
       },
-      "/api/v1/pos/return-policy": {
-        "get": {
-          "description": "The shop's return and exchange choices with no shift open.",
-          "operationId": "return_policy_for_tenant_api_v1_pos_return_policy_get",
-          "parameters": [
-            {
-              "in": "header",
-              "name": "x-tenant-id",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "X-Tenant-Id"
-              }
-            },
-            {
-              "in": "header",
-              "name": "x-workspace-id",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "X-Workspace-Id"
-              }
-            },
-            {
-              "in": "header",
-              "name": "x-location-id",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "X-Location-Id"
-              }
-            },
-            {
-              "in": "header",
-              "name": "authorization",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Authorization"
-              }
-            }
-          ],
-          "responses": {
-            "200": {
-              "content": {
-                "application/json": {
-                  "schema": {}
-                }
-              },
-              "description": "Successful Response"
-            },
-            "422": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/HTTPValidationError"
-                  }
-                }
-              },
-              "description": "Validation Error"
-            }
-          },
-          "summary": "Return Policy For Tenant",
-          "tags": [
-            "pos"
-          ]
-        }
-      },
       "/api/v1/pos/sessions": {
         "get": {
           "description": "Resume the till: sessions behind this drawer, newest first (default 50, at most 500;\n``offset`` pages further back).",
@@ -106910,6 +107292,214 @@
             }
           },
           "summary": "Open Transport",
+          "tags": [
+            "voice"
+          ]
+        }
+      },
+      "/api/v1/voice/voices": {
+        "get": {
+          "description": "Every voice the provider offers, with the picker line for each.",
+          "operationId": "list_voices_api_v1_voice_voices_get",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    "title": "Response List Voices Api V1 Voice Voices Get",
+                    "type": "array"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "List Voices",
+          "tags": [
+            "voice"
+          ]
+        }
+      },
+      "/api/v1/voice/voices/{voice_id}/preview": {
+        "post": {
+          "description": "A short audio sample of one voice (cached per voice, at most one provider call).",
+          "operationId": "preview_voice_api_v1_voice_voices__voice_id__preview_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "voice_id",
+              "required": true,
+              "schema": {
+                "title": "Voice Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Preview Voice",
           "tags": [
             "voice"
           ]
