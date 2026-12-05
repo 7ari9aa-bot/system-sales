@@ -264,6 +264,85 @@ export function friendlyMetaError(raw, isAr) {
   return detail;
 }
 
+/** Map a failed SEND to a sentence the shop owner can act on (UX B1).
+ *
+ * The worker stores the provider's refusal verbatim (`whatsapp send failed:
+ * 400 {"error": {"code": 131030, ...}}`), which is support evidence, not
+ * something to print under a bubble. The code meanings follow the backend
+ * catalog in `app/core/meta_diagnostics.py` (`_GRAPH_RULES`); the visible
+ * line is always one of these sentences, and the raw text stays in the
+ * `title` attribute for support. A failure the server wrote itself
+ * ("blocked by messaging policy: ...") carries no code and no JSON, so it is
+ * already human-readable and is shown as-is. Anything unclassifiable gets
+ * the generic sentence, never the raw JSON.
+ */
+export function friendlySendError(raw, errorCode, isAr) {
+  const detail = String(raw || "");
+  let code = Number(errorCode);
+  if (!Number.isInteger(code)) {
+    const found = detail.match(/"code"\s*:\s*(-?\d+)/);
+    code = found ? Number(found[1]) : NaN;
+  }
+  const rateLimited = new Set([4, 17, 32, 613, 80007, 130429]);
+  if (Number.isInteger(code) && rateLimited.has(code)) {
+    return isAr
+      ? "فيسبوك يحدّ من الإرسال مؤقتًا — انتظر قليلًا ثم أعد المحاولة"
+      : "Meta is rate-limiting sends for now — wait a moment, then retry";
+  }
+  const byCode = {
+    131030: isAr
+      ? "العميل لم يراسلك منذ أكثر من ٢٤ ساعة — أرسل قالبًا معتمدًا"
+      : "The customer hasn't messaged you in over 24 hours — send an approved template",
+    131047: isAr
+      ? "مرّت أكثر من ٢٤ ساعة على آخر رسالة من العميل — أرسل قالبًا معتمدًا بدل الرسالة العادية"
+      : "More than 24 hours passed since the customer's last message — send an approved template instead of a plain message",
+    131026: isAr
+      ? "تعذّر الوصول إلى هذا العميل — تأكد من الرقم وحاول مجددًا"
+      : "This customer could not be reached — check the number and try again",
+    190: isAr
+      ? "انتهت صلاحية الاتصال بالقناة — أعد الربط من الإعدادات ثم أعد الإرسال"
+      : "The channel connection expired — reconnect it in Settings, then retry",
+    131052: isAr
+      ? "تعذّر إرسال الوسائط — جرّب ملفًا آخر أو أعد المحاولة"
+      : "The media could not be sent — try a different file or retry",
+    131053: isAr
+      ? "تعذّر إرسال الوسائط — جرّب ملفًا آخر أو أعد المحاولة"
+      : "The media could not be sent — try a different file or retry",
+    10: isAr
+      ? "التطبيق فقد صلاحية الإرسال على هذه القناة — أعد الربط"
+      : "The app lost permission to send on this channel — reconnect it",
+    200: isAr
+      ? "التطبيق فقد صلاحية الإرسال على هذه القناة — أعد الربط"
+      : "The app lost permission to send on this channel — reconnect it",
+    299: isAr
+      ? "التطبيق فقد صلاحية الإرسال على هذه القناة — أعد الربط"
+      : "The app lost permission to send on this channel — reconnect it",
+    368: isAr
+      ? "قيّدت Meta هذا الحساب مؤقتًا — راجع جودة الحساب في Meta ثم أعد المحاولة"
+      : "Meta temporarily restricted this account — check its quality in Meta, then retry",
+    131031: isAr
+      ? "قيّدت Meta هذا الحساب مؤقتًا — راجع جودة الحساب في Meta ثم أعد المحاولة"
+      : "Meta temporarily restricted this account — check its quality in Meta, then retry",
+  };
+  if (Number.isInteger(code) && Object.prototype.hasOwnProperty.call(byCode, code)) {
+    return byCode[code];
+  }
+  if (/rate.?limit|too many requests|temporarily|429/i.test(detail)) {
+    return isAr
+      ? "فيسبوك يحدّ من الإرسال مؤقتًا — انتظر قليلًا ثم أعد المحاولة"
+      : "Meta is rate-limiting sends for now — wait a moment, then retry";
+  }
+  if (detail.includes("{") || detail.includes('"error"')) {
+    return isAr
+      ? "فشل الإرسال — أعد المحاولة، وإن تكرر تواصل مع الدعم"
+      : "Failed to send — retry, and contact support if it keeps failing";
+  }
+  return (
+    detail ||
+    (isAr ? "فشل الإرسال" : "Failed to send")
+  );
+}
+
 /** Open a centered popup window. */
 /**
  * How long the one-time code may wait for the signup window to report the new number.

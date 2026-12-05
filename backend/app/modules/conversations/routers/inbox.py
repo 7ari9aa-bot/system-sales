@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import logging
+import re
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
@@ -56,6 +58,41 @@ logger = logging.getLogger(__name__)
 _FILE_CHANNELS = ("whatsapp", "instagram", "messenger", "telegram")
 
 router = APIRouter(tags=["inbox"])
+
+
+#: The provider error code inside a stored send failure, e.g.
+#: ``whatsapp send failed: 400 {"error": {"code": 131030, ...}}``.
+_ERROR_CODE_RE = re.compile(r'"code"\s*:\s*(-?\d+)')
+
+
+def _send_error_code(error: str | None) -> int | None:
+    """The Meta/provider error code buried in a stored send failure, or None.
+
+    There is no ``error_code`` column — the worker stores ``str(exc)[:500]``,
+    and the adapter's exception already embeds the provider's JSON body, so
+    the code is recovered from the text at read time. The frontend maps the
+    code to a sentence the owner can act on (friendlySendError); without it
+    the bubble could only print the raw JSON. A failure the server wrote
+    itself ("blocked by messaging policy: ...") carries no code and answers
+    None — its text is already human-readable.
+    """
+    if not isinstance(error, str) or not error:
+        return None
+    tail = error[error.find("{") :]
+    if tail.startswith("{"):
+        try:
+            body = json.loads(tail)
+        except ValueError:
+            body = None
+        if isinstance(body, dict):
+            nested = body.get("error")
+            if isinstance(nested, dict) and isinstance(nested.get("code"), int):
+                return nested["code"]
+            if isinstance(body.get("code"), int):
+                return body["code"]
+    match = _ERROR_CODE_RE.search(error)
+    return int(match.group(1)) if match else None
+
 
 
 async def _allowed_channels(ctx: TenantContext) -> set[str] | None:
@@ -299,6 +336,11 @@ def _present_messages(rows, media_urls: dict, outside_page: dict | None = None) 
                 # token). The bubble shows it with a Retry button; without the
                 # field the frontend could only draw a silent red icon.
                 "error": None if m.deleted else m.error,
+                # The provider's numeric error code (131030, 190, ...) recovered
+                # from the stored failure text — the frontend maps it to a
+                # sentence the owner can act on. None for failures the server
+                # wrote itself, whose text is already human-readable.
+                "error_code": None if m.deleted else _send_error_code(m.error),
                 "edited": bool(m.edited),
                 "deleted": bool(m.deleted),
                 "created_at": m.created_at.isoformat(),

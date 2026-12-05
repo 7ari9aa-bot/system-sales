@@ -54,4 +54,17 @@ describe("ChannelChat on WhatsApp", () => {
     expect(failed).toContain("فشل الإرسال");
     expect(render([msg("m1", { text: "hello", side: "out", status: "sent" })])).not.toContain('data-testid="failed-send-row"');
   });
+
+  test("a raw provider refusal shows the friendly sentence, with the raw text only in the title", () => {
+    const raw = 'whatsapp send failed: 400 {"error": {"message": "(#131030) Recipient has not messaged", "code": 131030}}';
+    const html = render(
+      [msg("m1", { text: "hello", side: "out", status: "failed", error: raw, errorCode: 131030 })],
+      { onRetryMessage() {} },
+    );
+    expect(html).toContain("العميل لم يراسلك منذ أكثر من ٢٤ ساعة — أرسل قالبًا معتمدًا");
+    const visible = html.match(/<span class="break-words text-\[#e41e3f\]"[^>]*>([^<]+)<\/span>/);
+    expect(visible).not.toBeNull();
+    expect(visible[1]).toBe("العميل لم يراسلك منذ أكثر من ٢٤ ساعة — أرسل قالبًا معتمدًا");
+    expect(html).toContain("131030"); // kept in the title attribute, for support
+  });
 });

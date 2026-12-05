@@ -1157,6 +1157,7 @@ export default {
   "inbox.send": "إرسال",
   "inbox.messageFailed": "فشل الإرسال",
   "inbox.retrySend": "إعادة الإرسال",
+  "inbox.retryingSend": "جارٍ إعادة الإرسال…",
   "inbox.sentByAI": "أُرسل بواسطة الذكاء",
   "inbox.channelsConnected": "{n} قنوات متصلة",
   "inbox.addChannel": "إضافة قناة",

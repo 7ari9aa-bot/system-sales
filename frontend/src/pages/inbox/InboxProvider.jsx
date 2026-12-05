@@ -62,6 +62,9 @@ function toMessage(message) {
     // Why a send failed, when the server knows (provider refusal, closed
     // window, dead token). The bubble shows it with a Retry button.
     error: message.error || null,
+    // The provider's numeric error code (131030, 190, ...) — the bubble maps
+    // it to a sentence the owner can act on instead of printing raw JSON.
+    errorCode: message.error_code ?? null,
     senderType: message.sender_type,
     ai: message.sender_type === "ai",
     // Where an outbound message was written: the phone's WhatsApp Business app, the app's own

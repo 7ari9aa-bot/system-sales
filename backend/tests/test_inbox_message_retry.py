@@ -155,6 +155,40 @@ async def test_list_messages_serializes_the_failure_reason(db, tenant_ctx):
     assert presented["status"] == "failed"
 
 
+async def test_list_messages_serializes_the_provider_error_code(db, tenant_ctx):
+    """The frontend maps the code to a sentence; the raw JSON is support
+    evidence, not something to print under a bubble."""
+    conv = await _conversation(db, tenant_ctx)
+    msg = await _outbound(
+        db,
+        tenant_ctx,
+        conv,
+        error=(
+            'whatsapp send failed: 400 {"error": {"message": "(#131030) something", '
+            '"code": 131030, "error_subcode": 0}}'
+        ),
+    )
+
+    result = await list_messages(
+        ctx=await ctx_for(db, tenant_ctx, "owner"), conversation_id=conv.id
+    )
+    [presented] = [item for item in result["items"] if item["id"] == str(msg.id)]
+    assert presented["error_code"] == 131030
+
+
+async def test_list_messages_serializes_no_error_code_for_a_server_written_reason(
+    db, tenant_ctx
+):
+    conv = await _conversation(db, tenant_ctx)
+    msg = await _outbound(db, tenant_ctx, conv, error="blocked by messaging policy: window")
+
+    result = await list_messages(
+        ctx=await ctx_for(db, tenant_ctx, "owner"), conversation_id=conv.id
+    )
+    [presented] = [item for item in result["items"] if item["id"] == str(msg.id)]
+    assert presented["error_code"] is None
+
+
 async def test_list_messages_serializes_no_error_for_a_healthy_message(db, tenant_ctx):
     conv = await _conversation(db, tenant_ctx)
     msg = await _outbound(db, tenant_ctx, conv, status="delivered", error=None)

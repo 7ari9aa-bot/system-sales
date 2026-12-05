@@ -1157,6 +1157,7 @@ export default {
   "inbox.send": "Send",
   "inbox.messageFailed": "Failed to send",
   "inbox.retrySend": "Retry send",
+  "inbox.retryingSend": "Retrying…",
   "inbox.sentByAI": "Sent by AI",
   "inbox.channelsConnected": "{n} channels connected",
   "inbox.addChannel": "Add channel",

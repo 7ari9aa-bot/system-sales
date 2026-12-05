@@ -57,6 +57,7 @@ import { checkFile as checkChannelFile, mimeOf as mimeOfChannelFile } from "./ch
 import { uploadMedia } from "@/lib/inboxSend";
 import { ChoiceBody, ContactBody, DocumentBody, InteractiveBody, LocationBody, OrderBody, PhotoBody, StickerBody, UnsupportedBody, VideoBody } from "./whatsapp/MessageBodies";
 import { InstagramBubble } from "./instagram/InstagramBubble";
+import { friendlySendError } from "@/pages/settings/channels/channelHelpers";
 import { instagramQuoteText } from "./instagram/messageKind";
 import { instagramGroup } from "./instagram/igGroup";
 import IgAvatar from "@/components/instagram/IgAvatar";
@@ -1185,11 +1186,15 @@ export default function ChannelChat({
 // "Failed to send" stands in. Rendered under the bubble on every channel.
 function FailedSendRow({ m, lang, t, onRetry }) {
   const ar = lang === "ar";
-  const reason = typeof m.error === "string" ? m.error.trim() : "";
+  const rawReason = typeof m.error === "string" ? m.error.trim() : "";
+  // The visible line is a sentence the owner can act on, never the raw
+  // provider JSON the worker stored; the raw text stays in the title for
+  // support, and the tick's tooltip names the same friendly reason.
+  const reason = rawReason ? friendlySendError(rawReason, m.errorCode, ar) : "";
   return (
     <div data-testid="failed-send-row" className="flex justify-end">
       <div className="mt-1 flex max-w-[85%] flex-wrap items-center justify-end gap-2 px-1 text-[11px]" dir="auto">
-        <span className="break-words text-[#e41e3f]">
+        <span className="break-words text-[#e41e3f]" title={rawReason || undefined}>
           {reason || t("inbox.messageFailed", ar ? "فشل الإرسال" : "Failed to send")}
         </span>
         {onRetry && (
@@ -1201,7 +1206,7 @@ function FailedSendRow({ m, lang, t, onRetry }) {
             className="font-medium text-primary underline disabled:cursor-not-allowed disabled:opacity-50"
           >
             {m.retrying
-              ? (ar ? "جارٍ إعادة الإرسال…" : "Retrying…")
+              ? t("inbox.retryingSend", ar ? "جارٍ إعادة الإرسال…" : "Retrying…")
               : t("inbox.retrySend", ar ? "إعادة الإرسال" : "Retry send")}
           </button>
         )}
@@ -1402,7 +1407,7 @@ function Bubble({ m, showSeen = false, messengerRow = null, instagramRow = null,
       <div className="mt-1 flex items-center justify-end gap-1 text-[11px] text-[#667781]" dir="ltr">
         <span>{m.time}</span>
         <MessageSource m={m} lang={_lang} />
-        {out && <MessageStatus status={m.status} lang={_lang} error={m.error || null} />}
+        {out && <MessageStatus status={m.status} lang={_lang} error={m.error || null} errorCode={m.errorCode ?? null} />}
       </div>
     );
     const withCaption = (body, text = caption) => (

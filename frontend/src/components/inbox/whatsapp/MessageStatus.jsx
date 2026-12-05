@@ -1,4 +1,5 @@
 import React from "react";
+import { friendlySendError } from "@/pages/settings/channels/channelHelpers";
 import { AlertIcon, ClockIcon, DoubleTickIcon, TickIcon } from "./icons";
 
 // What the sender sees at the end of an outgoing bubble:
@@ -29,12 +30,14 @@ const LABEL = {
   en: { queued: "Sending", sent: "Sent", delivered: "Delivered", read: "Read", failed: "Failed to send" },
 };
 
-export default function MessageStatus({ status, lang = "ar", error = null, className = "" }) {
+export default function MessageStatus({ status, lang = "ar", error = null, errorCode = null, className = "" }) {
   const kind = statusKind(status);
   const label = (LABEL[lang] || LABEL.en)[kind];
   // A failed send names its reason on hover, so the merchant can read why
   // without opening anything; the bubble itself draws the reason in full.
-  const title = kind === "failed" && error ? `${label}: ${error}` : label;
+  // The tooltip is the friendly sentence, never the raw provider JSON.
+  const friendly = kind === "failed" && error ? friendlySendError(error, errorCode, lang === "ar") : "";
+  const title = friendly ? `${label}: ${friendly}` : label;
   const common = { role: "img", "aria-label": title, title, "data-status": kind, className };
   if (kind === "read") return <span {...common}><DoubleTickIcon size={17} className="text-[color:var(--wa-ticks-read)]" /></span>;
   if (kind === "delivered") return <span {...common}><DoubleTickIcon size={17} className="text-[color:var(--wa-text-secondary)]" /></span>;
