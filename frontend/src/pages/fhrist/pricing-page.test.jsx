@@ -9,11 +9,20 @@ import { featureBullets, formatCount } from './Pricing.jsx'
 const src = readFileSync(new URL('./Pricing.jsx', import.meta.url), 'utf8')
 
 describe('pricing page renders only the API catalogue', () => {
-  it('has no hardcoded fallback plans', () => {
+  it('has no hardcoded fallback plans (fails on base: 3 literal plans + FX ratio)', () => {
+    // Base (main) rendered `marketData?.plans || [...]` — three literal
+    // plans with hardcoded prices (1500/3500 via a 0.08 EGP->SAR ratio)
+    // whenever the API was slow or offline, so the page sold prices the
+    // API never returned. The fix renders nothing until the catalogue
+    // arrives (skeleton, then the API plans) and surfaces a load error
+    // with a retry instead of silently selling fallback prices.
+    expect(src).toMatch(/const plans = marketData\?\.plans \|\| \[\]/)
+    expect(src).not.toMatch(/priceRatio/)
+    expect(src).not.toMatch(/code: 'starter'/)
+    expect(src).not.toMatch(/Math\.round\(1500|Math\.round\(3500/)
+    expect(src).not.toMatch(/Default plans if API is loading or offline/)
+    expect(src).toMatch(/loadError/)
     expect(src).not.toMatch(/FALLBACK_PLANS|fallbackPlans/)
-    // Plans start empty (loading skeleton), never as a literal list.
-    expect(src).toMatch(/useState\(null\)/)
-    expect(src).not.toMatch(/setPlans\(\[/)
   })
 
   it('fetches the public catalogue per country', () => {
