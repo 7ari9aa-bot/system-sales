@@ -131,6 +131,22 @@ async def _refresh_page_token(http: httpx.AsyncClient, *, source_token: str, pag
     raise MetaNeedsReauthorization("Connected Facebook page is no longer accessible")
 
 
+def _mirror_expiry(config: dict | None, metadata: dict) -> dict:
+    """Mirror a row's expiry to plaintext _connection metadata — unless the
+    expiry is the fabricated one legacy enrollment invented.
+
+    Legacy WhatsApp rows predate expiry metadata, so enrollment sets
+    ``expires_at: now`` purely to make the row due for one refresh attempt.
+    That timestamp is not a fact about the token (it may be a permanent
+    token), so mirroring it would report ``token_state: expired`` for a
+    token that may be perfectly valid. A failed legacy attempt mirrors
+    nothing instead — mirror_token_expiry(None) clears a stale mirror — and
+    the row reports ``unknown`` until a refresh records a real expiry.
+    """
+    expires_at = None if metadata.get("legacy_unknown_expiry") else metadata.get("expires_at")
+    return mirror_token_expiry(config, expires_at)
+
+
 async def refresh_integration(session, integration: Integration, http: httpx.AsyncClient) -> bool:
     """Refresh a due channel credential; caller owns the transaction and tenant binding."""
     from app.core.config import get_settings
@@ -196,6 +212,9 @@ async def refresh_integration(session, integration: Integration, http: httpx.Asy
                 credentials["api_key"] = page_token
             metadata["source_access_token"] = new_token
         metadata["expires_at"] = expiry
+        # A successful refresh replaces the fabricated legacy expiry with a
+        # real one, so the row stops being "unknown" from here on.
+        metadata.pop("legacy_unknown_expiry", None)
         credentials["_meta"] = metadata
         integration.credentials = encrypt_credentials_dict(credentials)
         # The new expiry is mirrored to plaintext _connection metadata so the
@@ -207,7 +226,7 @@ async def refresh_integration(session, integration: Integration, http: httpx.Asy
     except MetaNeedsReauthorization:
         credentials["_meta"] = metadata
         integration.credentials = encrypt_credentials_dict(credentials)
-        integration.config = mirror_token_expiry(integration.config, metadata.get("expires_at"))
+        integration.config = _mirror_expiry(integration.config, metadata)
         if integration.status == "active":
             Integration.validate_transition("active", "reauth_required")
             integration.status = "reauth_required"
@@ -237,7 +256,7 @@ async def refresh_integration(session, integration: Integration, http: httpx.Asy
             metadata["refresh_status"] = "unsupported_legacy_token"
         credentials["_meta"] = metadata
         integration.credentials = encrypt_credentials_dict(credentials)
-        integration.config = mirror_token_expiry(integration.config, metadata.get("expires_at"))
+        integration.config = _mirror_expiry(integration.config, metadata)
         await session.flush()
         logger.warning(
             "meta_token_refresh.failed provider=%s",

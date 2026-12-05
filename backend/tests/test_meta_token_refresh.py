@@ -136,6 +136,64 @@ async def test_a_refreshable_row_without_a_source_token_is_skipped_quietly(
     assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
 
 
+async def test_a_failed_legacy_refresh_never_mirrors_the_fabricated_expiry(
+    monkeypatch,
+) -> None:
+    """Legacy WhatsApp rows predate expiry metadata, so enrollment invents
+    expires_at=now to make the row due once. That timestamp is not a fact
+    about the token — mirroring it reported token_state=expired for what
+    may be a valid permanent token. A failed attempt mirrors nothing (and
+    clears a stale mirror), so the row reports unknown."""
+    from app.modules.platform.services.secrets import IntegrationCredentialsService
+
+    now = datetime.now(UTC)
+    integration = Integration(
+        provider="whatsapp",
+        credentials={},
+        config={
+            "_connection": {
+                "verified_at": now.isoformat(),
+                # A bogus mirror from a previous run: it must be cleared.
+                "token_expires_at": (now - timedelta(days=1)).isoformat(),
+            }
+        },
+    )
+    session = SimpleNamespace(flush=lambda: None)
+
+    async def flush():
+        return None
+
+    session.flush = flush
+    credentials = {"access_token": "old-system-token"}
+
+    async def decrypt(_session, _integration):
+        return credentials.copy()
+
+    monkeypatch.setattr(IntegrationCredentialsService, "decrypt", decrypt)
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    settings.meta_app_id = "app-id"
+    settings.meta_app_secret = "app-secret"
+    settings.meta_whatsapp_config_id = "legacy-config"
+    monkeypatch.setattr("app.core.config.get_settings", lambda: settings)
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        # A refusal that is neither a dead grant nor transient: the generic
+        # failure path, where the legacy row is marked unsupported.
+        return httpx.Response(400, json={"error": {"code": 1, "message": "nope"}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        changed = await refresh.refresh_integration(session, integration, client)
+
+    assert changed is False
+    assert "token_expires_at" not in integration.config["_connection"]
+    saved = decrypt_credentials_dict(integration.credentials)
+    assert saved["_meta"]["legacy_unknown_expiry"] is True
+    assert saved["_meta"]["refreshable"] is False
+    assert saved["_meta"]["refresh_status"] == "unsupported_legacy_token"
+
+
 async def test_refresh_integration_rotates_whatsapp_credential(monkeypatch) -> None:
     from app.modules.platform.services.secrets import IntegrationCredentialsService
 
