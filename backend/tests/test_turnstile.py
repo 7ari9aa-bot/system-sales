@@ -278,7 +278,10 @@ async def test_login_asks_for_no_token_until_failures_pile_up(
     calls = _cloudflare(monkeypatch, _ok)
     async with _client() as c:
         first = await _fail(c, 3)  # failures 0,1,2 at request time: never gated
-    assert [r.status_code for r in first] == [403, 403, 403]
+    # 404s, not 403s: who@example.dev has no account, and unknown-email login
+    # returns 404 by design (HAMED's decision 2026-12-05, "خليها 404 زي ما هي").
+    # The gate assertion is the captcha_required check below, not the status.
+    assert [r.status_code for r in first] == [404, 404, 404]
     assert all(r.json()["error"]["code"] != "captcha_required" for r in first)
     assert calls == []
 

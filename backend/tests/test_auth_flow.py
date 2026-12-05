@@ -18,6 +18,7 @@ from app.core.errors import ConflictError, PermissionDeniedError, ValidationErro
 from app.core.secrets import get_envelope_store
 from app.core.security import decode_token
 from app.modules.identity.deps import _role_permissions
+from app.modules.identity.errors import AccountNotFoundError, InvalidCredentialsError
 from app.modules.identity.models import (
     EmailVerificationToken,
     Location,
@@ -74,9 +75,30 @@ async def test_register_login_refresh_logout(db):
     assert any(t.id == tenant.id and role == "owner" for t, role in tenants)
 
 
-async def test_login_wrong_password_denied(db):
-    with pytest.raises(PermissionDeniedError):
+async def test_login_unknown_email_returns_404(db):
+    # HAMED's decision (2026-12-05, "خليها 404 زي ما هي"): unknown-email login
+    # keeps returning 404 AccountNotFoundError — the enumeration signal is
+    # accepted as intended B2B behaviour (see AccountNotFoundError's docstring).
+    # This test previously expected PermissionDeniedError for a ghost email;
+    # that expectation was wrong — no account exists to deny.
+    with pytest.raises(AccountNotFoundError):
         await AuthService.login(db, email="ghost@test.local", password="nope")
+
+
+async def test_login_wrong_password_denied(db):
+    # Wrong password for an EXISTING user is denied: InvalidCredentialsError
+    # subclasses PermissionDeniedError (403), distinct from unknown email (404).
+    email = f"wrongpw-{uuid.uuid4().hex[:8]}@test.local"
+    await AuthService.register(
+        db,
+        tenant_name="WrongPw Tenant",
+        tenant_slug=f"wrongpw-{uuid.uuid4().hex[:8]}",
+        email=email,
+        password="StrongPass-1234!",
+        full_name="WrongPw Owner",
+    )
+    with pytest.raises(InvalidCredentialsError):
+        await AuthService.login(db, email=email, password="nope")
 
 
 async def test_refresh_token_reuse_revokes_family(db, app_sessions_on_test_connection):
