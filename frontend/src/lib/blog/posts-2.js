@@ -228,8 +228,8 @@ export const POSTS_2 = {
     minutes: 9,
     title: c('كيف ترد على العملاء أسرع بصندوق موحد | FIHRIST', 'Reply to Customers Faster with a Unified Inbox | FIHRIST'),
     description: c(
-      'كيف يقلل الصندوق الموحد زمن الرد على العملاء عبر واتساب وماسنجر وإنستغرام، وما الذي تنظمه قبل أن تبدأ.',
-      'How a unified inbox cuts reply time across WhatsApp, Messenger, and Instagram, and what to organize before you start.',
+      'كيف يقلل الصندوق الموحد زمن الرد على العملاء عبر واتساب وماسنجر وإنستغرام وتيليجرام، وما الذي تنظمه قبل أن تبدأ.',
+      'How a unified inbox cuts reply time across WhatsApp, Messenger, Instagram, and Telegram, and what to organize before you start.',
     ),
     h1: c('كيف ترد على العملاء أسرع', 'How to reply to customers faster'),
     lede: c(

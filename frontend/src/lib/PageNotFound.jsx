@@ -25,7 +25,9 @@ export default function PageNotFound() {
   // Popular links (and home) must keep the visitor's market: a bare
   // /product drops an /sa/en/ visitor onto the Arabic page. Country is
   // null only on '/' (the selector, never a 404) — fall back to eg.
-  const prefix = `/${resolved.country || "eg"}/${resolved.locale}`;
+  // An unknown country (e.g. /fr/en/...) resolves with country='fr' and
+  // isUnknown — linking there 404s again, so it falls back to eg too.
+  const prefix = `/${resolved.isUnknown ? "eg" : resolved.country || "eg"}/${resolved.locale}`;
   const homeHref = prefix;
   // The two strings come from the URL locale too, not from useT(): the
   // dashboard i18n reads localStorage, so an English URL with an Arabic

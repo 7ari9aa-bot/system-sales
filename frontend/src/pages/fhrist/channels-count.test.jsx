@@ -81,4 +81,14 @@ describe('unified inbox lists five channels, Telegram included', () => {
   it('shows Telegram in the home channel chips', () => {
     expect(fihrist).toContain("'Telegram'")
   })
+
+  it('includes Telegram in the unified-inbox post description metadata', () => {
+    // C1: the body of posts-2.js listed Telegram, but the description
+    // metadata (used for SEO/social cards) still listed only WhatsApp,
+    // Messenger, and Instagram. The earlier test missed it because it
+    // only required Telegram somewhere in the file.
+    const posts2 = blogs[1]
+    expect(posts2).toContain('واتساب وماسنجر وإنستغرام وتيليجرام')
+    expect(posts2).toContain('WhatsApp, Messenger, Instagram, and Telegram')
+  })
 })

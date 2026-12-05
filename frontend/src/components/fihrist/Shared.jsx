@@ -186,7 +186,7 @@ export function Workflow({ locale, compact = false, steps: customSteps = null, d
   const descs = customDescs || defaultDescs
   const localized = (value) => (typeof value === 'string' ? value : tx(value, locale))
   return (
-    <div className={`workflow ${compact ? 'compact' : ''} ${numbered ? '' : 'plain'}`}>
+    <div className={`workflow ${compact ? 'compact' : ''}`}>
       {steps.map((step, i) => (
         <div className="workflow-step" key={i}>
           {numbered && <span className="step-number">0{i + 1}</span>}

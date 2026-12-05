@@ -59,6 +59,11 @@
         } else if (parts[0] === 'ar' || parts[0] === 'en') {
           lang = parts[0];
         }
+        // Only known markets get real links — mirrors COUNTRY_SLUGS in
+        // public-seo-routes.mjs (this static file cannot import it). An
+        // unknown country (e.g. /fr/...) falls back to eg so the links
+        // land on a live homepage instead of 404ing again.
+        if (['eg', 'sa', 'ae', 'qa'].indexOf(country) === -1) country = 'eg';
         var STRINGS = {
           ar: {
             title: 'الصفحة غير موجودة | FIHRIST',
@@ -86,7 +91,12 @@
         var sub = document.querySelector('main p:not(.code)');
         if (sub) sub.textContent = s.sub;
         var cta = document.querySelector('a.cta');
-        if (cta) cta.textContent = s.cta;
+        if (cta) { cta.textContent = s.cta; cta.href = '/' + country + '/' + lang + '/'; }
+        // The header brand and the CTA used to point at '/' (the market
+        // selector) while the text says "Back to the homepage" — send
+        // them to the visitor's actual homepage instead.
+        var brand = document.querySelector('header a:not(.email)');
+        if (brand) brand.href = '/' + country + '/' + lang + '/';
         var nav = document.querySelector('nav');
         if (nav) {
           nav.setAttribute('aria-label', s.popular);
