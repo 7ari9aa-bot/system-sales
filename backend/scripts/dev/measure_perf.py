@@ -12,6 +12,7 @@ Output is printed, not stored — copy the numbers into the perf report.
 from __future__ import annotations
 
 import asyncio
+import os
 import statistics
 import sys
 import time
@@ -23,7 +24,11 @@ import httpx
 
 BASE = "http://127.0.0.1:8000"
 EMAIL = "perf@salesos-demo.com"
-PASSWORD = "Qamar-Strong-4821!"
+# Dev-only seed password, read from the environment — never commit a literal:
+# the repo is public and the seed account exists only on the local perf DB.
+PASSWORD = os.environ.get("PERF_SEED_PASSWORD")
+if not PASSWORD:
+    raise SystemExit("PERF_SEED_PASSWORD is not set")
 
 ENDPOINTS = [
     ("dashboard", "/api/v1/analytics/dashboard"),

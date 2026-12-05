@@ -540,16 +540,19 @@ export function peekCache(path) {
 export function prefetchDashboard() {
   // The dashboard's own hook asks for the overview bucketed in the store's
   // zone (`useSalesStats` builds `/analytics/overview?days=30&timezone=…`
-  // from the stored country). The prefetch used to ask for the same endpoint
-  // WITHOUT the timezone, so the cache key never matched and the dashboard
-  // refetched the overview anyway — the prefetch was a wasted request. Read
-  // the same stored country the hook reads so the keys agree.
+  // from the dashboard's tenant zone first, the stored country second). The
+  // prefetch used to ask for the same endpoint WITHOUT the timezone, so the
+  // cache key never matched and the dashboard refetched the overview anyway
+  // — the prefetch was a wasted request. Read the same zone the hook reads:
+  // the cached dashboard's tenant zone when one is cached, else the stored
+  // country, so the keys agree even when the tenant zone differs from it.
   let timezone = "Africa/Cairo";
   try {
-    const code = window.localStorage.getItem("salesos.country") || "EG";
-    timezone = (COUNTRIES[code] || COUNTRIES.EG).timezone;
+    timezone =
+      peekCache("/analytics/dashboard")?.orders?.timezone ||
+      (COUNTRIES[window.localStorage.getItem("salesos.country") || "EG"] || COUNTRIES.EG).timezone;
   } catch {
-    // No stored country (or no window): fall back to the default zone.
+    // No cached dashboard and no stored country (or no window): default zone.
   }
   const overviewPath = `/analytics/overview?days=30&timezone=${encodeURIComponent(timezone)}`;
   const paths = [

@@ -14,6 +14,7 @@ Idempotent: re-running skips when the perf tenant already exists.
 from __future__ import annotations
 
 import asyncio
+import os
 import sys
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -43,6 +44,12 @@ N_ORDERS = 400
 N_CONVERSATIONS = 80
 DAYS = 30
 
+# Dev-only seed password, read from the environment — never commit a literal:
+# the repo is public and this account exists only on the local perf DB.
+SEED_PASSWORD = os.environ.get("PERF_SEED_PASSWORD")
+if not SEED_PASSWORD:
+    raise SystemExit("PERF_SEED_PASSWORD is not set")
+
 
 async def main() -> int:
     settings = load_settings(script="scripts/dev/seed_perf.py")
@@ -64,7 +71,10 @@ async def main() -> int:
                 tenant_name="متجر قياس الأداء",
                 tenant_slug="perf-store",
                 email="perf@salesos-demo.com",
-                password="Qamar-Strong-4821!",
+                # Dev-only seed password, read from the environment — never
+                # commit a literal: the repo is public and this account
+                # exists only on the local perf DB.
+                password=SEED_PASSWORD,
                 full_name="مالك المتجر",
             )
             await bind_tenant(session, tenant.id)

@@ -53,6 +53,45 @@ describe("Analytics loading states", () => {
     expect(html).toContain("Loading…");
   });
 
+  it("shows — instead of 0 while the dashboard resolved but the overview is still loading", () => {
+    // The real hook returns a truthy object as soon as the dashboard resolves,
+    // with netSales: null until the overview lands — gating on `live` alone
+    // flashed "EGP 0" for the whole overview load (worse with a cached
+    // dashboard, which resolves instantly).
+    vi.mocked(useSalesStats).mockReturnValue({
+      netSales: null,
+      orders: null,
+      trend: [],
+      sources: null,
+      overviewLoading: true,
+      overviewError: "",
+      dashboardError: "",
+      retryDashboard: () => {},
+      retryOverview: () => {},
+    });
+    const html = renderPage();
+    expect(html.match(/—/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
+    expect(html).toContain("Loading…");
+    // No fabricated figures leak into the loading state either.
+    expect(html).not.toContain("Return rate: 2.1%");
+    expect(html).not.toContain("Stable last 30 days");
+  });
+
+  it("shows the error with Retry instead of fake 0s when the dashboard fails", () => {
+    vi.mocked(useSalesStats).mockReturnValue({
+      dashboardError: "Could not load dashboard data",
+      overviewError: "",
+      retryDashboard: () => {},
+      retryOverview: () => {},
+    });
+    const html = renderPage();
+    expect(html).toContain("Could not load dashboard data");
+    expect(html).toContain("Retry");
+    expect(html.match(/—/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
+    expect(html).not.toContain("Return rate: 2.1%");
+    expect(html).not.toContain("Stable last 30 days");
+  });
+
   it("shows the real figures once the stats arrive", () => {
     vi.mocked(useSalesStats).mockReturnValue({
       netSales: 123456.78,

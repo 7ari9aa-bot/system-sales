@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import cProfile
 import io
+import os
 import pstats
 import sys
 import time
@@ -29,6 +30,12 @@ import httpx
 from app.core.config import get_settings
 from app.core.db import get_sessionmaker
 
+# Dev-only seed password, read from the environment — never commit a literal:
+# the repo is public and this account exists only on the local perf DB.
+SEED_PASSWORD = os.environ.get("PERF_SEED_PASSWORD")
+if not SEED_PASSWORD:
+    raise SystemExit("PERF_SEED_PASSWORD is not set")
+
 
 async def _mint_token() -> str:
     from app.modules.identity.service import AuthService
@@ -38,7 +45,7 @@ async def _mint_token() -> str:
         pair, _user, _tenant = await AuthService.login(
             session,
             email="perf@salesos-demo.com",
-            password="Qamar-Strong-4821!",
+            password=SEED_PASSWORD,
             user_agent="perf-profile",
             ip="127.0.0.1",
         )

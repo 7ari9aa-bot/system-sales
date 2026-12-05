@@ -64,11 +64,17 @@ export default function Analytics() {
   const [chartMetric, setChartMetric] = useState("revenue");
 
   const trendData = live?.trend || [];
-  // While `live` is null the numbers below are UNKNOWN, not zero: rendering
-  // 0 here made the page flash "0 sales / 0 orders" on every visit before the
-  // real figures arrived (the dashboard KPI cards render "—" for the same
-  // state). Keep the `?? 0` defaults for the derived maths, but gate every
-  // render on `live` — see the metric strip and the channels/customers tabs.
+  // While the overview is still loading the numbers below are UNKNOWN, not
+  // zero: `live` is already truthy once the dashboard resolves (the overview
+  // is still in flight, `overviewLoading: true`, `netSales: null`), so gating
+  // on `live` alone made the page flash "EGP 0" on every visit — and a fake
+  // 0 on error, while the chart on the same page correctly shows error +
+  // Retry. Gate every render on the numbers existing instead (the same
+  // `netSales == null ? "—" : …` pattern BusinessPulse uses). Keep the
+  // `?? 0` defaults for the derived maths.
+  const numbersReady = live?.netSales != null;
+  const statsError = live?.dashboardError || live?.overviewError || "";
+  const retryStats = live?.dashboardError ? live.retryDashboard : live?.retryOverview;
   const netSales = live?.netSales ?? 0;
   const ordersCount = live?.orders ?? 0;
   const aov = ordersCount > 0 ? netSales / ordersCount : 0;
@@ -170,6 +176,14 @@ export default function Analytics() {
       {activeTab === "overview" && (
         <div className="space-y-6">
           {/* Top Metric Strip */}
+          {statsError ? (
+            <div role="alert" className="rounded-2xl border border-border bg-card p-4 flex flex-wrap items-center gap-3 text-[13px] text-muted-foreground">
+              <span>{statsError}</span>
+              <button type="button" onClick={retryStats} className="text-primary underline">
+                {t("common.retry", "Retry")}
+              </button>
+            </div>
+          ) : null}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <div className="rounded-2xl border border-border bg-card p-4 shadow-2xs space-y-2">
               <div className="flex items-center justify-between text-muted-foreground">
@@ -179,11 +193,17 @@ export default function Analytics() {
                 </span>
               </div>
               <div className="font-display text-[22px] font-bold text-foreground tabular-nums">
-                {live ? formatCurrency(netSales) : "—"}
+                {numbersReady ? formatCurrency(netSales) : "—"}
               </div>
               <div className="text-[11.5px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-medium">
-                <TrendingUp className="h-3.5 w-3.5" />
-                <span>{isAr ? "أداء مستقر في آخر 30 يوماً" : "Stable last 30 days"}</span>
+                {numbersReady ? (
+                  <>
+                    <TrendingUp className="h-3.5 w-3.5" />
+                    <span>{isAr ? "أداء مستقر في آخر 30 يوماً" : "Stable last 30 days"}</span>
+                  </>
+                ) : (
+                  "—"
+                )}
               </div>
             </div>
 
@@ -195,7 +215,7 @@ export default function Analytics() {
                 </span>
               </div>
               <div className="font-display text-[22px] font-bold text-foreground tabular-nums">
-                {live ? ordersCount.toLocaleString() : "—"}
+                {numbersReady ? ordersCount.toLocaleString() : "—"}
               </div>
               <div className="text-[11.5px] text-muted-foreground">
                 {isAr ? "من الكاشير والقنوات" : "From POS & channels"}
@@ -210,7 +230,7 @@ export default function Analytics() {
                 </span>
               </div>
               <div className="font-display text-[22px] font-bold text-foreground tabular-nums">
-                {live ? formatCurrency(aov) : "—"}
+                {numbersReady ? formatCurrency(aov) : "—"}
               </div>
               <div className="text-[11.5px] text-muted-foreground">
                 {isAr ? "لكل عملية بيع ناجحة" : "Per completed sale"}
@@ -225,7 +245,7 @@ export default function Analytics() {
                 </span>
               </div>
               <div className="font-display text-[22px] font-bold text-foreground tabular-nums">
-                {live ? formatCurrency(estimatedProfit) : "—"}
+                {numbersReady ? formatCurrency(estimatedProfit) : "—"}
               </div>
               <div className="text-[11.5px] text-emerald-600 dark:text-emerald-400 font-medium">
                 {!live || live.overviewLoading
@@ -300,14 +320,14 @@ export default function Analytics() {
 
             {/* The Unified Chart */}
             <div className="h-[300px] w-full">
-              {!live ? (
+              {!numbersReady && !statsError ? (
                 <div className="grid h-full place-items-center text-[13px] text-muted-foreground">
                   {t("common.loading", "Loading…")}
                 </div>
-              ) : live.dashboardError || live.overviewError ? (
+              ) : statsError ? (
                 <div role="alert" className="grid min-h-16 place-items-center gap-2 px-4 text-center text-[13px] text-muted-foreground">
-                  <span>{live.dashboardError || live.overviewError}</span>
-                  <button type="button" onClick={live.dashboardError ? live.retryDashboard : live.retryOverview} className="text-primary underline">
+                  <span>{statsError}</span>
+                  <button type="button" onClick={retryStats} className="text-primary underline">
                     {t("common.retry", "Retry")}
                   </button>
                 </div>
@@ -489,10 +509,26 @@ export default function Analytics() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {!live ? (
+                  {!numbersReady ? (
+                    // Skeleton rows mirroring the table while the numbers load,
+                    // instead of the fabricated zero sources.
+                    [0, 1, 2, 3].map((i) => (
+                      <tr key={i} className="animate-pulse" aria-hidden="true">
+                        <td className="py-3.5"><div className="h-3 w-24 rounded bg-surface" /></td>
+                        <td className="py-3.5"><div className="mx-auto h-3 w-10 rounded bg-surface" /></td>
+                        <td className="py-3.5"><div className="ms-auto h-3 w-16 rounded bg-surface" /></td>
+                        <td className="py-3.5"><div className="ms-auto h-3 w-8 rounded bg-surface" /></td>
+                      </tr>
+                    ))
+                  ) : statsError ? (
                     <tr>
                       <td colSpan={4} className="py-6 text-center text-[13px] text-muted-foreground">
-                        {t("common.loading", "Loading…")}
+                        <div role="alert" className="flex flex-wrap items-center justify-center gap-3">
+                          <span>{statsError}</span>
+                          <button type="button" onClick={retryStats} className="text-primary underline">
+                            {t("common.retry", "Retry")}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ) : (
@@ -533,17 +569,17 @@ export default function Analytics() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="p-5 rounded-2xl border border-border bg-card space-y-2">
               <div className="text-[12px] text-muted-foreground">{isAr ? "معدل العملاء المتكررين" : "Repeat Customer Rate"}</div>
-              <div className="font-display text-[26px] font-bold text-foreground tabular-nums">41.8%</div>
+              <div className="font-display text-[26px] font-bold text-foreground tabular-nums">{numbersReady ? "41.8%" : "—"}</div>
               <p className="text-[11.5px] text-muted-foreground">{isAr ? "4 من كل 10 عملاء يعودون للشراء مرة أخرى." : "4 in 10 customers return to buy again."}</p>
             </div>
             <div className="p-5 rounded-2xl border border-border bg-card space-y-2">
               <div className="text-[12px] text-muted-foreground">{isAr ? "متوسط القيمة الدائمة للعميل" : "Average Customer LTV"}</div>
-              <div className="font-display text-[26px] font-bold text-foreground tabular-nums">{live ? formatCurrency(aov * 2.4) : "—"}</div>
+              <div className="font-display text-[26px] font-bold text-foreground tabular-nums">{numbersReady ? formatCurrency(aov * 2.4) : "—"}</div>
               <p className="text-[11.5px] text-muted-foreground">{isAr ? "إجمالي ما ينفقه العميل طوال فترة تعامله." : "Average total spend across customer lifetime."}</p>
             </div>
             <div className="p-5 rounded-2xl border border-border bg-card space-y-2">
               <div className="text-[12px] text-muted-foreground">{isAr ? "الفاصل الزمني بين الطلبات" : "Avg Purchase Interval"}</div>
-              <div className="font-display text-[26px] font-bold text-foreground tabular-nums">18 {isAr ? "يوماً" : "days"}</div>
+              <div className="font-display text-[26px] font-bold text-foreground tabular-nums">{numbersReady ? (<>18 {isAr ? "يوماً" : "days"}</>) : "—"}</div>
               <p className="text-[11.5px] text-muted-foreground">{isAr ? "معدل سريع يعكس ثقة العميل في المنتجات." : "Fast re-order cadence."}</p>
             </div>
           </div>
