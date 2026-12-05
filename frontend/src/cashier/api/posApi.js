@@ -271,6 +271,8 @@ export const posApi = {
   },
   // The shop's own choices for returns (restock default, reasons, windows), resolved for this till.
   returnPolicy: (id) => api(`/pos/sessions/${seg(id)}/return-policy`),
+  // The same choices with no shift open: the read-only screens start from the shop-wide values.
+  returnPolicyTenant: () => api("/pos/return-policy"),
   returnSale: async (id, { orderId, lines: l, restock }, intent) =>
     post(
       `/pos/sessions/${seg(id)}/returns`,

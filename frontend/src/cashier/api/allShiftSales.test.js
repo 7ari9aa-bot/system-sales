@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fetchAllShiftSales } from "./usePosSale";
+import { fetchAllShiftSales, fetchReturnableSales } from "./usePosSale";
 
 /** A fake posApi: two sessions, one sale each, details shaped like the real ones. */
 function fakeClient() {
@@ -35,5 +35,26 @@ describe("fetchAllShiftSales", () => {
     };
     const rows = await fetchAllShiftSales(client, [{ id: "s1" }]);
     expect(rows.map((r) => r.id)).toEqual(["r1"]);
+  });
+});
+
+describe("fetchReturnableSales", () => {
+  it("reads every shift at once, newest first — the read-only quick-pick list", async () => {
+    const rows = await fetchReturnableSales(fakeClient());
+    expect(rows.map((r) => r.receipt.id)).toEqual(["r1", "r2"]);
+  });
+
+  it("leaves return receipts out of the returnable list", async () => {
+    const rows = await fetchReturnableSales(fakeClient());
+    expect(rows.some((r) => r.receipt.id === "r3")).toBe(false);
+  });
+
+  it("uses the sessions it was handed instead of listing them again", async () => {
+    const client = fakeClient();
+    client.listSessions = async () => {
+      throw new Error("must not list");
+    };
+    const rows = await fetchReturnableSales(client, [{ id: "s2" }]);
+    expect(rows.map((r) => r.receipt.id)).toEqual(["r2"]);
   });
 });

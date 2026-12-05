@@ -166,7 +166,7 @@ export function StartDay({ register, onStart, pending, error }) {
  *
  * `allowReadOnly`: when the day has not been started yet, the screen still renders with
  * `session: null` and a banner instead of the start-day form. Reading — looking up an old
- * invoice, checking a pending card reversal — never moves money or stock, so it never needs
+ * invoice, viewing a pending card reversal — never moves money or stock, so it never needs
  * an open drawer (Square/Shopify POS show sales history and reports the same way, with no
  * register open); only the write actions on that screen stay closed until the day starts.
  */
@@ -215,7 +215,7 @@ export function ReadOnlyBanner({ register }) {
       data-testid="read-only-banner"
     >
       <span className="font-semibold">
-        عرض فقط — لا توجد وردية مفتوحة الآن. تقدر تبحث في الفواتير القديمة وتتابع الردود المعلقة، لكن اعتماد مرتجع أو استبدال جديد يحتاج فتح اليوم.
+        عرض فقط — لا توجد وردية مفتوحة الآن. تقدر تدوّر على الفواتير القديمة وتتابع المبالغ المعلقة على البطاقات، لكن اعتماد مرتجع أو استبدال جديد — أو تأكيد رد معلّق — يحتاج فتح اليوم.
       </span>
       <Button asChild variant="outline" className="h-7 text-[12px]">
         <Link to="/cashier/shifts">ابدأ اليوم{register ? ` (${tillLabel(register)})` : ""}</Link>

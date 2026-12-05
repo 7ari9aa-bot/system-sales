@@ -49,6 +49,43 @@ describe("read-only mode: history without an open drawer", () => {
     expect(src).toContain("useReturnPolicy(session?.id)");
     expect(src).toContain("!!session");
     expect(src).toContain("if (!canComplete || busy || !session) return;");
+    expect(src).toContain("readOnly={!session}");
+  });
+
+  it("the exchanges screen opts into read-only mode too, with the same guards", () => {
+    const src = readFileSync(new URL("../../routes/_authed/exchanges.index.jsx", import.meta.url), "utf8");
+    expect(src).toContain("<WorkingSessionGate allowReadOnly>");
+    expect(src).toContain("useReturnableSales(session?.id)");
+    expect(src).toContain("useReturnPolicy(session?.id)");
+    expect(src).toContain("!!session && !!invoice");
+    expect(src).toContain("if (busy || !session) return;");
+    expect(src).toContain("readOnly={!session}");
+  });
+
+  it("the banner names the money, not 'replies', and says confirming a pending refund needs the day", () => {
+    const src = readFileSync(new URL("./WorkingSessionGate.jsx", import.meta.url), "utf8");
+    expect(src).toContain("المبالغ المعلقة على البطاقات");
+    expect(src).not.toContain("الردود المعلقة");
+    expect(src).toContain("تأكيد رد معلّق");
+  });
+
+  it("the returnable-sales and return-policy hooks work with no session at all", () => {
+    const src = readFileSync(new URL("../../api/usePosSale.js", import.meta.url), "utf8");
+    expect(src).toContain("fetchReturnableSales");
+    expect(src).toContain('sessionId ?? "all"');
+    expect(src).toContain("returnPolicyTenant");
+    // The old session gate made both hooks return nothing without a shift, which emptied
+    // the quick picks and hid the reason dropdown on the read-only screens.
+    const returnable = src.slice(
+      src.indexOf("export function useReturnableSales"),
+      src.indexOf("export function useReceiptSearch"),
+    );
+    expect(returnable).not.toContain("enabled: Boolean(sessionId)");
+    const policy = src.slice(
+      src.indexOf("export function useReturnPolicy"),
+      src.indexOf("export function useCustomerSearch"),
+    );
+    expect(policy).not.toContain("enabled: Boolean(sessionId)");
   });
 });
 

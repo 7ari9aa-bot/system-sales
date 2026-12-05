@@ -33,8 +33,9 @@ const asInvoice = (d) => ({
 });
 
 export default function NewReturnPage() {
-  // Reading an old invoice and confirming a pending card reversal need no open drawer;
-  // only recording a NEW return moves money and stock, so only that stays closed.
+  // Reading an old invoice needs no open drawer; recording a NEW return — or confirming /
+  // rejecting a pending card reversal — moves money and stock, so those stay closed until
+  // the day starts.
   return <WorkingSessionGate allowReadOnly>{({ session }) => <ReturnScreen session={session} />}</WorkingSessionGate>;
 }
 
@@ -208,6 +209,7 @@ function ReturnScreen({ session }) {
       <ReturnHeaderBar employee={user?.full_name || user?.email || ""} />
       <PendingRefundsPanel
         sessionId={session?.id ?? null}
+        readOnly={!session}
         pending={pendingRefunds}
         onConfirmed={(res) =>
           setPendingRefunds((prev) => withoutPendingRefund(prev, res.refund_id))
@@ -227,7 +229,7 @@ function ReturnScreen({ session }) {
         onPick={selectInvoice}
         onClear={resetDraft}
       />
-      {salesQuery.isError ? <p role="alert" className="text-xs font-semibold text-rose-600">تعذّر تحميل فواتير الوردية</p> : null}
+      {salesQuery.isError ? <p role="alert" className="text-xs font-semibold text-rose-600">تعذّر تحميل الفواتير</p> : null}
       <div ref={gridRef} className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-2 2xl:grid-cols-2 2xl:grid-rows-1">
         <div className="flex min-h-0 flex-col gap-1.5">
           <ReturnOriginalTable invoice={invoice} lines={tableLines} onStart={start} onQty={setLineQty} onQtyStep={step} onCancel={cancelLine} onRestock={setPieceRestock} wholeRestock={restock} totals={totals} minRows={fillRows} />
@@ -239,9 +241,11 @@ function ReturnScreen({ session }) {
         </div>
       </div>
       <div ref={actionsRef}>
-        {!session && hasDraft ? (
+        {!session ? (
           <p role="status" className="mb-2 text-center text-xs font-semibold text-amber-700">
-            لاعتماد هذا المرتجع افتح اليوم أولاً — الرد بيخرج من درج الوردية المفتوحة.
+            {hasDraft
+              ? "لاعتماد هذا المرتجع افتح اليوم أولاً — الرد بيخرج من درج الوردية المفتوحة."
+              : "لإنشاء مرتجع جديد افتح اليوم أولاً — تقدر تبحث في الفواتير القديمة من غير وردية."}
           </p>
         ) : null}
         <ReturnActionsBar canComplete={canComplete} hasDraft={hasDraft} onComplete={() => confirmReturn()} onCancel={() => setCancelOpen(true)} />

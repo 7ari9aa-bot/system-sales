@@ -18,7 +18,7 @@ import { fromMinor, toMinor } from "@/cashier/api/money";
 import { fingerprint as fingerprintOf } from "@/cashier/api/intentStore";
 import { newIntent, posApi } from "@/cashier/api/posApi";
 import WorkingSessionGate from "@/cashier/components/pos/WorkingSessionGate";
-import { RECEIPT_SEARCH_MIN, useReceiptSearch, useReturnPolicy, useReturnableSales, useSessionCatalog } from "@/cashier/api/usePosSale";
+import { RECEIPT_SEARCH_MIN, useCatalog, useReceiptSearch, useReturnPolicy, useReturnableSales, useSessionCatalog } from "@/cashier/api/usePosSale";
 import { searchCatalog } from "@/cashier/api/catalogAdapter";
 import { estimateRefund, returnableLines, sendReturn, setLineCondition, setLineRestock, setQty, tableLine } from "@/cashier/api/returnPlan";
 import { addReplacement, previewTotal, removeReplacement, setReplacementQty, useExchangeQuote } from "@/cashier/api/exchangeCart";
@@ -38,17 +38,25 @@ const asInvoice = (d) => ({
 });
 
 export default function ExchangePage() {
-  return <WorkingSessionGate>{({ session }) => <ExchangeScreen session={session} />}</WorkingSessionGate>;
+  // Reading an old invoice needs no open drawer; recording a NEW exchange — or confirming /
+  // rejecting a pending card reversal — moves money and stock, so those stay closed until
+  // the day starts. The replacement search and the difference preview run on the shop-wide
+  // catalog in read-only mode; the backend quote and the booking itself need the shift.
+  return <WorkingSessionGate allowReadOnly>{({ session }) => <ExchangeScreen session={session} />}</WorkingSessionGate>;
 }
 
 function ExchangeScreen({ session }) {
   const qc = useQueryClient();
   const { user } = useAuth();
   const { invoice: invoiceParam } = Object.fromEntries(useSearchParams()[0]);
-  const salesQuery = useReturnableSales(session.id);
+  const salesQuery = useReturnableSales(session?.id);
   const sales = useMemo(() => (salesQuery.data ?? []).map(asInvoice), [salesQuery.data]);
-  const catalogQuery = useSessionCatalog(session.id); // this till's items, price and warehouse stock, like the sales screen
-  const catalog = useMemo(() => catalogQuery.data ?? [], [catalogQuery.data]);
+  const catalogQuery = useSessionCatalog(session?.id); // this till's items, price and warehouse stock, like the sales screen
+  const shopCatalogQuery = useCatalog(); // read-only fallback: the whole shop's sellable items, no shift needed
+  const catalog = useMemo(
+    () => (session ? (catalogQuery.data ?? []) : (shopCatalogQuery.data ?? [])),
+    [session, catalogQuery.data, shopCatalogQuery.data],
+  );
 
   const [invoice, setInvoice] = useState(null);
   const [lines, setLines] = useState([]); // lines coming back (same model as a return)
@@ -65,8 +73,8 @@ function ExchangeScreen({ session }) {
   const [reason, setReason] = useState(null);
   const [tenderLines, setTenderLines] = useState([]); // how the customer pays the difference
   const [refundMethod, setRefundMethod] = useState(""); // "" = the tenders the sale actually collected
-  const rules = session.tender; // this till's own tender rules: methods, references, split
-  const policy = useReturnPolicy(session.id).data;
+  const rules = session?.tender ?? null; // this till's own tender rules: methods, references, split
+  const policy = useReturnPolicy(session?.id).data;
   const restock = restockChoice ?? policy?.restock_default ?? true;
   const [busy, setBusy] = useState(false);
   // Card reversals the terminal still has to confirm. Loaded on mount so a reload does not lose a
@@ -100,10 +108,17 @@ function ExchangeScreen({ session }) {
   const backTotals = { pieces: pickedLines.reduce((s, l) => s + l.returnQty, 0), value: Number(refund) };
   const newTotals = { pieces: newLines.reduce((s, l) => s + l.qty, 0), value: previewTotal(newLines) };
 
-  const quote = useExchangeQuote(session.id, newLines);
-  const quoteReady = newLines.length > 0 && !quote.loading && !quote.error;
-  const diffMinor = invoice && quoteReady ? differenceMinor(invoice.detail, lines, quote.total) : 0;
-  const shownNew = newLines.length ? Number(quote.total) : 0;
+  const quote = useExchangeQuote(session?.id, newLines);
+  // No shift open: there is no backend quote, so the difference is a preview from the
+  // catalog prices — the booking itself still needs the day started, and the server
+  // reprices the replacements when it runs.
+  const quoteReady = session
+    ? newLines.length > 0 && !quote.loading && !quote.error
+    : newLines.length > 0;
+  const diffMinor = invoice && quoteReady
+    ? differenceMinor(invoice.detail, lines, session ? quote.total : String(newTotals.value))
+    : 0;
+  const shownNew = newLines.length ? (session ? Number(quote.total) : newTotals.value) : 0;
   const hasDraft = !!invoice || newLines.length > 0;
   const recording = Boolean(rules?.take_payments);
   const kind = diffMinor > 0 ? "pay" : diffMinor < 0 ? "refund" : "even";
@@ -112,7 +127,7 @@ function ExchangeScreen({ session }) {
       ? buildTender(rules, fromMinor(diffMinor), tenderLines)
       : { ok: true, payload: {} };
   const canComplete =
-    !!invoice && backTotals.pieces > 0 && newLines.length > 0 && quoteReady && !busy && tenderPlan.ok;
+    !!session && !!invoice && backTotals.pieces > 0 && newLines.length > 0 && quoteReady && !busy && tenderPlan.ok;
 
   // The key follows the EXACT body that will be sent, not a hand-picked list of fields. The list
   // used to leave out the piece condition, the tender lines and the refund method, so a cashier who
@@ -214,7 +229,7 @@ function ExchangeScreen({ session }) {
   };
 
   async function send() {
-    if (busy) return;
+    if (busy || !session) return;
     setBusy(true);
     try {
       const req =
@@ -293,6 +308,7 @@ function ExchangeScreen({ session }) {
       <ReturnHeaderBar title="تسجيل استبدال" numberLabel="رقم الاستبدال" employee={user?.full_name || user?.email || ""} />
       <PendingRefundsPanel
         sessionId={session?.id ?? null}
+        readOnly={!session}
         pending={pendingRefunds}
         onConfirmed={(res) =>
           setPendingRefunds((prev) => withoutPendingRefund(prev, res.refund_id))
@@ -312,7 +328,7 @@ function ExchangeScreen({ session }) {
         onPick={selectInvoice}
         onClear={resetDraft}
       />
-      {salesQuery.isError ? <p role="alert" className="text-xs font-semibold text-rose-600">تعذّر تحميل فواتير الوردية</p> : null}
+      {salesQuery.isError ? <p role="alert" className="text-xs font-semibold text-rose-600">تعذّر تحميل الفواتير</p> : null}
       <div ref={gridRef} className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-2 2xl:grid-cols-2 2xl:grid-rows-1">
         <div className="flex min-h-0 flex-col gap-1.5">
           <ReturnOriginalTable invoice={invoice} lines={tableLines} onStart={start} onQty={setLineQty} onQtyStep={step} onCancel={cancelLine} onRestock={setPieceRestock} wholeRestock={restock} totals={backTotals} minRows={fillRows} />
@@ -356,6 +372,13 @@ function ExchangeScreen({ session }) {
         </div>
       </div>
       <div ref={actionsRef}>
+        {!session ? (
+          <p role="status" className="mb-2 text-center text-xs font-semibold text-amber-700">
+            {hasDraft
+              ? "لاعتماد هذا الاستبدال افتح اليوم أولاً — الفرق بيتحصّل أو بيترد من درج الوردية المفتوحة."
+              : "لإنشاء استبدال جديد افتح اليوم أولاً — تقدر تبحث في الفواتير القديمة من غير وردية."}
+          </p>
+        ) : null}
         {payError ? (
           <p role="alert" className="px-3 pb-1 text-center text-[11px] font-semibold text-rose-600">
             {payError}
