@@ -10,7 +10,11 @@ import {
 } from "@/cashier/components/ui/dropdown-menu";
 
 // قائمة إجراءات لكل صف في سجل المبيعات.
-export default function InvoiceRowActions({ invoice, onView, onPrint, onReturn, onLog, onVoid }) {
+//
+// `voidUnavailableReason`: when set, the void entry is disabled AND says why up front —
+// a void refunds from the open drawer, so a reader with no shift open must be told before
+// they open the dialog, not after they confirm.
+export default function InvoiceRowActions({ invoice, onView, onPrint, onReturn, onLog, onVoid, voidUnavailableReason = null }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -48,11 +52,17 @@ export default function InvoiceRowActions({ invoice, onView, onPrint, onReturn, 
             {/* إلغاء فاتورة معتمدة: مستند عكسي، مش مرتجع. ممنوع لو الفاتورة ملغية أو رجع منها حاجة. */}
             <DropdownMenuItem
               className="gap-2 text-destructive focus:text-destructive"
-              disabled={invoice.status === "cancelled" || Number(invoice.returnedQty ?? 0) > 0}
+              disabled={invoice.status === "cancelled" || Number(invoice.returnedQty ?? 0) > 0 || Boolean(voidUnavailableReason)}
+              title={voidUnavailableReason ?? undefined}
               onSelect={() => onVoid(invoice)}
             >
               <Ban className="h-4 w-4" />
-              إلغاء الفاتورة (Void)
+              <span className="flex flex-col items-start gap-0.5">
+                <span>إلغاء الفاتورة (Void)</span>
+                {voidUnavailableReason ? (
+                  <span className="text-[11px] font-normal text-muted-foreground">{voidUnavailableReason}</span>
+                ) : null}
+              </span>
             </DropdownMenuItem>
           </>
         ) : null}

@@ -484,6 +484,28 @@ async def test_return_policy_reports_the_shops_choices(db, tenant_ctx):
     assert policy["return_max_days"] == 14
 
 
+async def test_return_policy_without_a_shift_reads_the_shop_wide_choices(db, tenant_ctx):
+    """Read-only screens look an old invoice up with no shift open: the reason list and
+    restock default must still come back, from the shop-wide settings, not from a till."""
+    from app.modules.pos.service import PosService
+
+    settings = SettingsService(db, tenant_ctx.tenant_id)
+    await settings.set("pos.return_restock_default", False)
+    await settings.set("pos.return_reasons", ["too_small", "defect"])
+    await settings.set("pos.return_max_days", 14)
+    policy = await PosService.return_policy_for_tenant(db, tenant_ctx.tenant_id)
+    assert policy["restock_default"] is False
+    assert policy["reasons"] == ["too_small", "defect"]
+    assert policy["return_max_days"] == 14
+    assert policy["exchange_max_days"] == 14
+
+
+def test_return_policy_for_tenant_route_is_mounted():
+    from app.main import create_app
+
+    assert "/api/v1/pos/return-policy" in set(create_app().openapi()["paths"])
+
+
 async def test_return_policy_resolves_exchange_zero_to_the_return_window(db, tenant_ctx):
     from app.modules.pos.service import PosService
 

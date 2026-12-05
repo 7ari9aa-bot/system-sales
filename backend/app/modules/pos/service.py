@@ -1069,6 +1069,23 @@ class PosService(PosReceiptReads):
         shift's till, so the screen's starting point can never disagree with what the server does.
         """
         pos_session = await PosService._get_session(session, tenant_id, session_id)
+        return await PosService._return_policy_values(session, tenant_id, pos_session)
+
+    @staticmethod
+    async def return_policy_for_tenant(session: AsyncSession, tenant_id: UUID) -> dict:
+        """The shop-wide return and exchange choices, with no shift open.
+
+        A till's profile can narrow these per shift, so the session route stays the authority
+        while a shift is open — but reading an old invoice in read-only mode must not need a
+        shift at all, and the reason list and restock default the screen starts from are the
+        shop's own until a till says otherwise.
+        """
+        return await PosService._return_policy_values(session, tenant_id, None)
+
+    @staticmethod
+    async def _return_policy_values(
+        session: AsyncSession, tenant_id: UUID, pos_session: PosSession | None
+    ) -> dict:
         get = lambda key: PosService._setting(session, tenant_id, key, pos_session)  # noqa: E731
         return_days = await get("pos.return_max_days")
         exchange_days = await get("pos.exchange_max_days")

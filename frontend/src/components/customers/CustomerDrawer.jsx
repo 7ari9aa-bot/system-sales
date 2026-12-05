@@ -99,7 +99,11 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
   const notes = record?.notes || [];
 
   const ltv = Number(profile.lifetime_value || 0);
-  const ordersCount = orders.length || record?.stats?.orders_shown || 0;
+  // Total orders is the server's count, not the length of the page it returned: the
+  // drawer asks for at most 50 orders, so a customer with more showed "Total Orders: 50"
+  // (and an average order value divided by 50). Older responses without the count fall
+  // back to the page length.
+  const ordersCount = record?.stats?.orders_total ?? orders.length;
   const aov = ordersCount > 0 ? ltv / ordersCount : 0;
   const isVip = ltv >= 1000 || ordersCount >= 3;
 
@@ -266,30 +270,35 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
           </div>
         </div>
 
-        {/* Quick KPI Strip */}
-        <div className="grid grid-cols-4 gap-3 px-6 py-3.5 bg-surface/40 border-b border-border text-center shrink-0">
+        {/* Quick KPI Strip — held whole while the 360 record loads: the lifetime value already
+            comes from the list row, so showing it next to a 0-order count (or a real count next
+            to a still-loading value) is the "spent with 0 orders" contradiction again. */}
+        <div className="grid grid-cols-4 gap-3 px-6 py-3.5 bg-surface/40 border-b border-border text-center shrink-0" aria-busy={loading}>
           <div className="p-2 rounded-xl bg-card border border-border/80">
             <div className="text-[11px] text-muted-foreground">{isAr ? "إجمالي الإنفاق" : "Total Spent"}</div>
             <div className="font-display text-[15px] font-bold text-foreground tabular-nums mt-0.5">
-              {formatCurrency(ltv)}
+              {loading ? <span aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"}>جارٍ التحميل…</span> : formatCurrency(ltv)}
             </div>
           </div>
           <div className="p-2 rounded-xl bg-card border border-border/80">
             <div className="text-[11px] text-muted-foreground">{isAr ? "عدد الطلبات" : "Total Orders"}</div>
             <div className="font-display text-[15px] font-bold text-foreground tabular-nums mt-0.5">
-              {ordersCount}
+              {/* While the 360 record is still loading the order list is empty but the
+                  lifetime value already came from the list row: printing 0 here next to
+                  real spending is the "spent with 0 orders" contradiction. */}
+              {loading ? <span aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"}>جارٍ التحميل…</span> : ordersCount}
             </div>
           </div>
           <div className="p-2 rounded-xl bg-card border border-border/80">
             <div className="text-[11px] text-muted-foreground">{isAr ? "متوسط الطلب" : "Avg Order"}</div>
             <div className="font-display text-[15px] font-bold text-foreground tabular-nums mt-0.5">
-              {formatCurrency(aov)}
+              {loading ? <span aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"}>جارٍ التحميل…</span> : formatCurrency(aov)}
             </div>
           </div>
           <div className="p-2 rounded-xl bg-card border border-border/80">
             <div className="text-[11px] text-muted-foreground">{isAr ? "تاريخ التسجيل" : "Customer Since"}</div>
             <div className="text-[12px] font-semibold text-foreground truncate mt-0.5">
-              {profile.created_at ? new Date(profile.created_at).toLocaleDateString(isAr ? "ar-EG" : "en-US", { month: "short", year: "numeric" }) : "—"}
+              {loading ? <span aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"}>جارٍ التحميل…</span> : profile.created_at ? new Date(profile.created_at).toLocaleDateString(isAr ? "ar-EG" : "en-US", { month: "short", year: "numeric" }) : "—"}
             </div>
           </div>
         </div>

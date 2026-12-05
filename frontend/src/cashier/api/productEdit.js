@@ -3,6 +3,7 @@
 
 import { toWire } from "./money";
 import { materialText } from "@/cashier/lib/material";
+import { optionAxis } from "./catalogAdapter";
 
 const text = (v) => String(v ?? "").trim();
 
@@ -32,8 +33,7 @@ export function productToForm(
   const variants = (product.variants ?? []).map((v) => ({
     id: v.id,
     sku: v.sku ?? "",
-    color: v.option_values?.color ?? "",
-    size: v.option_values?.size ?? "",
+    ...optionAxis(v.option_values),
     sellPrice: v.price == null ? "" : String(v.price),
     barcode: identifiersByVariant[v.id] ?? "",
     // The stored code's own id, so correcting it can replace that row instead of piling a second one on.

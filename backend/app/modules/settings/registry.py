@@ -1590,8 +1590,14 @@ _reg(
         segments=("retail", "fnb", "wholesale"),
         label_ar="السماح بالطلب المسبق",
         label_en="Allow Backorder",
-        description_ar="قبول طلب صنف رصيده غير كافٍ على أن يُوفَّر لاحقاً.",
-        description_en="Accept an order for an item without enough stock, to be fulfilled later.",
+        description_ar=(
+            "قبول طلب صنف رصيده غير كافٍ على أن يُوفَّر لاحقاً — غير مفعّلة حالياً: "
+            "نقص المخزون يرفض الطلب."
+        ),
+        description_en=(
+            "Accept an order for an item without enough stock, to be fulfilled later. "
+            "Not currently enforced: short stock refuses the order."
+        ),
     )
 )
 _reg(

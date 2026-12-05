@@ -146,6 +146,16 @@ export function StartDay({ register, onStart, pending, error }) {
       >
         {pending ? "جارٍ البدء…" : "ابدأ اليوم"}
       </Button>
+      {/* Reading never needs an open drawer: past sales, returns and exchanges are all
+          readable from their logs without starting the day (and without creating data). */}
+      <p className="text-xs text-muted-foreground">
+        مش عايز تبيع دلوقتي؟{" "}
+        <Link className="font-semibold text-primary underline" to="/cashier/sales">سجل المبيعات</Link>
+        {" • "}
+        <Link className="font-semibold text-primary underline" to="/cashier/returns/log">سجل المرتجعات</Link>
+        {" • "}
+        <Link className="font-semibold text-primary underline" to="/cashier/exchanges/log">سجل الاستبدالات</Link>
+      </p>
     </form>
   );
 }
@@ -153,8 +163,14 @@ export function StartDay({ register, onStart, pending, error }) {
 /**
  * Gives `children` today's working session of the till, so a screen needs no shift to be open.
  * `children` is a function: ({ session, register }) => element.
+ *
+ * `allowReadOnly`: when the day has not been started yet, the screen still renders with
+ * `session: null` and a banner instead of the start-day form. Reading — looking up an old
+ * invoice, viewing a pending card reversal — never moves money or stock, so it never needs
+ * an open drawer (Square/Shopify POS show sales history and reports the same way, with no
+ * register open); only the write actions on that screen stay closed until the day starts.
  */
-export default function WorkingSessionGate({ children }) {
+export default function WorkingSessionGate({ children, allowReadOnly = false }) {
   const [registerId, setRegisterId] = useState(readPickedRegister);
   const till = useWorkingSession({ registerId });
   if (till.isLoading) {
@@ -173,10 +189,39 @@ export default function WorkingSessionGate({ children }) {
     );
   }
   if (state.status === "needs_opening") {
+    if (allowReadOnly) {
+      return (
+        <>
+          <ReadOnlyBanner register={state.register} />
+          {children({ session: null, register: state.register })}
+        </>
+      );
+    }
     return <StartDayGate register={state.register} />;
   }
   if (state.status !== "open") return <GateMessage state={state} />;
   return children({ session: state.session, register: state.register });
+}
+
+/**
+ * No open drawer: the screen is read-only. The money-moving actions on it stay disabled
+ * until the day starts, and the start-day screen is one tap away.
+ */
+export function ReadOnlyBanner({ register }) {
+  return (
+    <div
+      className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-900"
+      role="status"
+      data-testid="read-only-banner"
+    >
+      <span className="font-semibold">
+        عرض فقط — لا توجد وردية مفتوحة الآن. تقدر تدوّر على الفواتير القديمة وتتابع المبالغ المعلقة على البطاقات، لكن اعتماد مرتجع أو استبدال جديد — أو تأكيد رد معلّق — يحتاج فتح اليوم.
+      </span>
+      <Button asChild variant="outline" className="h-7 text-[12px]">
+        <Link to="/cashier/shifts">ابدأ اليوم{register ? ` (${tillLabel(register)})` : ""}</Link>
+      </Button>
+    </div>
+  );
 }
 
 function StartDayGate({ register }) {
