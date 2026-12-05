@@ -85,6 +85,19 @@ export default function FloatingVoiceCall() {
     });
   };
 
+  // Keyboard move: a pointer-only pill strands keyboard users. Arrow keys move
+  // it 12px (40px with Shift), from wherever it is now — the default spot is
+  // the CSS bottom/end corner, so the current rect is the starting point.
+  const onKeyDown = (e) => {
+    if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) return;
+    e.preventDefault();
+    const step = e.shiftKey ? 40 : 12;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
+    const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
+    setPos({ x: (pos?.x ?? rect.left) + dx, y: (pos?.y ?? rect.top) + dy });
+  };
+
   const stateText =
     voice.callState === "live"
       ? t("voice.floating.listening")
@@ -99,10 +112,13 @@ export default function FloatingVoiceCall() {
       data-testid="floating-voice-call"
       role="status"
       aria-live="polite"
+      aria-label={t("voice.floating.pillLabel")}
+      tabIndex={0}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
+      onKeyDown={onKeyDown}
       style={style}
       className="fixed bottom-5 end-5 z-[70] flex touch-none select-none flex-col gap-1.5"
     >

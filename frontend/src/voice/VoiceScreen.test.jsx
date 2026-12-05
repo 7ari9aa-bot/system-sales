@@ -87,6 +87,20 @@ describe("VoiceScreen — language and accessibility", () => {
     expect(html).toContain("مقاطعة");
     expect(html).toContain('dir="rtl"');
   });
+
+  it("shows the inactivity prompt inside the expanded screen too, with the 30s deadline (H2)", () => {
+    const html = renderToStaticMarkup(<VoiceScreen open state="live" inactivePrompt />);
+    expect(html).toContain('data-testid="voice-screen-inactive"');
+    expect(html).toContain("هل ما زلت هنا؟");
+    expect(html).toContain("30 ثانية");
+    expect(html).toContain('data-testid="voice-screen-still-here"');
+    expect(html).toContain("أنا هنا");
+  });
+
+  it("shows no inactivity prompt when the call is active", () => {
+    const html = renderToStaticMarkup(<VoiceScreen open state="live" />);
+    expect(html).not.toContain('data-testid="voice-screen-inactive"');
+  });
 });
 
 describe("VoiceScreen", () => {

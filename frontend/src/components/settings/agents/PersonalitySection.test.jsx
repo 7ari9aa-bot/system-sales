@@ -56,6 +56,21 @@ describe("personality reflects the chosen voice's gender", () => {
     expect(out).not.toContain("بصيغة المذكر");
   });
 
+  it("says the voice is unknown when the id is set but the catalog has no such voice (L7)", () => {
+    const out = html({
+      voice: null,
+      agent: { ...agent, voice_id: "gone" },
+    });
+    expect(out).toContain('data-testid="personality-voice-gender"');
+    expect(out).toContain("gone");
+    expect(out).toContain("مش معروف صيغته");
+  });
+
+  it("says nothing about gender while the voice list is still loading (L7)", () => {
+    const out = html({ voicesLoaded: false });
+    expect(out).not.toContain('data-testid="personality-voice-gender"');
+  });
+
   it("shows nothing about gender when no voice is passed", () => {
     expect(html({ voice: null })).not.toContain('data-testid="personality-voice-gender"');
   });
