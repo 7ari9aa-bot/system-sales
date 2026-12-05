@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 735,
-    "sha256": "4bb534adfb8353aac4f9173df539140a83be108caf38fb1b6257b5db84c6f6fa",
+    "sha256": "b1e57f1e0bb6c48565aeaf815fc9bc61ec49cfeeef6f6cba3d8aff1c67aa421b",
     "typed_operations": 412
   },
   "spec": {
@@ -56280,7 +56280,7 @@
       },
       "/api/v1/hierarchy/workspaces/standalone": {
         "post": {
-          "description": "Create a workspace that belongs to NO tenant yet (fe2026120315).\n\nDeliberately NOT tenant-scoped: the workspace is the top-level org and\nstores attach to it later, so the caller may hold no tenant at all (a\nbrand-new account creates its workspace before its first store, exactly\nlike Slack's \"create a workspace\" or Shopify's \"create a store from\ninside the organization\"). Only the authenticated user is required; they\nbecome the workspace's owner, with the owner grant, in the same flush.\nThe user GUC is bound so the workspaces / workspace_memberships RLS\nowner branches admit the caller as the writer.",
+          "description": "Create a workspace that belongs to NO tenant yet (fe2026120315).\n\nDeliberately NOT tenant-scoped: the workspace is the top-level org and\nstores attach to it later, so the caller may hold no tenant at all (a\nbrand-new account creates its workspace before its first store, exactly\nlike Slack's \"create a workspace\" or Shopify's \"create a store from\ninside the organization\"). Only the authenticated user is required; they\nbecome the workspace's owner, with the owner grant, in the same flush.\nThe user GUC is bound so the workspaces / workspace_memberships RLS\nowner branches admit the caller as the writer.\n\nCreation stays API-only (round 5, UX-M2): no UI calls this route, by\ndesign — a created standalone workspace DOES appear in the switcher\n(``WorkspaceService.memberships`` lists standalone memberships) and is\nenterable from there, but there is no create-workspace screen.",
           "operationId": "create_standalone_workspace_api_v1_hierarchy_workspaces_standalone_post",
           "parameters": [
             {
@@ -76078,9 +76078,15 @@
               "name": "waive_export",
               "required": false,
               "schema": {
-                "default": false,
-                "title": "Waive Export",
-                "type": "boolean"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Waive Export"
               }
             },
             {

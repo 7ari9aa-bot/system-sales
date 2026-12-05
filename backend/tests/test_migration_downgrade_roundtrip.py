@@ -221,12 +221,24 @@ async def _grants_for(url: str, workspace_id, user_id) -> list:
         await engine.dispose()
 
 
+_ACTION_CODE = {
+    "RESTRICT": "r",
+    "CASCADE": "c",
+    "SET NULL": "n",
+    "SET DEFAULT": "d",
+    "NO ACTION": "a",
+}
+
+
 async def _fk_count(url: str) -> int:
+    """How many of the 30 declared tenant FKs exist with the action the
+    migration declares for that table (9 RESTRICT, 21 CASCADE — the
+    list is not all-RESTRICT, and the test pins the action per table)."""
     engine = create_async_engine(url, connect_args={"statement_cache_size": 0})
     try:
         async with engine.connect() as conn:
             count = 0
-            for table in FK_TABLES:
+            for table, action in FK_TABLES:
                 row = (
                     await conn.execute(
                         text(
@@ -235,9 +247,13 @@ async def _fk_count(url: str) -> int:
                             "JOIN pg_attribute a ON a.attrelid = t.oid "
                             "  AND a.attnum = ANY(c.conkey) "
                             "WHERE t.relname = :table AND a.attname = 'tenant_id' "
-                            "  AND c.contype = 'f' AND c.confdeltype = 'r'"
+                            # confdeltype is pg's internal "char": a bound
+                            # text parameter has no = operator against it,
+                            # so cast it (a literal 'r' coerces, a
+                            # parameter does not).
+                            "  AND c.contype = 'f' AND c.confdeltype::text = :code"
                         ),
-                        {"table": table},
+                        {"table": table, "code": _ACTION_CODE[action]},
                     )
                 ).scalar_one()
                 count += row
@@ -293,11 +309,35 @@ async def test_0315_roundtrip_owner_wins_and_guard(scratch_db) -> None:
     _alembic_ok(scratch_db, "upgrade", "fe2026120314")
     ids = await _seed_conflicting_roles(scratch_db)
 
-    out = _alembic_ok(scratch_db, "upgrade", "fe2026120315")
-    assert "conflicting" in out.lower(), (
-        "the backfill should NOTICE the conflicting (workspace, user) pair; "
-        f"alembic output was:\n{out}"
-    )
+    # The fixture really contains the conflict the backfill must resolve:
+    # the same SELECT the migration's NOTICE block runs (its RAISE NOTICE
+    # is delivered by asyncpg as a server notice, which alembic does not
+    # surface on stdout/stderr — so the notice itself is not assertable
+    # from the CLI output, and the grant outcome below is the proof).
+    engine = create_async_engine(scratch_db, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.connect() as conn:
+            conflicts = (
+                await conn.execute(
+                    text(
+                        "SELECT t.workspace_id, tu.user_id,"
+                        " string_agg(DISTINCT r.code, ', ' ORDER BY r.code) AS codes"
+                        " FROM tenant_users tu"
+                        " JOIN tenants t ON t.id = tu.tenant_id"
+                        " JOIN roles r ON r.id = tu.role_id"
+                        " WHERE t.workspace_id IS NOT NULL"
+                        " GROUP BY t.workspace_id, tu.user_id"
+                        " HAVING count(DISTINCT tu.role_id) > 1"
+                    )
+                )
+            ).all()
+            assert [(str(w), str(u)) for w, u, _ in conflicts] == [
+                (str(ids["workspace"]), str(ids["user_u"]))
+            ], f"expected one conflicting pair, got {conflicts}"
+    finally:
+        await engine.dispose()
+
+    _alembic_ok(scratch_db, "upgrade", "fe2026120315")
     grants = await _grants_for(scratch_db, ids["workspace"], ids["user_u"])
     assert [code for _, code in grants] == ["owner"], (
         f"expected exactly one owner grant for the conflicting user, got {grants}"

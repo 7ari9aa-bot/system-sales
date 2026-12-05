@@ -11,12 +11,12 @@ import en from "./en";
 const SEEDED_ROLES = ["owner", "manager", "staff"];
 
 describe("workspace.role.* covers every seeded role", () => {
-  it.each(SEEEDED_ROLES)("ar has workspace.role.%s", (code) => {
+  it.each(SEEDED_ROLES)("ar has workspace.role.%s", (code) => {
     expect(ar[`workspace.role.${code}`]).toBeTruthy();
     expect(ar[`workspace.role.${code}`]).not.toBe(`workspace.role.${code}`);
   });
 
-  it.each(SEEEDED_ROLES)("en has workspace.role.%s", (code) => {
+  it.each(SEEDED_ROLES)("en has workspace.role.%s", (code) => {
     expect(en[`workspace.role.${code}`]).toBeTruthy();
     expect(en[`workspace.role.${code}`]).not.toBe(`workspace.role.${code}`);
   });

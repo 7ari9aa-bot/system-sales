@@ -323,10 +323,9 @@ from fastapi import FastAPI  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
 
 from app.core import break_glass as _bg  # noqa: E402
-from app.core.db import get_db  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.modules.identity.deps import AuthedUser as _AuthedUser  # noqa: E402
-from app.modules.identity.deps import get_current_user  # noqa: E402
+from app.modules.identity.deps import get_current_user, get_db  # noqa: E402
 
 
 @_pytest.fixture
