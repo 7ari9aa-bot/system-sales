@@ -22,7 +22,7 @@ import {
 const MEMORY_KEY = ["owner-memory"];
 const SUGGESTIONS_KEY = ["owner-memory", "suggestions"];
 
-export default function MemoryPanel({ onClose }) {
+export default function MemoryPanel({ onClose = null }) {
   const t = useT();
   const { lang } = useI18n();
   const isAr = lang === "ar";
@@ -166,14 +166,16 @@ export default function MemoryPanel({ onClose }) {
             {t("memory.hint")}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t("memory.close")}
-          className="rounded-lg p-1.5 text-muted-foreground hover:bg-surface"
-        >
-          <X className="h-4 w-4" />
-        </button>
+        {onClose ? (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t("memory.close")}
+            className="rounded-lg p-1.5 text-muted-foreground hover:bg-surface"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        ) : null}
       </header>
 
       {memory.isLoading ? (

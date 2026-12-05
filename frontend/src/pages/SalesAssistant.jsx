@@ -8,8 +8,6 @@ import React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BarChart3,
-  Brain,
-  Gauge,
   MessageSquareText,
   PanelLeftClose,
   PanelLeftOpen,
@@ -21,8 +19,8 @@ import Logo from "@/components/dashboard/Logo";
 import { I18nProvider } from "@/lib/i18n";
 import Composer from "@/components/salesAssistant/Composer";
 import { sendErrorMessageKey } from "@/lib/assistantSendError";
-import MemoryPanel from "@/components/salesAssistant/MemoryPanel";
-import TimingPanel from "@/components/salesAssistant/TimingPanel";
+import { memoryUpdatedOf } from "@/lib/agentSettings";
+import { useVoice } from "@/voice/VoiceProvider";
 import MessageList from "@/components/salesAssistant/MessageList";
 import ThreadListPanel from "@/components/salesAssistant/ThreadListPanel";
 import {
@@ -122,18 +120,27 @@ export default function SalesAssistant() {
   const [includeArchived, setIncludeArchived] = React.useState(false);
   const [drafts, setDrafts] = React.useState({});
   const [panelOpen, setPanelOpen] = React.useState(false);
-  const [memoryOpen, setMemoryOpenRaw] = React.useState(false);
-  const [timingOpen, setTimingOpenRaw] = React.useState(false);
-  // one side panel at a time
-  const setMemoryOpen = (v) => {
-    setMemoryOpenRaw(v);
-    if (v === true || typeof v === "function") setTimingOpenRaw(false);
-  };
-  const setTimingOpen = (v) => {
-    setTimingOpenRaw(v);
-    if (v === true || typeof v === "function") setMemoryOpenRaw(false);
-  };
   const scrollRef = React.useRef(null);
+  // The voice call lives in the app-level provider, not on this page: the chat
+  // only registers what to do when a call ends (re-read the thread, so the
+  // transcript the server wrote during the call appears) and when a call opens
+  // a thread of its own (adopt it here instead of hiding the transcript).
+  const voice = useVoice();
+  const activeIdRef = React.useRef(null);
+  activeIdRef.current = activeId;
+  React.useEffect(() => {
+    voice.setChatHooks({
+      onCallEnd: () => {
+        const id = activeIdRef.current;
+        if (id) queryClient.invalidateQueries({ queryKey: messagesKey(id), exact: true });
+      },
+      onThread: (openedThreadId) => {
+        setActiveId(openedThreadId);
+        queryClient.invalidateQueries({ queryKey: messagesKey(openedThreadId), exact: true });
+        queryClient.invalidateQueries({ queryKey: ["sales-chat", "threads"] });
+      },
+    });
+  }, [voice, queryClient]);
 
   const threadsQuery = useQuery({
     queryKey: threadsKey({ search, includeArchived }),
@@ -154,6 +161,9 @@ export default function SalesAssistant() {
   // what the owner just asked, shown at once while the server works; and the last send error
   const [outgoing, setOutgoing] = React.useState(null);
   const [sendError, setSendError] = React.useState(null); // سبب الفشل نفسه، مش true/false
+  // "Memory updated" notices the chat turns carried, keyed by message id: the
+  // re-fetched list may not carry them, so the page keeps what the turn answered.
+  const [memoryNotices, setMemoryNotices] = React.useState({});
   // النص اللي بيتكتب دلوقتي. مش مسودة محفوظة: إطار done بيستبدله بالنص المخزّن، والفشل
   // بيرجّعه null عشان المؤشر يرجع مكانه بدل ما سطر ناقص يفضل على الشاشة.
   const [streamingText, setStreamingText] = React.useState(null);
@@ -205,10 +215,14 @@ export default function SalesAssistant() {
         setStreamingText(null);
       }
     },
-    onSuccess: (_data, vars) => {
+    onSuccess: (data, vars) => {
       // الشاشة بتمسح سطرها بس: لو فيه سؤال تاني معلّق في ثريد تاني، سطره يفضل مكانه.
       setOutgoing((cur) => clearOutgoingFor(cur, vars.id));
       turnKeysRef.current.release({ threadId: vars.id, content: vars.content });
+      const saved = memoryUpdatedOf(data);
+      if (data?.id && saved.length > 0) {
+        setMemoryNotices((cur) => ({ ...cur, [data.id]: saved }));
+      }
       invalidateThread(vars.id);
     },
     onError: (err, vars) => {
@@ -334,25 +348,6 @@ export default function SalesAssistant() {
         <h1 className="min-w-0 flex-1 truncate text-[15px] font-semibold">
           {activeThread && activeThread.title ? activeThread.title : t("nav.salesAssistant")}
         </h1>
-        <button
-          type="button"
-          onClick={() => setMemoryOpen((v) => !v)}
-          aria-pressed={memoryOpen}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] font-medium text-muted-foreground hover:bg-surface hover:text-foreground aria-pressed:bg-surface aria-pressed:text-foreground"
-        >
-          <Brain className="h-4 w-4" />
-          {t("memory.open")}
-        </button>
-        <button
-          type="button"
-          data-testid="timing-open"
-          onClick={() => setTimingOpen((v) => !v)}
-          aria-pressed={timingOpen}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] font-medium text-muted-foreground hover:bg-surface hover:text-foreground aria-pressed:bg-surface aria-pressed:text-foreground"
-        >
-          <Gauge className="h-4 w-4" />
-          {t("salesAssistant.timing.open")}
-        </button>
       </div>
 
       <div ref={scrollRef} data-testid="assistant-chat-scroll" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
@@ -411,6 +406,15 @@ export default function SalesAssistant() {
             pending={busyHere && !sentQuestionIsAnswered(messages, outgoing?.content)}
             streaming={streamingText}
             onRetry={(m) => retryTurn.mutate({ threadId: activeId, messageId: m.id })}
+            memoryNotices={memoryNotices}
+            // The live transcript renders IN the thread while the call runs:
+            // final lines as voice bubbles, partial captions as interim. Only
+            // for this thread — switching threads mid-call hides it here.
+            liveTranscript={
+              voice.calling && (voice.callThreadId == null || voice.callThreadId === activeId)
+                ? { lines: voice.transcript, interim: voice.interim }
+                : null
+            }
           />
         )}
         </div>
@@ -427,15 +431,6 @@ export default function SalesAssistant() {
         disabled={busyHere}
         // المكالمة بتحصل في نفس المحادثة المفتوحة
         threadId={activeId ?? undefined}
-        // بعد المكالمة نعيد قراءة نفس الثريد: الترانسكريبت اللي اتكتب على السيرفر
-        // أثناء الكلام لازم يظهر في نفس الشاشة، مش في محادثة تانية.
-        onCallEnd={() => queryClient.invalidateQueries({ queryKey: messagesKey(activeId), exact: true })}
-        // مكالمة من شاشة فاضية: الجلسة بتفتح محادثة، وبنفتحها هنا بدل ما الترانسكريبت يفضل مخفي.
-        onThread={(openedThreadId) => {
-          setActiveId(openedThreadId);
-          queryClient.invalidateQueries({ queryKey: messagesKey(openedThreadId), exact: true });
-          queryClient.invalidateQueries({ queryKey: ["sales-chat", "threads"] });
-        }}
       />
     </div>
   );
@@ -546,33 +541,6 @@ export default function SalesAssistant() {
         )}
 
         {chatSurface}
-
-        {memoryOpen && (
-          <>
-            {/* One panel, two placements: a side column from lg up, a sheet over a backdrop below.
-                Rendering it twice would give two copies of the draft and edit state. */}
-            <div
-              className="fixed inset-0 z-40 bg-black/45 backdrop-blur-[2px] lg:hidden"
-              onClick={() => setMemoryOpen(false)}
-              aria-hidden
-            />
-            <div className="fixed inset-y-0 end-0 z-50 flex w-[92%] max-w-[380px] p-2 animate-fade-in lg:static lg:z-auto lg:flex lg:h-full lg:w-[340px] lg:max-w-none lg:shrink-0 lg:p-0">
-              <MemoryPanel onClose={() => setMemoryOpen(false)} />
-            </div>
-          </>
-        )}
-        {timingOpen && (
-          <>
-            <div
-              className="fixed inset-0 z-40 bg-black/45 backdrop-blur-[2px] lg:hidden"
-              onClick={() => setTimingOpen(false)}
-              aria-hidden
-            />
-            <div className="fixed inset-y-0 end-0 z-50 flex w-[92%] max-w-[380px] p-2 animate-fade-in lg:static lg:z-auto lg:flex lg:h-full lg:w-[340px] lg:max-w-none lg:shrink-0 lg:p-0">
-              <TimingPanel onClose={() => setTimingOpen(false)} />
-            </div>
-          </>
-        )}
     </div>
       </I18nProvider>
   );

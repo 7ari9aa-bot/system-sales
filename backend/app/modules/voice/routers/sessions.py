@@ -17,8 +17,11 @@ import logging
 import uuid
 from typing import Annotated
 
+import httpx
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
 
 from app.core.errors import (
     NotFoundError,
@@ -343,14 +346,147 @@ async def open_stream_ticket(ctx: VoiceCtx, session_id: uuid.UUID) -> StreamTick
     )
 
 
-async def _call_config(tenant_id) -> dict:
+# ---------- voice picker (GET /voice/voices, POST /voice/voices/{id}/preview) ----------
+#
+# The picker offers exactly the GPT-Live catalog — 38 real provider voices, no
+# ChatGPT-app names. A preview is one short TTS sample per voice, generated through
+# the configured TTS endpoint and cached in-process, so a voice costs at most one
+# provider call no matter how many owners tap it.
+
+#: The fixed sentence every preview speaks: short, Arabic, and the same for every
+#: voice, so the picker compares voices instead of sentences.
+#: The fixed preview sentence, in the voice's own gender agreement — a feminine
+#: voice previewing with "جاهز" would demo the very mismatch this file fixes.
+_PREVIEW_TEXT = "أهلاً بيك في متجرك، أنا مساعدك الصوتي، جاهز أساعدك في أي حاجة."
+_PREVIEW_TEXT_FEMININE = "أهلاً بيك في متجرك، أنا مساعدتك الصوتية، جاهزة أساعدك في أي حاجة."
+
+
+def _preview_text(voice_id: str) -> str:
+    from app.modules.voice.application.voice_profile import VOICES_BY_ID, Presentation
+
+    voice = VOICES_BY_ID.get(voice_id)
+    if voice is not None and voice.presentation is Presentation.FEMININE:
+        return _PREVIEW_TEXT_FEMININE
+    return _PREVIEW_TEXT
+
+
+#: In-process preview cache, keyed by voice id. The audio is the same for every tenant
+#: (one fixed sentence), so one entry per voice is the whole cache; a process restart
+#: re-generates at most one call per voice.
+_PREVIEW_CACHE: dict[str, bytes] = {}
+
+
+@router.get("/voices")
+async def list_voices(ctx: VoiceCtx) -> list[dict]:
+    """Every voice the provider offers, with the picker line for each."""
+    from app.modules.voice.application.voice_profile import VOICE_CATALOG
+
+    return [
+        {
+            "id": voice.voice_id,
+            "label": voice.label,
+            "language": voice.language,
+            "region": voice.regional_influence,
+            "presentation": voice.presentation.value,
+        }
+        for voice in VOICE_CATALOG
+    ]
+
+
+async def _synthesize_preview(voice_id: str) -> bytes:
+    """One short TTS sample for ``voice_id`` through the configured TTS endpoint.
+
+    The TTS endpoint only ships a subset of the GPT-Live catalog as speakable
+    voices (the classic TTS names); a voice it refuses is reported as unavailable
+    rather than faked — a preview must be the voice, not a stand-in.
+    """
+    from app.core.config import get_settings
+    from app.core.net_guard import assert_public_url
+
+    settings = get_settings()
+    base_url = settings.tts_base_url
+    api_key = settings.tts_api_key
+    if not base_url or not api_key:
+        raise StorageUnavailableError("voice previews are not configured")
+    url = f"{assert_public_url(base_url).rstrip('/')}/audio/speech"
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            response = await client.post(
+                url,
+                json={
+                    "model": settings.ai_tts_model,
+                    "voice": voice_id,
+                    "input": _preview_text(voice_id),
+                },
+                headers={"Authorization": f"Bearer {api_key}"},
+            )
+    except httpx.HTTPError as exc:
+        raise StorageUnavailableError("voice preview failed") from exc
+    if response.status_code >= 400:
+        logger.warning("voice.preview_failed voice=%s status=%s", voice_id, response.status_code)
+        raise StorageUnavailableError(f"voice preview is not available for {voice_id}")
+    return response.content
+
+
+@router.post("/voices/{voice_id}/preview")
+async def preview_voice(ctx: VoiceCtx, voice_id: str) -> Response:
+    """A short audio sample of one voice (cached per voice, at most one provider call)."""
+    from app.modules.voice.application.voice_profile import VOICES_BY_ID
+
+    if voice_id not in VOICES_BY_ID:
+        raise NotFoundError(f"voice {voice_id} not found")
+    audio = _PREVIEW_CACHE.get(voice_id)
+    if audio is None:
+        audio = await _synthesize_preview(voice_id)
+        _PREVIEW_CACHE[voice_id] = audio
+    return Response(content=audio, media_type="audio/mpeg")
+
+
+async def _agent_id_for_voice_session(session, tenant_id, session_id) -> uuid.UUID | None:
+    """The agent a voice session speaks as, via its thread — or None when unknown.
+
+    The session owns a thread (``voice_sessions.ai_chat_thread_id``) and the thread
+    carries the agent; that is the seam the per-agent voice reads through, not a new
+    import: the voice module already reads AI rows through ``transcript_sync``.
+    """
+    from app.modules.voice.domain.models import VoiceSessionRow
+
+    row = (
+        await session.execute(
+            select(VoiceSessionRow).where(
+                VoiceSessionRow.id == session_id,
+                VoiceSessionRow.tenant_id == tenant_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None or row.ai_chat_thread_id is None:
+        return None
+    from app.modules.ai.models import AIChatThread
+
+    thread = (
+        await session.execute(
+            select(AIChatThread).where(
+                AIChatThread.id == row.ai_chat_thread_id,
+                AIChatThread.tenant_id == tenant_id,
+            )
+        )
+    ).scalar_one_or_none()
+    return thread.agent_id if thread is not None else None
+
+
+async def _call_config(tenant_id, session_id=None) -> dict:
     """The persona a call opens with, read from the shop's own row.
 
     A settings read must never be the reason a call cannot start: if the read fails the call is
     opened with the default profile, which still carries instructions, instead of an empty prompt.
+
+    The voice resolves from the AGENT's stored ``voice_id`` (via the session's thread → agent);
+    the env ``gpt_live_voice`` stays as the fallback when the agent stored no voice, and
+    ``marin`` when the env names nothing usable.
     """
     from app.core.db import get_sessionmaker
     from app.modules.voice.application.voice_profile import (
+        VOICES_BY_ID,
         ShopVoiceSettings,
         call_config_for,
         shop_voice_settings,
@@ -358,7 +494,19 @@ async def _call_config(tenant_id) -> dict:
 
     try:
         async with get_sessionmaker()() as session:
-            return call_config_for(await shop_voice_settings(session, tenant_id))
+            agent_id = None
+            if session_id is not None:
+                agent_id = await _agent_id_for_voice_session(session, tenant_id, session_id)
+            settings = await shop_voice_settings(session, tenant_id, agent_id=agent_id)
+            config = call_config_for(settings)
+            if not settings.voice_id:
+                # No stored voice: the env default is the fallback, not a hardcoded name.
+                from app.core.config import get_settings
+
+                env_voice = (get_settings().gpt_live_voice or "").strip()
+                if env_voice in VOICES_BY_ID:
+                    config = {**config, "voice": env_voice}
+            return config
     except Exception:  # noqa: BLE001 - a call is more important than the persona read
         logger.warning("voice.persona_read_failed tenant=%s", tenant_id, exc_info=True)
         return call_config_for(ShopVoiceSettings())
@@ -652,7 +800,7 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
             tenant_id=grant.tenant_id,
             user_id=grant.user_id,
             send_audio=websocket.send_bytes,
-            config=await _call_config(grant.tenant_id),
+            config=await _call_config(grant.tenant_id, session_id=session_id),
             # The caller reads what was heard and what was answered on the same socket that
             # carries the audio, so the call screen is not an orb with no words on it.
             send_transcript=_transcript_sender(websocket),

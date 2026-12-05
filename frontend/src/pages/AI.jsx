@@ -197,13 +197,22 @@ export default function AI() {
         title={t("ai.title")}
         subtitle={t("ai.subtitle")}
         actions={
-          <button
-            type="button"
-            onClick={() => setShowCatalog(!showCatalog)}
-            className="h-9 px-3.5 rounded-lg bg-primary text-primary-foreground text-[13px] font-medium flex items-center gap-1.5 shadow-sm hover:opacity-90 transition-opacity"
-          >
-            <Layers className="h-4 w-4" /> {isAr ? "كتالوج الوكلاء" : "Agent Catalog"}
-          </button>
+          <span className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => navigate("/settings/agents")}
+              className="h-9 px-3.5 rounded-lg border border-border bg-card text-[13px] font-medium flex items-center gap-1.5 hover:bg-surface transition-colors"
+            >
+              <Sparkles className="h-4 w-4" /> {t("settings.agents.title")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCatalog(!showCatalog)}
+              className="h-9 px-3.5 rounded-lg bg-primary text-primary-foreground text-[13px] font-medium flex items-center gap-1.5 shadow-sm hover:opacity-90 transition-opacity"
+            >
+              <Layers className="h-4 w-4" /> {isAr ? "كتالوج الوكلاء" : "Agent Catalog"}
+            </button>
+          </span>
         }
       />
 

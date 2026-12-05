@@ -53,6 +53,7 @@ const Usage = lazy(() => import('@/pages/Usage'));
 const Websites = lazy(() => import('@/pages/Websites'));
 import SettingsLayout from '@/components/settings/SettingsLayout';
 import DeveloperSectionGate from '@/components/settings/DeveloperSectionGate';
+import VoiceProvider from '@/voice/VoiceProvider';
 const ProfileSettings = lazy(() => import('@/pages/settings/ProfileSettings'));
 const WorkspaceSettings = lazy(() => import('@/pages/settings/WorkspaceSettings'));
 const TeamSettings = lazy(() => import('@/pages/settings/TeamSettings'));
@@ -65,6 +66,7 @@ const ConfirmEmailChange = lazy(() => import('@/pages/ConfirmEmailChange'));
 const PreferencesSettings = lazy(() => import('@/pages/settings/PreferencesSettings'));
 const NotificationPreferences = lazy(() => import('@/pages/settings/NotificationPreferences'));
 const SettingsSection = lazy(() => import('@/pages/settings/SettingsSection'));
+const AgentSettings = lazy(() => import('@/pages/settings/AgentSettings'));
 const UnifiedSettings = lazy(() => import('@/pages/settings/UnifiedSettings'));
 const DataSettings = lazy(() => import('@/pages/settings/DangerZoneSettings'));
 // Section 12's four channel pages share one component; the routes below name it directly,
@@ -199,6 +201,10 @@ const DashboardRoutes = () => (
           <Route path="/settings/channels/connection-health" element={<ChannelSectionPage page="connection-health" />} />
           <Route path="/settings/channels/:channel" element={<ChannelsSettings />} />
           <Route path="/settings/ai" element={<AI />} />
+          {/* Agent Settings: one page for both agents (identity → personality →
+              voice → memory → behaviour → channels). The AI console and its nine
+              read-only governance pages stay reachable during the transition. */}
+          <Route path="/settings/agents" element={<AgentSettings />} />
           <Route path="/settings/ai/:page" element={<SettingsSection section="ai" />} />
           <Route path="/settings/analytics/:page" element={<SettingsSection section="analytics" />} />
           <Route path="/settings/automation/:page" element={<SettingsSection section="automation" />} />
@@ -300,11 +306,16 @@ function App() {
           <I18nProvider>
             <RegionalProvider>
               <QueryClientProvider client={queryClientInstance}>
-                <ScrollToTop />
-                <Suspense fallback={<div role="status" aria-label="جارٍ التحميل" className="grid min-h-screen place-items-center bg-[#0A0B0C]"><div className="flex flex-col items-center gap-4"><div className="h-10 w-10 animate-pulse rounded-full bg-[#4F6B5E]" /><div className="h-3 w-40 animate-pulse rounded-full bg-white/20" /><div className="h-3 w-28 animate-pulse rounded-full bg-white/10" /></div></div>}>
-                  <PathRouter />
-                </Suspense>
-                <Toaster />
+                {/* The voice call lives at the app root, outside any page, so it
+                    survives route changes: the floating pill and the call itself
+                    keep running while the owner works elsewhere in the dashboard. */}
+                <VoiceProvider>
+                  <ScrollToTop />
+                  <Suspense fallback={<div role="status" aria-label="جارٍ التحميل" className="grid min-h-screen place-items-center bg-[#0A0B0C]"><div className="flex flex-col items-center gap-4"><div className="h-10 w-10 animate-pulse rounded-full bg-[#4F6B5E]" /><div className="h-3 w-40 animate-pulse rounded-full bg-white/20" /><div className="h-3 w-28 animate-pulse rounded-full bg-white/10" /></div></div>}>
+                    <PathRouter />
+                  </Suspense>
+                  <Toaster />
+                </VoiceProvider>
               </QueryClientProvider>
             </RegionalProvider>
           </I18nProvider>

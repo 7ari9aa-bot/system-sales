@@ -203,6 +203,43 @@ class OwnerMemoryService:
         ).scalar_one_or_none()
         return True if row is None else bool(row)
 
+    async def is_auto_save_enabled(self) -> bool:
+        """Is post-turn memory extraction allowed to save for this user?
+
+        Auto-save is ON by default (no row yet means on) and is independent of
+        ``enabled``: turning memory off entirely already blocks saves via
+        ``remember()`` itself, so this toggle only gates the automatic step.
+        """
+        row = (
+            await self.session.execute(
+                sa.select(OwnerMemorySettings.auto_save).where(
+                    OwnerMemorySettings.tenant_id == self.tenant_id,
+                    OwnerMemorySettings.user_id == self.user_id,
+                )
+            )
+        ).scalar_one_or_none()
+        return True if row is None else bool(row)
+
+    async def set_auto_save(self, auto_save: bool) -> None:
+        """Set the auto-save toggle for this user (creates the settings row if needed)."""
+        existing = (
+            await self.session.execute(
+                sa.select(OwnerMemorySettings).where(
+                    OwnerMemorySettings.tenant_id == self.tenant_id,
+                    OwnerMemorySettings.user_id == self.user_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing is None:
+            self.session.add(
+                OwnerMemorySettings(
+                    tenant_id=self.tenant_id, user_id=self.user_id, auto_save=auto_save
+                )
+            )
+        else:
+            existing.auto_save = auto_save
+        await self.session.flush()
+
     async def set_enabled(self, enabled: bool) -> None:
         existing = (
             await self.session.execute(

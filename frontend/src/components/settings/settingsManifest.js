@@ -426,6 +426,10 @@ export const SETTINGS_UNLISTED_SCREENS = [
     to: "/settings/all",
     why: "The unified editor that lists every key at once. It is a working screen, not a place in the map: the map's twenty sections are how a person is meant to arrive.",
   },
+  {
+    to: "/settings/agents",
+    why: "Agent Settings is one page for both agents (identity, personality, voice, memory, behaviour, channels) that the later settings-system session will absorb into the Center map; until that session renumbers the map it stays reachable by address and from the AI console, not a twenty-first section.",
+  },
 ];
 
 /**

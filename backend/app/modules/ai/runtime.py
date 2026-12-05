@@ -957,10 +957,31 @@ class AgentRunner:
         rules, and either half may be empty on its own. This composition is
         the ONLY place the two prompts meet — the owner console edits each
         through its own field and never needs to know about the other.
+
+        The structured ``personality`` object renders into the same block
+        (``personality.render_personality_block``) — the voice layer renders
+        that exact block too, so text and voice cannot drift into two
+        personalities. ``persona_prompt`` is appended inside the block as the
+        legacy custom-instructions tail.
         """
+        from app.modules.ai.personality import render_personality_block
+
         base = AgentRunner._resolve_system_prompt(agent, override).strip()
-        persona = (getattr(agent, "persona_prompt", None) or "").strip()
+        persona = render_personality_block(
+            getattr(agent, "personality", None),
+            getattr(agent, "persona_prompt", None),
+        )
         composed = f"{base}\n\n{persona}" if persona else base
+        # Handoff rules (Agent Settings > Behaviour): the owner's words for when
+        # the agent stops and hands the conversation to a human. They ride here
+        # — after the base rules, before the style directive — so they read as
+        # instruction from the owner, not as a style tint. Only the reply agent
+        # sets them in practice, but the field lives on every agent row.
+        handoff = (getattr(agent, "handoff_rules", None) or "").strip()
+        if handoff:
+            composed = (
+                f"{composed}\n\nقواعد التسليم للبشر (من صاحب المحل — التزم بها حرفياً):\n{handoff}"
+            )
         # ``style_directive`` is wording the SERVER chose from a closed list (the owner assistant's
         # dialect), never text a shop typed. It rides last so it colours the reply without diluting
         # the rules, and an agent that passes none is composed exactly as before.
@@ -2001,7 +2022,9 @@ class AgentRunner:
                     from app.modules.ai.approvals import ApprovalService
                     from app.modules.ai.tools import requires_approval
 
-                    if await requires_approval(spec, tool_context):
+                    if await requires_approval(
+                        spec, tool_context, autonomy=getattr(agent, "autonomy", None)
+                    ):
                         # §135 + G-02: the approval is bound to THESE arguments.
                         # The payload recorded on the request is what a human
                         # approved, and the resume must present the identical

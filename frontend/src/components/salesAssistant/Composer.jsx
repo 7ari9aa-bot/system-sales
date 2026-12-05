@@ -2,25 +2,20 @@
  *  disabled while a turn runs. The DRAFT lives in the page (keyed by thread
  *  id) so switching threads never loses what the merchant typed.
  *
- *  Dictation: the mic turns speech into text INSIDE the box (browser speech recognition, no
- *  server). Spoken words never send by themselves: the owner reads them, fixes them, then sends. */
+ *  Two mic buttons, kept deliberately distinct:
+ *    - the call button (assistant-call) starts a LIVE voice call with the
+ *      assistant — the call itself lives in the app-level VoiceProvider, so
+ *      leaving this page never ends it; the floating pill takes over.
+ *    - the dictation button (assistant-mic) turns speech into text INSIDE the
+ *      box (browser speech recognition, no server). Spoken words never send by
+ *      themselves: the owner reads them, fixes them, then sends.
+ *  The two must never be conflated: dictation is typing, the call is talking.
+ */
 
 import React from "react";
 import { ArrowUp, AudioLines, Mic, Plus, Square, VolumeX } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import {
-  MIC_ERROR_TEXT,
-  STREAM_STATE,
-  closeVoiceSession,
-  openVoiceSession,
-  startBrowserCall,
-} from "@/voice/browserCall";
-import { audioDebugNote, socketDebugNote } from "@/voice/debugNotes";
-import VoiceScreen, { appendTranscript } from "@/voice/VoiceScreen";
-import { INTERRUPT_EVENTS, afterInterrupt, interruptEventForLine } from "@/voice/interruptFeedback";
-import { createLevelMeter } from "@/voice/orb/levels";
-import { createCallController } from "./callControl";
-import { callButtonAction, PRESS } from "./callButtonPress";
+import { useVoice } from "@/voice/VoiceProvider";
 import { ATTACH_EXTENSIONS, checkAttachment, mergeAttachment } from "./fileAttach";
 import {
   dictationState,
@@ -32,8 +27,9 @@ import {
   voiceErrorKey,
 } from "./voiceInput";
 
-export default function Composer({ value, onChange, onSend, disabled, error, onCallEnd, threadId, onThread }) {
+export default function Composer({ value, onChange, onSend, disabled, error, threadId }) {
   const { t, lang } = useI18n();
+  const voice = useVoice();
   const ref = React.useRef(null);
   const recRef = React.useRef(null);
   // حالة الإملاء: اللي اتكتب بالإيد، والكلام اللي اتقال، وآخر نص حطناه في الصندوق.
@@ -45,139 +41,8 @@ export default function Composer({ value, onChange, onSend, disabled, error, onC
   const [attachError, setAttachError] = React.useState(null);
   const fileRef = React.useRef(null);
   const supported = isVoiceSupported();
-  // مكالمة حقيقية: المايك هنا بيبعت صوت للسيرفر، مش بيحوّل كلام لنص زي زر الإملاء.
-  const controllerRef = React.useRef(null);
-  // مفتاح ثابت للشاشة: الدوسة التانية تكمّل نفس الجلسة بدل ما تفتح مكالمة تانية مدفوعة.
-  const clientKeyRef = React.useRef(
-    typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `screen-${Date.now()}`,
-  );
-  const [calling, setCalling] = React.useState(false);
-  const [callError, setCallError] = React.useState(null);
-  // شاشة المكالمة: بتفتح مع الدوسة، وبتفضل مفتوحة لو السيرفر رفض عشان الرسالة تتقري.
-  const [screenOpen, setScreenOpen] = React.useState(false);
-  const [callState, setCallState] = React.useState(STREAM_STATE.IDLE);
-  // أثر السوكت: لما المكالمة تفشل، السبب الحقيقي لازم يبان بدل رسالة عامة.
-  const [socketNote, setSocketNote] = React.useState("");
-  // دليل الصوت: عدد حزم صوت المساعد اللي وصلت. صفر معناها السوكت فتح بس.
-  const [audioNote, setAudioNote] = React.useState("");
-  // المايك المعلّق: المتصفح مش بيشغّل الصوت قبل دوسة، والشاشة لازم تقول كده.
-  const [micPrompt, setMicPrompt] = React.useState(false);
-  // سبب فشل المايك بكود: الشاشة كانت بتفضل تقول "جارٍ تهيئة الميكروفون" للأبد.
-  const [micError, setMicError] = React.useState("");
-  // الكلام اللي اتقال في المكالمة دي: بيتعرض على الشاشة عشان المتصل يشوف المساعد فهم إيه.
-  // بيتبدّل مع كل مكالمة، وعمره ما بيتسرّب لمكالمة تانية.
-  const [transcript, setTranscript] = React.useState([]);
-  // الضغط على المقاطعة كان بيسكّت المساعد بلا أي أثر على الشاشة، فالمتصل مش عارف إذا
-  // الضغطة وصلت. العلامة بتظهر على الزرار وبتتشال لما المساعد يبدأ يتكلم من جديد.
-  const [interrupted, setInterrupted] = React.useState(false);
-
-  const onCallEndRef = React.useRef(onCallEnd);
-  onCallEndRef.current = onCallEnd;
-
-  // المحادثة المفتوحة دلوقتي: المكالمة تكمّلها بدل ما تفتح واحدة جديدة.
-  const threadIdRef = React.useRef(threadId);
-  threadIdRef.current = threadId;
-
-  // المحادثة اللي الجلسة فتحتها بنفسها (شاشة فاضية): الصفحة بتحوّلها للمحادثة المفتوحة.
-  const onThreadRef = React.useRef(onThread);
-  onThreadRef.current = onThread;
-
-  // عدّاد صوت واحد للمكالمة: المايك وصوت المساعد بيكتبوا فيه، والكرة بتقرأ منه كل فريم.
-  // مش state — الصوت بيوصل 20 مرة في الثانية، وإعادة رسم الشجرة مع كل حزمة هتقتل الأداء.
-  const meterRef = React.useRef(null);
-  if (!meterRef.current) meterRef.current = createLevelMeter();
-
-  if (!controllerRef.current) {
-    controllerRef.current = createCallController({
-      openSession: () =>
-        openVoiceSession({ clientKey: clientKeyRef.current, threadId: threadIdRef.current }),
-      startCall: (options) =>
-        startBrowserCall({
-          ...options,
-          // ملاحظات التشخيص خلف مفتاح: المالك مش محتاج يشوف عدّاد حزم.
-          onSocket: (event) => setSocketNote(socketDebugNote(event.type, event.code)),
-          onAudio: ({ frames }) => {
-            setMicPrompt(false);
-            setAudioNote(audioDebugNote(frames));
-          },
-          onLevel: (levels) => {
-            const meter = meterRef.current;
-            if (levels?.assistant != null) meter.setAssistant(levels.assistant);
-            if (levels?.mic != null) meter.setMic(levels.mic);
-          },
-          onTranscript: (line) => {
-            setTranscript((current) => appendTranscript(current, line));
-            setInterrupted((current) => afterInterrupt(current, interruptEventForLine(line)));
-          },
-          onNeedsGesture: () => setMicPrompt(true),
-          onMicError: ({ code }) => {
-            setMicPrompt(false);
-            setMicError(code);
-          },
-        }),
-      // الجلسة المحفوظة لو بقت مش موجودة، المفتاح بيتبدّل فبتفتح جلسة جديدة.
-      resetSession: async () => {
-        clientKeyRef.current =
-          typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `screen-${Date.now()}`;
-      },
-      onSession: ({ threadId: adopted }) => onThreadRef.current?.(adopted),
-      // المكالمة لما تخلص، السجل لازم يتقفل على السيرفر: السوكت لوحده بيسيبه مفتوح.
-      endSession: ({ sessionId, reason }) => closeVoiceSession(sessionId, reason),
-      onChange: ({ calling: next, error, state }) => {
-        setCalling(next);
-        setCallError(error);
-        if (state) setCallState(state);
-      },
-      onEnd: () => {
-        onCallEndRef.current?.();
-        setScreenOpen(false);
-        setMicPrompt(false);
-        setMicError("");
-        setAudioNote("");
-        setTranscript([]);
-        setInterrupted((current) => afterInterrupt(current, INTERRUPT_EVENTS.CALL_END));
-      },
-    });
-  }
-
-  const toggleCall = React.useCallback(() => {
-    const action = callButtonAction({
-      calling: Boolean(controllerRef.current?.calling),
-      micPrompt,
-    });
-    if (action === PRESS.RESUME_MIC) {
-      // الشاشة فيها الإرشاد: الضغطة بترجّع المايك بدل ما تقفل الشاشة وتخفيه.
-      controllerRef.current
-        ?.resumeMic()
-        .then((resumed) => {
-          if (resumed) setMicPrompt(false);
-        })
-        .catch(() => {});
-      return;
-    }
-    if (action === PRESS.CLOSE) {
-      setScreenOpen(false);
-    } else {
-      setCallError(null);
-      setCallState(STREAM_STATE.OPENING);
-      setMicPrompt(false);
-      // مكالمة جديدة، كلام جديد: سطور المكالمة اللي فاتت ما تظهرش عليها.
-      setTranscript([]);
-      setMicError("");
-      setAudioNote("");
-      setInterrupted((current) => afterInterrupt(current, INTERRUPT_EVENTS.CALL_START));
-      setScreenOpen(true);
-    }
-    controllerRef.current?.toggle();
-  }, [micPrompt]);
-
-  const closeScreen = React.useCallback(() => {
-    controllerRef.current?.stop();
-    setScreenOpen(false);
-  }, []);
-
-  React.useEffect(() => () => controllerRef.current?.stop(), []);
-
+  const calling = voice.calling;
+  const callError = voice.callError;
 
   // auto-grow: the textarea tracks its content height up to a ceiling
   React.useEffect(() => {
@@ -274,34 +139,6 @@ export default function Composer({ value, onChange, onSend, disabled, error, onC
 
   return (
     <div data-testid="assistant-composer" className="mx-auto w-full max-w-4xl shrink-0 bg-background px-4 pb-6 pt-2 sm:px-6">
-      <VoiceScreen
-        open={screenOpen}
-        state={callState}
-        message={callError ?? ""}
-        meter={meterRef.current}
-        transcript={transcript}
-        interrupted={interrupted}
-        note={
-          micPrompt
-            ? t("voice.mic.prompt", "اضغط على الشاشة لتشغيل الميكروفون")
-            : micError
-              ? t(`voice.mic.${micError.replace(/^mic_/, "")}`, MIC_ERROR_TEXT[micError] ?? MIC_ERROR_TEXT.mic_failed)
-              : audioNote || socketNote
-        }
-        onGesture={
-          micPrompt
-            ? async () => {
-                const resumed = await controllerRef.current?.resumeMic();
-                if (resumed) setMicPrompt(false);
-              }
-            : null
-        }
-        onClose={closeScreen}
-        onInterrupt={() => {
-          controllerRef.current?.interrupt();
-          setInterrupted((current) => afterInterrupt(current, INTERRUPT_EVENTS.INTERRUPT));
-        }}
-      />
       {error ? (
         <p data-testid="assistant-send-error" role="alert" className="mb-2 px-3 text-center text-[12.5px] text-destructive">
           {error}
@@ -381,7 +218,7 @@ export default function Composer({ value, onChange, onSend, disabled, error, onC
             <button
               type="button"
               data-testid="assistant-call"
-              onClick={toggleCall}
+              onClick={() => voice.toggleCall(threadId)}
               disabled={disabled}
               aria-pressed={calling}
               aria-label={calling ? t("salesAssistant.callStop") : t("salesAssistant.callStart")}
@@ -396,7 +233,7 @@ export default function Composer({ value, onChange, onSend, disabled, error, onC
               <button
                 type="button"
                 data-testid="assistant-interrupt"
-                onClick={() => controllerRef.current?.interrupt()}
+                onClick={() => voice.interrupt()}
                 aria-label={t("salesAssistant.callInterrupt")}
                 title={t("salesAssistant.callInterrupt")}
                 className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface hover:text-foreground"

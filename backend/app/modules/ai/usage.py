@@ -42,6 +42,22 @@ from app.modules.ai.models import AIUsage
 
 logger = logging.getLogger(__name__)
 
+#: Silent booking drops, counted in-process (M5). ``book_usage_best_effort`` used to swallow
+#: a failed booking with only a log line: the cap and the usage card quietly under-counted
+#: and nobody could tell by how much. The count is visible to the usage summary's caller
+#: through :func:`booking_drop_count`; a deployment that needs alerting reads it there.
+#: Note the residual hole this does NOT close: a booking lands in the CALLER's transaction,
+#: so a caller rollback after a successful booking still erases the ledger row. Closing
+#: that needs the booking on its own committed transaction, which would change the
+#: reservation/settlement ordering the gateway relies on — recorded as a known limitation.
+_BOOKING_DROPS = 0
+
+
+def booking_drop_count() -> int:
+    """How many best-effort usage bookings have been dropped in this process."""
+    return _BOOKING_DROPS
+
+
 #: Namespace for bucket identities. Named by URL like every other stable id this
 #: codebase derives (`app/core/secrets.py`), so the derivation is reproducible
 #: from the source alone and cannot be confused with another uuid5 family.
@@ -183,4 +199,11 @@ async def book_usage_best_effort(
             cost=cost,
         )
     except Exception:  # noqa: BLE001 — bookkeeping must not mask the caller's failure
-        logger.warning("ai.usage_unrecorded tenant=%s", tenant_id, exc_info=True)
+        global _BOOKING_DROPS
+        _BOOKING_DROPS += 1
+        logger.warning(
+            "ai.usage_unrecorded tenant=%s drops=%s",
+            tenant_id,
+            _BOOKING_DROPS,
+            exc_info=True,
+        )

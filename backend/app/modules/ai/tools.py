@@ -99,7 +99,38 @@ def get_tool(name: str) -> ToolSpec | None:
     return TOOLS.get(name)
 
 
-async def requires_approval(spec: ToolSpec, context: dict | None = None) -> bool:
+#: Money-action tools, by registered name → autonomy action. Empty today: the customer
+#: agent's tools are read-only plus handover, so no money tool exists to list. The
+#: mapping is the enforcement registry for the day one is added — and
+#: :func:`_money_action_for_tool` also matches by name pattern, so a future money
+#: tool is Confirm-first even before anyone remembers to list it here.
+MONEY_ACTION_TOOLS: dict[str, str] = {}
+
+
+def _money_action_for_tool(name: str) -> str | None:
+    """The money action a tool performs, if it performs one (registered name, else pattern)."""
+    if name in MONEY_ACTION_TOOLS:
+        return MONEY_ACTION_TOOLS[name]
+    lowered = name.lower()
+    if "refund" in lowered:
+        return "refund"
+    if "discount" in lowered:
+        return "discount"
+    if "address" in lowered:
+        return "address_change"
+    if any(
+        key in lowered for key in ("cancel_order", "change_order", "update_order", "modify_order")
+    ):
+        return "order_change"
+    return None
+
+
+async def requires_approval(
+    spec: ToolSpec,
+    context: dict | None = None,
+    *,
+    autonomy: dict | None = None,
+) -> bool:
     """§135: True when THIS call must wait for human approval before it runs.
 
     The agent runtime awaits this before executing; HIGH tools persist an
@@ -107,8 +138,20 @@ async def requires_approval(spec: ToolSpec, context: dict | None = None) -> bool
     until a user decides. LOW/MEDIUM tools run inline — MEDIUM marks
     light-touch side effects (the handover write) that are idempotent by
     design and need no human sign-off.
+
+    Money actions are Confirm-first by default (``ai.personality``): a refund,
+    order change, discount or address change requires an approval record before
+    executing unless the agent's ``autonomy`` object explicitly sets that action
+    to ``"autonomous"``. ``autonomy=None`` means Confirm-first for all of them.
     """
-    return spec.risk_level == "HIGH"
+    if spec.risk_level == "HIGH":
+        return True
+    action = _money_action_for_tool(spec.name)
+    if action is not None:
+        from app.modules.ai.personality import money_action_requires_approval
+
+        return money_action_requires_approval(autonomy, action)
+    return False
 
 
 def tool_to_openai_schema(spec: ToolSpec) -> dict:

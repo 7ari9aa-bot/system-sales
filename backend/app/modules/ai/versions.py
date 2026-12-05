@@ -176,9 +176,16 @@ class AIAgentVersionService:
                     "model",
                     "temperature",
                     "max_output_tokens",
+                    "voice_id",
+                    "memory_auto_save",
+                    "handoff_rules",
                 )
             )
             and dict(published.run_limits or {}) == dict(agent.run_limits or {})
+            and dict(published.personality or {}) == dict(agent.personality or {})
+            and dict(published.voice_settings or {}) == dict(agent.voice_settings or {})
+            and dict(published.autonomy or {}) == dict(agent.autonomy or {})
+            and list(published.channels or []) == list(agent.channels or [])
             and dict(published.tool_policy or {}) == dict(tool_policy or {})
         )
         if identical:
@@ -191,6 +198,13 @@ class AIAgentVersionService:
             version=(published.version + 1) if published is not None else 1,
             system_prompt=agent.system_prompt,
             persona_prompt=agent.persona_prompt,
+            personality=dict(agent.personality or {}),
+            voice_id=agent.voice_id,
+            voice_settings=dict(agent.voice_settings or {}),
+            autonomy=dict(agent.autonomy or {}),
+            memory_auto_save=agent.memory_auto_save,
+            handoff_rules=agent.handoff_rules,
+            channels=list(agent.channels or []) if agent.channels else None,
             model=agent.model,
             temperature=agent.temperature,
             max_output_tokens=agent.max_output_tokens,

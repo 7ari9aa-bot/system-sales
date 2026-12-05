@@ -44,7 +44,7 @@ from app.modules.ai.providers import (
     MultimodalEmbeddingProvider,
     RerankerProvider,
 )
-from app.modules.ai.usage import PLATFORM_BUCKET, book_usage_best_effort
+from app.modules.ai.usage import PLATFORM_BUCKET, AgentBucket, book_usage_best_effort
 
 # Budget management & financial guardrails (Section 42): the implementation
 # lives in budget.py; the gateway is the surface runtime, the message worker
@@ -585,9 +585,14 @@ class AIGateway:
         *,
         texts: list[str],
         run_id: UUID | None = None,
+        agent_id: UUID | AgentBucket | None = None,
         _client: Any | None = None,
     ) -> list[list[float]]:
-        """Embed texts through the tenant's 'embedding' alias (recorded too)."""
+        """Embed texts through the tenant's 'embedding' alias (recorded too).
+
+        ``agent_id`` attributes the spend to the calling agent's bucket when the caller knows
+        it; genuinely agent-less spend (knowledge ingestion) stays on PLATFORM_BUCKET.
+        """
         # §42: embeddings spend budget like chat — reserve up front so the cap
         # holds under concurrency, then settle after the call.
         estimated_tokens = sum(len(t) for t in texts) // 4
@@ -625,15 +630,19 @@ class AIGateway:
                 data_class=data_class,
                 region=region or None,
             )
-        if not egress_decision.allowed:
-            raise ValidationError(
-                f"AI embedding provider blocked by data-egress policy: {egress_decision.reason}"
-            )
 
         started = time.perf_counter()
         status = "ok"
         vectors: list[list[float]] = []
         try:
+            if not egress_decision.allowed:
+                # Inside the try on purpose: the old raise sat BEFORE it, so an egress-blocked
+                # call booked nothing but also never settled its reservation — the hold leaked
+                # until its TTL. A blocked call never reached the provider, so it books zero
+                # (refund-to-zero, like a failed chat call) and the hold is released below.
+                raise ValidationError(
+                    f"AI embedding provider blocked by data-egress policy: {egress_decision.reason}"
+                )
             # §47: embeddings hit the SAME provider as chat, so they spend the
             # SAME per-endpoint breaker (see _provider_breaker). Wrapping only
             # `chat` left a dead provider reachable through the embedding path —
@@ -653,6 +662,11 @@ class AIGateway:
             raise
         finally:
             latency_ms = int((time.perf_counter() - started) * 1000)
+            # Failed or blocked attempts book ZERO (refund-to-zero, the chat rule): the old
+            # code booked the full estimate for a call the provider never billed, so the cap
+            # and the usage card charged the shop for spend that never happened.
+            booked_tokens = estimated_tokens if status == "ok" else 0
+            booked_cost = estimated if status == "ok" else Decimal(0)
             session.add(
                 ModelCall(
                     tenant_id=tenant_id,
@@ -660,9 +674,9 @@ class AIGateway:
                     alias="embedding",
                     provider=config["provider"],
                     model=config["model"],
-                    tokens_in=estimated_tokens,
+                    tokens_in=booked_tokens,
                     tokens_out=0,
-                    cost=estimated,
+                    cost=booked_cost,
                     latency_ms=latency_ms,
                     status=status,
                 )
@@ -674,10 +688,10 @@ class AIGateway:
             await book_usage_best_effort(
                 session,
                 tenant_id,
-                agent_id=PLATFORM_BUCKET,
-                tokens_in=estimated_tokens,
+                agent_id=agent_id if agent_id is not None else PLATFORM_BUCKET,
+                tokens_in=booked_tokens,
                 tokens_out=0,
-                cost=estimated,
+                cost=booked_cost,
             )
             # §42 settle: release the hold whether the call succeeded or not.
             try:
@@ -697,6 +711,7 @@ class AIGateway:
         *,
         contents: list[MultimodalContent],
         run_id: UUID | None = None,
+        agent_id: UUID | AgentBucket | None = None,
         _client: Any | None = None,
     ) -> list[list[float]]:
         """Embed image/text contents through the vision embedding provider.
@@ -801,6 +816,10 @@ class AIGateway:
             raise
         finally:
             latency_ms = int((time.perf_counter() - started) * 1000)
+            # Refund-to-zero, like chat and embed(): an egress-blocked or failed vision
+            # call never reached the provider, so it books no tokens and no cost.
+            booked_tokens = estimated_tokens if status == "ok" else 0
+            booked_cost = estimated if status == "ok" else Decimal(0)
             session.add(
                 ModelCall(
                     tenant_id=tenant_id,
@@ -808,9 +827,9 @@ class AIGateway:
                     alias="vision_embedding",
                     provider=provider,
                     model=model,
-                    tokens_in=estimated_tokens,
+                    tokens_in=booked_tokens,
                     tokens_out=0,
-                    cost=estimated,
+                    cost=booked_cost,
                     latency_ms=latency_ms,
                     status=status,
                 )
@@ -820,10 +839,10 @@ class AIGateway:
             await book_usage_best_effort(
                 session,
                 tenant_id,
-                agent_id=PLATFORM_BUCKET,
-                tokens_in=estimated_tokens,
+                agent_id=agent_id if agent_id is not None else PLATFORM_BUCKET,
+                tokens_in=booked_tokens,
                 tokens_out=0,
-                cost=estimated,
+                cost=booked_cost,
             )
             try:
                 await asyncio.shield(settle_reservation(session, reservation_id))
@@ -844,6 +863,7 @@ class AIGateway:
         documents: list[dict[str, str]],
         top_n: int | None = None,
         run_id: UUID | None = None,
+        agent_id: UUID | AgentBucket | None = None,
         _client: Any | None = None,
     ) -> list:
         """Rerank through the reranker provider under the same governance.
@@ -905,6 +925,10 @@ class AIGateway:
             raise
         finally:
             latency_ms = int((time.perf_counter() - started) * 1000)
+            # Refund-to-zero, like chat and embed(): an egress-blocked or failed rerank
+            # never reached the provider, so it books no tokens and no cost.
+            booked_tokens = estimated_tokens if status == "ok" else 0
+            booked_cost = estimated if status == "ok" else Decimal(0)
             session.add(
                 ModelCall(
                     tenant_id=tenant_id,
@@ -912,9 +936,9 @@ class AIGateway:
                     alias="vision_rerank",
                     provider=provider,
                     model=model,
-                    tokens_in=estimated_tokens,
+                    tokens_in=booked_tokens,
                     tokens_out=0,
-                    cost=estimated,
+                    cost=booked_cost,
                     latency_ms=latency_ms,
                     status=status,
                 )
@@ -924,10 +948,10 @@ class AIGateway:
             await book_usage_best_effort(
                 session,
                 tenant_id,
-                agent_id=PLATFORM_BUCKET,
-                tokens_in=estimated_tokens,
+                agent_id=agent_id if agent_id is not None else PLATFORM_BUCKET,
+                tokens_in=booked_tokens,
                 tokens_out=0,
-                cost=estimated,
+                cost=booked_cost,
             )
             try:
                 await asyncio.shield(settle_reservation(session, reservation_id))
