@@ -58,6 +58,35 @@ class Agent(TenantMixin, TimestampMixin, WorkspaceScopeMixin, VersionMixin, Base
     # merchant edits their store's voice without ever touching the rules.
     system_prompt: Mapped[str | None] = mapped_column(Text)
     persona_prompt: Mapped[str | None] = mapped_column(Text)
+    # Structured personality (one object feeding voice AND text): tone preset, warmth /
+    # enthusiasm / emoji toggles, answer length, nickname, free-text instructions
+    # (max 5000 chars, validated in app/modules/ai/personality.py). ``persona_prompt``
+    # stays as the composed legacy field; the runtime renders ``personality`` into
+    # instructions and appends ``persona_prompt`` as custom instructions.
+    personality: Mapped[dict] = mapped_column(JSONB, server_default="{}")
+    # Per-agent voice: the store assistant and the reply agent may sound different.
+    # NULL means the tenant default (``marin``). Validated against the GPT-Live
+    # catalog in the voice layer at session open; the agents API only checks shape.
+    voice_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Voice behaviour in plain words: speed slow|normal|fast, auto_play, background
+    # (keep the call alive while the owner works elsewhere), allow_interruptions.
+    voice_settings: Mapped[dict] = mapped_column(JSONB, server_default="{}")
+    # Reply-agent autonomy, per money action: {"refund": "confirm"|"autonomous", ...}.
+    # Absent means Confirm-first for every money action (refund, order change,
+    # discount, address change) — the implemented default, pending owner confirmation.
+    autonomy: Mapped[dict] = mapped_column(JSONB, server_default="{}")
+    # Per-agent memory auto-save (Agent Settings > Memory; assistant only in the
+    # UI). NULL means "inherit the tenant toggle" (OwnerMemorySettings.auto_save,
+    # ON by default). A per-agent False turns extraction off for this agent only
+    # without touching the tenant default the other agent uses.
+    memory_auto_save: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # Handoff rules (Agent Settings > Behaviour): the owner's words for when the
+    # agent stops and hands the conversation to a human. Free text (the page is
+    # a textarea, max 5000 chars); composed into the runtime system prompt.
+    handoff_rules: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Channels the agent replies on (Agent Settings > Channels): a JSONB list of
+    # slugs from personality.CHANNEL_SLUGS. NULL/empty means ALL channels.
+    channels: Mapped[list | None] = mapped_column(JSONB, nullable=True)
     temperature: Mapped[float] = mapped_column(Numeric(3, 2), default=0.7, server_default="0.7")
     max_output_tokens: Mapped[int | None] = mapped_column()
     # Per-agent execution guardrails; omitted keys use runtime defaults.
@@ -136,6 +165,14 @@ class AgentVersion(TenantMixin, TimestampMixin, Base):
     version: Mapped[int] = mapped_column(default=1, server_default="1")
     system_prompt: Mapped[str | None] = mapped_column(Text)
     persona_prompt: Mapped[str | None] = mapped_column(Text)
+    # Mirrors of the agent row, snapshot at publish time (see Agent.personality etc.).
+    personality: Mapped[dict] = mapped_column(JSONB, server_default="{}")
+    voice_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    voice_settings: Mapped[dict] = mapped_column(JSONB, server_default="{}")
+    autonomy: Mapped[dict] = mapped_column(JSONB, server_default="{}")
+    memory_auto_save: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    handoff_rules: Mapped[str | None] = mapped_column(Text, nullable=True)
+    channels: Mapped[list | None] = mapped_column(JSONB, nullable=True)
     model: Mapped[str | None] = mapped_column(String(127))
     temperature: Mapped[float] = mapped_column(Numeric(3, 2), default=0.7, server_default="0.7")
     max_output_tokens: Mapped[int | None] = mapped_column()
@@ -914,6 +951,9 @@ class OwnerMemorySettings(TenantMixin, Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
     enabled: Mapped[bool] = mapped_column(Boolean, server_default="true", nullable=False)
+    # Auto-save: the post-turn extraction step may propose inferred memories. ON by default;
+    # off means the assistant only keeps what the owner explicitly asked it to remember.
+    auto_save: Mapped[bool] = mapped_column(Boolean, server_default="true", nullable=False)
     # Period keys of habit suggestions the owner said no to (fixed names, never free text).
     dismissed_habits: Mapped[list] = mapped_column(
         JSONB, server_default=text("'[]'::jsonb"), nullable=False

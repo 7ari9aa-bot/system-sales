@@ -1,0 +1,196 @@
+/** Agent Settings data: the two agents, their defaults, and the API calls the
+ *  settings page makes. The shared contract with the backend implementer:
+ *
+ *    GET  /ai/agents            -> [{id, kind, name, version, voice_id,
+ *                                   voice_settings, personality, ...}]
+ *    PATCH /ai/agents/{id}      (If-Match: "<version>") accepts voice_id,
+ *                                   voice_settings {speed, auto_play, background,
+ *                                   allow_interruptions}, personality {tone_preset,
+ *                                   warmth, enthusiasm, emoji, answer_length,
+ *                                   nickname, custom_instructions}, autonomy
+ *                                   {refund, order_change, discount, address_change}
+ *    GET  /voice/voices        -> [{id, label, language, region, presentation}]
+ *    POST /voice/voices/{id}/preview -> audio/*, or {audio_url}
+ *
+ *  The tone presets and autonomy modes below are the backend validator's own
+ *  enums (backend/app/modules/ai/personality.py): sending anything else is a
+ *  422, so the frontend list MUST stay in step with that file.
+ *
+ *  Not every section the page shows has a backend field yet: memory_auto_save,
+ *  handoff_rules and channels are dropped by the server (Pydantic ignores
+ *  unknown fields) and the save-verification below reports them as unstored
+ *  instead of pretending they persisted. Per-agent language has no backend
+ *  field either, so the page does not offer it.
+ *
+ *  The backend for the new fields is landing in parallel. Two honest guards:
+ *  `supportsAgentConfig` probes the rows the server actually returned — if the
+ *  server does not carry voice_id/personality yet, the page says so and does not
+ *  pretend a save persisted. `loadVoices` falls back to the published catalog in
+ *  voiceCatalog.js when GET /voice/voices is not there yet.
+ */
+
+import { api, apiUrl } from "./api";
+import { DEFAULT_VOICE_ID, VOICE_CATALOG, normalizeVoice } from "@/voice/voiceCatalog";
+
+export const AGENT_KINDS = Object.freeze({
+  reply: "customer",
+  assistant: "sales_intelligence",
+});
+
+export const TONE_PRESETS = ["default", "professional", "friendly", "candid", "quirky", "efficient", "cynical"];
+export const ANSWER_LENGTHS = ["concise", "standard", "thorough"];
+export const CHARACTER_LEVELS = ["more", "default", "less"];
+export const VOICE_SPEEDS = ["slow", "normal", "fast"];
+export const AUTONOMY_ACTIONS = ["refund", "order_change", "discount", "address_change"];
+export const AUTONOMY_MODES = ["confirm", "autonomous"];
+export const CHANNEL_OPTIONS = ["whatsapp", "instagram", "messenger", "telegram", "webchat"];
+export const PERSONALITY_MAX_CHARS = 5000;
+
+/** The decisions HAMED already made: structured personality, voice per agent with
+ *  marin as the default, Confirm-first for money actions, memory auto-save on. */
+export function defaultPersonality() {
+  return {
+    tone_preset: "friendly",
+    warmth: "default",
+    enthusiasm: "default",
+    emoji: "default",
+    answer_length: "standard",
+    nickname: "",
+    custom_instructions: "",
+  };
+}
+
+export function defaultVoiceSettings() {
+  return { speed: "normal", auto_play: true, background: true, allow_interruptions: true };
+}
+
+export function defaultAutonomy() {
+  return {
+    refund: "confirm",
+    order_change: "confirm",
+    discount: "confirm",
+    address_change: "confirm",
+  };
+}
+
+export function normalizePersonality(raw) {
+  const base = defaultPersonality();
+  if (!raw || typeof raw !== "object") return base;
+  return {
+    tone_preset: TONE_PRESETS.includes(raw.tone_preset) ? raw.tone_preset : base.tone_preset,
+    warmth: CHARACTER_LEVELS.includes(raw.warmth) ? raw.warmth : base.warmth,
+    enthusiasm: CHARACTER_LEVELS.includes(raw.enthusiasm) ? raw.enthusiasm : base.enthusiasm,
+    emoji: CHARACTER_LEVELS.includes(raw.emoji) ? raw.emoji : base.emoji,
+    answer_length: ANSWER_LENGTHS.includes(raw.answer_length) ? raw.answer_length : base.answer_length,
+    nickname: typeof raw.nickname === "string" ? raw.nickname : "",
+    custom_instructions: typeof raw.custom_instructions === "string" ? raw.custom_instructions : "",
+  };
+}
+
+export function normalizeVoiceSettings(raw) {
+  const base = defaultVoiceSettings();
+  if (!raw || typeof raw !== "object") return base;
+  return {
+    speed: VOICE_SPEEDS.includes(raw.speed) ? raw.speed : base.speed,
+    auto_play: typeof raw.auto_play === "boolean" ? raw.auto_play : base.auto_play,
+    background: typeof raw.background === "boolean" ? raw.background : base.background,
+    allow_interruptions:
+      typeof raw.allow_interruptions === "boolean" ? raw.allow_interruptions : base.allow_interruptions,
+  };
+}
+
+export function normalizeAutonomy(raw) {
+  const base = defaultAutonomy();
+  if (!raw || typeof raw !== "object") return base;
+  const out = { ...base };
+  for (const action of AUTONOMY_ACTIONS) {
+    if (AUTONOMY_MODES.includes(raw[action])) out[action] = raw[action];
+  }
+  return out;
+}
+
+/** Does the server row carry the new agent-config fields? Until the backend lands
+ *  them, GET /ai/agents returns rows without voice_id/personality, and a PATCH
+ *  would silently drop the new fields (Pydantic ignores unknown fields). */
+export function supportsAgentConfig(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  return list.some((row) => row && ("voice_id" in row || "personality" in row || "voice_settings" in row));
+}
+
+export async function loadAgents(apiFn = api) {
+  const rows = await apiFn("/ai/agents");
+  return Array.isArray(rows) ? rows : [];
+}
+
+export function agentByKind(rows, kind) {
+  return (Array.isArray(rows) ? rows : []).find((row) => row?.kind === kind) ?? null;
+}
+
+/** The server voice list when it answers; the published catalog when it does not
+ *  (404 / not built yet). `fromServer` tells the picker which one it is showing. */
+export async function loadVoices(apiFn = api) {
+  try {
+    const rows = await apiFn("/voice/voices");
+    const voices = (Array.isArray(rows) ? rows : []).map(normalizeVoice).filter(Boolean);
+    if (voices.length > 0) return { voices, fromServer: true };
+  } catch {
+    /* the endpoint is not there yet — the published catalog below is the fallback */
+  }
+  return { voices: [...VOICE_CATALOG], fromServer: false };
+}
+
+/** PATCH one agent with optimistic concurrency. Returns the updated row the
+ *  server sent back, so the caller can read the new version off it. */
+export async function patchAgent(apiFn, agent, body) {
+  return apiFn(`/ai/agents/${agent.id}`, {
+    method: "PATCH",
+    body,
+    headers: { "If-Match": `"${agent.version}"` },
+  });
+}
+
+/** A voice preview: POST /voice/voices/{id}/preview. The server answers with raw
+ *  audio or {audio_url}; either way the caller gets a playable URL (an object URL
+ *  for raw audio, which the caller must revoke) or null when the server has no
+ *  preview for this voice yet. */
+export async function fetchVoicePreviewUrl(id, { fetchImpl = fetch } = {}) {
+  const response = await fetchImpl(apiUrl(`/voice/voices/${encodeURIComponent(id)}/preview`), {
+    method: "POST",
+    credentials: "include",
+  });
+  if (!response.ok) return null;
+  const type = response.headers?.get?.("content-type") ?? "";
+  if (type.includes("audio/")) {
+    const blob = await response.blob();
+    return URL.createObjectURL(blob);
+  }
+  let data = null;
+  try {
+    data = await response.json();
+  } catch {
+    return null;
+  }
+  if (data && typeof data.audio_url === "string" && data.audio_url) return data.audio_url;
+  return null;
+}
+
+/** The memory_updated list a chat turn carries: [{id, content}]. Empty when the
+ *  turn saved nothing — the notice only renders for a non-empty list. */
+export function memoryUpdatedOf(message) {
+  const list = message?.memory_updated;
+  if (!Array.isArray(list)) return [];
+  return list.filter((item) => item && typeof item.content === "string" && item.content.trim());
+}
+
+/** Subset check for save verification: every key the section sent must be
+ *  present with the same value in the re-read row. Extra keys the server adds
+ *  (defaults, versions) do not count against it. */
+export function matchesSubset(stored, sent) {
+  if (sent === undefined) return true;
+  if (stored === undefined || stored === null) return false;
+  if (typeof sent !== "object" || sent === null) return stored === sent;
+  if (typeof stored !== "object" || stored === null) return false;
+  return Object.keys(sent).every((key) => matchesSubset(stored[key], sent[key]));
+}
+
+export { DEFAULT_VOICE_ID };

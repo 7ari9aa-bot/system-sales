@@ -502,6 +502,11 @@ async def run_chat_turn(session, ctx, thread, *, on_delta=None) -> AIChatMessage
             assistant_id,
             type(exc).__name__,
         )
+        # UX HIGH: a failed turn used to land with no summary, so the panel's "why" block —
+        # gated on a summary existing — showed no plain reason at all. Write the failure
+        # summary BEFORE marking the row failed: the append only lands while it is
+        # still ``generating``.
+        await chat_trace.finish_failed_for(ctx.tenant_id, assistant_id, exc, phases)
         await _mark_turn_failed(session, ctx.tenant_id, thread, assistant_id)
         raise _owner_facing_failure(exc) from exc
 
@@ -528,6 +533,35 @@ async def run_chat_turn(session, ctx, thread, *, on_delta=None) -> AIChatMessage
     # or backgrounding the non-essential work «Make your users wait less», so the label is written
     # after the reply is delivered, in its own session, and failing to write it changes nothing.
     phases["save"] = int((time.perf_counter() - _mark) * 1000)
+    # Post-turn memory extraction (B6): at most one proposed memory, written via
+    # OwnerMemoryService (source="inferred", same validation as an explicit save),
+    # gated on the auto-save toggle. Never fails the turn: any problem leaves
+    # ``memory_updated`` empty and the answer stands. The list rides on the message
+    # as a transient attribute — ``MessageOut.memory_updated`` is the contract the
+    # frontend reads for the "Memory updated" notice.
+    memory_updated: list[dict] = []
+    try:
+        # COMMIT above ended the transaction-local RLS binding; re-bind first.
+        await bind_tenant(session, ctx.tenant_id)
+        from app.modules.ai.memory_extract import extract_memories
+
+        memory_updated = await extract_memories(
+            session,
+            ctx.tenant_id,
+            getattr(getattr(ctx, "user", None), "id", None),
+            question=user_row.content,
+            answer=result.answer,
+            agent_id=thread.agent_id,
+        )
+        await session.commit()
+    except Exception:  # noqa: BLE001 — extraction is a nicety; the answer stands
+        logger.warning("chat_turn.memory_extract_failed thread=%s", thread.id, exc_info=True)
+        memory_updated = []
+        try:
+            await session.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+    assistant.memory_updated = memory_updated
     _schedule_title_upgrade(ctx, thread, user_row)
     return assistant
 

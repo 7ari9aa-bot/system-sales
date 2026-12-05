@@ -79,6 +79,7 @@ class OwnerNoteOut(BaseModel):
 
 class OwnerMemoryOut(BaseModel):
     enabled: bool
+    auto_save: bool
     notes: list[OwnerNoteOut]
     max_notes: int
     max_chars: int
@@ -97,6 +98,15 @@ class OwnerMemoryEnabledIn(BaseModel):
 
 class OwnerMemoryEnabledOut(BaseModel):
     enabled: bool
+
+
+class OwnerMemoryAutoSaveIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    auto_save: bool
+
+
+class OwnerMemoryAutoSaveOut(BaseModel):
+    auto_save: bool
 
 
 class OwnerMemoryRemovedOut(BaseModel):
@@ -147,6 +157,7 @@ async def get_owner_memory(ctx: AnalyticsCtx) -> OwnerMemoryOut:
     svc = _service(ctx)
     return OwnerMemoryOut(
         enabled=await svc.is_enabled(),
+        auto_save=await svc.is_auto_save_enabled(),
         # newest first on the screen; the service lists oldest first (chat numbers them 1, 2, 3)
         notes=[_note(r) for r in reversed(await svc.list_active())],
         max_notes=MAX_ACTIVE_MEMORIES,
@@ -197,6 +208,16 @@ async def set_owner_memory_enabled(
 ) -> OwnerMemoryEnabledOut:
     await _service(ctx).set_enabled(body.enabled)
     return OwnerMemoryEnabledOut(enabled=body.enabled)
+
+
+@router.put("/owner-memory/auto-save", response_model=OwnerMemoryAutoSaveOut)
+async def set_owner_memory_auto_save(
+    body: OwnerMemoryAutoSaveIn, ctx: AnalyticsCtx
+) -> OwnerMemoryAutoSaveOut:
+    """The auto-save toggle: off means the post-turn extraction never saves (explicit
+    "remember" still works). ON by default."""
+    await _service(ctx).set_auto_save(body.auto_save)
+    return OwnerMemoryAutoSaveOut(auto_save=body.auto_save)
 
 
 @router.patch("/owner-memory/{note_id}", response_model=OwnerNoteOut)

@@ -114,6 +114,13 @@ async def create_agent(ctx: SettingsCtx, body: AgentCreateRequest) -> AgentOut:
         # Merchant-owned store voice: stored verbatim, no base merge — the
         # runtime composes base first, persona last.
         persona_prompt=(body.persona_prompt or "").strip() or None,
+        personality=dict(body.personality or {}),
+        voice_id=(body.voice_id or "").strip() or None,
+        voice_settings=dict(body.voice_settings or {}),
+        autonomy=dict(body.autonomy or {}),
+        memory_auto_save=body.memory_auto_save,
+        handoff_rules=body.handoff_rules,
+        channels=list(body.channels) if body.channels else None,
         description=body.description or defn.description,
     )
     ctx.session.add(agent)

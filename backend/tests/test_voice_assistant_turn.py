@@ -47,13 +47,20 @@ def wired(monkeypatch):
 
     async def fake_ensure_thread(session, ctx, session_id):
         seen["threads"].append(session_id)
+        # The real ensure_session_thread returns the thread's UUID, not the row
+        # (that mismatch used to crash every live voice turn — see the regression
+        # test below). The turn resolves the id to the row via get_thread.
+        return THREAD
+
+    async def fake_get_thread(session, ctx, thread_id):
+        assert thread_id == THREAD
         return _thread()
 
     async def fake_append(session, ctx, thread, content, idempotency_key=None):
         seen["appended"].append((thread.id, content, idempotency_key))
         return SimpleNamespace(id=uuid.uuid4(), sequence_no=1), True
 
-    async def fake_run_chat_turn(session, ctx, thread):
+    async def fake_run_chat_turn(session, ctx, thread, on_delta=None):
         seen["runtime"].append(thread.id)
         return SimpleNamespace(
             id=uuid.uuid4(), thread_id=thread.id, content="أيوه، الأوردر اتشحن", status="completed"
@@ -63,6 +70,7 @@ def wired(monkeypatch):
         return None
 
     monkeypatch.setattr(assistant_turn, "ensure_session_thread", fake_ensure_thread)
+    monkeypatch.setattr(assistant_turn.chat_service, "get_thread", fake_get_thread)
     monkeypatch.setattr(assistant_turn.chat_service, "append_user_message", fake_append)
     monkeypatch.setattr(assistant_turn, "bind_tenant", fake_bind)
     monkeypatch.setattr("app.modules.ai.chat.turns.run_chat_turn", fake_run_chat_turn)
@@ -117,3 +125,103 @@ async def test_a_replayed_key_returns_the_existing_answer_instead_of_a_second_ca
     assert result.content == "الرد الأول"
     assert result.modality == LIVE_VOICE
     assert wired["runtime"] == []
+
+
+# ── Regression: live voice turns crashed before any model call (2026-12-05) ──
+
+
+async def test_live_voice_turn_resolves_the_session_thread_id_to_a_row(db, tenant_ctx, monkeypatch):
+    """Regression for the live bug HAMED reported 2026-12-05 ~18:08 EET.
+
+    ``ensure_session_thread`` returns the thread's UUID, but ``run_voice_turn``
+    passed that UUID to ``append_user_message`` as the thread row. Every spoken
+    turn died at the advisory lock with ``AttributeError: 'UUID' object has no
+    attribute 'id'`` — before any model call, before any tool — so the voice
+    agent could never reach any store data and every question got the failure
+    note. Production logs showed the same traceback on four delegations in two
+    minutes (Northflank system-sales logs, 2026-12-05 16:05–16:07 UTC).
+
+    This test uses the REAL ``ensure_session_thread`` (no stub): without the
+    fix it fails with that AttributeError; with it the turn runs and the
+    transcript lands in the session's thread.
+    """
+    from sqlalchemy import select
+
+    from app.modules.ai.assistant.contracts import AssistantTurnResult
+    from app.modules.ai.assistant.service import AssistantTurnService
+    from app.modules.ai.models import AIChatMessage
+    from app.modules.voice.domain.models import VoiceSessionRow
+    from tests.test_si_agent import _seed
+
+    await _seed(db, tenant_ctx.tenant_id)
+    session_id = uuid.uuid4()
+    db.add(
+        VoiceSessionRow(
+            id=session_id,
+            tenant_id=tenant_ctx.tenant_id,
+            principal_type="merchant_user",
+            principal_id=tenant_ctx.user.id,
+            persona="merchant_assistant",
+            channel="web_voice",
+            state="active",
+            authentication_level=1,
+            scopes=["analytics:read"],
+            trace_id="t-bug1",
+        )
+    )
+    await db.flush()
+
+    # The stubbed runtime's answer row must exist: record_voice_turn links the
+    # turn to it by FK, and a made-up id would fail the insert, not the turn.
+    from app.modules.voice.application.session_thread import ensure_session_thread
+
+    thread_id = await ensure_session_thread(db, tenant_ctx, session_id=session_id)
+    answer_row = AIChatMessage(
+        tenant_id=tenant_ctx.tenant_id,
+        thread_id=thread_id,
+        sequence_no=2,
+        role="assistant",
+        status="completed",
+        content="المبيعات صفر.",
+    )
+    db.add(answer_row)
+    await db.flush()
+
+    async def fake_run(self, session, ctx, thread, turn, on_delta=None):
+        return AssistantTurnResult(
+            thread_id=thread.id,
+            agent_id=thread.agent_id,
+            assistant_message_id=answer_row.id,
+            content="المبيعات صفر.",
+            status="completed",
+            modality=LIVE_VOICE,
+            message=None,
+        )
+
+    monkeypatch.setattr(AssistantTurnService, "run", fake_run)
+
+    result = await assistant_turn.run_voice_turn(
+        db, tenant_ctx, session_id=session_id, text="كام مبيعات الشهر؟"
+    )
+
+    assert result.content == "المبيعات صفر."
+    assert result.modality == LIVE_VOICE
+    rows = (
+        (
+            await db.execute(
+                select(AIChatMessage).where(
+                    AIChatMessage.thread_id == result.thread_id,
+                    AIChatMessage.role == "user",
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(rows) == 1
+    assert rows[0].content == "كام مبيعات الشهر؟"
+    # The turn landed in the thread the voice session owns, not a second one.
+    session_row = (
+        await db.execute(select(VoiceSessionRow).where(VoiceSessionRow.id == session_id))
+    ).scalar_one()
+    assert session_row.ai_chat_thread_id == result.thread_id

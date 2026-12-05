@@ -224,6 +224,35 @@ describe("startBrowserCall", () => {
     expect(() => call.interrupt()).not.toThrow();
   });
 
+  it("mute holds mic audio in the browser without ending the call", async () => {
+    const socket = fakeSocket();
+    const mic = fakeMic();
+    const player = fakePlayer();
+
+    const call = await startBrowserCall({
+      sessionId: SESSION,
+      apiFn: ticketOk,
+      wsFactory: async () => socket,
+      micFactory: () => mic,
+      playerFactory: () => player,
+    });
+
+    expect(call.muted).toBe(false);
+    mic.onChunk(new ArrayBuffer(8));
+    expect(socket.sent).toHaveLength(1);
+
+    call.mute(true);
+    expect(call.muted).toBe(true);
+    mic.onChunk(new ArrayBuffer(8));
+    expect(socket.sent).toHaveLength(1); // held back, not sent
+    expect(mic.stop).not.toHaveBeenCalled();
+    expect(socket.close).not.toHaveBeenCalled();
+
+    call.mute(false);
+    mic.onChunk(new ArrayBuffer(8));
+    expect(socket.sent).toHaveLength(2);
+  });
+
   it("sends mic audio and plays what comes back, then closes everything once", async () => {
     const socket = fakeSocket();
     const mic = fakeMic();
@@ -600,8 +629,8 @@ describe("the words on the call screen", () => {
     socket.onmessage({ data: JSON.stringify({ type: "transcript", role: "assistant", text: "اتباع 12 قميص." }) });
 
     expect(heard).toEqual([
-      { role: "user", text: "كام قميص اتباع النهاردة؟" },
-      { role: "assistant", text: "اتباع 12 قميص." },
+      { role: "user", text: "كام قميص اتباع النهاردة؟", status: "final" },
+      { role: "assistant", text: "اتباع 12 قميص.", status: "final" },
     ]);
     // إطار نصي مش صوت: ما يتشغّلش ولا بيتحسب في عدّاد الحزم.
     expect(player.play).not.toHaveBeenCalled();
@@ -617,7 +646,22 @@ describe("the words on the call screen", () => {
     expect(parseTranscriptFrame(JSON.stringify({ type: "transcript", role: "user", text: " أيوه " }))).toEqual({
       role: "user",
       text: "أيوه",
+      status: "final",
     });
+  });
+
+  it("marks a partial caption as interim, never as a finished line", () => {
+    expect(
+      parseTranscriptFrame(JSON.stringify({ type: "transcript", status: "partial", role: "user", text: "كام مبي" })),
+    ).toEqual({ role: "user", text: "كام مبي", status: "partial" });
+    expect(
+      parseTranscriptFrame(JSON.stringify({ type: "transcript", status: "final", role: "assistant", text: "تمام." })),
+    ).toEqual({ role: "assistant", text: "تمام.", status: "final" });
+    // A frame with no status is a completed turn, the only kind the server
+    // sent before partials existed.
+    expect(
+      parseTranscriptFrame(JSON.stringify({ type: "transcript", role: "user", text: "أيوه" })).status,
+    ).toBe("final");
   });
 });
 

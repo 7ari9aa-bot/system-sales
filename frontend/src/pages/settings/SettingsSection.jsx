@@ -782,7 +782,7 @@ export default function SettingsSection({ section }) {
           loadingKey="settings.ai.analyticsAgent.loading"
           loadErrorKey="settings.ai.analyticsAgent.loadError"
           footerKey="settings.ai.analyticsAgent.whereToEdit"
-          filter={(r) => r.kind === "analytics"}
+          filter={(r) => r.kind === "sales_intelligence"}
           columns={[
             { key: "name" },
             { key: "model", kind: "num" },

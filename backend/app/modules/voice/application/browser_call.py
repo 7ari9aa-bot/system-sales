@@ -60,9 +60,36 @@ async def build_browser_call(
         provider,
         delegations,
         audio_sink=_sync_sink(send_audio),
+        on_partial_transcript=_partial_sender(send_transcript),
     )
     await loop.start(voice_session_id=session_id, config=config or {})
     return loop
+
+
+async def _partial(send_transcript: TranscriptSender | None, role: str, text: str) -> None:
+    """Hand one interim caption to the browser. Never fails the call.
+
+    The frame carries ``status: "partial"`` so the UI renders it as a live caption,
+    never as a saved message. Partials go over the socket only — nothing here
+    writes to the thread; ``transcript_sync`` remains the only writer of final turns.
+    """
+    if send_transcript is None or not (text or "").strip():
+        return
+    try:
+        await send_transcript(
+            {"type": "transcript", "status": "partial", "role": role, "text": text}
+        )
+    except Exception:  # noqa: BLE001 - the answer matters more than the caption
+        logger.debug("voice.partial_transcript_send_failed role=%s", role, exc_info=True)
+
+
+def _partial_sender(send_transcript: TranscriptSender | None):
+    """The loop's partial callback, bound to this call's socket sender (or None)."""
+
+    async def send(role: str, text: str) -> None:
+        await _partial(send_transcript, role, text)
+
+    return send
 
 
 async def _tell(send_transcript: TranscriptSender | None, role: str, text: str) -> None:
@@ -76,7 +103,7 @@ async def _tell(send_transcript: TranscriptSender | None, role: str, text: str) 
     if send_transcript is None or not (text or "").strip():
         return
     try:
-        await send_transcript({"type": "transcript", "role": role, "text": text})
+        await send_transcript({"type": "transcript", "status": "final", "role": role, "text": text})
     except Exception:  # noqa: BLE001 - the answer matters more than the caption
         logger.debug("voice.transcript_send_failed role=%s", role, exc_info=True)
 

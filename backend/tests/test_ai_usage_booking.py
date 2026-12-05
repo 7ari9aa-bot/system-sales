@@ -6,7 +6,8 @@ embeddings, reranks, the chat-title call, the image-kind classification — went
 gateway's budget reservation and were then settled without ever landing in ``ai_usage``. That
 spend was invisible to the cap and to the owner: a tenant could burn embedding/vision money
 past its limit while the usage card showed only chat. These tests pin the booking at each
-call site, including the failed-call case (the provider billed the attempt either way).
+call site, including the failed-call case, which books ZERO (refund-to-zero, the chat rule —
+a provider that never billed the attempt must not be charged to the cap).
 """
 
 from __future__ import annotations
@@ -146,6 +147,9 @@ async def test_embed_books_its_spend_into_ai_usage(db, tenant_ctx, monkeypatch):
 
 
 async def test_embed_books_its_spend_even_when_the_provider_fails(db, tenant_ctx, monkeypatch):
+    """Refund-to-zero (review COST M2): a failed attempt books NO tokens and NO cost —
+    the chat rule. The attempt itself is still recorded (model_calls=1), so the
+    ledger shows the call happened without charging the shop for unbilled spend."""
     tenant_id = tenant_ctx.tenant_id
     monkeypatch.setattr(ai_gateway, "get_settings", lambda: _StubSettings())
     monkeypatch.setattr("app.modules.ai.providers.assert_provider_base_url", lambda url: url)
@@ -161,4 +165,7 @@ async def test_embed_books_its_spend_even_when_the_provider_fails(db, tenant_ctx
 
     rows = await _usage_rows(db, tenant_id)
     assert len(rows) == 1
-    assert rows[0].tokens_in == len("any text") // 4
+    assert rows[0].tokens_in == 0
+    assert rows[0].tokens_out == 0
+    assert rows[0].cost == 0
+    assert rows[0].model_calls == 1

@@ -1,0 +1,180 @@
+/** Agent Settings — one page for both agents, in the order the owner thinks in:
+ *  Identity → Personality → Voice → Memory → Behaviour & limits → Channels/tools,
+ *  with developer diagnostics in a bottom "Advanced (developer)" collapsible.
+ *
+ *  This beats the old scatter (memory + response speed on the chat page, a
+ *  read-only AI console, nine governance pages that looped back to a console with
+ *  no editor): the owner never hunts across pages, and voice sits on the same
+ *  page as personality instead of in a separate tab.
+ *
+ *  The 9 read-only /settings/ai/:page governance views stay as they are — the
+ *  later settings-system session owns them — and this page links back to the AI
+ *  console at the bottom.
+ *
+ *  Saving is verified, not assumed: after a PATCH the page re-reads the agent
+ *  and checks the fields it sent came back. Until the backend lands the new
+ *  agent-config fields, the page says so up top and the Save buttons stay
+ *  disabled, instead of pretending a save persisted.
+ */
+
+import React from "react";
+import { Link } from "react-router-dom";
+import { Sparkles, TriangleAlert } from "lucide-react";
+import { useT } from "@/lib/i18n";
+import { api } from "@/lib/api";
+import {
+  AGENT_KINDS,
+  agentByKind,
+  loadAgents,
+  loadVoices,
+  matchesSubset,
+  patchAgent,
+  supportsAgentConfig,
+} from "@/lib/agentSettings";
+import { voiceById } from "@/voice/voiceCatalog";
+import IdentitySection from "@/components/settings/agents/IdentitySection";
+import PersonalitySection from "@/components/settings/agents/PersonalitySection";
+import VoiceSection from "@/components/settings/agents/VoiceSection";
+import MemorySection from "@/components/settings/agents/MemorySection";
+import BehaviourSection from "@/components/settings/agents/BehaviourSection";
+import ChannelsSection from "@/components/settings/agents/ChannelsSection";
+import AdvancedSection from "@/components/settings/agents/AdvancedSection";
+
+export default function AgentSettings() {
+  const t = useT();
+  const [agents, setAgents] = React.useState(null);
+  const [loadError, setLoadError] = React.useState("");
+  const [voices, setVoices] = React.useState([]);
+  const [voicesFromServer, setVoicesFromServer] = React.useState(false);
+  const [tab, setTab] = React.useState("assistant");
+
+  const load = React.useCallback(async () => {
+    setLoadError("");
+    try {
+      const rows = await loadAgents();
+      setAgents(rows);
+    } catch (err) {
+      setLoadError(err?.message || "");
+      setAgents([]);
+    }
+    try {
+      const { voices: list, fromServer } = await loadVoices();
+      setVoices(list);
+      setVoicesFromServer(fromServer);
+    } catch {
+      setVoices([]);
+      setVoicesFromServer(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    load();
+  }, [load]);
+
+  const canSave = agents !== null && supportsAgentConfig(agents);
+  const agent = agentByKind(agents ?? [], AGENT_KINDS[tab]);
+
+  const saveSection = async (body) => {
+    if (!agent) throw new Error(t("agentSettings.noAgent"));
+    const updated = await patchAgent(api, agent, body);
+    // Verify the server stored what was sent: re-read the agent and compare.
+    let fresh = null;
+    try {
+      fresh = await api(`/ai/agents/${agent.id}`);
+    } catch {
+      fresh = null;
+    }
+    if (!fresh || typeof fresh !== "object" || !fresh.id) {
+      const rows = await loadAgents();
+      setAgents(rows);
+      fresh = agentByKind(rows, agent.kind) ?? updated ?? null;
+    } else {
+      setAgents((rows) => (rows || []).map((row) => (row.id === agent.id ? { ...row, ...fresh } : row)));
+    }
+    const unstored = Object.keys(body).filter((key) => !matchesSubset(fresh?.[key], body[key]));
+    return { unstored };
+  };
+
+  return (
+    <div data-testid="agent-settings" className="mx-auto w-full max-w-3xl space-y-4 pb-10">
+      <header>
+        <h1 className="flex items-center gap-2 text-[19px] font-semibold">
+          <Sparkles className="h-5 w-5 text-primary" />
+          {t("settings.agents.title")}
+        </h1>
+        <p className="mt-1 text-[13px] leading-6 text-muted-foreground">{t("settings.agents.desc")}</p>
+      </header>
+
+      {agents === null ? (
+        <p role="status" className="py-8 text-center text-[13px] text-muted-foreground">
+          {t("settings.agents.loading")}
+        </p>
+      ) : loadError ? (
+        <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-[13px] text-destructive">
+          {t("settings.agents.loadError")}
+          <button type="button" onClick={load} className="ms-3 underline">
+            {t("common.retry", "Retry")}
+          </button>
+        </div>
+      ) : (
+        <>
+          {!canSave ? (
+            <div
+              data-testid="agent-settings-not-supported"
+              className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-[13px] leading-6 text-warning"
+            >
+              <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{t("settings.agents.notSupported")}</span>
+            </div>
+          ) : null}
+
+          <div role="tablist" aria-label={t("settings.agents.title")} className="flex gap-1 rounded-xl border border-border bg-surface/60 p-1">
+            {[
+              ["assistant", "settings.agents.storeAssistant"],
+              ["reply", "settings.agents.replyAgent"],
+            ].map(([key, labelKey]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={tab === key}
+                onClick={() => setTab(key)}
+                className={`flex-1 rounded-lg px-3 py-2 text-[13.5px] font-medium transition-colors ${
+                  tab === key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {t(labelKey)}
+              </button>
+            ))}
+          </div>
+
+          {!agent ? (
+            <div className="rounded-2xl border border-border bg-card p-6 text-center">
+              <p className="text-[13.5px] font-medium">{t("settings.agents.missingAgent")}</p>
+              <p className="mt-1 text-[12.5px] text-muted-foreground">{t("settings.agents.missingAgentHint")}</p>
+              <Link to="/settings/ai" className="mt-3 inline-block text-[13px] font-medium text-primary hover:underline">
+                {t("settings.agents.goToConsole")}
+              </Link>
+            </div>
+          ) : (
+            <>
+              <IdentitySection agent={agent} canSave={canSave} onSave={saveSection} />
+              <PersonalitySection agent={agent} voice={voiceById(voices, agent?.voice_id)} canSave={canSave} onSave={saveSection} />
+              <VoiceSection agent={agent} voices={voices} voicesFromServer={voicesFromServer} canSave={canSave} onSave={saveSection} />
+              <MemorySection agent={agent} canSave={canSave} onSave={saveSection} />
+              <BehaviourSection agent={agent} canSave={canSave} onSave={saveSection} />
+              <ChannelsSection agent={agent} canSave={canSave} onSave={saveSection} />
+              <AdvancedSection />
+            </>
+          )}
+
+          <p className="pt-2 text-center text-[12px] text-muted-foreground">
+            <Link to="/settings/ai" className="text-primary hover:underline">
+              {t("settings.agents.governanceLink")}
+            </Link>
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
