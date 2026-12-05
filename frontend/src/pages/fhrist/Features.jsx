@@ -1,6 +1,6 @@
 import React from 'react'
 import {
-  Layers3, ShoppingCart, RotateCcw, WifiOff, Boxes, Barcode, ClipboardCheck,
+  Layers3, ShoppingCart, RotateCcw, WifiOff, Boxes, ClipboardCheck,
   TrendingUp, Truck, Undo2, Receipt, MessagesSquare, UserRound, HeartHandshake,
   Bot, LineChart, Coins, BellRing, ShieldCheck, Store,
 } from 'lucide-react'
