@@ -161,7 +161,10 @@ def _client() -> AsyncClient:
 @pytest.mark.parametrize(
     ("path", "body"),
     [
-        ("/api/v1/auth/register", {"email": "bot@example.dev", "password": "strong-password-1"}),
+        (
+            "/api/v1/auth/register",
+            {"email": "bot@example.dev", "password": "strong-password-1", "shop_name": "Bot Store"},
+        ),
         ("/api/v1/auth/resend-verification", {"email": "bot@example.dev"}),
         ("/api/v1/auth/password-reset/request", {"email": "bot@example.dev"}),
     ],
@@ -219,7 +222,11 @@ async def test_register_gate_runs_before_any_account_work(secret_on, monkeypatch
     async with _client() as c:
         r = await c.post(
             "/api/v1/auth/register",
-            json={"email": "bot@example.dev", "password": "strong-password-1"},
+            json={
+                "email": "bot@example.dev",
+                "password": "strong-password-1",
+                "shop_name": "Gate Store",
+            },
         )
     assert r.json()["error"]["code"] == "captcha_required"
     assert touched == []

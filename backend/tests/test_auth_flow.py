@@ -556,44 +556,88 @@ async def test_register_provisions_workspace_membership_and_branch(db):
     assert locations[0].tenant_id == tenant.id
 
 
-async def test_register_minimal_email_password_only(db):
-    """Minimal signup: only email+password — tenant name/slug and display
-    name derive from the email local part, slug dedupes automatically."""
+async def test_register_without_a_store_name_is_rejected(db):
+    """A signup with no store name is refused (400) — it must never mint a
+    tenant named after the owner's email address. The email local part still
+    feeds ONLY the user's own display name, never the store or workspace."""
+    for missing in (None, "", "   "):
+        with pytest.raises(ValidationError, match="store name is required"):
+            await AuthService.register(
+                db,
+                tenant_name=missing,
+                tenant_slug=None,
+                email=f"missing-{uuid.uuid4().hex[:6]}@test.local",
+                password="Probe-Strong-1234",
+                full_name=None,
+            )
+
+
+async def test_register_names_tenant_and_workspace_after_the_store(db):
+    """The store/brand name — Arabic included — names the tenant and its
+    workspace, and the slug is transliterated from it, never from the email.
+    The email-derived display name survives only as the USER's own name."""
     email = f"hamed.adel-{uuid.uuid4().hex[:6]}@gmail.com"
     user, tenant = await AuthService.register(
         db,
-        tenant_name=None,
+        tenant_name="براند كوتون",
         tenant_slug=None,
         email=email,
-        password="Probe-1234",
+        password="Probe-Strong-1234",
         full_name=None,
     )
-    assert user.email == email
     assert user.full_name == "Hamed Adel"
-    assert tenant.name == "Hamed Adel"
-    assert tenant.slug.startswith("hamed-adel-")
+    assert tenant.name == "براند كوتون"
+    assert tenant.slug == "brand-kwtwn"
+    assert "hamed" not in tenant.slug
+    assert "adel" not in tenant.slug
+    workspaces = (
+        (await db.execute(select(Workspace).where(Workspace.tenant_id == tenant.id)))
+        .scalars()
+        .all()
+    )
+    assert len(workspaces) == 1
+    assert workspaces[0].name == "براند كوتون Main Workspace"
+    assert workspaces[0].slug == "main"
+    assert workspaces[0].owner_user_id == user.id
+
+
+async def test_register_slug_falls_back_when_the_store_name_has_no_latin_letters(db):
+    """A store name with no slug characters at all gets a generated slug —
+    never the owner's email, never an empty slug."""
+    _user, tenant = await AuthService.register(
+        db,
+        tenant_name="!!!",
+        tenant_slug=None,
+        email=f"symbols-{uuid.uuid4().hex[:6]}@test.local",
+        password="Probe-Strong-1234",
+        full_name=None,
+    )
+    assert tenant.name == "!!!"
+    assert tenant.slug.startswith("store-")
+    assert len(tenant.slug) > len("store-")
 
 
 async def test_register_minimal_slug_collision_dedupes(db):
-    """Two minimal signups with the same email local part get distinct slugs."""
-    local = f"collision-{uuid.uuid4().hex[:4]}"
+    """Two stores with the same brand name get distinct slugs, both derived
+    from the store name — never from the owners' emails."""
     _u1, t1 = await AuthService.register(
         db,
-        tenant_name=None,
+        tenant_name="متجر مكرر",
         tenant_slug=None,
-        email=f"{local}@test.local",
-        password="Probe-1234",
+        email=f"first-{uuid.uuid4().hex[:6]}@test.local",
+        password="Probe-Strong-1234",
         full_name=None,
     )
-    u2, t2 = await AuthService.register(
+    _u2, t2 = await AuthService.register(
         db,
-        tenant_name=None,
+        tenant_name="متجر مكرر",
         tenant_slug=None,
-        email=f"{local}@other.local",
-        password="Probe-1234",
+        email=f"second-{uuid.uuid4().hex[:6]}@other.local",
+        password="Probe-Strong-1234",
         full_name=None,
     )
     assert t1.slug != t2.slug
+    assert t1.slug.startswith("mtjr-mkrr")
     assert t2.slug.startswith(t1.slug)  # نفس الأساس + لاحقة تفريد
 
 
@@ -755,10 +799,10 @@ async def test_register_records_which_visitor_became_the_tenant(db):
     visitor = f"v-{uuid.uuid4().hex}"
     _user, tenant = await AuthService.register(
         db,
-        tenant_name=None,
+        tenant_name="Visitor Store",
         tenant_slug=None,
         email=f"vis-{uuid.uuid4().hex[:8]}@test.local",
-        password="Probe-1234",
+        password="Probe-Strong-1234",
         full_name=None,
         visitor_id=visitor,
     )
@@ -774,10 +818,10 @@ async def test_register_without_a_visitor_id_still_works_and_stores_null(db):
     """API signups and old clients send no visitor id: registration is unchanged."""
     _user, tenant = await AuthService.register(
         db,
-        tenant_name=None,
+        tenant_name="No Visitor Store",
         tenant_slug=None,
         email=f"novis-{uuid.uuid4().hex[:8]}@test.local",
-        password="Probe-1234",
+        password="Probe-Strong-1234",
         full_name=None,
     )
     stored = (
@@ -805,8 +849,40 @@ def test_register_request_drops_a_malformed_visitor_id_instead_of_refusing_signu
     """Attribution must never be able to break registration: a bad id is dropped."""
     from app.modules.identity.schemas import RegisterRequest
 
-    body = RegisterRequest(email="a@example.com", password="Probe-1234", visitor_id=raw)
+    body = RegisterRequest(
+        email="a@example.com",
+        password="Probe-Strong-1234",
+        shop_name="Visitor Store",
+        visitor_id=raw,
+    )
     assert body.visitor_id is None
+
+
+def test_register_request_refuses_a_signup_without_a_store_name():
+    """The store/brand name is required at the API boundary too: a signup
+    with neither shop_name nor tenant_name is a 422, never a tenant named
+    after the email address."""
+    from pydantic import ValidationError as PydanticValidationError
+
+    from app.modules.identity.schemas import RegisterRequest
+
+    with pytest.raises(PydanticValidationError, match="shop_name is required"):
+        RegisterRequest(email="a@example.com", password="Probe-Strong-1234")
+    with pytest.raises(PydanticValidationError, match="shop_name is required"):
+        RegisterRequest(
+            email="a@example.com", password="Probe-Strong-1234", shop_name="   ", tenant_name=""
+        )
+
+
+def test_register_request_accepts_tenant_name_as_the_store_name():
+    """The legacy tenant_name field still names the store when shop_name is
+    absent, so old API clients keep working."""
+    from app.modules.identity.schemas import RegisterRequest
+
+    body = RegisterRequest(
+        email="a@example.com", password="Probe-Strong-1234", tenant_name="Old Client Store"
+    )
+    assert body.tenant_name == "Old Client Store"
 
 
 @pytest.mark.parametrize("good", ["abcdefgh", "aa72cf42-c1e3-4ad8-9320-48fb28f34804", "a" * 64])
@@ -814,7 +890,12 @@ def test_register_request_keeps_a_wellformed_visitor_id(good):
     from app.modules.identity.schemas import RegisterRequest
 
     assert (
-        RegisterRequest(email="a@example.com", password="Probe-1234", visitor_id=good).visitor_id
+        RegisterRequest(
+            email="a@example.com",
+            password="Probe-Strong-1234",
+            shop_name="Visitor Store",
+            visitor_id=good,
+        ).visitor_id
         == good
     )
 

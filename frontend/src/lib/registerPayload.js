@@ -1,8 +1,10 @@
 /**
- * The body of POST /auth/register. An email and a password alone send exactly what they always
- * sent; the shop name, the country and the terms are added only when the person filled them in.
- * A blank shop name is not sent, and the terms are sent only when the box was ticked, so an old
- * server and a server that reads the new fields both get a payload they accept.
+ * The body of POST /auth/register. The shop name is REQUIRED server-side:
+ * it names the tenant and the workspace, and a signup without one is refused
+ * (422) instead of minting a store named after the owner's email address.
+ * A blank shop name is not sent (the form's required field blocks it first),
+ * and the terms are sent only when the box was ticked, so an old server and a
+ * server that reads the new fields both get a payload they accept.
  */
 
 /** The markets the platform serves today (backend: launch_status "live"). */

@@ -13,7 +13,9 @@ from sqlalchemy.exc import IntegrityError
 from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.modules.identity.models import (
     Location,
+    Role,
     Tenant,
+    User,
     UserLocationAccess,
     Workspace,
     WorkspaceMembership,
@@ -88,6 +90,96 @@ class HierarchyService:
             Workspace.id.in_(sa.select(Tenant.workspace_id).where(Tenant.id == tenant_id)),
         )
         return sa.or_(born_here, sa.and_(member_of, standalone_or_owns_this_tenant))
+
+    @staticmethod
+    async def _workspace_details(session, workspaces: list[Workspace]) -> list[dict]:
+        """Owner + member roster for each workspace, as WorkspaceOut carries it.
+
+        Two batched queries for the whole list, not one per row: the owner is
+        read from ``owner_user_id`` (falling back to the member who holds the
+        owner grant — workspaces a non-owner created carry no owner id), and
+        the roster is the workspace's grants with each member's role.
+        """
+        if not workspaces:
+            return []
+        ids = [ws.id for ws in workspaces]
+        owner_ids = {ws.owner_user_id for ws in workspaces if ws.owner_user_id is not None}
+        owner_names: dict[uuid.UUID, str] = {}
+        if owner_ids:
+            owner_names = {
+                row.id: row.full_name
+                for row in (
+                    await session.execute(
+                        sa.select(User.id, User.full_name).where(User.id.in_(owner_ids))
+                    )
+                ).all()
+            }
+        member_rows = (
+            await session.execute(
+                sa.select(
+                    WorkspaceMembership.workspace_id,
+                    WorkspaceMembership.user_id,
+                    User.full_name,
+                    Role.code,
+                )
+                .select_from(WorkspaceMembership)
+                .join(User, User.id == WorkspaceMembership.user_id)
+                .outerjoin(Role, Role.id == WorkspaceMembership.role_id)
+                .where(WorkspaceMembership.workspace_id.in_(ids))
+                .order_by(User.full_name.asc())
+            )
+        ).all()
+        by_workspace: dict[uuid.UUID, list[dict]] = {wid: [] for wid in ids}
+        for row in member_rows:
+            by_workspace[row.workspace_id].append(
+                {
+                    "user_id": row.user_id,
+                    "display_name": row.full_name,
+                    "role_code": row.code,
+                }
+            )
+        details = []
+        for ws in workspaces:
+            members = by_workspace[ws.id]
+            owner_id = ws.owner_user_id
+            owner_name = owner_names.get(owner_id) if owner_id is not None else None
+            if owner_id is None:
+                owner_rows = [m for m in members if m["role_code"] == "owner"]
+                if owner_rows:
+                    owner_id = owner_rows[0]["user_id"]
+                    owner_name = owner_rows[0]["display_name"]
+            details.append(
+                {
+                    "id": ws.id,
+                    "tenant_id": ws.tenant_id,
+                    "name": ws.name,
+                    "slug": ws.slug,
+                    "is_active": ws.is_active,
+                    "owner_user_id": owner_id,
+                    "owner_display_name": owner_name,
+                    "members": members,
+                }
+            )
+        return details
+
+    @staticmethod
+    async def list_workspace_details(
+        session, tenant_id: uuid.UUID, user_id: uuid.UUID | None = None
+    ) -> list[dict]:
+        """Every visible workspace with its owner and member roster."""
+        rows = await HierarchyService.list_workspaces(session, tenant_id, user_id=user_id)
+        return await HierarchyService._workspace_details(session, rows)
+
+    @staticmethod
+    async def get_workspace_detail(
+        session,
+        tenant_id: uuid.UUID,
+        workspace_id: uuid.UUID,
+        user_id: uuid.UUID | None = None,
+    ) -> dict:
+        """One workspace with its owner and member roster."""
+        ws = await HierarchyService._get_workspace(session, tenant_id, workspace_id, user_id)
+        return (await HierarchyService._workspace_details(session, [ws]))[0]
 
     @staticmethod
     async def list_workspaces(

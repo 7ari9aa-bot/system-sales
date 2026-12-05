@@ -21,7 +21,14 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.identity.models import Role, Tenant, TenantUser, WorkspaceMembership
+from app.modules.identity.models import (
+    Role,
+    Tenant,
+    TenantUser,
+    User,
+    Workspace,
+    WorkspaceMembership,
+)
 
 #: The roles that administer a workspace on its own. "Owner" is the single account
 #: holder; "admin" is a delegated administrator. Both are shown on the ownership
@@ -30,6 +37,77 @@ ADMIN_ROLES = ("owner", "admin")
 
 
 class WorkspaceService:
+    @staticmethod
+    async def _roster(
+        session: AsyncSession, tenant_id: uuid.UUID, workspace_id: uuid.UUID | None
+    ) -> tuple[uuid.UUID | None, str | None, list[dict]]:
+        """Owner + member roster for one account workspace.
+
+        Members are the union of the legacy tenant rows and the grants on the
+        store's owning workspace (a workspace-only member counts, and a person
+        in both tables counts once — the workspace role wins, exactly as in
+        ``memberships``). The owner is the workspace's ``owner_user_id``,
+        falling back to the member who holds the owner grant, then to the
+        tenant's owner row: a workspace must always show who owns it.
+        """
+        by_user: dict[uuid.UUID, dict] = {}
+        tenant_rows = (
+            await session.execute(
+                select(TenantUser.user_id, User.full_name, Role.code)
+                .select_from(TenantUser)
+                .join(User, User.id == TenantUser.user_id)
+                .outerjoin(Role, Role.id == TenantUser.role_id)
+                .where(TenantUser.tenant_id == tenant_id)
+                .order_by(User.full_name.asc())
+            )
+        ).all()
+        for row in tenant_rows:
+            by_user[row.user_id] = {
+                "user_id": row.user_id,
+                "display_name": row.full_name,
+                "role_code": row.code,
+            }
+        owner_id: uuid.UUID | None = None
+        owner_name: str | None = None
+        if workspace_id is not None:
+            ws = (
+                await session.execute(
+                    select(Workspace.owner_user_id).where(Workspace.id == workspace_id)
+                )
+            ).scalar_one_or_none()
+            owner_id = ws
+            grant_rows = (
+                await session.execute(
+                    select(WorkspaceMembership.user_id, User.full_name, Role.code)
+                    .select_from(WorkspaceMembership)
+                    .join(User, User.id == WorkspaceMembership.user_id)
+                    .outerjoin(Role, Role.id == WorkspaceMembership.role_id)
+                    .where(WorkspaceMembership.workspace_id == workspace_id)
+                    .order_by(User.full_name.asc())
+                )
+            ).all()
+            for row in grant_rows:
+                by_user[row.user_id] = {
+                    "user_id": row.user_id,
+                    "display_name": row.full_name,
+                    "role_code": row.code,
+                }
+        members = [
+            by_user[key] for key in sorted(by_user, key=lambda uid: by_user[uid]["display_name"])
+        ]
+        if owner_id is not None:
+            owner_name = by_user.get(owner_id, {}).get("display_name")
+            if owner_name is None:
+                owner_name = (
+                    await session.execute(select(User.full_name).where(User.id == owner_id))
+                ).scalar_one_or_none()
+        if owner_id is None:
+            owner_rows = [m for m in members if m["role_code"] == "owner"]
+            if owner_rows:
+                owner_id = owner_rows[0]["user_id"]
+                owner_name = owner_rows[0]["display_name"]
+        return owner_id, owner_name, members
+
     @staticmethod
     async def memberships(session: AsyncSession, user_id: uuid.UUID) -> list[dict]:
         """Every workspace this person belongs to, with their role in each.
@@ -51,6 +129,7 @@ class WorkspaceService:
                     Tenant.slug,
                     Tenant.lifecycle_state,
                     Tenant.is_active,
+                    Tenant.workspace_id,
                     Role.code,
                 )
                 .select_from(TenantUser)
@@ -71,6 +150,7 @@ class WorkspaceService:
                     Tenant.slug,
                     Tenant.lifecycle_state,
                     Tenant.is_active,
+                    Tenant.workspace_id,
                     Role.code,
                 )
                 .select_from(WorkspaceMembership)
@@ -92,6 +172,7 @@ class WorkspaceService:
                 "role_code": row.code,
                 "lifecycle_state": row.lifecycle_state,
                 "is_active": row.is_active,
+                "workspace_id": row.workspace_id,
             }
         for row in derived_rows:
             merged[row.id] = {
@@ -101,7 +182,18 @@ class WorkspaceService:
                 "role_code": row.code,
                 "lifecycle_state": row.lifecycle_state,
                 "is_active": row.is_active,
+                "workspace_id": row.workspace_id,
             }
+        # The switcher shows who owns each workspace and who works in it, so
+        # a row is never just a name: the owner and the roles are attached.
+        for entry in merged.values():
+            owner_id, owner_name, members = await WorkspaceService._roster(
+                session, entry["id"], entry["workspace_id"]
+            )
+            entry["owner_user_id"] = owner_id
+            entry["owner_display_name"] = owner_name
+            entry["members"] = members
+            del entry["workspace_id"]
         return [merged[key] for key in sorted(merged, key=lambda tid: merged[tid]["name"])]
 
     @staticmethod
@@ -146,6 +238,10 @@ class WorkspaceService:
             )
         member_count = len(member_ids)
 
+        owner_id, owner_name, members = await WorkspaceService._roster(
+            session, tenant_id, tenant.workspace_id
+        )
+
         return {
             "id": tenant.id,
             "name": tenant.name,
@@ -160,6 +256,9 @@ class WorkspaceService:
             "dialect": tenant.dialect,
             "member_count": member_count,
             "created_at": tenant.created_at,
+            "owner_user_id": owner_id,
+            "owner_display_name": owner_name,
+            "members": members,
         }
 
     @staticmethod

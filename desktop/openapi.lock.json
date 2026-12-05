@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 735,
-    "sha256": "dbf4938567d956a4598fc2c306921cd2146f765c6cf8be2e10f83f9519e2eb75",
+    "sha256": "f92ef0fbff41fa5bb4d2b2a3199a727a7d6269c71541ecbdae6b90e069b87b55",
     "typed_operations": 412
   },
   "spec": {
@@ -19168,7 +19168,7 @@
           "type": "object"
         },
         "RegisterRequest": {
-          "description": "email + password only is the minimal signup contract; the tenant\nname/slug and display name are derived server-side when omitted.",
+          "description": "email + password + the store/brand name is the minimal signup contract.\n\nThe store name is REQUIRED (``shop_name`` on the sign-up form, with the\nlegacy ``tenant_name`` accepted as an alias): it names the tenant and its\nworkspace, and the tenant slug is derived from it. Shopify and Slack both\nask for the store/workspace name as a required signup step — neither\ninvents one from the email address, and neither do we. The display name\nis derived server-side from the email only as a last resort for the\nUSER's own name, never for the store or workspace.",
           "properties": {
             "branches": {
               "anyOf": [
@@ -28871,6 +28871,37 @@
           "title": "WorkspaceListOut",
           "type": "object"
         },
+        "WorkspaceMemberOut": {
+          "description": "One member of a workspace, with the role they hold in it.\n\nThe roster is what makes the owner and the roles visible on the workspace\npages instead of a bare member count: a workspace whose owner and roles\ncannot be seen is one nobody can tell apart from any other.",
+          "properties": {
+            "display_name": {
+              "title": "Display Name",
+              "type": "string"
+            },
+            "role_code": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Role Code"
+            },
+            "user_id": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "user_id",
+            "display_name"
+          ],
+          "title": "WorkspaceMemberOut",
+          "type": "object"
+        },
         "WorkspaceMembershipOut": {
           "description": "One workspace the person belongs to, as the switcher lists it.",
           "properties": {
@@ -28887,9 +28918,39 @@
               "title": "Lifecycle State",
               "type": "string"
             },
+            "members": {
+              "items": {
+                "$ref": "#/components/schemas/WorkspaceMemberOut"
+              },
+              "title": "Members",
+              "type": "array"
+            },
             "name": {
               "title": "Name",
               "type": "string"
+            },
+            "owner_display_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner Display Name"
+            },
+            "owner_user_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner User Id"
             },
             "role_code": {
               "anyOf": [
@@ -28928,9 +28989,39 @@
               "title": "Is Active",
               "type": "boolean"
             },
+            "members": {
+              "items": {
+                "$ref": "#/components/schemas/WorkspaceMemberOut"
+              },
+              "title": "Members",
+              "type": "array"
+            },
             "name": {
               "title": "Name",
               "type": "string"
+            },
+            "owner_display_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner Display Name"
+            },
+            "owner_user_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner User Id"
             },
             "slug": {
               "title": "Slug",
@@ -29002,9 +29093,39 @@
               "title": "Member Count",
               "type": "integer"
             },
+            "members": {
+              "items": {
+                "$ref": "#/components/schemas/WorkspaceMemberOut"
+              },
+              "title": "Members",
+              "type": "array"
+            },
             "name": {
               "title": "Name",
               "type": "string"
+            },
+            "owner_display_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner Display Name"
+            },
+            "owner_user_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner User Id"
             },
             "role_code": {
               "anyOf": [
@@ -38883,6 +39004,16 @@
                 "title": "Visitor Id",
                 "type": "string"
               }
+            },
+            {
+              "in": "query",
+              "name": "shop_name",
+              "required": false,
+              "schema": {
+                "default": "",
+                "title": "Shop Name",
+                "type": "string"
+              }
             }
           ],
           "responses": {
@@ -39481,7 +39612,7 @@
       },
       "/api/v1/auth/register": {
         "post": {
-          "description": "Signup, neutral on purpose (external audit, account pre-hijack).\n\nThe same 202 body is returned whether the address was fresh or already\ntaken: a fresh registration creates an UNVERIFIED account + tenant and\nqueues a verification email; a taken address re-queues that verification\n(throttled) and changes nothing. The previous 201 + CurrentUser response\n— and the 409 \"email already registered\" it replaced for duplicates —\nwere a user-enumeration oracle, and the duplicate path was half of the\npre-hijack attack (register a victim's address first, then let an\ninvitation to that address bind the victim's role to the attacker's\naccount). CONTRACT CHANGE: callers that read the registered user's id from\nthis response must move to /auth/me after sign-in.",
+          "description": "Signup, neutral on purpose (external audit, account pre-hijack).\n\nThe same 202 body is returned whether the address was fresh or already\ntaken: a fresh registration creates an UNVERIFIED account + tenant and\nqueues a verification email; a taken address re-queues that verification\n(throttled) and changes nothing. The previous 201 + CurrentUser response\n— and the 409 \"email already registered\" it replaced for duplicates —\nwere a user-enumeration oracle, and the duplicate path was half of the\npre-hijack attack (register a victim's address first, then let an\ninvitation to that address bind the victim's role to the attacker's\naccount). CONTRACT CHANGE: callers that read the registered user's id from\nthis response must move to /auth/me after sign-in.\n\nThe store/brand name (``shop_name``) is required: it names the tenant and\nits workspace, and a signup without one is refused (422) instead of\nminting a store named after the owner's email address.",
           "operationId": "register_api_v1_auth_register_post",
           "requestBody": {
             "content": {

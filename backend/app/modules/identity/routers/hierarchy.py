@@ -23,10 +23,10 @@ hierarchy_router = APIRouter(prefix="/hierarchy", tags=["hierarchy"])
 
 @hierarchy_router.get("/workspaces", response_model=schemas.WorkspaceListOut)
 async def list_workspaces(ctx: TenantContext = Depends(require_permission("settings:read"))):
-    rows = await service.HierarchyService.list_workspaces(
+    details = await service.HierarchyService.list_workspace_details(
         ctx.session, ctx.tenant_id, user_id=ctx.user.id
     )
-    return schemas.WorkspaceListOut(items=list(rows))
+    return schemas.WorkspaceListOut(items=[schemas.WorkspaceOut(**d) for d in details])
 
 
 @hierarchy_router.post(
@@ -69,9 +69,10 @@ async def get_workspace(
     workspace_id: uuid.UUID,
     ctx: TenantContext = Depends(require_permission("settings:read")),
 ):
-    return await service.HierarchyService.get_workspace(
+    detail = await service.HierarchyService.get_workspace_detail(
         ctx.session, ctx.tenant_id, workspace_id, user_id=ctx.user.id
     )
+    return schemas.WorkspaceOut(**detail)
 
 
 @hierarchy_router.patch("/workspaces/{workspace_id}", response_model=schemas.WorkspaceOut)
