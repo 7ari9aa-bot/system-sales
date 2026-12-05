@@ -114,6 +114,27 @@ async def tenant_timezone(session: AsyncSession, tenant_id: uuid.UUID) -> str | 
     return row[0] if row is not None else None
 
 
+async def tenant_locale(
+    session: AsyncSession, tenant_id: uuid.UUID
+) -> tuple[str | None, str | None]:
+    """``(tenants.timezone, tenants.currency)`` in ONE round trip.
+
+    The readers used to fetch the two columns in two separate queries — and
+    each reader in a request did it again, so one ``/analytics/overview`` call
+    read the same tenant row three times. One SELECT serves every reader in
+    the request; pass the pair down instead of re-querying it.
+    """
+    row = (
+        await session.execute(
+            text('SELECT "timezone", currency FROM tenants WHERE id = :tenant_id'),
+            {"tenant_id": str(tenant_id)},
+        )
+    ).first()
+    if row is None:
+        return None, None
+    return row[0], row[1]
+
+
 async def resolve_report_timezone(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -122,6 +143,28 @@ async def resolve_report_timezone(
     """The zone THIS read model buckets in: caller -> tenant -> deployment -> UTC."""
     return resolve_timezone(
         caller_timezone, tenant_timezone=await tenant_timezone(session, tenant_id)
+    )
+
+
+async def resolve_locale(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    caller_timezone: str | None = None,
+) -> tuple[ResolvedTimezone, str]:
+    """``(ResolvedTimezone, currency)`` for one tenant in ONE tenant-row read.
+
+    ``resolve_report_timezone`` and ``resolve_tenant_currency`` each read the
+    tenant row on their own; a request that needs both paid two round trips
+    for one row, and every reader in the request paid it again. Callers that
+    need both take this; callers that need only one keep the single-purpose
+    helpers.
+    """
+    from app.core.tenancy import DEFAULT_CURRENCY
+
+    tz_raw, currency_raw = await tenant_locale(session, tenant_id)
+    return (
+        resolve_timezone(caller_timezone, tenant_timezone=tz_raw),
+        (currency_raw or DEFAULT_CURRENCY).upper(),
     )
 
 

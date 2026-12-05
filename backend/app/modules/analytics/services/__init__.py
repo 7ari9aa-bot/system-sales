@@ -19,6 +19,7 @@ from ._common import (
     bind_instant,
     bind_window,
     net_of,
+    resolve_locale,
     resolve_report_timezone,
     tenant_timezone,
 )
@@ -70,6 +71,7 @@ __all__ = [
     "orders_count",
     "refunded_amount",
     "resolution_time_avg",
+    "resolve_locale",
     "resolve_report_timezone",
     "resolve_tenant_currency",
     "revenue",
