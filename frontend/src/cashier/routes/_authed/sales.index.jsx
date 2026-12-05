@@ -12,7 +12,7 @@ import ReceiptDialog from "@/cashier/components/pos/ReceiptDialog";
 import VoidInvoiceDialog from "@/cashier/components/sales/VoidInvoiceDialog";
 import { useAuth } from "@/lib/AuthContext";
 import { useShifts } from "@/cashier/api/useShifts";
-import { useShiftSales } from "@/cashier/api/usePosSale";
+import { useAllShiftSales, useShiftSales } from "@/cashier/api/usePosSale";
 import { useWorkingSession } from "@/cashier/api/useShifts";
 import PendingRefundsPanel from "@/cashier/components/returns/PendingRefundsPanel";
 import { mergePendingRefunds, withoutPendingRefund } from "@/cashier/api/pendingRefunds";
@@ -46,15 +46,20 @@ export default function SalesLogPage() {
   const { user } = useAuth();
   const shiftsQuery = useShifts({ employees: user?.id ? { [user.id]: user.full_name || user.email } : {} });
   const shifts = shiftsQuery.data ?? [];
-  const [pickedShift, setPickedShift] = useState("");
-  const shiftId = pickedShift || shifts[0]?.id || "";
-  const salesQuery = useShiftSales(shiftId, { cashier: shifts.find((x) => x.id === shiftId)?.employeeId === user?.id ? (user.full_name || user.email || "") : "" });
+  const [pickedShift, setPickedShift] = useState("all");
+  // "all" reads every shift at once: past sales are history, and history must not force the
+  // reader to open shifts one by one — or to open a shift at all.
+  const allMode = pickedShift === "all";
+  const shiftId = allMode ? "" : pickedShift || shifts[0]?.id || "";
+  const singleQuery = useShiftSales(shiftId, { cashier: shifts.find((x) => x.id === shiftId)?.employeeId === user?.id ? (user.full_name || user.email || "") : "" });
+  const allQuery = useAllShiftSales(shifts, { enabled: allMode });
+  const salesQuery = allMode ? allQuery : singleQuery;
 
   const rows = useMemo(() => filterRows(salesQuery.data ?? [], filters), [salesQuery.data, filters]);
   const activeCount = ["from", "to", "term", "status"].filter((k) => filters[k] !== "").length;
   const totals = totalsOf(rows);
 
-  const openInvoice = (inv) => navigate(`/cashier/sales/${inv.id}?shift=${encodeURIComponent(shiftId)}`);
+  const openInvoice = (inv) => navigate(`/cashier/sales/${inv.id}?shift=${encodeURIComponent(inv.sessionId ?? shiftId)}`);
 
   // الإلغاء بيرد الفلوس من درج الوردية المفتوحة، فلازم نعرف الوردية المفتوحة الحالية.
   useEffect(() => {
@@ -179,7 +184,7 @@ export default function SalesLogPage() {
         <div>
           <h1 className="text-[26px] font-extrabold leading-[1.2] tracking-[-.03em] sm:text-[32px]">سجل المبيعات</h1>
           <p className="mt-1.5 text-[13px] text-[#6b6358]">
-            فواتير الوردية المختارة مع البحث والفلاتر. اضغط أي صف لعرض التفاصيل
+            {allMode ? "فواتير كل الورديات مع البحث والفلاتر. اضغط أي صف لعرض التفاصيل" : "فواتير الوردية المختارة مع البحث والفلاتر. اضغط أي صف لعرض التفاصيل"}
           </p>
         </div>
         <div className="flex flex-wrap gap-2.5">
@@ -232,10 +237,11 @@ export default function SalesLogPage() {
         <label htmlFor="sales-shift" className="font-semibold text-[#6b6358]">الوردية</label>
         <select
           id="sales-shift"
-          value={shiftId}
+          value={allMode ? "all" : shiftId}
           onChange={(e) => setPickedShift(e.target.value)}
           className="h-9 rounded-lg border border-[#e3d6c2] bg-white px-3 text-[13px]"
         >
+          <option value="all">كل الورديات</option>
           {shifts.map((x) => (
             <option key={x.id} value={x.id}>
               {x.number} • {fmtDateTime(x.date)} • {x.status === "open" ? "مفتوحة" : "مغلقة"}
@@ -259,8 +265,8 @@ export default function SalesLogPage() {
         loading={salesQuery.isLoading || shiftsQuery.isLoading}
         loadingLabel="جارٍ تحميل فواتير الوردية…"
         onRowClick={openInvoice}
-        emptyTitle="لا توجد فواتير مطابقة للفلاتر"
-        emptyDescription="عدّل الفترة أو امسح الفلاتر لعرض كل الفواتير."
+        emptyTitle={shifts.length === 0 ? "لا توجد ورديات بعد" : "لا توجد فواتير مطابقة للفلاتر"}
+        emptyDescription={shifts.length === 0 ? "لم يُفتح أي يوم بعد — أول فاتورة بيع هتظهر هنا من غير ما تحتاج تفتح وردية عشان تقراها." : "عدّل الفترة أو امسح الفلاتر لعرض كل الفواتير."}
         emptyAction={
           <Button variant="outline" size="sm" onClick={() => setFilters(DEFAULT_FILTERS)}>
             مسح الفلاتر

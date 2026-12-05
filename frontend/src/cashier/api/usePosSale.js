@@ -300,6 +300,37 @@ export function useShiftSales(sessionId, { cashier = "" } = {}) {
   });
 }
 
+/**
+ * Every sale receipt of every shift, newest first — the "كل الورديات" view of the sales log.
+ * Same fan-out the returns/exchanges logs already use (one receipts list per session, details
+ * in batches of six): reading past sales must not force the reader to pick shifts one by one,
+ * and must not need any shift to be open.
+ */
+export async function fetchAllShiftSales(client = posApi, sessions = null) {
+  const list = sessions ?? ((await client.listSessions()) ?? []);
+  const perSession = await Promise.all(list.map(async (s) => ((await client.receipts(s.id)) ?? []).map((r) => ({ ...r, session_id: r.session_id ?? s.id }))));
+  const flat = perSession.flat();
+  const sales = saleReceipts(flat);
+  const rows = [];
+  for (let i = 0; i < sales.length; i += 6) {
+    const chunk = sales.slice(i, i + 6);
+    const batch = await Promise.all(chunk.map((r) => client.receipt(r.id)));
+    // The batch keeps the chunk's order, so the session is matched by position, not by
+    // guessing which id field the detail carries.
+    rows.push(...batch.map((d, j) => ({ ...rowFromDetail(d, {}), sessionId: chunk[j].session_id ?? null })));
+  }
+  return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+
+export function useAllShiftSales(shifts, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: ["cashier", "all-shift-sales", (shifts ?? []).map((s) => s.id).join(",")],
+    enabled: enabled && (shifts ?? []).length > 0,
+    staleTime: 10_000,
+    queryFn: () => fetchAllShiftSales(posApi, shifts),
+  });
+}
+
 /** One sale with its returns. `sessionId` (in the link) lets us find the return receipts of the same order. */
 export function useInvoice(receiptId, sessionId, { cashier = "" } = {}) {
   return useQuery({
