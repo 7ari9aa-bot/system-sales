@@ -210,7 +210,7 @@ def _wire_stream(monkeypatch, call: _Call):
         opened.append(kwargs)
         return call
 
-    async def _config(_tenant_id):
+    async def _config(_tenant_id, session_id=None):
         return {}
 
     async def _noop(_session_id):

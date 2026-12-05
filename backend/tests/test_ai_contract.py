@@ -206,15 +206,18 @@ def test_the_openapi_document_publishes_no_open_object_for_ai() -> None:
     )
 
 
-def test_the_ai_surface_has_55_routes_to_cover() -> None:
+def test_the_ai_surface_has_58_routes_to_cover() -> None:
     """Keeps the gate honest: a walk over an empty route list passes anything.
 
     45 before the owner-memory screen; it added six (list, add, switch, edit, delete one, delete
     all), and the habit suggestions three more (list, accept, dismiss). The reply-speed report
-    (GET /ai/sales-chat/timing) made it 55. They are covered by the typed-body and
+    (GET /ai/sales-chat/timing) made it 55, and main already carries one more than this
+    narration (56). The agent redesign adds two: the canary re-measure
+    (POST /ai/evaluations/{evaluation_id}/canary-measure) and the owner-memory auto-save
+    switch (PUT /ai/owner-memory/auto-save). They are covered by the typed-body and
     no-open-object checks above, not exempted.
     """
-    assert len(_routes()) == 55, f"expected 55 AI routes, found {len(_routes())}"
+    assert len(_routes()) == 58, f"expected 58 AI routes, found {len(_routes())}"
 
 
 def test_persisted_sales_analysis_publishes_its_evidence_and_findings() -> None:
