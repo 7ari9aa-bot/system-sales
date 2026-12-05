@@ -387,12 +387,16 @@ export function InboxProvider({ children }) {
       const status = byProvider.get(channel.id);
       if (channelStatusFailed && !status) {
         // Status service unreachable — degrade to conversation-derived truth.
+        // The token state is unknown here, not ok: the service that knows
+        // it is the one that failed.
         return {
           ...channel,
           connected: haveConversations.has(channel.id),
           locked: false,
           lifecycle: "unknown",
           webhookStatus: "unknown",
+          tokenState: "unknown",
+          tokenExpiresAt: null,
         };
       }
       const connected = Boolean(status?.connected && status?.enabled_for_me);
@@ -736,11 +740,20 @@ export function InboxProvider({ children }) {
   // Re-send a message that failed. The row flips to queued at once so the red
   // failure clears while the worker picks it up; if the server refuses (the
   // message is no longer failed, or a retry is already in flight) the failure
-  // is put back with the refusal reason, so the screen never claims a retry
-  // that did not happen.
+  // is put back with the ORIGINAL provider reason, so the screen never claims
+  // a retry that did not happen and never overwrites why the send failed
+  // with the retry request's own error (that one goes to the banner).
+  // On success the messages are re-fetched a few seconds later: the inbox
+  // has no polling, so without the bump a second failure after the retry
+  // would stay invisible behind the optimistic "queued".
   async function handleRetryMessage(conversationId, messageId) {
     const channelId = activeChannel;
     if (isDemoConversation(conversationId)) return false;
+    const original = (convMap[channelId] || [])
+      .find((row) => row.id === conversationId)?.messages
+      ?.find((m) => m.id === messageId);
+    const originalError = original?.error ?? null;
+    const originalStatus = original?.status || "failed";
     setConvMap((previous) => ({
       ...previous,
       [channelId]: (previous[channelId] || []).map((row) =>
@@ -764,7 +777,7 @@ export function InboxProvider({ children }) {
                 ...row,
                 messages: (row.messages || []).map((m) =>
                   m.id === messageId
-                    ? { ...m, status: "failed", error: result.error, retrying: false }
+                    ? { ...m, status: originalStatus, error: originalError, retrying: false }
                     : m
                 ),
               }
@@ -789,6 +802,7 @@ export function InboxProvider({ children }) {
           : row
       ),
     }));
+    window.setTimeout(() => setMessageRetryAttempt((attempt) => attempt + 1), 3000);
     return true;
   }
 
