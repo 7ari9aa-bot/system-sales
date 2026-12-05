@@ -63,8 +63,8 @@ def read_sites(key: str, root: Path) -> list[str]:
 
 def test_every_registered_setting_is_read_by_the_backend() -> None:
     dead = [key for key in registry_keys() if not read_sites(key, BACKEND / "app")]
-    assert dead == [], (
-        "إعدادات معرّفة ومحدش بيقراها في الخادم (إعداد بيوهم بالتحكم): " + ", ".join(dead)
+    assert dead == [], "إعدادات معرّفة ومحدش بيقراها في الخادم (إعداد بيوهم بالتحكم): " + ", ".join(
+        dead
     )
 
 
@@ -109,7 +109,7 @@ def _branch_counts(root: Path) -> dict[str, int]:
                 key = match.group(1) or match.group(2)
                 site = f"{rel}:{number + 1}"
                 sites.setdefault(key, set()).add(site)
-                window = "\n".join(lines[max(0, number - 3): number + 9])
+                window = "\n".join(lines[max(0, number - 3) : number + 9])
                 if _BRANCH.search(window):
                     branches.setdefault(key, set()).add(site)
     return {key: len(branches.get(key, ())) for key in sites}

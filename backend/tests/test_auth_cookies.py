@@ -220,10 +220,7 @@ async def test_cookie_post_without_the_csrf_header_is_refused(db, app_sessions_o
     assert attempt.status_code == 403
     # The gate still refuses; the wording a person reads is Arabic now, so the
     # assertion keys on the catalogue line rather than an English substring.
-    assert (
-        attempt.json()["error"]["message"]
-        == ARABIC_MESSAGES["missing or mismatched csrf token"]
-    )
+    assert attempt.json()["error"]["message"] == ARABIC_MESSAGES["missing or mismatched csrf token"]
 
 
 async def test_cookie_post_with_the_matching_header_passes_the_gate(

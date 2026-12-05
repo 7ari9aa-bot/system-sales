@@ -59,9 +59,7 @@ async def test_an_allowed_request_passes() -> None:
 
 
 async def test_an_exhausted_allowance_raises_429(monkeypatch) -> None:
-    monkeypatch.setattr(
-        preauth_limit, "get_redis_or_none", lambda: _StubRedis((0, 5, 42_000))
-    )
+    monkeypatch.setattr(preauth_limit, "get_redis_or_none", lambda: _StubRedis((0, 5, 42_000)))
     with pytest.raises(RateLimitExceededError) as raised:
         await preauth_limit.check_email_quota(email="a@b.co", purpose="register")
     assert raised.value.details["tier"] == "preauth_email"
@@ -102,9 +100,7 @@ def test_the_mail_endpoints_use_the_strict_bucket() -> None:
 def test_the_throttle_message_a_person_reads_is_arabic() -> None:
     from app.core.errors import build_error_body
 
-    exc = RateLimitExceededError(
-        "too many requests for this address", retry_after_seconds=42
-    )
+    exc = RateLimitExceededError("too many requests for this address", retry_after_seconds=42)
     body = build_error_body(exc)
     message = body["error"]["message"]
     assert any("\u0600" <= ch <= "\u06ff" for ch in message)

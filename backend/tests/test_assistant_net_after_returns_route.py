@@ -20,9 +20,7 @@ _TODAY = date(2026, 12, 3)
 
 
 def test_the_measured_question_reads_the_till_not_the_orders_metric() -> None:
-    routed = route(
-        "مبيعات آخر 3 أيام كام فاتورة وبكام صافي بعد المرتجعات؟", today=_TODAY
-    )
+    routed = route("مبيعات آخر 3 أيام كام فاتورة وبكام صافي بعد المرتجعات؟", today=_TODAY)
 
     assert routed == [{"name": "si_shop", "arguments": {"view": "cashier", "days": 3}}]
 

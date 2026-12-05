@@ -83,6 +83,5 @@ async def test_neither_half_is_listed_again_as_a_sale_or_a_return(db, tenant_ctx
     assert ("sale", str(result["new_receipt_id"])) not in refs
     assert ("return", str(result["return_receipt_id"])) not in refs
     assert all(
-        r["kind"] != "return" or str(r["ref_id"]) != str(result["return_receipt_id"])
-        for r in rows
+        r["kind"] != "return" or str(r["ref_id"]) != str(result["return_receipt_id"]) for r in rows
     )

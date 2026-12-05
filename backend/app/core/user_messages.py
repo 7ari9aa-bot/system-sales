@@ -56,9 +56,7 @@ ARABIC_MESSAGES: dict[str, str] = {
     # Password rules
     "password is required": "كلمة المرور مطلوبة.",
     "password must be at least 8 characters long": "كلمة المرور يجب ألا تقل عن ٨ أحرف.",
-    "password must contain both letters and numbers": (
-        "كلمة المرور يجب أن تحتوي حروفًا وأرقامًا."
-    ),
+    "password must contain both letters and numbers": ("كلمة المرور يجب أن تحتوي حروفًا وأرقامًا."),
     "current password is incorrect": "كلمة المرور الحالية غير صحيحة.",
     "the new password must be different from the current one": (
         "يجب أن تختلف كلمة المرور الجديدة عن الحالية."
@@ -93,9 +91,7 @@ ARABIC_MESSAGES: dict[str, str] = {
     "the workspace owner cannot be removed": "لا يمكن إزالة مالك مساحة العمل.",
     "you cannot remove yourself from the workspace": "لا يمكنك إزالة نفسك من مساحة العمل.",
     "unknown role in this request": "الدور المطلوب غير معروف.",
-    "only a platform admin can assign the owner role": (
-        "تعيين دور المالك متاح لمسؤول المنصة فقط."
-    ),
+    "only a platform admin can assign the owner role": ("تعيين دور المالك متاح لمسؤول المنصة فقط."),
     "owner invitations require a platform admin": "دعوة مالك تتطلب مسؤول منصة.",
     "ownership is transferred, not reassigned": "نقل الملكية يتم بنقلها لا بإسنادها.",
     "platform admin access required": "هذه العملية تتطلب صلاحية مسؤول منصة.",
@@ -109,9 +105,7 @@ ARABIC_MESSAGES: dict[str, str] = {
         "هذا الحساب يستخدم التحقق بخطوتين. سجّل الدخول بكلمة المرور ثم أدخل الرمز."
     ),
     # Google sign-in
-    "google email is not verified": (
-        "بريد حساب جوجل غير مؤكد. أكّده من جوجل ثم حاول مرة أخرى."
-    ),
+    "google email is not verified": ("بريد حساب جوجل غير مؤكد. أكّده من جوجل ثم حاول مرة أخرى."),
     # Neutral confirmations the auth routes return
     "Check your email to confirm your account before signing in.": (
         "تحقق من بريدك لتأكيد حسابك قبل تسجيل الدخول."

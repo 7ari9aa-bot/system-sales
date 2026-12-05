@@ -897,9 +897,7 @@ async def daily_report(
     ranged reports, answers a message that says so instead of a silent 422.
     """
     if start is not None or end is not None:
-        raise ValidationError(
-            "this report takes business_date (YYYY-MM-DD), not start and end"
-        )
+        raise ValidationError("this report takes business_date (YYYY-MM-DD), not start and end")
     if business_date is None:
         raise ValidationError("الوسيط business_date مطلوب بصيغة YYYY-MM-DD.")
     try:

@@ -289,6 +289,8 @@ _ARABIC = "\u0621-\u064a"
 def _standalone(text: str, word: str) -> bool:
     """The word on its own, not glued inside another one («ليه» inside «عليه» is not «why»)."""
     return re.search(rf"(?<![{_ARABIC}]){re.escape(word)}(?![{_ARABIC}])", text) is not None
+
+
 _DEBT_WORDS_N = tuple(_normalise(word) for word in _DEBT_WORDS)
 _CUSTOMER_WORDS_N = tuple(_normalise(word) for word in _CUSTOMER_WORDS)
 _SUPPLIER_WORDS_N = tuple(_normalise(word) for word in _SUPPLIER_WORDS)
@@ -390,9 +392,7 @@ def _metrics(text: str) -> list[str]:
     return hits
 
 
-def _best_seller_route(
-    text: str, *, today: date, default_days: int
-) -> list[dict] | None:
+def _best_seller_route(text: str, *, today: date, default_days: int) -> list[dict] | None:
     """«أكتر صنف اتباع إيه؟» is one read (``si_shop view=products``), decided in code.
 
     The shape must be exact — a best-seller word, a period ``days`` can hold, and nothing that
@@ -446,9 +446,7 @@ def _days(text: str, today: date, default_days: int) -> int | None:
     return default_days
 
 
-def _net_after_returns_route(
-    text: str, *, today: date, default_days: int
-) -> list[dict] | None:
+def _net_after_returns_route(text: str, *, today: date, default_days: int) -> list[dict] | None:
     """«صافي بعد المرتجعات» is one till read (``si_shop view=cashier``), decided in code.
 
     The shape is exact: a net word, a sales word (a returns word is optional: «صافي المبيعات»

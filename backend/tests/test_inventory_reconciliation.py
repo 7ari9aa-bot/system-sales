@@ -222,9 +222,14 @@ async def test_a_repaired_ledger_closes_the_finding_it_left_behind(db, tenant_ct
     )
     first = await InventoryReconciliationService.reconcile_tenant(db, tenant_ctx.tenant_id)
     assert first["projection_mismatches"] == 1
-    assert len(
-        await InventoryReconciliationService.list_findings(db, tenant_ctx.tenant_id, status="OPEN")
-    ) == 1
+    assert (
+        len(
+            await InventoryReconciliationService.list_findings(
+                db, tenant_ctx.tenant_id, status="OPEN"
+            )
+        )
+        == 1
+    )
 
     # The operator repairs the projection back to the ledger's last position.
     await db.execute(
@@ -244,4 +249,3 @@ async def test_a_repaired_ledger_closes_the_finding_it_left_behind(db, tenant_ct
         await InventoryReconciliationService.list_findings(db, tenant_ctx.tenant_id, status="OPEN")
         == []
     )
-

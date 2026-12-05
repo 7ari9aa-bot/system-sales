@@ -285,6 +285,7 @@ async def test_only_the_skus_inside_the_file_are_looked_up(db, tenant_ctx, monke
     # خريطة الأكواد بتيجي من استعلام مقيّد بالأكواد اللي في الملف، مش بجلب كل أصناف المحل
     assert any("upper(product_variants.sku) IN" in sql for sql in seen)
 
+
 @pytest.fixture(autouse=True)
 async def _core_entitled(db, tenant_ctx):
     """The import routers sit behind ``workspace_gate("retail.core")``; buy it first."""

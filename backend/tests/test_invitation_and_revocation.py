@@ -54,9 +54,9 @@ async def test_revoke_all_moves_the_auth_version() -> None:
     assert revoked == 3
     rendered = [str(statement) for statement in recorder.statements]
     assert any("UPDATE" in sql and "refresh_tokens" in sql for sql in rendered)
-    assert any(
-        "UPDATE" in sql and "users" in sql and "auth_version" in sql for sql in rendered
-    ), "revoking chains must also move auth_version, or live access tokens survive"
+    assert any("UPDATE" in sql and "users" in sql and "auth_version" in sql for sql in rendered), (
+        "revoking chains must also move auth_version, or live access tokens survive"
+    )
 
 
 @pytest.mark.asyncio

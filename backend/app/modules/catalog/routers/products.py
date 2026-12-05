@@ -256,9 +256,7 @@ async def intake_product(body: ProductIntakeRequest, ctx: WriteCtx):
         if cost is not None:
             from app.modules.purchasing.service import CostService
 
-            await CostService.set_opening(
-                ctx.session, ctx.tenant_id, variant.id, unit_cost=cost
-            )
+            await CostService.set_opening(ctx.session, ctx.tenant_id, variant.id, unit_cost=cost)
         if v.stock:
             await InventoryService.move(
                 ctx.session,
@@ -330,9 +328,7 @@ async def _taxonomy_objects(session, tenant_id, product):
             return None
         row = (
             await session.execute(
-                select(model.id, model.name).where(
-                    model.tenant_id == tenant_id, model.id == value
-                )
+                select(model.id, model.name).where(model.tenant_id == tenant_id, model.id == value)
             )
         ).first()
         return type("Taxonomy", (), {"id": row[0], "name": row[1]})() if row else None

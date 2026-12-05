@@ -64,9 +64,7 @@ def test_every_tender_path_asks_the_shop_not_the_profile() -> None:
     """A new tender path that reads the profile directly would silently ignore the shop again."""
     source = inspect.getsource(PosService)
     reads = [
-        line.strip()
-        for line in source.splitlines()
-        if "profile.allowed_payment_methods" in line
+        line.strip() for line in source.splitlines() if "profile.allowed_payment_methods" in line
     ]
     assert reads == [
         "if profile is not None and profile.allowed_payment_methods:",

@@ -333,6 +333,7 @@ async def test_the_route_stops_reading_a_body_that_lies_about_its_size(api, monk
         )
     assert response.status_code == 413
 
+
 @pytest.fixture(autouse=True)
 async def _core_entitled(db, tenant_ctx):
     """The import routers sit behind ``workspace_gate("retail.core")``; buy it first."""

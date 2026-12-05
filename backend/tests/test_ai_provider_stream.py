@@ -70,9 +70,7 @@ async def test_every_fragment_is_handed_over_as_it_arrives() -> None:
     async def on_delta(text: str) -> None:
         deltas.append(text)
 
-    async with httpx.AsyncClient(
-        transport=_streaming_transport(_sse(pieces), seen)
-    ) as client:
+    async with httpx.AsyncClient(transport=_streaming_transport(_sse(pieces), seen)) as client:
         result = await AIProvider().chat_stream(
             base_url=_BASE,
             api_key="sk-test",

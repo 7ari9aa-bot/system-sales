@@ -35,8 +35,8 @@ def _builders() -> list[tuple[str, str]]:
                     if depth == 0:
                         break
                 i += 1
-            label = f"{path.name}:{source[:match.start()].count(chr(10)) + 1}"
-            found.append((label, source[match.start():i]))
+            label = f"{path.name}:{source[: match.start()].count(chr(10)) + 1}"
+            found.append((label, source[match.start() : i]))
     return found
 
 
@@ -44,8 +44,7 @@ def test_every_current_user_builder_answers_the_row() -> None:
     builders = _builders()
     assert builders, "no CurrentUser builder found — the guard would pass on nothing"
     missing = {
-        where: [field for field in REQUIRED if f"{field}=" not in body]
-        for where, body in builders
+        where: [field for field in REQUIRED if f"{field}=" not in body] for where, body in builders
     }
     missing = {where: fields for where, fields in missing.items() if fields}
     assert not missing, f"builders answering schema defaults instead of the row: {missing}"

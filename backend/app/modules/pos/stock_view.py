@@ -43,12 +43,8 @@ _COLOR_KEYS = ("color", "colour", "لون", "اللون")
 def _option_matches(option_values, keys: tuple[str, ...], wanted: str):
     """``wanted`` equals the variant's value on ANY of the axis spellings, trimmed and caseless."""
     lowered = wanted.strip().lower()
-    return or_(
-        *[
-            func.btrim(func.lower(option_values.op("->>")(key))) == lowered
-            for key in keys
-        ]
-    )
+    return or_(*[func.btrim(func.lower(option_values.op("->>")(key))) == lowered for key in keys])
+
 
 # `variant_costs` is purchasing's table. Importing its model would add a pos -> purchasing edge and
 # close the {expenses, pos, purchasing} import cycle (purchasing already imports pos), so the one

@@ -91,6 +91,7 @@ async def test_the_template_downloads_and_the_upload_response_lists_ignored_colu
             {"column": "الكمية", "reason": "stock_on_wrong_sheet"}
         ]
 
+
 @pytest.fixture(autouse=True)
 async def _core_entitled(db, tenant_ctx):
     """The import routers sit behind ``workspace_gate("retail.core")``; buy it first."""

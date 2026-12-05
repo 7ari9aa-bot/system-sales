@@ -1417,9 +1417,7 @@ async def _si_shop_receivables(
     """
     window = await _resolve_window(session, tenant_id, 1)
     rows = (
-        await session.execute(
-            _sql(_RECEIVABLES_SQL), {"tenant_id": str(tenant_id), "limit": limit}
-        )
+        await session.execute(_sql(_RECEIVABLES_SQL), {"tenant_id": str(tenant_id), "limit": limit})
     ).all()
 
     def _money(value) -> str:
@@ -1536,9 +1534,7 @@ def _returns_money(sales, refunded_total: Decimal) -> dict:
     excludes them), so neither side of the subtraction carries one.
     """
     gross = sum((Decimal(str(r.total or 0)) for r in sales), Decimal(0))
-    before_discount = sum(
-        (Decimal(str(getattr(r, "subtotal", 0) or 0)) for r in sales), Decimal(0)
-    )
+    before_discount = sum((Decimal(str(getattr(r, "subtotal", 0) or 0)) for r in sales), Decimal(0))
     return {
         "gross": gross,
         "before_discount": before_discount,
@@ -1953,8 +1949,7 @@ async def _si_top_products(
         totals = {
             vid: row
             for vid, row in totals.items()
-            if (labels.get(vid, {}).get("season") or "").strip().lower()
-            == wanted_season.lower()
+            if (labels.get(vid, {}).get("season") or "").strip().lower() == wanted_season.lower()
         }
 
     ranked = sorted(totals.items(), key=lambda kv: (kv[1]["units"], kv[1]["revenue"]), reverse=True)

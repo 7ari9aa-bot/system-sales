@@ -550,6 +550,7 @@ async def test_import_route_requires_write_permission(db: AsyncSession, tenant_c
         response = await client.post("/api/v1/imports/customers", json={"csv": "name\nAisha\n"})
     assert response.status_code == 403
 
+
 @pytest.fixture(autouse=True)
 async def _core_entitled(db, tenant_ctx):
     """The import routers sit behind ``workspace_gate("retail.core")``; buy it first."""

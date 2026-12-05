@@ -51,6 +51,7 @@ from tests.test_order_idempotency import KEY_HEADER, SessionStore, _build_app
 
 ORDERS_DIR = pathlib.Path(orders_service.__file__).parent
 
+
 async def _entitle_core_shop(db: AsyncSession, tenant_id: uuid.UUID) -> None:
     """Buy the shop the orders router asks for, from real rows.
 
@@ -70,7 +71,6 @@ async def _entitle_core_shop(db: AsyncSession, tenant_id: uuid.UUID) -> None:
     )
     db.add(Subscription(tenant_id=tenant_id, plan_id=plan_id, status="active"))
     await db.flush()
-
 
 
 # ---------------------------------------------------------------------------

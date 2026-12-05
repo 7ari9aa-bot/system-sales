@@ -153,9 +153,7 @@ async def list_expenses(
     until: date | None = None,
 ):
     if since is not None or until is not None:
-        raise ValidationError(
-            "this report takes date_from and date_to, not since and until"
-        )
+        raise ValidationError("this report takes date_from and date_to, not since and until")
     rows = await ExpenseService.list(
         ctx.session,
         ctx.tenant_id,
@@ -205,9 +203,7 @@ async def expense_totals(
     always the sum of the rows the list would return.
     """
     if since is not None or until is not None:
-        raise ValidationError(
-            "this report takes date_from and date_to, not since and until"
-        )
+        raise ValidationError("this report takes date_from and date_to, not since and until")
     totals = await ExpenseService.totals(
         ctx.session,
         ctx.tenant_id,

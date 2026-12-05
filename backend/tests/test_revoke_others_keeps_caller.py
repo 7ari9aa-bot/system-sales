@@ -31,9 +31,7 @@ def test_route_hands_the_caller_a_new_pair() -> None:
     source = inspect.getsource(auth.revoke_other_sessions)
     assert "_issue_pair(" in source, "the caller's retired token must be replaced"
     assert "set_auth_cookies(" in source, "the browser needs the new pair as cookies"
-    answered = RevokedSessionsOut(
-        revoked=2, access_token="a", refresh_token="r", expires_in=900
-    )
+    answered = RevokedSessionsOut(revoked=2, access_token="a", refresh_token="r", expires_in=900)
     assert answered.access_token == "a"
 
 

@@ -86,9 +86,7 @@ async def test_the_intake_writes_the_category_and_the_brand_it_was_given(db, ten
     assert r.status_code == 201, r.text
 
     product = (
-        await db.execute(
-            select(Product).where(Product.id == uuid.UUID(r.json()["id"]))
-        )
+        await db.execute(select(Product).where(Product.id == uuid.UUID(r.json()["id"])))
     ).scalar_one()
     assert product.category_id == category.id
     assert product.brand_id == brand.id
@@ -112,9 +110,7 @@ async def test_the_plain_create_route_writes_them_too(db, tenant_ctx):
     assert r.status_code == 201, r.text
 
     product = (
-        await db.execute(
-            select(Product).where(Product.id == uuid.UUID(r.json()["id"]))
-        )
+        await db.execute(select(Product).where(Product.id == uuid.UUID(r.json()["id"])))
     ).scalar_one()
     assert product.category_id == category.id
     assert product.brand_id == brand.id
@@ -124,19 +120,16 @@ async def test_a_category_that_is_not_this_shops_is_refused_by_name(db, tenant_c
     owner = await ctx_for(db, tenant_ctx, "owner")
     stranger = uuid.uuid4()
 
-    r = await _call(
-        owner, "POST", "/api/v1/products/intake", _body(category_id=str(stranger))
-    )
+    r = await _call(owner, "POST", "/api/v1/products/intake", _body(category_id=str(stranger)))
     assert r.status_code == 400, r.text
     # The merchant reads which field is wrong, not a bare 422 from the database.
     assert "category" in r.text
 
     leaked = (
-        await db.execute(
-            select(Product.id).where(Product.category_id == stranger)
-        )
+        await db.execute(select(Product.id).where(Product.category_id == stranger))
     ).scalar_one_or_none()
     assert leaked is None
+
 
 async def test_the_read_returns_the_category_and_brand_by_name(db, tenant_ctx):
     """The screen prints names, so a stored link must come back as an object, not only an id."""

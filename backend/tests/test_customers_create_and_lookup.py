@@ -92,9 +92,7 @@ async def test_an_unknown_phone_is_nothing_not_a_neighbour(db: AsyncSession, ten
     assert await CustomerService.find_by_phone(db, tenant_id, "") is None
 
 
-async def test_the_exact_phone_holder_outranks_a_newer_name_match(
-    db: AsyncSession, tenant_ctx
-):
+async def test_the_exact_phone_holder_outranks_a_newer_name_match(db: AsyncSession, tenant_ctx):
     """S-02 measured: the right row must be ``items[0]``, not the newest match.
 
     The decoy's NAME is the digits, and it is created last, so the pre-fix

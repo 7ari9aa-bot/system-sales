@@ -88,6 +88,7 @@ async def _bump_auth_version(session, user_id: uuid.UUID) -> None:
         .values(auth_version=sa.func.coalesce(User.auth_version, 0) + 1)
     )
 
+
 class SignedInDeviceService:
     """Read and revoke the refresh-token chains that belong to one account."""
 

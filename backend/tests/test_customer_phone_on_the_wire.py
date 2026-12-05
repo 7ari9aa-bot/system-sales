@@ -315,12 +315,15 @@ async def test_patch_echoes_the_phone_it_just_saved(monkeypatch: pytest.MonkeyPa
 # ----------------------------------------------------------------- 5. §146 guard
 
 
-@pytest.mark.parametrize("method,path,body", [
-    ("POST", "/api/v1/customers", {"name": "منى", "phone": TYPED}),
-    ("GET", "/api/v1/customers/lookup", None),
-    ("GET", "/api/v1/customers", None),
-    ("PATCH", f"/api/v1/customers/{CUSTOMER_ID}", {"phone": "+201001234567"}),
-])
+@pytest.mark.parametrize(
+    "method,path,body",
+    [
+        ("POST", "/api/v1/customers", {"name": "منى", "phone": TYPED}),
+        ("GET", "/api/v1/customers/lookup", None),
+        ("GET", "/api/v1/customers", None),
+        ("PATCH", f"/api/v1/customers/{CUSTOMER_ID}", {"phone": "+201001234567"}),
+    ],
+)
 async def test_a_caller_without_pii_read_gets_null_on_every_one_of_the_four(
     monkeypatch: pytest.MonkeyPatch, method: str, path: str, body: Any
 ) -> None:

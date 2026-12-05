@@ -239,9 +239,7 @@ async def exchange_and_connect(
         raise
     except Exception as exc:  # a unique-index clash means another workspace owns this account
         logger.warning("instagram_login.save_failed error=%s", type(exc).__name__)
-        raise ValidationError(
-            "هذا الحساب مرتبط بمكان آخر بالفعل. افصل الربط القديم أولًا."
-        ) from exc
+        raise ValidationError("هذا الحساب مرتبط بمكان آخر بالفعل. افصل الربط القديم أولًا.") from exc
 
     display = account["username"] or account["name"] or account["user_id"]
     logger.info("instagram_login.connected tenant=%s account=%s", tenant_id, account["user_id"])

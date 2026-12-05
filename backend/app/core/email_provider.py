@@ -102,8 +102,7 @@ class EmailProvider(Protocol):
         """Can we authenticate and reach the provider right now?"""
         ...
 
-    def capabilities(self) -> ProviderCapabilities:
-        ...
+    def capabilities(self) -> ProviderCapabilities: ...
 
 
 class ResendProvider:
@@ -138,9 +137,7 @@ class ResendProvider:
         if not key:
             return False
         try:
-            async with self._client_factory(
-                timeout=httpx.Timeout(10.0, connect=3.0)
-            ) as client:
+            async with self._client_factory(timeout=httpx.Timeout(10.0, connect=3.0)) as client:
                 response = await client.get(
                     "https://api.resend.com/domains",
                     headers={"Authorization": f"Bearer {key}"},
@@ -167,9 +164,7 @@ class ResendProvider:
             payload["headers"] = dict(message.headers)
 
         try:
-            async with self._client_factory(
-                timeout=httpx.Timeout(10.0, connect=3.0)
-            ) as client:
+            async with self._client_factory(timeout=httpx.Timeout(10.0, connect=3.0)) as client:
                 response = await client.post(
                     RESEND_EMAILS_URL,
                     headers={
@@ -182,9 +177,7 @@ class ResendProvider:
                 )
         except httpx.HTTPError as exc:
             # A timeout is the dangerous case: the request may have landed.
-            raise EmailProviderError(
-                "resend network error", retryable=True, unknown=True
-            ) from exc
+            raise EmailProviderError("resend network error", retryable=True, unknown=True) from exc
 
         if response.is_success:
             return _resend_message_id(response)
