@@ -57,10 +57,13 @@ PLAN_DESCRIPTIONS: dict[str, tuple[str, str]] = {
 #: custom-priced (never 0.0 on the page) — its row carries 0 only because
 #: the column is NOT NULL; `custom_price` in the API marks it.
 FALLBACK_MONTHLY_PRICES: dict[str, dict[str, float]] = {
-    "EG": {"starter": 0, "basic": 590, "pro": 1500, "business": 3500},
-    "SA": {"starter": 0, "basic": 47.20, "pro": 120, "business": 280},
-    "AE": {"starter": 0, "basic": 47.20, "pro": 120, "business": 280},
-    "QA": {"starter": 0, "basic": 47.20, "pro": 120, "business": 280},
+    # Enterprise has no list price (0): it is custom-priced, so the key
+    # must exist — provision.py indexes every plan code, and a missing key
+    # aborts the whole seed mid-way (KeyError: 'enterprise').
+    "EG": {"starter": 0, "basic": 590, "pro": 1500, "business": 3500, "enterprise": 0},
+    "SA": {"starter": 0, "basic": 47.20, "pro": 120, "business": 280, "enterprise": 0},
+    "AE": {"starter": 0, "basic": 47.20, "pro": 120, "business": 280, "enterprise": 0},
+    "QA": {"starter": 0, "basic": 47.20, "pro": 120, "business": 280, "enterprise": 0},
 }
 
 #: Feature limits for the fallback catalogue, mirroring the seeded plans.
