@@ -15,7 +15,7 @@ export const validReceiptEmail = (value) => {
 export function receiptEmailProblem(err) {
   const text = String(err?.message ?? "").toLowerCase();
   if (text.includes("not configured")) return "إرسال الإيميل غير مفعّل على هذا النظام. اطلب من المسؤول تفعيله.";
-  if (err?.status === 429 || err?.code === "rate_limit_exceeded") return "أُرسل هذا الإيصال إلى عناوين بريد كثيرة اليوم. حاول غدًا.";
+  if (err?.status === 429 || err?.code === "rate_limit_exceeded") return "أُرسل هذا الإيصال إلى عناوين بريد كثيرة اليوم. حاول بكرة.";
   return "تعذّر إرسال الإيصال بالبريد. راجع العنوان وحاول مرة أخرى.";
 }
 
@@ -28,7 +28,7 @@ export async function submitReceiptEmail(send, receiptId, email) {
   if (!validReceiptEmail(email)) return { ok: false, message: "اكتب عنوان إيميل واحد صحيح." };
   try {
     await send(receiptId, String(email).trim());
-    return { ok: true, message: "أُرسل الإيصال إلى البريد." };
+    return { ok: true, message: "اتبعت الإيصال للإيميل." };
   } catch (err) {
     return { ok: false, message: receiptEmailProblem(err) };
   }

@@ -25,7 +25,7 @@ export function settlementKind(diffMinor) {
 
 /** What the cashier must do about the difference, in one line the screen can print. */
 export function settlementPrompt(kind, diffMinor, { takePayments = false } = {}) {
-  if (kind === "even") return "لا فرق في القيمة: الاستبدال يجري دون تحصيل ولا رد";
+  if (kind === "even") return "لا فرق في القيمة: الاستبدال يجري من غير تحصيل ولا رد";
   if (!takePayments) return "أمين الصندوق لا يسجّل مدفوعات: يُسجَّل الفرق على الفاتورة فقط، ولا يُحصَّل ولا يُرد من هنا";
   return kind === "pay"
     ? `لازم تحصّل ${fromMinor(diffMinor)} من العميل قبل ما تتم الاستبدال`

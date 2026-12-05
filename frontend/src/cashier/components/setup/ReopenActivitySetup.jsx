@@ -18,7 +18,7 @@ export default function ReopenActivitySetup() {
       <div className="text-sm">
         <div className="font-medium">إعداد النشاط</div>
         <div className="text-muted-foreground">
-          اختر نوع نشاطك من البداية. لن يغيّر أي إعداد ضبطته سابقًا.
+          اختر نوع نشاطك من البداية. مش هيغيّر أي إعداد انت ظبطته.
         </div>
         {reopen.isError && (
           <div role="alert" className="mt-1 text-destructive">
