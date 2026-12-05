@@ -38,9 +38,7 @@ def upgrade() -> None:
     op.add_column("agents", sa.Column("memory_auto_save", sa.Boolean(), nullable=True))
     op.add_column("agents", sa.Column("handoff_rules", sa.Text(), nullable=True))
     op.add_column("agents", sa.Column("channels", JSONB(), nullable=True))
-    op.add_column(
-        "agent_versions", sa.Column("memory_auto_save", sa.Boolean(), nullable=True)
-    )
+    op.add_column("agent_versions", sa.Column("memory_auto_save", sa.Boolean(), nullable=True))
     op.add_column("agent_versions", sa.Column("handoff_rules", sa.Text(), nullable=True))
     op.add_column("agent_versions", sa.Column("channels", JSONB(), nullable=True))
 
