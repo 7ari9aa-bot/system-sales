@@ -19,6 +19,33 @@ export function googleAuthorizeUrl(returnTo = "/dashboard", visitorId = currentV
   return `/api/v1/auth/google/authorize${qs ? `?${qs}` : ""}`;
 }
 
+/** The one-time proof the backend's callback redirect carries on success:
+ *  `google_signed_in=1` on the landing URL. AuthContext consumes it once
+ *  on mount and clears the stored workspace scope only after the session
+ *  it proves is confirmed — the scope belonged to whoever signed in last,
+ *  and the Google path never runs AuthContext login/verifyMfa/register.
+ *  A returning session lands with no marker and keeps its remembered
+ *  workspace; a failed Google attempt never carries one. */
+export const GOOGLE_SIGNED_IN_PARAM = "google_signed_in";
+
+/** Consume the Google sign-in marker from the landing URL, once.
+ *  Returns true only when the marker is present with value "1", and
+ *  strips it (keeping any other query and the hash) so a reload or a
+ *  later visit never replays the clear. `search` is explicit in tests;
+ *  the browser call passes nothing and reads window.location.search. */
+export function consumeGoogleSignInMarker(search) {
+  const query = search ?? (typeof window !== "undefined" ? window.location.search : "");
+  const params = new URLSearchParams(query);
+  if (params.get(GOOGLE_SIGNED_IN_PARAM) !== "1") return false;
+  params.delete(GOOGLE_SIGNED_IN_PARAM);
+  if (typeof window !== "undefined" && window.history?.replaceState) {
+    const qs = params.toString();
+    const url = `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`;
+    window.history.replaceState(null, "", url);
+  }
+  return true;
+}
+
 const MESSAGES = {
   google_denied: ["تم إلغاء تسجيل الدخول بجوجل", "Google sign-in was cancelled"],
   google_invalid_state: ["انتهت صلاحية المحاولة، حاول مرة أخرى", "That attempt expired, please try again"],

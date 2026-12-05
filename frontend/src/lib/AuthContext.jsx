@@ -1,6 +1,7 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, clearStoredScope, getTokens, setTokens, prefetchDashboard, ApiError } from "@/lib/api";
+import { consumeGoogleSignInMarker } from "@/lib/googleAuth";
 import { queryClientInstance } from "@/lib/query-client";
 import { currentVisitorId } from "@/lib/visitorId";
 import { setShopCurrency } from "@/cashier/lib/format";
@@ -21,6 +22,15 @@ export function AuthProvider({ children }) {
   const [authError, setAuthError] = useState(null);
   const navigate = useNavigate();
 
+  // A Google sign-in lands with ?google_signed_in=1 (the backend's callback
+  // redirect carries it on success only). The marker is consumed once, on
+  // mount, before the session check below: if the session it proves is
+  // confirmed, the stored scope — which belonged to whoever signed in last —
+  // is forgotten. A returning session lands with no marker and keeps its
+  // remembered workspace; clearing in checkUserAuth generally would wipe
+  // it on every returning session.
+  const googleSignInRef = useRef(false);
+
   // Every amount on every screen is written in the shop's own currency. Whenever the signed-in
   // user changes (login, switch of shop, logout) the sign follows; a user in several shops uses the
   // single shop's currency, and none is set otherwise so the default stands.
@@ -40,6 +50,11 @@ export function AuthProvider({ children }) {
       const me = await api("/auth/me");
       setUser(me);
       setAuthError(null);
+      if (googleSignInRef.current) {
+        // The Google sign-in is proven by the session just confirmed.
+        googleSignInRef.current = false;
+        clearStoredScope();
+      }
       prefetchDashboard(); // بيانات الداشبورد تتجهز أول ما الجلسة تفتح
       return true;
     } catch (error) {
@@ -63,6 +78,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
+    googleSignInRef.current = consumeGoogleSignInMarker();
     void checkUserAuth();
   }, [checkUserAuth]);
 

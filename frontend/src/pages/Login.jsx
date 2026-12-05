@@ -9,7 +9,6 @@ import AuthLayout from "@/components/AuthLayout";
 import Turnstile, { turnstileEnabled } from "@/components/Turnstile";
 import { safeReturnTo } from "@/lib/authReturnTo";
 import { googleAuthorizeUrl, googleErrorMessage } from "@/lib/googleAuth";
-import { clearStoredScope } from "@/lib/api";
 import { authErrorText } from "@/lib/errorMessages";
 
 const c = (ar, en) => ({ ar, en });
@@ -106,7 +105,6 @@ export default function Login() {
         </div>
         <a
           href={googleAuthorizeUrl(returnTo)}
-          onClick={clearStoredScope}
           className="flex items-center justify-center gap-2 w-full rounded-md border border-border bg-background px-4 py-2 text-sm font-medium transition-colors hover:bg-accent"
         >
           <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" className="shrink-0">

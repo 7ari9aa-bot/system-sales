@@ -9,7 +9,6 @@ import AuthLayout from "@/components/AuthLayout";
 import Turnstile, { turnstileEnabled } from "@/components/Turnstile";
 import { safeReturnTo } from "@/lib/authReturnTo";
 import { googleAuthorizeUrl } from "@/lib/googleAuth";
-import { clearStoredScope } from "@/lib/api";
 import { COUNTRIES, registerPayload } from "@/lib/registerPayload";
 import { authErrorText } from "@/lib/errorMessages";
 
@@ -63,7 +62,11 @@ export default function Register() {
       document.getElementById("shop-name")?.focus();
       return;
     }
-    clearStoredScope();
+    // No scope clearing here: the click proves nothing — the sign-in may
+    // still fail at Google, and clearing now would wipe a legitimate
+    // remembered workspace on a mere cancelled attempt. The backend's
+    // callback redirect carries google_signed_in=1 on success, and
+    // AuthContext clears the scope once, after that session is confirmed.
     window.location.href = googleAuthorizeUrl(safeReturnTo(), undefined, shopName);
   };
 

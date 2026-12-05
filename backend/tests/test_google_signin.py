@@ -170,13 +170,33 @@ def test_callback_passes_google_proof_and_visitor_to_the_service(app_client, mon
         "/api/v1/auth/google/callback", params={"code": "c", "state": _valid_state()}
     )
     assert res.status_code == 302
-    assert res.headers["location"] == "/inbox"
+    # Success carries the one-time google_signed_in=1 proof on the landing
+    # URL (round 4): the frontend consumes it once and clears the stored
+    # workspace scope only after the session it proves is confirmed.
+    assert res.headers["location"] == "/inbox?google_signed_in=1"
     assert res.headers["cache-control"] == "no-store"
     assert seen["email"] == "New@Shop.com"
     assert seen["email_verified"] is True
     assert seen["visitor_id"] == "v_abcdefgh12"
     assert seen["full_name"] == "Nora"
     assert any("A" in c for c in res.headers.get_list("set-cookie"))
+
+
+def test_callback_marker_appends_to_an_existing_query(app_client, monkeypatch):
+    """The marker joins returnTo's own query with &, it never replaces it."""
+    _fake_google(monkeypatch, {"email": "a@b.com", "email_verified": True})
+
+    async def fake_login(session, **kw):
+        pair = SimpleNamespace(access_token="a", refresh_token="r")
+        return pair, SimpleNamespace(), uuid.uuid4()
+
+    monkeypatch.setattr(AuthService, "login_with_google", staticmethod(fake_login))
+    res = app_client.get(
+        "/api/v1/auth/google/callback",
+        params={"code": "c", "state": _valid_state(return_to="/orders?tab=open")},
+    )
+    assert res.status_code == 302
+    assert res.headers["location"] == "/orders?tab=open&google_signed_in=1"
 
 
 @pytest.mark.parametrize("flag", [False, None, "true", "yes"])

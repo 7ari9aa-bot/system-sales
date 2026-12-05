@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import logging
 import re
-from urllib.parse import quote, urlencode, urlparse
+from urllib.parse import parse_qsl, quote, urlencode, urlparse
 
 import httpx
 from fastapi import APIRouter, Request
@@ -102,6 +102,27 @@ def safe_return_to(raw: str | None) -> str:
 
 def _login_error(code: str) -> RedirectResponse:
     return RedirectResponse(url=f"/login?error={quote(code)}", status_code=302)
+
+
+def _with_google_marker(url: str) -> str:
+    """Append the one-time ``google_signed_in=1`` proof to the success redirect.
+
+    The frontend consumes it once on landing and clears the stored
+    workspace scope only then: by that point the session is proven (the
+    auth cookies are set and /auth/me answers), and a returning session —
+    which lands with no marker — never wipes its remembered workspace.
+    Error and MFA paths never carry it, so a failed Google attempt clears
+    nothing. Any existing query survives; a stale marker is replaced, not
+    duplicated.
+    """
+    parsed = urlparse(url)
+    query = [
+        (key, value)
+        for key, value in parse_qsl(parsed.query, keep_blank_values=True)
+        if key != "google_signed_in"
+    ]
+    query.append(("google_signed_in", "1"))
+    return parsed._replace(query=urlencode(query)).geturl()
 
 
 @router.get("/auth/google/authorize")
@@ -243,7 +264,9 @@ async def google_callback(
         )
         return _login_error("google_failed")
 
-    response = RedirectResponse(url=safe_return_to(claims.get("return_to")), status_code=302)
+    response = RedirectResponse(
+        url=_with_google_marker(safe_return_to(claims.get("return_to"))), status_code=302
+    )
     cookies.set_auth_cookies(response, pair.access_token, pair.refresh_token)
     response.headers["Cache-Control"] = "no-store"
     return response
