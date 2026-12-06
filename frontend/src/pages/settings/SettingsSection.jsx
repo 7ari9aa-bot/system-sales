@@ -1118,7 +1118,6 @@ export default function SettingsSection({ section }) {
         hasApprovalChanges={hasApprovalChanges}
         hasDirectChanges={hasDirectChanges}
         mayWrite={mayWrite}
-        isAr={isAr}
         onReset={s.reset}
         onPreview={() => s.runPreview()}
         onRequestChange={() => s.submitChangeRequest()}

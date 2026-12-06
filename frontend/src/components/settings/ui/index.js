@@ -10,6 +10,7 @@ export { default as Field } from "./SettingsField";
 export { default as SettingsToggle } from "./SettingsToggle";
 export { SettingsTextInput, SettingsTextarea, SettingsSelect } from "./SettingsInputs";
 export { default as EmptyState } from "./SettingsEmptyState";
+export { default as SettingsNotice } from "./SettingsNotice";
 export { default as SaveBar } from "./SettingsSaveBar";
 export { ScopeBadge, scopeForSection, scopeForPath } from "./ScopeBadge";
 export { humanizeValue, formatMoney, formatDay } from "./humanize";
