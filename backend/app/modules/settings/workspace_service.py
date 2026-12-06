@@ -271,8 +271,10 @@ class WorkspaceSettingsService:
             return False
         old_value = existing.value
         row_id = existing.id
-        await self._session.execute(delete(WorkspaceSetting).where(WorkspaceSetting.id == row_id))
-        await self._session.flush()
+        # History first, while the setting id is still valid — the tenant
+        # engine's reset does the same (service.reset §442): the FK is
+        # SET NULL, so the history row survives the delete below. Recording
+        # after the delete violates the FK (the parent row is gone).
         await self._record(
             defn_key=key,
             workspace_id=ws_id,
@@ -283,6 +285,8 @@ class WorkspaceSettingsService:
             user_id=user_id,
             reason=reason,
         )
+        await self._session.execute(delete(WorkspaceSetting).where(WorkspaceSetting.id == row_id))
+        await self._session.flush()
         return True
 
     async def history(self, *, key: str | None = None) -> list[WorkspaceSettingHistory]:

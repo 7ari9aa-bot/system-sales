@@ -22,11 +22,19 @@ from __future__ import annotations
 import uuid
 
 import httpx
+import pytest
 from sqlalchemy import select
 
+from app.core.errors import PermissionDeniedError
 from app.core.organization_settings import organization_config
 from app.main import create_app
-from app.modules.identity.deps import AuthedUser, TenantContext, get_db, get_tenant_ctx
+from app.modules.identity.deps import (
+    AuthedUser,
+    TenantContext,
+    get_db,
+    get_tenant_ctx,
+    require_permission,
+)
 from app.modules.identity.models import (
     Permission,
     Role,
@@ -137,16 +145,30 @@ async def test_invite_with_an_explicit_cashier_role_assigns_cashier(db, tenant_c
 # --- cashier / billing_manager gates (stub session: 500 = the gate let them in) ---
 
 
-async def test_cashier_can_use_pos_paths_but_not_owner_actions() -> None:
-    """Sell: yes. Settings, billing and the roles matrix: no."""
+async def test_cashier_can_use_pos_paths_but_not_owner_actions(db, tenant_ctx) -> None:
+    """Sell: yes. Settings, billing and the roles matrix: no.
+
+    The orders routes carry a router-level sales gate (``workspace_gate``
+    on ``retail.core``) that refuses EVERY caller under the stub session the
+    matrix harness uses — so the POS half is proven at the permission gate
+    itself (``require_permission`` against the cashier's real DB grant),
+    and the owner-only half through the stub harness, where 403 is the
+    gate refusing.
+    """
+    cashier_ctx = await _matrix_ctx(db, tenant_ctx, "cashier")
+    # The till grants: orders:read + orders:write are in the cashier set.
+    await require_permission("orders:read")(cashier_ctx)
+    await require_permission("orders:write")(cashier_ctx)
+    # And no till override: pos:override is deliberately NOT in the cashier grant.
+    for code in ("settings:write", "billing:write", "pos:override"):
+        with pytest.raises(PermissionDeniedError):
+            await require_permission(code)(cashier_ctx)
+    assert "pos:override" not in cashier_ctx.permission_codes
+
+    # Owner-only work, through the stub harness: the roles matrix, a settings
+    # write, a billing write.
     app = create_app()
     cashier = _ctx_for("cashier")
-    # Read the till's sessions and sell an order — the two POS grants.
-    read_status = await _status_for(app, cashier, "GET", f"/api/v1/orders/{uuid.uuid4()}/deposit")
-    assert read_status != 403, ("cashier must read orders", read_status)
-    write_status = await _status_for(app, cashier, "POST", "/api/v1/orders", _order_body())
-    assert write_status != 403, ("cashier must write orders", write_status)
-    # Owner-only work: the roles matrix, a settings write, a billing write.
     assert await _status_for(app, cashier, "GET", "/api/v1/roles/matrix") == 403
     assert (
         await _status_for(
@@ -155,11 +177,9 @@ async def test_cashier_can_use_pos_paths_but_not_owner_actions() -> None:
         == 403
     )
     assert await _status_for(app, cashier, "POST", "/api/v1/billing/start-trial", {}) == 403
-    # And no till override: pos:override is deliberately NOT in the cashier grant.
-    assert "pos:override" not in cashier.permission_codes
 
 
-async def test_billing_manager_writes_billing_and_nothing_else() -> None:
+async def test_billing_manager_writes_billing_and_nothing_else(db, tenant_ctx) -> None:
     """Billing read + write, and the gate stops there: no settings, no orders."""
     app = create_app()
     manager = _ctx_for("billing_manager")
@@ -175,7 +195,15 @@ async def test_billing_manager_writes_billing_and_nothing_else() -> None:
         )
         == 403
     )
+    # The orders POST is also a 403 under the stub, but for the wrong reason
+    # (the router-level sales gate refuses every stub caller); pin the real
+    # reason at the permission gate instead: no orders:write in the grant.
     assert await _status_for(app, manager, "POST", "/api/v1/orders", _order_body()) == 403
+    billing_ctx = await _matrix_ctx(db, tenant_ctx, "billing_manager")
+    with pytest.raises(PermissionDeniedError):
+        await require_permission("orders:write")(billing_ctx)
+    with pytest.raises(PermissionDeniedError):
+        await require_permission("settings:write")(billing_ctx)
 
 
 # --- G1: the workspace settings object ---------------------------------------
@@ -257,7 +285,13 @@ async def test_workspace_value_beats_the_store_row_in_organization_config(db, te
     assert config["brand_color"] == "#2563EB"
 
     # The engine agrees: resolving at workspace scope finds the workspace row.
-    resolved = await svc.resolve("organization.brand_color", scope=Scope.WORKSPACE)
+    # The scope_id is the workspace itself — resolve() raises UnknownScopeError
+    # without it, because a workspace resolve is meaningless unscoped.
+    resolved = await svc.resolve(
+        "organization.brand_color",
+        scope=Scope.WORKSPACE,
+        scope_id=tenant_ctx.tenant.workspace_id,
+    )
     assert resolved.value == "#2563EB"
     assert resolved.scope == Scope.WORKSPACE.value
 

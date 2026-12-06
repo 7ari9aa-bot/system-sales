@@ -56,7 +56,12 @@ _WS_VISIBLE = (
 def upgrade() -> None:
     op.create_table(
         "workspace_settings",
-        sa.Column("id", UUID(as_uuid=True), primary_key=True),
+        sa.Column(
+            "id",
+            UUID(as_uuid=True),
+            primary_key=True,
+            server_default=sa.text("gen_random_uuid()"),
+        ),
         sa.Column(
             "workspace_id",
             UUID(as_uuid=True),
@@ -94,7 +99,12 @@ def upgrade() -> None:
     )
     op.create_table(
         "workspace_settings_history",
-        sa.Column("id", UUID(as_uuid=True), primary_key=True),
+        sa.Column(
+            "id",
+            UUID(as_uuid=True),
+            primary_key=True,
+            server_default=sa.text("gen_random_uuid()"),
+        ),
         sa.Column(
             "workspace_id",
             UUID(as_uuid=True),
