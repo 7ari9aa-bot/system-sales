@@ -424,13 +424,22 @@ async def test_platform_admin_plane_reachable_for_real_platform_admin() -> None:
 
 def test_the_seed_itself_matches_the_documented_role_model() -> None:
     """Guard the fixture: owner ⊇ manager ⊇ staff, and the two exclusions that
-    define 'manager' (no settings:write / billing:write) actually hold."""
-    owner, manager, staff = (
-        set(ROLE_MATRIX["owner"]),
-        set(ROLE_MATRIX["manager"]),
-        set(ROLE_MATRIX["staff"]),
+    define 'manager' (no settings:write / billing:write) actually hold.
+
+    The six seeded roles (settings-system Phase 3): admin sits between owner
+    and manager (the manager grant plus settings:write), cashier holds exactly
+    the staff grant, and billing_manager holds only the billing codes — a
+    billing specialist, not a second owner.
+    """
+    owner, admin, manager, staff, cashier, billing_manager = (
+        set(ROLE_MATRIX[role])
+        for role in ("owner", "admin", "manager", "staff", "cashier", "billing_manager")
     )
-    assert staff <= manager <= owner
+    assert staff <= manager <= admin <= owner
+    assert cashier == staff
     assert "settings:write" in owner and "settings:write" not in manager
     assert "billing:write" in owner and "billing:write" not in manager
     assert "settings:write" not in staff
+    assert "settings:write" in admin and "billing:write" not in admin
+    assert billing_manager == {"billing:read", "billing:write"}
+    assert billing_manager <= owner and not billing_manager <= manager

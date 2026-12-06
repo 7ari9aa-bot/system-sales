@@ -65,7 +65,11 @@ describe("team policies card", () => {
 
   it("an unknown role prints as itself instead of crashing the row", () => {
     expect(roleLabel("cashier", false)).toBe("Cashier");
-    expect(roleLabel("owner", false)).toBe("owner");
+    expect(roleLabel("owner", false)).toBe("Owner");
+    expect(roleLabel("staff", true)).toBe("موظف");
+    expect(roleLabel("billing_manager", false)).toBe("Billing Manager");
+    expect(roleLabel("billing_manager", true)).toBe("مدير الفوترة");
+    expect(roleLabel("superwizard", false)).toBe("superwizard");
   });
 });
 

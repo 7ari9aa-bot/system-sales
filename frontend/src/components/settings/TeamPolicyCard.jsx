@@ -19,10 +19,17 @@ import { Input } from "@/components/ui/input";
  * approval path all apply; this card does not write a separate API.
  */
 
+// One label map for the one role system (settings-system Phase 3): the seeded roles
+// are owner/admin/manager/cashier/staff/billing_manager (scripts/provision.py). The
+// labels live here, not in the i18n files, because the UX round owns those files;
+// when it merges, these move to `team.role.<code>` keys and this map goes away.
 export const ROLE_LABELS = {
-  cashier: { ar: "كاشير", en: "Cashier" },
-  manager: { ar: "مدير", en: "Manager" },
+  owner: { ar: "مالك", en: "Owner" },
   admin: { ar: "مسؤول", en: "Admin" },
+  manager: { ar: "مدير", en: "Manager" },
+  cashier: { ar: "كاشير", en: "Cashier" },
+  staff: { ar: "موظف", en: "Staff" },
+  billing_manager: { ar: "مدير الفوترة", en: "Billing Manager" },
 };
 
 export const TEAM_KEYS = [

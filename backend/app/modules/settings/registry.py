@@ -74,6 +74,15 @@ class Scope(enum.StrEnum):
     POS_PROFILE = "pos_profile"
     REGISTER = "register"
     CHANNEL = "channel"
+    # Personal overrides: a member's own preference, writable by that member
+    # (see policy.authorize_write) and readable through the user link of the
+    # chain. Today exactly one key allows it — notifications.order_received —
+    # and that is deliberate, not an omission: the rest of personal
+    # preferences (language, timezone, date format, default page, theme)
+    # live in users.* columns behind GET/PATCH /users/me/preferences, not in
+    # the settings engine. Do NOT remove this value: a staff member writing
+    # their own order notification through it is covered by
+    # test_settings_engine_db.test_staff_can_write_nothing_but_their_own_preference.
     USER = "user"
 
 
@@ -2087,7 +2096,10 @@ _reg(
         domain="organization",
         type=SettingType.NUMBER,
         default=1,
-        scopes=(Scope.TENANT,),
+        # Workspace-settable: the fiscal year is an organisation rule, so a
+        # workspace default flows down to its stores (workspace_settings is
+        # the store; see settings/workspace_service.py).
+        scopes=(Scope.TENANT, Scope.WORKSPACE),
         min_value=1,
         max_value=12,
         label_ar="بداية السنة المالية (شهر)",
@@ -2130,7 +2142,9 @@ _reg(
         domain="organization",
         type=SettingType.ENUM,
         default="ar",
-        scopes=(Scope.TENANT,),
+        # Workspace-settable: the default language is an organisation default
+        # that flows down to its stores (see fiscal_year_start_month above).
+        scopes=(Scope.TENANT, Scope.WORKSPACE),
         allowed_values=("ar", "en"),
         label_ar="اللغة الافتراضية",
         label_en="Default Language",
@@ -2144,7 +2158,9 @@ _reg(
         domain="organization",
         type=SettingType.STRING,
         default="",
-        scopes=(Scope.TENANT,),
+        # Workspace-settable: the brand colour is an organisation default
+        # that flows down to its stores (see fiscal_year_start_month above).
+        scopes=(Scope.TENANT, Scope.WORKSPACE),
         max_length=7,
         label_ar="لون العلامة التجارية",
         label_en="Brand Color",
@@ -2466,6 +2482,10 @@ _reg(
         default=True,
         scopes=(Scope.TENANT,),
         audit=True,
+        # Billing keys are written by owner + billing_manager only: the
+        # billing section is gated to those two roles, so a settings writer
+        # (e.g. an admin) must not be able to move them through /settings/bulk.
+        permission="billing:write",
         sensitivity=Sensitivity.SENSITIVE,
         apply_mode=ApplyMode.APPROVAL_REQUIRED,
         label_ar="التجديد التلقائي للاشتراك",
@@ -2482,6 +2502,8 @@ _reg(
         default="EGP",
         scopes=(Scope.TENANT,),
         allowed_values=("EGP", "USD", "SAR", "AED"),
+        # Owner + billing_manager only (see billing.auto_renew above).
+        permission="billing:write",
         sensitivity=Sensitivity.SENSITIVE,
         apply_mode=ApplyMode.APPROVAL_REQUIRED,
         label_ar="عملة الفوترة",
@@ -2499,6 +2521,8 @@ _reg(
         scopes=(Scope.TENANT,),
         min_value=0,
         max_value=30,
+        # Owner + billing_manager only (see billing.auto_renew above).
+        permission="billing:write",
         sensitivity=Sensitivity.SENSITIVE,
         apply_mode=ApplyMode.APPROVAL_REQUIRED,
         label_ar="تنبيه قبل التجديد (أيام)",
