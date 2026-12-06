@@ -124,6 +124,12 @@ RECURRING_JOBS: dict[str, tuple[timedelta, dict]] = {
     # then stripped (ai.chat.trace.purge_stale_reasoning). Daily is plenty:
     # the retention window is a month, so a day's drift is invisible.
     "ai.reasoning_purge": (timedelta(hours=24), {}),
+    # G9: voice transcripts are kept for the window the owner controls
+    # (``voice.transcript_retention_days``, default 30), then deleted by
+    # ``voice.application.transcript_sync.purge_stale_voice_transcripts``.
+    # Daily, like the reasoning purge: the window is a month, so a day's drift
+    # is invisible. 0 means keep forever, so the handler skips.
+    "voice.transcript_purge": (timedelta(hours=24), {}),
 }
 
 
@@ -1370,3 +1376,36 @@ async def _handle_ai_reasoning_purge(session, tenant_id, payload: dict) -> dict:
 
 
 register_job_handler("ai.reasoning_purge", _handle_ai_reasoning_purge)
+
+
+async def _handle_voice_transcript_purge(session, tenant_id, payload: dict) -> dict:
+    """Delete voice transcripts older than the owner's retention window.
+
+    ``voice.transcript_retention_days`` (default 30); ``0`` means keep forever
+    (skip). Only the words go: ``purge_stale_voice_transcripts`` deletes the
+    ``ai_chat_messages`` rows a spoken turn became and leaves the call's own
+    record (``voice_turns``), recent transcripts, typed messages, and other
+    tenants' rows alone. Tenant-scoped by construction: the scheduler binds the
+    tenant GUC before calling this handler, and the purge carries the tenant
+    filter anyway.
+    """
+    from app.modules.settings.service import SettingsService
+
+    days = await SettingsService(session, tenant_id).value("voice.transcript_retention_days")
+    if not days or int(days) <= 0:
+        return {"skipped": True, "reason": "retention disabled (0 days)"}
+
+    from app.modules.voice.application.transcript_sync import (
+        purge_stale_voice_transcripts,
+    )
+
+    deleted = await purge_stale_voice_transcripts(
+        session, tenant_id=tenant_id, days=int(days)
+    )
+    logger.info(
+        "scheduler.voice_transcript_purge tenant=%s rows=%d", tenant_id, deleted
+    )
+    return {"deleted": deleted, "retention_days": int(days)}
+
+
+register_job_handler("voice.transcript_purge", _handle_voice_transcript_purge)

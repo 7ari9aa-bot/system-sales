@@ -14,6 +14,7 @@ import datetime as dt
 import hashlib
 import hmac
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from typing import Protocol
 
@@ -30,7 +31,7 @@ from app.modules.voice.domain.calls import (
     next_leg_status,
 )
 from app.modules.voice.domain.recording import RecordingDecision, decide_recording
-from app.modules.voice.domain.routing import DIDRouter, PersonaRoute
+from app.modules.voice.domain.routing import DIDRouter, PersonaRoute, RecordingMode
 from app.modules.voice.security.capabilities import (
     AuthenticationLevel,
     ChannelType,
@@ -99,6 +100,43 @@ class InMemoryCallStore:
         self._by_provider[record.provider_call_id] = record
 
 
+#: The registry key for the shop's recording policy (settings Phase 5, G9).
+RECORDING_MODE_KEY = "voice.recording_mode"
+
+
+def effective_recording_mode(
+    route_mode: RecordingMode | None, tenant_mode: RecordingMode | None
+) -> RecordingMode:
+    """Which mode governs one call: the number's own policy wins when it is set.
+
+    A number provisioned with a non-off mode keeps it — the number's declared policy
+    is the override. A number that never declared one (``OFF``, the dataclass
+    default) follows the shop's policy from settings. Off everywhere stays off: a
+    missing policy is never read as permission.
+    """
+    if route_mode is not None and route_mode is not RecordingMode.OFF:
+        return route_mode
+    if tenant_mode is not None:
+        return tenant_mode
+    return RecordingMode.OFF
+
+
+async def resolve_tenant_recording_mode(session, tenant_id: uuid.UUID) -> RecordingMode:
+    """Read the shop's recording policy from settings (default off).
+
+    Uses the single settings read path (``app.core.settings_read``). A stored value
+    the enum no longer recognises falls back to OFF — an unknown value must never
+    switch recording on.
+    """
+    from app.core.settings_read import resolve_setting
+
+    value = await resolve_setting(session, tenant_id, RECORDING_MODE_KEY)
+    try:
+        return RecordingMode(value)
+    except ValueError:
+        return RecordingMode.OFF
+
+
 class InboundCallHandler:
     """Turns one verified webhook into one call, and never into two."""
 
@@ -110,12 +148,21 @@ class InboundCallHandler:
         verifier: SignatureVerifier,
         sessions: VoiceSessionManager | None = None,
         clock=lambda: dt.datetime.now(dt.UTC),
+        recording_mode_resolver: (
+            Callable[[uuid.UUID], Awaitable[RecordingMode | None]] | None
+        ) = None,
     ) -> None:
         self._router = router
         self._store = store
         self._verifier = verifier
         self._sessions = sessions
         self._clock = clock
+        # G9: the shop's recording policy from settings (``voice.recording_mode``).
+        # The resolver is injected because this handler holds no database session of
+        # its own; the production webhook wires it to ``resolve_tenant_recording_mode``.
+        # None keeps the old route-only behaviour: a number records only under the mode
+        # it declared.
+        self._recording_mode_resolver = recording_mode_resolver
 
     async def handle(
         self, *, raw_body: bytes, signature: str, provider_call_id: str, did: str, from_number: str
@@ -137,6 +184,13 @@ class InboundCallHandler:
             to_number=route.did,
             status=LegStatus.RINGING,
         )
+        # G9: the number's own mode wins when it declared one; otherwise the shop's
+        # policy from settings governs the call (off unless the shop asked for it).
+        mode = route.recording
+        if self._recording_mode_resolver is not None:
+            mode = effective_recording_mode(
+                mode, await self._recording_mode_resolver(route.tenant_id)
+            )
         record = CallRecord(
             call_id=uuid.uuid4(),
             tenant_id=route.tenant_id,
@@ -145,7 +199,7 @@ class InboundCallHandler:
             to_number=route.did,
             status=CallStatus.RINGING,
             legs=(leg,),
-            recording=decide_recording(route.recording),
+            recording=decide_recording(mode),
             persona=route.persona,
             language=route.language,
             handoff_queue=route.handoff_queue,

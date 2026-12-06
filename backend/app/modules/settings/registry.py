@@ -401,6 +401,12 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         "analytics_agent.min_confidence",  # sales_intelligence agent
         "analytics_agent.default_period",  # sales_intelligence agent
         "analytics_agent.include_branches",  # sales_intelligence agent
+        # G9: the shop's recording policy and its transcript window. The recording mode is
+        # read by voice/application/inbound_calls.py (the tenant default a number without
+        # its own mode follows); the retention window is read by the daily
+        # voice.transcript_purge sweep in workers/scheduler_worker.py.
+        "voice.recording_mode",  # voice/application/inbound_calls.py::resolve_tenant_recording_mode
+        "voice.transcript_retention_days",  # workers/scheduler_worker.py::voice.transcript_purge
         "organization.multi_branch",  # branch service
         "organization.max_branches",  # branch service
         "branch.auto_close_shift",  # scheduler_worker
@@ -2084,6 +2090,73 @@ _reg(
     )
 )
 
+# ================== VOICE RECORDING & TRANSCRIPT RETENTION (settings Phase 5, G9) ==================
+#
+# Two separate keys for two separate decisions (the Figma pattern: AI availability vs
+# content-training are separate keys, and changing one never changes the other):
+#
+# * ``voice.recording_mode`` — whether phone calls are recorded at all, and under what
+#   promise to the caller. Off by default (Teams/Zoom converge on opt-in recording with
+#   explicit consent, never silent capture). The mode is the shop's policy; a number
+#   provisioned with its own non-off mode keeps it (see
+#   ``voice.application.inbound_calls.effective_recording_mode``). Web voice sessions
+#   are NOT audio-recorded by this key: the words land in the conversation as messages,
+#   and only the transcript retention below governs them.
+# * ``voice.transcript_retention_days`` — how long those spoken words are kept before the
+#   daily ``voice.transcript_purge`` job deletes them (``voice.application.transcript_sync
+#   .purge_stale_voice_transcripts``). 0 means keep forever. Audio is not retained at
+#   all (transcripts-only retention, the decided policy): there is no audio-retention
+#   key because there is no audio store to retain from.
+#
+# Home: section 13's agent-management page (the panel convention — editing stays on
+# the agents screen, /settings/agents, where the Recording & retention block lives).
+# The two keys are edited there, not on the governance page.
+
+_reg(
+    SettingDef(
+        key="voice.recording_mode",
+        domain="voice",
+        type=SettingType.ENUM,
+        default="off",
+        scopes=(Scope.TENANT,),
+        allowed_values=("off", "with_notice", "with_consent"),
+        audit=True,
+        label_ar="تسجيل المكالمات الهاتفية",
+        label_en="Phone Call Recording",
+        description_ar=(
+            "متى تُسجَّل المكالمات الهاتفية: مغلق، أو مع إشعار للمتصل، أو بعد موافقة "
+            "مسجَّلة منه. الصوت عبر الويب لا يُسجَّل صوتياً أبداً — كلماته نصوص في المحادثة."
+        ),
+        description_en=(
+            "When phone calls are recorded: off, with a notice to the caller, or only "
+            "after a recorded consent from the caller. Web voice sessions are never "
+            "audio-recorded — their words are text in the conversation."
+        ),
+    )
+)
+_reg(
+    SettingDef(
+        key="voice.transcript_retention_days",
+        domain="voice",
+        type=SettingType.NUMBER,
+        default=30,
+        scopes=(Scope.TENANT,),
+        min_value=0,
+        max_value=365,
+        audit=True,
+        label_ar="مدة الاحتفاظ بنصوص المكالمات الصوتية (أيام)",
+        label_en="Voice Transcript Retention (Days)",
+        description_ar=(
+            "كم يوماً تُحفظ فيه نصوص المكالمات الصوتية قبل أن يحذفها النظام تلقائياً. "
+            "صفر يعني الاحتفاظ بها للأبد."
+        ),
+        description_en=(
+            "Days voice call transcripts are kept before the system deletes them "
+            "automatically. Zero means keep them forever."
+        ),
+    )
+)
+
 # ======================== ORGANIZATION (§47 Phase 4) ======================
 #
 # Organization-level settings that govern the account as a whole: its calendar, its branch
@@ -2657,6 +2730,10 @@ _DOMAIN_HOME: dict[str, tuple[str, str]] = {
     "notifications": ("notifications", "notification-rules"),
     "customer_agent": ("ai", "customer-agent"),
     "analytics_agent": ("ai", "analytics-agent"),
+    # G9: edited in the Recording & retention block on /settings/agents; homed to the
+    # agent-management page like the other agent keys (section 13 is panels — the
+    # governance page says editing stays on the agents screen).
+    "voice": ("ai", "agent-management"),
     "team": ("team", "roles"),
     "security": ("security", "security-policies"),
     "billing": ("billing", "current-plan"),

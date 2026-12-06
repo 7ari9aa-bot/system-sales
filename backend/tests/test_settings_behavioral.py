@@ -133,11 +133,13 @@ class TestSettingBehavioralChanges:
 class TestRegistryCount:
     """Verify the registry count matches documentation."""
 
-    def test_registry_has_135_keys(self):
+    def test_registry_has_137_keys(self):
         # 127 -> 134 with the seven `pricing.*` keys the pricing module reads as its policy
-        # (price lists, tiers, rounding, stacking, the below-cost floor, the order cap). A key
-        # added to the registry without this number moving is how the docs drift from the code.
-        assert len(REGISTRY) == 135
+        # (price lists, tiers, rounding, stacking, the below-cost floor, the order cap).
+        # 135 -> 137 with the two `voice.*` keys (settings Phase 5, G9: recording mode +
+        # transcript retention). A key added to the registry without this number moving is
+        # how the docs drift from the code.
+        assert len(REGISTRY) == 137
 
     def test_all_keys_are_unique(self):
         keys = [d.key for d in REGISTRY.values()]
