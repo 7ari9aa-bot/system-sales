@@ -17,8 +17,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
+import SettingsToggle from "@/components/settings/ui/SettingsToggle";
 
 /** What the server sends instead of a value the caller may not read (router MASKED_VALUE). */
 export const MASKED_VALUE = "******";
@@ -157,8 +157,8 @@ export function SettingField({ defn, value, onChange, isAr, source }) {
 
     if (defn.type === "bool") {
       return (
-        <Switch
-          aria-label={label}
+        <SettingsToggle
+          ariaLabel={label}
           checked={Boolean(value)}
           disabled={inert}
           onCheckedChange={(checked) => onChange(defn.key, checked)}

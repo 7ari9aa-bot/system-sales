@@ -6,6 +6,8 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/AuthContext";
 import { SETTINGS_NAV_GROUPS, sectionByPath } from "@/components/settings/settingsManifest";
+import { ScopeBadge, scopeForPath } from "@/components/settings/ui/ScopeBadge";
+import "@/components/settings/ui/tokens.css";
 import { SettingsAccessProvider, useSettingsAccess } from "@/components/settings/SettingsAccessContext";
 import { visibleNavGroups } from "@/lib/settingsAccess";
 import Logo from "@/components/dashboard/Logo";
@@ -110,7 +112,7 @@ function SettingsLayoutBody() {
   }
 
   return (
-    <div data-dashboard-theme-scope className="min-h-screen bg-background">
+    <div data-dashboard-theme-scope data-settings-ui className="min-h-screen bg-background">
       {open && (
         <div className="fixed inset-0 z-30 bg-foreground/20 backdrop-blur-sm lg:hidden" onClick={() => setOpen(false)} />
       )}
@@ -223,6 +225,12 @@ function SettingsLayoutBody() {
             <Menu className="h-5 w-5" />
           </button>
           <h1 className={cn("font-display text-[16px] font-semibold whitespace-nowrap truncate", "min-w-0")}>{t("settings.title")}</h1>
+          {/* Map §4.0 principle 1: every section shows its scope badge. The header
+              is the one place every settings page passes through — including the
+              hand-built wrappers (workspace, team) that never render SettingsShell —
+              so the badge lives here, derived from the route, and it follows the
+              person as they move between Personal / Workspace / Store. */}
+          <ScopeBadge scope={scopeForPath(pathname)} />
         </header>
         <main className="w-full px-4 sm:px-6 lg:px-8 py-4">
           {/* The ROUTE guard, in the one place every settings page passes through. Typing a
@@ -233,13 +241,15 @@ function SettingsLayoutBody() {
               {t("settings.access.checking")}
             </p>
           ) : maySeeSection === false ? (
-            <div className="max-w-lg rounded-xl border border-border bg-card p-6">
+            <div className="max-w-lg rounded-[var(--st-radius-card,10px)] border border-[var(--st-border)] bg-[var(--st-surface)] p-6 shadow-[var(--st-shadow-card)]">
               <h1 className="font-display text-[18px] font-semibold">{t("settings.access.denied.title")}</h1>
               <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
                 {t("settings.access.denied.body")}
               </p>
+              {/* Was /settings/profile — a route that never existed (map D8): a
+                  denied user clicking "back" landed on the 404 page. */}
               <Link
-                to="/settings/profile"
+                to="/settings"
                 className="mt-4 inline-block rounded-lg bg-primary px-3 py-2 text-[13px] font-medium text-primary-foreground"
               >
                 {t("settings.access.denied.back")}
