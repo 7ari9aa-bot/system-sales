@@ -76,14 +76,17 @@ class TestPresetComposition:
         assert merged["pos.max_discount_pct"] == 10.0
         assert merged["purchasing.approval_required"] is True
 
-    def test_apparel_ground_shop_inherits_physical_retail(self) -> None:
+    def test_apparel_ground_shop_is_standalone_and_holds_only_what_changes(self) -> None:
+        # No parent: the preset lists only the nine keys that differ from the registry
+        # defaults. The twenty-one inherited keys the old preset carried pinned the platform
+        # default exactly, so they wrote rows that changed nothing.
+        assert PRESET_DEFS["apparel_ground_shop"].extends is None
         merged = resolve_preset("apparel_ground_shop")
-        # From parent:
-        assert merged["pos.allow_hold_cart"] is True
-        assert merged["pos.return_max_days"] == 30
-        # Own:
         assert merged["business.vertical"] == "apparel"
         assert merged["capability.variant_matrix"] is True
+        assert "pos.allow_hold_cart" not in merged
+        assert "pos.return_max_days" not in merged
+        assert "inventory.fifo_enabled" not in merged
 
     def test_preset_chain_is_root_to_child(self) -> None:
         assert preset_chain("enterprise") == [
@@ -102,8 +105,9 @@ class TestPresetComposition:
         assert PRESET_DEFS["ecommerce"].extends == "physical_retail"
         assert PRESET_DEFS["omnichannel"].extends == "physical_retail"
         assert PRESET_DEFS["enterprise"].extends == "omnichannel"
-        assert PRESET_DEFS["apparel_ground_shop"].extends == "physical_retail"
         assert PRESET_DEFS["physical_retail"].extends is None
+        # apparel_ground_shop is standalone: it lists only the nine keys that differ from the
+        # registry defaults, so it inherits nothing.
 
     def test_every_preset_key_is_a_real_registry_setting(self) -> None:
         from app.modules.settings.registry import REGISTRY

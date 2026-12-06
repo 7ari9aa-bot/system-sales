@@ -212,7 +212,10 @@ export function PlanUsagePanel() {
       )}
       <p className="mt-3 border-t border-border pt-3 text-[11.5px] leading-relaxed text-muted-foreground">
         {t("settings.billing.usage.whereToEdit")}{" "}
-        <Link className="underline" to="/usage">
+        {/* The AI-consumption page lives at /settings/usage and is linked here directly (Phase
+            1, D8): the billing section already pointed at it through the /usage redirect, and
+            the redirect stays for the dashboard cards that use it. */}
+        <Link className="underline" to="/settings/usage">
           {t("settings.billing.usage.aiConsumption")}
         </Link>
       </p>
