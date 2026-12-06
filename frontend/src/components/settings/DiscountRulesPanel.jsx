@@ -10,7 +10,7 @@ import { Loader2, Plus } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { SettingCard } from "@/components/settings/SettingsShell";
-import { Button } from "@/components/ui/button";
+import { SettingsButton, SettingsNotice, SettingsTextInput } from "@/components/settings/ui";
 import { Badge } from "@/components/dashboard/ui";
 
 const EMPTY = { name: "", kind: "percent", value: "", scope: "order", code: "" };
@@ -91,16 +91,8 @@ export default function DiscountRulesPanel() {
 
   return (
     <SettingCard title={t("settings.sales.offers.title")} desc={t("settings.sales.offers.desc")}>
-      {error ? (
-        <p role="alert" className="mb-2 text-[13px] text-destructive">
-          {error}
-        </p>
-      ) : null}
-      {notice ? (
-        <p role="status" className="mb-2 text-[13px] text-emerald-600">
-          {notice}
-        </p>
-      ) : null}
+      {error ? <SettingsNotice tone="error" className="mb-2">{error}</SettingsNotice> : null}
+      {notice ? <SettingsNotice tone="success" className="mb-2">{notice}</SettingsNotice> : null}
 
       {rules.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">{t("settings.sales.offers.empty")}</p>
@@ -132,22 +124,23 @@ export default function DiscountRulesPanel() {
       )}
 
       <form onSubmit={create} className="mt-3 grid gap-2 sm:grid-cols-5">
-        <input
+        <SettingsTextInput
+          width="full"
           required
           value={form.name}
           onChange={(e) => setForm({ ...form, name: e.target.value })}
           placeholder={t("settings.sales.offers.namePlaceholder")}
-          className="rounded-md border border-input bg-background px-2 py-1 text-[13px]"
         />
         <select
           value={form.kind}
           onChange={(e) => setForm({ ...form, kind: e.target.value })}
-          className="rounded-md border border-input bg-background px-2 py-1 text-[13px]"
+          className="rounded-md border border-[var(--st-border-strong)] bg-[var(--st-surface)] px-2 py-1 text-[13px] text-[var(--st-text)]"
         >
           <option value="percent">{t("settings.sales.offers.kind.percent")}</option>
           <option value="amount">{t("settings.sales.offers.kind.amount")}</option>
         </select>
-        <input
+        <SettingsTextInput
+          width="full"
           required
           type="number"
           min="0"
@@ -155,20 +148,20 @@ export default function DiscountRulesPanel() {
           value={form.value}
           onChange={(e) => setForm({ ...form, value: e.target.value })}
           placeholder={t("settings.sales.offers.valuePlaceholder")}
-          className="num rounded-md border border-input bg-background px-2 py-1 text-[13px]"
+          className="num"
         />
-        <input
+        <SettingsTextInput
+          width="full"
           value={form.code}
           onChange={(e) => setForm({ ...form, code: e.target.value })}
           placeholder={t("settings.sales.offers.codePlaceholder")}
-          className="rounded-md border border-input bg-background px-2 py-1 text-[13px]"
         />
-        <Button type="submit" size="sm" disabled={saving}>
+        <SettingsButton type="submit" variant="primary" size="sm" disabled={saving}>
           <Plus className="h-4 w-4" />
           <span className="ms-1.5">
             {saving ? t("settings.sales.offers.saving") : t("settings.sales.offers.create")}
           </span>
-        </Button>
+        </SettingsButton>
       </form>
 
       <p className="mt-3 text-[12px] text-muted-foreground">

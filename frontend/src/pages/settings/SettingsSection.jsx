@@ -73,6 +73,7 @@ import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
 import ScopeSelector from "@/components/settings/ScopeSelector";
 import PreviewPanel from "@/components/settings/PreviewPanel";
 import { Badge } from "@/components/dashboard/ui";
+import { SettingsNotice } from "@/components/settings/ui";
 
 /** Human names for the registry domains a page may group its keys by. */
 const DOMAIN_LABELS_AR = {
@@ -292,22 +293,9 @@ export default function SettingsSection({ section }) {
   const title = currentPage
     ? t(currentPage.labelKey)
     : t(`settings.${section}.pages.${page}.title`, t(`settings.${section}.title`));
-  // Brand identity promises a logo ("الشعار واللون والاسم التجاري") that has no
-  // field: no tenant logo upload endpoint exists anywhere (the avatar hook only
-  // does PUT /users/me/avatar), while the workspace page's own note sends the
-  // logo here. Until a logo upload lands, the heading must not promise one, so
-  // the copy is overridden here instead of in ar.js/en.js (the UX round owns
-  // those files). i18n key to fix after UX merges:
-  // settings.store.pages.brand-identity.desc — restore the logo wording when
-  // the upload exists.
-  const BRAND_IDENTITY_DESC = {
-    ar: "اللون والاسم التجاري كما يظهر أمام العميل.",
-    en: "Colour and trade name as the customer meets them.",
-  };
-  const desc =
-    `${section}/${page}` === "store/brand-identity"
-      ? BRAND_IDENTITY_DESC[isAr ? "ar" : "en"]
-      : t(`settings.${section}.pages.${page}.desc`, t(`settings.${section}.subtitle`));
+  // Brand identity used to promise a logo no endpoint can upload; the dictionary
+  // desc was corrected to colour + trade name only, so no override is needed here.
+  const desc = t(`settings.${section}.pages.${page}.desc`, t(`settings.${section}.subtitle`));
 
   const hasApprovalChanges = s.approvalRequiredKeys.length > 0;
   const hasDirectChanges = s.changedEntries.some((e) => !e.needsApproval);
@@ -339,7 +327,7 @@ export default function SettingsSection({ section }) {
   if (moduleHref) {
     return (
       <SettingsShell title={title} subtitle={desc}>
-        <ModuleLinkPage to={moduleHref} title={title} isAr={isAr} />
+        <ModuleLinkPage to={moduleHref} title={title} />
       </SettingsShell>
     );
   }
@@ -348,7 +336,7 @@ export default function SettingsSection({ section }) {
     return (
       <SettingsShell title={title} subtitle={desc}>
         <div className="py-8 text-center text-[13px] text-muted-foreground">
-          {s.error || (isAr ? "جارٍ التحميل…" : "Loading…")}
+          {s.error || t("settings.all.loading")}
         </div>
       </SettingsShell>
     );
@@ -437,21 +425,10 @@ export default function SettingsSection({ section }) {
       {/* A refusal from the server is the one message the owner must not miss: without it a
           rejected save looks like a save that did nothing. The server's own wording is shown,
           because "which permission is missing" is the useful part. */}
-      {s.error && (
-        <div
-          role="alert"
-          className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-[12.5px] text-destructive"
-        >
-          {s.error}
-        </div>
-      )}
+      {s.error && <SettingsNotice tone="error">{s.error}</SettingsNotice>}
 
       {s.conflict && (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-[12.5px]">
-          {isAr
-            ? "عدّل شخص آخر الإعداد نفسه. راجع القيم وحدّث الصفحة قبل الحفظ."
-            : "Someone else changed these settings. Review the values and reload before saving."}
-        </div>
+        <SettingsNotice tone="warning">{t("settings.section.conflict")}</SettingsNotice>
       )}
 
       {showPreview && (
@@ -1016,9 +993,9 @@ export default function SettingsSection({ section }) {
         />
       )}
 
-      {`${section}/${page}` === "inventory/transfers" && <ModuleRecordsNote to="/cashier/inventory/movements" isAr={isAr} />}
+      {`${section}/${page}` === "inventory/transfers" && <ModuleRecordsNote to="/cashier/inventory/movements" />}
 
-      {`${section}/${page}` === "inventory/counts-and-adjustments" && <ModuleRecordsNote to="/cashier/inventory/stocktake" isAr={isAr} />}
+      {`${section}/${page}` === "inventory/counts-and-adjustments" && <ModuleRecordsNote to="/cashier/inventory/stocktake" />}
 
       {/* The till's devices screen is the real implementation; this page reuses it rather than
           growing a second register editor beside it. */}
@@ -1104,9 +1081,9 @@ export default function SettingsSection({ section }) {
       {s.defs && s.defs.length > 0 && (
         <div className="flex items-center gap-2 pt-2">
           <Badge tone="muted">
-            {isAr
-              ? `${s.defs.length} إعدادًا في هذه الصفحة`
-              : `${s.defs.length} ${s.defs.length === 1 ? "setting" : "settings"} on this page`}
+            {s.defs.length === 1
+              ? t("settings.section.countOne")
+              : t("settings.section.count", { count: s.defs.length })}
           </Badge>
         </div>
       )}
@@ -1119,7 +1096,6 @@ export default function SettingsSection({ section }) {
         hasApprovalChanges={hasApprovalChanges}
         hasDirectChanges={hasDirectChanges}
         mayWrite={mayWrite}
-        isAr={isAr}
         onReset={s.reset}
         onPreview={() => s.runPreview()}
         onRequestChange={() => s.submitChangeRequest()}

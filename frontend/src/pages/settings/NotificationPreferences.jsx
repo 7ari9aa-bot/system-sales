@@ -3,6 +3,8 @@ import { BellOff, Loader2, Mail, Smartphone, Sparkles } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import SettingsShell, { SettingCard, SettingRow } from "@/components/settings/SettingsShell";
+import { SettingsNotice, SettingsTextInput } from "@/components/settings/ui";
+import { Switch } from "@/components/ui/switch";
 
 /** The person's own notifications: which channels reach them, and when to be quiet.
 
@@ -39,29 +41,6 @@ const CHANNELS = [
  */
 export function channelSwitchDisabled({ locked, silent, busy, loaded }) {
   return Boolean(locked || silent || busy || !loaded);
-}
-
-function Switch({ checked, onChange, label, testid, disabled }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked === true}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      data-testid={testid}
-      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
-        checked === true ? "bg-primary" : "bg-muted"
-      }`}
-    >
-      <span
-        className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${
-          checked === true ? "left-[22px]" : "left-0.5"
-        }`}
-      />
-    </button>
-  );
 }
 
 export default function NotificationPreferences() {
@@ -141,8 +120,8 @@ export default function NotificationPreferences() {
                 <div className="flex items-center gap-2">
                   <Icon className="h-4 w-4 text-muted-foreground" />
                   <Switch
-                    label={t(channel.label_key)}
-                    testid={`notif-${channel.channel}`}
+                    aria-label={t(channel.label_key)}
+                    data-testid={`notif-${channel.channel}`}
                     checked={channel.enabled}
                     disabled={channelSwitchDisabled({
                       locked: channel.locked,
@@ -150,7 +129,7 @@ export default function NotificationPreferences() {
                       busy: Boolean(busy),
                       loaded: state != null,
                     })}
-                    onChange={(value) => save(channel.channel, { [`${channel.channel}_enabled`]: value })}
+                    onCheckedChange={(value) => save(channel.channel, { [`${channel.channel}_enabled`]: value })}
                   />
                 </div>
               </SettingRow>
@@ -161,11 +140,11 @@ export default function NotificationPreferences() {
         <SettingCard title={t("notif.quiet.title")} desc={t("notif.quiet.desc")}>
           <SettingRow label={t("notif.quiet.enable")} desc={t("notif.quiet.enable.desc")}>
             <Switch
-              label={t("notif.quiet.enable")}
-              testid="notif-quiet-toggle"
+              aria-label={t("notif.quiet.enable")}
+              data-testid="notif-quiet-toggle"
               checked={quietOn}
               disabled={Boolean(busy) || state == null}
-              onChange={(value) =>
+              onCheckedChange={(value) =>
                 save(
                   "quiet",
                   value
@@ -176,7 +155,7 @@ export default function NotificationPreferences() {
             />
           </SettingRow>
           <SettingRow label={t("notif.quiet.start")} desc={t("notif.quiet.start.desc")}>
-            <input
+            <SettingsTextInput
               type="time"
               value={quiet.start || "22:00"}
               disabled={!quietOn || Boolean(busy)}
@@ -186,7 +165,7 @@ export default function NotificationPreferences() {
               data-testid="notif-quiet-start"
               aria-label={t("notif.quiet.start")}
               dir="ltr"
-              className="h-9 rounded-md border border-border bg-card px-2 text-[12.5px]"
+              width="sm"
             />
           </SettingRow>
           <SettingRow
@@ -194,7 +173,7 @@ export default function NotificationPreferences() {
             desc={t("notif.quiet.timezone", { zone: state?.timezone || "UTC" })}
             last
           >
-            <input
+            <SettingsTextInput
               type="time"
               value={quiet.end || "07:00"}
               disabled={!quietOn || Boolean(busy)}
@@ -204,7 +183,7 @@ export default function NotificationPreferences() {
               data-testid="notif-quiet-end"
               aria-label={t("notif.quiet.end")}
               dir="ltr"
-              className="h-9 rounded-md border border-border bg-card px-2 text-[12.5px]"
+              width="sm"
             />
           </SettingRow>
         </SettingCard>
@@ -218,29 +197,23 @@ export default function NotificationPreferences() {
           </p>
         )}
         {quiet.active_now && (
-          <div
-            role="status"
-            className="inline-flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-[12px]"
-            data-testid="notif-quiet-active"
-          >
-            <BellOff className="h-3.5 w-3.5" />
-            {t("notif.quiet.activeNow")}
-          </div>
+          <SettingsNotice tone="info" testId="notif-quiet-active">
+            <span className="inline-flex items-center gap-2">
+              <BellOff className="h-3.5 w-3.5" />
+              {t("notif.quiet.activeNow")}
+            </span>
+          </SettingsNotice>
         )}
         {error && (
-          <div role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-[12px] text-destructive">
-            {error}
-          </div>
+          <SettingsNotice tone="error">{error}</SettingsNotice>
         )}
         {notice && !error && (
-          <div
-            role="status"
-            className="inline-flex items-center gap-2 rounded-lg bg-success/10 px-3 py-2 text-[12px]"
-            data-testid="notif-notice"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            {notice}
-          </div>
+          <SettingsNotice tone="success" testId="notif-notice">
+            <span className="inline-flex items-center gap-2">
+              <Sparkles className="h-3.5 w-3.5" />
+              {notice}
+            </span>
+          </SettingsNotice>
         )}
         <p className="text-[11.5px] leading-relaxed text-muted-foreground">{t("notif.footnote")}</p>
       </div>

@@ -127,7 +127,7 @@ export default function ChannelsSettings() {
       });
     } catch (saveError) {
       setSaving(false);
-      setFormError(friendlyChannelError(saveError?.message, isAr) || (isAr ? "تعذر حفظ إعدادات القناة." : "Could not save channel settings."));
+      setFormError(friendlyChannelError(saveError?.message, isAr) || t("channels.saveFailed"));
       void reload().catch(() => {});
       return;
     }
@@ -136,13 +136,9 @@ export default function ChannelsSettings() {
     setValues({});
     try {
       await reload();
-      setNotice(isAr
-        ? "تم التحقق من بيانات الحساب وحفظ الاتصال. حالة استقبال الرسائل موضحة بجوار القناة."
-        : "Provider credentials were verified and saved. Webhook reception is shown beside the channel.");
+      setNotice(t("channels.saved"));
     } catch {
-      setNotice(isAr
-        ? "تم الحفظ، لكن تعذر تحديث حالة القناة. أعد تحميل الصفحة."
-        : "Saved, but the channel status could not be refreshed. Reload the page.");
+      setNotice(t("channels.savedStale"));
     } finally {
       setSaving(false);
     }
@@ -150,9 +146,7 @@ export default function ChannelsSettings() {
 
   async function disconnectConnection(channel) {
     if (!channel.integrationId || saving) return;
-    const confirmMessage = isAr
-      ? `هل أنت متأكد من فك ارتباط ${t(`channel.${channel.id}`)}؟ سيتوقف تدفق الرسائل عبر هذه القناة.`
-      : `Are you sure you want to disconnect ${t(`channel.${channel.id}`)}? Message flow will stop.`;
+    const confirmMessage = t("channels.disconnectConfirm", { channel: t(`channel.${channel.id}`) });
     if (!window.confirm(confirmMessage)) return;
 
     setSaving(true);
@@ -164,9 +158,9 @@ export default function ChannelsSettings() {
         body: { confirm: true },
       });
       await reload();
-      setNotice(isAr ? "تم فك ارتباط القناة بنجاح." : "Channel disconnected successfully.");
+      setNotice(t("channels.disconnected"));
     } catch (err) {
-      setFormError(friendlyChannelError(err?.message, isAr) || (isAr ? "تعذر فك ارتباط القناة." : "Could not disconnect channel."));
+      setFormError(friendlyChannelError(err?.message, isAr) || t("channels.disconnectFailed"));
     } finally {
       setSaving(false);
     }
@@ -183,10 +177,10 @@ export default function ChannelsSettings() {
       });
       await reload();
       setNotice(result.credentials_verified
-        ? (isAr ? "بيانات الحساب صالحة وتم تحديث التحقق." : "Credentials are valid and verification was refreshed.")
-        : (result.message || (isAr ? "بيانات الحساب مرفوضة؛ أعد ربط القناة." : "The provider rejected these credentials. Reconnect the channel.")));
+        ? t("channels.verifyOk")
+        : (result.message || t("channels.verifyRejected")));
     } catch (verifyError) {
-      setFormError(friendlyChannelError(verifyError?.message, isAr) || (isAr ? "تعذر التحقق من القناة." : "Could not verify the channel."));
+      setFormError(friendlyChannelError(verifyError?.message, isAr) || t("channels.verifyFailed"));
     } finally {
       setVerifyingId("");
     }
@@ -199,29 +193,27 @@ export default function ChannelsSettings() {
       setCopiedTarget(target);
       setFormError("");
     } catch {
-      setFormError(isAr
-        ? "تعذر النسخ تلقائيًا؛ حدّد المفتاح وانسخه يدويًا."
-        : "Could not copy automatically. Select and copy the key manually.");
+      setFormError(t("channels.copyFailed"));
     }
   }
 
   function statusFor(channel) {
     if (channel.connected) return t("channels.connected");
     if (channel.integrationId && ["active", "connected"].includes(channel.status) && !channel.credentialsVerified) {
-      return isAr ? "يتطلب اختبار الاتصال" : "Verification required";
+      return t("channels.status.verificationRequired");
     }
-    if (["pending", "connecting"].includes(channel.status)) return isAr ? "جارٍ الإعداد" : "Connecting";
+    if (["pending", "connecting"].includes(channel.status)) return t("channels.status.connecting");
     if (ATTENTION_STATES.has(channel.status)) return t("channels.needsAttention");
-    if (channel.status === "disabled") return isAr ? "معطّل نهائيًا" : "Permanently disabled";
+    if (channel.status === "disabled") return t("channels.status.disabled");
     return t("channels.notConnected");
   }
 
   function webhookStatusFor(channel) {
     const statuses = {
-      ready: isAr ? "جاهز لاستقبال رسائل الموقع" : "Ready for website chat",
-      receiving: isAr ? "يستقبل Webhooks" : "Receiving webhooks",
-      awaiting_first_event: isAr ? "لم يصل أول Webhook بعد" : "Waiting for the first webhook",
-      server_setup_required: isAr ? "إعداد Webhook على الخادم مطلوب" : "Server webhook setup required",
+      ready: t("channels.webhook.ready"),
+      receiving: t("channels.webhook.receiving"),
+      awaiting_first_event: t("channels.webhook.awaitingFirst"),
+      server_setup_required: t("channels.webhook.serverSetup"),
     };
     return statuses[channel.webhookStatus] || "";
   }

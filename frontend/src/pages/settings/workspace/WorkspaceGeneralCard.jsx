@@ -5,9 +5,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { api } from "@/lib/api";
 import { activeTenantId } from "@/lib/activeTenant";
 import { SettingCard, SettingRow } from "@/components/settings/SettingsShell";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SettingsButton, SettingsNotice, SettingsSelect, SettingsTextInput } from "@/components/settings/ui";
 
 /** The workspace's general settings: the defaults every store in the workspace inherits.
  *
@@ -89,16 +87,10 @@ export function WorkspaceGeneralForm({ resolved, currency, onSaved }) {
     const origin = !entry
       ? ""
       : entry.is_default
-        ? isAr
-          ? "القيمة الافتراضية"
-          : "Default value"
+        ? t("settings.valueOrigin.default")
         : entry.scope === "workspace"
-          ? isAr
-            ? "مُعدّ على مستوى مساحة العمل"
-            : "Set at workspace level"
-          : isAr
-            ? "مُعدّ على مستوى المتجر"
-            : "Set at store level";
+          ? t("settings.valueOrigin.workspace")
+          : t("settings.valueOrigin.store");
     return [desc, origin].filter(Boolean).join(" — ");
   }
 
@@ -129,9 +121,9 @@ export function WorkspaceGeneralForm({ resolved, currency, onSaved }) {
         });
       }
       onSaved?.(next);
-      setNotice(isAr ? "تم حفظ إعدادات مساحة العمل." : "Workspace settings were saved.");
+      setNotice(t("workspace.defaults.saved"));
     } catch (failure) {
-      setError(failure?.message || (isAr ? "تعذر حفظ الإعدادات" : "Could not save settings"));
+      setError(failure?.message || t("workspace.defaults.saveFailed"));
     } finally {
       setSaving(false);
     }
@@ -145,21 +137,13 @@ export function WorkspaceGeneralForm({ resolved, currency, onSaved }) {
     <SettingCard title={t("workspace.defaults.title")} desc={t("workspace.defaults.desc")}>
       <div className="pt-2">
         <SettingRow label={labelFor("organization.default_language")} desc={descFor("organization.default_language")}>
-          <Select
+          <SettingsSelect
             value={String(draft["organization.default_language"] ?? "")}
             onValueChange={(value) => setDraft((d) => ({ ...d, "organization.default_language": value }))}
-          >
-            <SelectTrigger className="w-[200px]" data-testid="workspace-default-language">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {languageOptions.map((code) => (
-                <SelectItem key={code} value={code}>
-                  {code === "ar" ? "العربية" : "English"}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            options={languageOptions.map((code) => ({ value: code, label: code === "ar" ? "العربية" : "English" }))}
+            testId="workspace-default-language"
+            ariaLabel={labelFor("organization.default_language")}
+          />
         </SettingRow>
 
         <SettingRow label={labelFor("organization.brand_color")} desc={descFor("organization.brand_color")}>
@@ -174,16 +158,17 @@ export function WorkspaceGeneralForm({ resolved, currency, onSaved }) {
               }
               onChange={(event) => setDraft((d) => ({ ...d, "organization.brand_color": event.target.value }))}
               data-testid="workspace-brand-color-picker"
-              className="h-9 w-10 cursor-pointer rounded border border-border bg-transparent p-0.5"
+              className="h-9 w-10 cursor-pointer rounded border border-[var(--st-border-strong)] bg-transparent p-0.5"
             />
-            <Input
+            <SettingsTextInput
               value={String(draft["organization.brand_color"] ?? "")}
               onChange={(event) => setDraft((d) => ({ ...d, "organization.brand_color": event.target.value }))}
               maxLength={7}
               placeholder="#2563EB"
               dir="ltr"
               data-testid="workspace-brand-color"
-              className="w-[110px] font-mono text-[13px]"
+              width="sm"
+              className="font-mono text-[13px]"
             />
           </div>
         </SettingRow>
@@ -192,41 +177,28 @@ export function WorkspaceGeneralForm({ resolved, currency, onSaved }) {
           label={labelFor("organization.fiscal_year_start_month")}
           desc={descFor("organization.fiscal_year_start_month")}
         >
-          <Select
+          <SettingsSelect
             value={String(fiscalValue)}
             onValueChange={(value) =>
               setDraft((d) => ({ ...d, "organization.fiscal_year_start_month": Number(value) }))
             }
-          >
-            <SelectTrigger className="w-[200px]" data-testid="workspace-fiscal-year">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {fiscalMonths.map(({ value, label }) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            options={fiscalMonths}
+            testId="workspace-fiscal-year"
+            ariaLabel={labelFor("organization.fiscal_year_start_month")}
+          />
         </SettingRow>
 
         <SettingRow label={labelFor("business.vertical")} desc={descFor("business.vertical")}>
-          <Select
+          <SettingsSelect
             value={String(draft["business.vertical"] ?? "")}
             onValueChange={(value) => setDraft((d) => ({ ...d, "business.vertical": value }))}
-          >
-            <SelectTrigger className="w-[200px]" data-testid="workspace-vertical">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {verticalOptions.map((code) => (
-                <SelectItem key={code} value={code}>
-                  {(VERTICAL_LABELS[code] || {})[lang] || code}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            options={verticalOptions.map((code) => ({
+              value: code,
+              label: (VERTICAL_LABELS[code] || {})[lang] || code,
+            }))}
+            testId="workspace-vertical"
+            ariaLabel={labelFor("business.vertical")}
+          />
         </SettingRow>
 
         <SettingRow label={t("regional.currency")} desc={t("workspace.defaults.currency.desc")} last>
@@ -238,42 +210,36 @@ export function WorkspaceGeneralForm({ resolved, currency, onSaved }) {
               href="#workspace-regional"
               className="font-normal text-[12px] text-primary underline underline-offset-2"
             >
-              {isAr ? "تُعدَّل من الإعدادات الإقليمية" : "Edited in regional settings"}
+              {t("workspace.defaults.currency.edit")}
             </a>
           </span>
         </SettingRow>
       </div>
 
       {(error || notice) && (
-        <div
-          role={error ? "alert" : "status"}
-          data-testid="workspace-general-message"
-          className={`mt-3 rounded-lg px-3 py-2 text-[12px] ${error ? "bg-destructive/10 text-destructive" : "bg-success/10 text-foreground"}`}
-        >
+        <SettingsNotice tone={error ? "error" : "success"} testId="workspace-general-message" className="mt-3">
           {error || notice}
-        </div>
+        </SettingsNotice>
       )}
       <div className="mt-4 flex justify-end">
-        <Button
+        <SettingsButton
           type="button"
+          size="sm"
           onClick={save}
           disabled={changedKeys.length === 0 || saving}
-          className="gap-1.5"
           data-testid="workspace-general-save"
         >
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
           {saving ? "…" : t("businessProfile.save")}
-        </Button>
+        </SettingsButton>
       </div>
     </SettingCard>
   );
 }
 
 export default function WorkspaceGeneralCard() {
-  const { lang } = useI18n();
   const { user } = useAuth();
   const tenantId = activeTenantId(user);
-  const isAr = lang === "ar";
 
   const [resolved, setResolved] = React.useState(null);
   const [currency, setCurrency] = React.useState("");
@@ -295,10 +261,7 @@ export default function WorkspaceGeneralCard() {
       })
       .catch((failure) => {
         if (alive) {
-          setLoadError(
-            failure?.message ||
-              (isAr ? "تعذر تحميل إعدادات مساحة العمل" : "Could not load workspace settings"),
-          );
+          setLoadError(failure?.message || t("workspace.defaults.loadFailed"));
         }
       })
       .finally(() => {
@@ -307,14 +270,14 @@ export default function WorkspaceGeneralCard() {
     return () => {
       alive = false;
     };
-  }, [tenantId, isAr]);
+  }, [tenantId, t]);
 
   if (loading) {
     return (
       <SettingCard title={t("workspace.defaults.title")} desc={t("workspace.defaults.desc")}>
         <div className="flex items-center gap-2 py-6 text-[13px] text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />
-          {isAr ? "جارٍ التحميل…" : "Loading…"}
+          {t("workspace.loading")}
         </div>
       </SettingCard>
     );
@@ -323,9 +286,9 @@ export default function WorkspaceGeneralCard() {
   if (loadError || !resolved) {
     return (
       <SettingCard title={t("workspace.defaults.title")} desc={t("workspace.defaults.desc")}>
-        <div role="alert" className="py-4 text-[13px] text-destructive">
-          {loadError || (isAr ? "تعذر تحميل إعدادات مساحة العمل" : "Could not load workspace settings")}
-        </div>
+        <SettingsNotice tone="error" className="my-4">
+          {loadError || t("workspace.defaults.loadFailed")}
+        </SettingsNotice>
       </SettingCard>
     );
   }
