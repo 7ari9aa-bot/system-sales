@@ -103,7 +103,10 @@
 /* أدوات مساعدة يستخدمها الكاشير فقط */
 .cashier-root .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
 .cashier-root .card-soft { box-shadow: 0 1px 2px rgba(28,22,16,.04), 0 18px 40px -28px rgba(28,22,16,.24); }
-.cashier-root .scroll-slim { scrollbar-width: thin; scrollbar-color: hsl(var(--border)) transparent; }
+/* The cashier's tables scroll instantly, never smoothly: a data table that glides after every
+   programmatic scroll (picking a row below the fold, jumping to the totals) feels broken, and
+   the page-level `scroll-behavior: smooth` must not leak into the inner scrollers. */
+.cashier-root .scroll-slim { scrollbar-width: thin; scrollbar-color: hsl(var(--border)) transparent; scroll-behavior: auto; }
 .cashier-root .scroll-slim::-webkit-scrollbar { height: 10px; width: 10px; }
 .cashier-root .scroll-slim::-webkit-scrollbar-thumb { background: hsl(var(--border)); border-radius: 999px; }
 .cashier-root .scroll-slim::-webkit-scrollbar-track { background: transparent; }

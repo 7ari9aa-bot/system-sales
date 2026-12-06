@@ -13,8 +13,8 @@ import { applyRejectedRefund, mergePendingRefunds, withoutPendingRefund } from "
 import ReturnSettlementBar from "@/cashier/components/returns/ReturnSettlementBar";
 import ReturnActionsBar from "@/cashier/components/returns/ReturnActionsBar";
 import ConfirmDialog from "@/cashier/components/ui-kit/ConfirmDialog";
-import useFillRowCount from "@/cashier/hooks/use-fill-row-count";
 import { fmtMoney } from "@/cashier/lib/format";
+import { RETURNS_VISIBLE_ROWS } from "@/cashier/components/returns/returnTableLayout";
 import { fingerprint as fingerprintOf } from "@/cashier/api/intentStore";
 import { newIntent, posApi } from "@/cashier/api/posApi";
 import WorkingSessionGate from "@/cashier/components/pos/WorkingSessionGate";
@@ -27,7 +27,9 @@ const asInvoice = (d) => ({
   date: d.receipt.issued_at,
   total: Number(d.order.grand_total),
   pieces: (d.lines ?? []).reduce((s, l) => s + Number(l.quantity), 0),
-  customerName: "عميل نقدي",
+  // The buyer the sale was recorded for; a walk-in sale carries no name, so it reads as a
+  // cash customer rather than inventing one.
+  customerName: d.order?.customer_name?.trim() || "عميل نقدي",
   customerPhone: "",
   detail: d,
 });
@@ -64,9 +66,6 @@ function ReturnScreen({ session }) {
   const [cancelOpen, setCancelOpen] = useState(false);
   const intentRef = useRef(null); // one intent per deliberate return: a retry after a network drop replays, never double-refunds
   const intentFor = useRef("");
-  const gridRef = useRef(null);
-  const actionsRef = useRef(null);
-  const fillRows = useFillRowCount({ areaRef: gridRef, bottomRef: actionsRef });
 
   const key = term.trim().toLowerCase();
   // The server finds a sale on ANY shift; wait for a pause in typing so each keystroke is not a request.
@@ -230,17 +229,20 @@ function ReturnScreen({ session }) {
         onClear={resetDraft}
       />
       {salesQuery.isError ? <p role="alert" className="text-xs font-semibold text-rose-600">تعذّر تحميل الفواتير</p> : null}
-      <div ref={gridRef} className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-2 2xl:grid-cols-2 2xl:grid-rows-1">
+      {/* Side by side at 2xl the single row sizes to the tables (10 rows each) instead of
+          stretching them to the page height; stacked below that, the two rows split the
+          available height equally. Either way the page itself never scrolls. */}
+      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-2 2xl:grid-cols-2 2xl:grid-rows-[minmax(0,auto)]">
         <div className="flex min-h-0 flex-col gap-1.5">
-          <ReturnOriginalTable invoice={invoice} lines={tableLines} onStart={start} onQty={setLineQty} onQtyStep={step} onCancel={cancelLine} onRestock={setPieceRestock} wholeRestock={restock} totals={totals} minRows={fillRows} />
+          <ReturnOriginalTable invoice={invoice} lines={tableLines} onStart={start} onQty={setLineQty} onQtyStep={step} onCancel={cancelLine} onRestock={setPieceRestock} wholeRestock={restock} totals={totals} minRows={RETURNS_VISIBLE_ROWS} />
           <ReturnTotalsBar totals={totals} />
         </div>
         <div className="flex min-h-0 flex-col gap-1.5">
-          <ReturnItemsTable lines={pickedLines} totals={totals} onQty={setLineQty} onQtyStep={step} onRemove={(l) => cancelLine(l.key)} onCondition={setLineCondition_} minRows={fillRows} />
+          <ReturnItemsTable lines={pickedLines} totals={totals} onQty={setLineQty} onQtyStep={step} onRemove={(l) => cancelLine(l.key)} onCondition={setLineCondition_} minRows={RETURNS_VISIBLE_ROWS} />
           <ReturnSettlementBar value={totals.value} restock={restock} onRestockChange={(v) => { setRestock(v); setLines((p) => p.map((l) => ({ ...l, restock: null }))); }} reasons={policy?.reasons} reason={reason} onReasonChange={setReason} lines={lines} takePayments={session?.tender?.take_payments ?? null} />
         </div>
       </div>
-      <div ref={actionsRef}>
+      <div>
         {!session ? (
           <p role="status" className="mb-2 text-center text-xs font-semibold text-amber-700">
             {hasDraft

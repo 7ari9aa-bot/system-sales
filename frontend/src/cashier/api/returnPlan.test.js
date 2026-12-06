@@ -23,6 +23,14 @@ describe("returnableLines", () => {
   it("never goes negative", () => {
     expect(returnableLines(sale({ lines: [{ variant_id: "v", quantity: 1, unit_price: "5.00", returned_qty: 9 }] }))[0].maxQty).toBe(0);
   });
+  it("carries the variant's size and colour, so the tables can show what was sold", () => {
+    const l = returnableLines(sale({ lines: [{ variant_id: "v1", title: "تيشيرت أسود M", quantity: 1, unit_price: "450.00", size: "M", color: "أسود" }] }));
+    expect(l[0]).toMatchObject({ size: "M", color: "أسود" });
+  });
+  it("a line without size or colour reads blank, never invented", () => {
+    const l = returnableLines(sale({ lines: [{ variant_id: "v1", title: "x", quantity: 1, unit_price: "10.00" }] }));
+    expect(l[0]).toMatchObject({ size: "", color: "" });
+  });
 });
 
 describe("setQty", () => {
@@ -129,6 +137,11 @@ describe("tableLine", () => {
   it("does not invent size or colour", () => {
     const l = tableLine(returnableLines(sale())[0]);
     expect([l.size, l.color]).toEqual(["", ""]);
+  });
+  it("passes the variant's size and colour through to the tables", () => {
+    const s = sale({ lines: [{ variant_id: "v1", title: "تيشيرت أسود M", quantity: 1, unit_price: "450.00", size: "M", color: "أسود" }] });
+    const l = tableLine(returnableLines(s)[0]);
+    expect([l.size, l.color]).toEqual(["M", "أسود"]);
   });
 });
 
@@ -247,7 +260,7 @@ describe("the piece's condition", () => {
 describe("what the server did with the money", () => {
   it("says the amount was refunded and where it came from", () => {
     const text = returnSettlementSummary({ refund_mode: "tender", refunded: "150.00", refund_by_method: { cash: "50.00", card: "100.00" }, refund_uncollected: "0.00" });
-    expect(text).toContain("اترد 150.00");
+    expect(text).toContain("تم رد 150.00");
     expect(text).toContain("نقدي 50.00");
     expect(text).toContain("النقدي خرج من درج الوردية");
   });
@@ -303,7 +316,7 @@ describe("what the message says about money not yet returned", () => {
       refund_by_method: {},
       awaiting_confirmation: [{ refund_id: "r1", method: "card", amount: "100.00" }],
     });
-    expect(text).toContain("اترد 0.00");
+    expect(text).toContain("تم رد 0.00");
     expect(text).toContain("لا تزال تنتظر تأكيد الماكينة");
   });
 
@@ -314,7 +327,7 @@ describe("what the message says about money not yet returned", () => {
       refund_by_method: { cash: "40.00", card: "60.00" },
       awaiting_confirmation: [{ refund_id: "r1", method: "card", amount: "60.00" }],
     });
-    expect(text).toContain("اترد 40.00");
+    expect(text).toContain("تم رد 40.00");
     expect(text).toContain("60.00");
   });
 
@@ -346,14 +359,19 @@ describe("returnSettlementSummary — the confirmed money", () => {
     // 50 cash went back, 50 card is still on the terminal: the summary must say 50 returned,
     // not zero. Subtracting the pending slice from `refunded` again showed zero.
     const text = returnSettlementSummary(result());
-    expect(text).toContain("اترد 50.00");
-    expect(text).not.toContain("اترد 0.00");
+    expect(text).toContain("تم رد 50.00");
+    expect(text).not.toContain("تم رد 0.00");
+  });
+
+  it("says the money was returned in plain words, never the dialect اترد", () => {
+    const text = returnSettlementSummary(result());
+    expect(text).not.toContain("اترد");
   });
 
   it("still says nothing was returned when the whole refund is pending", () => {
     const text = returnSettlementSummary(
       result({ refunded: "0.00", refund_by_method: {}, awaiting_confirmation: [{ refund_id: "r1", method: "card", amount: "100.00" }] }),
     );
-    expect(text).toContain("اترد 0.00");
+    expect(text).toContain("تم رد 0.00");
   });
 });

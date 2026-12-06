@@ -30,6 +30,9 @@ class PosReceiptReads:
         Read-only and assembled from the owning modules' tables through this
         one parameter-bound read model (§137) — the till never writes them.
         """
+        from app.modules.catalog.apparel.matrix import color_of, size_of
+        from app.modules.catalog.models import ProductVariant
+        from app.modules.customers.models import Customer
         from app.modules.orders.models import Order, OrderItem, OrderPayment
 
         receipt = (
@@ -153,6 +156,42 @@ class PosReceiptReads:
         fully_returned = bool(lines) and all(
             int(returned_by_variant.get(item.variant_id, 0)) >= item.quantity for item in lines
         )
+        # The returns screen verifies the piece coming back against the variant that was sold
+        # (size M, colour black — not just the SKU) and names the buyer, so each line carries
+        # the variant's size/colour and the order carries its customer. A variant without
+        # options reads blank, never invented; a walk-in reads as the shared walk-in customer.
+        variant_ids = {row["variant_id"] for row in lines_payload if row.get("variant_id")}
+        variants = {}
+        if variant_ids:
+            variants = {
+                v.id: v
+                for v in (
+                    await session.execute(
+                        select(ProductVariant).where(
+                            ProductVariant.tenant_id == tenant_id,
+                            ProductVariant.id.in_(list(variant_ids)),
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            }
+        for row in lines_payload:
+            variant = variants.get(row["variant_id"]) if row.get("variant_id") else None
+            options = variant.option_values if variant is not None else None
+            row["size"] = size_of(options)
+            row["color"] = color_of(options)
+        customer_name = None
+        if order is not None and order.customer_id is not None:
+            customer = (
+                await session.execute(
+                    select(Customer).where(
+                        Customer.tenant_id == tenant_id,
+                        Customer.id == order.customer_id,
+                    )
+                )
+            ).scalar_one_or_none()
+            customer_name = customer.name if customer is not None else None
         return {
             "receipt": {
                 "id": receipt.id,
@@ -178,6 +217,7 @@ class PosReceiptReads:
                 "currency": order.currency if order else None,
                 "note": (order.extra or {}).get("note") if order else None,
                 "fully_returned": fully_returned if receipt.kind == "sale" else None,
+                "customer_name": customer_name,
             },
             "lines": lines_payload,
             "tenders": [
