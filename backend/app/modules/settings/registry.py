@@ -2463,15 +2463,32 @@ _reg(
         key="billing.auto_renew",
         domain="billing",
         type=SettingType.BOOL,
-        default=True,
+        # Off unless the owner explicitly opts in. The old default (True) made
+        # every fresh trial render auto-renew ON while the billing page said
+        # "trial ends — no auto-charge" — and the trial-expiry sweep locks
+        # exactly the tenant with no stored choice, so the ON was never real.
+        # During a trial, ON means the account stays open when the trial ends
+        # instead of locking; there is never an automatic charge, because no
+        # payment method is configured.
+        default=False,
         scopes=(Scope.TENANT,),
         audit=True,
         sensitivity=Sensitivity.SENSITIVE,
         apply_mode=ApplyMode.APPROVAL_REQUIRED,
         label_ar="التجديد التلقائي للاشتراك",
         label_en="Auto-Renew Subscription",
-        description_ar="تجديد الاشتراك تلقائياً عند انتهاء الفترة الحالية.",
-        description_en="Automatically renew the subscription when the current period ends.",
+        description_ar=(
+            "تجديد الاشتراك تلقائياً عند انتهاء الفترة الحالية. "
+            "لا يُفعَّل إلا باختيار صريح منك: أثناء التجربة يعني التفعيل بقاء "
+            "الحساب مفتوحاً عند انتهائها بدل قفله، ولا يوجد خصم تلقائي أبداً — "
+            "لا توجد وسيلة دفع مضبوطة."
+        ),
+        description_en=(
+            "Automatically renew the subscription when the current period ends. "
+            "Only an explicit opt-in counts: during a trial, turning it on keeps "
+            "the account open when the trial ends instead of locking it, and "
+            "there is never an automatic charge — no payment method is configured."
+        ),
     )
 )
 _reg(

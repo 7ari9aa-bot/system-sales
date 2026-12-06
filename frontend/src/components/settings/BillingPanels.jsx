@@ -129,9 +129,10 @@ export function SubscriptionPanel() {
           {/* The renewal row is by status, not by cancel_at_period_end alone:
               trials never auto-renew (an expired trial locks the tenant), so
               a trial says so plainly; a live plan auto-renews only when the
-              tenant's billing.auto_renew preference is on — there is no
-              payment provider yet, so the preference IS the renewal
-              mechanism; anything else shows no renewal at all. */}
+              tenant explicitly opted into billing.auto_renew — no stored
+              choice reads as off, which is the same rule the trial-expiry
+              sweep enforces, so the toggle below and this row can never
+              disagree about whether renewal is on. */}
           <Row
             label={t("settings.billing.plan.renewal")}
             value={

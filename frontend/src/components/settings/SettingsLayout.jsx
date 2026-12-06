@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, ChevronDown, LogOut, Menu, Settings2, X } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/AuthContext";
 import { SETTINGS_NAV_GROUPS, sectionByPath } from "@/components/settings/settingsManifest";
@@ -30,6 +31,22 @@ import {
 // automation, workspace notifications, data) never appeared in the navigation: adding a route
 // did not add an entry. `settingsManifest.js` is the one place that says what the Center holds;
 // this component only filters it by role and draws it.
+/**
+ * The account menu's second line: "role · plan". Pure so the contract is
+ * testable without mounting the layout.
+ *
+ * The plan half is the name the server returned for the subscription's plan
+ * — the same string the billing page renders from GET /billing/subscription
+ * and the pricing page renders from GET /public/markets/{country}. There is
+ * deliberately no code->name map here: a local map is a second catalogue,
+ * and the last one named a "Growth" plan the catalogue never sold, so the
+ * menu contradicted the billing page on every account. A half that is
+ * unknown is left out rather than guessed.
+ */
+export function formatAccountMenuLine({ roleLabel, planName }) {
+  return [roleLabel, planName].filter((part) => part != null && part !== "").join(" · ");
+}
+
 export default function SettingsLayout() {
   return (
     <SettingsAccessProvider>
@@ -50,7 +67,32 @@ function SettingsLayoutBody() {
   // What the person may SEE comes from their grant in the active workspace, read once by
   // `SettingsAccessProvider` from /roles/me. The role code is still what the tenant switcher
   // shows; it no longer decides the navigation.
-  const { canSee, loading: accessLoading } = useSettingsAccess();
+  const { access, canSee, loading: accessLoading } = useSettingsAccess();
+  // The account menu's second line names the member's role AND the plan they are
+  // actually on. The role comes from the same /roles/me answer above; the plan
+  // name comes from GET /billing/subscription, the Plan row's own name — the
+  // billing page and the public pricing page render that same string, so the
+  // three places cannot disagree. While either read is still in flight (or
+  // fails) the line shows the half that is known, never a guessed plan.
+  const [subscription, setSubscription] = React.useState(null);
+  React.useEffect(() => {
+    let alive = true;
+    api("/billing/subscription")
+      .then((data) => {
+        if (alive) setSubscription(data);
+      })
+      .catch(() => {
+        if (alive) setSubscription(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const roleLabel = access?.roleCode ? t(`members.role.${access.roleCode}`, access.roleCode) : null;
+  const accountLine = formatAccountMenuLine({
+    roleLabel,
+    planName: subscription?.plan?.name ?? null,
+  });
   const visibleGroups = visibleNavGroups(SETTINGS_NAV_GROUPS, canSee);
   const section = sectionByPath(pathname);
   const maySeeSection = section ? canSee(section) : true;
@@ -147,7 +189,7 @@ function SettingsLayoutBody() {
                 <AccountAvatar user={user} />
                 <div className="leading-tight flex-1 min-w-0">
                   <div className="text-[12.5px] font-medium text-foreground whitespace-nowrap truncate" dir="ltr">{displayName}</div>
-                  <div className="text-[11px] text-muted-foreground whitespace-nowrap truncate">{t("sidebar.role")}</div>
+                  <div className="text-[11px] text-muted-foreground whitespace-nowrap truncate">{accountLine}</div>
                 </div>
                 <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
               </button>

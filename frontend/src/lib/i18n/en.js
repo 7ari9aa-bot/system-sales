@@ -1435,7 +1435,6 @@ export default {
   "channel.telegram": "Telegram",
   "channel.webchat": "Webchat",
   "channel.email": "Email",
-  "sidebar.role": "Owner · Growth",
   "sidebar.collapse": "Collapse sidebar",
   "sidebar.expand": "Expand sidebar",
   "customers.none": "No customers yet.",

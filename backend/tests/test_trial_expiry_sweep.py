@@ -101,6 +101,45 @@ async def test_an_expired_post_cutoff_trial_is_locked(db, lock_on) -> None:
     assert await _state(db, tenant_id) == ("trial_expired", False)
 
 
+async def _set_auto_renew(db: AsyncSession, tenant_id: uuid.UUID, value: bool) -> None:
+    """An explicit billing.auto_renew choice, the way the settings page stores it."""
+    from app.modules.settings.models import TenantSetting
+
+    db.add(
+        TenantSetting(
+            tenant_id=tenant_id,
+            key="billing.auto_renew",
+            scope="tenant",
+            scope_id=None,
+            value={"v": value},
+        )
+    )
+    await db.flush()
+
+
+async def test_an_expired_trial_that_opted_into_auto_renew_is_not_locked(db, lock_on) -> None:
+    """The opt-in is the only thing that spares an expired trial: the owner
+    chose renewal, so the sweep must not freeze the account. This is the
+    stored-True half of the rule GET /billing/subscription reports."""
+    tenant_id = await _tenant(db, _expired_trial())
+    await _set_auto_renew(db, tenant_id, True)
+
+    assert await lock_expired_trials(now=NOW) == 0
+    assert await _state(db, tenant_id) == ("active", True)
+
+
+async def test_an_expired_trial_that_opted_out_of_auto_renew_is_locked(db, lock_on) -> None:
+    """An explicit False locks exactly like no choice at all: nothing was
+    ever opted into, so there is no renewal to honour."""
+    tenant_id = await _tenant(db, _expired_trial())
+    await _set_auto_renew(db, tenant_id, False)
+
+    locked = await lock_expired_trials(now=NOW)
+
+    assert locked >= 1
+    assert await _state(db, tenant_id) == ("trial_expired", False)
+
+
 async def test_it_does_nothing_while_the_setting_is_empty(db, monkeypatch) -> None:
     monkeypatch.setattr(get_settings(), "trial_lock_starts_at", "")
     tenant_id = await _tenant(db, _expired_trial())

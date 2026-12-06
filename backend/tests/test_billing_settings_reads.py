@@ -82,9 +82,47 @@ async def test_the_subscription_carries_its_plan(db: AsyncSession, tenant_ctx) -
     # Money leaves the API as a string: a float would round a Numeric column on the way out.
     assert isinstance(body["plan"]["price"], str)
     assert body["cancel_at_period_end"] is False
-    # The renewal mechanism the plan panel renders: the tenant's
-    # billing.auto_renew preference (registry default True).
-    assert body["auto_renew"] is True
+    # The renewal the plan panel renders: the tenant's billing.auto_renew
+    # preference, and only an EXPLICIT choice counts. A tenant that never
+    # touched the toggle has no stored row, and a trial with no stored
+    # choice must not read as auto-renewing — the trial-expiry sweep locks
+    # exactly that tenant, so the API saying True here was the lie the
+    # billing page's "trial ends — no auto-charge" row was papering over.
+    assert body["auto_renew"] is False
+
+
+async def test_an_explicit_auto_renew_choice_is_what_the_subscription_reports(
+    db: AsyncSession, tenant_ctx
+) -> None:
+    """A stored billing.auto_renew row is the preference; the registry
+    default must never stand in for it (see the test above)."""
+    from app.modules.settings.models import TenantSetting
+
+    await BillingService.start_trial(db, tenant_ctx.tenant_id, plan_code="starter", days=14)
+    await db.flush()
+
+    for stored, expected in ((True, True), (False, False)):
+        await db.execute(
+            TenantSetting.__table__.delete().where(
+                TenantSetting.tenant_id == tenant_ctx.tenant_id,
+                TenantSetting.key == "billing.auto_renew",
+            )
+        )
+        db.add(
+            TenantSetting(
+                tenant_id=tenant_ctx.tenant_id,
+                key="billing.auto_renew",
+                scope="tenant",
+                scope_id=None,
+                value={"v": stored},
+            )
+        )
+        await db.flush()
+
+        response = await _get(_app_for(db, tenant_ctx.tenant_id), "/api/v1/billing/subscription")
+
+        assert response.status_code == 200, response.text
+        assert response.json()["auto_renew"] is expected
 
 
 async def test_no_subscription_is_still_an_answer_not_an_error(
