@@ -36,16 +36,13 @@ database (CI, a new deploy) the tables are empty and the window is moot.
 MERGE-TIME RE-POINT (approved renumbering plan, 2026-12-05): this branch's
 revision was renamed ``fe2026120513`` -> ``fe2026120515`` so it no longer
 collides with the agent branch's ``fe2026120513`` (personality/voice). The
-``down_revision`` below is deliberately left at ``fe2026120312``: pointing
-at a revision that does not exist on this branch would break
-``alembic heads`` / ``upgrade`` here. At merge time — once the agent branch
-has merged — re-point ``down_revision`` to ``fe2026120514``, the agent
-branch's head (``fe2026120514_agent_settings_followup.py``, verified present
-in the agent worktree, itself a child of the agent ``0513``), so the chain
-runs ``... -> 0513 -> 0514 -> 0515``.
+``down_revision`` below was deliberately left at ``fe2026120312`` until the
+agent branch merged; the agent branch has now merged (PR #148, 2026-12-06),
+so ``down_revision`` is ``fe2026120514`` and the chain runs
+``... -> 0513 -> 0514 -> 0515``.
 
 Revision ID: fe2026120515
-Revises: fe2026120312
+Revises: fe2026120514
 Create Date: 2026-12-05 14:00:00.000000
 """
 
@@ -55,7 +52,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "fe2026120515"
-down_revision: str | None = "fe2026120312"
+down_revision: str | None = "fe2026120514"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
