@@ -15,6 +15,7 @@ from app.modules.catalog.apparel.label import SIZES, label_svg
 from app.modules.catalog.apparel.lists import ShopListService
 from app.modules.catalog.apparel.options import ShopOptionsService
 from app.modules.catalog.apparel.service import ApparelMatrixService
+from app.modules.catalog.apparel.size_charts import SizeChartService
 from app.modules.errors import ConflictError, ValidationError
 
 from ._deps import TenantCtxDep, WriteCtx
@@ -200,6 +201,70 @@ async def reset_shop_options(ctx: WriteCtx):
     """Forget the shop's own lists and go back to the built-in ones."""
     await ShopOptionsService.reset(ctx.session, ctx.tenant_id)
     return await ShopOptionsService.get(ctx.session, ctx.tenant_id)
+
+
+# ── Size charts: the measurements behind a size set (G13, round 2) ─────────
+
+
+class CreateSizeChartRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=63)
+    size_system: str | None = Field(default=None, min_length=1, max_length=7)
+    size_set_id: UUID | None = None
+    rows: list[dict] | None = None
+
+
+class UpdateSizeChartRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=63)
+    size_system: str | None = Field(default=None, min_length=1, max_length=7)
+    size_set_id: UUID | None = None
+    # Pass true to unlink the chart from its size set; the measurements stay.
+    clear_size_set: bool = False
+    rows: list[dict] | None = None
+    is_active: bool | None = None
+
+
+@router.get("/apparel/size-charts")
+async def list_size_charts(ctx: TenantCtxDep):
+    """The shop's size charts, in the owner's order."""
+    return await SizeChartService.list(ctx.session, ctx.tenant_id)
+
+
+@router.post("/apparel/size-charts", status_code=201)
+async def create_size_chart(body: CreateSizeChartRequest, ctx: WriteCtx):
+    return await SizeChartService.create(
+        ctx.session,
+        ctx.tenant_id,
+        name=body.name,
+        size_system=body.size_system,
+        size_set_id=body.size_set_id,
+        rows=body.rows,
+    )
+
+
+@router.get("/apparel/size-charts/{chart_id}")
+async def get_size_chart(chart_id: UUID, ctx: TenantCtxDep):
+    return await SizeChartService.get(ctx.session, ctx.tenant_id, chart_id)
+
+
+@router.patch("/apparel/size-charts/{chart_id}")
+async def update_size_chart(chart_id: UUID, body: UpdateSizeChartRequest, ctx: WriteCtx):
+    return await SizeChartService.update(
+        ctx.session,
+        ctx.tenant_id,
+        chart_id,
+        name=body.name,
+        size_system=body.size_system,
+        size_set_id=body.size_set_id,
+        rows=body.rows,
+        is_active=body.is_active,
+        clear_size_set=body.clear_size_set,
+    )
+
+
+@router.delete("/apparel/size-charts/{chart_id}", status_code=204)
+async def delete_size_chart(chart_id: UUID, ctx: WriteCtx):
+    await SizeChartService.delete(ctx.session, ctx.tenant_id, chart_id)
+    return None
 
 
 # ── Seasons and collections: managed lists, not free text (G13, phase 6) ────────────────
