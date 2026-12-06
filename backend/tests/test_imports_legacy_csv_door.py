@@ -146,6 +146,7 @@ async def test_the_old_implementation_is_still_in_the_code(db, tenant_ctx):
     """Hidden, never deleted: the service that used to apply these files is still callable."""
     assert callable(CSVImportService.import_products)
 
+
 @pytest.fixture(autouse=True)
 async def _core_entitled(db, tenant_ctx):
     """The import routers sit behind ``workspace_gate("retail.core")``; buy it first."""

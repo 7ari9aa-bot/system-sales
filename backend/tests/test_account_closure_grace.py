@@ -70,7 +70,10 @@ def test_the_deadline_is_part_of_what_the_screen_receives() -> None:
 def test_the_three_closure_routes_are_registered() -> None:
     routes = users_router.users_router.routes
     methods = {
-        method for route in routes if route.path == "/users/me/closure-request" for method in route.methods
+        method
+        for route in routes
+        if route.path == "/users/me/closure-request"
+        for method in route.methods
     }
     assert {"GET", "POST", "DELETE"} <= methods
 
@@ -140,8 +143,8 @@ def test_the_login_guard_refuses_the_field_the_sweep_clears() -> None:
     # fails before a closed account can sign in again.
     from pathlib import Path
 
-    source = (Path(__file__).resolve().parents[1] / "app/modules/identity/services/auth.py").read_text(
-        encoding="utf-8"
-    )
+    source = (
+        Path(__file__).resolve().parents[1] / "app/modules/identity/services/auth.py"
+    ).read_text(encoding="utf-8")
     assert "if not user.is_active:" in source
     assert '"account disabled"' in source

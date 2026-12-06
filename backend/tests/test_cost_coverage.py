@@ -41,9 +41,7 @@ async def _product(db: AsyncSession, tenant_id: uuid.UUID, title: str = "Coverag
 async def _stocked_variant(db, tenant_id, wh, prod, qty: int, price: str = "100.00"):
     var = await CatalogService.add_variant(db, tenant_id, prod.id, price=price)
     db.add(
-        InventoryBalance(
-            tenant_id=tenant_id, warehouse_id=wh.id, variant_id=var.id, on_hand=qty
-        )
+        InventoryBalance(tenant_id=tenant_id, warehouse_id=wh.id, variant_id=var.id, on_hand=qty)
     )
     await db.flush()
     return var
@@ -66,9 +64,7 @@ async def _received_line(db, tenant_id, var, *, qty: int, unit_cost: str) -> Non
     """
     from app.modules.purchasing.service import PurchaseService, SupplierService
 
-    supplier = await SupplierService.create(
-        db, tenant_id, name=f"مورد {uuid.uuid4().hex[:6]}"
-    )
+    supplier = await SupplierService.create(db, tenant_id, name=f"مورد {uuid.uuid4().hex[:6]}")
     await PurchaseService.create(
         db,
         tenant_id,
@@ -123,9 +119,7 @@ async def test_a_size_with_no_purchase_of_its_own_takes_its_siblings_cost(
 
 
 @pytest.mark.asyncio
-async def test_a_variant_with_no_evidence_is_named_not_valued_at_zero(
-    db: AsyncSession, tenant_ctx
-):
+async def test_a_variant_with_no_evidence_is_named_not_valued_at_zero(db: AsyncSession, tenant_ctx):
     tid = tenant_ctx.tenant_id
     wh = await _warehouse(db, tid)
     prod = await _product(db, tid)
@@ -140,9 +134,7 @@ async def test_a_variant_with_no_evidence_is_named_not_valued_at_zero(
 
 
 @pytest.mark.asyncio
-async def test_coverage_never_overwrites_a_cost_the_shop_already_has(
-    db: AsyncSession, tenant_ctx
-):
+async def test_coverage_never_overwrites_a_cost_the_shop_already_has(db: AsyncSession, tenant_ctx):
     tid = tenant_ctx.tenant_id
     prod = await _product(db, tid)
     var = await _bare_variant(db, tid, prod)

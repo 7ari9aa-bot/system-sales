@@ -991,9 +991,7 @@ class PosService(PosReceiptReads):
             return
         available = await PosService._drawer_cash(session, tenant_id, pos_session)
         if amount > available:
-            raise ConflictError(
-                f"cannot take {amount} out of the drawer: it holds {available}"
-            )
+            raise ConflictError(f"cannot take {amount} out of the drawer: it holds {available}")
 
     @staticmethod
     async def _enabled_methods(
@@ -1635,9 +1633,7 @@ class PosService(PosReceiptReads):
         )
         tender = None
         if take_payments:
-            allowed = await PosService._enabled_methods(
-                session, tenant_id, pos_session, profile
-            )
+            allowed = await PosService._enabled_methods(session, tenant_id, pos_session, profile)
             tender = settle(
                 tender_lines,
                 total=Decimal(str(order.grand_total)),
@@ -2699,9 +2695,7 @@ class PosService(PosReceiptReads):
     # ----------------------------------------------------- daily projection --
 
     @staticmethod
-    async def _day_rollup(
-        session: AsyncSession, tenant_id: UUID, session_ids: list[UUID]
-    ) -> dict:
+    async def _day_rollup(session: AsyncSession, tenant_id: UUID, session_ids: list[UUID]) -> dict:
         """Invoices, returns and taxes for a set of shifts, from the ledgers.
 
         The single arithmetic behind both the event-fed projection and the live read, so a day
@@ -5204,9 +5198,7 @@ class PosService(PosReceiptReads):
             "terminal_only": [],
         }
         if take_payments and net > 0:
-            allowed = await PosService._enabled_methods(
-                session, tenant_id, pos_session, profile
-            )
+            allowed = await PosService._enabled_methods(session, tenant_id, pos_session, profile)
             reference_required = [
                 str(m)
                 for m in (

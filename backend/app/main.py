@@ -300,10 +300,14 @@ def _error_request_id(request: Request) -> str | None:
 # للفصحى، بينما ``detail`` المنظّم يفضل زي ما هو إنجليزي للأجهزة والاختبارات.
 _ARABIC_VALIDATION: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"^Field required$"), "حقل مطلوب"),
-    (re.compile(r"^String should have at least (\d+) characters?$"),
-     "يجب ألا يقل النص عن {0} أحرف"),
-    (re.compile(r"^String should have at most (\d+) characters?$"),
-     "يجب ألا يزيد النص عن {0} حرفًا"),
+    (
+        re.compile(r"^String should have at least (\d+) characters?$"),
+        "يجب ألا يقل النص عن {0} أحرف",
+    ),
+    (
+        re.compile(r"^String should have at most (\d+) characters?$"),
+        "يجب ألا يزيد النص عن {0} حرفًا",
+    ),
     (re.compile(r"^Input should be a valid integer.*$"), "يجب أن يكون عددًا صحيحًا"),
     (re.compile(r"^Input should be a valid number.*$"), "يجب أن يكون رقمًا"),
     (re.compile(r"^Input should be a valid boolean.*$"), "يجب أن يكون قيمة منطقية (نعم أو لا)"),

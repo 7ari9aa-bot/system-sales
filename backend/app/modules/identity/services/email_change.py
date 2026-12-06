@@ -107,16 +107,20 @@ class EmailChangeService:
         row.lease_expires_at = None
 
         siblings = (
-            await session.execute(
-                select(EmailChangeToken)
-                .where(
-                    EmailChangeToken.user_id == row.user_id,
-                    EmailChangeToken.new_email == row.new_email,
-                    EmailChangeToken.requested_at == row.requested_at,
+            (
+                await session.execute(
+                    select(EmailChangeToken)
+                    .where(
+                        EmailChangeToken.user_id == row.user_id,
+                        EmailChangeToken.new_email == row.new_email,
+                        EmailChangeToken.requested_at == row.requested_at,
+                    )
+                    .with_for_update()
                 )
-                .with_for_update()
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         if any(s.side != row.side and s.consumed_at is None for s in siblings):
             return row.side
 

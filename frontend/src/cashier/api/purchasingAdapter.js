@@ -320,7 +320,7 @@ export function purchasingErrorMessage(err) {
   if (/open a shift|OPEN shift/i.test(text)) return "الدفع النقدي يتطلب وردية مفتوحة";
   if (/still returnable/i.test(text)) return "الكمية المرتجعة أكبر من المتاح للإرجاع على هذه الفاتورة";
   if (/already (accepted|rejected)/i.test(text)) return "خُصم هذا المرتجع سابقاً";
-  if (/already exists/i.test(text)) return "يوجد مورد بالاسم نفسه";
+  if (/already exists/i.test(text)) return "يوجد مورد بنفس الاسم";
   if (/inactive/i.test(text)) return "هذا المورد موقوف";
   if (/insufficient|cannot|below zero/i.test(text) && /stock/i.test(text)) return "المخزون الحالي أقل من الكمية المرتجعة";
   if (/Idempotency-Key reused/i.test(text)) return "أُرسل الطلب بالمفتاح نفسه ببيانات مختلفة. أعد المحاولة";

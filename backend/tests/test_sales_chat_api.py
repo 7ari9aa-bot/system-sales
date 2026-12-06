@@ -17,9 +17,9 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
 from app.main import create_app
-from app.modules.ai.routers.sales import sales_intelligence_gate
 from app.modules.ai.agents.sales_intelligence.agent import AnalysisResult
 from app.modules.ai.models import AIChatThread
+from app.modules.ai.routers.sales import sales_intelligence_gate
 from app.modules.analytics.contracts import DataQuality, DataQualityStatus, Outcome
 from app.modules.identity.deps import AuthedUser, get_tenant_ctx
 

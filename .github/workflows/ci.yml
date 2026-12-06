@@ -162,6 +162,13 @@ jobs:
       # The tree is formatted; keep it that way so a later diff shows only real changes.
       - if: matrix.shard == 1
         run: ruff format --check app tests scripts
+      # The sales_app role must exist before migrations run: fe2026120311 grants
+      # EXECUTE on record_security_event to it, and a GRANT to a role that does
+      # not exist aborts the whole upgrade. provision.py creates the role, but
+      # it runs after alembic (it seeds tables that do not exist yet), so this
+      # small step creates the role first; provision.py re-runs the same
+      # function afterwards and is idempotent.
+      - run: python scripts/ensure_app_role.py
       - run: alembic upgrade head
       # Seeds roles/permissions/plans + applies RLS — tests rely on the seeded
       # roles and are skipped silently without a configured database otherwise.
@@ -277,6 +284,11 @@ jobs:
       - name: Install backend dependencies
         working-directory: backend
         run: pip install -e ".[dev]" -c constraints.txt
+      # Same ordering as the backend job: the sales_app role must exist before
+      # migrations run, or fe2026120311's GRANT aborts the upgrade (see above).
+      - name: Create the app role before migrations
+        working-directory: backend
+        run: python scripts/ensure_app_role.py
       - name: Apply migrations
         working-directory: backend
         run: alembic upgrade head

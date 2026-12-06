@@ -14,6 +14,7 @@ a provider that refuses it by name still answers instead of failing the whole tu
 from __future__ import annotations
 
 import json
+
 import httpx
 
 from app.modules.ai.providers import AIProvider

@@ -43,7 +43,10 @@ async def _seed(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
         ),
         {"id": warehouse_id, "t": tenant_id},
     )
-    for season, title, qty, price in (("SS26", "تيشيرت صيفي", 7, "100"), ("FW26", "جاكيت شتوي", 3, "200")):
+    for season, title, qty, price in (
+        ("SS26", "تيشيرت صيفي", 7, "100"),
+        ("FW26", "جاكيت شتوي", 3, "200"),
+    ):
         product_id, variant_id = uuid.uuid4(), uuid.uuid4()
         await session.execute(
             text(

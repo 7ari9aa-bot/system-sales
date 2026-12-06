@@ -47,9 +47,7 @@ def test_measured_percentage_passes_and_invented_one_is_rejected():
 
 def test_rounded_measurement_is_rejected_because_it_is_a_different_number():
     # 1113 is not 1112.98; the owner asked for a measurement, not a headline.
-    assert validate_answer("مبيعاتك 1113 جنيه.", _allowed(), []) == [
-        "free number in answer: 1113"
-    ]
+    assert validate_answer("مبيعاتك 1113 جنيه.", _allowed(), []) == ["free number in answer: 1113"]
 
 
 def test_arabic_indic_digits_are_the_same_measurement():
@@ -59,6 +57,4 @@ def test_arabic_indic_digits_are_the_same_measurement():
 def test_a_negative_fact_does_not_allow_its_positive_twin():
     allowed = allowed_numbers_from_facts({"revenue_delta": "-1400"})
     assert validate_answer("الفرق -1400 جنيه.", allowed, []) == []
-    assert validate_answer("الفرق 1400 جنيه.", allowed, []) == [
-        "free number in answer: 1400"
-    ]
+    assert validate_answer("الفرق 1400 جنيه.", allowed, []) == ["free number in answer: 1400"]

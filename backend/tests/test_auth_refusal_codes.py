@@ -64,9 +64,7 @@ def test_the_client_keys_on_exactly_these_codes() -> None:
     # The guard against drift in the direction that broke production: a new
     # refusal code that the client does not list is a session that cannot renew.
     source = API_CLIENT.read_text(encoding="utf-8")
-    block = re.search(
-        r"AUTHENTICATION_DENIAL_CODES = new Set\(\[(.*?)\]\)", source, re.S
-    )
+    block = re.search(r"AUTHENTICATION_DENIAL_CODES = new Set\(\[(.*?)\]\)", source, re.S)
     assert block, "the client's code list is gone; the prose match alone cannot work"
     known = set(re.findall(r'"([a-z_]+)"', block.group(1)))
     assert {code for _cls, _m, code, _s in REFUSALS} <= known, sorted(known)
@@ -75,8 +73,6 @@ def test_the_client_keys_on_exactly_these_codes() -> None:
 def test_a_permission_denial_is_not_in_that_list() -> None:
     # A role that lacks settings:write must never trigger a token refresh.
     source = API_CLIENT.read_text(encoding="utf-8")
-    block = re.search(
-        r"AUTHENTICATION_DENIAL_CODES = new Set\(\[(.*?)\]\)", source, re.S
-    )
+    block = re.search(r"AUTHENTICATION_DENIAL_CODES = new Set\(\[(.*?)\]\)", source, re.S)
     assert block
     assert "permission_denied" not in block.group(1)

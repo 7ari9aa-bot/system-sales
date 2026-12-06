@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import io
-import pytest
 
+import pytest
 from openpyxl import load_workbook
 
 from app.modules.imports.fields import (
@@ -90,6 +90,7 @@ async def test_the_template_downloads_and_the_upload_response_lists_ignored_colu
         assert variants["ignored_columns"] == [
             {"column": "الكمية", "reason": "stock_on_wrong_sheet"}
         ]
+
 
 @pytest.fixture(autouse=True)
 async def _core_entitled(db, tenant_ctx):

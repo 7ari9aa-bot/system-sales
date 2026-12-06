@@ -15,6 +15,7 @@ from __future__ import annotations
 import inspect
 import pathlib
 import re
+from datetime import UTC
 
 from app.modules.identity import security_notices
 from app.modules.identity.email_delivery import ResendEmailSender
@@ -91,9 +92,9 @@ def test_device_label_is_short_and_single_line() -> None:
 
 
 def test_the_when_text_reads_on_the_cairo_clock() -> None:
-    from datetime import datetime, timezone
+    from datetime import datetime
 
-    text = security_notices.local_time_text(datetime(2026, 12, 3, 19, 30, tzinfo=timezone.utc))
+    text = security_notices.local_time_text(datetime(2026, 12, 3, 19, 30, tzinfo=UTC))
     assert text == "2026-12-03 الساعة 21:30"
     assert re.match(r"^\d{4}-\d{2}-\d{2} الساعة \d{2}:\d{2}$", text)
 

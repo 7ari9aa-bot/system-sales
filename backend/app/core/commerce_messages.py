@@ -330,7 +330,9 @@ def _pattern_for(template: str) -> re.Pattern[str]:
     compiled = _COMPILED.get(template)
     if compiled is None:
         parts = _PLACEHOLDER.split(template)
-        compiled = re.compile("^" + "(.+?)".join(re.escape(part) for part in parts) + "$", re.DOTALL)
+        compiled = re.compile(
+            "^" + "(.+?)".join(re.escape(part) for part in parts) + "$", re.DOTALL
+        )
         _COMPILED[template] = compiled
     return compiled
 

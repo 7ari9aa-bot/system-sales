@@ -116,6 +116,7 @@ async def test_a_valid_unknown_code_in_arabic_digits_is_not_called_wrong(db, ten
 
     assert missing == {"found": False}
 
+
 @pytest.fixture(autouse=True)
 async def _core_entitled(db, tenant_ctx):
     """The scanner routers sit behind ``workspace_gate("retail.core")``; buy it first."""

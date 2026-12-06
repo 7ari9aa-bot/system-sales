@@ -8,11 +8,11 @@ so a future "anti-enumeration" cleanup cannot quietly merge them back.
 
 from __future__ import annotations
 
+from app.core.user_messages import arabic_for
 from app.modules.identity.errors import (
     AccountNotFoundError,
     InvalidCredentialsError,
 )
-from app.core.user_messages import arabic_for
 
 
 def test_the_two_refusals_carry_different_codes() -> None:

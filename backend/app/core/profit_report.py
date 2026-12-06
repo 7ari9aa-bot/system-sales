@@ -410,9 +410,7 @@ class ProfitReportService:
         # units nobody priced are counted and shown, never averaged in as if they were free.
         # (Dividing the whole profit by the costed revenue alone reads as 301% — the uncosted
         # revenue is still profit in the numerator, which is the same lie with a new divisor.)
-        margin_pct = (
-            _s(tot_profit_costed / tot_rev_costed * 100) if tot_rev_costed > 0 else None
-        )
+        margin_pct = _s(tot_profit_costed / tot_rev_costed * 100) if tot_rev_costed > 0 else None
         no_cost = sum(r["units_without_cost"] for r in rows)
         tot_conditions: dict[str, int] = {}
         for r in rows:

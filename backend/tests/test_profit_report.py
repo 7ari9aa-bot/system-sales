@@ -1032,7 +1032,10 @@ async def test_a_picked_end_date_covers_that_whole_day(db, tenant_ctx) -> None:
     day = DAY.isoformat()
 
     by_variant = await _call(
-        db, tenant_ctx, "GET", f"/api/v1/reports/profit/by-variant?start={day}&end={day}",
+        db,
+        tenant_ctx,
+        "GET",
+        f"/api/v1/reports/profit/by-variant?start={day}&end={day}",
         perms=MANAGER,
     )
     assert by_variant.status_code == 200, by_variant.text

@@ -424,9 +424,7 @@ async def stream_sales_chat_message(
                     session,
                     ctx,
                     thread,
-                    AssistantTurnInput(
-                        tenant_id=ctx.tenant_id, thread_id=thread.id, modality=TEXT
-                    ),
+                    AssistantTurnInput(tenant_id=ctx.tenant_id, thread_id=thread.id, modality=TEXT),
                     on_delta=on_delta,
                 )
                 await queue.put(

@@ -44,9 +44,9 @@ def test_the_sweep_only_takes_rows_it_can_send():
     so the ORM query returned zero rows forever; the claim is now a SECURITY
     DEFINER function. The guards must still exist, so they are read from there.
     """
-    claim = (
-        BACKEND / "migrations/versions/fe2026120304_invitation_delivery_claim.py"
-    ).read_text(encoding="utf-8")
+    claim = (BACKEND / "migrations/versions/fe2026120304_invitation_delivery_claim.py").read_text(
+        encoding="utf-8"
+    )
     for guard in (
         "i.sent_at IS NULL",
         "i.delivery_failed_at IS NULL",

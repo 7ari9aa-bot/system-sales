@@ -49,9 +49,7 @@ def _provider(handler, **kwargs) -> tuple[ResendProvider, dict]:
         return handler(request)
 
     def client_factory(**client_kwargs):
-        return httpx.AsyncClient(
-            transport=httpx.MockTransport(wrapped), **client_kwargs
-        )
+        return httpx.AsyncClient(transport=httpx.MockTransport(wrapped), **client_kwargs)
 
     return ResendProvider(api_key="test-key", client_factory=client_factory, **kwargs), captured
 

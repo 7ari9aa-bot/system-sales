@@ -236,18 +236,22 @@ class AccountClosureService:
         """
         moment = now or _now()
         rows = (
-            await session.execute(
-                select(AccountClosureRequest)
-                .where(
-                    AccountClosureRequest.status == "pending",
-                    sa.or_(
-                        AccountClosureRequest.effective_at.is_(None),
-                        AccountClosureRequest.effective_at <= moment,
-                    ),
+            (
+                await session.execute(
+                    select(AccountClosureRequest)
+                    .where(
+                        AccountClosureRequest.status == "pending",
+                        sa.or_(
+                            AccountClosureRequest.effective_at.is_(None),
+                            AccountClosureRequest.effective_at <= moment,
+                        ),
+                    )
+                    .with_for_update(skip_locked=True)
                 )
-                .with_for_update(skip_locked=True)
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
 
         executed = 0
         for request in rows:

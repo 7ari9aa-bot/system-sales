@@ -81,9 +81,7 @@ def _install(monkeypatch, service: _FakeService) -> None:
     monkeypatch.setattr(sales_router, "turn_session", fake_turn_session)
     monkeypatch.setattr(sales_router, "bind_tenant", fake_bind_tenant)
     monkeypatch.setattr(sales_router.chat_service, "get_thread", fake_get_thread)
-    monkeypatch.setattr(
-        sales_router.chat_service, "append_user_message", fake_append_user_message
-    )
+    monkeypatch.setattr(sales_router.chat_service, "append_user_message", fake_append_user_message)
     monkeypatch.setattr(sales_router, "AssistantTurnService", lambda: service)
 
 
@@ -146,9 +144,7 @@ async def test_a_corrected_answer_replaces_what_the_reader_already_saw(monkeypat
     body = SimpleNamespace(content="الصافي؟", idempotency_key="k2")
     ctx = SimpleNamespace(tenant_id=uuid.uuid4(), user=None)
 
-    frames = await _frames(
-        await sales_router.stream_sales_chat_message(uuid.uuid4(), body, ctx)
-    )
+    frames = await _frames(await sales_router.stream_sales_chat_message(uuid.uuid4(), body, ctx))
 
     streamed = "".join(payload["text"] for kind, payload in frames if kind == "delta")
     done = [payload for kind, payload in frames if kind == "done"][0]
@@ -163,9 +159,7 @@ async def test_a_failed_turn_says_so_instead_of_ending_silently(monkeypatch) -> 
     body = SimpleNamespace(content="؟", idempotency_key="k3")
     ctx = SimpleNamespace(tenant_id=uuid.uuid4(), user=None)
 
-    frames = await _frames(
-        await sales_router.stream_sales_chat_message(uuid.uuid4(), body, ctx)
-    )
+    frames = await _frames(await sales_router.stream_sales_chat_message(uuid.uuid4(), body, ctx))
 
     assert [kind for kind, _ in frames] == ["error"]
     assert frames[0][1]["detail"] == "RuntimeError"
@@ -187,9 +181,12 @@ async def test_the_pipe_opens_before_the_model_writes_a_word(monkeypatch) -> Non
 
     assert raw.startswith(": ping\n\n"), raw[:40]
     assert "event: delta" in raw
-    assert "no-transform" in (await sales_router.stream_sales_chat_message(
-        uuid.uuid4(), body, ctx
-    )).headers["cache-control"]
+    assert (
+        "no-transform"
+        in (await sales_router.stream_sales_chat_message(uuid.uuid4(), body, ctx)).headers[
+            "cache-control"
+        ]
+    )
 
 
 @pytest.mark.asyncio
@@ -213,9 +210,7 @@ async def test_a_spent_budget_reaches_the_screen_as_the_budget(monkeypatch) -> N
     body = SimpleNamespace(content="؟", idempotency_key="k4")
     ctx = SimpleNamespace(tenant_id=uuid.uuid4(), user=None)
 
-    frames = await _frames(
-        await sales_router.stream_sales_chat_message(uuid.uuid4(), body, ctx)
-    )
+    frames = await _frames(await sales_router.stream_sales_chat_message(uuid.uuid4(), body, ctx))
 
     payload = [p for kind, p in frames if kind == "error"][0]
     assert payload["code"] == "ai_budget_exhausted"

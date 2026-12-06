@@ -184,9 +184,7 @@ async def test_new_device_alert_is_arabic_and_links_to_sessions(monkeypatch) -> 
 async def test_password_changed_email_is_arabic_and_has_no_button(monkeypatch) -> None:
     sender, captured = _sender(monkeypatch)
 
-    await sender.send_password_changed(
-        delivery_id=uuid.uuid4(), recipient="merchant@example.com"
-    )
+    await sender.send_password_changed(delivery_id=uuid.uuid4(), recipient="merchant@example.com")
 
     payload = captured["payload"]
     html = payload["html"]

@@ -4,13 +4,15 @@ Reset tokens are validated from their hash in Postgres. The encrypted copy is
 used only by this worker to retry delivery until expiry or a terminal failure.
 """
 
+# ruff: noqa: E501 — the Arabic email shell below is one triple-quoted HTML
+# string; splitting its lines would change the email bytes.
 from __future__ import annotations
 
 import logging
 import uuid
-from html import escape as _escape
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from html import escape as _escape
 from urllib.parse import quote
 
 import httpx
@@ -23,10 +25,7 @@ from app.core.secrets import get_envelope_store
 from app.modules.identity.models import (
     EmailChangeToken,
     EmailVerificationToken,
-    Invitation,
     PasswordResetToken,
-    Role,
-    Tenant,
     User,
 )
 
@@ -183,8 +182,7 @@ class ResendEmailSender:
             raise EmailDeliveryError("email delivery is not configured", retryable=True)
 
         verify_url = (
-            f"{settings.frontend_public_url.rstrip('/')}/verify-email"
-            f"#token={quote(token, safe='')}"
+            f"{settings.frontend_public_url.rstrip('/')}/verify-email#token={quote(token, safe='')}"
         )
         title = "تأكيد البريد الإلكتروني"
         intro = (
@@ -313,8 +311,7 @@ class ResendEmailSender:
             "الدخول فلا حاجة لأي إجراء."
         )
         note = (
-            "إن لم تكن أنت، فغيّر كلمة المرور فورًا وأنهِ الجلسات الأخرى من صفحة الأمان "
-            "في إعداداتك."
+            "إن لم تكن أنت، فغيّر كلمة المرور فورًا وأنهِ الجلسات الأخرى من صفحة الأمان في إعداداتك."
         )
         payload = {
             "from": settings.email_from,
@@ -337,9 +334,7 @@ class ResendEmailSender:
         }
         await self._send(delivery_id=delivery_id, payload=payload)
 
-    async def send_password_changed(
-        self, *, delivery_id: uuid.UUID, recipient: str
-    ) -> None:
+    async def send_password_changed(self, *, delivery_id: uuid.UUID, recipient: str) -> None:
         """Confirms a password change the user may not have made."""
         settings = get_settings()
         if not settings.auth_email_delivery_configured:
@@ -351,8 +346,7 @@ class ResendEmailSender:
             "المتبقية. إن كنت أنت من قام بالتغيير فلا حاجة لأي إجراء."
         )
         note = (
-            "إن لم تكن أنت، فاستعد حسابك فورًا من صفحة نسيت كلمة المرور، وتواصل معنا "
-            "من نفس البريد."
+            "إن لم تكن أنت، فاستعد حسابك فورًا من صفحة نسيت كلمة المرور، وتواصل معنا من نفس البريد."
         )
         payload = {
             "from": settings.email_from,
@@ -412,8 +406,6 @@ class ResendEmailSender:
             await provider.send(message)
         except EmailProviderError as exc:
             raise EmailDeliveryError(str(exc), retryable=exc.retryable) from exc
-
-
 
     async def send_email_change_confirm(
         self, *, delivery_id: uuid.UUID, recipient: str, token: str, side: str
@@ -697,7 +689,6 @@ class EmailVerificationEmailDelivery:
         return 1
 
 
-
 _blocked_log_at: dict[str, datetime] = {}
 
 
@@ -748,6 +739,7 @@ async def _warn_if_rows_blocked(model, label: str) -> None:
         ],
     )
 
+
 async def _record_token_delivery_failure(
     model: type[PasswordResetToken] | type[EmailVerificationToken],
     delivery: _Delivery,
@@ -778,6 +770,7 @@ async def _record_token_delivery_failure(
                 return
             delay_seconds = min(15 * (2 ** max(row.attempts - 1, 0)), 900)
             row.next_attempt_at = now + timedelta(seconds=delay_seconds)
+
 
 class EmailChangeEmailDelivery:
     """Leased consumer for the two links of an address change.
@@ -880,8 +873,6 @@ class EmailChangeEmailDelivery:
         return 1
 
 
-
-
 class InvitationEmailDelivery:
     """Leased consumer for the invitation message.
 
@@ -966,9 +957,7 @@ class InvitationEmailDelivery:
                         window_text="محاولات الطابور",
                     )
                 except EmailDeliveryError as notice_exc:
-                    logger.warning(
-                        "invitation failure notice not sent: %s", notice_exc
-                    )
+                    logger.warning("invitation failure notice not sent: %s", notice_exc)
             return 1
 
         async with SessionLocal() as session:
@@ -1022,8 +1011,7 @@ class SecurityNoticeDelivery:
 
         def _finish(*, sent: bool, error: str | None = None, retry: int | None = None):
             return (
-                "SELECT public.finish_security_notice("
-                ":notice_id, :sent, :error, :retry_seconds)"
+                "SELECT public.finish_security_notice(:notice_id, :sent, :error, :retry_seconds)"
             ), {
                 "notice_id": notice_id,
                 "sent": sent,
@@ -1049,14 +1037,10 @@ class SecurityNoticeDelivery:
                     when_text=when_text,
                 )
             else:
-                await active.send_password_changed(
-                    delivery_id=notice_id, recipient=recipient
-                )
+                await active.send_password_changed(delivery_id=notice_id, recipient=recipient)
         except EmailDeliveryError as exc:
             retry_seconds = min(60 * (2**attempts), 3600) if exc.retryable else None
-            sql, params = _finish(
-                sent=False, error=str(exc), retry=retry_seconds
-            )
+            sql, params = _finish(sent=False, error=str(exc), retry=retry_seconds)
             async with SessionLocal() as session:
                 async with session.begin():
                     await session.execute(text(sql), params)

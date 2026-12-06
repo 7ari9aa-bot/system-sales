@@ -101,9 +101,7 @@ async def test_stock_with_no_moving_average_is_reported_not_valued_at_zero(
 
 
 @pytest.mark.asyncio
-async def test_the_report_follows_the_shop_basis_when_layers_disagree(
-    db: AsyncSession, tenant_ctx
-):
+async def test_the_report_follows_the_shop_basis_when_layers_disagree(db: AsyncSession, tenant_ctx):
     """Eight units bought at 20 with a moving average of 15: the shop's inventory
     screen says 120, so the report must say 120 too — the FIFO figure (160) stays
     visible as its own number instead of being the headline."""

@@ -29,9 +29,8 @@ def test_every_email_sweeper_points_at_a_real_handler() -> None:
 
 
 def test_no_email_model_is_named_before_it_exists() -> None:
-    from app.modules.identity import models
-
     import app.modules.identity.email_delivery as delivery
+    from app.modules.identity import models
 
     source = inspect.getsource(delivery)
     for model in ("PasswordResetToken", "EmailVerificationToken", "EmailChangeToken"):

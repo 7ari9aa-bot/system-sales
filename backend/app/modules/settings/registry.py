@@ -1673,9 +1673,7 @@ _reg(
         scopes=(Scope.TENANT,),
         label_ar="السماح بالبيع تحت التكلفة",
         label_en="Allow selling below cost",
-        description_ar=(
-            "عند الإغلاق، يُرفض العرض الذي ينزل بالسعر تحت تكلفة الصنف بدل أن يُحسب."
-        ),
+        description_ar=("عند الإغلاق، يُرفض العرض الذي ينزل بالسعر تحت تكلفة الصنف بدل أن يُحسب."),
         description_en=(
             "When off, an offer that takes a price below the item's cost is refused, not applied."
         ),

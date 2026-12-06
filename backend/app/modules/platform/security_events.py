@@ -23,8 +23,6 @@ from __future__ import annotations
 import logging
 import uuid
 
-from app.core.db import bind_tenant
-
 logger = logging.getLogger(__name__)
 
 

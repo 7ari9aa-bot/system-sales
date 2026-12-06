@@ -309,9 +309,7 @@ class ValuationService:
             fifo_by_variant[key] = fifo_by_variant.get(key, Decimal("0")) + (
                 lyr.remaining_quantity * lyr.unit_cost
             )
-            fifo_qty_by_variant[key] = (
-                fifo_qty_by_variant.get(key, 0) + lyr.remaining_quantity
-            )
+            fifo_qty_by_variant[key] = fifo_qty_by_variant.get(key, 0) + lyr.remaining_quantity
 
         bal_q = select(InventoryBalance.variant_id, InventoryBalance.on_hand).where(
             InventoryBalance.tenant_id == tenant_id,
@@ -324,9 +322,7 @@ class ValuationService:
 
         on_hand_by_variant: dict[str, int] = {}
         for vid, on_hand in (await session.execute(bal_q)).all():
-            on_hand_by_variant[str(vid)] = (
-                on_hand_by_variant.get(str(vid), 0) + int(on_hand or 0)
-            )
+            on_hand_by_variant[str(vid)] = on_hand_by_variant.get(str(vid), 0) + int(on_hand or 0)
 
         avg_costs: dict[str, Decimal] = {}
         if on_hand_by_variant:

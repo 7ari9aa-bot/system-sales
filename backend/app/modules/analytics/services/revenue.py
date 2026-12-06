@@ -62,6 +62,7 @@ _REFUNDED_MONEY_SQL = f"""
            )
 """
 
+
 async def revenue(
     session: AsyncSession,
     tenant_id: uuid.UUID,

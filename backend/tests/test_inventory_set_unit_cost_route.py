@@ -36,9 +36,7 @@ def _ctx(db, tenant_ctx) -> TenantContext:
 
 
 async def _stocked(db: AsyncSession, tenant_id: uuid.UUID, *, qty: int, cost: str | None):
-    wh = Warehouse(
-        tenant_id=tenant_id, name="Cost WH", code=f"CST-{uuid.uuid4().hex[:6].upper()}"
-    )
+    wh = Warehouse(tenant_id=tenant_id, name="Cost WH", code=f"CST-{uuid.uuid4().hex[:6].upper()}")
     db.add(wh)
     await db.flush()
     prod = await CatalogService.create_product(
@@ -49,9 +47,7 @@ async def _stocked(db: AsyncSession, tenant_id: uuid.UUID, *, qty: int, cost: st
         InventoryBalance(tenant_id=tenant_id, warehouse_id=wh.id, variant_id=var.id, on_hand=qty)
     )
     if cost is not None:
-        db.add(
-            VariantCost(tenant_id=tenant_id, variant_id=var.id, avg_cost=Decimal(cost))
-        )
+        db.add(VariantCost(tenant_id=tenant_id, variant_id=var.id, avg_cost=Decimal(cost)))
     await db.flush()
     return var
 

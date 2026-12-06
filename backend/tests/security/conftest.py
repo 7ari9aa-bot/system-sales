@@ -31,7 +31,9 @@ def _the_application_gate_says_yes(monkeypatch: pytest.MonkeyPatch) -> None:
 
     keys = frozenset(REGISTRY)
     capabilities = frozenset(
-        capability for manifest in REGISTRY.values() for capability in manifest.requires_capabilities
+        capability
+        for manifest in REGISTRY.values()
+        for capability in manifest.requires_capabilities
     )
 
     async def _facts(session, *, tenant_id, workspace_id=None, application_key):  # noqa: ANN001

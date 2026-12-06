@@ -254,13 +254,17 @@ class InventoryReconciliationService:
             (f["check"], f["warehouse_id"], f["variant_id"], f["movement_id"]) for f in findings
         }
         still_open = (
-            await session.execute(
-                select(InventoryReconciliationFinding).where(
-                    InventoryReconciliationFinding.tenant_id == tenant_id,
-                    InventoryReconciliationFinding.status == "OPEN",
+            (
+                await session.execute(
+                    select(InventoryReconciliationFinding).where(
+                        InventoryReconciliationFinding.tenant_id == tenant_id,
+                        InventoryReconciliationFinding.status == "OPEN",
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         resolved = 0
         for finding in still_open:
             key = (
