@@ -99,7 +99,6 @@ from app.modules.identity.router import workspaces_router as identity_workspaces
 from app.modules.identity.routers.google import router as google_auth_router
 from app.modules.imports.router import router as imports_router
 from app.modules.inventory.router import router as inventory_router
-from app.modules.leads.router import router as public_leads_router
 from app.modules.marketing.router import (
     analytics_router,
 )
@@ -588,7 +587,6 @@ def create_app() -> FastAPI:
         public_telemetry_router,
         public_contact_intake_router,
         public_markets_router,
-        public_leads_router,
         segments_router,
         automation_router,
         analytics_module_router,
