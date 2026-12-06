@@ -365,7 +365,7 @@ class _FakeRequest:
 
 @pytest.mark.usefixtures("_whatsapp_secret")
 async def test_a_batch_with_an_account_level_change_keeps_entry_ids_and_tenants(
-    db, tenant_ctx, app_sessions_on_test_connection, monkeypatch
+    db, make_tenant, tenant_ctx, app_sessions_on_test_connection, monkeypatch
 ) -> None:
     """Finding 3 at router level: a batched delivery with two phone numbers
     AND an account-level template update must land as three ingress rows —
@@ -374,9 +374,7 @@ async def test_a_batch_with_an_account_level_change_keeps_entry_ids_and_tenants(
     used to drop entry ids, so the account-level part was unplaceable)."""
     import app.modules.conversations.router as cr
 
-    other = Tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other Tenant")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other Tenant")
     db.add(
         Integration(
             id=uuid.uuid4(),
