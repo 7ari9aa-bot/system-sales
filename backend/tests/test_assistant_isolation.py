@@ -41,7 +41,7 @@ from app.core.db import bind_tenant
 from app.core.errors import NotFoundError
 from app.modules.ai.chat import service as chat_service
 from app.modules.ai.models import Agent, AIChatThread
-from app.modules.identity.models import Role, Tenant, TenantUser, User
+from app.modules.identity.models import Role, TenantUser, User
 
 pytestmark = pytest.mark.usefixtures("db")
 
@@ -53,15 +53,21 @@ async def _other_account(db: AsyncSession) -> tuple[uuid.UUID, uuid.UUID]:
     is a real tenant row (not a fabricated id) because RLS is enforced against `tenants`, and a
     fabricated id would test the wrong thing.
     """
+    from tests._tenant_factory import make_tenant_row
+
     role = (await db.execute(sa.select(Role).where(Role.code == "owner"))).scalar_one()
-    tenant = Tenant(slug=f"iso-{uuid.uuid4().hex[:10]}", name="Other Shop")
     user = User(
         email=f"other-{uuid.uuid4().hex[:10]}@test.local",
         password_hash="x",
         full_name="Other Owner",
     )
-    db.add_all([tenant, user])
+    db.add(user)
     await db.flush()
+    # fe2026120315: tenants.workspace_id is NOT NULL — the factory
+    # provisions the workspace first, owned by this user.
+    tenant = await make_tenant_row(
+        db, slug=f"iso-{uuid.uuid4().hex[:10]}", name="Other Shop", owner_user_id=user.id
+    )
     await db.execute(sa.text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user.id)})
     db.add(TenantUser(tenant_id=tenant.id, user_id=user.id, role_id=role.id))
     await db.flush()

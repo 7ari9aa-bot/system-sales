@@ -114,13 +114,12 @@ async def test_the_database_itself_refuses_a_second_row_for_the_same_key(db, ten
         await SqlSessionStore(db).put(squatter)
 
 
-async def test_another_shop_may_use_the_same_key(db, tenant_ctx, owner_password_hash) -> None:
+async def test_another_shop_may_use_the_same_key(
+    db, make_tenant, tenant_ctx, owner_password_hash
+) -> None:
     """The key is the caller's own, so uniqueness is per shop, never global."""
-    from app.modules.identity.models import Tenant
 
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Shop")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Shop")
 
     key = f"phone-{uuid.uuid4().hex[:8]}"
     mine = await _start(db, tenant_ctx.tenant_id, tenant_ctx.user.id, key)
@@ -131,13 +130,10 @@ async def test_another_shop_may_use_the_same_key(db, tenant_ctx, owner_password_
     assert theirs.session_id != mine.session_id
 
 
-async def test_a_session_from_another_shop_is_invisible(db, tenant_ctx) -> None:
+async def test_a_session_from_another_shop_is_invisible(db, make_tenant, tenant_ctx) -> None:
     """RLS, measured: the store cannot read a session that belongs to another tenant."""
-    from app.modules.identity.models import Tenant
 
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Shop")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Shop")
 
     mine = await _start(db, tenant_ctx.tenant_id, tenant_ctx.user.id, f"k-{uuid.uuid4().hex[:8]}")
 

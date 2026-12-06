@@ -12,7 +12,7 @@ import ReceiptDialog from "@/cashier/components/pos/ReceiptDialog";
 import VoidInvoiceDialog from "@/cashier/components/sales/VoidInvoiceDialog";
 import { useAuth } from "@/lib/AuthContext";
 import { useShifts } from "@/cashier/api/useShifts";
-import { useShiftSales } from "@/cashier/api/usePosSale";
+import { useAllShiftSales, useShiftSales } from "@/cashier/api/usePosSale";
 import { useWorkingSession } from "@/cashier/api/useShifts";
 import PendingRefundsPanel from "@/cashier/components/returns/PendingRefundsPanel";
 import { mergePendingRefunds, withoutPendingRefund } from "@/cashier/api/pendingRefunds";
@@ -46,15 +46,20 @@ export default function SalesLogPage() {
   const { user } = useAuth();
   const shiftsQuery = useShifts({ employees: user?.id ? { [user.id]: user.full_name || user.email } : {} });
   const shifts = shiftsQuery.data ?? [];
-  const [pickedShift, setPickedShift] = useState("");
-  const shiftId = pickedShift || shifts[0]?.id || "";
-  const salesQuery = useShiftSales(shiftId, { cashier: shifts.find((x) => x.id === shiftId)?.employeeId === user?.id ? (user.full_name || user.email || "") : "" });
+  const [pickedShift, setPickedShift] = useState("all");
+  // "all" reads every shift at once: past sales are history, and history must not force the
+  // reader to open shifts one by one — or to open a shift at all.
+  const allMode = pickedShift === "all";
+  const shiftId = allMode ? "" : pickedShift || shifts[0]?.id || "";
+  const singleQuery = useShiftSales(shiftId, { cashier: shifts.find((x) => x.id === shiftId)?.employeeId === user?.id ? (user.full_name || user.email || "") : "" });
+  const allQuery = useAllShiftSales(shifts, { enabled: allMode });
+  const salesQuery = allMode ? allQuery : singleQuery;
 
   const rows = useMemo(() => filterRows(salesQuery.data ?? [], filters), [salesQuery.data, filters]);
   const activeCount = ["from", "to", "term", "status"].filter((k) => filters[k] !== "").length;
   const totals = totalsOf(rows);
 
-  const openInvoice = (inv) => navigate(`/cashier/sales/${inv.id}?shift=${encodeURIComponent(shiftId)}`);
+  const openInvoice = (inv) => navigate(`/cashier/sales/${inv.id}?shift=${encodeURIComponent(inv.sessionId ?? shiftId)}`);
 
   // الإلغاء بيرد الفلوس من درج الوردية المفتوحة، فلازم نعرف الوردية المفتوحة الحالية.
   useEffect(() => {
@@ -71,6 +76,9 @@ export default function SalesLogPage() {
   }, []);
 
   const working = useWorkingSession();
+  // A void refunds through the same settlement as a return, so it needs the open drawer —
+  // not just any shift in the list. Until the working session resolves, treat it as closed.
+  const hasOpenSession = working.data?.status === "open" && Boolean(working.data?.session?.id);
   async function confirmVoid({ orderId, reason }) {
     if (voidPending) return;
     const sessionId = working.data?.session?.id ?? working.data?.id ?? shiftId;
@@ -94,6 +102,9 @@ export default function SalesLogPage() {
     }
   }
   const shift = shifts.find((x) => x.id === shiftId);
+  // "كل الورديات" mixes rows from different shifts: each row names its own, so the reader
+  // can tell which day a sale belongs to without opening it.
+  const shiftById = useMemo(() => new Map(shifts.map((s) => [s.id, s])), [shifts]);
 
   const columns = [
     {
@@ -106,6 +117,17 @@ export default function SalesLogPage() {
       header: "التاريخ والوقت",
       render: (inv) => <span className="num text-[12px] text-[#7a6f61]">{fmtDateTime(inv.date)}</span>,
     },
+    ...(allMode
+      ? [
+          {
+            key: "shift",
+            header: "الوردية",
+            render: (inv) => (
+              <span className="num text-[12px] text-[#7a6f61]">{shiftById.get(inv.sessionId)?.number ?? "—"}</span>
+            ),
+          },
+        ]
+      : []),
     {
       key: "pieces",
       header: <span title="عدد القطع = مجموع وحدات كل الأصناف داخل الفاتورة">عدد القطع</span>,
@@ -141,6 +163,9 @@ export default function SalesLogPage() {
             onReturn={() => navigate(`/cashier/returns?invoice=${encodeURIComponent(inv.number)}`)}
             onLog={() => setLogInvoice(inv)}
             onVoid={(row) => { setVoidError(null); setVoidInvoice(row); }}
+            voidUnavailableReason={
+              hasOpenSession ? null : "إلغاء الفاتورة يحتاج وردية مفتوحة — افتح اليوم أولاً"
+            }
           />
         </div>
       ),
@@ -151,6 +176,7 @@ export default function SalesLogPage() {
     <div className="-mx-2 -my-2 min-h-[calc(100vh-1rem)] bg-[#FAF7F2] px-4 pb-12 pt-6 text-[#0F172A] sm:-mx-3 sm:px-8 lg:px-10 lg:pt-9">
       <PendingRefundsPanel
         sessionId={working.data?.session?.id ?? working.data?.id ?? null}
+        readOnly={!hasOpenSession}
         pending={pendingRefunds}
         onConfirmed={(res) => setPendingRefunds((prev) => withoutPendingRefund(prev, res.refund_id))}
         onRejected={(res) =>
@@ -179,7 +205,7 @@ export default function SalesLogPage() {
         <div>
           <h1 className="text-[26px] font-extrabold leading-[1.2] tracking-[-.03em] sm:text-[32px]">سجل المبيعات</h1>
           <p className="mt-1.5 text-[13px] text-[#6b6358]">
-            فواتير الوردية المختارة مع البحث والفلاتر. اضغط أي صف لعرض التفاصيل
+            {allMode ? "فواتير كل الورديات مع البحث والفلاتر. اضغط أي صف لعرض التفاصيل" : "فواتير الوردية المختارة مع البحث والفلاتر. اضغط أي صف لعرض التفاصيل"}
           </p>
         </div>
         <div className="flex flex-wrap gap-2.5">
@@ -232,17 +258,18 @@ export default function SalesLogPage() {
         <label htmlFor="sales-shift" className="font-semibold text-[#6b6358]">الوردية</label>
         <select
           id="sales-shift"
-          value={shiftId}
+          value={allMode ? "all" : shiftId}
           onChange={(e) => setPickedShift(e.target.value)}
           className="h-9 rounded-lg border border-[#e3d6c2] bg-white px-3 text-[13px]"
         >
+          <option value="all">كل الورديات</option>
           {shifts.map((x) => (
             <option key={x.id} value={x.id}>
               {x.number} • {fmtDateTime(x.date)} • {x.status === "open" ? "مفتوحة" : "مغلقة"}
             </option>
           ))}
         </select>
-        {salesQuery.isError ? <span role="alert" className="font-semibold text-rose-600">تعذّر تحميل فواتير هذه الوردية</span> : null}
+        {salesQuery.isError ? <span role="alert" className="font-semibold text-rose-600">تعذّر تحميل الفواتير</span> : null}
       </div>
 
       <SalesLogFilters
@@ -257,10 +284,10 @@ export default function SalesLogPage() {
         rows={rows}
         pageSize={10}
         loading={salesQuery.isLoading || shiftsQuery.isLoading}
-        loadingLabel="جارٍ تحميل فواتير الوردية…"
+        loadingLabel="جارٍ تحميل الفواتير…"
         onRowClick={openInvoice}
-        emptyTitle="لا توجد فواتير مطابقة للفلاتر"
-        emptyDescription="عدّل الفترة أو امسح الفلاتر لعرض كل الفواتير."
+        emptyTitle={shifts.length === 0 ? "لسه مفيش ورديات" : "لا توجد فواتير مطابقة للفلاتر"}
+        emptyDescription={shifts.length === 0 ? "أول ما يتفتح يوم وتتباع أول فاتورة، هتظهر هنا." : "عدّل الفترة أو امسح الفلاتر لعرض كل الفواتير."}
         emptyAction={
           <Button variant="outline" size="sm" onClick={() => setFilters(DEFAULT_FILTERS)}>
             مسح الفلاتر

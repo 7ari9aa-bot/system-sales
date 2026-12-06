@@ -32,7 +32,6 @@ from httpx import ASGITransport, AsyncClient
 from app.core.db import bind_tenant
 from app.main import create_app
 from app.modules.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
-from app.modules.identity.models import Tenant
 from app.modules.platform.models import SecurityEvent
 from app.modules.platform.router import router as platform_router
 
@@ -162,13 +161,11 @@ def _client(db, tenant_id: uuid.UUID, user_id: uuid.UUID, permissions: set[str])
     return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
 
 
-async def test_a_tenant_sees_only_its_own_security_events(db, tenant_ctx) -> None:
+async def test_a_tenant_sees_only_its_own_security_events(db, make_tenant, tenant_ctx) -> None:
     """Explicit tenant filter + FORCE RLS: another tenant's rows and the
     pre-auth NULL-tenant rows are not this caller's trail."""
     # a real second tenant so the FK/RLS semantics are honest
-    other = Tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other Tenant")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other Tenant")
     other_tenant = other.id
 
     mine = await _seed(

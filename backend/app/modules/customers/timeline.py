@@ -103,6 +103,7 @@ class Customer360Service:
         )
 
         orders = await Customer360Service._orders(session, tenant_id, customer_id, limit)
+        orders_total = await Customer360Service._orders_count(session, tenant_id, customer_id)
         conversations = await Customer360Service._conversations(
             session, tenant_id, customer_id, limit
         )
@@ -166,6 +167,7 @@ class Customer360Service:
             "payments": payments,
             "stats": Customer360Service._stats(
                 orders=orders,
+                orders_total=orders_total,
                 conversations=conversations,
                 tasks=tasks,
                 payments=payments,
@@ -175,6 +177,37 @@ class Customer360Service:
         }
 
     # ------------------------------------------------------------ sections --
+
+    @staticmethod
+    async def _orders_count(session: AsyncSession, tenant_id: UUID, customer_id: UUID) -> int:
+        """How many COMMITTED orders this customer has in total — not how many the page shows,
+        and not how many rows of history exist.
+
+        ``_orders`` is capped by ``limit`` (50 on the drawer), so ``orders_shown`` counted
+        the page, and a customer with more orders than the page showed "Total Orders" equal
+        to the page size while their lifetime value summed every order. The drawer divides
+        lifetime value by this count for the average order, so the same miscount deflated
+        that too.
+
+        The count must agree with the committed value it divides: a draft or cancelled
+        order contributes no committed money (``_payments`` excludes both), and a
+        soft-deleted order contributes none either, so neither may inflate the divisor.
+        """
+        binds: dict[str, object] = {"tenant_id": tenant_id, "customer_id": customer_id}
+        non_committed = _bind_in(binds, "nc", _NON_COMMITTED_ORDER_STATUSES)
+        return int(
+            (
+                await session.execute(
+                    text(
+                        "SELECT COUNT(*) FROM orders "
+                        "WHERE tenant_id = :tenant_id AND customer_id = :customer_id "
+                        f"AND status NOT IN ({non_committed}) "
+                        "AND deleted_at IS NULL"
+                    ),
+                    binds,
+                )
+            ).scalar_one()
+        )
 
     @staticmethod
     async def _orders(
@@ -288,7 +321,8 @@ class Customer360Service:
                     ")), 0) AS committed_total, "
                     "MIN(currency) AS currency "
                     "FROM orders "
-                    "WHERE tenant_id = :tenant_id AND customer_id = :customer_id"
+                    "WHERE tenant_id = :tenant_id AND customer_id = :customer_id "
+                    "AND deleted_at IS NULL"
                 ),
                 binds,
             )
@@ -451,6 +485,7 @@ class Customer360Service:
     def _stats(
         *,
         orders: list[dict],
+        orders_total: int,
         conversations: list[dict],
         tasks: list[dict],
         payments: dict,
@@ -468,6 +503,7 @@ class Customer360Service:
         )
         return {
             "orders_shown": len(orders),
+            "orders_total": orders_total,
             "conversations_shown": len(conversations),
             "tasks_shown": len(tasks),
             "open_tasks": open_tasks,

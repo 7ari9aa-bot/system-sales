@@ -840,13 +840,28 @@ async def budget_shop(_engine):
 
     from app.core.db import bind_tenant
     from app.modules.ai.models import BudgetPolicy
-    from app.modules.identity.models import Tenant
+    from app.modules.identity.models import User
+    from tests._tenant_factory import make_tenant_row
 
     tenant_id = uuid.uuid4()
     factory = async_sessionmaker(_engine, expire_on_commit=False)
     async with factory() as session:
-        session.add(Tenant(id=tenant_id, slug=f"both04-{tenant_id.hex[:10]}", name="Both 04 Shop"))
+        owner = User(
+            email=f"both04-{tenant_id.hex[:10]}@test.local",
+            password_hash="x",
+            full_name="Both 04 Owner",
+        )
+        session.add(owner)
         await session.flush()
+        # fe2026120315: tenants.workspace_id is NOT NULL — the factory
+        # provisions the workspace first.
+        await make_tenant_row(
+            session,
+            tenant_id=tenant_id,
+            slug=f"both04-{tenant_id.hex[:10]}",
+            name="Both 04 Shop",
+            owner_user_id=owner.id,
+        )
         await bind_tenant(session, tenant_id)
         session.add(
             BudgetPolicy(

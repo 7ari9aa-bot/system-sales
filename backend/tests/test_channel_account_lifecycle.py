@@ -31,7 +31,6 @@ from app.core.db import bind_tenant
 from app.core.secrets import decrypt_credentials_dict, encrypt_credentials_dict
 from app.main import create_app
 from app.modules.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
-from app.modules.identity.models import Tenant
 from app.modules.platform.models import Integration
 
 PROVIDER = "whatsapp"
@@ -215,13 +214,11 @@ async def _channel_row(
 
 
 async def test_verify_and_disconnect_refuse_a_row_another_tenant_owns(
-    db: AsyncSession, tenant_ctx
+    db: AsyncSession, make_tenant, tenant_ctx
 ) -> None:
     """Ownership guard: channel rows resolve through the requesting tenant —
     guessing another workspace's integration id is a 404 on BOTH actions."""
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Tenant")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Tenant")
     await bind_tenant(db, other.id)
     foreign = await _channel_row(db, other.id)
     await bind_tenant(db, tenant_ctx.tenant_id)

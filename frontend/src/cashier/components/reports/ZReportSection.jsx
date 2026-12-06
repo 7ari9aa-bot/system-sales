@@ -38,7 +38,7 @@ export default function ZReportSection({ rows }) {
     },
     { key: "invoices", header: "الفواتير", align: "center", render: (r) => <span className={CELL_NUM}>{r.invoices == null ? "—" : fmtInt(r.invoices)}</span> },
     { key: "openingCash", header: "رصيد البداية", align: "end", render: (r) => <span className={CELL_NUM}>{fmtMoney(r.openingCash)}</span> },
-    { key: "salesTotal", header: "إجمالي الفواتير", align: "end", render: (r) => <span className={CELL_NUM}>{fmtMoneyOrDash(r.salesTotal)}</span> },
+    { key: "salesTotal", header: "إجمالي الفواتير (بعد الخصم)", align: "end", render: (r) => <span className={CELL_NUM}>{fmtMoneyOrDash(r.salesTotal)}</span> },
     { key: "returnsTotal", header: "المرتجعات", align: "end", render: (r) => <span className={`${CELL_NUM} text-rose-600`}>{r.returnsTotal == null ? "—" : fmtMoneyDeduction(r.returnsTotal)}</span> },
     { key: "exchangeDifference", header: "فرق الاستبدال", align: "end", render: (r) => <span className={CELL_NUM}>{fmtMoney(r.exchangeDifference)}</span> },
     { key: "closingBalance", header: "رصيد نهاية اليوم", align: "end", render: (r) => <span className={CELL_ACCENT}>{fmtMoneyOrDash(r.closingBalance)}</span> },
@@ -73,7 +73,7 @@ export default function ZReportSection({ rows }) {
         columns={columns}
         rows={rows}
         totals={footTotals}
-        footnote={`الورديات: ${fmtInt(rows.length)} • المغلقة: ${fmtInt(closed.length)}`}
+        footnote={`الورديات: ${fmtInt(rows.length)} • المغلقة: ${fmtInt(closed.length)} • فرق الاستبدال محسوب داخل إجمالي الفواتير والمرتجعات، ويُعرض هنا للتوضيح فقط — لا تُضِفه مرة أخرى`}
       />
     </div>
   );

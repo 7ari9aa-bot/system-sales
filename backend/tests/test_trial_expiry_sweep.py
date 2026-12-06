@@ -21,7 +21,6 @@ from app.core.db import bind_tenant
 from app.modules.billing.models import Plan, Subscription
 from app.modules.billing.services.trial_expiry import lock_expired_trials, parse_lock_start
 from app.modules.identity.deps import get_tenant_ctx
-from app.modules.identity.models import Tenant
 from app.modules.identity.services.lifecycle import TenantLifecycleService
 
 CUTOFF = datetime(2026, 12, 1, tzinfo=UTC)
@@ -47,9 +46,20 @@ async def _tenant(
     db: AsyncSession, *subs: tuple[str, datetime | None, datetime | None]
 ) -> uuid.UUID:
     """A fresh `active` tenant with the given (status, period_start, period_end) subscriptions."""
-    tenant = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Sweep Tenant")
-    db.add(tenant)
+    from app.modules.identity.models import User
+    from tests._tenant_factory import make_tenant_row
+
+    # fe2026120315: tenants.workspace_id is NOT NULL — the factory
+    # provisions the workspace first. These tests have no tenant_ctx, so a
+    # throwaway owner is created for the RLS owner branch.
+    owner = User(
+        email=f"sweep-{uuid.uuid4().hex[:8]}@test.local",
+        password_hash="x",
+        full_name="Sweep Owner",
+    )
+    db.add(owner)
     await db.flush()
+    tenant = await make_tenant_row(db, name="Sweep Tenant", owner_user_id=owner.id)
     await bind_tenant(db, tenant.id)
     plan = await _plan(db)
     for status, start, end in subs:
@@ -246,7 +256,14 @@ async def test_paying_unlocks_a_locked_tenant(db, lock_on) -> None:
     await lock_expired_trials(now=NOW)
     assert (await _state(db, tenant_id))[0] == "trial_expired"
 
-    await TenantLifecycleService.transition(db, tenant_id, "active")
+    await TenantLifecycleService.transition(
+        db,
+        tenant_id,
+        "active",
+        # Sec-L4 (round 5): "active" is a platform-only target — paying
+        # is the billing system's move, not a tenant admin's.
+        actor_is_platform_admin=True,
+    )
 
     assert await _state(db, tenant_id) == ("active", True)
 

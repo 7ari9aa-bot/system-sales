@@ -156,7 +156,12 @@ async def _bare_tenant(db: AsyncSession) -> uuid.UUID:
     tenant_id = uuid.uuid4()
     await db.execute(
         text(
-            "INSERT INTO tenants (id, slug, name) VALUES (:id, :slug, 'Immutable snapshot tenant')"
+            "WITH ws AS (INSERT INTO workspaces (id, tenant_id, name, slug, "
+            "is_active, created_at, updated_at) VALUES (CAST(md5(:slug || "
+            "'::ws') AS UUID), NULL, 'WS', :slug || '-ws', true, now(), "
+            "now())) INSERT INTO tenants (id, slug, name, workspace_id) "
+            "VALUES (:id, :slug, 'Immutable snapshot tenant', "
+            "CAST(md5(:slug || '::ws') AS UUID))"
         ),
         {"id": tenant_id, "slug": f"inv-{tenant_id.hex[:12]}"},
     )

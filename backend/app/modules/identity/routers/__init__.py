@@ -29,6 +29,7 @@ from app.modules.identity.routers.auth import (
 )
 from app.modules.identity.routers.hierarchy import (
     create_location,
+    create_standalone_workspace,
     create_workspace,
     get_workspace,
     grant_location_access,
@@ -89,6 +90,7 @@ __all__ = [
     "confirm_password_reset",
     "create_invitation",
     "create_location",
+    "create_standalone_workspace",
     "create_workspace",
     "export_tenant_data",
     "get_tenant_currency",

@@ -439,6 +439,14 @@ async def reserve_budget(
         return await _reserve_in_session(
             session, tenant_id, agent_id=agent_id, estimated_cost=estimated_cost
         )
+    except AIBudgetExhaustedError:
+        # A spend ceiling was reached: that decision is final, not contention.
+        # It subclasses RateLimitExceededError, so without this re-raise the
+        # handler below would mistake it for a lock timeout and retry on a
+        # fresh session that can never acquire the lock — the caller's own
+        # transaction still holds it — turning a clear budget refusal into a
+        # misleading 5s rate-limit timeout.
+        raise
     except RateLimitExceededError:
         # The lock is still held after BUDGET_LOCK_WAIT_SECONDS. The holder can be the
         # caller's own transaction: a turn that reserved once before it knew it was long

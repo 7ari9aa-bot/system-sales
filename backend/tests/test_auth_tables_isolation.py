@@ -235,7 +235,13 @@ class TestTenantIsolation:
         """No bound app.tenant_id -> no tenant row is writable; bound -> only that one."""
         other = uuid.uuid4()
         await db.execute(
-            sa.text("INSERT INTO tenants (id, slug, name) VALUES (:id, :slug, 'Other')"),
+            sa.text(
+                "WITH ws AS (INSERT INTO workspaces (id, tenant_id, name, slug, "
+                "is_active, created_at, updated_at) VALUES (CAST(md5(:slug || '::ws') AS "
+                "UUID), NULL, 'WS', :slug || '-ws', true, now(), now())) INSERT INTO "
+                "tenants (id, slug, name, workspace_id) VALUES (:id, :slug, 'Other', "
+                "CAST(md5(:slug || '::ws') AS UUID))"
+            ),
             {"id": str(other), "slug": f"iso-{uuid.uuid4().hex[:10]}"},
         )
         blocked = await db.execute(
@@ -270,7 +276,13 @@ class TestTenantIsolation:
         """
         other = uuid.uuid4()
         await db.execute(
-            sa.text("INSERT INTO tenants (id, slug, name) VALUES (:id, :slug, 'Other')"),
+            sa.text(
+                "WITH ws AS (INSERT INTO workspaces (id, tenant_id, name, slug, "
+                "is_active, created_at, updated_at) VALUES (CAST(md5(:slug || '::ws') AS "
+                "UUID), NULL, 'WS', :slug || '-ws', true, now(), now())) INSERT INTO "
+                "tenants (id, slug, name, workspace_id) VALUES (:id, :slug, 'Other', "
+                "CAST(md5(:slug || '::ws') AS UUID))"
+            ),
             {"id": str(other), "slug": f"bg-{uuid.uuid4().hex[:10]}"},
         )
         try:

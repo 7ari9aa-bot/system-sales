@@ -20,7 +20,7 @@ from app.core.db import bind_tenant
 from app.core.security import hash_password
 from app.modules.catalog.service import CatalogService
 from app.modules.errors import ConflictError
-from app.modules.identity.models import Role, Tenant, TenantUser, User
+from app.modules.identity.models import Role, TenantUser, User
 from app.modules.inventory.service import InventoryService
 from app.modules.purchasing.service import (
     CostService,
@@ -120,10 +120,19 @@ async def committed_tenant(db_url, admin_url):
     async with factory() as s:
         role = (await s.execute(sa.select(Role).where(Role.code == "owner"))).scalar_one()
         user = User(email=user_email, password_hash=hash_password("x-secret-pw-1"), full_name="PC")
-        s.add_all(
-            [Tenant(id=tenant_id, slug=f"pc-{uuid.uuid4().hex[:8]}", name=_TENANT_NAME), user]
-        )
+        from tests._tenant_factory import make_tenant_row
+
+        s.add(user)
         await s.flush()
+        # fe2026120315: tenants.workspace_id is NOT NULL — the factory
+        # provisions the workspace first, owned by this user.
+        await make_tenant_row(
+            s,
+            tenant_id=tenant_id,
+            slug=f"pc-{uuid.uuid4().hex[:8]}",
+            name=_TENANT_NAME,
+            owner_user_id=user.id,
+        )
         await s.execute(sa.text("SELECT set_config('app.user_id', :u, true)"), {"u": str(user.id)})
         s.add(TenantUser(tenant_id=tenant_id, user_id=user.id, role_id=role.id))
         await s.commit()

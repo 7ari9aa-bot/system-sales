@@ -10,6 +10,38 @@ import { parseMoney } from "./money";
 
 const price = (wire) => parseMoney(wire).minor / 100;
 
+/**
+ * The spellings a variant's `option_values` may carry for each axis. The product form posts
+ * English keys while the variant matrix writes the Arabic axis names ("المقاس"/"اللون"), so
+ * reading one spelling only made every matrix variant lose its colour (and land its colour in
+ * the size slot). The order is the backend's `catalog/apparel/matrix.py` order — Arabic first —
+ * so a variant carrying both spellings reads the same axis on both sides; the upper-case
+ * English forms and the bare nouns arrive from imports and shopkeepers' typing.
+ */
+export const SIZE_KEYS = ["المقاس", "مقاس", "size", "Size", "SIZE"];
+export const COLOR_KEYS = ["اللون", "لون", "color", "colour", "Color", "Colour", "COLOR", "COLOUR"];
+
+function axisValue(optionValues, keys) {
+  const o = optionValues && typeof optionValues === "object" ? optionValues : {};
+  // Keys arrive with stray whitespace from imports (" color "); match on the trimmed key.
+  const lookup = {};
+  for (const [k, v] of Object.entries(o)) lookup[String(k).trim()] = v;
+  for (const key of keys) {
+    const value = lookup[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+    if (value !== null && value !== undefined && typeof value !== "string") {
+      const text = String(value).trim();
+      if (text) return text;
+    }
+  }
+  return "";
+}
+
+/** { color, size } of a variant, whichever spelling its `option_values` use. */
+export function optionAxis(optionValues) {
+  return { color: axisValue(optionValues, COLOR_KEYS), size: axisValue(optionValues, SIZE_KEYS) };
+}
+
 export function available(balances, variantId) {
   const total = (balances ?? [])
     .filter((b) => b.variant_id === variantId)
@@ -18,15 +50,15 @@ export function available(balances, variantId) {
 }
 
 export function variantFromApi(product, variant, balances) {
-  const opts = variant.option_values ?? {};
+  const { color, size } = optionAxis(variant.option_values);
   return {
     id: variant.id,
     productId: product.id,
     productName: product.title,
     sku: variant.sku,
     barcode: variant.barcode ?? "",
-    color: opts.color ?? "",
-    size: opts.size ?? variant.title ?? "",
+    color,
+    size: size || variant.title || "",
     brand: "",
     image: product.images?.[0]?.url ?? null,
     stock: available(balances, variant.id),

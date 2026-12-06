@@ -48,8 +48,8 @@ def test_only_a_trial_or_a_fresh_tenant_can_expire_and_paying_moves_it_on() -> N
     sources = {s for s, targets in ALLOWED_TRANSITIONS.items() if "trial_expired" in targets}
     assert sources == {"trial", "active"}
     assert ALLOWED_TRANSITIONS["trial_expired"] == frozenset(
-        {"active", "suspended", "offboarding", "deleted"}
-    )
+        {"active", "suspended", "offboarding"}
+    )  # `deleted` is reachable only from `offboarding` (§5, round 4)
 
 
 def test_an_unpaid_trial_cannot_become_past_due_or_grace() -> None:
@@ -80,7 +80,13 @@ async def test_expiring_a_trial_closes_the_flag_and_schedules_no_deletion(
     await _to_trial(db, tenant_ctx.tenant_id)
 
     tenant = await TenantLifecycleService.transition(
-        db, tenant_ctx.tenant_id, "trial_expired", reason="trial ended unpaid"
+        db,
+        tenant_ctx.tenant_id,
+        "trial_expired",
+        reason="trial ended unpaid",
+        # Sec-L4 (round 5): trial_expired is a platform-only target —
+        # this test drives the platform's expiry path, not a tenant admin.
+        actor_is_platform_admin=True,
     )
 
     assert tenant.lifecycle_state == "trial_expired"
@@ -92,9 +98,18 @@ async def test_expiring_a_trial_closes_the_flag_and_schedules_no_deletion(
 
 async def test_paying_brings_an_expired_trial_back_to_active(db: AsyncSession, tenant_ctx) -> None:
     await _to_trial(db, tenant_ctx.tenant_id)
-    await TenantLifecycleService.transition(db, tenant_ctx.tenant_id, "trial_expired")
+    await TenantLifecycleService.transition(
+        db,
+        tenant_ctx.tenant_id,
+        "trial_expired",
+        # Sec-L4 (round 5): platform-only target; the expiry here is the
+        # platform's, and the payment below is the billing system's.
+        actor_is_platform_admin=True,
+    )
 
-    tenant = await TenantLifecycleService.transition(db, tenant_ctx.tenant_id, "active")
+    tenant = await TenantLifecycleService.transition(
+        db, tenant_ctx.tenant_id, "active", actor_is_platform_admin=True
+    )
 
     assert tenant.lifecycle_state == "active"
     assert tenant.is_active is True

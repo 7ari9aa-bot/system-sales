@@ -9,7 +9,7 @@ from datetime import datetime
 import sqlalchemy as sa
 from fastapi import APIRouter, Depends, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from app.core.errors import PermissionDeniedError, ValidationError
 from app.core.preauth_limit import check_email_quota
@@ -26,11 +26,20 @@ class LifecycleTransitionRequest(BaseModel):
     ``password`` is the §146 step-up for the one tenant-side-requestable
     transition (offboarding): it is ignored for platform-admin callers, whose
     authority gate is the DB-verified platform flag.
+
+    ``waive_export`` applies only to ``deleted``: the platform admin may
+    skip the pre-delete export, but only by saying so explicitly — the
+    service records the waive on the tenant row and in the audit trail.
     """
 
     state: str = Field(min_length=1, max_length=31)
     reason: str | None = Field(default=None, max_length=255)
     password: str | None = Field(default=None, max_length=128)
+    # StrictBool (round 5, Sec-L1): a plain bool coerces "yes" / 1 to True
+    # before the service's fail-closed isinstance check ever sees it, so
+    # the check was unreachable from HTTP. Strict rejects non-booleans
+    # with a 422 instead.
+    waive_export: StrictBool = False
 
 
 class TenantCapabilityPolicyOut(BaseModel):
@@ -54,6 +63,12 @@ class TenantLifecycleOut(BaseModel):
     suspended_at: datetime | None = None
     grace_ends_at: datetime | None = None
     deletion_scheduled_at: datetime | None = None
+    # §5 deletion gate, in one glance: when the export was recorded, and
+    # whether it was waived instead. The export's file path itself is NOT
+    # exposed here — it is a server-local path, and the operator reads it
+    # from the tenant row / audit trail.
+    data_exported_at: datetime | None = None
+    data_export_waived: bool = False
     policy: TenantCapabilityPolicyOut
 
 
@@ -103,6 +118,8 @@ def _lifecycle_out(tenant) -> TenantLifecycleOut:
         suspended_at=tenant.suspended_at,
         grace_ends_at=tenant.grace_ends_at,
         deletion_scheduled_at=tenant.deletion_scheduled_at,
+        data_exported_at=tenant.data_exported_at,
+        data_export_waived=bool(tenant.data_export_waived),
         policy=TenantCapabilityPolicyOut(**asdict(policy)),
     )
 
@@ -177,6 +194,10 @@ async def set_member_role(
         role_code=body.role_code,
         actor_role_code=ctx.role_code,
         actor_is_platform_admin=ctx.user.is_platform_admin,
+        # The grant sync for non-owner actors goes through the SECURITY
+        # DEFINER function, which re-checks the actor's rank — it needs
+        # the actor's id, not just their role code.
+        actor_user_id=ctx.user.id,
     )
     return Response(status_code=204)
 
@@ -286,6 +307,11 @@ async def transition_tenant_lifecycle(
         body.state,
         reason=body.reason,
         actor_user_id=ctx.user.id,
+        waive_export=body.waive_export,
+        # The service enforces PLATFORM_ONLY_LIFECYCLE_TARGETS itself
+        # (round 5, Sec-L4); the flag passed here is the same DB-verified
+        # value the route's authority check above used.
+        actor_is_platform_admin=ctx.user.is_platform_admin,
     )
     return _lifecycle_out(tenant)
 
@@ -445,6 +471,10 @@ async def export_tenant_data(
     Only available when the tenant is in the 'offboarding' state — the
     admin uses this to take their data out before the retention window
     expires and the data is purged.
+
+    The download is the same file the `deleted` gate reads: recording the
+    export (path + time on the tenant row) is what lets the platform admin
+    move the tenant to `deleted` once the window has elapsed.
     """
     if ctx.tenant_id != tenant_id:
         raise PermissionDeniedError("tenant mismatch")
@@ -455,9 +485,11 @@ async def export_tenant_data(
             f"(current state: {tenant.lifecycle_state})",
             details={"lifecycle_state": tenant.lifecycle_state},
         )
+    from app.modules.identity.services.offboarding import record_data_export
     from app.workers.retention_worker import OffboardingWorker
 
     export = await OffboardingWorker.export_data(ctx.session, tenant_id)
+    await record_data_export(ctx.session, tenant_id, export)
     return JSONResponse(
         content=export,
         headers={
@@ -495,4 +527,8 @@ async def offboarding_status(
         "remaining_days": remaining_days,
         "can_export": True,
         "retention_days": 30,
+        # §5 gate state: whether the pre-delete export exists (and when),
+        # or was explicitly waived — what the `deleted` transition reads.
+        "exported_at": tenant.data_exported_at.isoformat() if tenant.data_exported_at else None,
+        "export_waived": bool(tenant.data_export_waived),
     }

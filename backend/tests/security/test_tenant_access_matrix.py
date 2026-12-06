@@ -46,7 +46,7 @@ from app.modules.conversations.service import ConversationService
 from app.modules.customers.models import Customer
 from app.modules.customers.service import CustomerService, IdentityMergeService
 from app.modules.identity.deps import AuthedUser, resolve_scope
-from app.modules.identity.models import Location, Role, Tenant, TenantUser, User, Workspace
+from app.modules.identity.models import Location, Role, TenantUser, User, Workspace
 from app.modules.orders.models import Order
 from app.modules.orders.service import OrderService
 from app.modules.platform.router import _require_platform_admin
@@ -138,6 +138,13 @@ _ALLOWED_PUBLIC_ROUTES: frozenset[str] = frozenset(
         # SEC-1: mints a 5-minute stream-scoped credential from the caller's
         # OWN authed identity — reads no tenant-scoped row, binds no GUC.
         "POST /api/v1/realtime/stream-token",
+        # Standalone workspace creation (fe2026120315): a workspace precedes
+        # any store — the caller may belong to no tenant yet — so there is no
+        # tenant context to resolve. Authenticated by get_current_user, and the
+        # caller becomes the new workspace's owner (owner grant written by the
+        # service). The Slack/Shopify shape: workspace creation is org-level,
+        # not store-scoped.
+        "POST /api/v1/hierarchy/workspaces/standalone",
         # Owner-console impersonation bridge (modules/platform/impersonation.py):
         # the caller is the OWNER CONSOLE (server-to-server), gated by the
         # shared platform token — NOT a browser session, so get_tenant_ctx is
@@ -302,9 +309,15 @@ async def _seed_foreign_tenant(db: AsyncSession, *, tag: str) -> uuid.UUID:
         password_hash=hash_password("secret-password"),
         full_name="Tenant B Owner",
     )
-    tenant_b = Tenant(slug=f"b-{tag}-{uuid.uuid4().hex[:8]}", name="Tenant B")
-    db.add_all([tenant_b, owner])
+    from tests._tenant_factory import make_tenant_row
+
+    db.add(owner)
     await db.flush()
+    # fe2026120315: tenants.workspace_id is NOT NULL — the factory
+    # provisions the workspace first, owned by this user.
+    tenant_b = await make_tenant_row(
+        db, slug=f"b-{tag}-{uuid.uuid4().hex[:8]}", name="Tenant B", owner_user_id=owner.id
+    )
     await db.execute(text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(owner.id)})
     owner_role_id = (await db.execute(select(Role.id).where(Role.code == "owner"))).scalar_one()
     db.add(TenantUser(tenant_id=tenant_b.id, user_id=owner.id, role_id=owner_role_id))

@@ -19,6 +19,7 @@ from typing import Any
 
 from sqlalchemy import (
     DateTime,
+    ForeignKey,
     Index,
     Integer,
     String,
@@ -40,6 +41,15 @@ class EffectLedger(TenantMixin, Base):
     """The central ledger for all non-database effects and external side effects."""
 
     __tablename__ = "effect_ledger"
+
+    # fe2026120316: tenant FK is ON DELETE RESTRICT in the DB (see the
+    # AgentVersion override for why the mixin's CASCADE is overridden).
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("tenants.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
 
     effect_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4

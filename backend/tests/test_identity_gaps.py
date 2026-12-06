@@ -379,8 +379,14 @@ async def test_reuse_revocation_survives_the_request_rollback(db_url, monkeypatc
             async with seed.begin():
                 await seed.execute(
                     text(
-                        "INSERT INTO tenants (id, slug, name, lifecycle_state, is_active) "
-                        "VALUES (:id, :slug, 'Reuse Tenant', 'active', true)"
+                        "WITH ws AS (INSERT INTO workspaces (id, tenant_id, name, slug, "
+                        "is_active, created_at, updated_at) VALUES "
+                        "(CAST(md5(:slug || '::ws') AS UUID), NULL, 'WS', :slug || '-ws', "
+                        "true, now(), now())) "
+                        "INSERT INTO tenants (id, slug, name, lifecycle_state, "
+                        "is_active, workspace_id) "
+                        "VALUES (:id, :slug, 'Reuse Tenant', 'active', true, "
+                        "CAST(md5(:slug || '::ws') AS UUID))"
                     ),
                     {"id": str(tenant_id), "slug": f"reuse-{tenant_id.hex[:12]}"},
                 )
@@ -496,8 +502,14 @@ async def test_replay_right_after_rotation_is_a_tolerated_race_not_reuse(
             async with seed.begin():
                 await seed.execute(
                     text(
-                        "INSERT INTO tenants (id, slug, name, lifecycle_state, is_active) "
-                        "VALUES (:id, :slug, 'Grace Tenant', 'active', true)"
+                        "WITH ws AS (INSERT INTO workspaces (id, tenant_id, name, slug, "
+                        "is_active, created_at, updated_at) VALUES "
+                        "(CAST(md5(:slug || '::ws') AS UUID), NULL, 'WS', :slug || '-ws', "
+                        "true, now(), now())) "
+                        "INSERT INTO tenants (id, slug, name, lifecycle_state, "
+                        "is_active, workspace_id) "
+                        "VALUES (:id, :slug, 'Grace Tenant', 'active', true, "
+                        "CAST(md5(:slug || '::ws') AS UUID))"
                     ),
                     {"id": str(tenant_id), "slug": f"grace-{tenant_id.hex[:12]}"},
                 )

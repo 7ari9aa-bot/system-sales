@@ -322,7 +322,7 @@ async def test_unknown_lifecycle_state_denies_business_routes(db: AsyncSession, 
 
 
 async def test_blocked_tenant_is_denied_before_the_tenant_guc_is_switched(
-    db: AsyncSession, tenant_ctx
+    db: AsyncSession, make_tenant, tenant_ctx
 ):
     """Prove the gate runs BEFORE bind_tenant.
 
@@ -331,9 +331,9 @@ async def test_blocked_tenant_is_denied_before_the_tenant_guc_is_switched(
     caller is a member of: if the gate ran after bind_tenant, the GUC would have
     moved to that suspended tenant before the request was rejected.
     """
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Suspended Co")
-    db.add(other)
-    await db.flush()
+    # fe2026120315: tenants.workspace_id is NOT NULL — the fixture
+    # provisions the workspace first, owned by the fixture user.
+    other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Suspended Co")
     db.add(TenantUser(tenant_id=other.id, user_id=tenant_ctx.user.id, role_id=tenant_ctx.role.id))
     await db.flush()
     # The sessions UPDATE now runs behind the tenants RLS policy (fd2026100410),
@@ -401,10 +401,17 @@ async def test_login_gate_is_a_noop_without_a_tenant(db: AsyncSession):
 
 async def _second_membership(db: AsyncSession, tenant_ctx, *, default: bool) -> Tenant:
     """A second tenant + membership for the fixture user (self-GUC allows it)."""
+    from tests._tenant_factory import make_tenant_row
+
     role = (await db.execute(sa.select(Role).where(Role.code == "owner"))).scalar_one()
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Tenant")
-    db.add(other)
-    await db.flush()
+    # fe2026120315: tenants.workspace_id is NOT NULL — the factory
+    # provisions the workspace first (owner: the fixture user).
+    other = await make_tenant_row(
+        db,
+        slug=f"t-{uuid.uuid4().hex[:10]}",
+        name="Other Tenant",
+        owner_user_id=tenant_ctx.user.id,
+    )
     db.add(
         TenantUser(
             tenant_id=other.id,

@@ -221,16 +221,13 @@ async def test_newest_order_comes_first(db, tenant_ctx):
     assert [o["number"] for o in r["matches"]] == ["S-NEW", "S-MID", "S-OLD"]
 
 
-async def test_one_shop_never_finds_another_shops_order(db, tenant_ctx):
+async def test_one_shop_never_finds_another_shops_order(db, make_tenant, tenant_ctx):
     from app.core.db import bind_tenant
-    from app.modules.identity.models import Tenant
 
     mine = tenant_ctx.tenant_id
     c = await _customer(db, mine, name="Mine")
     await _order(db, mine, c, number="SECRET-1")
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other")
     await bind_tenant(db, other.id)
     r = await _si_find_order(db, other.id, query="SECRET-1")
     assert r["status"] == "no_match"
@@ -353,14 +350,11 @@ async def test_a_one_character_customer_query_is_refused(db, tenant_ctx):
     assert (await _si_find_customer(db, t, query="a"))["status"] == "query_too_short"
 
 
-async def test_one_shop_never_finds_another_shops_customer(db, tenant_ctx):
+async def test_one_shop_never_finds_another_shops_customer(db, make_tenant, tenant_ctx):
     from app.core.db import bind_tenant
-    from app.modules.identity.models import Tenant
 
     await _customer(db, tenant_ctx.tenant_id, name="Private Client")
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other")
     await bind_tenant(db, other.id)
     assert (await _si_find_customer(db, other.id, query="Private"))["status"] == "no_match"
 

@@ -538,6 +538,12 @@ async def get_session(session_id: UUID, ctx: PosReadCtx):
     )
 
 
+@router.get("/return-policy")
+async def return_policy_for_tenant(ctx: PosReadCtx):
+    """The shop's return and exchange choices with no shift open."""
+    return await PosService.return_policy_for_tenant(ctx.session, ctx.tenant_id)
+
+
 @router.get("/sessions/{session_id}/return-policy")
 async def return_policy(session_id: UUID, ctx: PosReadCtx):
     """The shop's return and exchange choices for this till: the screen's starting point."""

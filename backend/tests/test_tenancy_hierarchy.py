@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engin
 from app.core.config import get_settings
 from app.core.db import bind_tenant
 from app.core.model_registry import Base
-from app.modules.identity.models import Location, Tenant, UserLocationAccess, Workspace
+from app.modules.identity.models import Location, UserLocationAccess, Workspace
 
 HIERARCHY_TABLES = (
     Workspace.__table__,
@@ -162,7 +162,6 @@ def test_workspace_scope_columns_on_tenant_tables():
 def test_scope_columns_absent_from_exempt_tables():
     """Identity/global/system tables stay untouched by the scope mixin."""
     for name in (
-        "tenants",
         "users",
         "roles",
         "refresh_tokens",
@@ -177,6 +176,20 @@ def test_scope_columns_absent_from_exempt_tables():
         cols = Base.metadata.tables[name].c
         assert "workspace_id" not in cols, name
         assert "location_id" not in cols, name
+
+
+def test_tenants_workspace_id_is_the_required_owning_link():
+    """fe2026120315 — tenants is deliberately NOT in the exempt list above:
+    tenants.workspace_id is the workspace-model inversion's owning link, not
+    a scope-mixin column. One store belongs to exactly one workspace, so the
+    column is NOT NULL and its FK refuses a workspace delete while a live
+    store points at it (RESTRICT, not SET NULL)."""
+    cols = Base.metadata.tables["tenants"].c
+    assert "workspace_id" in cols
+    assert cols["workspace_id"].nullable is False
+    fks = {fk.parent.name: fk for fk in Base.metadata.tables["tenants"].foreign_keys}
+    assert fks["workspace_id"].column.table.name == "workspaces"
+    assert fks["workspace_id"].ondelete == "RESTRICT"
 
 
 def test_hierarchy_table_shapes():
@@ -290,7 +303,9 @@ async def test_hierarchy_unique_constraints_fire(hierarchy, db: AsyncSession, te
             await db.flush()
 
 
-async def test_workspace_slug_unique_per_tenant(hierarchy, db: AsyncSession, tenant_ctx):
+async def test_workspace_slug_unique_per_tenant(
+    hierarchy, db: AsyncSession, make_tenant, tenant_ctx
+):
     """The same slug is allowed across different tenants (per-tenant uniqueness)."""
     tenant_id = tenant_ctx.tenant_id
 
@@ -298,9 +313,7 @@ async def test_workspace_slug_unique_per_tenant(hierarchy, db: AsyncSession, ten
     db.add(first)
     await db.flush()
 
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Tenant")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Tenant")
     await bind_tenant(db, other.id)  # needed once the tenant policy is live
     second = Workspace(tenant_id=other.id, name="Two", slug="shared")
     db.add(second)

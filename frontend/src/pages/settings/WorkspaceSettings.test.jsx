@@ -105,6 +105,13 @@ describe("WorkspaceSettings", () => {
     expect(html).toContain("A workspace is not the store");
   });
 
+  test("the overview names the owner and lists the members with their roles", () => {
+    const html = render("/settings/workspace/overview");
+    expect(html).toContain('data-testid="workspace-overview-owner"');
+    expect(html).toContain('data-testid="workspace-overview-members"');
+    expect(html).toContain("Members and roles");
+  });
+
   test("ownership transfer is explained, never offered as a dead button", () => {
     const html = render("/settings/workspace/ownership");
     expect(html).toContain("Ownership transfer");

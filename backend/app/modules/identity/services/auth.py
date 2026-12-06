@@ -9,7 +9,7 @@ import logging
 import re
 import secrets
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import sqlalchemy as sa
 from sqlalchemy import select
@@ -24,6 +24,7 @@ from app.core.errors import (
     UnauthenticatedError,
     ValidationError,
 )
+from app.core.ids import uuid7
 from app.core.security import (
     create_access_token,
     create_refresh_token,
@@ -32,21 +33,14 @@ from app.core.security import (
 )
 from app.modules.identity.errors import (
     AccountLockedError,
+    AccountNotFoundError,
     AccountUnavailableError,
     CurrentPasswordIncorrectError,
     EmailNotVerifiedError,
-    AccountNotFoundError,
     InvalidCredentialsError,
     ResetTokenInvalidError,
     VerificationTokenInvalidError,
     WeakPasswordError,
-)
-from app.modules.identity.security_notices import (
-    NEW_DEVICE,
-    PASSWORD_CHANGED,
-    describe_device,
-    enqueue_security_notice,
-    local_time_text,
 )
 from app.modules.identity.models import (
     EmailVerificationToken,
@@ -56,12 +50,19 @@ from app.modules.identity.models import (
     Tenant,
     TenantUser,
     User,
+    Workspace,
 )
 from app.modules.identity.schemas import TokenPair
+from app.modules.identity.security_notices import (
+    NEW_DEVICE,
+    PASSWORD_CHANGED,
+    describe_device,
+    enqueue_security_notice,
+    local_time_text,
+)
 from app.modules.identity.services._common import (
     _REFRESH_REUSE_GRACE_SECONDS,
     EmailAlreadyRegistered,
-    _dummy_password_hash,
     _hash_token,
     _lockout_op,
     _now,
@@ -87,9 +88,7 @@ def account_locked_error(status: auth_lockout.LockoutStatus) -> AccountLockedErr
     """
     minutes = max(1, -(-int(status.retry_after_seconds) // 60))
     return AccountLockedError(
-        f"محاولات دخول كثيرة خاطئة. حاول مرة أخرى بعد {minutes} دقيقة.".translate(
-            _ARABIC_DIGITS
-        ),
+        f"محاولات دخول كثيرة خاطئة. حاول مرة أخرى بعد {minutes} دقيقة.".translate(_ARABIC_DIGITS),
         retry_after_seconds=status.retry_after_seconds,
     )
 
@@ -110,9 +109,7 @@ class GoogleMfaRequired(PermissionDeniedError):
     """Google sign-in refused because the account has MFA (use password + code)."""
 
 
-def _validate_password_strength(
-    password: str, *, required: bool, email: str | None = None
-) -> None:
+def _validate_password_strength(password: str, *, required: bool, email: str | None = None) -> None:
     """Check a password against the tenant's policy (see password_policy.check).
 
     ``security.require_strong_passwords`` (default on) asks for twelve characters
@@ -168,6 +165,80 @@ async def _verification_link_was_delivered(session, user_id: uuid.UUID) -> bool:
     return row is not None
 
 
+# Arabic letters transliterated to the Latin slug alphabet, so a store named
+# in Arabic still gets a readable URL slug ("براند كوتون" -> "brand-kwtwn")
+# instead of an empty one. Shopify does the same: the store name a merchant
+# types becomes their store URL, transliterated, never the email address.
+_ARABIC_TO_LATIN = {
+    "ا": "a",
+    "أ": "a",
+    "إ": "i",
+    "آ": "a",
+    "ٱ": "a",
+    "ب": "b",
+    "ت": "t",
+    "ث": "th",
+    "ج": "j",
+    "ح": "h",
+    "خ": "kh",
+    "د": "d",
+    "ذ": "dh",
+    "ر": "r",
+    "ز": "z",
+    "س": "s",
+    "ش": "sh",
+    "ص": "s",
+    "ض": "d",
+    "ط": "t",
+    "ظ": "z",
+    "ع": "a",
+    "غ": "gh",
+    "ف": "f",
+    "ق": "q",
+    "ك": "k",
+    "ل": "l",
+    "م": "m",
+    "ن": "n",
+    "ه": "h",
+    "و": "w",
+    "ي": "y",
+    "ى": "a",
+    "ة": "a",
+    "ء": "a",
+    "ئ": "y",
+    "ؤ": "w",
+    "٠": "0",
+    "١": "1",
+    "٢": "2",
+    "٣": "3",
+    "٤": "4",
+    "٥": "5",
+    "٦": "6",
+    "٧": "7",
+    "٨": "8",
+    "٩": "9",
+}
+
+
+def _slugify_store_name(name: str) -> str:
+    """A URL slug from a store/brand name (Arabic transliterated, Latin kept).
+
+    Returns "" when nothing in the name survives as a slug character, so the
+    caller can fall back to a generated slug instead of inventing one from
+    the owner's email address.
+    """
+    out: list[str] = []
+    for char in name:
+        if "a" <= char.lower() <= "z" or char in "0123456789":
+            out.append(char.lower())
+        elif char in _ARABIC_TO_LATIN:
+            out.append(_ARABIC_TO_LATIN[char])
+        elif char.isspace() or char in "-_.":
+            out.append("-")
+        # Diacritics and anything else are dropped, never kept raw.
+    return re.sub(r"-+", "-", "".join(out)).strip("-")[:40].strip("-")
+
+
 class AuthService:
     @staticmethod
     async def register(
@@ -194,17 +265,38 @@ class AuthService:
         password hash (``verify_password`` never accepts it, so it can only be
         entered through the provider or after a password reset) and no
         verification email is sent.
+
+        The store/brand name is REQUIRED: it names the tenant and its
+        workspace, and the tenant slug is derived from it (transliterated
+        when Arabic). Nothing here is ever derived from the email address
+        for the store or the workspace — Shopify and Slack both ask for the
+        store/workspace name as a required signup step instead of inventing
+        one from the email. The email local part is still used as a
+        last-resort fallback for the USER's own display name only
+        (``full_name``), never for the store or workspace.
         """
         from app.core.errors import ConflictError
+
+        # The store name is the tenant's name: cleaned, and refused (400)
+        # when missing rather than silently replaced by the email.
+        store_name = " ".join((tenant_name or "").split())
+        if not store_name:
+            raise ValidationError(
+                "a store name is required to create an account: the store/brand "
+                "name names the tenant and its workspace, and is never derived "
+                "from the email address"
+            )
+        tenant_name = store_name
 
         local_part = email.split("@", 1)[0]
         # Display name ignores plus-addressing and trailing unique suffixes
         # ("hamed.adel+a12@x.com", "hamed.adel-3f2a1b@x.com" -> "Hamed Adel").
+        # This feeds ONLY the user's own name (full_name below): a store or
+        # workspace must never be named after an email address.
         segments = [seg for seg in re.split(r"[._-]+", local_part.split("+", 1)[0]) if seg]
         if len(segments) > 1 and re.fullmatch(r"\d+|[0-9a-f]{6,}", segments[-1]):
             segments = segments[:-1]
         display_name = " ".join(segments).strip().title() or local_part
-        tenant_name = tenant_name or display_name
         full_name = full_name or display_name
 
         existing_email = (
@@ -224,7 +316,10 @@ class AuthService:
             )
 
         if tenant_slug is None:
-            base = re.sub(r"[^a-z0-9]+", "-", local_part.lower()).strip("-")[:40] or "workspace"
+            # The slug comes from the STORE name, transliterated when Arabic
+            # ("براند كوتون" -> "brand-kwtwn"). A name with no slug characters
+            # at all gets a generated slug, never the owner's email.
+            base = _slugify_store_name(tenant_name) or f"store-{uuid.uuid4().hex[:6]}"
             tenant_slug = base
             for _attempt in range(6):
                 taken = (
@@ -243,29 +338,88 @@ class AuthService:
                 raise ConflictError("tenant slug already taken")
 
         owner_role = (await session.execute(select(Role).where(Role.code == "owner"))).scalar_one()
-        tenant = Tenant(slug=tenant_slug, name=tenant_name, signup_visitor_id=visitor_id)
-        if country_code is not None:
-            tenant.country_code = country_code
         user = User(
+            id=uuid.uuid4(),
             email=email.strip().lower(),
             password_hash=await hash_password_async(password) if password else "",
             full_name=full_name,
             phone=phone,
             email_verified=email_verified,
         )
-        session.add_all([tenant, user])
-        await session.flush()
+        # fe2026120315 — one store, exactly one workspace: tenants.workspace_id
+        # is NOT NULL, and the two rows reference each other, so the workspace
+        # is created FIRST as a standalone workspace (tenant_id NULL is legal)
+        # and the tenant points at it from birth; the back-link below makes it
+        # the tenant's born-in workspace. The workspace is flushed on its own
+        # FIRST: the two tables form an FK cycle, so one flush cannot order
+        # the inserts and the tenant row would point at a workspace that does
+        # not exist yet. The registration stays one atomic transaction — a
+        # failure anywhere still rolls everything back. The ids are assigned
+        # explicitly: column defaults fire at flush, so workspace.id / user.id
+        # would still be None when the other row points at them.
+        workspace = Workspace(
+            id=uuid7(),
+            tenant_id=None,
+            owner_user_id=user.id,
+            name=f"{tenant_name} Main Workspace",
+            slug="main",
+        )
+        # Bind the user GUC BEFORE the workspace insert: the INSERT ... RETURNING
+        # needs the row to pass the workspaces USING policy too, and the
+        # tenant-less row is admitted only via the owner branch
+        # (owner_user_id = app.user_id).
         await session.execute(
             sa.text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user.id)}
         )
+        session.add_all([user, workspace])
+        await session.flush()
+        tenant = Tenant(
+            slug=tenant_slug,
+            name=tenant_name,
+            signup_visitor_id=visitor_id,
+            workspace_id=workspace.id,
+        )
+        if country_code is not None:
+            tenant.country_code = country_code
+        session.add(tenant)
+        await session.flush()
+        # Bind BEFORE the back-link: the workspaces UPDATE policy admits the
+        # row while it is still tenant-less only via the owner branch
+        # (owner_user_id = app.user_id), and admits the new tenant link only
+        # once app.tenant_id is bound — with neither GUC the UPDATE matches
+        # no row and the flush raises StaleDataError.
         await bind_tenant(session, tenant.id)
+        workspace.tenant_id = tenant.id
+        await session.flush()
         session.add(
             TenantUser(tenant_id=tenant.id, user_id=user.id, role_id=owner_role.id, is_default=True)
         )
         await session.flush()
-        from app.modules.identity.bootstrap import seed_tenant_defaults
+        from app.modules.identity.bootstrap import (
+            provision_default_workspace,
+            seed_tenant_defaults,
+        )
 
-        await seed_tenant_defaults(session, tenant.id)
+        # Atomic provisioning: the workspace, the owner's grant on it and the
+        # main branch are created in this same transaction, before any seed
+        # row that assumes they exist. A registration must never land an
+        # account without a workspace (49 of 75 pre-wipe tenants had none).
+        provisioned = await provision_default_workspace(
+            session, tenant=tenant, user=user, owner_role_id=owner_role.id
+        )
+        # Seed under the new workspace scope: seed_tenant_defaults reads
+        # current_scope() — a ContextVar, not the RLS GUCs — for the
+        # calendar / SLA workspace_id, so without this the seeded rows
+        # land NULL-scoped even though the workspace already exists.
+        from app.core.tenancy import reset_current_scope, set_current_scope
+
+        scope_token = set_current_scope(
+            provisioned.get("workspace_id"), provisioned.get("location_id")
+        )
+        try:
+            await seed_tenant_defaults(session, tenant.id)
+        finally:
+            reset_current_scope(scope_token)
         if sector or branches:
             import json
 
@@ -445,33 +599,25 @@ class AuthService:
             )
             raise EmailNotVerifiedError()
 
-        membership = (
-            await session.execute(
-                select(TenantUser)
-                .where(TenantUser.user_id == user.id)
-                .order_by(TenantUser.is_default.desc())
-                .limit(1)
-            )
-        ).scalar_one_or_none()
-        tenant_id = membership.tenant_id if membership else None
-        if membership is not None:
+        # fe2026120315 — the default tenant comes from the workspace grant
+        # too: a workspace-only member (no tenant_users row) lands in their
+        # workspace's store instead of nowhere.
+        from app.modules.identity.deps import default_tenant_for_user
+
+        tenant_id = await default_tenant_for_user(session, user_id=user.id)
+        if tenant_id is not None:
             try:
                 await AuthService._assert_tenant_allows_login(
                     session, tenant_id, user_id=user.id, ip=ip
                 )
             except PermissionDeniedError:
-                candidates = (
-                    (
-                        await session.execute(
-                            select(TenantUser.tenant_id).where(
-                                TenantUser.user_id == user.id,
-                                TenantUser.tenant_id != tenant_id,
-                            )
-                        )
-                    )
-                    .scalars()
-                    .all()
-                )
+                from app.modules.identity.deps import tenant_ids_for_user
+
+                candidates = [
+                    tid
+                    for tid in await tenant_ids_for_user(session, user_id=user.id)
+                    if tid != tenant_id
+                ]
                 tenant_id = None
                 for candidate in candidates:
                     try:
@@ -535,6 +681,7 @@ class AuthService:
         *,
         email: str,
         email_verified: bool,
+        tenant_name: str | None = None,
         full_name: str | None = None,
         visitor_id: str | None = None,
         user_agent: str | None = None,
@@ -548,6 +695,12 @@ class AuthService:
         workspace cannot enter, MFA is not bypassed, and the token pair is
         recorded like any other session. A brand-new address gets a full
         workspace via ``register`` instead of an orphan user.
+
+        ``tenant_name`` is the store/brand name the person typed on the
+        sign-up page BEFORE the Google round trip (carried in the signed
+        OAuth state): Slack asks for the workspace name after Google sign-in
+        rather than skipping the step, and so do we — a new Google account
+        with no store name is refused instead of being named after the email.
         """
         email = email.strip().lower()
         if not email_verified:
@@ -560,7 +713,7 @@ class AuthService:
         if user is None:
             user, tenant = await AuthService.register(
                 session,
-                tenant_name=None,
+                tenant_name=tenant_name,
                 tenant_slug=None,
                 email=email,
                 password=None,
@@ -592,15 +745,10 @@ class AuthService:
             await session.execute(
                 sa.text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user.id)}
             )
-            membership = (
-                await session.execute(
-                    select(TenantUser)
-                    .where(TenantUser.user_id == user.id)
-                    .order_by(TenantUser.is_default.desc())
-                    .limit(1)
-                )
-            ).scalar_one_or_none()
-            tenant_id = membership.tenant_id if membership else None
+            # fe2026120315 — same workspace-aware default as password login.
+            from app.modules.identity.deps import default_tenant_for_user
+
+            tenant_id = await default_tenant_for_user(session, user_id=user.id)
             await AuthService._assert_tenant_allows_login(
                 session, tenant_id, user_id=user.id, ip=ip
             )
@@ -811,13 +959,11 @@ class AuthService:
             raise ResetTokenInvalidError()
 
         # Find the user's tenant so we can read the strong-password setting.
-        user_tenant_id = (
-            await session.execute(
-                select(TenantUser.tenant_id)
-                .where(TenantUser.user_id == user.id, TenantUser.is_default.is_(True))
-                .limit(1)
-            )
-        ).scalar_one_or_none()
+        # fe2026120315 — a workspace-only member has no tenant_users row, so
+        # the default tenant comes from the workspace grant too.
+        from app.modules.identity.deps import default_tenant_for_user
+
+        user_tenant_id = await default_tenant_for_user(session, user_id=user.id)
         _validate_password_strength(
             password,
             required=await _tenant_strong_passwords_required(session, user_tenant_id),
@@ -888,13 +1034,11 @@ class AuthService:
         if current_password == new_password:
             raise WeakPasswordError("the new password must be different from the current one")
 
-        user_tenant_id = (
-            await session.execute(
-                select(TenantUser.tenant_id)
-                .where(TenantUser.user_id == user.id, TenantUser.is_default.is_(True))
-                .limit(1)
-            )
-        ).scalar_one_or_none()
+        # fe2026120315 — the default tenant comes from the workspace grant
+        # too (same lookup as the reset path above).
+        from app.modules.identity.deps import default_tenant_for_user
+
+        user_tenant_id = await default_tenant_for_user(session, user_id=user.id)
         _validate_password_strength(
             new_password,
             required=await _tenant_strong_passwords_required(session, user_tenant_id),
@@ -982,7 +1126,7 @@ class AuthService:
                 email=user.email,
                 kind=NEW_DEVICE,
                 device_label=label,
-                when_text=local_time_text(datetime.now(timezone.utc)),
+                when_text=local_time_text(datetime.now(UTC)),
             )
         except Exception:  # noqa: BLE001 - a failed alert never fails a sign-in
             logger.warning("new device notice could not be queued", exc_info=True)
@@ -1095,12 +1239,20 @@ class AuthService:
             )
         ).scalar_one_or_none()
         if membership is None:
-            await _record_security_event(
-                "cross_tenant_access_denied",
-                details={"requested_tenant_id": str(tenant_id)},
-                actor_user_id=user.id,
+            # fe2026120315 — a workspace-only member holds no tenant_users
+            # row; the grant on the store's owning workspace is membership.
+            from app.modules.identity.deps import resolve_effective_membership
+
+            _, _, is_member = await resolve_effective_membership(
+                session, user_id=user.id, tenant_id=tenant_id
             )
-            raise PermissionDeniedError("not a member of this tenant")
+            if not is_member:
+                await _record_security_event(
+                    "cross_tenant_access_denied",
+                    details={"requested_tenant_id": str(tenant_id)},
+                    actor_user_id=user.id,
+                )
+                raise PermissionDeniedError("not a member of this tenant")
         await AuthService._assert_tenant_allows_login(session, tenant_id, user_id=user.id)
         if not refresh_token:
             raise UnauthenticatedError("no refresh token supplied")

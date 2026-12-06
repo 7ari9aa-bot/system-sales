@@ -45,6 +45,20 @@ export default function WorkspaceOverviewSection() {
               {data?.role_code ? t(`workspace.role.${data.role_code}`) : "—"}
             </span>
           </SettingRow>
+          <SettingRow label={t("workspace.ownership.owner")}>
+            <span className="text-[13px] font-medium" data-testid="workspace-overview-owner">
+              {loading ? "…" : data?.owner_display_name || "—"}
+            </span>
+          </SettingRow>
+          <SettingRow label={t("workspace.overview.memberList")} desc={t("workspace.overview.memberList.desc")}>
+            <span className="text-[13px] font-medium" data-testid="workspace-overview-members">
+              {loading
+                ? "…"
+                : (data?.members || [])
+                    .map((m) => `${m.display_name}${m.role_code ? ` (${t(`workspace.role.${m.role_code}`)})` : ""}`)
+                    .join("، ") || "—"}
+            </span>
+          </SettingRow>
           <SettingRow label={t("workspace.overview.members")} last>
             <span className="text-[13px] font-medium tabular-nums">{data?.member_count ?? "—"}</span>
           </SettingRow>

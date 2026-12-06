@@ -18,9 +18,9 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select, text
 
-from app.core.errors import PermissionDeniedError
+from app.core.errors import PermissionDeniedError, ValidationError
 from app.core.security import create_access_token, create_oauth_state_token
-from app.modules.identity.models import TenantUser, User
+from app.modules.identity.models import Tenant, TenantUser, User
 from app.modules.identity.routers import google as google_router
 from app.modules.identity.service import AuthService, GoogleMfaRequired
 
@@ -77,6 +77,24 @@ def test_a_malformed_visitor_id_is_dropped_not_stored(app_client):
     from app.core.security import decode_token
 
     assert decode_token(_state_from(res.headers["location"]))["visitor_id"] is None
+
+
+def test_authorize_carries_the_store_name_for_a_new_account(app_client):
+    """The shop name typed on the sign-up page travels in the signed OAuth
+    state, so the callback can name the new account's store after it."""
+    res = app_client.get("/api/v1/auth/google/authorize", params={"shop_name": "  براند كوتون "})
+    from app.core.security import decode_token
+
+    assert decode_token(_state_from(res.headers["location"]))["shop_name"] == "براند كوتون"
+
+
+def test_authorize_drops_a_blank_or_overlong_store_name(app_client):
+    from app.core.security import decode_token
+
+    res = app_client.get("/api/v1/auth/google/authorize", params={"shop_name": "   "})
+    assert decode_token(_state_from(res.headers["location"]))["shop_name"] is None
+    res = app_client.get("/api/v1/auth/google/authorize", params={"shop_name": "x" * 300})
+    assert len(decode_token(_state_from(res.headers["location"]))["shop_name"]) == 255
 
 
 def test_authorize_without_config_returns_to_login_with_a_reason(monkeypatch):
@@ -152,13 +170,33 @@ def test_callback_passes_google_proof_and_visitor_to_the_service(app_client, mon
         "/api/v1/auth/google/callback", params={"code": "c", "state": _valid_state()}
     )
     assert res.status_code == 302
-    assert res.headers["location"] == "/inbox"
+    # Success carries the one-time google_signed_in=1 proof on the landing
+    # URL (round 4): the frontend consumes it once and clears the stored
+    # workspace scope only after the session it proves is confirmed.
+    assert res.headers["location"] == "/inbox?google_signed_in=1"
     assert res.headers["cache-control"] == "no-store"
     assert seen["email"] == "New@Shop.com"
     assert seen["email_verified"] is True
     assert seen["visitor_id"] == "v_abcdefgh12"
     assert seen["full_name"] == "Nora"
     assert any("A" in c for c in res.headers.get_list("set-cookie"))
+
+
+def test_callback_marker_appends_to_an_existing_query(app_client, monkeypatch):
+    """The marker joins returnTo's own query with &, it never replaces it."""
+    _fake_google(monkeypatch, {"email": "a@b.com", "email_verified": True})
+
+    async def fake_login(session, **kw):
+        pair = SimpleNamespace(access_token="a", refresh_token="r")
+        return pair, SimpleNamespace(), uuid.uuid4()
+
+    monkeypatch.setattr(AuthService, "login_with_google", staticmethod(fake_login))
+    res = app_client.get(
+        "/api/v1/auth/google/callback",
+        params={"code": "c", "state": _valid_state(return_to="/orders?tab=open")},
+    )
+    assert res.status_code == 302
+    assert res.headers["location"] == "/orders?tab=open&google_signed_in=1"
 
 
 @pytest.mark.parametrize("flag", [False, None, "true", "yes"])
@@ -182,15 +220,26 @@ def test_only_an_explicit_true_counts_as_verified(app_client, monkeypatch, flag)
 
 
 @pytest.mark.parametrize(
-    ("exc", "expected"),
+    ("exc", "expected", "page"),
     [
-        (GoogleMfaRequired("mfa"), "google_mfa_required"),
-        (PermissionDeniedError("account email is not verified"), "google_email_unverified"),
-        (PermissionDeniedError("workspace is suspended"), "google_account_unavailable"),
-        (PermissionDeniedError("account disabled"), "google_account_unavailable"),
+        (GoogleMfaRequired("mfa"), "google_mfa_required", "login"),
+        (
+            PermissionDeniedError("account email is not verified"),
+            "google_email_unverified",
+            "login",
+        ),
+        (PermissionDeniedError("workspace is suspended"), "google_account_unavailable", "login"),
+        (PermissionDeniedError("account disabled"), "google_account_unavailable", "login"),
+        # A brand-new Google address with no store name: register refuses
+        # rather than naming the store after the email — and the redirect
+        # goes to the SIGN-UP page (UX-M3, round 5), where the name is
+        # supplied, not the login page.
+        (ValidationError("a store name is required"), "google_store_name_required", "register"),
     ],
 )
-def test_service_refusals_become_a_readable_login_error(app_client, monkeypatch, exc, expected):
+def test_service_refusals_become_a_readable_login_error(
+    app_client, monkeypatch, exc, expected, page
+):
     _fake_google(monkeypatch, {"email": "a@b.com", "email_verified": True})
 
     async def fake_login(session, **kw):
@@ -200,7 +249,7 @@ def test_service_refusals_become_a_readable_login_error(app_client, monkeypatch,
     res = app_client.get(
         "/api/v1/auth/google/callback", params={"code": "c", "state": _valid_state()}
     )
-    assert res.headers["location"] == f"/login?error={expected}"
+    assert res.headers["location"] == f"/{page}?error={expected}"
     assert not res.headers.get_list("set-cookie")
 
 
@@ -263,11 +312,18 @@ def _addr() -> str:
 async def test_a_new_google_address_gets_a_full_workspace_linked_to_the_visitor(db):
     email = _addr()
     pair, user, tenant_id = await AuthService.login_with_google(
-        db, email=email, email_verified=True, full_name="Nora", visitor_id="v_abcdefgh12"
+        db,
+        email=email,
+        email_verified=True,
+        tenant_name="Google Store",
+        full_name="Nora",
+        visitor_id="v_abcdefgh12",
     )
     assert tenant_id is not None, "a Google signup must not be an orphan user"
     assert user.email_verified is True
     assert user.password_hash == ""
+    tenant = (await db.execute(select(Tenant).where(Tenant.id == tenant_id))).scalar_one()
+    assert tenant.name == "Google Store"
     membership = (
         await db.execute(select(TenantUser).where(TenantUser.user_id == user.id))
     ).scalar_one()
@@ -281,10 +337,32 @@ async def test_a_new_google_address_gets_a_full_workspace_linked_to_the_visitor(
     assert pair.access_token and pair.refresh_token
 
 
+async def test_a_new_google_address_without_a_store_name_is_refused_and_creates_nothing(db):
+    """A Google sign-up with no store name is refused, not named after the
+    email: the name is supplied on the sign-up page before the Google round
+    trip (Slack asks for the workspace name after Google sign-in the same
+    way)."""
+    from app.core.errors import ValidationError
+
+    email = _addr()
+    # Tests-L2 (round 5): the global `== []` assertion assumed the test
+    # database held no other tenants — count before/after instead, so a
+    # tenant created by another test (or a shared DB) cannot false-fail it.
+    tenants_before = len((await db.execute(select(Tenant))).scalars().all())
+    with pytest.raises(ValidationError, match="store name is required"):
+        await AuthService.login_with_google(db, email=email, email_verified=True)
+    assert (await db.execute(select(User).where(User.email == email))).scalar_one_or_none() is None
+    # The refusal happens before any row is written: no tenant at all.
+    tenants_after = len((await db.execute(select(Tenant))).scalars().all())
+    assert tenants_after == tenants_before
+
+
 async def test_google_session_is_recorded_so_logout_and_refresh_work(db):
     from app.modules.identity.models import RefreshToken
 
-    _pair, user, _t = await AuthService.login_with_google(db, email=_addr(), email_verified=True)
+    _pair, user, _t = await AuthService.login_with_google(
+        db, email=_addr(), email_verified=True, tenant_name="Session Store"
+    )
     rows = (
         (await db.execute(select(RefreshToken).where(RefreshToken.user_id == user.id)))
         .scalars()
@@ -515,8 +593,12 @@ async def test_a_signup_that_fails_midway_leaves_no_half_made_workspace(db, monk
     async with RealClient(
         transport=ASGITransport(app=app), base_url="http://test", follow_redirects=False
     ) as client:
+        # The state carries the store name (typed on the sign-up page before
+        # the Google round trip), so the signup reaches the failing hook
+        # instead of being refused up front for a missing store name.
         res = await client.get(
-            "/api/v1/auth/google/callback", params={"code": "c", "state": _valid_state()}
+            "/api/v1/auth/google/callback",
+            params={"code": "c", "state": _valid_state(shop_name="Hook Failure Store")},
         )
     assert res.headers["location"] == "/login?error=google_failed"
     assert (await db.execute(select(User).where(User.email == email))).scalar_one_or_none() is None

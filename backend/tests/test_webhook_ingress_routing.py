@@ -36,7 +36,6 @@ from sqlalchemy import func, select
 from app.core.db import bind_tenant
 from app.core.secrets import encrypt_credentials_dict
 from app.main import create_app
-from app.modules.identity.models import Tenant
 from app.modules.platform.models import Integration, WebhookEvent
 
 CHANNEL_SECRET = "test-app-secret"
@@ -243,14 +242,12 @@ async def test_an_attributed_delivery_persists_one_durable_ingress_event(
 
 @pytest.mark.usefixtures("_whatsapp_secret")
 async def test_one_meta_batch_is_split_and_queued_under_each_phone_tenant(
-    db, tenant_ctx, app_sessions_on_test_connection, monkeypatch
+    db, make_tenant, tenant_ctx, app_sessions_on_test_connection, monkeypatch
 ) -> None:
     """A batched signed webhook must never mix two merchants' messages."""
     import app.modules.conversations.router as cr
 
-    other = Tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other Tenant")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other Tenant")
     db.add(
         Integration(
             id=uuid.uuid4(),

@@ -60,6 +60,17 @@ describe("stockRowFromApi", () => {
     expect(r.size).toBe("M / قطن");
   });
 
+  it("reads a matrix variant's Arabic keys: colour stays colour, size stays size", () => {
+    const r = stockRowFromApi(raw({ options: { المقاس: "S", اللون: "أسود" } }));
+    expect(r).toMatchObject({ color: "أسود", size: "S" });
+  });
+
+  it("keeps a third Arabic axis out of the size slot", () => {
+    const r = stockRowFromApi(raw({ options: { المقاس: "M", اللون: "أحمر", الخامة: "قطن" } }));
+    expect(r.size).toBe("M / قطن");
+    expect(r.color).toBe("أحمر");
+  });
+
   it("survives a variant with no options, no barcode and no category", () => {
     const r = stockRowFromApi(raw({ options: null, barcode: null, category: null, category_id: null, sku: null }));
     expect(r).toMatchObject({ color: "", size: "", barcode: "", category: "", categoryId: null, sku: "" });

@@ -14,7 +14,6 @@ import app.core.model_registry  # noqa: F401  (loads every table so foreign keys
 from app.core.db import bind_tenant
 from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.modules.catalog.service import CatalogService
-from app.modules.identity.models import Tenant
 from app.modules.imports import service
 from app.modules.inventory.models import Warehouse
 
@@ -266,11 +265,9 @@ async def test_the_error_report_lists_each_refused_row_with_its_cells_and_reason
     assert report[0]["errors"][0]["code"] == "required"
 
 
-async def test_one_shop_cannot_read_or_change_another_shops_import(db, tenant_ctx):
+async def test_one_shop_cannot_read_or_change_another_shops_import(db, make_tenant, tenant_ctx):
     mine = await _upload(db, tenant_ctx.tenant_id)
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Shop")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Shop")
     await bind_tenant(db, other.id)
 
     for call in (
@@ -306,12 +303,10 @@ async def test_a_large_file_is_checked_in_chunks_and_every_verdict_lands(db, ten
     assert stored == f"P{n - 1}"
 
 
-async def test_row_level_security_alone_hides_another_shops_import(db, tenant_ctx):
+async def test_row_level_security_alone_hides_another_shops_import(db, make_tenant, tenant_ctx):
     """Even a service call that names the wrong shop cannot reach a row the database hides."""
     mine = await _upload(db, tenant_ctx.tenant_id)
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Shop")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Shop")
     await bind_tenant(db, other.id)
 
     # the caller claims to be MY shop while the connection is bound to the other one

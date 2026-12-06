@@ -88,12 +88,11 @@ def _ctx(tenant_id, number: str, **over) -> EInvoiceContext:
 
 
 async def _other_tenant(db) -> uuid.UUID:
-    t = uuid.uuid4()
-    await db.execute(
-        sa.text("INSERT INTO tenants (id, slug, name) VALUES (:i, :s, 'Other')"),
-        {"i": str(t), "s": f"o-{uuid.uuid4().hex[:8]}"},
-    )
-    return t
+    from tests._tenant_factory import make_tenant_row
+
+    # fe2026120315: tenants.workspace_id is NOT NULL — the raw INSERT
+    # cannot omit it; the factory provisions the workspace first.
+    return (await make_tenant_row(db, name="Other")).id
 
 
 class TestSchema:

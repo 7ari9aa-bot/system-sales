@@ -845,12 +845,25 @@ async def test_workflow_versions_isolates_across_tenants(db) -> None:
 
     from app.core.db import bind_tenant
     from app.modules.automation.models import Workflow, WorkflowVersion
-    from app.modules.identity.models import Tenant
+    from app.modules.identity.models import User
+    from tests._tenant_factory import make_tenant_row
 
-    stranger = Tenant(slug=f"wf-{uuid.uuid4().hex[:8]}", name="Workflow Stranger")
-    reader = Tenant(slug=f"wf-read-{uuid.uuid4().hex[:8]}", name="Workflow Reader")
-    db.add_all([stranger, reader])
+    # fe2026120315: tenants.workspace_id is NOT NULL — the factory
+    # provisions each tenant's workspace first. The test has no tenant_ctx,
+    # so a throwaway owner is created for the RLS owner branch.
+    owner = User(
+        email=f"wf-{uuid.uuid4().hex[:8]}@test.local",
+        password_hash="x",
+        full_name="Workflow Owner",
+    )
+    db.add(owner)
     await db.flush()
+    stranger = await make_tenant_row(
+        db, slug=f"wf-{uuid.uuid4().hex[:8]}", name="Workflow Stranger", owner_user_id=owner.id
+    )
+    reader = await make_tenant_row(
+        db, slug=f"wf-read-{uuid.uuid4().hex[:8]}", name="Workflow Reader", owner_user_id=owner.id
+    )
 
     await bind_tenant(db, stranger.id)
     workflow = Workflow(

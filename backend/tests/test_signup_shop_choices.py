@@ -49,7 +49,7 @@ def _email() -> str:
 async def _register(db, **kw):
     return await AuthService.register(
         db,
-        tenant_name=kw.pop("tenant_name", None),
+        tenant_name=kw.pop("tenant_name", "Shop Choices Store"),
         tenant_slug=None,
         email=_email(),
         password="strong-password-1",
@@ -65,16 +65,23 @@ async def _terms(db, tid):
 # ── the form's fields ─────────────────────────────────────────────────────────────────────────
 
 
-def test_an_email_and_a_password_alone_are_still_a_valid_signup() -> None:
-    body = RegisterRequest(email="a@example.dev", password="strong-password-1")
-    assert body.shop_name is None and body.country_code is None and body.terms_accepted is None
+def test_an_email_and_a_password_alone_are_no_longer_a_valid_signup() -> None:
+    """The store/brand name is required: an email and a password alone used
+    to mint a tenant named after the email address, and are now refused."""
+    with pytest.raises(PydanticError, match="shop_name is required"):
+        RegisterRequest(email="a@example.dev", password="strong-password-1")
 
 
 def test_the_shop_name_is_trimmed_and_a_blank_one_is_none() -> None:
     ok = RegisterRequest(
         email="a@example.dev", password="strong-password-1", shop_name="  محل نور "
     )
-    blank = RegisterRequest(email="a@example.dev", password="strong-password-1", shop_name="   ")
+    blank = RegisterRequest(
+        email="a@example.dev",
+        password="strong-password-1",
+        shop_name="   ",
+        tenant_name="Fallback Store",
+    )
     assert ok.shop_name == "محل نور" and blank.shop_name is None
 
 
@@ -87,9 +94,19 @@ def test_a_shop_name_over_255_is_refused() -> None:
 def test_a_served_country_is_accepted_in_any_case(raw, expected) -> None:
     if expected is None:
         with pytest.raises(PydanticError):
-            RegisterRequest(email="a@example.dev", password="strong-password-1", country_code=raw)
+            RegisterRequest(
+                email="a@example.dev",
+                password="strong-password-1",
+                shop_name="Country Store",
+                country_code=raw,
+            )
         return
-    body = RegisterRequest(email="a@example.dev", password="strong-password-1", country_code=raw)
+    body = RegisterRequest(
+        email="a@example.dev",
+        password="strong-password-1",
+        shop_name="Country Store",
+        country_code=raw,
+    )
     assert body.country_code == expected
 
 
@@ -97,7 +114,12 @@ def test_a_served_country_is_accepted_in_any_case(raw, expected) -> None:
 def test_a_country_we_do_not_serve_yet_is_refused_not_defaulted(code) -> None:
     # AE and QA are on the waitlist: accepting them would promise a market that is not open.
     with pytest.raises(PydanticError):
-        RegisterRequest(email="a@example.dev", password="strong-password-1", country_code=code)
+        RegisterRequest(
+            email="a@example.dev",
+            password="strong-password-1",
+            shop_name="Country Store",
+            country_code=code,
+        )
 
 
 # ── what the service stores ───────────────────────────────────────────────────────────────────
@@ -220,32 +242,39 @@ async def test_the_route_refuses_a_country_we_do_not_serve_before_any_account_wo
     async with _client() as c:
         r = await c.post(
             "/api/v1/auth/register",
-            json={"email": "o@example.dev", "password": "strong-password-1", "country_code": "US"},
+            json={
+                "email": "o@example.dev",
+                "password": "strong-password-1",
+                "shop_name": "Country Store",
+                "country_code": "US",
+            },
         )
     assert r.status_code == 422
     assert touched == []
 
 
-async def test_an_old_client_with_only_email_and_password_still_gets_the_neutral_202(
+async def test_an_old_client_with_only_email_and_password_is_refused_not_signed_up(
     monkeypatch,
 ) -> None:
+    """The store name is required, so an old client sending only email and
+    password gets a 422 and no account work happens — it used to get the
+    neutral 202 and a tenant named after the email address."""
     from tests.test_turnstile import _client, _cloudflare, _ok
 
-    seen: dict = {}
+    touched: list[str] = []
 
-    async def spy(session, **kw):
-        seen.update(kw)
+    async def tripwire(*a, **kw):
+        touched.append("register")
 
-    monkeypatch.setattr(AuthService, "register", spy)
+    monkeypatch.setattr(AuthService, "register", tripwire)
     _cloudflare(monkeypatch, _ok)
     async with _client() as c:
         r = await c.post(
             "/api/v1/auth/register",
             json={"email": "o@example.dev", "password": "strong-password-1"},
         )
-    assert r.status_code == 202
-    assert seen["country_code"] is None and seen["terms_accepted"] is None
-    assert seen["tenant_name"] is None
+    assert r.status_code == 422
+    assert touched == []
 
 
 def test_google_signup_never_offers_the_setup() -> None:

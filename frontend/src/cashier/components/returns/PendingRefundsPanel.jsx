@@ -10,8 +10,13 @@ const METHOD_LABEL = { cash: "نقدي", card: "بطاقة", transfer: "تحوي
  *
  * الخادم بيسجّل الجزء ده `pending` وبيقول للمتصفح إنه مستني تأكيد. الشاشة لازم تعرضه وتاخد رقم
  * المرجع من الماكينة، وإلا كان النظام بيدّعي إن الفلوس رجعت والعميل لسه مستنيها.
+ *
+ * `readOnly`: no shift is open, so the panel only SHOWS what is owed. Confirming a reversal
+ * flips a pending refund to processed and moves payment state and LTV, and rejecting one
+ * frees the reserved amount (or records a cash replacement from the drawer) — both move
+ * money, so both stay closed until the day starts.
  */
-export default function PendingRefundsPanel({ pending = [], sessionId, onConfirmed, onRejected }) {
+export default function PendingRefundsPanel({ pending = [], sessionId, onConfirmed, onRejected, readOnly = false }) {
   const [references, setReferences] = useState({});
   const [busyId, setBusyId] = useState(null);
   const [done, setDone] = useState({});
@@ -86,6 +91,11 @@ export default function PendingRefundsPanel({ pending = [], sessionId, onConfirm
       <p className="text-[12px] font-bold text-amber-900">
         رد مطلوب على الماكينة: اعكس المبلغ على جهاز الدفع واكتب رقم المرجع هنا
       </p>
+      {readOnly ? (
+        <p className="mt-0.5 text-[11px] font-semibold text-amber-800" role="status">
+          عرض فقط — تأكيد أو رفض الردود المعلقة يحتاج وردية مفتوحة. افتح اليوم أولاً.
+        </p>
+      ) : null}
       <ul className="mt-1 flex flex-col gap-1">
         {remaining.map((row) => (
           <li key={row.refund_id} className="flex flex-wrap items-center gap-2 text-[12px]">
@@ -105,7 +115,8 @@ export default function PendingRefundsPanel({ pending = [], sessionId, onConfirm
             <button
               type="button"
               onClick={() => confirm(row)}
-              disabled={!reference(row) || busyId === row.refund_id}
+              disabled={!reference(row) || busyId === row.refund_id || readOnly}
+              title={readOnly ? "افتح اليوم أولاً لتأكيد الرد" : undefined}
               className="h-7 rounded-md bg-[#A94C08] px-3 text-[12px] font-bold text-white disabled:opacity-50"
             >
               {busyId === row.refund_id ? "جارٍ التأكيد…" : "تأكيد الرد"}
@@ -113,7 +124,9 @@ export default function PendingRefundsPanel({ pending = [], sessionId, onConfirm
             <button
               type="button"
               onClick={() => setRejectingId(rejectingId === row.refund_id ? null : row.refund_id)}
-              className="h-7 rounded-md border border-red-300 px-3 text-[12px] font-bold text-red-700"
+              disabled={readOnly}
+              title={readOnly ? "افتح اليوم أولاً لتسجيل الرفض" : undefined}
+              className="h-7 rounded-md border border-red-300 px-3 text-[12px] font-bold text-red-700 disabled:opacity-50"
             >
               الماكينة رفضت
             </button>
@@ -138,7 +151,8 @@ export default function PendingRefundsPanel({ pending = [], sessionId, onConfirm
                 <button
                   type="button"
                   onClick={() => reject(row)}
-                  disabled={busyId === row.refund_id}
+                  disabled={busyId === row.refund_id || readOnly}
+                  title={readOnly ? "افتح اليوم أولاً لتسجيل الرفض" : undefined}
                   className="h-7 rounded-md bg-red-600 px-3 text-[12px] font-bold text-white disabled:opacity-50"
                 >
                   تسجيل الرفض

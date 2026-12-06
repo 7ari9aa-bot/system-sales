@@ -84,8 +84,9 @@ from sqlalchemy.ext.asyncio import (
 import app.modules.settings.events  # noqa: F401
 from app.core.config import get_settings
 from app.core.db import bind_tenant
+from app.core.ids import uuid7
 from app.core.security import hash_password
-from app.modules.identity.models import Role, Tenant, TenantUser, User
+from app.modules.identity.models import Role, Tenant, TenantUser, User, Workspace
 
 
 @pytest.fixture(scope="session")
@@ -185,17 +186,49 @@ async def tenant_ctx(db: AsyncSession, owner_password_hash: str) -> AsyncIterato
     """Create tenant + owner (owner role) and bind tenant for RLS."""
     role = (await db.execute(sa.select(Role).where(Role.code == "owner"))).scalar_one()
 
-    tenant = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Test Tenant")
+    # fe2026120315 — one store, exactly one workspace: the tenant is born
+    # with its workspace (standalone first, back-linked right after — the
+    # same order AuthService.register uses, because the two rows reference
+    # each other and tenants.workspace_id is NOT NULL). The workspace is
+    # flushed on its own FIRST: the two tables form an FK cycle, so one
+    # flush cannot order the inserts and the tenant row would point at a
+    # workspace that does not exist yet. The GUCs are bound before the
+    # back-link: the workspaces UPDATE policy admits the still-tenant-less
+    # row only via the owner branch, and the new tenant link only once
+    # app.tenant_id is bound. The ids are assigned explicitly: column
+    # defaults fire at flush, so workspace.id / user.id would still be None
+    # when the other row points at them.
     user = User(
+        id=uuid.uuid4(),
         email=f"owner-{uuid.uuid4().hex[:10]}@test.local",
         password_hash=owner_password_hash,
         full_name="Test Owner",
     )
-    db.add_all([tenant, user])
-    await db.flush()
-    # Bind the user GUC so the self-access policy on tenant_users allows
-    # creating the owner's own membership row.
+    workspace = Workspace(
+        id=uuid7(),
+        tenant_id=None,
+        owner_user_id=user.id,
+        name="Test Tenant Main Workspace",
+        slug="main",
+    )
+    # Bind the user GUC BEFORE the workspace insert: the INSERT ... RETURNING
+    # needs the row to pass the workspaces USING policy too, and the
+    # tenant-less row is admitted only via the owner branch
+    # (owner_user_id = app.user_id). It also lets the self-access policy on
+    # tenant_users admit the owner's own membership row below.
     await db.execute(sa.text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user.id)})
+    db.add_all([user, workspace])
+    await db.flush()
+    tenant = Tenant(
+        slug=f"t-{uuid.uuid4().hex[:10]}", name="Test Tenant", workspace_id=workspace.id
+    )
+    db.add(tenant)
+    await db.flush()
+    # Bind the tenant GUC so the back-link below passes the workspaces
+    # UPDATE policy (the new tenant link needs app.tenant_id bound).
+    await bind_tenant(db, tenant.id)
+    workspace.tenant_id = tenant.id
+    await db.flush()
     db.add(TenantUser(tenant_id=tenant.id, user_id=user.id, role_id=role.id))
     await db.flush()
 
@@ -203,6 +236,25 @@ async def tenant_ctx(db: AsyncSession, owner_password_hash: str) -> AsyncIterato
     ctx = TenantCtx(db, tenant, user, role)
     yield ctx
     # rollback handled by the db fixture
+
+
+@pytest.fixture
+def make_tenant(db: AsyncSession):
+    """Factory for a tenant that satisfies the one-workspace-per-store rule.
+
+    fe2026120315 — ``tenants.workspace_id`` is NOT NULL, so a bare
+    ``Tenant(slug=...)`` can no longer be flushed. Delegates to
+    ``tests._tenant_factory.make_tenant_row`` (workspace-first, back-linked,
+    caller's GUCs restored), so the fixture and the per-file helpers share
+    one implementation.
+    """
+
+    async def _make(*, slug: str | None = None, name: str = "Other") -> Tenant:
+        from tests._tenant_factory import make_tenant_row
+
+        return await make_tenant_row(db, slug=slug, name=name)
+
+    return _make
 
 
 @pytest.fixture

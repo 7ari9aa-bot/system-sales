@@ -895,15 +895,12 @@ async def test_chat_14_a_tool_that_throws_is_contained_and_correlated(
 
 # --------------------------------------------------------------- chat-16
 @pytest.mark.asyncio
-async def test_chat_16_one_shop_never_reads_another_shops_numbers(db, tenant_ctx):
+async def test_chat_16_one_shop_never_reads_another_shops_numbers(db, make_tenant, tenant_ctx):
     """chat-16: a session bound to shop B sees B's figures, and only B's."""
     from app.core.db import bind_tenant
-    from app.modules.identity.models import Tenant
 
     shop_a = tenant_ctx.tenant_id
-    shop_b = Tenant(slug=f"t-{NOW.timestamp():.0f}-b", name="متجر ب")
-    db.add(shop_b)
-    await db.flush()
+    shop_b = await make_tenant(slug=f"t-{NOW.timestamp():.0f}-b", name="متجر ب")
 
     async def _seed(tenant_id, count: int, each: str) -> None:
         tag = str(tenant_id)[-4:]

@@ -193,15 +193,12 @@ async def test_a_hostile_customer_name_is_withheld_but_the_numbers_stay(db, tena
     assert _d(entry["total_spent"]) == Decimal("321")
 
 
-async def test_one_shop_never_ranks_another_shops_customers(db, tenant_ctx):
+async def test_one_shop_never_ranks_another_shops_customers(db, make_tenant, tenant_ctx):
     from app.core.db import bind_tenant
-    from app.modules.identity.models import Tenant
 
     mine = tenant_ctx.tenant_id
     await _order(db, mine, await _customer(db, mine, "Mine Only"), total=999)
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other")
     await bind_tenant(db, other.id)
     r = await _si_top_customers(db, other.id, days=30, limit=5)
     assert r["status"] == "no_match"

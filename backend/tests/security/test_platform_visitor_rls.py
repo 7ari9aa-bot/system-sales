@@ -62,15 +62,21 @@ async def _policy_names(db, table: str) -> set[str]:
 
 async def _seed_tenant_owner(db, password_hash: str) -> tuple[Tenant, User]:
     """Create a tenant + owner so bind_tenant can set the GUC."""
+    from tests._tenant_factory import make_tenant_row
+
     role = (await db.execute(select(Role).where(Role.code == "owner"))).scalar_one()
-    tenant = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="RLS Test")
     user = User(
         email=f"rls-{uuid.uuid4().hex[:10]}@test.local",
         password_hash=password_hash,
         full_name="RLS Owner",
     )
-    db.add_all([tenant, user])
+    db.add(user)
     await db.flush()
+    # fe2026120315: tenants.workspace_id is NOT NULL — the factory
+    # provisions the workspace first, owned by this user.
+    tenant = await make_tenant_row(
+        db, slug=f"t-{uuid.uuid4().hex[:10]}", name="RLS Test", owner_user_id=user.id
+    )
     await db.execute(text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user.id)})
     db.add(TenantUser(tenant_id=tenant.id, user_id=user.id, role_id=role.id))
     await db.flush()

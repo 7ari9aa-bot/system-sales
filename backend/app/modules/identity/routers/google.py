@@ -9,23 +9,28 @@ The flow:
    for a brand-new address.
 
 The CSRF ``state`` is a short-lived signed token (not an in-memory dict) so the
-flow survives several API instances and restarts. It also carries the two things
-that must survive the round trip to Google: where to send the user afterwards
-and which website visitor this is (for the owner-console signup funnel).
+flow survives several API instances and restarts. It also carries the things
+that must survive the round trip to Google: where to send the user afterwards,
+which website visitor this is (for the owner-console signup funnel), and — for
+a brand-new account — the store/brand name the person typed on the sign-up
+page. The name has to travel with the flow because the callback is what
+creates the account, and a store is never named after the email address:
+Slack asks for the workspace name after Google sign-in rather than skipping
+the step, and a Google sign-up with no store name is refused the same way.
 """
 
 from __future__ import annotations
 
 import logging
 import re
-from urllib.parse import quote, urlencode, urlparse
+from urllib.parse import parse_qsl, quote, urlencode, urlparse
 
 import httpx
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 
 from app.core.config import get_settings
-from app.core.errors import PermissionDeniedError
+from app.core.errors import PermissionDeniedError, ValidationError
 from app.core.security import create_oauth_state_token, decode_token
 from app.modules.identity import cookies
 from app.modules.identity import service as service
@@ -99,20 +104,55 @@ def _login_error(code: str) -> RedirectResponse:
     return RedirectResponse(url=f"/login?error={quote(code)}", status_code=302)
 
 
+def _register_error(code: str) -> RedirectResponse:
+    """The sign-UP page, not the sign-in page (round 5, UX-M3): a Google
+    sign-up that fails for want of a store name lands where the name is
+    supplied — /login has no name field, only a footer link back, and the
+    typed name died with the OAuth state, so the old redirect looped."""
+    return RedirectResponse(url=f"/register?error={quote(code)}", status_code=302)
+
+
+def _with_google_marker(url: str) -> str:
+    """Append the one-time ``google_signed_in=1`` proof to the success redirect.
+
+    The frontend consumes it once on landing and clears the stored
+    workspace scope only then: by that point the session is proven (the
+    auth cookies are set and /auth/me answers), and a returning session —
+    which lands with no marker — never wipes its remembered workspace.
+    Error and MFA paths never carry it, so a failed Google attempt clears
+    nothing. Any existing query survives; a stale marker is replaced, not
+    duplicated.
+    """
+    parsed = urlparse(url)
+    query = [
+        (key, value)
+        for key, value in parse_qsl(parsed.query, keep_blank_values=True)
+        if key != "google_signed_in"
+    ]
+    query.append(("google_signed_in", "1"))
+    return parsed._replace(query=urlencode(query)).geturl()
+
+
 @router.get("/auth/google/authorize")
 async def google_authorize(
-    request: Request, returnTo: str = "", visitor_id: str = ""
+    request: Request, returnTo: str = "", visitor_id: str = "", shop_name: str = ""
 ) -> RedirectResponse:
     """Redirect the browser to Google's consent screen."""
     client_id, _ = _google_config()
     if not client_id:
         return _login_error("google_not_configured")
 
+    # The store name a new account will be created under, typed on the
+    # sign-up page before the round trip. Cleaned and capped like any other
+    # claim: a malformed value is dropped, never invented — and a missing one
+    # is refused at the callback, not replaced by the email address.
+    cleaned_shop = " ".join((shop_name or "").split())[:255] or None
     claims = {
         "provider": _PROVIDER,
         "return_to": safe_return_to(returnTo),
         # Same rule as /auth/register: a malformed id is dropped, never invented.
         "visitor_id": visitor_id if _VISITOR_ID.fullmatch(visitor_id or "") else None,
+        "shop_name": cleaned_shop,
     }
     state = create_oauth_state_token(_PROVIDER, claims, ttl_seconds=600)
     query = urlencode(
@@ -194,6 +234,7 @@ async def google_callback(
             # OIDC userinfo says `email_verified`; the old v2 endpoint said
             # `verified_email`. Accept only an explicit true.
             email_verified=profile.get("email_verified") is True,
+            tenant_name=claims.get("shop_name"),
             full_name=(profile.get("name") or None),
             visitor_id=claims.get("visitor_id"),
             user_agent=user_agent,
@@ -201,6 +242,11 @@ async def google_callback(
         )
     except GoogleMfaRequired:
         return _login_error("google_mfa_required")
+    except ValidationError:
+        # A brand-new Google address with no store name: register refuses
+        # rather than naming the store after the email, and the sign-up page
+        # is where the name is supplied.
+        return _register_error("google_store_name_required")
     except PermissionDeniedError as exc:
         reason = str(exc)
         if "not verified" in reason:
@@ -226,7 +272,9 @@ async def google_callback(
         )
         return _login_error("google_failed")
 
-    response = RedirectResponse(url=safe_return_to(claims.get("return_to")), status_code=302)
+    response = RedirectResponse(
+        url=_with_google_marker(safe_return_to(claims.get("return_to"))), status_code=302
+    )
     cookies.set_auth_cookies(response, pair.access_token, pair.refresh_token)
     response.headers["Cache-Control"] = "no-store"
     return response

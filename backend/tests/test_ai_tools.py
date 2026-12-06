@@ -1579,7 +1579,13 @@ async def test_one_stores_invoice_is_invisible_to_another_store(db, tenant_ctx) 
 
     other = uuid.uuid4()
     await db.execute(
-        text("INSERT INTO tenants (id, slug, name) VALUES (:id, :slug, 'Other')"),
+        text(
+            "WITH ws AS (INSERT INTO workspaces (id, tenant_id, name, slug, "
+            "is_active, created_at, updated_at) VALUES (CAST(md5(:slug || '::ws') AS "
+            "UUID), NULL, 'WS', :slug || '-ws', true, now(), now())) INSERT INTO "
+            "tenants (id, slug, name, workspace_id) VALUES (:id, :slug, 'Other', "
+            "CAST(md5(:slug || '::ws') AS UUID))"
+        ),
         {"id": str(other), "slug": f"other-{uuid.uuid4().hex[:8]}"},
     )
     await bind_tenant(db, other)

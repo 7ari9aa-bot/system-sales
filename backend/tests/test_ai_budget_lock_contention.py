@@ -25,7 +25,7 @@ from app.core.errors import RateLimitExceededError
 from app.modules.ai import budget as budget_module
 from app.modules.ai.budget import AIBudgetExhaustedError, reserve_budget
 from app.modules.ai.models import BudgetPolicy
-from app.modules.identity.models import Tenant
+from app.modules.identity.models import User
 
 #: The lock wait is a production constant of five seconds; a test that waits it out is a test
 #: nobody runs. Short enough to fail fast, long enough that a genuinely free lock is never
@@ -46,10 +46,26 @@ async def shop(_engine, factory):
     Committed on purpose: the reservations in these tests are committed too, so a rolled-back
     fixture would leave rows behind. The tenant delete cascades to its policies and reservations.
     """
+    from tests._tenant_factory import make_tenant_row
+
     tenant_id = uuid.uuid4()
     async with factory() as session:
-        session.add(Tenant(id=tenant_id, slug=f"lock-{tenant_id.hex[:10]}", name="Lock Test Shop"))
+        owner = User(
+            email=f"lock-{tenant_id.hex[:10]}@test.local",
+            password_hash="x",
+            full_name="Lock Owner",
+        )
+        session.add(owner)
         await session.flush()
+        # fe2026120315: tenants.workspace_id is NOT NULL — the factory
+        # provisions the workspace first.
+        await make_tenant_row(
+            session,
+            tenant_id=tenant_id,
+            slug=f"lock-{tenant_id.hex[:10]}",
+            name="Lock Test Shop",
+            owner_user_id=owner.id,
+        )
         # The budget tables are tenant-isolated: the policy can only be written for the shop
         # the session is bound to.
         await bind_tenant(session, tenant_id)

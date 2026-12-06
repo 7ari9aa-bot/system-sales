@@ -13,15 +13,15 @@ from sqlalchemy.exc import IntegrityError
 
 import app.core.model_registry  # noqa: F401  (loads every table so foreign keys resolve)
 from app.core.db import bind_tenant
-from app.modules.identity.models import Tenant
 from app.modules.imports.models import ImportRow, ImportSession
 
 
 async def _other_tenant(db) -> uuid.UUID:
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Shop")
-    db.add(other)
-    await db.flush()
-    return other.id
+    from tests._tenant_factory import make_tenant_row
+
+    # fe2026120315: tenants.workspace_id is NOT NULL — a bare Tenant row
+    # cannot be flushed; the factory provisions the workspace first.
+    return (await make_tenant_row(db, name="Other Shop")).id
 
 
 async def _session(db, tenant_id: uuid.UUID, name: str = "a.xlsx") -> ImportSession:

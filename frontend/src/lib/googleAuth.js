@@ -4,13 +4,46 @@ import { currentVisitorId } from "@/lib/visitorId";
 
 /** /api/v1/auth/google/authorize with where to land and which visitor this is.
  *  The visitor id is only attached when the tracker already created one (never
- *  invented here), mirroring email signup. */
-export function googleAuthorizeUrl(returnTo = "/dashboard", visitorId = currentVisitorId()) {
+ *  invented here), mirroring email signup. `shopName` is the store/brand name
+ *  the person typed on the sign-up page: it travels in the signed OAuth state
+ *  so the callback can name the new account's store after it — Shopify and
+ *  Slack both require the store/workspace name at signup instead of deriving
+ *  one from the email, and a Google sign-up with no store name is refused. */
+export function googleAuthorizeUrl(returnTo = "/dashboard", visitorId = currentVisitorId(), shopName = "") {
   const params = new URLSearchParams();
   if (returnTo && returnTo !== "/dashboard" && returnTo !== "/") params.set("returnTo", returnTo);
   if (visitorId) params.set("visitor_id", visitorId);
+  const name = typeof shopName === "string" ? shopName.trim() : "";
+  if (name) params.set("shop_name", name.slice(0, 255));
   const qs = params.toString();
   return `/api/v1/auth/google/authorize${qs ? `?${qs}` : ""}`;
+}
+
+/** The one-time proof the backend's callback redirect carries on success:
+ *  `google_signed_in=1` on the landing URL. AuthContext consumes it once
+ *  on mount and clears the stored workspace scope only after the session
+ *  it proves is confirmed — the scope belonged to whoever signed in last,
+ *  and the Google path never runs AuthContext login/verifyMfa/register.
+ *  A returning session lands with no marker and keeps its remembered
+ *  workspace; a failed Google attempt never carries one. */
+export const GOOGLE_SIGNED_IN_PARAM = "google_signed_in";
+
+/** Consume the Google sign-in marker from the landing URL, once.
+ *  Returns true only when the marker is present with value "1", and
+ *  strips it (keeping any other query and the hash) so a reload or a
+ *  later visit never replays the clear. `search` is explicit in tests;
+ *  the browser call passes nothing and reads window.location.search. */
+export function consumeGoogleSignInMarker(search) {
+  const query = search ?? (typeof window !== "undefined" ? window.location.search : "");
+  const params = new URLSearchParams(query);
+  if (params.get(GOOGLE_SIGNED_IN_PARAM) !== "1") return false;
+  params.delete(GOOGLE_SIGNED_IN_PARAM);
+  if (typeof window !== "undefined" && window.history?.replaceState) {
+    const qs = params.toString();
+    const url = `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`;
+    window.history.replaceState(null, "", url);
+  }
+  return true;
 }
 
 const MESSAGES = {
@@ -30,6 +63,10 @@ const MESSAGES = {
     "Your account uses two-step verification. Sign in with your email and password",
   ],
   google_account_unavailable: ["هذا الحساب غير متاح لتسجيل الدخول حالياً", "This account cannot sign in right now"],
+  google_store_name_required: [
+    "لإنشاء حساب جديد بجوجل أدخل اسم المحل / البراند من صفحة التسجيل أولاً",
+    "To create a new account with Google, enter your shop / brand name on the sign-up page first",
+  ],
   google_failed: ["حدثت مشكلة في تسجيل الدخول بجوجل، جرّب مرة أخرى بعد قليل", "Something went wrong signing in with Google, please try again shortly"],
 };
 

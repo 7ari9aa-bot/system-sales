@@ -22,7 +22,6 @@ from sqlalchemy import text as sa_text
 from app.core.db import bind_tenant
 from app.modules.customers.models import Customer, CustomerIdentity
 from app.modules.identity.deps import get_db
-from app.modules.identity.models import Tenant
 from app.modules.privacy.meta_deletion import (
     InvalidSignedRequest,
     deletion_status,
@@ -145,11 +144,9 @@ async def test_an_unknown_person_files_nothing_but_still_gets_a_code(db, tenant_
     assert await _requests(db, tenant_ctx.tenant_id) == []
 
 
-async def test_an_id_claimed_by_two_customers_files_nothing(db, tenant_ctx) -> None:
+async def test_an_id_claimed_by_two_customers_files_nothing(db, make_tenant, tenant_ctx) -> None:
     ext = f"psid-{uuid.uuid4().hex[:10]}"
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other")
     await _customer(db, tenant_ctx.tenant_id, external_id=ext)
     await _customer(db, other.id, external_id=ext)
     filed = await file_deletion_request(db, ext)

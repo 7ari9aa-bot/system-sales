@@ -344,16 +344,13 @@ async def test_an_unaudited_key_stays_out_of_audit_logs(db, tenant_ctx) -> None:
 # --------------------------------------------------------------------------- isolation
 
 
-async def test_one_tenant_never_sees_another_tenants_settings(db, tenant_ctx) -> None:
+async def test_one_tenant_never_sees_another_tenants_settings(db, make_tenant, tenant_ctx) -> None:
     from app.core.db import bind_tenant
-    from app.modules.identity.models import Tenant
 
     svc = SettingsService(db, tenant_ctx.tenant_id)
     await svc.set("pos.max_discount_pct", 33)
 
-    other = Tenant(slug=f"o-{uuid.uuid4().hex[:8]}", name="Other")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"o-{uuid.uuid4().hex[:8]}", name="Other")
     await bind_tenant(db, other.id)
 
     theirs = SettingsService(db, other.id)

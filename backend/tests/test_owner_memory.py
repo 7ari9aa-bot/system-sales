@@ -23,7 +23,7 @@ from app.modules.ai.owner_memory import (
     OwnerMemoryService,
     render_memory_block,
 )
-from app.modules.identity.models import Tenant, User
+from app.modules.identity.models import User
 
 pytestmark = pytest.mark.usefixtures("db")
 
@@ -214,11 +214,9 @@ async def test_another_user_cannot_forget_or_edit_my_memory(db, tenant_ctx):
     assert [x.content for x in await mine.list_active()] == ["ملاحظة خاصة"]
 
 
-async def test_another_shop_never_sees_this_memory(db, tenant_ctx):
+async def test_another_shop_never_sees_this_memory(db, make_tenant, tenant_ctx):
     await _svc(db, tenant_ctx).remember("ملاحظة محل أ", source="explicit")
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other")
     await bind_tenant(db, other.id)
     # even with the right user id, the wrong shop sees nothing: RLS is the wall
     assert await OwnerMemoryService(db, other.id, tenant_ctx.user.id).list_active() == []

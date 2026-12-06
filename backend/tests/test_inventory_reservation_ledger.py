@@ -387,6 +387,75 @@ async def test_capture_after_expiry_still_sells_once(db: AsyncSession, tenant_ct
     assert len([m for m in rows if m.direction == "out"]) == 1
 
 
+async def test_converting_an_expired_reservation_never_touches_another_orders_live_hold(
+    db: AsyncSession, tenant_ctx
+) -> None:
+    """The sweep already freed the expired hold, so convert's release must be capped by
+    the group's ACTIVE quantity: releasing the whole demand freed another order's live
+    hold and paired the release row to its reservation."""
+    tenant_id = tenant_ctx.tenant_id
+    customer = await CustomerService.get_or_create_by_identity(
+        db, tenant_id, "whatsapp", f"wa-{uuid.uuid4().hex[:10]}", name="Buyer"
+    )
+    warehouse = await _warehouse(db, tenant_id)
+    variant = await _stocked_variant(db, tenant_id, warehouse.id, qty=10)
+    first = await OrderService.create_order(
+        db,
+        tenant_id,
+        customer.id,
+        [{"variant_id": variant.id, "quantity": 3}],
+        warehouse_id=warehouse.id,
+    )
+    second = await OrderService.create_order(
+        db,
+        tenant_id,
+        customer.id,
+        [{"variant_id": variant.id, "quantity": 3}],
+        warehouse_id=warehouse.id,
+    )
+    expired = await _reservation(db, first.id)
+    live = await _reservation(db, second.id)
+    expired.expires_at = expired.expires_at - timedelta(hours=1)
+    await db.flush()
+    assert await InventoryReservationService.expire_stale(db, tenant_id) == 1
+    balance = await InventoryService.get_balance(db, tenant_id, variant.id, warehouse.id)
+    assert balance.reserved == 3
+
+    assert await InventoryReservationService.convert(db, tenant_id, first.id) == 1
+
+    # The expired order's 3 sold from on_hand; the other order's hold is untouched.
+    balance = await InventoryService.get_balance(db, tenant_id, variant.id, warehouse.id)
+    assert (balance.on_hand, balance.reserved) == (7, 3)
+    assert live.status == "ACTIVE"
+    releases = await _released_rows(db, variant.id)
+    assert [(m.quantity, m.reference_id) for m in releases] == [(3, expired.id)]
+    assert _shape(
+        await InventoryService.list_movements(db, tenant_id, reservation_id=live.id),
+        "direction",
+        "quantity",
+    ) == [("hold", 3)]
+
+
+async def test_converting_a_cancelled_reservation_sells_nothing(
+    db: AsyncSession, tenant_ctx
+) -> None:
+    """A cancelled order has nothing to sell: convert used to take any non-CONVERTED
+    row, so a cancelled reservation still sold its stock from on_hand."""
+    tenant_id = tenant_ctx.tenant_id
+    order, variant, wh = await _order_holding_stock(db, tenant_id, qty=3)
+    reservation = await _reservation(db, order.id)
+
+    assert await InventoryReservationService.cancel_for_order(db, tenant_id, order.id) == 1
+    await InventoryService.release(db, tenant_id, variant.id, wh.id, 3)
+
+    assert await InventoryReservationService.convert(db, tenant_id, order.id) == 0
+
+    balance = await InventoryService.get_balance(db, tenant_id, variant.id, wh.id)
+    assert (balance.on_hand, balance.reserved) == (10, 0)
+    assert [m for m in await _rows(db, variant.id) if m.direction == "out"] == []
+    assert reservation.status == "CANCELLED"
+
+
 async def test_a_return_restocks_once_after_capture(db: AsyncSession, tenant_ctx) -> None:
     """The restock-on-return saga (ADR-052) must not now double-count: the
     capture's `out`/sale and the return's `in`/return are the only physical
@@ -468,7 +537,13 @@ async def test_two_concurrent_reserves_on_the_last_unit_admit_exactly_one(
     async with engine.connect() as boot:
         async with boot.begin():
             await boot.execute(
-                sa.text("INSERT INTO tenants (id, slug, name) VALUES (:id, :slug, :name)"),
+                sa.text(
+                    "WITH ws AS (INSERT INTO workspaces (id, tenant_id, name, slug, "
+                    "is_active, created_at, updated_at) VALUES (CAST(md5(:slug || '::ws') AS "
+                    "UUID), NULL, 'WS', :slug || '-ws', true, now(), now())) INSERT INTO "
+                    "tenants (id, slug, name, workspace_id) VALUES (:id, :slug, :name, "
+                    "CAST(md5(:slug || '::ws') AS UUID))"
+                ),
                 {
                     "id": tenant_id,
                     "slug": f"race-{uuid.uuid4().hex[:10]}",

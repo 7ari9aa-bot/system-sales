@@ -387,14 +387,11 @@ async def test_the_service_itself_refuses_a_period_that_is_not_one_of_ours(db, t
     assert row == 0
 
 
-async def test_a_sibling_shops_questions_never_count(db, tenant_ctx):
+async def test_a_sibling_shops_questions_never_count(db, make_tenant, tenant_ctx):
     from app.core.db import bind_tenant
-    from app.modules.identity.models import Tenant
 
     # The same person asking in ANOTHER shop (a user can belong to several) must not count here.
-    sibling = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Sibling")
-    db.add(sibling)
-    await db.flush()
+    sibling = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Sibling")
     await bind_tenant(db, sibling.id)
     await _ask(db, sibling.id, tenant_ctx.user.id, [LAST7] * 10)
     await bind_tenant(db, tenant_ctx.tenant_id)

@@ -14,6 +14,7 @@ from app.core.errors import (
     PermissionDeniedError,
     RateLimitExceededError,
     ValidationError,
+    WorkspaceUnavailableError,
 )
 
 CASES = [
@@ -21,6 +22,7 @@ CASES = [
     (ValidationError, "validation_error", 400),
     (ConflictError, "conflict", 409),
     (PermissionDeniedError, "permission_denied", 403),
+    (WorkspaceUnavailableError, "workspace_unavailable", 403),
     (RateLimitExceededError, "rate_limit_exceeded", 429),
     (InsufficientStockError, "insufficient_stock", 409),
     (CircuitOpenError, "circuit_open", 503),

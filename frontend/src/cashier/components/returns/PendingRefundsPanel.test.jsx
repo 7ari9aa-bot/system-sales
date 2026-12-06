@@ -21,4 +21,18 @@ describe("the pending refunds panel", () => {
   it("renders nothing when the refund settled on the spot", () => {
     expect(renderToStaticMarkup(<PendingRefundsPanel pending={[]} />)).toBe("");
   });
+
+  it("in read-only mode the confirm and reject buttons are closed and say why", () => {
+    // Confirming flips pending to processed and moves payment state and LTV; rejecting
+    // frees the reserved amount. Both move money, so neither runs without an open shift.
+    const html = renderToStaticMarkup(<PendingRefundsPanel pending={[row]} readOnly />);
+    expect(html).toContain("عرض فقط");
+    expect(html).toMatch(/disabled[^>]*>تأكيد الرد/);
+    expect(html).toMatch(/disabled[^>]*>الماكينة رفضت/);
+  });
+
+  it("in read-only mode the reference input stays readable but unconfirmable", () => {
+    const html = renderToStaticMarkup(<PendingRefundsPanel pending={[row]} readOnly />);
+    expect(html).toContain("رقم المرجع");
+  });
 });

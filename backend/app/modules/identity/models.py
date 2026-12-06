@@ -60,6 +60,17 @@ class Tenant(TimestampMixin, Base):
     suspended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     grace_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     deletion_scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Pre-delete data export (§5, platform-validation): the §49 export
+    # (orders, customers, products — everything tenant-scoped) written to
+    # disk before the `deleted` transition, and when it was written. The
+    # `deleted` gate refuses the purge until one of these is set — or the
+    # export is explicitly waived (below), which is audited, never silent.
+    # The path is a local file path (Supabase Storage is a flagged
+    # follow-up); it is deliberately NOT exposed through the tenant API.
+    data_export_path: Mapped[str | None] = mapped_column(Text)
+    data_exported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    data_export_waived: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    data_export_waived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Why the tenant is in its current (usually restrictive) state — without it
     # a suspended tenant is indistinguishable from a billing mistake.
     status_reason: Mapped[str | None] = mapped_column(String(255))
@@ -91,6 +102,23 @@ class Tenant(TimestampMixin, Base):
     # Market / country ISO code (EG, SA, AE, QA). Server default 'EG' ensures 100% backward
     # compatibility with zero downtime for all existing tenants.
     country_code: Mapped[str] = mapped_column(String(2), default="EG", server_default="EG")
+    # The workspace this store belongs to (migration fe2026120313 — the
+    # workspace-model inversion; made non-nullable by fe2026120315). A
+    # workspace owns many stores; a store is a child of exactly one
+    # workspace. Registration creates the workspace before the tenant row
+    # (as a standalone workspace, back-linked right after) because the two
+    # rows reference each other and the tenant row may never be flushed
+    # workspace-less.
+    # fe2026120315 — RESTRICT, not SET NULL: workspace_id is NOT NULL, so a
+    # SET NULL action could never succeed; deleting a workspace a live store
+    # points at must be refused outright. The offboarding delete removes the
+    # tenant row first (its workspaces cascade), so it never hits this.
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("workspaces.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
 
 
 class User(TimestampMixin, Base):
@@ -287,6 +315,22 @@ role_permissions = Table(
 
 
 class TenantUser(TimestampMixin, Base):
+    """A person's role in one tenant (store).
+
+    LEGACY MIRROR, not a source of truth. Whether a person may work in a
+    workspace — and with which role — is decided by
+    ``workspace_memberships`` alone (``build_tenant_context`` reads the
+    workspace grant first and this row only as a fallback for grants the
+    fe2026120315 backfill could not see). This table is kept in sync by the
+    same writes that maintain the workspace grants (invite acceptance,
+    ``set_member_role``, member removal, registration) so the older readers
+    that still join it — billing seat counts, team listings, the AI
+    handover notifiers — keep seeing the same membership. Do NOT read it
+    for permissions: the two can diverge, and when they do the workspace
+    grant wins. Dropping the table entirely is a later slice, once those
+    readers move over.
+    """
+
     __tablename__ = "tenant_users"
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(
@@ -308,14 +352,22 @@ class TenantUser(TimestampMixin, Base):
 class WorkspaceMembership(TimestampMixin, Base):
     """Which businesses inside an account a user may work in.
 
-    Tenant membership is not workspace membership. Belonging to the account must
-    not silently open every business inside it: one shop's catalog, stock and
-    cashier are not another's, and a staff member hired for the Cairo shop has
-    no business reading the distribution company's margins.
+    THE one membership table — for workspace access AND for RBAC
+    (fe2026120315): ``build_tenant_context`` derives the request's role and
+    permission codes from the grant on the store's workspace (or on the
+    workspace in scope), and ``tenant_users`` is only a legacy mirror kept
+    in sync by the same writes. A row is the grant — belonging to the tenant
+    used to be enough, and a staff member of the Cairo shop could name the
+    distribution company's id and read it. The row is the grant, and its
+    absence is a 403 rather than a silent widening.
 
     Rows are granted explicitly. The owner and the account administrator may be
     given access to everything, but that is a grant like any other — nothing here
     infers it from the tenant role.
+
+    ``tenant_id`` is NULL for a grant on a standalone workspace (one that
+    belongs to no tenant yet — migration fe2026120313); the workspace id is
+    the grant's home either way.
     """
 
     __tablename__ = "workspace_memberships"
@@ -331,8 +383,9 @@ class WorkspaceMembership(TimestampMixin, Base):
         primary_key=True,
     )
     #: Denormalised so RLS can scope a row without joining workspaces.
-    tenant_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), index=True
+    #: NULL for a grant on a standalone workspace (fe2026120313).
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), index=True, nullable=True
     )
     role_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("roles.id", ondelete="SET NULL")
@@ -432,10 +485,19 @@ class EmailChangeToken(TimestampMixin, Base):
 
 
 class Workspace(TimestampMixin, IdMixin, Base):
-    """Workspace — first level of the tenancy hierarchy (spec §151).
+    """Workspace — the top-level org/billing boundary (spec §151, inverted by
+    migration fe2026120313).
 
-    A tenant may split operations into workspaces; each workspace holds
-    locations. Columns below are tenant-scoped; slug is unique per tenant.
+    A workspace CONTAINS accounts (members, via ``workspace_memberships``),
+    stores (``tenants.workspace_id`` — a workspace may own many), branches and
+    channels. One user can belong to several workspaces.
+
+    ``tenant_id`` is the LEGACY link: the tenant this workspace was born
+    inside, kept so existing tenant-scoped reads keep working. It is NULL
+    for a standalone workspace (created without a tenant; stores attach
+    later), and it must never be read as "the workspace belongs to this
+    tenant and no other" — ``resolve_scope`` accepts a workspace whose
+    tenant link is NULL, or whose store is this tenant.
     """
 
     __tablename__ = "workspaces"
@@ -443,9 +505,18 @@ class Workspace(TimestampMixin, IdMixin, Base):
     # uuid7 PK default — spec §142: ALL new tables use time-sortable ids
     # (overrides IdMixin's uuid4 default, which only predates that decision).
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid7)
-    tenant_id: Mapped[uuid.UUID] = mapped_column(
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("tenants.id", ondelete="CASCADE"),
+        index=True,
+        nullable=True,
+    )
+    #: The account that owns this workspace (fe2026120313). NULL on rows
+    #: written before the backfill, and on workspaces owned by no one person.
+    owner_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
         index=True,
     )
     name: Mapped[str] = mapped_column(String(255))
