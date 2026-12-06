@@ -24,17 +24,27 @@ import {
   normalizePersonality,
 } from "@/lib/agentSettings";
 
-export default function PersonalitySection({ agent, voice, voicesLoaded = true, canSave, onSave }) {
+export default function PersonalitySection({ agent, voice, voicesLoaded = true, canSave, onSave, onDirtyChange }) {
   const t = useT();
-  const [personality, setPersonality] = useAgentDraft(agent?.id, () =>
+  const [personality, setPersonality, dirty, markSaved] = useAgentDraft(agent?.id, () =>
     normalizePersonality(agent?.personality),
   );
+
+  React.useEffect(() => {
+    onDirtyChange?.(agent?.id, "personality", dirty);
+  }, [agent?.id, dirty, onDirtyChange]);
 
   const set = (patch) => setPersonality((cur) => ({ ...cur, ...patch }));
   const instructions = personality.custom_instructions ?? "";
   const over = instructions.length - PERSONALITY_MAX_CHARS;
 
-  const save = () => onSave({ personality: { ...personality, custom_instructions: instructions.slice(0, PERSONALITY_MAX_CHARS) } });
+  const save = async () => {
+    const result = await onSave({
+      personality: { ...personality, custom_instructions: instructions.slice(0, PERSONALITY_MAX_CHARS) },
+    });
+    if (!result?.unstored?.length) markSaved();
+    return result;
+  };
 
   // The form the assistant speaks in follows the chosen voice, never a guess:
   // the voice's presentation comes from GET /voice/voices. A voice with no
@@ -59,6 +69,7 @@ export default function PersonalitySection({ agent, voice, voicesLoaded = true, 
       desc={t("agentSettings.personality.desc")}
       onSave={save}
       saveDisabled={!canSave}
+      dirty={dirty}
     >
       {voicesLoaded && voice ? (
         <p data-testid="personality-voice-gender" className="rounded-lg bg-surface px-3 py-2 text-[12.5px] leading-6 text-muted-foreground">

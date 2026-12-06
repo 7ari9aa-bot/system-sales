@@ -11,6 +11,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { I18nProvider, useT } from "@/lib/i18n";
 import { fieldLabel, notStoredText, saveErrorText } from "./AgentSection";
+import AgentSection from "./AgentSection";
 
 function Probe({ run }) {
   run(useT());
@@ -70,10 +71,42 @@ describe("saveErrorText (M9) — common failures in the owner's words", () => {
     });
   });
 
+  it("translates a 422 validation failure instead of the raw English message (N2)", () => {
+    check((t) => {
+      const err = Object.assign(new Error("handoff_rules is too long (5123 > 5000 chars)"), {
+        status: 422,
+      });
+      expect(saveErrorText(err, t)).toContain("تحقق من القيم");
+      expect(saveErrorText(err, t)).not.toContain("handoff_rules is too long");
+    });
+  });
+
   it("keeps an unknown server message instead of hiding it", () => {
     check((t) => {
       const err = Object.assign(new Error("قاعدة البيانات غير متاحة"), { status: 500 });
       expect(saveErrorText(err, t)).toContain("قاعدة البيانات غير متاحة");
     });
+  });
+});
+
+describe("dirty badge (N1) — unsaved work is visible on the section", () => {
+  it("shows 'غير محفوظ' on a dirty section and nothing on a clean one", () => {
+    const dirty = renderToStaticMarkup(
+      <I18nProvider forceLang="ar">
+        <AgentSection testId="agent-identity" title="الهوية" onSave={async () => ({})} dirty>
+          <p>field</p>
+        </AgentSection>
+      </I18nProvider>,
+    );
+    expect(dirty).toContain('data-testid="agent-identity-dirty"');
+    expect(dirty).toContain("غير محفوظ");
+    const clean = renderToStaticMarkup(
+      <I18nProvider forceLang="ar">
+        <AgentSection testId="agent-identity" title="الهوية" onSave={async () => ({})}>
+          <p>field</p>
+        </AgentSection>
+      </I18nProvider>,
+    );
+    expect(clean).not.toContain("agent-identity-dirty");
   });
 });

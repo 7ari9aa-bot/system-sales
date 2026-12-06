@@ -26,14 +26,20 @@ function initials(name) {
   return parts.slice(0, 2).map((p) => p[0]).join("").toUpperCase();
 }
 
-export default function IdentitySection({ agent, canSave, onSave }) {
+export default function IdentitySection({ agent, canSave, onSave, onDirtyChange }) {
   const t = useT();
-  const [name, setName] = useAgentDraft(agent?.id, () => agent?.name ?? "");
+  const [name, setName, dirty, markSaved] = useAgentDraft(agent?.id, () => agent?.name ?? "");
+
+  React.useEffect(() => {
+    onDirtyChange?.(agent?.id, "identity", dirty);
+  }, [agent?.id, dirty, onDirtyChange]);
 
   const empty = !name.trim();
-  const save = () => {
+  const save = async () => {
     if (empty) throw new Error(t("agentSettings.identity.nameRequired"));
-    return onSave({ name: name.trim() });
+    const result = await onSave({ name: name.trim() });
+    if (!result?.unstored?.length) markSaved();
+    return result;
   };
 
   return (
@@ -44,6 +50,7 @@ export default function IdentitySection({ agent, canSave, onSave }) {
       canSave={canSave}
       onSave={save}
       saveDisabled={!canSave || empty}
+      dirty={dirty}
     >
       <div className="flex items-center gap-3">
         <span

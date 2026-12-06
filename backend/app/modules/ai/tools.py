@@ -157,6 +157,23 @@ _MONEY_ACTION_PATTERNS: tuple[tuple[frozenset[str], str], ...] = (
     (frozenset({"modify", "address"}), "address_change"),
     (frozenset({"set", "address"}), "address_change"),
     (frozenset({"discount"}), "discount"),
+    # Payment verbs (final review, security MED-1): a future payment tool
+    # whose author forgot to register it HIGH must still fail closed — the
+    # backstop used to miss the whole payment family (pay_invoice,
+    # capture_payment, payout, ...). Over-matching only costs an approval.
+    (frozenset({"pay"}), "refund"),
+    (frozenset({"capture"}), "refund"),
+    (frozenset({"authorize"}), "refund"),
+    (frozenset({"payout"}), "refund"),
+    (frozenset({"transfer"}), "refund"),
+    (frozenset({"settle"}), "refund"),
+    (frozenset({"voucher"}), "discount"),
+    (frozenset({"wallet"}), "refund"),
+    (frozenset({"withdraw"}), "refund"),
+    (frozenset({"deduct"}), "refund"),
+    (frozenset({"redeem"}), "discount"),
+    (frozenset({"cancel", "booking"}), "order_change"),
+    (frozenset({"cancel", "reservation"}), "order_change"),
 )
 
 #: A name that only DESCRIBES money (an info/policy page) is not a money

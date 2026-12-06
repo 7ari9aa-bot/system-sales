@@ -88,14 +88,19 @@ export function previewButtonState({ voiceId, playingId, loadingId }) {
   return { disabled: false, icon: playingId === voiceId ? "pause" : "play" };
 }
 
-export default function VoiceSection({ agent, voices, voicesFromServer, canSave, onSave }) {
+export default function VoiceSection({ agent, voices, voicesFromServer, canSave, onSave, onDirtyChange }) {
   const t = useT();
   const { curated, rest } = shortlistFirst(voices);
   const [showAll, setShowAll] = React.useState(false);
-  const [voiceId, setVoiceId] = useAgentDraft(agent?.id, () => agent?.voice_id || DEFAULT_VOICE_ID);
-  const [settings, setSettings] = useAgentDraft(agent?.id, () =>
+  const [voiceId, setVoiceId, voiceDirty, markVoiceSaved] = useAgentDraft(agent?.id, () => agent?.voice_id || DEFAULT_VOICE_ID);
+  const [settings, setSettings, settingsDirty, markSettingsSaved] = useAgentDraft(agent?.id, () =>
     normalizeVoiceSettings(agent?.voice_settings),
   );
+  const dirty = voiceDirty || settingsDirty;
+
+  React.useEffect(() => {
+    onDirtyChange?.(agent?.id, "voice", dirty);
+  }, [agent?.id, dirty, onDirtyChange]);
   const [playingId, setPlayingId] = React.useState(null);
   const [loadingId, setLoadingId] = React.useState(null);
   const [previewError, setPreviewError] = React.useState("");
@@ -172,7 +177,14 @@ export default function VoiceSection({ agent, voices, voicesFromServer, canSave,
     }
   };
 
-  const save = () => onSave({ voice_id: voiceId, voice_settings: settings });
+  const save = async () => {
+    const result = await onSave({ voice_id: voiceId, voice_settings: settings });
+    if (!result?.unstored?.length) {
+      markVoiceSaved();
+      markSettingsSaved();
+    }
+    return result;
+  };
   const visible = showAll ? [...curated, ...rest] : curated;
   // The form the assistant speaks in follows the voice being picked, live as
   // the owner taps: feminine voice → feminine agreement, masculine → masculine.
@@ -200,6 +212,7 @@ export default function VoiceSection({ agent, voices, voicesFromServer, canSave,
       desc={t("agentSettings.voice.desc")}
       onSave={save}
       saveDisabled={!canSave}
+      dirty={dirty}
     >
       <p className="text-[12.5px] leading-6 text-muted-foreground">{t("agentSettings.voice.noArabicVoice")}</p>
       {!voicesFromServer ? (

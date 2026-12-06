@@ -26,3 +26,43 @@ describe("createDraftStore — tab switches keep unsaved edits (H1)", () => {
     expect(store.get("assistant", () => "other")).toBe("fresh");
   });
 });
+
+describe("createDraftStore — dirty tracking (N1)", () => {
+  it("is clean on seed, dirty on edit, clean again after a save", () => {
+    const store = createDraftStore();
+    expect(store.get("assistant", () => "مساعد المتجر")).toBe("مساعد المتجر");
+    expect(store.isDirty("assistant")).toBe(false);
+    store.set("assistant", "مساعد المتجر الجديد");
+    expect(store.isDirty("assistant")).toBe(true);
+    store.markSaved("assistant");
+    expect(store.isDirty("assistant")).toBe(false);
+  });
+
+  it("is clean again when the edit is undone back to the seeded value", () => {
+    const store = createDraftStore();
+    store.get("assistant", () => "x");
+    store.set("assistant", "y");
+    expect(store.isDirty("assistant")).toBe(true);
+    store.set("assistant", "x");
+    expect(store.isDirty("assistant")).toBe(false);
+  });
+
+  it("compares objects by value, not by reference", () => {
+    const store = createDraftStore();
+    store.get("assistant", () => ({ tone_preset: "friendly", nickname: "" }));
+    store.set("assistant", { tone_preset: "friendly", nickname: "" });
+    expect(store.isDirty("assistant")).toBe(false);
+    store.set("assistant", { tone_preset: "friendly", nickname: "بوب" });
+    expect(store.isDirty("assistant")).toBe(true);
+  });
+
+  it("keeps dirtiness per agent: one agent's edit does not dirty the other", () => {
+    const store = createDraftStore();
+    store.get("assistant", () => "a");
+    store.get("reply", () => "b");
+    store.set("assistant", "a2");
+    expect(store.isDirty("assistant")).toBe(true);
+    expect(store.isDirty("reply")).toBe(false);
+    expect(store.isDirty("missing")).toBe(false);
+  });
+});

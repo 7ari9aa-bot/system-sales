@@ -30,8 +30,9 @@ export function notStoredText(unstored, t) {
 }
 
 /** The save error in the owner's words. Version conflicts (another save won
- *  the race), permission denials and network failures each get their own line;
- *  anything else keeps the server's message, so nothing real is hidden. */
+ *  the race), permission denials, validation failures (422 — e.g. a value over
+ *  the server's limit) and network failures each get their own line; anything
+ *  else keeps the server's message, so nothing real is hidden. */
 export function saveErrorText(err, t) {
   const status = err?.status;
   const message = typeof err?.message === "string" ? err.message : "";
@@ -39,6 +40,7 @@ export function saveErrorText(err, t) {
     return t("agentSettings.saveErrorConflict");
   }
   if (status === 403) return t("agentSettings.saveErrorForbidden");
+  if (status === 422) return t("agentSettings.saveErrorValidation");
   if (status === 0 || /network|Failed to fetch/i.test(message)) {
     return t("agentSettings.saveErrorNetwork");
   }
@@ -53,6 +55,7 @@ export default function AgentSection({
   saveDisabled = false,
   saveLabel,
   testId,
+  dirty = false,
 }) {
   const t = useT();
   const [status, setStatus] = React.useState({ kind: "idle" }); // idle | saving | saved | partial | error
@@ -76,7 +79,18 @@ export default function AgentSection({
       data-testid={testId}
       className="rounded-2xl border border-border bg-card p-4 sm:p-5"
     >
-      <h2 className="text-[15px] font-semibold">{title}</h2>
+      <h2 className="text-[15px] font-semibold">
+        {title}
+        {dirty ? (
+          <span
+            data-testid={`${testId}-dirty`}
+            className="ms-2 inline-flex items-center gap-1 align-middle text-[12px] font-normal text-warning"
+          >
+            <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full bg-warning" />
+            {t("agentSettings.unsaved")}
+          </span>
+        ) : null}
+      </h2>
       {desc ? <p className="mt-1 text-[12.5px] leading-6 text-muted-foreground">{desc}</p> : null}
       <div className="mt-4 space-y-4">{children}</div>
       <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-border pt-4">

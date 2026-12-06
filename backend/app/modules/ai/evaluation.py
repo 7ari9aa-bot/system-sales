@@ -467,6 +467,9 @@ class AIEvaluationService:
         Measure, then ramp (or roll back on a degraded rate) — the periodic job's entry
         point. A canary with too few runs to measure is left exactly where it is and
         reported as ``unmeasured``: the monitor never invents a rate to unstick it.
+        A canary whose rate WAS measured but whose ramp was refused (unknown step,
+        unreadable label) is reported as ``measure_ok_ramp_refused`` with the
+        measured rate, so it is never confused with one that was never measured.
         Returns one outcome per canary seen, so the caller (a scheduler, or the
         manual endpoint) can log what moved and what did not.
         """
@@ -482,6 +485,7 @@ class AIEvaluationService:
         )
         outcomes: list[dict] = []
         for evaluation in canaries:
+            measured = None
             try:
                 measured = await AIEvaluationService.measure_canary(
                     session, tenant_id, evaluation.id
@@ -495,13 +499,20 @@ class AIEvaluationService:
                     }
                 )
             except ConflictError as exc:
-                outcomes.append(
-                    {
-                        "evaluation_id": str(evaluation.id),
-                        "outcome": "unmeasured",
-                        "error": str(exc),
-                    }
-                )
+                outcome: dict = {
+                    "evaluation_id": str(evaluation.id),
+                    "outcome": "unmeasured",
+                    "error": str(exc),
+                }
+                if measured is not None:
+                    # The rate WAS just written by measure_canary; only the
+                    # ramp refused it (unknown step, unreadable label) — say
+                    # so instead of "unmeasured", which claims no rate exists.
+                    outcome["outcome"] = "measure_ok_ramp_refused"
+                    outcome["success_rate"] = (measured.quality_metrics or {}).get(
+                        CANARY_METRIC_KEY
+                    )
+                outcomes.append(outcome)
                 logger.info("ai.canary_monitor_skipped eval=%s reason=%s", evaluation.id, exc)
         return outcomes
 
@@ -570,8 +581,18 @@ class AIEvaluationService:
                 session, tenant_id, evaluation_id, reason="metric_degradation"
             )
 
-        # Determine current step and ramp to next
-        current_pct = int(evaluation.rollout_status.split("_")[1])
+        # Determine current step and ramp to next. The parse is guarded the
+        # same way get_canary_traffic_percent defends its own: a row written
+        # before the PATCH guard — e.g. ``canary_abc`` — must read as a
+        # ConflictError the monitor records as skipped, never as a ValueError
+        # that aborts the whole tenant pass (and burns the job's retries).
+        try:
+            current_pct = int(evaluation.rollout_status.split("_")[1])
+        except (IndexError, ValueError) as err:
+            raise ConflictError(
+                f"evaluation {evaluation_id} has an unreadable canary rollout label "
+                f"({evaluation.rollout_status!r}) — cannot ramp"
+            ) from err
         try:
             current_idx = CANARY_RAMP_STEPS.index(current_pct)
         except ValueError as err:

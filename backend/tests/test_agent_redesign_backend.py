@@ -453,8 +453,10 @@ async def test_finish_failed_for_writes_the_summary_on_a_generating_row(
 # ── Canary: monitor is the only writer; rates are validated; one canary at a time ──
 
 
-async def _canary_setup(db, tenant_ctx, *, rate: float | None = 1.0, rollout: str = "canary_5"):
-    agent = Agent(tenant_id=tenant_ctx.tenant_id, kind="customer", name="Canary", model="fast")
+async def _canary_setup(
+    db, tenant_ctx, *, rate: float | None = 1.0, rollout: str = "canary_5", kind: str = "customer"
+):
+    agent = Agent(tenant_id=tenant_ctx.tenant_id, kind=kind, name="Canary", model="fast")
     db.add(agent)
     await db.flush()
     version = AgentVersion(
@@ -643,6 +645,64 @@ async def test_canary_traffic_percent_is_zero_for_an_unreadable_label(db, tenant
     )
 
 
+async def test_canary_monitor_skips_an_unreadable_label_and_keeps_sweeping(db, tenant_ctx):
+    """Final review (cost M1 / security LOW-1): a legacy ``canary_abc`` label
+    must not abort the tenant's monitor pass — it is recorded as skipped and
+    the other canaries still ramp."""
+    bad_agent, bad_version, bad = await _canary_setup(
+        db, tenant_ctx, rate=None, rollout="canary_abc"
+    )
+    await _add_runs(db, tenant_ctx, bad_agent, bad_version, succeeded=9, failed=1)
+    good_agent, good_version, good = await _canary_setup(
+        db, tenant_ctx, rate=None, rollout="canary_5", kind="sales_intelligence"
+    )
+    await _add_runs(db, tenant_ctx, good_agent, good_version, succeeded=9, failed=1)
+
+    outcomes = await AIEvaluationService.run_canary_monitor(db, tenant_ctx.tenant_id)
+    assert len(outcomes) == 2
+    by_id = {o["evaluation_id"]: o for o in outcomes}
+    skipped = by_id[str(bad.id)]
+    assert skipped["outcome"] == "measure_ok_ramp_refused"
+    assert skipped["success_rate"] == pytest.approx(0.9)
+    assert "unreadable" in skipped["error"]
+    assert by_id[str(good.id)]["outcome"] == "canary_25"
+    row = (await db.execute(select(AIEvaluation).where(AIEvaluation.id == bad.id))).scalar_one()
+    assert row.rollout_status == "canary_abc"
+
+
+async def test_canary_monitor_reports_a_measured_rate_when_the_ramp_refuses_it(db, tenant_ctx):
+    """Final review (cost M1 mislabel): a rate the monitor just wrote is not
+    'unmeasured' when only the ramp refuses it (unknown step ``canary_10``)."""
+    agent, version, evaluation = await _canary_setup(db, tenant_ctx, rate=None, rollout="canary_10")
+    await _add_runs(db, tenant_ctx, agent, version, succeeded=9, failed=1)
+
+    outcomes = await AIEvaluationService.run_canary_monitor(db, tenant_ctx.tenant_id)
+    assert len(outcomes) == 1
+    assert outcomes[0]["outcome"] == "measure_ok_ramp_refused"
+    assert outcomes[0]["success_rate"] == pytest.approx(0.9)
+    row = (
+        await db.execute(select(AIEvaluation).where(AIEvaluation.id == evaluation.id))
+    ).scalar_one()
+    assert row.rollout_status == "canary_10"
+    assert row.quality_metrics["canary_success_rate"] == pytest.approx(0.9)
+
+
+async def test_canary_monitor_still_reports_unmeasured_when_nothing_was_measured(db, tenant_ctx):
+    """Guard for the mislabel fix: too few runs means the monitor measured
+    nothing, so 'unmeasured' stays the honest outcome (and carries no rate)."""
+    agent, version, evaluation = await _canary_setup(db, tenant_ctx, rate=None)
+    await _add_runs(db, tenant_ctx, agent, version, succeeded=2, failed=0)
+
+    outcomes = await AIEvaluationService.run_canary_monitor(db, tenant_ctx.tenant_id)
+    assert len(outcomes) == 1
+    assert outcomes[0]["outcome"] == "unmeasured"
+    assert "success_rate" not in outcomes[0]
+    row = (
+        await db.execute(select(AIEvaluation).where(AIEvaluation.id == evaluation.id))
+    ).scalar_one()
+    assert row.rollout_status == "canary_5"
+
+
 def test_canary_monitor_and_reasoning_purge_are_recurring_jobs_with_handlers():
     """Round-2 wiring: a handler only runs if a row is seeded for it AND a
     handler is registered — the exact dead path both jobs had (handler
@@ -770,6 +830,22 @@ async def test_unlisted_future_money_tools_are_blocked_by_default():
         "return_order",
         "cancel_order",
         "set_address",
+        # Final review (security MED-1): payment verbs the backstop used to
+        # miss — each would have run inline if registered LOW.
+        "pay_invoice",
+        "capture_payment",
+        "authorize_payment",
+        "payout",
+        "transfer_funds",
+        "settle_payment",
+        "redeem_points",
+        "redeem_voucher",
+        "issue_voucher",
+        "wallet_topup",
+        "withdraw",
+        "deduct_balance",
+        "cancel_booking",
+        "cancel_reservation",
     ):
         assert _money_action_for_tool(name) is not None, name
         assert await requires_approval(_fake_spec(name)) is True, name
@@ -795,6 +871,10 @@ def test_registering_a_low_money_tool_is_refused_at_startup():
 
     with pytest.raises(ValueError, match="must be registered HIGH"):
         register_tool(_fake_spec("issue_credit"), allow_override=True)
+    # Final review (security MED-1): the guard uses the same pattern, so a
+    # payment verb must be refused at registration too, not just at runtime.
+    with pytest.raises(ValueError, match="must be registered HIGH"):
+        register_tool(_fake_spec("pay_invoice"), allow_override=True)
     # The same name registered HIGH is fine (and leaves no residue: the
     # refusal above added nothing).
     from app.modules.ai.tools import TOOLS
@@ -1008,6 +1088,47 @@ async def test_preview_synthesis_is_booked_into_ai_usage(db, tenant_ctx):
     assert rows[0].model_calls == 1
     assert rows[0].tokens_in > 0
     assert rows[0].cost > 0
+
+
+async def test_preview_endpoint_books_the_synthesis_into_ai_usage(db, tenant_ctx, monkeypatch):
+    """Final review (cost M2): the booking must be reached THROUGH preview_voice
+    with a real ctx — calling _book_preview_usage directly (the old test) stays
+    green if the endpoint drops the await and previews go unbilled."""
+    from types import SimpleNamespace
+
+    from app.modules.ai.models import AIUsage
+    from app.modules.voice.routers import sessions as sessions_router
+
+    sessions_router._PREVIEW_CACHE.pop("coral", None)
+    sessions_router._PREVIEW_CACHED_AT.pop("coral", None)
+    sessions_router._PREVIEW_UNAVAILABLE.pop("coral", None)
+
+    async def fake_synth(voice_id):
+        return b"audio-bytes", "audio/mpeg"
+
+    monkeypatch.setattr(sessions_router, "_synthesize_preview", fake_synth)
+    ctx = SimpleNamespace(
+        session=db, tenant_id=tenant_ctx.tenant_id, user=SimpleNamespace(id=uuid.uuid4())
+    )
+    response = await sessions_router.preview_voice(ctx=ctx, voice_id="coral")
+    assert response.body == b"audio-bytes"
+    rows = (
+        (
+            await db.execute(
+                select(AIUsage).where(
+                    AIUsage.tenant_id == tenant_ctx.tenant_id, AIUsage.agent_id.is_(None)
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(rows) == 1
+    assert rows[0].model_calls == 1
+    assert rows[0].tokens_in > 0
+    assert rows[0].cost > 0
+    sessions_router._PREVIEW_CACHE.pop("coral", None)
+    sessions_router._PREVIEW_CACHED_AT.pop("coral", None)
 
 
 # ── Partial transcripts: live captions, never a turn ──

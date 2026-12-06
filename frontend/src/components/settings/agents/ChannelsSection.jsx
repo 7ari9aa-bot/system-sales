@@ -26,19 +26,27 @@ export function toolLabel(tool, t) {
   return t(`agentSettings.channels.tool.${tool}`, tool);
 }
 
-export default function ChannelsSection({ agent, canSave, onSave }) {
+export default function ChannelsSection({ agent, canSave, onSave, onDirtyChange }) {
   const t = useT();
   const isAssistant = agent?.kind === AGENT_KINDS.assistant;
   const initial = Array.isArray(agent?.channels) && agent.channels.length > 0 ? agent.channels : [...CHANNEL_OPTIONS];
-  const [channels, setChannels] = useAgentDraft(agent?.id, () => initial);
+  const [channels, setChannels, dirty, markSaved] = useAgentDraft(agent?.id, () => initial);
   const tools = Array.isArray(agent?.allowed_tools) ? agent.allowed_tools : [];
+
+  React.useEffect(() => {
+    onDirtyChange?.(agent?.id, "channels", dirty);
+  }, [agent?.id, dirty, onDirtyChange]);
 
   const toggle = (channel) =>
     setChannels((cur) =>
       cur.includes(channel) ? cur.filter((c) => c !== channel) : [...cur, channel],
     );
 
-  const save = () => onSave({ channels });
+  const save = async () => {
+    const result = await onSave({ channels });
+    if (!result?.unstored?.length) markSaved();
+    return result;
+  };
 
   return (
     <AgentSection
@@ -47,6 +55,7 @@ export default function ChannelsSection({ agent, canSave, onSave }) {
       desc={t("agentSettings.channels.desc")}
       onSave={save}
       saveDisabled={!canSave}
+      dirty={dirty}
     >
       {isAssistant ? (
         <p className="rounded-lg bg-surface px-3 py-2 text-[12.5px] leading-6 text-muted-foreground">

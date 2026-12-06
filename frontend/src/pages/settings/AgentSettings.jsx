@@ -15,6 +15,12 @@
  *  and checks the fields it sent came back. Until the backend lands the new
  *  agent-config fields, the page says so up top and the Save buttons stay
  *  disabled, instead of pretending a save persisted.
+ *
+ *  Unsaved work is visible, not silent: each section reports its dirtiness
+ *  (draft ≠ last-saved server row) up to this page, which dots the dirty
+ *  section and its tab — and guards the tab from closing or reloading while
+ *  any section on either tab is dirty, because a tab switch keeps drafts but
+ *  an unload still loses them.
  */
 
 import React from "react";
@@ -48,6 +54,35 @@ export default function AgentSettings() {
   const [voices, setVoices] = React.useState([]);
   const [voicesFromServer, setVoicesFromServer] = React.useState(false);
   const [tab, setTab] = React.useState("assistant");
+  // Dirtiness per agent per section, reported up by the sections
+  // (useAgentDraft): { [agentId]: { [section]: boolean } }. Keyed by section
+  // so one section reporting clean cannot clear another's dirty flag.
+  const [dirtyBySection, setDirtyBySection] = React.useState({});
+  const reportDirty = React.useCallback((agentId, section, dirty) => {
+    if (!agentId) return;
+    setDirtyBySection((cur) => {
+      const prev = cur[agentId]?.[section] ?? false;
+      if (prev === dirty) return cur;
+      return { ...cur, [agentId]: { ...(cur[agentId] ?? {}), [section]: dirty } };
+    });
+  }, []);
+  const agentDirty = (agentId) =>
+    agentId ? Object.values(dirtyBySection[agentId] ?? {}).some(Boolean) : false;
+  const anyDirty = Object.values(dirtyBySection).some((sections) =>
+    Object.values(sections).some(Boolean),
+  );
+
+  // A tab switch keeps drafts, an unload does not: warn while anything is
+  // unsaved on either tab.
+  React.useEffect(() => {
+    if (!anyDirty) return undefined;
+    const guard = (event) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", guard);
+    return () => window.removeEventListener("beforeunload", guard);
+  }, [anyDirty]);
 
   const load = React.useCallback(async () => {
     setLoadError("");
@@ -136,19 +171,29 @@ export default function AgentSettings() {
             {[
               ["assistant", "settings.agents.storeAssistant"],
               ["reply", "settings.agents.replyAgent"],
-            ].map(([key, labelKey]) => (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={tab === key}
-                onClick={() => setTab(key)}
-                className={`flex-1 rounded-lg px-3 py-2 text-[13.5px] font-medium transition-colors ${
-                  tab === key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {t(labelKey)}
-              </button>
-            ))}
+            ].map(([key, labelKey]) => {
+              const tabAgent = agentByKind(agents ?? [], AGENT_KINDS[key]);
+              const tabDirty = agentDirty(tabAgent?.id);
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={tab === key}
+                  onClick={() => setTab(key)}
+                  className={`flex-1 rounded-lg px-3 py-2 text-[13.5px] font-medium transition-colors ${
+                    tab === key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {t(labelKey)}
+                  {tabDirty ? (
+                    <span data-testid={`tab-dirty-${key}`} className="ms-1 inline-flex items-center">
+                      <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full bg-warning" />
+                      <span className="sr-only">{t("agentSettings.unsaved")}</span>
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
           </div>
 
           {!agent ? (
@@ -161,7 +206,7 @@ export default function AgentSettings() {
             </div>
           ) : (
             <>
-              <IdentitySection agent={agent} canSave={canSave} onSave={saveSection} />
+              <IdentitySection agent={agent} canSave={canSave} onSave={saveSection} onDirtyChange={reportDirty} />
               <PersonalitySection
                 agent={agent}
                 // The EFFECTIVE voice, not the raw id: an agent with no voice
@@ -172,11 +217,12 @@ export default function AgentSettings() {
                 voicesLoaded={voices.length > 0}
                 canSave={canSave}
                 onSave={saveSection}
+                onDirtyChange={reportDirty}
               />
-              <VoiceSection agent={agent} voices={voices} voicesFromServer={voicesFromServer} canSave={canSave} onSave={saveSection} />
-              <MemorySection agent={agent} canSave={canSave} onSave={saveSection} />
-              <BehaviourSection agent={agent} canSave={canSave} onSave={saveSection} />
-              <ChannelsSection agent={agent} canSave={canSave} onSave={saveSection} />
+              <VoiceSection agent={agent} voices={voices} voicesFromServer={voicesFromServer} canSave={canSave} onSave={saveSection} onDirtyChange={reportDirty} />
+              <MemorySection agent={agent} canSave={canSave} onSave={saveSection} onDirtyChange={reportDirty} />
+              <BehaviourSection agent={agent} canSave={canSave} onSave={saveSection} onDirtyChange={reportDirty} />
+              <ChannelsSection agent={agent} canSave={canSave} onSave={saveSection} onDirtyChange={reportDirty} />
               <AdvancedSection />
             </>
           )}

@@ -46,6 +46,10 @@ export const AUTONOMY_ACTIONS = ["refund", "order_change", "discount", "address_
 export const AUTONOMY_MODES = ["confirm", "autonomous"];
 export const CHANNEL_OPTIONS = ["whatsapp", "instagram", "messenger", "telegram", "webchat"];
 export const PERSONALITY_MAX_CHARS = 5000;
+/** The backend's own cap (backend/app/modules/ai/personality.py
+ *  HANDOFF_RULES_MAX_CHARS): the textarea enforces it, so a long paste can
+ *  never reach the server's 422. */
+export const HANDOFF_RULES_MAX_CHARS = 5000;
 
 /** The decisions HAMED already made: structured personality, voice per agent with
  *  marin as the default, Confirm-first for money actions, memory auto-save on. */

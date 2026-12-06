@@ -18,15 +18,31 @@ import React from "react";
 import { useT } from "@/lib/i18n";
 import AgentSection, { Field } from "./AgentSection";
 import { useAgentDraft } from "./useAgentDraft";
-import { AGENT_KINDS, AUTONOMY_ACTIONS, AUTONOMY_MODES, normalizeAutonomy } from "@/lib/agentSettings";
+import { AGENT_KINDS, AUTONOMY_ACTIONS, AUTONOMY_MODES, HANDOFF_RULES_MAX_CHARS, normalizeAutonomy } from "@/lib/agentSettings";
 
-export default function BehaviourSection({ agent, canSave, onSave }) {
+export default function BehaviourSection({ agent, canSave, onSave, onDirtyChange }) {
   const t = useT();
   const isAssistant = agent?.kind === AGENT_KINDS.assistant;
-  const [autonomy, setAutonomy] = useAgentDraft(agent?.id, () => normalizeAutonomy(agent?.autonomy));
-  const [handoff, setHandoff] = useAgentDraft(agent?.id, () => agent?.handoff_rules ?? "");
+  const [autonomy, setAutonomy, autonomyDirty, markAutonomySaved] = useAgentDraft(agent?.id, () => normalizeAutonomy(agent?.autonomy));
+  const [handoff, setHandoff, handoffDirty, markHandoffSaved] = useAgentDraft(agent?.id, () => agent?.handoff_rules ?? "");
+  const dirty = autonomyDirty || handoffDirty;
 
-  const save = () => onSave({ autonomy, handoff_rules: handoff });
+  React.useEffect(() => {
+    onDirtyChange?.(agent?.id, "behaviour", dirty);
+  }, [agent?.id, dirty, onDirtyChange]);
+  // The backend caps handoff rules at HANDOFF_RULES_MAX_CHARS: the textarea
+  // enforces the same cap with a live counter (like PersonalitySection), so a
+  // long paste fails visibly here instead of as a raw-English 422 on save.
+  const handoffLeft = HANDOFF_RULES_MAX_CHARS - handoff.length;
+
+  const save = async () => {
+    const result = await onSave({ autonomy, handoff_rules: handoff });
+    if (!result?.unstored?.length) {
+      markAutonomySaved();
+      markHandoffSaved();
+    }
+    return result;
+  };
 
   return (
     <AgentSection
@@ -35,6 +51,7 @@ export default function BehaviourSection({ agent, canSave, onSave }) {
       desc={t("agentSettings.behaviour.desc")}
       onSave={save}
       saveDisabled={!canSave}
+      dirty={dirty}
     >
       {isAssistant ? (
         <p className="rounded-lg bg-surface px-3 py-2 text-[12.5px] leading-6 text-muted-foreground">
@@ -71,9 +88,13 @@ export default function BehaviourSection({ agent, canSave, onSave }) {
           id="agent-handoff"
           value={handoff}
           onChange={(e) => setHandoff(e.target.value)}
+          maxLength={HANDOFF_RULES_MAX_CHARS}
           rows={3}
           className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-[13.5px] leading-6 outline-none focus:border-primary/40"
         />
+        <p className="mt-1 text-[11.5px] text-muted-foreground">
+          {t("agentSettings.behaviour.left").replace("{n}", String(handoffLeft))}
+        </p>
       </Field>
     </AgentSection>
   );

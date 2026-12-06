@@ -44,4 +44,10 @@ describe("behaviour section", () => {
     expect(out).toContain('for="agent-handoff"');
     expect(out).toContain('id="agent-handoff"');
   });
+
+  it("caps the handoff rules at 5000 chars with a live counter (N2)", () => {
+    const out = html({ agent: { ...assistant, handoff_rules: "x".repeat(4990) } });
+    expect(out).toContain('maxLength="5000"');
+    expect(out).toContain("متبقٍ 10 حرفاً");
+  });
 });

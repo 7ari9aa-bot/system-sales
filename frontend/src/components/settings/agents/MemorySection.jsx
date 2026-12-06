@@ -50,10 +50,14 @@ export function autoSaveValue(mode) {
   return null;
 }
 
-function AutoSaveCard({ agent, canSave, onSave }) {
+function AutoSaveCard({ agent, canSave, onSave, onDirtyChange }) {
   const t = useT();
   const saved = autoSaveMode(agent?.memory_auto_save);
-  const [mode, setMode] = useAgentDraft(agent?.id, () => saved);
+  const [mode, setMode, dirty, markSaved] = useAgentDraft(agent?.id, () => saved);
+
+  React.useEffect(() => {
+    onDirtyChange?.(agent?.id, "memory", dirty);
+  }, [agent?.id, dirty, onDirtyChange]);
   // The tenant setting inherit follows: GET /ai/owner-memory's `enabled`.
   // MemoryPanel reads the same query key, so this is one cached fetch.
   const ownerMemory = useQuery({
@@ -62,7 +66,11 @@ function AutoSaveCard({ agent, canSave, onSave }) {
   });
   const tenantEnabled = ownerMemory.data?.enabled !== false;
 
-  const save = () => onSave({ memory_auto_save: autoSaveValue(mode) });
+  const save = async () => {
+    const result = await onSave({ memory_auto_save: autoSaveValue(mode) });
+    if (!result?.unstored?.length) markSaved();
+    return result;
+  };
 
   return (
     <AgentSection
@@ -71,6 +79,7 @@ function AutoSaveCard({ agent, canSave, onSave }) {
       desc={t("agentSettings.memory.desc")}
       onSave={save}
       saveDisabled={!canSave || mode === saved}
+      dirty={dirty}
     >
       <Field label={t("agentSettings.memory.autoSave")} hint={t("agentSettings.memory.autoSaveHint")}>
         <Segmented
@@ -95,7 +104,7 @@ function AutoSaveCard({ agent, canSave, onSave }) {
   );
 }
 
-export default function MemorySection({ agent, canSave, onSave }) {
+export default function MemorySection({ agent, canSave, onSave, onDirtyChange }) {
   const t = useT();
   const isAssistant = agent?.kind === AGENT_KINDS.assistant;
 
@@ -112,7 +121,7 @@ export default function MemorySection({ agent, canSave, onSave }) {
 
   return (
     <>
-      <AutoSaveCard agent={agent} canSave={canSave} onSave={onSave} />
+      <AutoSaveCard agent={agent} canSave={canSave} onSave={onSave} onDirtyChange={onDirtyChange} />
       <section data-testid="agent-memory" className="rounded-2xl border border-border bg-card p-4 sm:p-5">
         <h2 className="text-[15px] font-semibold">{t("agentSettings.memory.listTitle")}</h2>
         <p className="mt-1 text-[12.5px] leading-6 text-muted-foreground">
