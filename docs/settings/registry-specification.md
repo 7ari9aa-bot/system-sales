@@ -176,7 +176,6 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 | Key | Type | Default | Scopes | Sens. | Apply | Min | Max | Enforced | Allowed | Segments |
 |---|---|---|---|---|---|---|---|---|---|---|
 | `customer_agent.enabled` | bool | true | TENANT | normal | validated | — | — | ✅ | — | all |
-| `customer_agent.dialect` | enum | `egyptian` | TENANT | normal | validated | — | — | ✅ | msa, egyptian, gulf, levantine | all |
 | `customer_agent.formality` | enum | `friendly` | TENANT | normal | validated | — | — | ✅ | formal, friendly, casual | all |
 | `customer_agent.response_language` | enum | `ar` | TENANT | normal | validated | — | — | ✅ | ar, en, auto | all |
 | `customer_agent.handoff_enabled` | bool | true | TENANT | normal | validated | — | — | ✅ | — | all |
@@ -245,8 +244,12 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 | Key | Type | Default | Scopes | Sens. | Apply | Min | Max | Enforced | Allowed | Segments |
 |---|---|---|---|---|---|---|---|---|---|---|
 | `billing.auto_renew` | bool | true | TENANT | sensitive | approval_required | — | — | ✅ | — | all |
-| `billing.currency` | enum | `EGP` | TENANT | sensitive | approval_required | — | — | ✅ | EGP, USD, SAR, AED | all |
 | `billing.notify_before_renewal_days` | number | 7 | TENANT | sensitive | approval_required | 0 | 30 | ✅ | — | all |
+
+> Phase 2 removed `billing.currency` (and `customer_agent.dialect` above): both were
+> second copies of a value another store already owns — `tenants.currency` for money,
+> `tenants.dialect` for speech — and the copies drifted. The trial-expiry service reads
+> the currency from the tenant column now.
 
 ---
 

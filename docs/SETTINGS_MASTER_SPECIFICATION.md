@@ -371,7 +371,6 @@ tenant (النطاق الجذري — لا scope_id)
 | `customer_agent.enabled` | bool | `True` | ✅ | ai/agents/customer |
 | `customer_agent.show_prices` | bool | `False` | ✅ | ai/agents/customer/tools |
 | `customer_agent.show_stock` | bool | `False` | ✅ | ai/agents/customer/tools |
-| `customer_agent.dialect` | enum | `"generic"` | ✅ | ai/runtime (style_directive) |
 | `customer_agent.formality` | enum | `"standard"` | ✅ | ai/runtime (style_directive) |
 | `customer_agent.response_language` | enum | `"ar"` | ✅ | ai/runtime (style_directive) |
 | `customer_agent.handoff_enabled` | bool | `True` | ✅ | ai/agents/customer |
@@ -416,13 +415,15 @@ tenant (النطاق الجذري — لا scope_id)
 | `security.audit_retention_days` | number | `365` | ✅ | workers/scheduler_worker.py:1095 |
 | `security.ip_allowlist` | string | `""` | ✅ | identity/deps.py:201 |
 
-### 5.16 مجال `billing` — الفوترة والاشتراك (3 مفاتيح)
+### 5.16 مجال `billing` — الفوترة والاشتراك (مفتاحان)
 
 | المفتاح | النوع | الافتراضي | موصّل؟ | المستهلك |
 |---|---|---|---|---|
-| `billing.currency` | enum | `"EGP"` | ✅ | core/tenancy.resolve_tenant_currency, pos/service.py:672 |
 | `billing.auto_renew` | bool | `True` | ✅ | billing/trial_expiry.py |
 | `billing.notify_before_renewal_days` | number | `7` | ✅ | billing/services/trial_expiry.py:112 |
+
+> أُزيل `billing.currency` في Phase 2: كان نسخة ثانية من `tenants.currency` تنحرف عنه،
+> والعملة التي يقرأها `core/tenancy.resolve_tenant_currency` وكل قارئ للمال هي عمود المستأجر.
 
 ### 5.17 مجال `imports` — الاستيراد (1 مفتاح)
 
@@ -481,7 +482,6 @@ tenant (النطاق الجذري — لا scope_id)
 | الملف | الوصف | حالة الربط بالـRegistry |
 |---|---|---|
 | `WorkspaceSettings.jsx` | إعدادات المساحة (branches, org) | 🟡 جزئي |
-| `PosSettings.jsx` | إعدادات الكاشير | 🟡 جزئي |
 | `ChannelsSettings.jsx` | إعدادات القنوات (WhatsApp, Meta) | ✅ لا يكتب أي إعداد: كل استدعاءاته `/integrations/*` (OAuth, connect, disconnect, verify) وهي أفعال تكامل لا مفاتيح إعدادات |
 | `PoliciesSettings.jsx` | السياسات (returns, refunds) | 🟡 جزئي |
 | `ProfileSettings.jsx` | ملف المتجر | 🟡 جزئي |
@@ -580,7 +580,6 @@ tenant (النطاق الجذري — لا scope_id)
 | `security.api_key_rotation_days` | security | P3 | توصيله بـcore/secrets |
 | `security.audit_retention_days` | security | P3 | توصيله بـcore/retention |
 | `security.ip_allowlist` | security | P3 | توصيله بـmiddleware |
-| `billing.currency` | billing | P1 | توصيله بـcore/money |
 | `billing.notify_before_renewal_days` | billing | P3 | توصيله بـbilling/services |
 | `notifications.email_enabled` | notifications | P3 | توصيله بـworkers/notifications |
 | `notifications.push_enabled` | notifications | P3 | توصيله بـworkers/notifications |
@@ -622,9 +621,8 @@ tenant (النطاق الجذري — لا scope_id)
 ### P1 — Business Configuration (التالي)
 
 5. **توصيل `organization.default_language`** بالـfrontend i18n
-6. **توصيل `billing.currency`** بـcore/money
-7. **توصيل `print.barcode_format`** و `print.invoice_prefix`**
-8. **ربط الـOnboarding wizard** بالـpresets بشكل كامل
+6. **توصيل `print.barcode_format`** و `print.invoice_prefix`**
+7. **ربط الـOnboarding wizard** بالـpresets بشكل كامل
 
 ### P2 — Communication & Intelligence
 
@@ -691,8 +689,9 @@ SecretStore:     ✅ منفّذ في `app/core/secrets.py` (EnvelopeSecretStore,
 ما ثبت أنه منفّذ (ولم يكن يحتاج كودًا جديدًا):
 
 - مفاتيح `business.type`, `organization.*`, `print.*`, `notifications.*`, `security.*`,
-  `billing.currency`, `billing.notify_before_renewal_days`, `team.*` كلها لها مستهلكات، والملف
-  الموجود في العمود الأخير لكل صف هو الدليل.
+  `billing.notify_before_renewal_days`, `team.*` كلها لها مستهلكات، والملف
+  الموجود في العمود الأخير لكل صف هو الدليل. (`billing.currency` أُزيل في Phase 2 —
+  العملة هي `tenants.currency`.)
 - `SecretStore` (`app/core/secrets.py`), SLO (`modules/settings/slo.py`), Configuration Migrations
   (`modules/settings/config_migrations.py`), والـrestore على مستوى المستأجر §164
   (`POST /settings/restore`).

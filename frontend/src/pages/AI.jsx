@@ -1,5 +1,5 @@
 import React from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Sparkles,
   ShieldCheck,
@@ -29,7 +29,6 @@ import {
 } from "@/lib/approvalPayload";
 import { api, apiCached, invalidateCache, peekCache } from "@/lib/api";
 import DialectCard from "@/components/settings/DialectCard";
-import AnalyticsAgentCard from "@/components/settings/AnalyticsAgentCard";
 import WorkspaceUnavailableNotice from "@/components/dashboard/WorkspaceUnavailableNotice";
 
 // A list, or nothing. The screen renders "loading"/"empty" from null; it must never hold a
@@ -473,7 +472,24 @@ export default function AI() {
       </div>
 
       <div className="mt-5">
-        <AnalyticsAgentCard />
+        {/* The analytics agent's four settings live in the Center now
+            (ai/analytics-agent) — this console only links there, so the same
+            value never has two editors. Phase 2: the partial editor card that
+            showed 3 of the 4 keys and silenced include_branches is gone. */}
+        <SectionCard
+          title={t("settings.ai.analyticsAgent.title")}
+          desc={t("settings.ai.analyticsAgent.desc")}
+          className="rounded-none border-0 bg-transparent"
+          bodyClassName="px-0 pt-3"
+          headerClassName="px-0 pt-0"
+        >
+          <Link to="/settings/ai/analytics-agent" className="font-medium text-primary hover:underline">
+            {t(
+              "settings.ai.analyticsAgent.editLink",
+              isAr ? "تعديل إعدادات وكيل التحليلات" : "Edit analytics agent settings",
+            )}
+          </Link>
+        </SectionCard>
       </div>
 
       <div className="mt-5">

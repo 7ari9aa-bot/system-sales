@@ -48,9 +48,13 @@ class TestRegistryExtensions:
             assert isinstance(defn.rollback_supported, bool), f"{key} missing rollback_supported"
 
     def test_customer_agent_domain_exists(self):
-        """The customer_agent domain is registered with its settings (§49)."""
+        """The customer_agent domain is registered with its settings (§49).
+
+        Seven keys: the dialect used to be the eighth, but it lives on the
+        tenant row now (Phase 2 — one dialect control, not two).
+        """
         keys = [k for k in REGISTRY if k.startswith("customer_agent.")]
-        assert len(keys) >= 8, f"expected ≥8 customer_agent keys, got {len(keys)}"
+        assert len(keys) == 7, f"expected 7 customer_agent keys, got {len(keys)}"
         for key in keys:
             defn = get_definition(key)
             assert defn.domain == "customer_agent"
@@ -67,11 +71,6 @@ class TestRegistryExtensions:
         defn = get_definition("customer_agent.enabled")
         assert defn.type == SettingType.BOOL
         assert defn.default is True
-
-    def test_customer_agent_dialect_has_allowed_values(self):
-        defn = get_definition("customer_agent.dialect")
-        assert defn.type == SettingType.ENUM
-        assert "egyptian" in defn.allowed_values
 
     def test_analytics_agent_min_confidence_has_bounds(self):
         defn = get_definition("analytics_agent.min_confidence")

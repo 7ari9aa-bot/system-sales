@@ -97,26 +97,34 @@ async def _should_lock(session, tenant_id: uuid.UUID, lock_start: datetime, now:
 
 
 async def _tenant_billing_config(session, tenant_id: uuid.UUID) -> dict:
-    """Read billing.currency and billing.notify_before_renewal_days via direct SQL.
+    """Read the renewal notice config: the tenant's currency + notice window.
 
-    Direct SQL avoids an import cycle (billing -> settings would grow the cyclic SCC).
+    The currency is the tenant's ONE currency — ``tenants.currency``, the
+    trading currency every money reader uses (Phase 2: the registry key
+    ``billing.currency`` is gone; it wrote a second value, read only here,
+    that could drift away from the currency the shop actually trades in while
+    the workspace page changed the real one with no approval). It is read
+    through ``core.tenancy`` like every other currency read. Only the notice
+    window still comes from the registry (direct SQL avoids an import cycle:
+    billing -> settings would grow the cyclic SCC).
     Returns the tenant's billing currency and how many days before renewal to notify.
     """
+    from app.core.tenancy import resolve_tenant_currency
+
+    currency = await resolve_tenant_currency(session, tenant_id)
     rows = (
         await session.execute(
             sa.text(
                 "SELECT key, value->'v' FROM tenant_settings "
-                "WHERE tenant_id = :t AND key IN ('billing.currency', "
+                "WHERE tenant_id = :t AND key IN ("
                 "'billing.notify_before_renewal_days') AND scope = 'tenant'"
             ),
             {"t": tenant_id},
         )
     ).all()
-    result = {"currency": "EGP", "notify_before_renewal_days": 7}
+    result = {"currency": currency, "notify_before_renewal_days": 7}
     for key, value in rows:
-        if key == "billing.currency" and isinstance(value, str):
-            result["currency"] = value
-        elif key == "billing.notify_before_renewal_days" and isinstance(value, (int, float)):
+        if key == "billing.notify_before_renewal_days" and isinstance(value, (int, float)):
             result["notify_before_renewal_days"] = int(value)
     return result
 

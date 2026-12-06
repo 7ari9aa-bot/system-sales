@@ -94,7 +94,6 @@
 | `notifications.low_stock_alert` | 2 | 0 | 1 | `app/modules/settings/presets.py:72` | منطق |
 | `notifications.order_received` | 4 | 0 | 2 | `app/modules/orders/service.py:831` | منطق |
 | `customer_agent.enabled` | 1 | 0 | 1 | `app/modules/ai/hooks.py:186` | منطق |
-| `customer_agent.dialect` | 1 | 0 | 0 | `app/modules/ai/hooks.py:505` | مخرج |
 | `customer_agent.formality` | 1 | 0 | 0 | `app/modules/ai/hooks.py:506` | مخرج |
 | `customer_agent.response_language` | 1 | 0 | 0 | `app/modules/ai/hooks.py:507` | مخرج |
 | `customer_agent.handoff_enabled` | 3 | 0 | 3 | `app/modules/ai/hooks.py:555` | منطق |
@@ -128,7 +127,6 @@
 | `security.audit_retention_days` | 2 | 0 | 1 | `app/modules/settings/router.py:519` | منطق |
 | `security.ip_allowlist` | 2 | 0 | 1 | `app/modules/identity/deps.py:209` | منطق |
 | `billing.auto_renew` | 1 | 0 | 1 | `app/modules/billing/services/trial_expiry.py:81` | منطق |
-| `billing.currency` | 2 | 0 | 2 | `app/modules/billing/services/trial_expiry.py:102` | منطق |
 | `billing.notify_before_renewal_days` | 2 | 0 | 2 | `app/modules/billing/services/trial_expiry.py:103` | منطق |
 | `notifications.quiet_hours_start` | 2 | 0 | 2 | `app/modules/notifications/digest.py:149` | منطق |
 | `notifications.quiet_hours_end` | 2 | 0 | 2 | `app/modules/notifications/digest.py:149` | منطق |
@@ -144,6 +142,6 @@
 - `einvoice.prices_include_vat` (`app/modules/pos/eta_adapter.py:67`) — حقل في `EtaSettings` بيدخل بناء حقل السعر في مستند ETA (شامل/غير شامل الضريبة).
 - `einvoice.default_payment_method` (`app/modules/pos/eta_adapter.py:68`) — حقل في `EtaSettings` بيدخل `payment.method` في المستند.
 - `einvoice.vat_category` (`app/modules/pos/eta_adapter.py:69`) — حقل في `EtaSettings` بيدخل تصنيف الضريبة في بند المستند.
-- `customer_agent.dialect` (`app/modules/ai/hooks.py:505`) — بيتبني منه توجيه أسلوب في برومبت وكيل العملاء (فصحى/مصري/خليجي/شامي) فالرد بيتغيّر لهجته.
+- `tenants.dialect` (عمود المستأجر، يقرأه `resolve_tenant_dialect` في `app/modules/ai/hooks.py`) — بيتبني منه توجيه أسلوب في برومبت وكيل العملاء (فصحى/مصري/خليجي/شامي) فالرد بيتغيّر لهجته. (Phase 2: كان مفتاح `customer_agent.dialect` في الـregistry يقرأ نفس التوجيه من مكان ثانٍ؛ أُزيل وبقي عمود المستأجر هو المصدر الوحيد.)
 - `customer_agent.formality` (`app/modules/ai/hooks.py:506`) — بيتبني منه توجيه درجة الرسمية في نفس البرومبت.
 - `customer_agent.response_language` (`app/modules/ai/hooks.py:507`) — بيتبني منه توجيه لغة الرد في نفس البرومبت.
