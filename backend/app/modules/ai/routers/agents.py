@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app.core.errors import NotFoundError
 from app.core.idempotency import IfMatch, apply_etag, apply_versioned_update
-from app.modules.ai.models import Agent
+from app.modules.ai.models import Agent, AgentVersion
 from app.modules.ai.routers._deps import (
     SettingsCtx,
     SettingsReadCtx,
@@ -251,6 +251,42 @@ async def update_agent(
 
     apply_etag(response, agent.version)
     return AgentDetailOut.model_validate(agent)
+
+
+@router.get("/agents/{agent_id}/versions", response_model=list[AgentVersionOut])
+async def list_agent_versions(
+    agent_id: uuid.UUID,
+    ctx: SettingsReadCtx,
+) -> list[AgentVersionOut]:
+    """List an agent's published versions, newest first.
+
+    Settings Phase 5 (G7): the settings page shows published-vs-draft state —
+    which version is live, when it was published, and what the saved row
+    changed since — and it can only do that by reading the versions the
+    publish endpoint mints. The list is empty, not an error, before the first
+    publish; an agent of another tenant reads as missing (the same WHERE
+    clause as the detail route). Settings:read gated like ``/prompt``: a
+    version carries the prompts, so it is not on the tenant-readable list
+    contract.
+    """
+    agent = (
+        await ctx.session.execute(
+            select(Agent).where(Agent.id == agent_id, Agent.tenant_id == ctx.tenant_id)
+        )
+    ).scalar_one_or_none()
+    if agent is None:
+        raise NotFoundError(f"agent {agent_id} not found")
+    rows = (
+        await ctx.session.execute(
+            select(AgentVersion)
+            .where(
+                AgentVersion.tenant_id == ctx.tenant_id,
+                AgentVersion.agent_id == agent_id,
+            )
+            .order_by(AgentVersion.version.desc())
+        )
+    ).scalars()
+    return [AgentVersionOut.model_validate(version) for version in rows]
 
 
 @router.post("/agents/{agent_id}/publish", status_code=201, response_model=AgentVersionOut)
