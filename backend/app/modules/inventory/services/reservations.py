@@ -7,7 +7,7 @@ from uuid import UUID
 from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.inventory.models import InventoryReservation
+from app.modules.inventory.models import InventoryMovement, InventoryReservation
 
 from ._common import _now, check_physical_settlement
 from .balances import BalanceServiceMixin
@@ -58,8 +58,21 @@ class InventoryReservationService:
 
         Rows already CONVERTED are skipped, so a retry never sells twice. CANCELLED rows are
         skipped too: the order was cancelled, so there is nothing to sell — converting one
-        used to sell its stock from on_hand anyway. An order with NO reservation rows at all
-        keeps the historical no-op (legacy orders predate the machinery).
+        used to sell its stock from on_hand anyway.
+
+        An order with NO reservation rows at all is a sale the shop never
+        held stock for: ``inventory.auto_reserve`` off (the physical-retail
+        preset, inherited by the apparel ground-shop preset) reserves
+        nothing at creation and nothing at confirmation, so no row exists
+        to convert — and the sale used to deduct nothing at all, while a
+        later return restocked its piece, growing the shelf by one per
+        sale+return (live on fihrist.world: 100 -> sell 1 -> return 1 = 101).
+        Such an order is deducted directly from its lines, through the same
+        settlement below (same FIFO cost, same ``out``/``sale`` movement
+        against the order, same short-stock refusal). The deduction is
+        guarded by the sale movement it writes: a second capture, a second
+        payment line, or a re-confirmation finds that movement and deducts
+        nothing again.
         """
         rows = (
             (
@@ -76,7 +89,9 @@ class InventoryReservationService:
             .all()
         )
         pending = [r for r in rows if r.status in ("ACTIVE", "EXPIRED")]
-        if not pending:
+        if not pending and rows:
+            # Rows exist but none is pending: already converted (a retry) or
+            # cancelled (nothing to sell). The reservation machinery owns it.
             return 0
 
         # Aggregate demand per (variant, warehouse): a group can mix an
@@ -89,13 +104,23 @@ class InventoryReservationService:
         demand: dict[tuple[UUID, UUID], int] = {}
         active_qty: dict[tuple[UUID, UUID], int] = {}
         active_ref: dict[tuple[UUID, UUID], InventoryReservation] = {}
-        for reservation in pending:
-            key = (reservation.variant_id, reservation.warehouse_id)
-            demand[key] = demand.get(key, 0) + reservation.quantity
-            if reservation.status == "ACTIVE":
-                active_qty[key] = active_qty.get(key, 0) + reservation.quantity
-                if key not in active_ref:
-                    active_ref[key] = reservation
+        if pending:
+            for reservation in pending:
+                key = (reservation.variant_id, reservation.warehouse_id)
+                demand[key] = demand.get(key, 0) + reservation.quantity
+                if reservation.status == "ACTIVE":
+                    active_qty[key] = active_qty.get(key, 0) + reservation.quantity
+                    if key not in active_ref:
+                        active_ref[key] = reservation
+        else:
+            # No reservation rows at all: deduct the order's lines directly.
+            # Nothing was ever held, so no hold is freed (active_qty stays
+            # empty) and no release row is written.
+            demand = await InventoryReservationService._unreserved_demand(
+                session, tenant_id, order_id
+            )
+            if not demand:
+                return 0
 
         # Variant-id order, like create_order's reserve loop: two concurrent
         # converts holding the same variants in opposite orders would
@@ -191,7 +216,62 @@ class InventoryReservationService:
                     quantity=quantity,
                 )
 
-        return len(pending)
+        return len(pending) or len(demand)
+
+    @staticmethod
+    async def _unreserved_demand(
+        session: AsyncSession, tenant_id: UUID, order_id: UUID
+    ) -> dict[tuple[UUID, UUID], int]:
+        """The (variant, warehouse) demand of an order that was never reserved.
+
+        Reads the order's lines and its warehouse from the orders tables with
+        raw SQL, the same pattern ``_order_channel`` uses below, so inventory
+        takes no new dependency on the orders module. Returns {} when the
+        order was already deducted (its ``out``/``sale`` movement exists) or
+        has no lines — in both cases there is nothing to settle.
+        """
+        already_sold = (
+            await session.execute(
+                select(InventoryMovement.id).where(
+                    InventoryMovement.tenant_id == tenant_id,
+                    InventoryMovement.reason == "sale",
+                    InventoryMovement.reference_type == "order",
+                    InventoryMovement.reference_id == order_id,
+                )
+            )
+        ).first()
+        if already_sold is not None:
+            return {}
+        warehouse_raw = (
+            await session.execute(
+                text(
+                    "SELECT extra->>'warehouse_id' FROM orders WHERE tenant_id = :tid AND id = :oid"
+                ),
+                {"tid": tenant_id, "oid": order_id},
+            )
+        ).scalar_one_or_none()
+        try:
+            warehouse_id = UUID(str(warehouse_raw)) if warehouse_raw else None
+        except ValueError:
+            warehouse_id = None
+        if warehouse_id is None:
+            warehouse_id = (await BalanceServiceMixin.get_default_warehouse(session, tenant_id)).id
+        lines = (
+            await session.execute(
+                text(
+                    "SELECT variant_id, quantity FROM order_items "
+                    "WHERE tenant_id = :tid AND order_id = :oid"
+                ),
+                {"tid": tenant_id, "oid": order_id},
+            )
+        ).all()
+        demand: dict[tuple[UUID, UUID], int] = {}
+        for variant_id, quantity in lines:
+            if variant_id is None or int(quantity or 0) <= 0:
+                continue
+            key = (variant_id, warehouse_id)
+            demand[key] = demand.get(key, 0) + int(quantity)
+        return demand
 
     @staticmethod
     async def cancel_for_order(session: AsyncSession, tenant_id: UUID, order_id: UUID) -> int:
