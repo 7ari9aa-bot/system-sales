@@ -12,21 +12,30 @@ vi.mock("./VoiceProvider", () => ({
     inactivePrompt: false,
     clearInactivePrompt: () => {},
     liveSince: Date.now() - 65_000,
+    elapsedSeconds: 65,
     setExpanded: () => {},
     endCall: () => {},
+    toggleCall: () => {},
+    transcript: [],
+    interim: null,
+    meter: null,
+    interruptedCall: null,
+    reconnectCall: () => {},
+    dismissInterruptedCall: () => {},
   }),
 }));
 
 import FloatingVoiceCall from "./FloatingVoiceCall";
 
 describe("floating voice call", () => {
-  it("shows the listening state with a mm:ss timer, and mute/expand/end controls", () => {
+  it("shows the circle with a compact panel: listening state, shared mm:ss timer, mute/expand/end", () => {
     const out = renderToStaticMarkup(
       <I18nProvider forceLang="ar">
         <FloatingVoiceCall />
       </I18nProvider>,
     );
-    expect(out).toContain('data-testid="floating-voice-call"');
+    expect(out).toContain('data-testid="floating-voice-circle"');
+    expect(out).toContain('data-testid="floating-voice-panel"');
     expect(out).toContain("يستمع…");
     expect(out).toContain("01:05");
     expect(out).toContain('data-testid="floating-voice-mute"');

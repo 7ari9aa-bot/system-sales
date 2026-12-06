@@ -35,6 +35,17 @@ a skipped migration test proves nothing, and the report must say so.
   ``kind='contact_sales'`` (country_code -> country, the rest mapped
   column-for-column) and the table is dropped; downgrade recreates the
   empty table and re-upgrade moves nothing.
+- 0520: a live starter tenant provisioned under the old promise (retail
+  inclusions + retail installations only) gains the ``ai.business_intelligence``
+  inclusion AND the active installation row on upgrade; downgrade to 0519
+  removes both; re-upgrade restores both. A deliberately deactivated
+  installation row is never reopened.
+- 0521: the cashier role is seeded for existing databases (owner /
+  manager / staff were planted by provision long ago, cashier never was,
+  so the default-role invite died with "unknown role: cashier"): the
+  role row lands with the provision seed's name/description and holds
+  exactly staff's live grants — never ``pos:override``; downgrade drops
+  the grants and the row, staff untouched; re-upgrade is a no-op.
 """
 
 from __future__ import annotations
@@ -708,3 +719,303 @@ async def test_0519_retires_public_leads_into_contact_leads(scratch_db) -> None:
     finally:
         await engine.dispose()
     assert count == 2
+
+
+async def _bi_rows(scratch_db: str, tenant_id: uuid.UUID) -> tuple[bool, bool]:
+    """(has BI inclusion, has BI installation) for one tenant."""
+    engine = create_async_engine(scratch_db, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.connect() as conn:
+            included = await conn.scalar(
+                text(
+                    "SELECT count(*) FROM plan_application_inclusions "
+                    "WHERE tenant_id = :t AND application_key = 'ai.business_intelligence'"
+                ),
+                {"t": tenant_id},
+            )
+            installed = await conn.scalar(
+                text(
+                    "SELECT count(*) FROM workspace_app_installations "
+                    "WHERE tenant_id = :t AND application_key = 'ai.business_intelligence'"
+                ),
+                {"t": tenant_id},
+            )
+        return included > 0, installed > 0
+    finally:
+        await engine.dispose()
+
+
+async def _role_permission_codes(url: str, role_code: str) -> set[str]:
+    """The permission codes one role holds (empty set: the role is absent)."""
+    engine = create_async_engine(url, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.connect() as conn:
+            rows = (
+                await conn.execute(
+                    text(
+                        "SELECT p.code FROM permissions p"
+                        " JOIN role_permissions rp ON rp.permission_id = p.id"
+                        " JOIN roles r ON r.id = rp.role_id"
+                        " WHERE r.code = :code"
+                    ),
+                    {"code": role_code},
+                )
+            ).all()
+            return {row[0] for row in rows}
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.timeout(900)
+async def test_0520_sales_assistant_reaches_live_starter_tenants(scratch_db) -> None:
+    """UX pass 1, bug 2: a live starter tenant provisioned before the ladder
+    change holds retail-only inclusions and installations, so the gate
+    refused the sales assistant as ``not_entitled``. fe2026120520 must
+    reconcile the inclusion rows AND install the application as active on
+    the tenant's workspace; downgrade removes both; re-upgrade restores
+    both — without reopening a workspace that deliberately deactivated it.
+    """
+    _alembic_ok(scratch_db, "upgrade", "fe2026120519")
+    tenant_id, workspace_id = uuid.uuid4(), uuid.uuid4()
+    # The plans table is seeded by provision.py, not by a migration: a scratch
+    # database from alembic alone holds basic/business (fe2026111203) and no
+    # starter. Seed the starter row from the same PLANS seed the app runs.
+    import importlib.util  # noqa: PLC0415
+    import json  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+
+    spec = importlib.util.spec_from_file_location(
+        "provision", Path(__file__).resolve().parent.parent / "scripts" / "provision.py"
+    )
+    provision = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(provision)
+    starter = next(p for p in provision.PLANS if p[0] == "starter")
+    engine = create_async_engine(scratch_db, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "INSERT INTO plans (id, code, name, price, currency, interval, "
+                    "features, is_active) VALUES "
+                    "(gen_random_uuid(), 'starter', :name, :price, 'EGP', 'month', "
+                    "CAST(:features AS jsonb), true)"
+                ),
+                {
+                    "name": starter[1],
+                    "price": starter[2],
+                    "features": json.dumps(starter[3]),
+                },
+            )
+            # The pre-fix tenant: a live starter trial, retail-only rights.
+            # Workspace first with a NULL tenant link (the two rows reference
+            # each other, like register does), tenant second, back-link third.
+            await conn.execute(
+                text(
+                    "INSERT INTO workspaces (id, tenant_id, name, slug, is_active, "
+                    "created_at, updated_at) VALUES "
+                    "(:w, NULL, 'Main', 'main', true, now(), now())"
+                ),
+                {"w": workspace_id},
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO tenants (id, slug, name, lifecycle_state, workspace_id) "
+                    "VALUES (:t, :s, 'Pre-fix shop', 'active', :w)"
+                ),
+                {"t": tenant_id, "s": f"prefix-{tenant_id.hex[:8]}", "w": workspace_id},
+            )
+            await conn.execute(
+                text("UPDATE workspaces SET tenant_id = :t WHERE id = :w"),
+                {"t": tenant_id, "w": workspace_id},
+            )
+            plan_id = await conn.scalar(text("SELECT id FROM plans WHERE code = 'starter'"))
+            assert plan_id is not None, "scratch DB at 0519 has no starter plan"
+            await conn.execute(
+                text(
+                    "INSERT INTO subscriptions (id, tenant_id, plan_id, status, "
+                    "current_period_start, current_period_end) VALUES "
+                    "(gen_random_uuid(), :t, :p, 'trialing', now(), now() + interval '14 days')"
+                ),
+                {"t": tenant_id, "p": plan_id},
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO plan_application_inclusions "
+                    "(id, tenant_id, plan_id, application_key, created_at, updated_at) "
+                    "SELECT gen_random_uuid(), :t, :p, key, now(), now() FROM unnest("
+                    "ARRAY['retail.core', 'retail.purchasing', 'retail.warehouse', "
+                    "'retail.inventory_advanced', 'customer.engagement']) AS key"
+                ),
+                {"t": tenant_id, "p": plan_id},
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO workspace_app_installations "
+                    "(id, tenant_id, workspace_id, application_key, state, is_active, "
+                    "installed_at) "
+                    "SELECT gen_random_uuid(), :t, :w, key, 'active', true, now() "
+                    "FROM unnest(ARRAY['retail.core', 'retail.purchasing', "
+                    "'retail.warehouse', 'retail.inventory_advanced', "
+                    "'customer.engagement']) AS key"
+                ),
+                {"t": tenant_id, "w": workspace_id},
+            )
+            # A second workspace that deliberately closed the assistant: the
+            # migration must not reopen it (nor count it as a catch-up).
+            closed_ws = uuid.uuid4()
+            await conn.execute(
+                text(
+                    "INSERT INTO workspaces (id, tenant_id, name, slug, is_active, "
+                    "created_at, updated_at) VALUES "
+                    "(:w, :t, 'Closed branch', 'closed', true, now(), now())"
+                ),
+                {"w": closed_ws, "t": tenant_id},
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO workspace_app_installations "
+                    "(id, tenant_id, workspace_id, application_key, state, is_active, "
+                    "installed_at) VALUES (gen_random_uuid(), :t, :w, "
+                    "'ai.business_intelligence', 'inactive', false, now())"
+                ),
+                {"t": tenant_id, "w": closed_ws},
+            )
+    finally:
+        await engine.dispose()
+    assert await _bi_rows(scratch_db, tenant_id) == (False, True), (
+        "the fixture must start with no inclusion and only the deliberately closed installation row"
+    )
+
+    _alembic_ok(scratch_db, "upgrade", "head")
+    assert await _bi_rows(scratch_db, tenant_id) == (True, True)
+    # The main workspace gained an ACTIVE installation; the closed one kept
+    # its deliberate 'inactive' row (one row per workspace, states differ).
+    engine = create_async_engine(scratch_db, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.connect() as conn:
+            states = (
+                (
+                    await conn.execute(
+                        text(
+                            "SELECT workspace_id, state FROM workspace_app_installations "
+                            "WHERE tenant_id = :t AND application_key = "
+                            "'ai.business_intelligence' ORDER BY workspace_id"
+                        ),
+                        {"t": tenant_id},
+                    )
+                )
+                .mappings()
+                .all()
+            )
+    finally:
+        await engine.dispose()
+    assert {(str(r["workspace_id"]), r["state"]) for r in states} == {
+        (str(workspace_id), "active"),
+        # The closed workspace's row is untouched by the upgrade.
+        (str(closed_ws), "inactive"),
+    }
+
+    _alembic_ok(scratch_db, "downgrade", "fe2026120519")
+    assert await _bi_rows(scratch_db, tenant_id) == (False, True), (
+        "downgrade removes the inclusion and the active installation, "
+        "but never the deliberately closed row"
+    )
+
+    _alembic_ok(scratch_db, "upgrade", "head")
+    assert await _bi_rows(scratch_db, tenant_id) == (True, True)
+
+
+async def test_0521_seeds_cashier_role_from_staff_grants(scratch_db) -> None:
+    """BUG-C at the migration layer: fe2026120521 seeds the cashier role
+    for databases provision seeded long ago.
+
+    No migration ever wrote the ``roles`` table — provision.py did — so
+    the fixture plants the three old roles and a small permission set
+    itself, the way production looks today: staff holds orders/customers,
+    never ``pos:override``. The upgrade must land the cashier row with
+    the provision seed's name/description and exactly staff's grants;
+    the downgrade must drop the grants and the row while staff's grants
+    survive; re-upgrade must restore the same set, no duplicates.
+    """
+    _alembic_ok(scratch_db, "upgrade", "fe2026120520")
+    assert await _role_permission_codes(scratch_db, "cashier") == set()
+
+    engine = create_async_engine(scratch_db, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.begin() as conn:
+            for code, name in (
+                ("owner", "Owner"),
+                ("manager", "Manager"),
+                ("staff", "Staff"),
+            ):
+                await conn.execute(
+                    text(
+                        "INSERT INTO roles (id, code, name, description)"
+                        " VALUES (gen_random_uuid(), :code, :name, '')"
+                        " ON CONFLICT (code) DO NOTHING"
+                    ),
+                    {"code": code, "name": name},
+                )
+            for code, resource, action in (
+                ("orders:read", "orders", "read"),
+                ("customers:read", "customers", "read"),
+                ("pos:override", "pos", "override"),
+            ):
+                await conn.execute(
+                    text(
+                        "INSERT INTO permissions (id, code, resource, action)"
+                        " VALUES (gen_random_uuid(), :code, :resource, :action)"
+                        " ON CONFLICT (code) DO NOTHING"
+                    ),
+                    {"code": code, "resource": resource, "action": action},
+                )
+            await conn.execute(
+                text(
+                    "INSERT INTO role_permissions (role_id, permission_id)"
+                    " SELECT r.id, p.id FROM roles r, permissions p"
+                    " WHERE r.code = 'staff' AND p.code IN ('orders:read', 'customers:read')"
+                    " ON CONFLICT DO NOTHING"
+                )
+            )
+    finally:
+        await engine.dispose()
+
+    _alembic_ok(scratch_db, "upgrade", "head")
+
+    engine = create_async_engine(scratch_db, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.connect() as conn:
+            row = (
+                (
+                    await conn.execute(
+                        text("SELECT name, description FROM roles WHERE code = 'cashier'")
+                    )
+                )
+                .mappings()
+                .one_or_none()
+            )
+    finally:
+        await engine.dispose()
+    assert row is not None
+    assert row["name"] == "Cashier"
+    assert row["description"].startswith("Frontline: point of sale")
+    assert await _role_permission_codes(scratch_db, "cashier") == {
+        "orders:read",
+        "customers:read",
+    }
+
+    # Downgrade drops the grants and the row; staff keeps its grants.
+    _alembic_ok(scratch_db, "downgrade", "fe2026120520")
+    assert await _role_permission_codes(scratch_db, "cashier") == set()
+    assert await _role_permission_codes(scratch_db, "staff") == {
+        "orders:read",
+        "customers:read",
+    }
+
+    # Re-upgrade restores the same set — no duplicate grants (the
+    # role_permissions PK would reject them, so the count pins it).
+    _alembic_ok(scratch_db, "upgrade", "head")
+    assert await _role_permission_codes(scratch_db, "cashier") == {
+        "orders:read",
+        "customers:read",
+    }

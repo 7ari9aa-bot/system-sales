@@ -150,6 +150,11 @@ class SettingDef:
     min_value: float | None = None
     max_value: float | None = None
     max_length: int | None = None
+    # Which control the Settings Center renders for this key. None = the control implied by
+    # ``type`` (a switch for bool, a dropdown for enum, a text box for string). ``"color"``
+    # renders a native colour picker plus the HEX text, so a colour setting is picked, not
+    # typed blind: ``organization.brand_color`` showed an empty text box with no picker.
+    widget: str | None = None
     # For ``list`` type: validate each item. ``item_type`` is a SettingType that
     # each element must satisfy (STRING, NUMBER, ENUM).  ``item_validator`` is an
     # optional callable that receives one element and raises ``ValueError`` on
@@ -346,6 +351,22 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         "business.vertical",  # core/shop_type.py::choose_vertical
         "business.setup_state",  # core/activity_setup.py::read_state
         "business.type",  # core/shop_type.py::choose_vertical (derived from vertical)
+        # The eight capability switches. They ARE read — ``capabilities.shop_capabilities``
+        # (called from pos/service.py, inventory/services/expiry.py and
+        # applications/repository.py) resolves each ``capability.<name>`` through
+        # ``capability_enabled`` — but the reader builds the key with an f-string, so the
+        # literal-string guard in tests/test_settings_enforced_keys.py cannot see them
+        # (settings-map D16). Without this entry ``SettingDef.enforced`` is False and the
+        # Settings Center renders every capability switch disabled, which is what a shop
+        # owner saw on the business-profile page: toggles that could not be changed.
+        "capability.variant_matrix",  # settings/capabilities.py::shop_capabilities
+        "capability.lot_expiry",  # settings/capabilities.py::shop_capabilities
+        "capability.fefo_picking",  # settings/capabilities.py::shop_capabilities
+        "capability.prescription_required",  # settings/capabilities.py::shop_capabilities
+        "capability.modifiers",  # settings/capabilities.py::shop_capabilities
+        "capability.recipe_bom",  # settings/capabilities.py::shop_capabilities
+        "capability.serial_tracking",  # settings/capabilities.py::shop_capabilities
+        "capability.weight_scale",  # settings/capabilities.py::shop_capabilities
         "reports.managers_see_profit",  # core/profit_report.py::_ProfitGate
         "business.terms_accepted_at",  # identity/services/auth.py::_record_signup_choices (record)
         "business.trade_name",  # pos/receipt_settings.py + pos/eta_adapter.py::_seller
@@ -2146,6 +2167,7 @@ _reg(
         default="",
         scopes=(Scope.TENANT,),
         max_length=7,
+        widget="color",
         label_ar="لون العلامة التجارية",
         label_en="Brand Color",
         description_ar="لون رئيسي للعلامة (كود HEX مثل #2563EB). يظهر في الواجهة والإيصالات.",
@@ -2314,7 +2336,7 @@ _reg(
         type=SettingType.ENUM,
         default="cashier",
         scopes=(Scope.TENANT,),
-        allowed_values=("cashier", "manager", "admin"),
+        allowed_values=("cashier", "staff", "manager"),
         label_ar="دور العضو الجديد الافتراضي",
         label_en="Default Role for New Members",
         description_ar="الدور الذي يُسند تلقائياً لعضو فريق جديد عند دعوته.",
@@ -2463,15 +2485,32 @@ _reg(
         key="billing.auto_renew",
         domain="billing",
         type=SettingType.BOOL,
-        default=True,
+        # Off unless the owner explicitly opts in. The old default (True) made
+        # every fresh trial render auto-renew ON while the billing page said
+        # "trial ends — no auto-charge" — and the trial-expiry sweep locks
+        # exactly the tenant with no stored choice, so the ON was never real.
+        # During a trial, ON means the account stays open when the trial ends
+        # instead of locking; there is never an automatic charge, because no
+        # payment method is configured.
+        default=False,
         scopes=(Scope.TENANT,),
         audit=True,
         sensitivity=Sensitivity.SENSITIVE,
         apply_mode=ApplyMode.APPROVAL_REQUIRED,
         label_ar="التجديد التلقائي للاشتراك",
         label_en="Auto-Renew Subscription",
-        description_ar="تجديد الاشتراك تلقائياً عند انتهاء الفترة الحالية.",
-        description_en="Automatically renew the subscription when the current period ends.",
+        description_ar=(
+            "تجديد الاشتراك تلقائياً عند انتهاء الفترة الحالية. "
+            "لا يُفعَّل إلا باختيار صريح منك: أثناء التجربة يعني التفعيل بقاء "
+            "الحساب مفتوحاً عند انتهائها بدل قفله، ولا يوجد خصم تلقائي أبداً — "
+            "لا توجد وسيلة دفع مضبوطة."
+        ),
+        description_en=(
+            "Automatically renew the subscription when the current period ends. "
+            "Only an explicit opt-in counts: during a trial, turning it on keeps "
+            "the account open when the trial ends instead of locking it, and "
+            "there is never an automatic charge — no payment method is configured."
+        ),
     )
 )
 _reg(

@@ -7,14 +7,18 @@ const draw = (def, value) => renderToStaticMarkup(<TeamField def={def} value={va
 
 describe("team policies card", () => {
   it("the default role is a dropdown of exactly the three roles the server accepts", () => {
+    // One naming system: the options are the seeded roles, labelled exactly
+    // as the roles page labels them (members.role.*) — manager is مشرف, and
+    // "admin" names no role at all, so it is not offered.
     const html = draw(
-      { ...base, key: "team.default_role", type: "enum", default: "cashier", allowed_values: ["cashier", "manager", "admin"] },
+      { ...base, key: "team.default_role", type: "enum", default: "cashier", allowed_values: ["cashier", "staff", "manager"] },
       "manager",
     );
     expect(html).toContain("<select");
     expect(html).toContain("كاشير");
-    expect(html).toContain("مدير");
-    expect(html).toContain("مسؤول");
+    expect(html).toContain("موظف");
+    expect(html).toContain("مشرف");
+    expect(html).not.toContain("مسؤول");
     expect(html).toMatch(/<option value="manager" selected/);
   });
 
@@ -66,6 +70,16 @@ describe("team policies card", () => {
   it("an unknown role prints as itself instead of crashing the row", () => {
     expect(roleLabel("cashier", false)).toBe("Cashier");
     expect(roleLabel("owner", false)).toBe("owner");
+    // "admin" is not a seeded role: it gets no translated label.
+    expect(roleLabel("admin", true)).toBe("admin");
+    expect(roleLabel("admin", false)).toBe("admin");
+  });
+
+  it("the dropdown labels match the roles page in both languages", () => {
+    expect(roleLabel("cashier", true)).toBe("كاشير");
+    expect(roleLabel("staff", true)).toBe("موظف");
+    expect(roleLabel("manager", true)).toBe("مشرف");
+    expect(roleLabel("manager", false)).toBe("Manager");
   });
 });
 

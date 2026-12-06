@@ -12,9 +12,14 @@
  *  console at the bottom.
  *
  *  Saving is verified, not assumed: after a PATCH the page re-reads the agent
- *  and checks the fields it sent came back. Until the backend lands the new
- *  agent-config fields, the page says so up top and the Save buttons stay
- *  disabled, instead of pretending a save persisted.
+ *  and checks the fields it sent came back. If the server ever stops carrying
+ *  the new agent-config fields, the page says so up top and the Save buttons
+ *  stay disabled, instead of pretending a save persisted.
+ *
+ *  Saving is not publishing: the runtime executes the PUBLISHED version, not
+ *  the live row, so a saved edit changes nothing until the owner publishes
+ *  it — the Publish bar above the sections does that, and stays disabled
+ *  while edits are unsaved (publishing would snapshot the pre-edit row).
  *
  *  Unsaved work is visible, not silent: each section reports its dirtiness
  *  (draft ≠ last-saved server row) up to this page, which dots the dirty
@@ -36,11 +41,13 @@ import {
   loadVoices,
   matchesSubset,
   patchAgent,
+  publishAgent,
   supportsAgentConfig,
 } from "@/lib/agentSettings";
 import { voiceById } from "@/voice/voiceCatalog";
 import IdentitySection from "@/components/settings/agents/IdentitySection";
 import PersonalitySection from "@/components/settings/agents/PersonalitySection";
+import PublishBar from "@/components/settings/agents/PublishBar";
 import VoiceSection from "@/components/settings/agents/VoiceSection";
 import MemorySection from "@/components/settings/agents/MemorySection";
 import BehaviourSection from "@/components/settings/agents/BehaviourSection";
@@ -109,6 +116,32 @@ export default function AgentSettings() {
 
   const canSave = agents !== null && supportsAgentConfig(agents);
   const agent = agentByKind(agents ?? [], AGENT_KINDS[tab]);
+
+  // Publishing, per agent: saved is not live until published, so the page
+  // carries its own Publish button (the runtime executes the published
+  // version, not the live row). The published version is remembered per
+  // agent id so a tab switch keeps it; the error is cleared on every
+  // attempt and on every tab switch, so a stale failure never follows the
+  // owner onto the other agent.
+  const [publishing, setPublishing] = React.useState(false);
+  const [publishError, setPublishError] = React.useState("");
+  const [publishedByAgent, setPublishedByAgent] = React.useState({});
+  React.useEffect(() => {
+    setPublishError("");
+  }, [tab]);
+  const publish = React.useCallback(async () => {
+    if (!agent || publishing) return;
+    setPublishing(true);
+    setPublishError("");
+    try {
+      const version = await publishAgent(api, agent);
+      setPublishedByAgent((cur) => ({ ...cur, [agent.id]: version?.version ?? null }));
+    } catch (err) {
+      setPublishError(err?.message || "");
+    } finally {
+      setPublishing(false);
+    }
+  }, [agent, publishing]);
 
   const saveSection = async (body) => {
     if (!agent) throw new Error(t("agentSettings.noAgent"));
@@ -206,6 +239,13 @@ export default function AgentSettings() {
             </div>
           ) : (
             <>
+              <PublishBar
+                dirty={agentDirty(agent?.id)}
+                publishing={publishing}
+                publishedVersion={publishedByAgent[agent?.id] ?? null}
+                publishError={publishError}
+                onPublish={publish}
+              />
               <IdentitySection agent={agent} canSave={canSave} onSave={saveSection} onDirtyChange={reportDirty} />
               <PersonalitySection
                 agent={agent}

@@ -117,14 +117,22 @@ export function useHeldCount(sessionId, enabled) {
   });
 }
 
+/** The queries a shift open or close must refresh: the shifts ledger, the shift state,
+ * the open choice — and the cashier's working session. That query caches for 60s, so
+ * without this the cashier kept showing "لم يتم تجهيز الكاشير بعد" after the day was
+ * started on the shifts page, until a full reload. */
+export function refreshShiftQueries(qc) {
+  return Promise.all([
+    qc.invalidateQueries({ queryKey: SHIFTS_KEY }),
+    qc.invalidateQueries({ queryKey: SHIFT_STATE_KEY }),
+    qc.invalidateQueries({ queryKey: OPEN_CHOICE_KEY }), // the Start Day button follows the free registers
+    qc.invalidateQueries({ queryKey: WORKING_SESSION_KEY }), // the cashier gate reads this, not the shifts list
+  ]);
+}
+
 function useRefresh() {
   const qc = useQueryClient();
-  return () =>
-    Promise.all([
-      qc.invalidateQueries({ queryKey: SHIFTS_KEY }),
-      qc.invalidateQueries({ queryKey: SHIFT_STATE_KEY }),
-      qc.invalidateQueries({ queryKey: OPEN_CHOICE_KEY }), // the Start Day button follows the free registers
-    ]);
+  return () => refreshShiftQueries(qc);
 }
 
 const NONE_TEXT = {

@@ -26,9 +26,10 @@ export default function ReturnHeaderBar({ number, employee, title = "تسجيل 
       </div>
 
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
-        <span className="num font-semibold text-foreground">
-          {dayLabel} {timeLabel}
-        </span>
+        {/* Date and time are separate elements with a flex gap: a bare space between the
+            Latin-digit date and time collapses visually in this RTL layout. */}
+        <span className="num font-semibold text-foreground">{dayLabel}</span>
+        <span className="num font-semibold text-foreground">{timeLabel}</span>
         <span aria-hidden="true">|</span>
         <span className="font-semibold text-foreground">{employee}</span>
       </div>

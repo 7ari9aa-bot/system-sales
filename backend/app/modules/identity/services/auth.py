@@ -5,6 +5,7 @@ Extracted from the original monolithic service.py.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import secrets
@@ -424,8 +425,6 @@ class AuthService:
         finally:
             reset_current_scope(scope_token)
         if sector or branches:
-            import json
-
             ts_now = _now()
             sec_val = sector.strip().lower() if sector else None
             upsert_setting_sql = """
@@ -477,7 +476,34 @@ class AuthService:
                         "now": ts_now,
                     },
                 )
-            await session.flush()
+        # The brand name starts as the store name the owner typed at signup. The
+        # brand-identity page reads ``business.trade_name`` and nothing ever wrote it, so a
+        # new shop opened that page to an empty field even though the store name was
+        # registered. Seeded here — for every registration, not only when a sector or
+        # branch count was given — so the receipt, the e-invoice seller and the page all
+        # read the name the owner already gave. The owner can still change it later; the
+        # upsert only fills the first value.
+        await session.execute(
+            sa.text(
+                """
+                INSERT INTO tenant_settings (
+                    id, tenant_id, key, scope, scope_id, value, updated_at
+                ) VALUES (
+                    :id, :tenant_id, :key, 'tenant', NULL, CAST(:value AS jsonb), :now
+                )
+                ON CONFLICT (tenant_id, key, scope, scope_id)
+                DO NOTHING
+                """
+            ),
+            {
+                "id": uuid.uuid4(),
+                "tenant_id": tenant.id,
+                "key": "business.trade_name",
+                "value": json.dumps({"v": tenant_name}),
+                "now": _now(),
+            },
+        )
+        await session.flush()
         if offer_activity_setup or terms_accepted is True:
             from app.core.tenancy import dispatch_signup_choices_hooks
 

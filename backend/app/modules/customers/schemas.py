@@ -275,6 +275,10 @@ class Customer360Profile(BaseModel):
 
 class Customer360Order(BaseModel):
     id: UUID
+    # The DISPLAY number: the till receipt number (POS-2026-0001) when the order
+    # went through the POS, else the order's own number. The receipt number is
+    # what the receipt shows and what the owner searches by; showing the
+    # internal ORD- number here gave one order two numbers.
     number: str
     status: str
     currency: str | None = None
@@ -283,6 +287,20 @@ class Customer360Order(BaseModel):
     )
     channel: str | None = None
     placed_at: str | None = None
+    created_at: str | None = None
+
+
+class Customer360Return(BaseModel):
+    """One POS return receipt (``POS-RET-…``) on this customer's order."""
+
+    id: UUID
+    number: str
+    order_id: UUID
+    order_number: str = Field(
+        description="Display number of the original order — the till receipt number "
+        "when it has one, else the order's own number (same rule as Customer360Order)."
+    )
+    amount: str = Field(description="str(Decimal) (§47) — what the return refunded.")
     created_at: str | None = None
 
 
@@ -365,6 +383,7 @@ class Customer360(BaseModel):
     addresses: list[AddressOut]
     notes: list[NoteOut]
     orders: list[Customer360Order]
+    returns: list[Customer360Return]
     conversations: list[Customer360Conversation]
     tasks: list[Customer360Task]
     payments: Customer360Payments

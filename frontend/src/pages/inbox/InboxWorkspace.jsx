@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Search } from "lucide-react";
 import ChannelSwitcher from "@/components/inbox/ChannelSwitcher";
 import ChannelChat from "@/components/inbox/ChannelChat";
@@ -300,7 +300,10 @@ export default function InboxWorkspace({ embedded = false }) {
           )}
           {channelStatus && connectedCount === 0 && (
             <p className="shrink-0 border-t border-border px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
-              {t("inbox.noConnectedChannels", "Connect a channel in Settings → Channels to start receiving messages.")}
+              {t("inbox.noConnectedChannels", "No channel connected yet — to start receiving messages, connect a channel from the Channels settings:")}{" "}
+              <Link to="/settings/channels" className="font-medium text-primary hover:underline">
+                {t("inbox.connectChannel", "Connect a channel")}
+              </Link>
             </p>
           )}
         </div>

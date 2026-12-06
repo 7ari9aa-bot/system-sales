@@ -17,7 +17,8 @@ Each cell's verdict is the status the API actually answers:
 Service layer — ``TenantService.invite`` called directly. This is the only way
 to reach the strict-outrank invariant for inviters the HTTP RBAC gate hides:
 manager and staff hold no ``settings:write`` (provision.py ROLE_MATRIX), so
-their hierarchy cells are unreachable through the route. Unknown inviter ranks
+their hierarchy cells are unreachable through the route — cashier, the other
+rank-1 frontline role, is in the same position. Unknown inviter ranks
 ("ghost") fail CLOSED there — an inviter whose role cannot be placed outranks
 nothing.
 
@@ -50,9 +51,9 @@ PROVISION_PATH = BACKEND / "scripts" / "provision.py"
 
 #: The invited role codes exercised by both layers: every seeded role plus one
 #: provably-unknown code (the fail-closed column).
-_INVITED_ROLES = ("owner", "manager", "staff", "superwizard")
+_INVITED_ROLES = ("owner", "manager", "staff", "cashier", "superwizard")
 
-_SERVICE_INVITERS = ("owner", "manager", "staff", "ghost", "platform_admin")
+_SERVICE_INVITERS = ("owner", "manager", "staff", "cashier", "ghost", "platform_admin")
 
 # (inviter, invited) -> verdict, service layer. EVERY cell has one verdict:
 #   allow         — a pending invitation is created
@@ -60,38 +61,49 @@ _SERVICE_INVITERS = ("owner", "manager", "staff", "ghost", "platform_admin")
 #                   owner invitations / unknown inviter rank, fail closed)
 #   unknown_role  — ValidationError: the invited code resolves to no role
 SERVICE_INVITE_MATRIX: dict[tuple[str, str], str] = {
-    # owner (rank 3): strictly outranks manager and staff; owner invitations
+    # owner (rank 3): strictly outranks manager, staff and cashier; owner invitations
     # are platform-admin-only, so a peer-owner invite is refused.
     ("owner", "owner"): "deny",
     ("owner", "manager"): "allow",
     ("owner", "staff"): "allow",
-    # manager (rank 2): strictly outranks staff only; equal rank refuses.
+    ("owner", "cashier"): "allow",
+    # manager (rank 2): strictly outranks staff and cashier only; equal rank refuses.
     ("manager", "owner"): "deny",
     ("manager", "manager"): "deny",
     ("manager", "staff"): "allow",
+    ("manager", "cashier"): "allow",
     # staff (rank 1): outranks nobody.
     ("staff", "owner"): "deny",
     ("staff", "manager"): "deny",
     ("staff", "staff"): "deny",
+    ("staff", "cashier"): "deny",
+    # cashier (rank 1, peer of staff): outranks nobody.
+    ("cashier", "owner"): "deny",
+    ("cashier", "manager"): "deny",
+    ("cashier", "staff"): "deny",
+    ("cashier", "cashier"): "deny",
     # ghost: a rank the table cannot place — fails CLOSED on every invite.
     ("ghost", "owner"): "deny",
     ("ghost", "manager"): "deny",
     ("ghost", "staff"): "deny",
+    ("ghost", "cashier"): "deny",
     # platform admin: the §146/§147 authority — the one inviter allowed to
     # mint an owner, so it outranks everything seeded.
     ("platform_admin", "owner"): "allow",
     ("platform_admin", "manager"): "allow",
     ("platform_admin", "staff"): "allow",
+    ("platform_admin", "cashier"): "allow",
     # unknown invited code: role resolution precedes the hierarchy check for
     # every inviter — nothing can mint a role that does not exist.
     ("owner", "superwizard"): "unknown_role",
     ("manager", "superwizard"): "unknown_role",
     ("staff", "superwizard"): "unknown_role",
+    ("cashier", "superwizard"): "unknown_role",
     ("ghost", "superwizard"): "unknown_role",
     ("platform_admin", "superwizard"): "unknown_role",
 }
 
-_HTTP_ACTORS = ("anonymous", "staff", "manager", "owner", "platform_admin")
+_HTTP_ACTORS = ("anonymous", "staff", "manager", "cashier", "owner", "platform_admin")
 
 # (actor, invited) -> the status POST /tenants/{id}/invitations must answer.
 # EVERY cell has a verdict. The RBAC gate fires before the hierarchy: manager
@@ -101,19 +113,25 @@ _HTTP_ACTORS = ("anonymous", "staff", "manager", "owner", "platform_admin")
 HTTP_INVITE_MATRIX: dict[tuple[str, str], int] = {
     # No credentials → no tenant context → refused outright.
     **{(actor, invited): 403 for actor in ("anonymous",) for invited in _INVITED_ROLES},
-    # RBAC gate: neither staff nor manager holds settings:write.
-    **{(actor, invited): 403 for actor in ("staff", "manager") for invited in _INVITED_ROLES},
+    # RBAC gate: neither staff, cashier nor manager holds settings:write.
+    **{
+        (actor, invited): 403
+        for actor in ("staff", "manager", "cashier")
+        for invited in _INVITED_ROLES
+    },
     # Owner (settings:write, rank 3): peer-owner refused, below-rank allowed,
     # unknown role is the documented 400.
     ("owner", "owner"): 403,
     ("owner", "manager"): 201,
     ("owner", "staff"): 201,
+    ("owner", "cashier"): 201,
     ("owner", "superwizard"): 400,
     # DB-verified platform admin: owner invitations allowed, below-rank too,
     # unknown role still a 400 (resolution precedes hierarchy for everyone).
     ("platform_admin", "owner"): 201,
     ("platform_admin", "manager"): 201,
     ("platform_admin", "staff"): 201,
+    ("platform_admin", "cashier"): 201,
     ("platform_admin", "superwizard"): 400,
 }
 
@@ -138,7 +156,7 @@ def _provisioned_role_codes() -> set[str]:
 
 
 def test_the_service_matrix_covers_every_inviter_and_invited_exactly_once() -> None:
-    """20 cells: 5 inviters x 4 invited roles, each once, verdicts in vocabulary.
+    """30 cells: 6 inviters x 5 invited roles, each once, verdicts in vocabulary.
 
     The inviter set is every seeded role plus the platform admin and the
     unknown rank; the invited set is every seeded role plus one provably
@@ -147,7 +165,7 @@ def test_the_service_matrix_covers_every_inviter_and_invited_exactly_once() -> N
     the strict-outrank rule this matrix pins.
     """
     seeded = _provisioned_role_codes()
-    assert seeded == {"owner", "manager", "staff"}
+    assert seeded == {"owner", "manager", "staff", "cashier"}
     assert set(TenantService._ROLE_RANK) == seeded, (
         "TenantService._ROLE_RANK no longer mirrors provision.py's ROLES — "
         "extend the matrix with the new rank before seeding it"
@@ -166,7 +184,7 @@ def test_the_service_matrix_covers_every_inviter_and_invited_exactly_once() -> N
 
 
 def test_the_http_matrix_covers_every_actor_and_invited_exactly_once() -> None:
-    """20 cells: 5 actor kinds x 4 invited roles, verdicts in {201, 400, 403}.
+    """30 cells: 6 actor kinds x 5 invited roles, verdicts in {201, 400, 403}.
 
     The actor set is every seeded role reachable through the route plus the
     platform admin and the anonymous caller — the same actor vocabulary the
@@ -423,3 +441,51 @@ async def test_accept_binds_the_invitation_role_verbatim(db, tenant_ctx) -> None
     assert accepted.status == "accepted"
     # The invitation-born account is born verified (inbox proof via the token).
     assert user.email_verified is True
+
+
+async def test_invite_without_role_defaults_to_cashier(db, tenant_ctx) -> None:
+    """BUG-C: inviting without an explicit role lands on the cashier role.
+
+    ``team.default_role`` defaults to "cashier" in the registry, but no cashier
+    role was seeded, so the invite failed with ValidationError("unknown role:
+    cashier"). The cashier holds exactly the staff permission set (the till
+    runs on orders/customers) and never ``pos:override``, which stays
+    manager-only.
+    """
+    invitation = await TenantService.invite(
+        db,
+        tenant_id=tenant_ctx.tenant_id,
+        email=f"cashier-{uuid.uuid4().hex[:10]}@test.local",
+        role_code=None,
+        invited_by=tenant_ctx.user.id,
+        inviter_role_code="owner",
+    )
+    assert invitation.status == "pending"
+    cashier_role = (await db.execute(select(Role).where(Role.code == "cashier"))).scalar_one()
+    assert invitation.role_id == cashier_role.id
+    cashier_perms = await _db_permission_codes(db, "cashier")
+    assert cashier_perms == await _db_permission_codes(db, "staff")
+    assert "pos:override" not in cashier_perms
+
+
+async def test_invitation_appears_in_list_right_after_create(
+    db, tenant_ctx, app_sessions_on_test_connection
+) -> None:
+    """The invitations table's refresh contract: a created invite is listed by
+    GET /invitations immediately, with no reload in between (round-2 UX: the
+    row only appeared after a manual reload)."""
+    email = f"listed-{uuid.uuid4().hex[:10]}@matrix-test.com"
+    ctx = await _matrix_ctx(db, tenant_ctx, "owner")
+    app = _matrix_app(db, tenant_ctx, ctx)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        created = await client.post(
+            f"/api/v1/tenants/{tenant_ctx.tenant_id}/invitations",
+            json={"email": email, "role_code": "staff"},
+        )
+        assert created.status_code == 201, created.text
+        listed = await client.get("/api/v1/invitations")
+        assert listed.status_code == 200, listed.text
+        rows = listed.json()
+        assert isinstance(rows, list)
+        assert any(row["email"] == email for row in rows)

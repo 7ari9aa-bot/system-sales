@@ -19,13 +19,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import create_app
+from app.modules.catalog.models import Product, ProductVariant
 from app.modules.customers.models import CustomerEvent
 from app.modules.customers.service import CustomerService
 from app.modules.customers.timeline import Customer360Service
 from app.modules.errors import NotFoundError
+from app.modules.inventory.models import Warehouse
 from app.modules.operations.models import Task
 from app.modules.orders.models import Order, OrderPayment, Refund
 from app.modules.orders.service import OrderService
+from app.modules.pos.models import PosReceipt, PosRegister, PosReturnLine, PosSession
 
 BASE = datetime(2026, 1, 1, 9, 0, tzinfo=UTC)
 
@@ -109,6 +112,107 @@ async def _payment(
     db.add(payment)
     await db.flush()
     return payment
+
+
+async def _till(db: AsyncSession, tenant_id: uuid.UUID) -> PosSession:
+    """An open shift to hang till receipts on (warehouse → register → session)."""
+    warehouse = Warehouse(tenant_id=tenant_id, name="Main", code=f"W{uuid.uuid4().hex[:4]}")
+    db.add(warehouse)
+    await db.flush()
+    register = PosRegister(
+        tenant_id=tenant_id,
+        name="Till",
+        code=f"R{uuid.uuid4().hex[:4]}",
+        warehouse_id=warehouse.id,
+    )
+    db.add(register)
+    await db.flush()
+    session = PosSession(
+        tenant_id=tenant_id,
+        register_id=register.id,
+        status="OPEN",
+        opening_float=Decimal("0"),
+        opened_at=_at(0),
+    )
+    db.add(session)
+    await db.flush()
+    return session
+
+
+async def _pos_sale(
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    session: PosSession,
+    customer_id: uuid.UUID,
+    *,
+    minutes: int,
+    total: str = "450.00",
+    pos_number: str = "POS-2026-0001",
+) -> tuple[Order, PosReceipt]:
+    """A till sale: the order keeps its internal ORD- number, the receipt carries
+    the POS number the owner actually sees and searches by."""
+    order = await _order(db, tenant_id, customer_id, minutes=minutes, total=total)
+    receipt = PosReceipt(
+        tenant_id=tenant_id,
+        order_id=order.id,
+        session_id=session.id,
+        number=pos_number,
+        kind="sale",
+        issued_at=_at(minutes),
+    )
+    db.add(receipt)
+    await db.flush()
+    return order, receipt
+
+
+async def _pos_return(
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    session: PosSession,
+    order: Order,
+    *,
+    minutes: int,
+    amount: str = "450.00",
+    ret_number: str = "POS-RET-2026-0001",
+) -> PosReceipt:
+    """A till return: its own POS-RET receipt plus one return line refunding the
+    full sale, the way the POS return flow writes it."""
+    product = Product(
+        tenant_id=tenant_id, title="P", slug=f"p-{uuid.uuid4().hex[:8]}", status="active"
+    )
+    db.add(product)
+    await db.flush()
+    variant = ProductVariant(
+        tenant_id=tenant_id,
+        product_id=product.id,
+        sku=f"S{uuid.uuid4().hex[:6]}",
+        price=Decimal(amount),
+    )
+    db.add(variant)
+    await db.flush()
+    receipt = PosReceipt(
+        tenant_id=tenant_id,
+        order_id=order.id,
+        session_id=session.id,
+        number=ret_number,
+        kind="return",
+        issued_at=_at(minutes),
+    )
+    db.add(receipt)
+    await db.flush()
+    db.add(
+        PosReturnLine(
+            tenant_id=tenant_id,
+            receipt_id=receipt.id,
+            order_id=order.id,
+            variant_id=variant.id,
+            quantity=1,
+            unit_price=Decimal(amount),
+            refund_total=Decimal(amount),
+        )
+    )
+    await db.flush()
+    return receipt
 
 
 # ------------------------------------------------------------ list_events --
@@ -448,3 +552,92 @@ async def test_360_orders_total_counts_only_committed_orders(db: AsyncSession, t
     assert len(record["orders"]) == 4  # history still lists every order
     assert record["stats"]["orders_total"] == 1
     assert Decimal(record["payments"]["orders_total"]) == Decimal("100.00")
+
+
+# ------------------------------------------------- B12: one order number ---
+
+
+async def test_360_order_shows_the_pos_receipt_number(db: AsyncSession, tenant_ctx):
+    """One order number everywhere: the till receipt number is what the receipt
+    shows and what the owner searches by, so the customer record must carry it
+    — not the internal ORD- number the order was created with. The underlying
+    order id is untouched."""
+    tenant_id = tenant_ctx.tenant_id
+    customer = await _customer(db, tenant_id)
+    session = await _till(db, tenant_id)
+    order, _receipt = await _pos_sale(db, tenant_id, session, customer.id, minutes=10)
+
+    record = await Customer360Service.build(db, tenant_id, customer.id)
+
+    assert order.number.startswith("ORD-")
+    assert [o["number"] for o in record["orders"]] == ["POS-2026-0001"]
+    assert record["orders"][0]["id"] == str(order.id)
+    # The timeline names the order by the same number the history tab shows.
+    order_entries = [e for e in record["timeline"] if e["kind"] == "order"]
+    assert [e["title"] for e in order_entries] == ["POS-2026-0001"]
+
+
+async def test_360_order_without_a_receipt_keeps_its_own_number(db: AsyncSession, tenant_ctx):
+    """An order that never went through the till (chat, website) has no receipt
+    number — its own number is the only one there is, so it stays."""
+    tenant_id = tenant_ctx.tenant_id
+    customer = await _customer(db, tenant_id)
+    order = await _order(db, tenant_id, customer.id, minutes=10)
+
+    record = await Customer360Service.build(db, tenant_id, customer.id)
+
+    assert [o["number"] for o in record["orders"]] == [order.number]
+
+
+async def test_360_lists_pos_returns_with_gross_and_net_split(db: AsyncSession, tenant_ctx):
+    """The return is part of the customer's history, not invisible: its POS-RET
+    receipt number, the original order's POS number, and the refunded amount —
+    and the summary keeps the gross purchase visible next to the return and the
+    net, instead of the net alone hiding the sale."""
+    tenant_id = tenant_ctx.tenant_id
+    customer = await _customer(db, tenant_id)
+    session = await _till(db, tenant_id)
+    order, _receipt = await _pos_sale(db, tenant_id, session, customer.id, minutes=10)
+    payment = await _payment(db, tenant_id, order.id, amount="450.00")
+    db.add(
+        Refund(
+            tenant_id=tenant_id,
+            payment_id=payment.id,
+            amount=Decimal("450.00"),
+            status="processed",
+        )
+    )
+    await _pos_return(db, tenant_id, session, order, minutes=20)
+    await db.flush()
+
+    record = await Customer360Service.build(db, tenant_id, customer.id)
+
+    assert len(record["returns"]) == 1
+    ret = record["returns"][0]
+    assert ret["number"] == "POS-RET-2026-0001"
+    assert ret["order_id"] == str(order.id)
+    assert ret["order_number"] == "POS-2026-0001"
+    assert Decimal(ret["amount"]) == Decimal("450.00")
+    # Gross 450, returned 450, net 0 — all three, labelled, in the summary.
+    assert Decimal(record["payments"]["orders_total"]) == Decimal("450.00")
+    assert Decimal(record["payments"]["refunded_total"]) == Decimal("450.00")
+    assert Decimal(record["payments"]["net_collected"]) == Decimal("0.00")
+
+
+async def test_360_returns_belong_to_this_customer_only(db: AsyncSession, tenant_ctx):
+    """A return on another customer's order must never appear in this record."""
+    tenant_id = tenant_ctx.tenant_id
+    mine = await _customer(db, tenant_id, "Mine")
+    theirs = await _customer(db, tenant_id, "Theirs")
+    session = await _till(db, tenant_id)
+    their_order, _receipt = await _pos_sale(
+        db, tenant_id, session, theirs.id, minutes=10, pos_number="POS-2026-0002"
+    )
+    await _pos_return(
+        db, tenant_id, session, their_order, minutes=20, ret_number="POS-RET-2026-0002"
+    )
+
+    record = await Customer360Service.build(db, tenant_id, mine.id)
+
+    assert record["returns"] == []
+    assert record["orders"] == []

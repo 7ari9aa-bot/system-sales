@@ -6,6 +6,7 @@
  */
 import React from "react";
 import { ShieldAlert, Lock } from "lucide-react";
+import { useOptionalT } from "@/lib/i18n";
 import { SettingRow } from "@/components/settings/SettingsShell";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/dashboard/ui";
@@ -59,7 +60,32 @@ const SCOPE_LABELS_AR = {
   user: "المستخدم",
 };
 
+/**
+ * The label for one enum option.
+ *
+ * The registry stores codes ("retail", "apparel", "done") and the dropdown used to show
+ * the code itself — a business-profile page in Arabic showing "done" / "retail" /
+ * "apparel". The labels live in the i18n dicts under `settings.enum.<key>.<value>`; a
+ * value with no label yet falls back to the code itself, so a new enum value never
+ * renders blank. Pure so the mapping is testable without a browser.
+ */
+export function enumOptionLabel(defn, value, t) {
+  if (value == null || value === "") return "";
+  return t(`settings.enum.${defn.key}.${value}`, String(value));
+}
+
+/** A HEX colour is valid when empty (no custom colour) or a full #RRGGBB. */
+export function isValidHexColor(value) {
+  return value === "" || /^#[0-9A-Fa-f]{6}$/.test(value);
+}
+
 export function SettingField({ defn, value, onChange, isAr, source }) {
+  // Optional on purpose: this field is rendered standalone in SSR tests
+  // (UnifiedSettings.protected.test.jsx) with no I18nProvider around.
+  // useT() throws there; useOptionalT() falls back to the caller's own
+  // text (the enum code itself), which is the same fallback the labels
+  // use when a translation is missing.
+  const t = useOptionalT();
   const label = isAr ? defn.label_ar || defn.key : defn.label_en || defn.key;
   const desc = isAr ? defn.description_ar : defn.description_en;
   // A key the engine does not enforce is a promise nothing keeps: the row still says what it is
@@ -96,6 +122,39 @@ export function SettingField({ defn, value, onChange, isAr, source }) {
       );
     }
 
+    // A colour setting is picked, not typed blind: the brand-colour field used to be an
+    // empty text box with no picker. The swatch always holds a valid #RRGGBB (the
+    // default when nothing is stored); the text box only accepts a HEX prefix, so an
+    // invalid value can never be typed into a save.
+    if (defn.widget === "color") {
+      const hex = typeof value === "string" ? value : "";
+      return (
+        <div className="flex items-center gap-2">
+          <Input
+            type="color"
+            value={isValidHexColor(hex) && hex !== "" ? hex : "#2563EB"}
+            onChange={(e) => onChange(defn.key, e.target.value)}
+            disabled={inert}
+            aria-label={label}
+            className="h-10 w-14 cursor-pointer p-1"
+          />
+          <Input
+            type="text"
+            value={hex}
+            onChange={(e) => {
+              const next = e.target.value;
+              if (next === "" || /^#[0-9A-Fa-f]{0,6}$/.test(next)) onChange(defn.key, next);
+            }}
+            disabled={inert}
+            aria-label={`${label} (HEX)`}
+            placeholder="#2563EB"
+            className="w-[160px]"
+            maxLength={7}
+          />
+        </div>
+      );
+    }
+
     if (defn.type === "bool") {
       return (
         <Switch
@@ -115,7 +174,7 @@ export function SettingField({ defn, value, onChange, isAr, source }) {
           </SelectTrigger>
           <SelectContent>
             {defn.allowed_values.map((v) => (
-              <SelectItem key={v} value={v}>{v}</SelectItem>
+              <SelectItem key={v} value={v}>{enumOptionLabel(defn, v, t)}</SelectItem>
             ))}
           </SelectContent>
         </Select>

@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 744,
-    "sha256": "c8458cedb9d577719a9daf53741db5df4e2368e383ea837a1133acf4ad6f357f",
-    "typed_operations": 418
+    "operations": 745,
+    "sha256": "de48e30bf94fa7fdf55834be482165d6d55001493e9dca7bd61b5c886ee76eed",
+    "typed_operations": 419
   },
   "spec": {
     "components": {
@@ -1057,8 +1057,27 @@
           "type": "object"
         },
         "AgentOut": {
-          "description": "One agent, as the tenant surface describes it.\n\nTwo halves, both load-bearing. The guardrail block MUST be reachable:\n``run_limits`` is the per-agent execution ceiling (§44/§135),\n``temperature``/``max_output_tokens`` shape every call, ``is_active`` is the\nkill switch and ``version`` is the concurrency token — ``is_active`` alone is\nnot \"the governance state of this agent\".\n\n``system_prompt`` MUST NOT be: ``GET /ai/agents`` is gated on tenant\nauthentication only, not on ``settings:write``, so anything in this model is\nreadable by every member of the tenant. The prompt is a business secret, not\ngovernance state, so it stays on the row and off the contract.",
+          "description": "One agent, as the tenant surface describes it.\n\nTwo halves, both load-bearing. The guardrail block MUST be reachable:\n``run_limits`` is the per-agent execution ceiling (§44/§135),\n``temperature``/``max_output_tokens`` shape every call, ``is_active`` is the\nkill switch and ``version`` is the concurrency token — ``is_active`` alone is\nnot \"the governance state of this agent\".\n\nThe agent-config block MUST be reachable too: ``voice_id``,\n``voice_settings``, ``personality``, ``autonomy``, ``memory_auto_save``,\n``handoff_rules`` and ``channels`` are what the Agent Settings page reads\nand saves. Before they were here the list carried none of them, so the\npage's capability probe (``supportsAgentConfig``) concluded the server\ncannot save and disabled every save button — while the PATCH next door\naccepted the same fields and stored them. A list that drops what the\neditor writes is a save that can never be verified.\n\n``system_prompt`` and ``persona_prompt`` MUST NOT be: ``GET /ai/agents``\nis gated on tenant authentication only, not on ``settings:write``, so\nanything in this model is readable by every member of the tenant. The\nprompts are a business secret, not governance state, so they stay on the\nrow and off the contract — they ride only on the settings:read detail\nroute (``GET /ai/agents/{agent_id}``).",
           "properties": {
+            "autonomy": {
+              "additionalProperties": true,
+              "title": "Autonomy",
+              "type": "object"
+            },
+            "channels": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Channels"
+            },
             "description": {
               "anyOf": [
                 {
@@ -1069,6 +1088,17 @@
                 }
               ],
               "title": "Description"
+            },
+            "handoff_rules": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Handoff Rules"
             },
             "id": {
               "format": "uuid",
@@ -1094,6 +1124,17 @@
               ],
               "title": "Max Output Tokens"
             },
+            "memory_auto_save": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Memory Auto Save"
+            },
             "model": {
               "anyOf": [
                 {
@@ -1109,6 +1150,11 @@
               "title": "Name",
               "type": "string"
             },
+            "personality": {
+              "additionalProperties": true,
+              "title": "Personality",
+              "type": "object"
+            },
             "run_limits": {
               "additionalProperties": true,
               "description": "Per-agent execution guardrails; omitted keys use runtime defaults.",
@@ -1122,6 +1168,22 @@
             "version": {
               "title": "Version",
               "type": "integer"
+            },
+            "voice_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Voice Id"
+            },
+            "voice_settings": {
+              "additionalProperties": true,
+              "title": "Voice Settings",
+              "type": "object"
             }
           },
           "required": [
@@ -6350,6 +6412,13 @@
             "payments": {
               "$ref": "#/components/schemas/Customer360Payments"
             },
+            "returns": {
+              "items": {
+                "$ref": "#/components/schemas/Customer360Return"
+              },
+              "title": "Returns",
+              "type": "array"
+            },
             "stats": {
               "$ref": "#/components/schemas/Customer360Stats"
             },
@@ -6382,6 +6451,7 @@
             "addresses",
             "notes",
             "orders",
+            "returns",
             "conversations",
             "tasks",
             "payments",
@@ -6673,6 +6743,55 @@
             "extra"
           ],
           "title": "Customer360Profile",
+          "type": "object"
+        },
+        "Customer360Return": {
+          "description": "One POS return receipt (``POS-RET-…``) on this customer's order.",
+          "properties": {
+            "amount": {
+              "description": "str(Decimal) (§47) — what the return refunded.",
+              "title": "Amount",
+              "type": "string"
+            },
+            "created_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Created At"
+            },
+            "id": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            },
+            "number": {
+              "title": "Number",
+              "type": "string"
+            },
+            "order_id": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            },
+            "order_number": {
+              "description": "Display number of the original order — the till receipt number when it has one, else the order's own number (same rule as Customer360Order).",
+              "title": "Order Number",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "number",
+            "order_id",
+            "order_number",
+            "amount"
+          ],
+          "title": "Customer360Return",
           "type": "object"
         },
         "Customer360Stats": {
@@ -23236,6 +23355,17 @@
             "type": {
               "title": "Type",
               "type": "string"
+            },
+            "widget": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Widget"
             }
           },
           "required": [
@@ -31728,6 +31858,112 @@
         }
       },
       "/api/v1/ai/agents/{agent_id}": {
+        "get": {
+          "description": "Fetch one agent with its full configuration — the route the settings\npage re-reads after a PATCH to verify the save persisted.\n\nUX pass 2026-12-06, bug 3: the page re-read ``GET /ai/agents/{id}`` and\nthere was no such route (only ``/prompt``), so the re-read 404'd and\nevery save was reported unstored even when the PATCH had stored it.\nSettings:read gated like ``/prompt`` — the detail carries the prompts,\nso it is not on the tenant-readable list contract.",
+          "operationId": "get_agent_api_v1_ai_agents__agent_id__get",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "agent_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Agent Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/AgentDetailOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Get Agent",
+          "tags": [
+            "ai"
+          ]
+        },
         "patch": {
           "description": "Tenant edits their own agent settings / prompt with optimistic concurrency (ADR-060).",
           "operationId": "update_agent_api_v1_ai_agents__agent_id__patch",

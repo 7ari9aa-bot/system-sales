@@ -81,6 +81,9 @@ describe("the products page is a catalogue, not the add form", () => {
     expect(html).toContain("1–50 من 320");
     expect(html).toContain("التالي");
     expect(html).toContain("صفحة 1 من 7");
+    // The range line is formal Arabic: no colloquial "بتشوف".
+    expect(html).not.toContain("بتشوف");
+    expect(html).toContain("يُعرض 1–50");
   });
 
   it("says so when the shop has no products yet, and points at both ways to start", () => {

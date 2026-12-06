@@ -13,8 +13,14 @@ them to the registry, so a typo fails a test instead of silently entitling nothi
 
 The ladder: the free trial and the smallest paid plan run a whole retail operation
 (catalog, purchases, stock, customers) because that is what a shop cannot operate
-without. The paid tiers add the assistant and the growth tools; the top plan is
-everything the release has.
+without. The merchant's own sales assistant (``ai.business_intelligence``) rides
+with every plan that sells an AI agent — the pricing page sells "1 AI agent" on
+the starter plan, and the sidebar offers the assistant to every user, so a plan
+that sells an agent and then refuses the only merchant-facing one is a promise
+the gate breaks (UX pass 1, bug 2: a fresh starter-trial owner was told to
+"contact the shop owner" while being the owner). The paid tiers add the
+customer-facing assistant (``ai.customer_support``) and the growth tools; the
+top plan is everything the release has.
 """
 
 from __future__ import annotations
@@ -31,9 +37,9 @@ RETAIL_OPERATION = frozenset(
 )
 
 PLAN_APPLICATIONS: dict[str, frozenset[str]] = {
-    "starter": RETAIL_OPERATION,
-    "basic": RETAIL_OPERATION,
-    "pro": RETAIL_OPERATION | {"ai.customer_support"},
+    "starter": RETAIL_OPERATION | {"ai.business_intelligence"},
+    "basic": RETAIL_OPERATION | {"ai.business_intelligence"},
+    "pro": RETAIL_OPERATION | {"ai.customer_support", "ai.business_intelligence"},
     "business": RETAIL_OPERATION
     | {"ai.customer_support", "ai.business_intelligence", "growth.marketing"},
     # Enterprise is the whole release, and it is the plan the platform itself runs on.

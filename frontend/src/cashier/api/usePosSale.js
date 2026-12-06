@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { BALANCES_LIMIT, posApi } from "./posApi";
+import { posApi } from "./posApi";
 import { buildCatalog, searchCatalog } from "./catalogAdapter";
-import { fetchAllItems, fetchAllProducts, fetchAllStock, mergeSessionItems, withBarcodes } from "./sessionCatalog";
+import { fetchAllBalances, fetchAllItems, fetchAllProducts, fetchAllStock, mergeSessionItems, withBarcodes } from "./sessionCatalog";
 import { clampQty, restoreRemovedLine } from "./checkout";
 import { discountRefusal } from "./discountRule";
 import { createSaleSession } from "./saleSession";
@@ -36,15 +36,13 @@ export async function fetchCatalog() {
   const [products, balances, stock] = await Promise.all([
     // Every page: a single capped request dropped every product past 500 with no message.
     fetchAllProducts((offset, limit) => posApi.productsPage(offset, limit)),
-    posApi.stockBalances(),
+    // The balances list is walked page by page (the server caps a page at 500 rows): one
+    // big request used to answer 422, which left the purchases/suppliers screens with an
+    // empty catalog while the till — which never asks for balances — kept selling.
+    fetchAllBalances((offset, limit) => posApi.stockBalancesPage(offset, limit)),
     fetchAllStock((offset, limit) => posApi.stockPage(offset, limit)),
   ]);
   const rows = Array.isArray(balances) ? balances : balances?.items;
-  // A page exactly as big as the limit means the list was probably cut: selling from it would show real
-  // stock as 0. Fail loudly instead of letting the cashier lose sales without any message.
-  if (Array.isArray(rows) && rows.length >= BALANCES_LIMIT) {
-    throw new Error(`قائمة الأرصدة وصلت للحد الأقصى (${BALANCES_LIMIT}) وقد تكون ناقصة. أبلغ الدعم الفني قبل البيع.`);
-  }
   // The product list carries no barcode; the stock view does (purchases, suppliers and supplier returns
   // search this catalog by scanned code).
   return withBarcodes(buildCatalog(products, rows), stock);

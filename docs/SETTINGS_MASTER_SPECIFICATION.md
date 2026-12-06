@@ -421,7 +421,7 @@ tenant (النطاق الجذري — لا scope_id)
 | المفتاح | النوع | الافتراضي | موصّل؟ | المستهلك |
 |---|---|---|---|---|
 | `billing.currency` | enum | `"EGP"` | ✅ | core/tenancy.resolve_tenant_currency, pos/service.py:672 |
-| `billing.auto_renew` | bool | `True` | ✅ | billing/trial_expiry.py |
+| `billing.auto_renew` | bool | `False` | ✅ | billing/trial_expiry.py |
 | `billing.notify_before_renewal_days` | number | `7` | ✅ | billing/services/trial_expiry.py:112 |
 
 ### 5.17 مجال `imports` — الاستيراد (1 مفتاح)

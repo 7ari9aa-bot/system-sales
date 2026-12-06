@@ -51,9 +51,10 @@ def parse_lock_start(raw: str | None) -> datetime | None:
 async def _should_lock(session, tenant_id: uuid.UUID, lock_start: datetime, now: datetime) -> bool:
     """True only for a tenant whose every subscription is an expired, post-cutoff trial.
 
-    A tenant whose ``billing.auto_renew`` is on and whose trial is the only
+    A tenant whose ``billing.auto_renew`` is explicitly on and whose trial is the only
     subscription is allowed to pass into the next period rather than be locked,
-    because the owner chose auto-renewal.
+    because the owner chose auto-renewal. No stored choice reads as off, so a
+    tenant that never touched the toggle is locked like one that opted out.
     """
     rows = (
         await session.execute(
@@ -71,21 +72,17 @@ async def _should_lock(session, tenant_id: uuid.UUID, lock_start: datetime, now:
             return False  # any trace of a paid/ended plan: not this path's business
         if start is None or end is None or start < lock_start or end >= now:
             return False
-    # billing.auto_renew: if the tenant opted in, skip the lock so the trial
-    # can convert instead of freezing the account. Direct SQL avoids an import
-    # cycle (billing -> settings would grow the cyclic SCC).
-    row = (
-        await session.execute(
-            sa.text(
-                "SELECT value->'v' FROM tenant_settings "
-                "WHERE tenant_id = :t AND key = 'billing.auto_renew' AND scope = 'tenant'"
-            ),
-            {"t": tenant_id},
-        )
-    ).scalar_one_or_none()
-    if row is not None and bool(row):
+    # billing.auto_renew: if the tenant explicitly opted in, skip the lock so
+    # the trial can convert instead of freezing the account. One rule, read
+    # once: BillingService.auto_renew_enabled is the effective preference (an
+    # explicit stored choice; no stored row reads as False), so the sweep and
+    # GET /billing/subscription can never disagree about it again. The local
+    # import keeps this module importable by the workers without pulling the
+    # billing service at module scope.
+    from app.modules.billing.services.subscriptions import BillingService
+
+    if await BillingService.auto_renew_enabled(session, tenant_id):
         return False
-    # Default is True (billing.auto_renew default in the registry).
     return True
 
 

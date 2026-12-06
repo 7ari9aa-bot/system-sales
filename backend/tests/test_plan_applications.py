@@ -45,6 +45,32 @@ def test_a_plan_that_sells_a_shop_includes_the_core() -> None:
         assert "retail.core" in inclusions_for(plan_code), f"{plan_code} cannot run a shop"
 
 
+def test_a_plan_that_sells_ai_agents_includes_the_sales_assistant() -> None:
+    """UX pass 1, bug 2: the starter plan sells "1 AI agent" (its ``ai_agents``
+    limit, rendered on the pricing page) and the sidebar offers the sales
+    assistant to every user — but the ladder gave starter/basic/pro no
+    ``ai.business_intelligence``, so the gate answered ``not_entitled`` and a
+    fresh owner was told to "contact the shop owner" while being the owner.
+    A plan that sells an agent must entitle the merchant-facing one; the
+    customer-facing assistant (``ai.customer_support``) stays a paid-tier add-on.
+    """
+    import importlib.util  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+
+    backend = Path(__file__).resolve().parent.parent
+    spec = importlib.util.spec_from_file_location("provision", backend / "scripts" / "provision.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    for code, _name, _price, features in module.PLANS:
+        if features.get("ai_agents") is None:
+            continue  # unlimited agents: enterprise, already the whole release
+        assert features["ai_agents"] >= 1, f"{code} sells no AI agent at all"
+        assert "ai.business_intelligence" in inclusions_for(code), (
+            f"{code} sells {features['ai_agents']} AI agent(s) but the gate "
+            "would refuse the sales assistant as not_entitled"
+        )
+
+
 def test_enterprise_includes_the_whole_release() -> None:
     assert inclusions_for("enterprise") == frozenset(REGISTRY)
 

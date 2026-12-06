@@ -23,7 +23,17 @@ const tx = (copy, locale) => copy[locale];
 export default function VerifyEmail() {
   const { locale } = useI18n();
   const [state, setState] = useState("verifying"); // verifying | complete | missing | invalid | error
-  const [email, setEmail] = useState("");
+  // The profile's "verify your email" link carries the address (?email=…), so the
+  // resend form opens prefilled instead of asking the person to retype the address
+  // they just came from. A direct visit without the parameter still starts empty.
+  const [email, setEmail] = useState(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      return new URLSearchParams(window.location.search).get("email") || "";
+    } catch {
+      return "";
+    }
+  });
   const [resendSent, setResendSent] = useState(false);
   const [resending, setResending] = useState(false);
   const [resendError, setResendError] = useState("");

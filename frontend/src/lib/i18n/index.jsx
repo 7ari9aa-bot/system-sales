@@ -27,6 +27,10 @@ export function I18nProvider({ children, forceLang }) {
     if (forceLang) return;
     localStorage.setItem(STORAGE_KEY, lang);
     document.documentElement.setAttribute("data-lang", lang);
+    // The document language follows the UI language too: native date/time
+    // inputs render in it, and screen readers announce content in it.
+    // (index.html hardcodes lang="ar", which was wrong for an English UI.)
+    document.documentElement.setAttribute("lang", lang);
     // Layout direction is ALWAYS LTR by product decision. Only content language changes.
     document.documentElement.setAttribute("dir", "ltr");
   }, [lang, forceLang]);

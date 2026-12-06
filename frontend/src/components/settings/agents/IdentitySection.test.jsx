@@ -33,4 +33,25 @@ describe("identity section", () => {
     expect(out).toContain("الاسم مطلوب");
     expect(out).toContain("disabled");
   });
+
+  it("shows the translated kind label while the name is still the English registry default", () => {
+    // UX pass 2026-12-06, bug 3: a fresh tenant's agent is seeded as
+    // "Sales Intelligence Agent" and the Arabic UI showed it untranslated.
+    const out = html({ agent: { ...agent, name: "Sales Intelligence Agent" } });
+    expect(out).toContain('value="مساعد المتجر"');
+    expect(out).not.toContain("Sales Intelligence Agent");
+  });
+
+  it("shows the reply agent's translated label for its registry default", () => {
+    const out = html({
+      agent: { id: "a2", kind: "customer", name: "Customer Service Agent", version: 1 },
+    });
+    expect(out).toContain('value="وكيل الرد"');
+    expect(out).not.toContain("Customer Service Agent");
+  });
+
+  it("keeps a name the owner chose, translated or not", () => {
+    const out = html({ agent: { ...agent, name: "My Assistant" } });
+    expect(out).toContain('value="My Assistant"');
+  });
 });

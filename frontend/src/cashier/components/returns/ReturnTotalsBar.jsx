@@ -15,7 +15,12 @@ export default function ReturnTotalsBar({ totals }) {
 
       <div className="text-center">
         <p className="text-[12px] font-semibold text-foreground/70">عدد القطع المرتجعة</p>
-        <p className="num font-heading text-[15px] font-bold text-primary">{fmtInt(totals.pieces)} قطعة</p>
+        {/* The figure and its unit are separate elements with a flex gap: a bare space
+            between Latin digits and Arabic text collapses visually in this RTL layout. */}
+        <p className="num font-heading flex items-baseline justify-center gap-1 text-[15px] font-bold text-primary">
+          <span>{fmtInt(totals.pieces)}</span>
+          <span>قطعة</span>
+        </p>
       </div>
     </div>
   );

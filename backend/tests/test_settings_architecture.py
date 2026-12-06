@@ -47,6 +47,18 @@ class TestRegistryExtensions:
         for key, defn in REGISTRY.items():
             assert isinstance(defn.rollback_supported, bool), f"{key} missing rollback_supported"
 
+    def test_widget_defaults_to_none_and_brand_color_uses_color(self):
+        """A colour setting renders a picker, not a blind text box.
+
+        ``organization.brand_color`` showed an empty text field with no colour picker on
+        the brand-identity page. The registry names the control (``widget="color"``) so the
+        Settings Center renders a native picker plus the HEX text; every other key keeps
+        the control its type implies.
+        """
+        for key, defn in REGISTRY.items():
+            assert defn.widget in (None, "color"), f"{key} has unknown widget {defn.widget!r}"
+        assert get_definition("organization.brand_color").widget == "color"
+
     def test_customer_agent_domain_exists(self):
         """The customer_agent domain is registered with its settings (§49)."""
         keys = [k for k in REGISTRY if k.startswith("customer_agent.")]

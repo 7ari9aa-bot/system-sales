@@ -129,9 +129,10 @@ export function SubscriptionPanel() {
           {/* The renewal row is by status, not by cancel_at_period_end alone:
               trials never auto-renew (an expired trial locks the tenant), so
               a trial says so plainly; a live plan auto-renews only when the
-              tenant's billing.auto_renew preference is on — there is no
-              payment provider yet, so the preference IS the renewal
-              mechanism; anything else shows no renewal at all. */}
+              tenant explicitly opted into billing.auto_renew — no stored
+              choice reads as off, which is the same rule the trial-expiry
+              sweep enforces, so the toggle below and this row can never
+              disagree about whether renewal is on. */}
           <Row
             label={t("settings.billing.plan.renewal")}
             value={
@@ -160,6 +161,20 @@ export function SubscriptionPanel() {
 }
 
 /** Metered features against their limits, from the numbers the gate itself uses. */
+
+/**
+ * The label for one metered feature.
+ *
+ * `GET /billing/usage/summary` returns the entitlement's feature code ("ai_agents",
+ * "max_users") and the page used to print the code itself. The labels live in the i18n
+ * dicts under `settings.billing.usage.features.<code>`; an unknown feature falls back
+ * to its code, so a new metered feature never renders blank. Pure so the mapping is
+ * testable without a browser.
+ */
+export function usageFeatureLabel(feature, t) {
+  return t(`settings.billing.usage.features.${feature}`, feature);
+}
+
 export function PlanUsagePanel() {
   const t = useT();
   const { lang } = useI18n();
@@ -186,7 +201,7 @@ export function PlanUsagePanel() {
             return (
               <li key={row.feature} className="py-2.5">
                 <div className="flex items-center justify-between gap-3 text-[12.5px]">
-                  <span>{row.feature}</span>
+                  <span>{usageFeatureLabel(row.feature, t)}</span>
                   <span className="tabular-nums text-muted-foreground">
                     {used.toLocaleString()}
                     {unlimited

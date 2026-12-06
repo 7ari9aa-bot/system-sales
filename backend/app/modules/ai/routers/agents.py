@@ -166,6 +166,32 @@ async def create_agent(ctx: SettingsCtx, body: AgentCreateRequest) -> AgentOut:
     return AgentOut.model_validate(agent)
 
 
+@router.get("/agents/{agent_id}", response_model=AgentDetailOut)
+async def get_agent(
+    agent_id: uuid.UUID,
+    ctx: SettingsReadCtx,
+    response: Response,
+) -> AgentDetailOut:
+    """Fetch one agent with its full configuration — the route the settings
+    page re-reads after a PATCH to verify the save persisted.
+
+    UX pass 2026-12-06, bug 3: the page re-read ``GET /ai/agents/{id}`` and
+    there was no such route (only ``/prompt``), so the re-read 404'd and
+    every save was reported unstored even when the PATCH had stored it.
+    Settings:read gated like ``/prompt`` — the detail carries the prompts,
+    so it is not on the tenant-readable list contract.
+    """
+    agent = (
+        await ctx.session.execute(
+            select(Agent).where(Agent.id == agent_id, Agent.tenant_id == ctx.tenant_id)
+        )
+    ).scalar_one_or_none()
+    if agent is None:
+        raise NotFoundError(f"agent {agent_id} not found")
+    apply_etag(response, agent.version)
+    return AgentDetailOut.model_validate(agent)
+
+
 @router.get("/agents/{agent_id}/prompt", response_model=AgentDetailOut)
 async def get_agent_detail(
     agent_id: uuid.UUID,

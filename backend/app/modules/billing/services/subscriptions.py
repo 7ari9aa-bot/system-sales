@@ -125,13 +125,23 @@ class BillingService:
 
     @staticmethod
     async def auto_renew_enabled(session: AsyncSession, tenant_id: uuid.UUID) -> bool:
-        """The tenant's ``billing.auto_renew`` preference (registry default True).
+        """The tenant's ``billing.auto_renew`` preference — and only an
+        EXPLICIT choice counts.
 
         Read with direct SQL, not through settings: billing -> settings would
         grow the cyclic SCC (the same reason trial_expiry reads it this way).
         The settings page lets the owner toggle it; the subscription read
         carries it so the plan panel can say honestly whether the plan
         renews, instead of inferring it from ``cancel_at_period_end``.
+
+        A tenant that never touched the toggle has no stored row, and that
+        reads as False: the trial-expiry sweep locks exactly that tenant, so
+        reporting the registry default (True) here was the lie behind the
+        billing page showing auto-renew ON next to "trial ends — no
+        auto-charge". This is the one rule; ``trial_expiry._should_lock``
+        calls this method rather than re-reading the row with its own
+        default, so the API, the page and the sweep can never disagree
+        again.
         """
         row = (
             await session.execute(
@@ -143,7 +153,7 @@ class BillingService:
             )
         ).scalar_one_or_none()
         if row is None:
-            return True
+            return False
         return bool(row)
 
     @staticmethod

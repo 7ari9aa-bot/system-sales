@@ -19,6 +19,7 @@ import { Link } from "react-router-dom";
 import { useT } from "@/lib/i18n";
 import AgentSection, { Field } from "./AgentSection";
 import { useAgentDraft } from "./useAgentDraft";
+import { AGENT_KINDS, isDefaultAgentName } from "@/lib/agentSettings";
 
 function initials(name) {
   const parts = (name || "").trim().split(/\s+/).filter(Boolean);
@@ -26,9 +27,27 @@ function initials(name) {
   return parts.slice(0, 2).map((p) => p[0]).join("").toUpperCase();
 }
 
+/** The name the field shows: the translated kind label while the stored
+ *  name is still the English registry default the tenant was seeded with
+ *  (UX pass 2026-12-06, bug 3 — "Sales Intelligence Agent" sat untranslated
+ *  in the Arabic UI). A name the owner chose is shown as-is. The draft is
+ *  seeded from this same value, so showing the translation does not mark
+ *  the section dirty; saving stores the translated label as the name. */
+function displayAgentName(agent, t) {
+  if (!agent) return "";
+  if (isDefaultAgentName(agent)) {
+    return agent.kind === AGENT_KINDS.assistant
+      ? t("settings.agents.storeAssistant")
+      : t("settings.agents.replyAgent");
+  }
+  return agent.name ?? "";
+}
+
 export default function IdentitySection({ agent, canSave, onSave, onDirtyChange }) {
   const t = useT();
-  const [name, setName, dirty, markSaved] = useAgentDraft(agent?.id, () => agent?.name ?? "");
+  const [name, setName, dirty, markSaved] = useAgentDraft(agent?.id, () =>
+    displayAgentName(agent, t),
+  );
 
   React.useEffect(() => {
     onDirtyChange?.(agent?.id, "identity", dirty);

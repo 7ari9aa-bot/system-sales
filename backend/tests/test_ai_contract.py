@@ -206,7 +206,7 @@ def test_the_openapi_document_publishes_no_open_object_for_ai() -> None:
     )
 
 
-def test_the_ai_surface_has_58_routes_to_cover() -> None:
+def test_the_ai_surface_has_59_routes_to_cover() -> None:
     """Keeps the gate honest: a walk over an empty route list passes anything.
 
     45 before the owner-memory screen; it added six (list, add, switch, edit, delete one, delete
@@ -214,10 +214,12 @@ def test_the_ai_surface_has_58_routes_to_cover() -> None:
     (GET /ai/sales-chat/timing) made it 55, and main already carries one more than this
     narration (56). The agent redesign adds two: the canary re-measure
     (POST /ai/evaluations/{evaluation_id}/canary-measure) and the owner-memory auto-save
-    switch (PUT /ai/owner-memory/auto-save). They are covered by the typed-body and
+    switch (PUT /ai/owner-memory/auto-save). The UX pass adds one more: the
+    single-agent detail route (GET /ai/agents/{agent_id}) the settings page
+    re-reads after a PATCH to verify the save. They are covered by the typed-body and
     no-open-object checks above, not exempted.
     """
-    assert len(_routes()) == 58, f"expected 58 AI routes, found {len(_routes())}"
+    assert len(_routes()) == 59, f"expected 59 AI routes, found {len(_routes())}"
 
 
 def test_persisted_sales_analysis_publishes_its_evidence_and_findings() -> None:
@@ -295,6 +297,14 @@ def test_agents_surface_declares_its_guardrails_and_withholds_its_prompt() -> No
     ``GET /ai/agents`` is open to any authenticated member of the tenant, not
     only to ``settings:write`` staff, and the prompt is the one field whose
     disclosure is a business secret rather than governance state.
+
+    The agent-config block is the same rule in the other direction (UX pass
+    2026-12-06, bug 3): ``voice_id`` / ``voice_settings`` / ``personality`` /
+    ``autonomy`` / ``memory_auto_save`` / ``handoff_rules`` / ``channels``
+    MUST be on the list, because the settings page reads and saves them
+    through it. When they were missing, the page concluded the server cannot
+    save and disabled every save button — while the PATCH next door stored
+    the same fields.
     """
     properties = _properties("/api/v1/ai/agents", "get")
     item = properties
@@ -307,6 +317,13 @@ def test_agents_surface_declares_its_guardrails_and_withholds_its_prompt() -> No
         "max_output_tokens",
         "run_limits",
         "version",
+        "voice_id",
+        "voice_settings",
+        "personality",
+        "autonomy",
+        "memory_auto_save",
+        "handoff_rules",
+        "channels",
     ):
         assert field in item, f"agent response has no {field}: {sorted(item)}"
     assert "system_prompt" not in item, (

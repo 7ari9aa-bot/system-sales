@@ -104,6 +104,7 @@ class Customer360Service:
 
         orders = await Customer360Service._orders(session, tenant_id, customer_id, limit)
         orders_total = await Customer360Service._orders_count(session, tenant_id, customer_id)
+        returns = await Customer360Service._returns(session, tenant_id, customer_id, limit)
         conversations = await Customer360Service._conversations(
             session, tenant_id, customer_id, limit
         )
@@ -162,6 +163,7 @@ class Customer360Service:
                 for n in notes
             ],
             "orders": orders,
+            "returns": returns,
             "conversations": conversations,
             "tasks": tasks,
             "payments": payments,
@@ -213,14 +215,25 @@ class Customer360Service:
     async def _orders(
         session: AsyncSession, tenant_id: UUID, customer_id: UUID, limit: int
     ) -> list[dict]:
+        # The display number is the TILL receipt number (POS-2026-0001) when the
+        # order went through the POS: that is the number on the receipt and the
+        # one the owner searches by. The order's own ORD- number is an internal
+        # creation number — showing it here gave the same order two numbers,
+        # one in the till and one in the customer record. An order that never
+        # went through the till (chat, website) has no receipt, so its own
+        # number is the only one there is. The underlying order id is untouched.
         rows = (
             await session.execute(
                 text(
-                    "SELECT id, number, status, currency, grand_total, channel, "
-                    "placed_at, created_at "
-                    "FROM orders "
-                    "WHERE tenant_id = :tenant_id AND customer_id = :customer_id "
-                    "ORDER BY created_at DESC, id DESC "
+                    "SELECT o.id, o.number, o.status, o.currency, o.grand_total, "
+                    "o.channel, o.placed_at, o.created_at, "
+                    "(SELECT r.number FROM pos_receipts AS r "
+                    "WHERE r.tenant_id = :tenant_id AND r.order_id = o.id "
+                    "AND r.kind = 'sale' "
+                    "ORDER BY r.issued_at ASC, r.id ASC LIMIT 1) AS receipt_number "
+                    "FROM orders AS o "
+                    "WHERE o.tenant_id = :tenant_id AND o.customer_id = :customer_id "
+                    "ORDER BY o.created_at DESC, o.id DESC "
                     "LIMIT :limit"
                 ),
                 {"tenant_id": tenant_id, "customer_id": customer_id, "limit": limit},
@@ -229,7 +242,7 @@ class Customer360Service:
         return [
             {
                 "id": str(o.id),
-                "number": o.number,
+                "number": o.receipt_number or o.number,
                 "status": o.status,
                 "currency": o.currency,
                 "grand_total": str(_dec(o.grand_total)),
@@ -238,6 +251,56 @@ class Customer360Service:
                 "created_at": _iso(o.created_at),
             }
             for o in rows
+        ]
+
+    @staticmethod
+    async def _returns(
+        session: AsyncSession, tenant_id: UUID, customer_id: UUID, limit: int
+    ) -> list[dict]:
+        """POS return receipts (``POS-RET-…``) on this customer's orders.
+
+        A return used to be invisible in the customer record: the money side
+        (``_payments``) already netted it out of the lifetime value, but the
+        history tab listed the order only — so a sale that was fully returned
+        read as "spent EGP 0" with no purchase and no return anywhere. The
+        amount is the return lines' refunded total (the receipt itself carries
+        no amount); a receipt with no lines yet refunds nothing.
+        """
+        rows = (
+            await session.execute(
+                text(
+                    "SELECT r.id, r.number, r.order_id, r.issued_at, r.created_at, "
+                    "COALESCE(SUM(l.refund_total), 0) AS amount, "
+                    "COALESCE("
+                    "(SELECT s.number FROM pos_receipts AS s "
+                    "WHERE s.tenant_id = :tenant_id AND s.order_id = r.order_id "
+                    "AND s.kind = 'sale' "
+                    "ORDER BY s.issued_at ASC, s.id ASC LIMIT 1), "
+                    "o.number) AS order_number "
+                    "FROM pos_receipts AS r "
+                    "JOIN orders AS o ON o.id = r.order_id "
+                    "LEFT JOIN pos_return_lines AS l "
+                    "ON l.receipt_id = r.id AND l.tenant_id = :tenant_id "
+                    "WHERE r.tenant_id = :tenant_id AND r.kind = 'return' "
+                    "AND o.tenant_id = :tenant_id AND o.customer_id = :customer_id "
+                    "GROUP BY r.id, r.number, r.order_id, r.issued_at, r.created_at, "
+                    "o.number "
+                    "ORDER BY r.issued_at DESC, r.id DESC "
+                    "LIMIT :limit"
+                ),
+                {"tenant_id": tenant_id, "customer_id": customer_id, "limit": limit},
+            )
+        ).all()
+        return [
+            {
+                "id": str(r.id),
+                "number": r.number,
+                "order_id": str(r.order_id),
+                "order_number": r.order_number,
+                "amount": str(_dec(r.amount)),
+                "created_at": _iso(r.issued_at or r.created_at),
+            }
+            for r in rows
         ]
 
     @staticmethod

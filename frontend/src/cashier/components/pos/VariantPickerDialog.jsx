@@ -49,7 +49,7 @@ export default function VariantPickerDialog({ open, onOpenChange, catalog = [], 
         <DialogHeader>
           <DialogTitle className="font-heading text-base">اختيار صنف من الكتالوج</DialogTitle>
           <DialogDescription>
-            {model ? `${model.name} — اختار اللون والمقاس` : "ابحث بالموديل أو الكود، ثم اختار اللون والمقاس."}
+            {model ? `${model.name} — اختر اللون والمقاس` : "ابحث بالموديل أو الكود، ثم اختر اللون والمقاس."}
           </DialogDescription>
         </DialogHeader>
 

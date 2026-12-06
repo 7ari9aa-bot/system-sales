@@ -46,7 +46,7 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
 
   function add() {
     if (!picked) {
-      setLocalError("ابحث عن الصنف واختاره الأول");
+      setLocalError("ابحث عن الصنف واختره أولًا");
       return;
     }
     const label = [picked.productName, picked.color, picked.size].filter(Boolean).join(" · ");

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import ar from "@/lib/i18n/ar";
 import en from "@/lib/i18n/en";
-import { invoiceRow } from "./BillingPanels";
+import { invoiceRow, usageFeatureLabel } from "./BillingPanels";
 
 const SECTION_19_PAGES = ["current-plan", "usage", "invoices", "billing-details"];
 
@@ -40,6 +40,9 @@ describe("section 19 copy", () => {
       "settings.billing.usage.empty",
       "settings.billing.usage.whereToEdit",
       "settings.billing.usage.aiConsumption",
+      "settings.billing.usage.features.max_users",
+      "settings.billing.usage.features.ai_agents",
+      "settings.billing.usage.features.channels",
       "settings.billing.invoices.title",
       "settings.billing.invoices.desc",
       "settings.billing.invoices.empty",
@@ -66,6 +69,35 @@ describe("section 19 copy", () => {
         expect(dict[key], `${lang} is missing ${key}`).toBeTruthy();
       }
     }
+  });
+
+  test("every metered feature the usage endpoint can return has a label", () => {
+    // `GET /billing/usage/summary` returns entitlement feature codes, and the page
+    // printed them raw ("ai_agents 0/1", "max_users 1/3").
+    for (const feature of ["max_users", "ai_agents", "channels"]) {
+      for (const [lang, dict] of [
+        ["ar", ar],
+        ["en", en],
+      ]) {
+        const key = `settings.billing.usage.features.${feature}`;
+        expect(dict[key], `${lang} is missing ${key}`).toBeTruthy();
+        expect(dict[key]).not.toBe(feature);
+      }
+    }
+  });
+});
+
+describe("usageFeatureLabel", () => {
+  // Strict to one dictionary, so a missing Arabic label cannot hide behind English.
+  const tFor = (dict) => (key, fallback) => dict[key] ?? fallback;
+
+  test("the reported raw keys now read as Arabic", () => {
+    expect(usageFeatureLabel("ai_agents", tFor(ar))).toBe("وكلاء الذكاء الاصطناعي");
+    expect(usageFeatureLabel("max_users", tFor(ar))).toBe("المستخدمون");
+  });
+
+  test("an unknown feature falls back to its code, never blank", () => {
+    expect(usageFeatureLabel("teleport", tFor(ar))).toBe("teleport");
   });
 });
 

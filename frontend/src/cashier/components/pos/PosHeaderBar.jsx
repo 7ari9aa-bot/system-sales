@@ -2,6 +2,18 @@ import { useEffect, useState } from "react";
 import { Banknote, History, LayoutGrid, Printer, ShoppingCart, Users, Wifi, WifiOff } from "lucide-react";
 import { Button } from "@/cashier/components/ui/button";
 
+/** The invoice line as the screen shows it. Pure, so it can be tested without a screen.
+ * pos.jsx passes the word "جديدة" for a fresh invoice (or "بعد <last number>" for the
+ * next one after a receipt): those are not numbers, so prefixing them with
+ * "فاتورة رقم" read as if the invoice's number were the word "new". */
+export function invoiceLabel(invoiceNo) {
+  const value = String(invoiceNo ?? "").trim();
+  if (!value || value === "جديدة") return "فاتورة جديدة";
+  const after = value.match(/^بعد\s+(.+)$/);
+  if (after) return `فاتورة جديدة بعد رقم ${after[1]}`;
+  return `فاتورة رقم ${value}`;
+}
+
 export default function PosHeaderBar({
   invoiceNo,
   cashier,
@@ -33,7 +45,7 @@ export default function PosHeaderBar({
           <ShoppingCart className="h-[18px] w-[18px] text-primary" aria-hidden="true" />
           المبيعات
         </h2>
-        <p className="num text-[11px] font-semibold text-muted-foreground">فاتورة رقم {invoiceNo}</p>
+        <p className="num text-[11px] font-semibold text-muted-foreground">{invoiceLabel(invoiceNo)}</p>
       </div>
 
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">

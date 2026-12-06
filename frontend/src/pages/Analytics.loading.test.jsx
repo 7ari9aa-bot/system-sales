@@ -117,3 +117,52 @@ describe("Analytics loading states", () => {
     expect(html).not.toContain("Loading…");
   });
 });
+
+// The low-stock card used to be hard-coded text ("Items approaching reorder
+// level") rendered on every visit, while the inventory page — reading the
+// same StockViewService.summary aggregate behind GET /analytics/dashboard —
+// said 0 low / 0 out (UX pass round 2: 101 pieces in stock, "0 صنفاً نفد
+// تماماً • 0 صنفاً منخفضاً"). The card must be driven by live.lowStock /
+// live.outOfStock, the same counts the dashboard's NeedsAttention section
+// already uses: no shortage claim while the counts are unknown, an all-clear
+// when both bands are zero, and the alert with real counts only when
+// something is actually low or out.
+describe("the low-stock card", () => {
+  const loaded = (overrides) => ({
+    netSales: 0,
+    orders: 1,
+    trend: [],
+    sources: null,
+    grossRevenue: 450,
+    refundedAmount: 450,
+    dashboardError: null,
+    overviewError: null,
+    retryDashboard: () => {},
+    retryOverview: () => {},
+    ...overrides,
+  });
+
+  it("does not claim shortages when nothing is low or out of stock", () => {
+    vi.mocked(useSalesStats).mockReturnValue(loaded({ lowStock: 0, outOfStock: 0 }));
+    const html = renderPage();
+    expect(html).not.toContain("approaching reorder level");
+    expect(html).not.toContain("out of stock");
+    expect(html).toContain("No low or out-of-stock items");
+  });
+
+  it("claims shortages with real counts when items are low or out", () => {
+    vi.mocked(useSalesStats).mockReturnValue(loaded({ lowStock: 2, outOfStock: 1 }));
+    const html = renderPage();
+    expect(html).toContain("2 approaching reorder level");
+    expect(html).toContain("1 out of stock");
+  });
+
+  it("claims nothing while the stock counts are still unknown", () => {
+    vi.mocked(useSalesStats).mockReturnValue(null);
+    const html = renderPage();
+    expect(html).not.toContain("approaching reorder level");
+    expect(html).not.toContain("out of stock");
+    expect(html).not.toContain("No low or out-of-stock items");
+    expect(html).toContain("Loading stock status");
+  });
+});

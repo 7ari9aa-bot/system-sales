@@ -17,16 +17,18 @@
  *  422, so the frontend list MUST stay in step with that file.
  *
  *  The new agent-config fields ARE stored by the server now (migrations
- *  fe2026120513/fe2026120514): memory_auto_save, handoff_rules and channels
- *  round-trip through PATCH. The save-verification below still reports a field
- *  as unstored when the re-read row comes back without it — that path is a
- *  safety net for an older server, not the normal case. Per-agent language has
- *  no backend field either, so the page does not offer it.
+ *  fe2026120513/fe2026120514) and ARE carried by GET /ai/agents
+ *  (UX pass 2026-12-06, bug 3: the list serializer used to omit them, so
+ *  the page concluded the server cannot save and disabled every save
+ *  button). The save-verification below still reports a field as unstored
+ *  when the re-read row comes back without it — that path is a safety net
+ *  for an older server, not the normal case. Per-agent language has no
+ *  backend field either, so the page does not offer it.
  *
- *  The backend for the new fields is landing in parallel. Two honest guards:
- *  `supportsAgentConfig` probes the rows the server actually returned — if the
- *  server does not carry voice_id/personality yet, the page says so and does not
- *  pretend a save persisted. `loadVoices` falls back to the published catalog in
+ *  Two honest guards remain: `supportsAgentConfig` probes the rows the
+ *  server actually returned — if the server does not carry
+ *  voice_id/personality yet, the page says so and does not pretend a save
+ *  persisted. `loadVoices` falls back to the published catalog in
  *  voiceCatalog.js when GET /voice/voices is not there yet.
  */
 
@@ -131,6 +133,21 @@ export function agentByKind(rows, kind) {
   return (Array.isArray(rows) ? rows : []).find((row) => row?.kind === kind) ?? null;
 }
 
+/** The registry's English default names, seeded as the agent name at
+ *  provisioning (backend/app/modules/ai/core/provisioning.py, and the
+ *  registry definitions). A name that is still exactly that default was
+ *  never chosen by the owner, so the settings page shows the translated
+ *  kind label instead of English inside the Arabic UI — an agent the owner
+ *  renamed keeps its own name. */
+export const DEFAULT_AGENT_NAMES = Object.freeze({
+  sales_intelligence: "Sales Intelligence Agent",
+  customer: "Customer Service Agent",
+});
+
+export function isDefaultAgentName(agent) {
+  return !!agent && DEFAULT_AGENT_NAMES[agent?.kind] === agent?.name;
+}
+
 /** The server voice list when it answers; the published catalog when it does not
  *  (404 / not built yet). `fromServer` tells the picker which one it is showing. */
 export async function loadVoices(apiFn = api) {
@@ -152,6 +169,18 @@ export async function patchAgent(apiFn, agent, body) {
     body,
     headers: { "If-Match": `"${agent.version}"` },
   });
+}
+
+/** Publish one agent: POST /ai/agents/{id}/publish. Returns the published
+ *  version the server minted (AgentVersionOut).
+ *
+ *  Saved is not live until published: the runtime executes the PUBLISHED
+ *  version, not the live row, so a PATCH alone changes nothing the agent
+ *  says or does. Publishing is idempotent for identical configuration —
+ *  re-publishing unchanged settings returns the existing snapshot instead
+ *  of minting a no-op version. */
+export async function publishAgent(apiFn, agent) {
+  return apiFn(`/ai/agents/${agent.id}/publish`, { method: "POST" });
 }
 
 /** A voice preview: POST /voice/voices/{id}/preview. The server answers with raw

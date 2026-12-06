@@ -32,6 +32,11 @@ export function allocatedQuantity(row, warehouseId) {
  * (أو يساويه بالظبط)، وممنوع يزيد عنه.
  */
 export function allocationProblem(rows = [], warehouses = [], primaryId) {
+  const active = (warehouses ?? []).filter((w) => w && w.is_active !== false);
+  // محل لسه معندوش أي مخزن معندوش حاجة يختارها: مسار الحفظ نفسه بينشئ المخزن
+  // الافتراضي (useCreateProduct → defaultWarehouseId)، فطلب اختيار هنا كان بيقفل
+  // النموذج للأبد — من غير ما يظهر حتى قائمة اختيار — لمتجر جديد.
+  if (active.length === 0) return "";
   if (!primaryId) return "اختر المخزن الذي سيستلم الرصيد الافتتاحي أولاً";
   const secondary = secondaryWarehouses(warehouses, primaryId);
   for (const row of rows) {
