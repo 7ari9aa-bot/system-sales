@@ -1670,6 +1670,8 @@ export default {
   "settings.store.subtitle": "The business identity, its facts and its policies — what the customer sees and what the shop is held to.",
   "settings.store.impact.high": "Some settings on this page have high impact: changing them affects documents or what the customer sees, and needs approval before it applies.",
   "settings.store.empty": "No settings on this page yet.",
+  "settings.store.channels.desc": "Channels are configured once for the whole workspace, not per store.",
+  "settings.store.channels.link": "Open channels",
   "settings.store.pages.business-profile.title": "Business profile",
   "settings.store.pages.business-profile.desc": "What the business is: its type, vertical and what it can do.",
   "settings.store.pages.brand-identity.title": "Brand identity",
