@@ -52,6 +52,7 @@ import VoiceSection from "@/components/settings/agents/VoiceSection";
 import MemorySection from "@/components/settings/agents/MemorySection";
 import BehaviourSection from "@/components/settings/agents/BehaviourSection";
 import ChannelsSection from "@/components/settings/agents/ChannelsSection";
+import CostCapsSection from "@/components/settings/agents/CostCapsSection";
 import AdvancedSection from "@/components/settings/agents/AdvancedSection";
 
 export default function AgentSettings() {
@@ -263,6 +264,7 @@ export default function AgentSettings() {
               <MemorySection agent={agent} canSave={canSave} onSave={saveSection} onDirtyChange={reportDirty} />
               <BehaviourSection agent={agent} canSave={canSave} onSave={saveSection} onDirtyChange={reportDirty} />
               <ChannelsSection agent={agent} canSave={canSave} onSave={saveSection} onDirtyChange={reportDirty} />
+              <CostCapsSection agent={agent} onDirtyChange={reportDirty} />
               <AdvancedSection />
             </>
           )}
