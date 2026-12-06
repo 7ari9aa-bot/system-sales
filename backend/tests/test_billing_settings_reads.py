@@ -59,15 +59,15 @@ async def _get(app, path: str):
 
 def test_auto_renew_definition_says_what_the_toggle_does_on_a_trial() -> None:
     """The ``billing.auto_renew`` toggle is the trial's fate, not just a renewal
-    switch: on (the default) the trial converts instead of locking, off it ends
-    and the account locks. The definition's own copy must say that, because the
-    Settings Center renders the toggle from this definition — a generic
-    \"renews automatically\" next to a panel that says \"trial ends, no charge\"
-    is the contradiction the UX pass found."""
+    switch: off (the default — explicit opt-in only) the trial ends and the
+    account locks, on it converts and stays open. The definition's own copy
+    must say that, because the Settings Center renders the toggle from this
+    definition — a generic \"renews automatically\" next to a panel that says
+    \"trial ends, no charge\" is the contradiction the UX pass found."""
     from app.modules.settings.registry import get_definition
 
     defn = get_definition("billing.auto_renew")
-    assert defn.default is True
+    assert defn.default is False
     for description in (defn.description_en, defn.description_ar):
         lowered = description.lower()
         assert "trial" in lowered or "تجربة" in description

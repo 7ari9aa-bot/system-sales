@@ -218,9 +218,9 @@ async def test_the_apply_route_applies_it_and_refuses_a_cashier(db, tenant_ctx) 
     assert ok.json()["applied_count"] == len(PRESETS[NAME])
 
 
-# The preset holds exactly the nine keys that change anything against the registry defaults.
+# The preset holds exactly the eight keys that change anything against the registry defaults.
 # The other twenty-one keys the old preset listed pinned the platform default exactly, so
-# applying them wrote rows that changed nothing; the owner was told "30 settings" for nine
+# applying them wrote rows that changed nothing; the owner was told "30 settings" for eight
 # real changes. See _OLD_APPAREL_VALUES below: a fresh shop that applies this trimmed preset
 # ends up with exactly the same effective settings as one that applied the old thirty-key one.
 _EXPECTED = {
@@ -230,7 +230,6 @@ _EXPECTED = {
     "inventory.auto_reserve": False,
     "inventory.show_warehouse_transfers": False,
     "inventory.show_channel_allocation": False,
-    "inventory.show_units_of_measure": False,
     "capability.variant_matrix": True,
     "notifications.order_received": False,
 }

@@ -202,8 +202,10 @@ class TestChangeRequestFlow:
         submitter, tenant = await _create_tenant(db, "rej")
         reviewer = await _create_second_admin(db, tenant, "rj")
         svc = SettingsService(db, tenant.id)
+        # Propose the opposite of the registry default (False — explicit
+        # opt-in only) so a rejection that applied would be visible.
         req = await svc.create_change_request(
-            {"billing.auto_renew": False},
+            {"billing.auto_renew": True},
             user_id=submitter.id,
         )
         rejected = await svc.reject_change_request(
@@ -213,7 +215,7 @@ class TestChangeRequestFlow:
         )
         assert rejected.status == "rejected"
         row = await svc.resolve("billing.auto_renew")
-        assert row.value is True
+        assert row.value is False
 
     async def test_self_rejection_forbidden(self, db) -> None:
         user, tenant = await _create_tenant(db, "srej")

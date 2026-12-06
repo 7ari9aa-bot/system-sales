@@ -349,8 +349,9 @@ async def test_a_locked_tenant_is_shut_out_of_the_api_but_can_still_reach_billin
         )
     )
     await db.flush()
-    # No auto_renew row means the registry default (True) applies and the trial
-    # converts instead of locking — the lock here needs an explicit opt-out.
+    # The registry default is False, so a tenant with no stored choice locks
+    # when the trial ends; this test pins the same outcome with an explicit
+    # opt-out row.
     await _set_auto_renew(db, tenant_ctx.tenant_id, False)
     await lock_expired_trials(now=NOW)
     assert (await _state(db, tenant_ctx.tenant_id))[0] == "trial_expired"
