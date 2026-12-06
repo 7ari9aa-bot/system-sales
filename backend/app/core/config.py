@@ -237,7 +237,19 @@ class Settings(BaseSettings):
     ai_stt_model: str = "whisper-1"
     ai_tts_api_key: str = ""
     ai_tts_base_url: str = ""
-    ai_tts_model: str = "tts-1"
+    # UX pass 2026-12-06, bug 3: the preview speaks through this model, and
+    # the old default ``tts-1`` speaks only 9 voices (alloy, ash, coral,
+    # echo, fable, onyx, nova, sage, shimmer). ``marin`` — the default voice
+    # everywhere, and the one the settings page previews — is refused by
+    # ``tts-1`` with a 400, so every default preview reported "unavailable".
+    # OpenAI's TTS guide: ``gpt-4o-mini-tts`` speaks all 13 ``/audio/speech``
+    # voices, including ``marin`` and ``cedar``. The other 25 GPT-Live-only
+    # voices still have no ``/audio/speech`` model and keep failing honestly
+    # (reported unavailable, never faked); a Realtime-based preview is the
+    # durable fix for those. NOTE: OpenAI deprecates ``gpt-4o-mini-tts``
+    # (and ``tts-1``) on 2027-01-06 — the preview path needs the Realtime
+    # migration before then, not just a new default.
+    ai_tts_model: str = "gpt-4o-mini-tts"
     ai_tts_voice: str = "alloy"
 
     @property

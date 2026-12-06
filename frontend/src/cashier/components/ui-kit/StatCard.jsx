@@ -21,7 +21,7 @@ export default function StatCard({ label, value, hint, icon: Icon, tone = "prima
         <div className="min-w-0">
           <p className="truncate text-[11px] font-medium text-muted-foreground">{label}</p>
           <p className="num mt-1 break-words font-heading text-base font-bold leading-tight tracking-tight sm:text-lg">{value}</p>
-          {hint && <p className="mt-0.5 truncate text-[10px] text-muted-foreground">{hint}</p>}
+          {hint && <p className="mt-0.5 text-[10px] leading-relaxed text-muted-foreground">{hint}</p>}
         </div>
         {Icon && (
           <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ring-1", t.bg, t.text, t.ring)}>

@@ -87,6 +87,26 @@ export default function Analytics() {
   const refundedAmount = live?.refundedAmount ?? 0;
   const refundRate = refundRatePct(grossRevenue, refundedAmount);
 
+  // The low-stock card used to be hard-coded text claiming shortages on every
+  // visit, while the inventory page — reading the same StockViewService.summary
+  // aggregate behind GET /analytics/dashboard — said 0 low / 0 out. Drive the
+  // card from that same count (live.lowStock / live.outOfStock, the counts the
+  // dashboard's NeedsAttention section already uses) so the two screens cannot
+  // disagree: unknown while the dashboard is still loading or failed, an
+  // all-clear when both bands are zero, and the alert with real counts only
+  // when something is actually low or out.
+  const lowStock = live?.lowStock ?? null;
+  const outOfStock = live?.outOfStock ?? null;
+  const stockKnown = lowStock != null && outOfStock != null;
+  // Band order mirrors the inventory page's own hint: out first, then low.
+  const stockBands = [];
+  if (outOfStock > 0) {
+    stockBands.push(isAr ? `${outOfStock} صنفاً نفد تماماً` : `${outOfStock} out of stock`);
+  }
+  if (lowStock > 0) {
+    stockBands.push(isAr ? `${lowStock} صنفاً على وشك النفاد` : `${lowStock} approaching reorder level`);
+  }
+
   // Map master chart data according to selected metric
   const masterChartData = useMemo(() => {
     return trendData.map((d) => {
@@ -373,13 +393,47 @@ export default function Analytics() {
           <SectionCard title={isAr ? "أهم الإجراءات والفرص المقترحة لمتجرك" : "Recommended Opportunities"} bodyClassName="pt-2">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div className="p-3.5 rounded-xl border border-border bg-surface/50 space-y-1.5">
-                <div className="flex items-center gap-2 text-amber-500 font-semibold text-[13px]">
-                  <AlertTriangle className="h-4 w-4" />
+                <div
+                  className={cn(
+                    "flex items-center gap-2 font-semibold text-[13px]",
+                    stockKnown && stockBands.length === 0 ? "text-emerald-500" : "text-amber-500",
+                  )}
+                >
+                  {stockKnown && stockBands.length === 0 ? (
+                    <CheckCircle2 className="h-4 w-4" />
+                  ) : (
+                    <AlertTriangle className="h-4 w-4" />
+                  )}
                   <span>{isAr ? "نواقص المخزون" : "Low Stock Alert"}</span>
                 </div>
-                <p className="text-[12px] text-muted-foreground">
-                  {isAr ? "هناك منتجات على وشك النفاد، قم بإنشاء أمر شراء جديد من شاشة المشتريات." : "Items approaching reorder level. Review stock."}
-                </p>
+                {!stockKnown ? (
+                  statsError ? (
+                    <p className="text-[12px] text-muted-foreground">
+                      {statsError}{" "}
+                      <button type="button" onClick={retryStats} className="text-primary underline">
+                        {t("common.retry", "Retry")}
+                      </button>
+                    </p>
+                  ) : (
+                    <p className="text-[12px] text-muted-foreground">
+                      {isAr ? "جارٍ تحميل حالة المخزون…" : "Loading stock status…"}
+                    </p>
+                  )
+                ) : stockBands.length === 0 ? (
+                  <p className="text-[12px] text-muted-foreground">
+                    {isAr
+                      ? "لا توجد أصناف منخفضة أو نافدة — مخزونك بخير."
+                      : "No low or out-of-stock items — your stock is healthy."}
+                  </p>
+                ) : (
+                  <p className="text-[12px] text-muted-foreground">
+                    {stockBands.join(" • ")}
+                    {" — "}
+                    {isAr
+                      ? "قم بإنشاء أمر شراء جديد من شاشة المشتريات."
+                      : "Create a new purchase order from the purchases screen."}
+                  </p>
+                )}
                 <Link to="/cashier/inventory" className="text-[12px] text-primary font-medium hover:underline inline-block pt-1">
                   {isAr ? "مراجعة المخزون والجرد ←" : "Review Stock →"}
                 </Link>

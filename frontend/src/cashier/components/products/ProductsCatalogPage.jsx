@@ -69,7 +69,12 @@ export default function ProductsCatalogPage() {
   const from = total === 0 ? 0 : page * PAGE_SIZE + 1;
   const to = page * PAGE_SIZE + rows.length;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const categoryName = useMemo(() => new Map((categories.data ?? []).map((c) => [String(c.id), c.name])), [categories.data]);
+  // A category id resolves to its name, including ids merged away by the dedupe
+  // (a product filed under a sibling "أحذية" row still shows "أحذية").
+  const categoryName = useMemo(
+    () => new Map((categories.data ?? []).flatMap((c) => (c.ids ?? [c.id]).map((id) => [String(id), c.name]))),
+    [categories.data],
+  );
   const brandName = useMemo(() => new Map((brands.data ?? []).map((b) => [String(b.id), b.name])), [brands.data]);
 
   // أي تغيير في فلتر بيرجّعك لأول صفحة: الصفحة القديمة مش موجودة في النتيجة الجديدة.
@@ -107,7 +112,7 @@ export default function ProductsCatalogPage() {
           <div>
             <h1 className="font-heading text-[26px] font-bold text-[#2a2622]">المنتجات</h1>
             <p className="mt-1 text-[13px] text-[#8a8277]">
-              {fmtInt(total)} منتج مطابق · بتشوف {fmtInt(from)}–{fmtInt(to)} · صفحة {fmtInt(page + 1)} من {fmtInt(pages)}
+              {fmtInt(total)} منتج مطابق · يُعرض {fmtInt(from)}–{fmtInt(to)} · صفحة {fmtInt(page + 1)} من {fmtInt(pages)}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

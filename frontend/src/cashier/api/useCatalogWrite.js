@@ -4,6 +4,7 @@ import { catalogApi } from "./catalogApi";
 import { CATALOG_KEY } from "./usePosSale";
 import { planProductEdit, productToForm, shouldRetryEditLoad } from "./productEdit";
 import { planOpeningDistribution } from "@/cashier/lib/stockDistribution";
+import { dedupeCategories } from "@/cashier/lib/categoryList";
 
 /** كل مخازن المحل النشطة: الاختيار في نموذج المنتج بيتبني عليها، والأول النشط هو الافتراضي. */
 export function useWarehouses() {
@@ -111,11 +112,12 @@ export function useExistingSkus(enabled = true) {
   });
 }
 
-/** Real categories and brands of this shop (id + name). A new shop has none, so the form offers "add new". */
+/** Real categories and brands of this shop (id + name). A new shop has none, so the form offers "add new".
+ * Same-name rows collapse to one entry (see categoryList): the starter tree plants a leaf per branch. */
 export function useCategories() {
   return useQuery({
     queryKey: ["cashier", "catalog", "categories"],
-    queryFn: async () => ((await catalogApi.categories()) ?? []).map((c) => ({ id: c.id, name: c.name })),
+    queryFn: async () => dedupeCategories((await catalogApi.categories()) ?? []),
   });
 }
 

@@ -5,12 +5,14 @@ import {
   defaultAutonomy,
   defaultPersonality,
   defaultVoiceSettings,
+  isDefaultAgentName,
   loadVoices,
   matchesSubset,
   memoryUpdatedOf,
   normalizeAutonomy,
   normalizePersonality,
   normalizeVoiceSettings,
+  publishAgent,
   supportsAgentConfig,
 } from "./agentSettings";
 import { VOICE_CATALOG } from "@/voice/voiceCatalog";
@@ -94,6 +96,42 @@ describe("server capability probe", () => {
     expect(live.voices).toEqual([
       { id: "marin", label: "Marin", language: "English", region: "Neutral", presentation: "feminine" },
     ]);
+  });
+
+  it("reads the server catalog (38 voices) when GET /voice/voices answers", async () => {
+    // UX pass 2026-12-06, bug 3: the page showed only the 8-voice curated
+    // shortlist. The server list is the full 38-voice GPT-Live catalog —
+    // the page must read it, not the fallback, so the picker can show all.
+    const serverRows = VOICE_CATALOG.map((v) => ({
+      id: v.id,
+      label: v.label,
+      language: v.language,
+      region: v.region,
+      presentation: v.presentation,
+    }));
+    const apiFn = vi.fn(async () => serverRows);
+    const live = await loadVoices(apiFn);
+    expect(apiFn).toHaveBeenCalledWith("/voice/voices");
+    expect(live.fromServer).toBe(true);
+    expect(live.voices).toHaveLength(38);
+    expect(live.voices.map((v) => v.id)).toEqual(serverRows.map((v) => v.id));
+  });
+
+  it("knows the registry default names, so the page can translate them", () => {
+    expect(
+      isDefaultAgentName({ kind: "sales_intelligence", name: "Sales Intelligence Agent" }),
+    ).toBe(true);
+    expect(isDefaultAgentName({ kind: "customer", name: "Customer Service Agent" })).toBe(true);
+    expect(isDefaultAgentName({ kind: "sales_intelligence", name: "مساعد المتجر" })).toBe(false);
+    expect(isDefaultAgentName({ kind: "sales_intelligence", name: "My Assistant" })).toBe(false);
+    expect(isDefaultAgentName(null)).toBe(false);
+  });
+
+  it("publishes through POST /ai/agents/{id}/publish and returns the version", async () => {
+    const apiFn = vi.fn(async () => ({ id: "v1", agent_id: "a1", version: 2, status: "published" }));
+    const out = await publishAgent(apiFn, { id: "a1", kind: "sales_intelligence" });
+    expect(apiFn).toHaveBeenCalledWith("/ai/agents/a1/publish", { method: "POST" });
+    expect(out.version).toBe(2);
   });
 });
 

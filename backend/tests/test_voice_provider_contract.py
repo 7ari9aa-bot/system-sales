@@ -78,10 +78,15 @@ def test_base_urls_fall_back_then_default() -> None:
 
 
 def test_the_voice_models_are_not_the_chat_model() -> None:
-    """`whisper-1`/`tts-1` are their own model names, not the chat model."""
+    """`whisper-1`/`gpt-4o-mini-tts` are their own model names, not the chat model.
+
+    The TTS default is `gpt-4o-mini-tts`, not `tts-1`: `tts-1` speaks only
+    9 voices and refuses `marin` (the default voice), so voice previews of
+    the default voice failed (UX pass 2026-12-06, bug 3).
+    """
     settings = _settings(ai_model_primary="gpt-4o-mini")
     assert settings.ai_stt_model == "whisper-1"
-    assert settings.ai_tts_model == "tts-1"
+    assert settings.ai_tts_model == "gpt-4o-mini-tts"
     assert settings.ai_tts_voice == "alloy"
 
 

@@ -6,7 +6,19 @@ let sessionRows = [];
 let stockRows = [];
 vi.mock("@/lib/api", () => ({
   api: vi.fn(async (path) => {
-    if (path.startsWith("/inventory/balances")) return balanceRows;
+    if (path.startsWith("/inventory/balances")) {
+      const q = new URLSearchParams(path.split("?")[1]);
+      const off = Number(q.get("offset") ?? 0);
+      const lim = Number(q.get("limit") ?? 200);
+      // The real server caps the page at 500 (Query(le=500)): a bigger page answers 422,
+      // so a client that asks for one big page can never load the catalog at all.
+      if (lim > 500) {
+        const err = new Error("Request Validation Error: limit must be less than or equal to 500");
+        err.status = 422;
+        throw err;
+      }
+      return balanceRows.slice(off, off + lim);
+    }
     if (path.startsWith("/products")) {
       const q = new URLSearchParams(path.split("?")[1]);
       const off = Number(q.get("offset") ?? 0);
@@ -29,8 +41,10 @@ vi.mock("@/lib/api", () => ({
   }),
 }));
 
-import { BALANCES_LIMIT, posApi } from "./posApi";
 import { fetchCatalog, fetchSessionCatalog } from "./usePosSale";
+import { searchCatalog } from "./catalogAdapter";
+import { addLine } from "./purchasingAdapter";
+import { modelsFromCatalog } from "@/cashier/lib/variantPicker";
 import { api } from "@/lib/api";
 
 beforeEach(() => {
@@ -41,18 +55,31 @@ beforeEach(() => {
 });
 
 describe("stock list truncation must never be silent", () => {
-  it("asks the backend for a big page (its default is 200 with no ordering)", async () => {
-    await posApi.stockBalances();
-    expect(api).toHaveBeenCalledWith(`/inventory/balances?limit=${BALANCES_LIMIT}`);
-    expect(BALANCES_LIMIT).toBeGreaterThan(200);
-  });
   it("loads normally when the list is smaller than the limit", async () => {
     balanceRows = Array.from({ length: 300 }, (_, i) => ({ variant_id: `v${i}`, on_hand: 1, reserved: 0 }));
     await expect(fetchCatalog()).resolves.toEqual([]);
   });
-  it("refuses a page exactly as large as the limit (it was probably cut)", async () => {
-    balanceRows = Array.from({ length: BALANCES_LIMIT }, (_, i) => ({ variant_id: `v${i}`, on_hand: 1, reserved: 0 }));
-    await expect(fetchCatalog()).rejects.toThrow(/وصلت للحد الأقصى/);
+  it("loads against the real server cap: balances are walked 500 rows at a time", async () => {
+    // The server answers 422 to limit=5000, so one big page can never load the catalog.
+    balanceRows = Array.from({ length: 300 }, (_, i) => ({ variant_id: `v${i}`, on_hand: 1, reserved: 0 }));
+    await expect(fetchCatalog()).resolves.toEqual([]);
+    expect(
+      api.mock.calls.filter(([p]) => String(p).startsWith("/inventory/balances")).map(([p]) => p),
+    ).toEqual(["/inventory/balances?limit=500&offset=0"]);
+  });
+  it("walks every balances page: 1,300 rows are all read, none silently cut", async () => {
+    balanceRows = Array.from({ length: 1300 }, (_, i) => ({ variant_id: `v${i}`, on_hand: 2, reserved: 0 }));
+    productRows = [product(0), product(1), product(2)];
+    const out = await fetchCatalog();
+    expect(out).toHaveLength(3);
+    expect(out.map((v) => v.stock)).toEqual([2, 2, 2]);
+    expect(
+      api.mock.calls.filter(([p]) => String(p).startsWith("/inventory/balances")).map(([p]) => p),
+    ).toEqual([
+      "/inventory/balances?limit=500&offset=0",
+      "/inventory/balances?limit=500&offset=500",
+      "/inventory/balances?limit=500&offset=1000",
+    ]);
   });
 });
 
@@ -131,5 +158,66 @@ describe("the shop-wide catalog is not cut at 500 products", () => {
     const out = await fetchCatalog();
     expect(out).toHaveLength(1300);
     expect(out.at(-1).id).toBe("v1299");
+  });
+});
+
+/** The product the UX round-2 pass created live: 4 variants, barcode on the stock view only. */
+const liveProduct = () => ({
+  id: "p-live",
+  title: "تيشيرت اختبار لونا",
+  status: "active",
+  images: [],
+  variants: [
+    { id: "v-bm", sku: "SKU-0001-0101", barcode: null, price: "450.00", is_active: true, option_values: { اللون: "أسود", المقاس: "M" } },
+    { id: "v-bl", sku: "SKU-0001-0102", barcode: null, price: "450.00", is_active: true, option_values: { اللون: "أسود", المقاس: "L" } },
+    { id: "v-wm", sku: "SKU-0001-0103", barcode: null, price: "450.00", is_active: true, option_values: { اللون: "أبيض", المقاس: "M" } },
+    { id: "v-wl", sku: "SKU-0001-0104", barcode: null, price: "450.00", is_active: true, option_values: { اللون: "أبيض", المقاس: "L" } },
+  ],
+});
+
+describe("the purchase flow finds the product the POS already sells (UX round 2, N2)", () => {
+  beforeEach(() => {
+    productRows = [liveProduct()];
+    balanceRows = [
+      { variant_id: "v-bm", on_hand: 51, reserved: 0 },
+      { variant_id: "v-bl", on_hand: 50, reserved: 0 },
+      { variant_id: "v-wm", on_hand: 25, reserved: 0 },
+      { variant_id: "v-wl", on_hand: 25, reserved: 0 },
+    ];
+    stockRows = [
+      { variant_id: "v-bm", barcode: "6220000000011" },
+      { variant_id: "v-bl", barcode: "6220000000012" },
+      { variant_id: "v-wm", barcode: "6220000000013" },
+      { variant_id: "v-wl", barcode: "6220000000014" },
+    ];
+  });
+
+  it("the catalog loads: the purchase dialog has the same variants the till sells", async () => {
+    const out = await fetchCatalog();
+    expect(out).toHaveLength(4);
+    expect(out.find((v) => v.id === "v-bm")).toMatchObject({ barcode: "6220000000011", stock: 51 });
+  });
+
+  it("search by name, by barcode and by SKU all find the model", async () => {
+    const catalog = await fetchCatalog();
+    expect(searchCatalog(catalog, "تيشيرت").map((v) => v.id)).toEqual(["v-bm", "v-bl", "v-wm", "v-wl"]);
+    expect(searchCatalog(catalog, "6220000000011").map((v) => v.id)).toEqual(["v-bm"]);
+    expect(searchCatalog(catalog, "SKU-0001-0101").map((v) => v.id)).toEqual(["v-bm"]);
+  });
+
+  it("the size-curve modal finds the model by name and by code", async () => {
+    const catalog = await fetchCatalog();
+    expect(modelsFromCatalog(catalog, "تيشيرت").map((m) => m.name)).toEqual(["تيشيرت اختبار لونا"]);
+    expect(modelsFromCatalog(catalog, "SKU-0001-0101").map((m) => m.name)).toEqual(["تيشيرت اختبار لونا"]);
+  });
+
+  it("a found variant can be added as a purchase line", async () => {
+    const catalog = await fetchCatalog();
+    const [picked] = searchCatalog(catalog, "6220000000011");
+    const label = [picked.productName, picked.color, picked.size].filter(Boolean).join(" · ");
+    const r = addLine([], { variantId: picked.id, label, qty: "10", unitCost: "250.00" });
+    expect(r.ok).toBe(true);
+    expect(r.lines).toHaveLength(1);
+    expect(r.lines[0]).toMatchObject({ variantId: "v-bm", qty: 10, unitCost: "250.00" });
   });
 });

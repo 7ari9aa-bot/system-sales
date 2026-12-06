@@ -82,7 +82,7 @@ export function buildTender(rules, total, lines, { onAccount = false } = {}) {
   const paidMinor = toMinor(paid);
   if (paidMinor > totalMinor) return fail("المدفوع أكبر من إجمالي الفاتورة.");
   if (!onAccount) {
-    if (!wire.length) return fail("اختار طريقة دفع واحدة على الأقل.");
+    if (!wire.length) return fail("اختر طريقة دفع واحدة على الأقل.");
     if (paidMinor < totalMinor) return fail(`المدفوع أقل من الإجمالي بـ ${subMoney(total, paid)}.`);
   }
   const payload = {};

@@ -14,21 +14,32 @@
  *    - the inactivity safeguard: no audio either direction for 60s prompts
  *      "are you still there?", and the call ends itself 30s after the prompt
  *      if nobody answers by speaking
- *    - expanded / floating presentation: the floating pill is the default; the
- *      full-screen VoiceScreen is the EXPANDED view, not a takeover
+ *    - expanded / floating presentation: the floating circle is the default;
+ *      the full-screen VoiceScreen is the EXPANDED view, not a takeover. The
+ *      circle is visible even when idle, so voice can start from any
+ *      dashboard page — tapping it starts the call, tapping it live opens
+ *      the compact panel.
  *
  *  Honest limits, stated where they bite: on mobile web, background audio is
  *  best-effort — iOS Safari suspends AudioContext and background tabs, so a call
  *  can go quiet when the tab is backgrounded even though the session stays open.
  *  True lock-screen background on mobile web would need PWA/service-worker work
- *  later; nothing here promises it. A page reload ends the call (the session is
- *  re-openable from the same thread; the transcript is already saved server-side).
+ *  later; nothing here promises it. A page reload ends the call (the WebRTC
+ *  session cannot survive it), so a live call is recorded in sessionStorage
+ *  and the circle offers a visible reconnect after a reload instead of
+ *  silently dropping the call; the transcript is already saved server-side.
  *
  *  The transcript is NEVER cleared on call end: the lines stay visible in the
  *  thread, and the chat page's onCallEnd re-fetch is the durability backstop.
+ *
+ *  The call timer is single-source-of-truth here (`elapsedSeconds`, ticking
+ *  from `liveSince`): the floating circle and the full-screen screen both
+ *  read it, so they can never disagree the way two local timers did.
  */
 
 import React from "react";
+import { useLocation } from "react-router-dom";
+import { useOptionalAuth } from "@/lib/AuthContext";
 import { MIC_ERROR_TEXT, STREAM_STATE, closeVoiceSession, openVoiceSession, startBrowserCall } from "./browserCall";
 import { audioDebugNote, socketDebugNote } from "./debugNotes";
 import { createLevelMeter } from "./orb/levels";
@@ -56,6 +67,87 @@ export function useOptionalVoice() {
 
 const LEVEL_ACTIVITY = 0.02;
 
+/** Dashboard pages, mirroring PathRouter: the idle circle lives on these and
+ *  nowhere else — never on login/register or the public site. */
+export const DASHBOARD_VOICE_PATHS = [
+  "/dashboard",
+  "/inbox",
+  "/instagram",
+  "/facebook",
+  "/customers",
+  "/products",
+  "/inventory",
+  "/pos",
+  "/cashier",
+  "/sales-assistant",
+  "/marketing",
+  "/analytics",
+  "/owner",
+  "/usage",
+  "/website",
+  "/settings",
+  "/orders",
+];
+
+export function shouldShowIdleVoiceCircle(pathname = "", user = null) {
+  if (!user) return false;
+  return DASHBOARD_VOICE_PATHS.some((base) => pathname === base || pathname.startsWith(`${base}/`));
+}
+
+/** Whole seconds since the call went live — the one timer every surface reads. */
+export function elapsedSince(liveSince, nowMs = Date.now()) {
+  if (!liveSince) return 0;
+  return Math.max(0, Math.floor((nowMs - liveSince) / 1000));
+}
+
+/** A live call, recorded while it runs so a full page load — which kills the
+ *  WebRTC session — can offer a reconnect instead of silently dropping it.
+ *  sessionStorage, not localStorage: a reload in this tab recovers; a new tab
+ *  tomorrow does not pretend a call is still there. Stale after 30 minutes. */
+export const INTERRUPTED_CALL_KEY = "fihrist:voice-interrupted-call";
+const INTERRUPTED_CALL_MAX_AGE_MS = 30 * 60_000;
+
+export function readInterruptedCall(storage = globalThis.sessionStorage) {
+  try {
+    const raw = storage?.getItem?.(INTERRUPTED_CALL_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Number.isFinite(parsed?.at)) return null;
+    if (Date.now() - parsed.at > INTERRUPTED_CALL_MAX_AGE_MS) return null;
+    return { threadId: parsed.threadId ?? null, at: parsed.at };
+  } catch {
+    return null;
+  }
+}
+
+export function writeInterruptedCall(storage, entry) {
+  try {
+    storage?.setItem?.(INTERRUPTED_CALL_KEY, JSON.stringify(entry));
+  } catch {
+    /* the call still runs; only the reload recovery is lost */
+  }
+}
+
+export function clearInterruptedCall(storage = globalThis.sessionStorage) {
+  try {
+    storage?.removeItem?.(INTERRUPTED_CALL_KEY);
+  } catch {
+    /* a stale marker is ignored by age anyway */
+  }
+}
+
+/** The pathname when a Router is around, null when there is none (tests that
+ *  render the provider standalone). `useLocation` throws outside a Router,
+ *  but its `useContext` already ran before the invariant throws, so catching
+ *  it here keeps the hook order stable. */
+function useOptionalLocation() {
+  try {
+    return useLocation();
+  } catch {
+    return null;
+  }
+}
+
 export default function VoiceProvider({ children }) {
   const t = useT();
   const clientKeyRef = React.useRef(
@@ -79,12 +171,22 @@ export default function VoiceProvider({ children }) {
   const [muted, setMuted] = React.useState(false);
   const [inactivePrompt, setInactivePrompt] = React.useState(false);
   const [liveSince, setLiveSince] = React.useState(null);
+  const [elapsedSeconds, setElapsedSeconds] = React.useState(0);
+  const [interruptedCall, setInterruptedCall] = React.useState(() => readInterruptedCall());
   const [callThreadId, setCallThreadId] = React.useState(null);
 
   const threadIdRef = React.useRef(undefined);
   const hooksRef = React.useRef({ onCallEnd: null, onThread: null });
   const lastActivityRef = React.useRef(Date.now());
   const promptedAtRef = React.useRef(null);
+  // True only when the owner ended the call on purpose: a dropped or timed-out
+  // call leaves the reload marker standing, so the circle can offer a reconnect.
+  const explicitEndRef = React.useRef(false);
+
+  // The idle circle shows only on dashboard pages, for a signed-in user.
+  const location = useOptionalLocation();
+  const auth = useOptionalAuth();
+  const showIdleCircle = shouldShowIdleVoiceCircle(location?.pathname ?? "", auth?.user ?? null);
 
   const markActivity = React.useCallback(() => {
     lastActivityRef.current = Date.now();
@@ -152,11 +254,26 @@ export default function VoiceProvider({ children }) {
         setCallError(error);
         if (state) {
           setCallState(state);
-          if (state === STREAM_STATE.LIVE) setLiveSince((cur) => cur ?? Date.now());
+          if (state === STREAM_STATE.LIVE) {
+            setLiveSince((cur) => cur ?? Date.now());
+            // A live call is recorded the moment it goes live, so a full page
+            // load mid-call can offer a reconnect instead of losing it silently.
+            writeInterruptedCall(globalThis.sessionStorage, {
+              threadId: threadIdRef.current ?? null,
+              at: Date.now(),
+            });
+          }
         }
       },
       onEnd: () => {
         hooksRef.current.onCallEnd?.();
+        // An unexpected end (drop, timeout) leaves the marker standing and
+        // surfaces the reconnect offer right away; an explicit end clears it.
+        if (!explicitEndRef.current) {
+          const marker = readInterruptedCall();
+          if (marker) setInterruptedCall(marker);
+        }
+        explicitEndRef.current = false;
         // The transcript stays: the call's lines are part of the thread now, and
         // the chat re-fetch after the call is what makes them durable.
         setExpanded(false);
@@ -192,6 +309,19 @@ export default function VoiceProvider({ children }) {
     return () => clearInterval(id);
   }, [calling, callState]);
 
+  // The one call timer: the circle and the full-screen screen both read
+  // `elapsedSeconds`, so they can never disagree.
+  React.useEffect(() => {
+    if (!calling || !liveSince) {
+      setElapsedSeconds(0);
+      return undefined;
+    }
+    const tick = () => setElapsedSeconds(elapsedSince(liveSince));
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [calling, liveSince]);
+
   // The provider outlives every page: unmounting it (app shutdown) is the only
   // time a call is stopped from here. Leaving a page never stops a call.
   React.useEffect(() => () => controllerRef.current?.stop(), []);
@@ -213,14 +343,18 @@ export default function VoiceProvider({ children }) {
         return;
       }
       if (action === PRESS.CLOSE) {
-        // Closing the pill ends the call; collapsing the expanded screen does not.
+        // Closing the circle ends the call; collapsing the expanded screen does not.
         if (expanded) {
           setExpanded(false);
           return;
         }
+        explicitEndRef.current = true;
+        clearInterruptedCall();
+        setInterruptedCall(null);
         controllerRef.current?.toggle();
         return;
       }
+      explicitEndRef.current = false;
       setCallError(null);
       setCallState(STREAM_STATE.OPENING);
       setMicPrompt(false);
@@ -239,7 +373,23 @@ export default function VoiceProvider({ children }) {
   );
 
   const endCall = React.useCallback(() => {
+    explicitEndRef.current = true;
+    clearInterruptedCall();
+    setInterruptedCall(null);
     controllerRef.current?.stop();
+  }, []);
+
+  /** Reopen the thread a reload (or a drop) killed: same thread, new session. */
+  const reconnectCall = React.useCallback(() => {
+    const marker = interruptedCall ?? readInterruptedCall();
+    clearInterruptedCall();
+    setInterruptedCall(null);
+    toggleCall(marker?.threadId ?? undefined);
+  }, [interruptedCall, toggleCall]);
+
+  const dismissInterruptedCall = React.useCallback(() => {
+    clearInterruptedCall();
+    setInterruptedCall(null);
   }, []);
 
   const interrupt = React.useCallback(() => {
@@ -276,6 +426,10 @@ export default function VoiceProvider({ children }) {
       inactivePrompt,
       clearInactivePrompt: markActivity,
       liveSince,
+      elapsedSeconds,
+      interruptedCall,
+      reconnectCall,
+      dismissInterruptedCall,
       callThreadId,
       micPrompt,
       micError,
@@ -299,6 +453,10 @@ export default function VoiceProvider({ children }) {
       muted,
       inactivePrompt,
       liveSince,
+      elapsedSeconds,
+      interruptedCall,
+      reconnectCall,
+      dismissInterruptedCall,
       callThreadId,
       micPrompt,
       micError,
@@ -321,7 +479,7 @@ export default function VoiceProvider({ children }) {
   return (
     <VoiceContext.Provider value={value}>
       {children}
-      {calling ? <FloatingVoiceCall /> : null}
+      {calling || showIdleCircle ? <FloatingVoiceCall /> : null}
       <VoiceScreen
         open={expanded && calling}
         state={callState}
@@ -332,8 +490,10 @@ export default function VoiceProvider({ children }) {
         onStillHere={markActivity}
         interrupted={interrupted}
         note={note}
+        elapsed={elapsedSeconds}
         onGesture={micPrompt ? resumeMic : null}
         onClose={() => setExpanded(false)}
+        onEndCall={endCall}
         onInterrupt={interrupt}
       />
     </VoiceContext.Provider>

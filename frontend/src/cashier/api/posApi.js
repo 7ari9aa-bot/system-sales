@@ -15,7 +15,6 @@ import { api } from "@/lib/api";
 import { validReceiptEmail } from "./receiptEmail";
 import { toWire } from "./money";
 
-export const BALANCES_LIMIT = 5000;
 export const MAX_REORDER_LEVEL = 1_000_000;
 
 /** One user intention (one Pay tap). Keep it until the call SUCCEEDS, then drop it. */
@@ -65,9 +64,10 @@ export const posApi = {
   products: () => api("/products?limit=500"),
   // One window of the product list; the sales screen walks them all (fetchAllProducts).
   productsPage: (offset, limit) => api(`/products?limit=${limit}&offset=${offset}`),
-  // The backend lists 200 rows by default with NO ORDER BY: past 200 variants the rest would silently show
-  // stock 0 and be unsellable. Ask for a big page and let fetchCatalog() refuse a full page (see BALANCES_LIMIT).
-  stockBalances: () => api(`/inventory/balances?limit=${BALANCES_LIMIT}`),
+  // One window of the balance list. The server caps a page at 500 rows (422 above that) and
+  // orders pages by (variant_id, warehouse_id), so the catalog walks it page by page
+  // (fetchAllBalances) instead of asking for one big page that can never arrive.
+  stockBalancesPage: (offset, limit) => api(`/inventory/balances?limit=${limit}&offset=${offset}`),
   receipts: (id) => api(`/pos/sessions/${seg(id)}/receipts`),
   receipt: (id) => api(`/pos/receipts/${seg(id)}`),
   sessionItems: (id, offset = 0, limit = 60) => api(`/pos/sessions/${seg(id)}/items?limit=${limit}&offset=${offset}`),

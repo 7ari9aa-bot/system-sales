@@ -5,6 +5,7 @@
  */
 import React from "react";
 import { createPortal } from "react-dom";
+import { ChevronDown } from "lucide-react";
 
 import { useOptionalLang, useOptionalT } from "@/lib/i18n";
 import VoiceStage from "./agent/VoiceStage";
@@ -109,10 +110,17 @@ export default function VoiceScreen({
   note = "",
   onGesture = null,
   onClose = () => {},
+  // Without it the ✕ button only collapses, like before.
+  onEndCall = null,
   onInterrupt = () => {},
   labels = {},
   meter = null,
   transcript = [],
+  // The timer is single-source-of-truth in the provider: when the caller
+  // passes `elapsed`, this screen shows it instead of restarting its own
+  // clock at 00:00 mid-call. Without it (standalone use) the local clock
+  // below still runs, so the screen keeps working on its own.
+  elapsed = null,
   // The inactivity safeguard asks here too, not only in the floating pill:
   // the expanded screen sits above the pill and traps focus, so a prompt
   // shown only in the pill is invisible and unreachable in this view — and
@@ -123,7 +131,8 @@ export default function VoiceScreen({
   const layerRef = React.useRef(null);
   const dialogRef = React.useRef(null);
   const t = useOptionalT();
-  const elapsed = useElapsed(open && state === "live");
+  const localElapsed = useElapsed(open && state === "live" && elapsed == null);
+  const elapsedShown = elapsed ?? localElapsed;
   // النصوص من القاموس (عربي/إنجليزي)، والاحتياطي هو العربي اللي كان مثبت هنا قبل كده.
   const text = {
     live: t("voice.state.live", "أنت تتحدث الآن"),
@@ -308,7 +317,7 @@ export default function VoiceScreen({
             data-testid="voice-screen-timer"
             className="mt-1 font-mono text-sm text-white/60"
           >
-            {formatElapsed(elapsed)}
+            {formatElapsed(elapsedShown)}
           </p>
           {note ? (
             <p
@@ -321,6 +330,18 @@ export default function VoiceScreen({
         </div>
 
         <div className="relative mb-2 flex items-center gap-4">
+          {/* Minimise: back to the floating circle, call still live. Before
+              this the only way back was Escape — there was no visible control. */}
+          <button
+            type="button"
+            data-testid="voice-screen-minimize"
+            onClick={onClose}
+            aria-label={t("voice.floating.minimize", "تصغير المكالمة")}
+            title={t("voice.floating.minimize", "تصغير المكالمة")}
+            className="grid h-14 w-14 place-items-center rounded-full border border-white/15 bg-white/10 text-white/90 backdrop-blur transition hover:bg-white/20"
+          >
+            <ChevronDown className="h-6 w-6" aria-hidden />
+          </button>
           <button
             type="button"
             data-testid="voice-screen-interrupt"
@@ -333,7 +354,7 @@ export default function VoiceScreen({
           <button
             type="button"
             data-testid="voice-screen-close"
-            onClick={onClose}
+            onClick={onEndCall ?? onClose}
             aria-label={t("voice.end", "إنهاء المكالمة")}
             className="grid h-14 w-14 place-items-center rounded-full bg-red-500 text-white shadow-lg shadow-red-500/30 transition hover:bg-red-600"
           >

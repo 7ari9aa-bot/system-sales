@@ -104,6 +104,9 @@ export function setRegionalConfig({ currency, dateLocale } = {}) {
 
 // Locale-aware currency formatter. No hardcoded symbols.
 // Uses Latin digits for stable layout in both languages (LTR always).
+// Intl's currency style joins code and amount with a non-breaking space
+// ("EGP\u00A00"); a plain space is emitted instead, so the amount reads
+// as "EGP 0" wherever the text is copied, searched or flattened.
 export function formatCurrency(n, compact = false, currency = activeCurrency) {
   const opts = compact
     ? { notation: "compact", maximumFractionDigits: 1 }
@@ -113,7 +116,9 @@ export function formatCurrency(n, compact = false, currency = activeCurrency) {
       style: "currency",
       currency,
       ...opts,
-    }).format(n);
+    })
+      .format(n)
+      .replace(/\u00A0/g, " ");
   } catch {
     return `${currency} ${n.toLocaleString(activeLocale)}`;
   }
@@ -123,8 +128,21 @@ export function formatNumber(n) {
   return new Intl.NumberFormat(activeLocale).format(n);
 }
 
+// Dates follow the UI language, not the country profile: every country
+// profile pins dateLocale to en-GB, so an Arabic UI got "6 Dec 2026".
+// The provider keeps data-lang on <html>; without a document (tests,
+// SSR) the country locale is the fallback.
+function uiDateLocale() {
+  if (typeof document === "undefined") return activeLocale;
+  const lang =
+    document.documentElement.getAttribute("data-lang") ||
+    document.documentElement.lang ||
+    "";
+  return lang.startsWith("ar") ? "ar-EG-u-nu-latn" : activeLocale;
+}
+
 export function formatDate(d, opts) {
-  return new Intl.DateTimeFormat(activeLocale, opts || { day: "numeric", month: "short", year: "numeric" }).format(new Date(d));
+  return new Intl.DateTimeFormat(uiDateLocale(), opts || { day: "numeric", month: "short", year: "numeric" }).format(new Date(d));
 }
 
 const RegionalContext = createContext(null);

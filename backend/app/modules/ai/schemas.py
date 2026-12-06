@@ -372,10 +372,21 @@ class AgentOut(BaseModel):
     kill switch and ``version`` is the concurrency token — ``is_active`` alone is
     not "the governance state of this agent".
 
-    ``system_prompt`` MUST NOT be: ``GET /ai/agents`` is gated on tenant
-    authentication only, not on ``settings:write``, so anything in this model is
-    readable by every member of the tenant. The prompt is a business secret, not
-    governance state, so it stays on the row and off the contract.
+    The agent-config block MUST be reachable too: ``voice_id``,
+    ``voice_settings``, ``personality``, ``autonomy``, ``memory_auto_save``,
+    ``handoff_rules`` and ``channels`` are what the Agent Settings page reads
+    and saves. Before they were here the list carried none of them, so the
+    page's capability probe (``supportsAgentConfig``) concluded the server
+    cannot save and disabled every save button — while the PATCH next door
+    accepted the same fields and stored them. A list that drops what the
+    editor writes is a save that can never be verified.
+
+    ``system_prompt`` and ``persona_prompt`` MUST NOT be: ``GET /ai/agents``
+    is gated on tenant authentication only, not on ``settings:write``, so
+    anything in this model is readable by every member of the tenant. The
+    prompts are a business secret, not governance state, so they stay on the
+    row and off the contract — they ride only on the settings:read detail
+    route (``GET /ai/agents/{agent_id}``).
     """
 
     model_config = ConfigDict(from_attributes=True)
@@ -392,6 +403,17 @@ class AgentOut(BaseModel):
     )
     is_active: bool
     version: int
+    # Agent-config block (UX pass 2026-12-06, bug 3): the settings page reads
+    # and saves these through this list. ``personality`` carries the owner's
+    # own tone/instructions, not a secret — the same member already hears the
+    # agent speak them in every chat turn.
+    voice_id: str | None = None
+    voice_settings: dict[str, Any] = Field(default_factory=dict)
+    personality: dict[str, Any] = Field(default_factory=dict)
+    autonomy: dict[str, Any] = Field(default_factory=dict)
+    memory_auto_save: bool | None = None
+    handoff_rules: str | None = None
+    channels: list[str] | None = None
 
 
 class ToolCallOut(BaseModel):
