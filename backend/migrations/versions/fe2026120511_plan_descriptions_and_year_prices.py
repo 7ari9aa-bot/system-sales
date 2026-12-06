@@ -1,7 +1,7 @@
 """plans: per-plan descriptions + yearly prices at the advertised 15% saving.
 
 Revision ID: fe2026120511
-Revises: fe2026120312
+Revises: fe2026120317
 Create Date: 2026-12-05
 
 Two pricing-truth fixes (audit F3, F5):
@@ -30,12 +30,12 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "fe2026120511"
-# NOTE (merge order): this re-points to fe2026120315 once the identity branch
-# (fix/workspace-model-and-scope, 0312 -> 0313 -> 0314 -> 0315) merges first.
-# 0315 does not exist on this branch yet, so pointing at it here would leave
-# alembic with a dangling down_revision and a broken chain; 0312 is this
-# branch's real head. Re-point + re-verify `alembic heads` at merge time.
-down_revision: str | None = "fe2026120312"
+# NOTE (merge order): re-pointed at merge time to fe2026120317, the identity
+# branch head after PR #145 merged (0312 -> 0313 -> 0314 -> 0315 -> 0316 ->
+# 0317). 0317 does not exist on this branch alone, so on this branch the
+# chain dangles at 0312; the merged chain (single head fe2026120512) was
+# verified against main HEAD before the merge.
+down_revision: str | None = "fe2026120317"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
