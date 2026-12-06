@@ -572,7 +572,7 @@ export default function SettingsSection({ section }) {
         <ChannelLinkCard
           titleKey="settings.notifications.recipients.title"
           descKey="settings.notifications.recipients.desc"
-          // Was /settings/my-account/notifications — a route that never existed
+          // Was the my-account notifications address — a route that never existed
           // (map D8): the card 404'd. The real personal page is /settings/notifications.
           to="/settings/notifications"
           linkKey="settings.notifications.recipients.link"
@@ -584,6 +584,17 @@ export default function SettingsSection({ section }) {
           descKey="settings.notifications.templates.desc"
           to="/settings/customers/reply-templates"
           linkKey="settings.notifications.templates.link"
+        />
+      )}
+
+      {/* Store section: channels are configured once for the workspace (section 12),
+          so this tab is a handover card to the one editor, not a second editor. */}
+      {`${section}/${page}` === "store/channels" && (
+        <ChannelLinkCard
+          titleKey="settings.nav.channels"
+          descKey="settings.store.channels.desc"
+          to="/settings/channels"
+          linkKey="settings.store.channels.link"
         />
       )}
 

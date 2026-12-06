@@ -1651,6 +1651,8 @@ export default {
   "settings.store.subtitle": "هوية النشاط وبياناته وسياساته — ما يراه العميل وما يُطالب به المتجر.",
   "settings.store.impact.high": "بعض الإعدادات في هذه الصفحة عالية التأثير: تغييرها يؤثر على المستندات أو على ما يراه العميل، وتحتاج موافقة قبل التطبيق.",
   "settings.store.empty": "لا توجد إعدادات في هذه الصفحة بعد.",
+  "settings.store.channels.desc": "تُضبط القنوات مرة واحدة لمساحة العمل كلها، وليس لكل متجر على حدة.",
+  "settings.store.channels.link": "افتح القنوات",
   "settings.store.pages.business-profile.title": "الملف التجاري",
   "settings.store.pages.business-profile.desc": "ما هو النشاط: نوعه وقطاعه وما يستطيع فعله.",
   "settings.store.pages.brand-identity.title": "الهوية التجارية",

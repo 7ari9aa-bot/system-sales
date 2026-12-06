@@ -122,12 +122,12 @@ export const SETTINGS_SECTIONS = [
       "channels",
     ],
     // Channels are configured once for the whole workspace (section 12, under
-    // Workspace → Integrations), not per store. The tab stays here as a short
-    // link so a store owner looking for "where do I connect WhatsApp" lands
-    // on the one editor instead of on a dead end.
-    links: {
-      channels: "/settings/channels",
-    },
+    // Workspace → Integrations), not per store. The tab stays here as a handover
+    // card (SettingsSection renders it for store/channels) so a store owner
+    // looking for "where do I connect WhatsApp" lands on the one editor
+    // instead of on a dead end. It is NOT a `links` entry: that map is for
+    // module record screens, and a link that stays inside the Center would
+    // render the "records, not settings" card for a settings page.
   },
   {
     id: "05",
@@ -452,7 +452,6 @@ export const SETTINGS_NAV_GROUPS = [
     // without knowing the address. The settings-system session absorbs it into the Center
     // map proper; until then this item is the entry, and the AI console still links it too.
     items: [
-      byId("12"),
       byId("13"),
       { to: "/settings/agents", icon: Bot, labelKey: "settings.ai.agents.title" },
       byId("14"),
@@ -541,7 +540,8 @@ const PAGE_LABEL_OVERRIDES = {
   "channels/external-integrations": "settings.channels.external.title",
   "channels/connection-health": "settings.channels.health.title",
   // A link page, not a second editor: the store section's "channels" tab
-  // hands over to the workspace channels section (see section 04 `links`).
+  // hands over to the workspace channels section (a handover card rendered
+  // by SettingsSection for store/channels, not a `links` entry).
   "store/channels": "settings.nav.channels",
   "analytics/dashboards": "settings.analytics.overview.title",
   "analytics/metrics-and-indicators": "settings.analytics.metrics.title",

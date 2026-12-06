@@ -6,10 +6,6 @@ import { api } from "@/lib/api";
 import { activeTenant, activeTenantId } from "@/lib/activeTenant";
 import { useRegional, formatCurrency, formatDate } from "@/lib/regional";
 import SettingsShell, { SettingCard, SettingRow } from "@/components/settings/SettingsShell";
-// TODO(settings-map): the branch card belongs to section 05 (Locations). It is still
-// rendered here so nothing that works today disappears while that section is being
-// built; it moves out, not away, as soon as that page exists.
-import OrganizationBranchCard from "@/components/settings/OrganizationBranchCard";
 import WorkspaceGeneralCard from "./WorkspaceGeneralCard";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -233,9 +229,6 @@ export default function WorkspaceDataSection() {
         </div>
 
         <WorkspaceGeneralCard />
-      </div>
-      <div className="mt-6">
-        <OrganizationBranchCard />
       </div>
       <p className="mt-6 text-[11.5px] leading-relaxed text-muted-foreground">{t("workspace.data.logoNote")}</p>
     </SettingsShell>

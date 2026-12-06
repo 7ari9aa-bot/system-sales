@@ -219,7 +219,12 @@ describe("settings manifest pages", () => {
     expect(intelligence.items.map((item) => item.id)).not.toContain("12");
     const store = sectionBySlug("store");
     expect(store.pages).toContain("channels");
-    expect(pageLink(store, "channels")).toBe("/settings/channels");
+    // The handover is a card the Center renders, not a `links` entry: that map is
+    // for module record screens, and a link staying inside the Center would render
+    // the "records, not settings" card for a settings page.
+    expect(pageLink(store, "channels")).toBeNull();
+    expect(TAB_SOURCES.SettingsSection).toContain('"store/channels"');
+    expect(TAB_SOURCES.SettingsSection).toContain('to="/settings/channels"');
     expect(SETTINGS_PAGE_ROUTES).toContain("/settings/store/channels");
   });
 
