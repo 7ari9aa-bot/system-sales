@@ -1,6 +1,6 @@
-import React, { useEffect } from 'react';
-import { Globe2, ArrowRight, Check } from 'lucide-react';
-import { MARKETS, LIVE_COUNTRIES, WAITLIST_COUNTRIES, DEFAULT_COUNTRY_SLUG, isCountryLive } from '@/lib/markets';
+import { useEffect } from 'react';
+import { Globe2, ArrowRight } from 'lucide-react';
+import { LIVE_COUNTRIES, WAITLIST_COUNTRIES, DEFAULT_COUNTRY_SLUG, isCountryLive } from '@/lib/markets';
 import { detectCountrySlug, rememberCountry } from '@/lib/country-detection';
 import { useCountry } from '@/lib/CountryContext';
 import { buildLocalizedRoute } from '@/lib/public-seo-routes.mjs';
@@ -109,107 +109,13 @@ export function MarketSelectorLanding() {
 }
 
 /**
- * Compact dropdown or modal button in the header nav.
- */
-export function MarketHeaderSelector() {
-  const { country, market, locale, changeCountry, changeLocale } = useCountry();
-  const [open, setOpen] = React.useState(false);
-  const isAr = locale === 'ar';
-
-  return (
-    <div className="relative inline-block text-start">
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-border/80 bg-background/80 hover:bg-muted text-xs font-medium transition-colors"
-        aria-label="Select Country and Language"
-      >
-        <span className="text-base">{market.flag}</span>
-        <span className="hidden sm:inline">{isAr ? market.nameAr : market.nameEn}</span>
-        <span className="text-muted-foreground text-[11px] uppercase">({locale})</span>
-      </button>
-
-      {open && (
-        <>
-          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute end-0 mt-2 w-64 rounded-xl border border-border bg-card shadow-xl p-3 z-50 animate-in fade-in zoom-in-95">
-            <div className="text-[11px] font-semibold text-muted-foreground px-2 py-1 mb-1">
-              {isAr ? 'الدول المتاحة' : 'Available Markets'}
-            </div>
-            <div className="space-y-1">
-              {Object.values(MARKETS).map((m) => (
-                <button
-                  key={m.slug}
-                  type="button"
-                  onClick={() => {
-                    changeCountry(m.slug);
-                    setOpen(false);
-                  }}
-                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs transition-colors ${
-                    m.slug === country ? 'bg-primary/10 text-primary font-semibold' : 'hover:bg-muted text-foreground'
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="text-base">{m.flag}</span>
-                    <span>{isAr ? m.nameAr : m.nameEn}</span>
-                  </div>
-                  {m.slug === country && <Check size={14} />}
-                  {m.launchStatus === 'waitlist' && m.slug !== country && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
-                      {isAr ? 'قريباً' : 'Soon'}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-
-            <div className="border-t border-border mt-2 pt-2">
-              <div className="text-[11px] font-semibold text-muted-foreground px-2 py-1 mb-1">
-                {isAr ? 'اللغة' : 'Language'}
-              </div>
-              <div className="grid grid-cols-2 gap-1 px-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    changeLocale('ar');
-                    setOpen(false);
-                  }}
-                  className={`py-1 text-xs rounded text-center transition-colors ${
-                    isAr ? 'bg-primary text-primary-foreground' : 'hover:bg-muted text-muted-foreground'
-                  }`}
-                >
-                  العربية
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    changeLocale('en');
-                    setOpen(false);
-                  }}
-                  className={`py-1 text-xs rounded text-center transition-colors ${
-                    !isAr ? 'bg-primary text-primary-foreground' : 'hover:bg-muted text-muted-foreground'
-                  }`}
-                >
-                  English
-                </button>
-              </div>
-            </div>
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-
-/**
  * Root `/` — no country question, just the right market.
  *
  * The old landing asked every visitor to choose a country before they could see
  * anything. The country is a property of the request, so `/` now resolves it
  * from the edge (see country-detection) and replaces the URL with that market's
  * home. Egypt is the only live market today, so an unknown visitor lands there;
- * the header switcher still lets anyone choose by hand.
+ * the market follows the URL (/{country}/{lang}/) and the edge detection.
  */
 export function RootRedirect() {
   const { locale } = useCountry();
