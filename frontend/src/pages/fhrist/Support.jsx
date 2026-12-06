@@ -11,7 +11,7 @@ const SUPPORT_TOPICS = [
 ]
 
 const quickStarts = [
-  { icon: Phone, title: c('ابدأ بمحادثات العملاء', 'Start with customer conversations'), body: c('تابع WhatsApp وMessenger وInstagram والبريد وشات الموقع ضمن مسار عمل متصل.', 'Follow WhatsApp, Messenger, Instagram, email, and web chat as part of a connected workflow.') },
+  { icon: Phone, title: c('ابدأ بمحادثات العملاء', 'Start with customer conversations'), body: c('تابع WhatsApp وMessenger وInstagram وTelegram وشات الموقع ضمن مسار عمل متصل.', 'Follow WhatsApp, Messenger, Instagram, Telegram, and web chat as part of a connected workflow.') },
   { icon: UserPlus, title: c('راجع سجل العميل', 'Review a customer record'), body: c('اربط المحادثات والملاحظات والمنتجات والطلبات ذات الصلة.', 'Connect relevant conversations, notes, products, and orders.') },
   { icon: Clock, title: c('نظّم الخطوة التالية', 'Organize the next step'), body: c('استخدم مهمة أو تذكيرًا لمتابعة العميل أو الطلب داخل FIHRIST.', 'Use a task or reminder to follow up on a customer or order within FIHRIST.') },
 ]

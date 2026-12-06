@@ -44,6 +44,15 @@ export default function IntakeForm({
   async function handleSubmit(event) {
     event.preventDefault()
     setError('')
+    // Round-2 BLOCK-2 (main): validate the work email client-side with an
+    // Arabic message before posting — the browser's native message is not
+    // the Arabic one, and a bad email must fail here, not after a round
+    // trip. The shared form carries this now that ContactSales delegates
+    // its form here; the message and pattern are main's, kept verbatim.
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError(tx(c('أدخل بريدًا مهنيًا صحيحًا، مثل name@company.com.', 'Enter a valid work email, e.g. name@company.com.'), locale))
+      return
+    }
     if (turnstileEnabled() && !captchaToken) {
       setError(tx(c('أكمل التحقق الأمني أولاً.', 'Complete the security check first.'), locale))
       return
