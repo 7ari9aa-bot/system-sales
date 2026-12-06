@@ -22,7 +22,7 @@ from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
 
 revision: str = "fe2026120513"
-down_revision: str | None = "fe2026120312"
+down_revision: str | None = "fe2026120512"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
