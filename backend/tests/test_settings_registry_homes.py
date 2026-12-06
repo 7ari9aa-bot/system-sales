@@ -1,6 +1,6 @@
 """Every setting has exactly one home in the Settings Center.
 
-The map (docs/settings/center-map.md) is a navigation contract: twenty sections, each with its
+The map (docs/settings/center-map.md) is a navigation contract: twenty-one sections, each with its
 own pages. A key with no declared home is a key nobody can find; a key with two homes is a
 setting that can be edited in two places, which is the failure the map forbids in §4.
 
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from app.modules.settings.registry import list_definitions
 
-# The twenty section ids of the map, in order. Adding a section is a deliberate change here.
+# The twenty-one section ids of the map, in order. Adding a section is a deliberate change here.
 SECTIONS = (
     "account",
     "workspace",
@@ -21,6 +21,9 @@ SECTIONS = (
     "locations",
     "catalog",
     "sales",
+    # Section 21 (HAMED, 2026-12-06): ETA e-invoicing is its own section next to sales,
+    # not a subsection of Taxes & Fees — so it sits here, between sales and pos.
+    "einvoice",
     "pos",
     "inventory",
     "purchasing",
@@ -148,8 +151,45 @@ def test_the_tax_keys_that_change_the_charge_are_high_impact() -> None:
     by_key = {d.key: d for d in list_definitions()}
     assert by_key["einvoice.vat_category"].impact_level == "high"
     assert by_key["einvoice.prices_include_vat"].impact_level == "high"
-    # Still on the tax page, not moved around by the flag.
-    assert by_key["einvoice.vat_category"].home == ("sales", "taxes-and-fees")
+    # Still on the ETA section's invoice-defaults page, not on the old tax page:
+    # the fifteen einvoice.* keys moved into their own section (HAMED, 2026-12-06),
+    # except the six branch/activity keys, which stay on sales/taxes-and-fees until
+    # the registry↔business_profiles mirror unifies them with the identity row.
+    assert by_key["einvoice.vat_category"].home == ("einvoice", "invoice-defaults")
+
+
+def test_the_eta_keys_live_in_their_own_section() -> None:
+    """The ETA section (HAMED, 2026-12-06): connection, identity, invoice defaults,
+    submission history — one home per key, and the branch codes stay where the receipt
+    builder still reads them until the profile mirror lands."""
+    by_key = {d.key: d for d in list_definitions()}
+    assert by_key["einvoice.eta_enabled"].home == ("einvoice", "connection")
+    assert by_key["einvoice.settings_confirmed"].home == ("einvoice", "connection")
+    assert by_key["einvoice.prices_include_vat"].home == ("einvoice", "invoice-defaults")
+    assert by_key["einvoice.vat_category"].home == ("einvoice", "invoice-defaults")
+    assert by_key["einvoice.default_payment_method"].home == ("einvoice", "invoice-defaults")
+    assert by_key["einvoice.split_payment_rule"].home == ("einvoice", "invoice-defaults")
+    assert by_key["einvoice.unit_code"].home == ("einvoice", "invoice-defaults")
+    assert by_key["einvoice.delivery_mode"].home == ("einvoice", "invoice-defaults")
+    assert by_key["einvoice.warn_hours_before_deadline"].home == ("einvoice", "receipts")
+    for key in (
+        "einvoice.branch_code",
+        "einvoice.activity_code",
+        "einvoice.branch_governate",
+        "einvoice.branch_region_city",
+        "einvoice.branch_street",
+        "einvoice.branch_building_number",
+    ):
+        assert by_key[key].home == ("sales", "taxes-and-fees"), key
+    # No einvoice key is left on the old tax page besides those six.
+    assert {d.key for d in list_definitions(section="sales", page="taxes-and-fees")} <= {
+        "einvoice.branch_code",
+        "einvoice.activity_code",
+        "einvoice.branch_governate",
+        "einvoice.branch_region_city",
+        "einvoice.branch_street",
+        "einvoice.branch_building_number",
+    }
 
 
 def test_the_return_windows_have_exactly_one_editing_home() -> None:

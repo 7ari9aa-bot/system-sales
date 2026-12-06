@@ -2648,7 +2648,7 @@ _DOMAIN_HOME: dict[str, tuple[str, str]] = {
     "catalog": ("catalog", "product-settings"),
     "pos": ("pos", "pos-settings"),
     "print": ("pos", "invoices-and-receipts"),
-    "einvoice": ("sales", "taxes-and-fees"),
+    "einvoice": ("einvoice", "connection"),
     "inventory": ("inventory", "inventory-settings"),
     "purchasing": ("purchasing", "purchasing-settings"),
     "orders": ("sales", "sales-settings"),
@@ -2745,6 +2745,29 @@ _PAGE_OVERRIDES: dict[str, str] = {
     "inventory.show_warehouse_transfers": "transfers",
     "inventory.quality_check_on_receipt": "transfers",
     "inventory.fifo_enabled": "inventory-cost",
+    # The e-invoicing domain is fifteen keys over four pages of its own section. The
+    # connection switches stay on the landing page; what a receipt says about price, VAT
+    # and payment is the invoice-defaults page; the deadline warning lives with the
+    # submission history it guards.
+    "einvoice.prices_include_vat": "invoice-defaults",
+    "einvoice.vat_category": "invoice-defaults",
+    "einvoice.default_payment_method": "invoice-defaults",
+    "einvoice.split_payment_rule": "invoice-defaults",
+    "einvoice.unit_code": "invoice-defaults",
+    "einvoice.delivery_mode": "invoice-defaults",
+    "einvoice.warn_hours_before_deadline": "receipts",
+    # The branch and activity codes are the store's registered identity, and the identity
+    # is one row in business_profiles (HAMED, 2026-12-06): the ETA section edits that row
+    # on its identity page. These six registry keys are still what the receipt builder
+    # reads (pos/eta_adapter.py), so they keep their old home until the registry↔profile
+    # mirror (W1) unifies them — moving them into the section now would put a second
+    # editor for the same facts beside the profile form.
+    "einvoice.branch_code": "sales/taxes-and-fees",
+    "einvoice.activity_code": "sales/taxes-and-fees",
+    "einvoice.branch_governate": "sales/taxes-and-fees",
+    "einvoice.branch_region_city": "sales/taxes-and-fees",
+    "einvoice.branch_street": "sales/taxes-and-fees",
+    "einvoice.branch_building_number": "sales/taxes-and-fees",
     # Structure, not identity: the branch limits belong with the branches themselves.
     "organization.multi_branch": "locations/all-branches",
     "organization.max_branches": "locations/all-branches",
