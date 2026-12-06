@@ -2470,8 +2470,12 @@ _reg(
         apply_mode=ApplyMode.APPROVAL_REQUIRED,
         label_ar="التجديد التلقائي للاشتراك",
         label_en="Auto-Renew Subscription",
-        description_ar="تجديد الاشتراك تلقائياً عند انتهاء الفترة الحالية.",
-        description_en="Automatically renew the subscription when the current period ends.",
+        description_ar="تجديد الاشتراك تلقائياً عند انتهاء الفترة الحالية. "
+        "أثناء التجربة: التشغيل يعني تحوّل التجربة إلى الخطة المدفوعة بدل قفل الحساب، "
+        "والإيقاف يعني انتهاء التجربة وقفل الحساب حتى الدفع.",
+        description_en="Automatically renew the subscription when the current period ends. "
+        "During a trial: on means the trial converts to the paid plan instead of "
+        "locking the account, off means the trial ends and the account locks until payment.",
     )
 )
 _reg(
