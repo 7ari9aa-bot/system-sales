@@ -4,6 +4,7 @@ import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import SettingsShell, { SettingCard, SettingRow } from "@/components/settings/SettingsShell";
 import useWorkspace from "./useWorkspace";
+import { SettingsNotice } from "@/components/settings/ui";
 
 /** Who owns this workspace, and who else can administer it.
  *
@@ -48,27 +49,23 @@ export default function WorkspaceOwnershipSection() {
       )}
 
       {state.denied && (
-        <div
-          role="status"
-          data-testid="workspace-ownership-denied"
-          className="flex items-start gap-2 rounded-lg bg-muted px-3 py-2 text-[12px]"
-        >
-          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-          <span>{t("workspace.ownership.noPermission")}</span>
-        </div>
+        <SettingsNotice tone="info" testId="workspace-ownership-denied">
+          <span className="flex items-start gap-2">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{t("workspace.ownership.noPermission")}</span>
+          </span>
+        </SettingsNotice>
       )}
 
       {state.error && !state.denied && (
-        <div role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-[12px] text-destructive">
-          {t("workspace.loadFailed")}
-        </div>
+        <SettingsNotice tone="error">{t("workspace.loadFailed")}</SettingsNotice>
       )}
 
       {!state.denied && !state.error && (
         <div className="grid grid-cols-1 items-start gap-x-10 gap-y-6 xl:grid-cols-2">
           <SettingCard title={t("workspace.ownership.owner")} desc={t("workspace.ownership.owner.desc")}>
             <SettingRow label={owner?.full_name || "—"} desc={owner?.email || ""} last>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-success/10 px-2 py-0.5 text-[11.5px] font-medium">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--st-success-soft)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--st-success)]">
                 <ShieldCheck className="h-3.5 w-3.5" />
                 {t("workspace.role.owner")}
               </span>

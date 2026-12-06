@@ -3,7 +3,7 @@ import { Loader2, MapPin, UserMinus, UserPlus } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import SettingsShell, { SettingCard, SettingRow } from "@/components/settings/SettingsShell";
-import { Button } from "@/components/ui/button";
+import { SettingsButton, SettingsNotice } from "@/components/settings/ui";
 
 /** Access scope: which branch each person may reach.
  *
@@ -103,9 +103,7 @@ export default function TeamAccessSection() {
   return (
     <SettingsShell title={t("team.access.title")} desc={t("team.access.desc")}>
       {error && (
-        <div role="alert" className="mb-3 rounded-lg bg-destructive/10 px-3 py-2 text-[12px] text-destructive">
-          {error}
-        </div>
+        <SettingsNotice tone="error" className="mb-3">{error}</SettingsNotice>
       )}
       {locations === null && !error && (
         <p className="inline-flex items-center gap-2 text-[12.5px] text-muted-foreground">
@@ -121,16 +119,16 @@ export default function TeamAccessSection() {
           {(locations || []).map((location) => (
             <div key={location.id} className="border-b border-border last:border-0">
               <SettingRow label={location.name} desc={location.code} last>
-                <Button
+                <SettingsButton
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   onClick={() => openLocation(location)}
                   data-testid={`access-open-${location.id}`}
                 >
                   <MapPin className="me-1.5 h-3.5 w-3.5" />
                   {t("team.access.manage")}
-                </Button>
+                </SettingsButton>
               </SettingRow>
               {open === location.id && (
                 <div className="pb-3 ps-1">
@@ -145,7 +143,7 @@ export default function TeamAccessSection() {
                         aria-label={t("team.access.revoke", { name: nameOf(row.user_id || row.id) })}
                         disabled={busy}
                         onClick={() => revoke(location, row)}
-                        className="h-7 w-7 grid place-items-center rounded-lg text-muted-foreground hover:bg-surface disabled:opacity-50"
+                        className="h-7 w-7 grid place-items-center rounded-lg text-[var(--st-text-muted)] hover:bg-[var(--st-surface-muted)] disabled:opacity-50"
                       >
                         <UserMinus className="h-4 w-4" />
                       </button>
@@ -159,7 +157,7 @@ export default function TeamAccessSection() {
                       value={pick}
                       onChange={(event) => setPick(event.target.value)}
                       aria-label={t("team.access.pickPerson")}
-                      className="h-9 rounded-md border border-input bg-background px-2 text-[12.5px]"
+                      className="h-9 rounded-[var(--st-radius-control,8px)] border border-[var(--st-border-strong)] bg-[var(--st-surface)] px-2 text-[12.5px] text-[var(--st-text)]"
                     >
                       <option value="">{t("team.access.pickPerson")}</option>
                       {roster
@@ -175,16 +173,15 @@ export default function TeamAccessSection() {
                           </option>
                         ))}
                     </select>
-                    <Button
+                    <SettingsButton
                       type="button"
                       size="sm"
                       disabled={!pick || busy}
                       onClick={() => grant(location)}
-                      className="gap-1.5"
                     >
                       <UserPlus className="h-4 w-4" />
                       {t("team.access.grant")}
-                    </Button>
+                    </SettingsButton>
                   </div>
                 </div>
               )}
