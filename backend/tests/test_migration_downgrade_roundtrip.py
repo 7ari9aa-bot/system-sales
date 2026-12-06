@@ -24,6 +24,13 @@ a skipped migration test proves nothing, and the report must say so.
 - 0317: the two helper functions exist at head, the guarded delete
   refuses an active tenant, downgrade to 0316 drops the helpers and
   restores the 0314 function body, re-upgrade restores the guard.
+- 0515: all three window indexes exist after upgrade to head, are gone
+  after downgrade to 0514, and come back cleanly on re-upgrade.
+- 0515 production divergence: the upgrade must skip the three tables
+  production keeps in schema ``apparel``, not ``public``
+  (order_payments, pos_receipts, refunds) instead of crashing the
+  deploy — no index is created for a missing table, and the downgrade
+  must tolerate the missing indexes too.
 """
 
 from __future__ import annotations
@@ -61,6 +68,26 @@ MISSING_ON_PRODUCTION = (
     "customer_accounts",
     "customer_ledger",
     "source_of_truth_policies",
+)
+
+#: The three tables fe2026120515 indexes that production keeps in schema
+#: ``apparel``, not ``public`` (read-only census of Supabase ``sales``,
+#: 2026-12-06) — alembic's connection resolves the bare names to
+#: ``public`` and the unguarded CREATE INDEX died there.
+MISSING_ON_PRODUCTION_0515 = (
+    "order_payments",
+    "pos_receipts",
+    "refunds",
+)
+
+#: The three window indexes fe2026120515 creates (name, table), stated
+#: independently of the migration so the test does not parrot the code
+#: under test — the unfixed migration has no _PERF_INDEXES to import,
+#: and the failing-first run must import on unfixed code.
+PERF_INDEXES_0515: tuple[tuple[str, str], ...] = (
+    ("ix_order_payments_tenant_status_paid", "order_payments"),
+    ("ix_pos_receipts_tenant_kind_issued", "pos_receipts"),
+    ("ix_refunds_tenant_status_processed", "refunds"),
 )
 
 
@@ -314,6 +341,24 @@ async def _tables_exist(url: str, tables) -> set[str]:
         await engine.dispose()
 
 
+async def _indexes_exist(url: str, names) -> set[str]:
+    engine = create_async_engine(url, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.connect() as conn:
+            rows = (
+                await conn.execute(
+                    text(
+                        "SELECT indexname FROM pg_indexes "
+                        "WHERE schemaname = 'public' AND indexname = ANY(:names)"
+                    ),
+                    {"names": list(names)},
+                )
+            ).all()
+            return {row[0] for row in rows}
+    finally:
+        await engine.dispose()
+
+
 async def _function_exists(url: str, name: str) -> bool:
     engine = create_async_engine(url, connect_args={"statement_cache_size": 0})
     try:
@@ -515,3 +560,61 @@ async def test_0317_roundtrip_guard_helpers(scratch_db) -> None:
     _alembic_ok(scratch_db, "upgrade", "head")
     assert await _function_exists(scratch_db, "_workspace_set_member_role")
     assert await _function_exists(scratch_db, "_workspace_grant_for_invitee")
+
+
+@pytest.mark.timeout(900)
+async def test_0515_roundtrip_indexes_on_fresh_db(scratch_db) -> None:
+    """0515 on a fresh database: all three window indexes exist after
+    upgrade to head, are gone after downgrade to 0514, and come back
+    cleanly on re-upgrade — the existence guard must not change the
+    normal path."""
+    _alembic_ok(scratch_db, "upgrade", "fe2026120514")
+    _alembic_ok(scratch_db, "upgrade", "head")
+    assert await _indexes_exist(scratch_db, [n for n, _ in PERF_INDEXES_0515]) == {
+        n for n, _ in PERF_INDEXES_0515
+    }
+
+    _alembic_ok(scratch_db, "downgrade", "fe2026120514")
+    assert await _indexes_exist(scratch_db, [n for n, _ in PERF_INDEXES_0515]) == set()
+
+    _alembic_ok(scratch_db, "upgrade", "head")
+    assert await _indexes_exist(scratch_db, [n for n, _ in PERF_INDEXES_0515]) == {
+        n for n, _ in PERF_INDEXES_0515
+    }
+
+
+@pytest.mark.timeout(900)
+async def test_0515_upgrade_skips_tables_missing_on_production(scratch_db) -> None:
+    """Deploy-blocker (Dec 6): fe2026120515 crashed the production deploy
+    with UndefinedTableError because it CREATEs INDEX on three tables
+    unconditionally and production keeps them in schema ``apparel``, not
+    ``public``. The migration must skip tables that do not exist in
+    ``public``: the upgrade completes, no index is created for a missing
+    table, and the downgrade must tolerate the missing indexes too."""
+    _alembic_ok(scratch_db, "upgrade", "fe2026120514")
+    # The simulation premise: a fresh database at 0514 HAS all three
+    # tables in public — their creating migrations are ancestors of 0514.
+    assert await _tables_exist(scratch_db, MISSING_ON_PRODUCTION_0515) == set(
+        MISSING_ON_PRODUCTION_0515
+    ), "fresh DB at 0514 lacks a table the simulation needs to drop"
+
+    # Simulate production: remove the three tables it does not have in public.
+    engine = create_async_engine(scratch_db, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(
+                text("DROP TABLE IF EXISTS order_payments, pos_receipts, refunds CASCADE")
+            )
+    finally:
+        await engine.dispose()
+    assert await _tables_exist(scratch_db, MISSING_ON_PRODUCTION_0515) == set()
+
+    # The deploy step that crash-looped: upgrade head must succeed now.
+    _alembic_ok(scratch_db, "upgrade", "head")
+    assert await _indexes_exist(scratch_db, [n for n, _ in PERF_INDEXES_0515]) == set()
+
+    # Downgrade tolerates the missing indexes, and re-upgrade still succeeds.
+    _alembic_ok(scratch_db, "downgrade", "fe2026120514")
+    assert await _indexes_exist(scratch_db, [n for n, _ in PERF_INDEXES_0515]) == set()
+    _alembic_ok(scratch_db, "upgrade", "head")
+    assert await _indexes_exist(scratch_db, [n for n, _ in PERF_INDEXES_0515]) == set()
