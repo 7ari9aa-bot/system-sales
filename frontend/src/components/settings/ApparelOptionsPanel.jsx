@@ -10,7 +10,7 @@
  */
 import React from "react";
 import { Check, Loader2, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
-import { useT } from "@/lib/i18n";
+import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { SettingCard } from "@/components/settings/SettingsShell";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,8 @@ const EMPTY_SET = { name: "", sizes: "" };
 
 export default function ApparelOptionsPanel() {
   const t = useT();
+  const { lang } = useI18n();
+  const isAr = lang === "ar";
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState("");
   const [notice, setNotice] = React.useState("");
@@ -126,6 +128,19 @@ export default function ApparelOptionsPanel() {
 
   return (
     <>
+      {/* G12, phase 6: a variant has exactly two axes — size × colour. A third axis
+          (fit, length, …) is not built, and the product form cannot invent one: the
+          matrix, the SKU and the stock counts all assume two. This note states the
+          limit where the owner edits the axes, instead of letting them discover it
+          in the product form. */}
+      <SettingCard title={isAr ? "محورا التركيبة" : "Variant axes"}>
+        <p className="py-1 text-[13px] text-muted-foreground">
+          {isAr
+            ? "كل تركيبة (variant) لها محوران فقط: المقاس × اللون. لا يوجد محور ثالث — لو منتجك يحتاج تمييزًا إضافيًا (مثل القَصّة)، سجّله كمنتج منفصل أو ضمن اسم المقاس."
+            : "Every variant has exactly two axes: size × colour. There is no third axis — if a product needs a further distinction (such as fit), record it as a separate product or inside the size name."}
+        </p>
+      </SettingCard>
+
       <SettingCard
         title={t("settings.catalog.options.sizes.title")}
         desc={t("settings.catalog.options.sizes.desc")}

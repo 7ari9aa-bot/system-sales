@@ -260,7 +260,7 @@ section.
 | 06 SKU and barcode | done | `/settings/catalog/sku-and-barcode` — `catalog.sku_format` and `catalog.barcode_auto_generate`: the FORMAT, never a product's own barcode |
 | 06 Product states | done | `/settings/catalog/product-states` — `catalog.show_out_of_stock` |
 | 06 Images and media | pending | no media rule exists to edit (limits, ordering, placeholders are per-product data today); a page here would be switches wired to nothing |
-| 07 Sales settings | done | `/settings/sales/sales-settings` — `orders.reserve_on`, `orders.deduct_stock_on`, `orders.allow_backorder` |
+| 07 Sales settings | done | `/settings/sales/sales-settings` — `orders.reserve_on`, `orders.deduct_stock_on` (`orders.allow_backorder` removed in settings phase 6: a documented no-op shown as a real setting) |
 | 07 Taxes and fees | done | `/settings/sales/taxes-and-fees` — the fifteen `einvoice.*` keys, with `vat_category` and `prices_include_vat` marked high impact because they change what the customer is charged |
 | 07 Exchange and returns | done | `/settings/sales/exchange-and-returns` — reads the windows in force (`GET /settings/effective`) and LINKS to their single home on `/settings/store/business-policies`; it offers no second editor |
 | 07 Price lists | done | `/settings/sales/price-lists` — `pricing.price_lists_enabled` plus a panel over the new `price_lists` / `price_list_items` tables (`GET/POST /pricing/price-lists`, archive, items). Migration `fe2026112614` |
@@ -275,7 +275,7 @@ section.
 | 08 Invoices and receipts | done | `/settings/pos/invoices-and-receipts` — the eight `print.*` keys |
 | 08 Peripherals | pending | no peripheral configuration is stored anywhere: the printer and drawer are driven by the print keys and the device's own settings |
 | 08 Offline mode | pending | the till has no offline queue or offline policy in the codebase, so a page would be a switch wired to nothing |
-| 09 Inventory settings | done | `/settings/inventory/inventory-settings` — `inventory.track_locations`, `inventory.show_channel_allocation`, `inventory.show_units_of_measure` |
+| 09 Inventory settings | done | `/settings/inventory/inventory-settings` — `inventory.track_locations`, `inventory.show_channel_allocation` (`inventory.show_units_of_measure` removed in settings phase 6: it hid a screen for a feature that was never built) |
 | 09 Warehouses | done | `/settings/inventory/warehouses` — the active warehouses from `GET /inventory/warehouses`, with where they are really created and edited stated on the page |
 | 09 Stock states | done | `/settings/inventory/stock-states` — `auto_reserve`, `reserve_ttl_minutes`, `expiry_alert_days`, `dead_stock_days`: how stock is classified, which is not the same question as how it is costed |
 | 09 Stock limits | done | `/settings/inventory/stock-limits` — `inventory.safety_stock_default`, the rule behind a low-stock warning (the quantities themselves stay operational data) |

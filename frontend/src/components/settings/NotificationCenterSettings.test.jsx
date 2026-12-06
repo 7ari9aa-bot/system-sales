@@ -102,16 +102,16 @@ describe("NotificationCenterSettings", () => {
   });
 
   test("the save button is disabled until something changes", () => {
-    // The `disabled` attribute itself — not the Tailwind `disabled:` variant classes
-    // every button carries — on the save button's own tag.
+    // The `disabled` attribute itself, rendered as disabled="" — not the Tailwind
+    // `disabled:` variant classes every button carries in its class list.
     const saveButton = (html) => {
       const m = html.match(/<button[^>]*data-testid="notification-center-save"[^>]*>/);
       expect(m).not.toBeNull();
       return m[0];
     };
-    expect(saveButton(render())).toContain("disabled");
+    expect(saveButton(render())).toContain('disabled=""');
     state = baseState(ALL_ON);
     state.dirty = true;
-    expect(saveButton(render())).not.toContain("disabled");
+    expect(saveButton(render())).not.toContain('disabled=""');
   });
 });
