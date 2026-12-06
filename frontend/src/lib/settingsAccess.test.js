@@ -131,7 +131,6 @@ describe("the sidebar under a grant", () => {
     const routes = visible.flatMap((group) => group.items.map((item) => item.to));
     expect(routes).toEqual([
       "/settings",
-      "/settings/login",
       "/settings/security",
       "/settings/preferences",
       "/settings/notifications",

@@ -84,7 +84,6 @@ class TestSensitiveRegistry:
     def test_billing_keys_are_approval_required(self) -> None:
         for key in (
             "billing.auto_renew",
-            "billing.currency",
             "billing.notify_before_renewal_days",
         ):
             defn = get_definition(key)
@@ -204,7 +203,7 @@ class TestChangeRequestFlow:
         reviewer = await _create_second_admin(db, tenant, "rj")
         svc = SettingsService(db, tenant.id)
         req = await svc.create_change_request(
-            {"billing.currency": "USD"},
+            {"billing.auto_renew": False},
             user_id=submitter.id,
         )
         rejected = await svc.reject_change_request(
@@ -213,8 +212,8 @@ class TestChangeRequestFlow:
             review_note="no",
         )
         assert rejected.status == "rejected"
-        row = await svc.resolve("billing.currency")
-        assert row.value == "EGP"
+        row = await svc.resolve("billing.auto_renew")
+        assert row.value is True
 
     async def test_self_rejection_forbidden(self, db) -> None:
         user, tenant = await _create_tenant(db, "srej")

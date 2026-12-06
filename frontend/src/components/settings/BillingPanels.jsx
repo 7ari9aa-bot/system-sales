@@ -11,8 +11,11 @@
  *   and the period bounds, because "which plan am I on" has to have one answer.
  * - `GET /billing/usage/summary` reports the same numbers the entitlement gate refuses on.
  * - `GET /billing/invoices` lists the tenant's invoices, frozen period snapshots included.
- * - `billing.auto_renew`, `billing.currency` and `billing.notify_before_renewal_days` are
+ * - `billing.auto_renew` and `billing.notify_before_renewal_days` are
  *   registry keys the trial-expiry service reads, and their home is `billing/current-plan`.
+ *   The currency the service quotes is `tenants.currency` — there is no `billing.currency`
+ *   key any more (Phase 2 removed it: a second currency that drifted from the trading
+ *   currency every money reader uses).
  * - There is no payment path yet, so a plan change / cancel / payment-method request is a
  *   `contact_sales` lead on the `billing` topic (`POST /public/contact-leads`), triaged by
  *   the team — an honest request form, never a fake checkout. Owner-only: the

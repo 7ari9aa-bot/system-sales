@@ -5,10 +5,14 @@ import { REPORTS_ACCESS_KEYS } from "@/cashier/components/settings/ReportsAccess
 // Whether a manager sees cost and profit is the shop owner's call, kept on the server. The screen
 // is JSX the test setup cannot render, so the links are guarded at the source: a broken one leaves
 // the owner with a setting no screen can change.
+//
+// Phase 2: the legacy wrapper that used to render the switch (PosSettings) is gone — the key's
+// single editor is the registry-driven Center page analytics/reports, so the guard pins the
+// registry home and the manifest (the reports tab is a real page now, not a link-away).
 const read = (rel) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8");
 const screen = read("cashier/components/settings/ReportsAccessSettings.jsx");
-const settingsPage = read("pages/settings/PosSettings.jsx");
 const registry = readFileSync(new URL("../../../../backend/app/modules/settings/registry.py", import.meta.url), "utf8");
+const manifest = read("components/settings/settingsManifest.js");
 
 describe("the owner's switch for who sees cost and profit", () => {
   it("asks for exactly the key the server registers, in the business domain", () => {
@@ -23,14 +27,10 @@ describe("the owner's switch for who sees cost and profit", () => {
     expect(enforced).toContain('"reports.managers_see_profit"');
   });
 
-  it("is on the settings page, in the tab where the owner decides who sees what", () => {
-    expect(settingsPage).toMatch(/import ReportsAccessSettings from "@\/cashier\/components\/settings\/ReportsAccessSettings"/);
-    expect(settingsPage).toMatch(/value: "users"/);
-    expect(settingsPage).toMatch(/<ReportsAccessSettings \/>/);
-  });
-
-  it("does not hide the existing users screen", () => {
-    expect(settingsPage).toMatch(/<UsersSettings \/>/);
+  it("is on the one settings page that edits it, the analytics reports page", () => {
+    expect(registry).toContain('"reports.managers_see_profit": "analytics/reports"');
+    // ...and the page is a real settings page, not a link-away to the cashier module.
+    expect(manifest).not.toContain('"reports": "/cashier/reports"');
   });
 
   it("tells the owner the cashier never sees it, whatever the switch says", () => {

@@ -126,10 +126,9 @@ where it should be. Status: ✅ implemented · 🟡 partial · ❌ missing.
 | `notifications.quiet_hours_*` / `digest_mode` → digest service | ✅ | `notifications/digest.py` — direct SQL read |
 | `notifications.email_enabled` → email dispatch | ✅ | `notifications/service.py::dispatch` + `NotificationDeliveryWorker` second gate; enforced |
 | `notifications.push_enabled` → push dispatch | ✅ | `notifications/service.py::dispatch` + `NotificationDeliveryWorker` second gate; enforced |
-| Billing settings (auto_renew, currency, renewal reminder) | ✅ registered | `registry.py` — `billing.*` (3 keys) |
+| Billing settings (auto_renew, renewal reminder) | ✅ registered | `registry.py` — `billing.*` (2 keys; `billing.currency` was removed in Phase 2 — the currency is `tenants.currency`) |
 | `billing.auto_renew` → trial expiry lock | ✅ | `billing/services/trial_expiry.py` — direct SQL read; enforced |
 | `billing.notify_before_renewal_days` → renewal reminder | ✅ | `billing/services/trial_expiry.py::_tenant_billing_config`; enforced |
-| `billing.currency` → billing config | ✅ | `billing/services/trial_expiry.py::_tenant_billing_config`; enforced |
 | Frontend unified consumption of `/settings/effective` | 🟡 | `useSettings` shared hook + `UnifiedSettings` page (`/settings/all`) consume all settings via `/settings/effective`, grouped by domain; legacy per-domain screens still exist |
 
 ### P4 — Advanced Governance 🟡 (partial)

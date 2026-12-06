@@ -168,12 +168,11 @@ are allowed.
 Consumed by: `pos/eta_adapter.py` (all e-invoice fields), `einvoice/providers/eta/delivery.py`
 (deadline warning).
 
-### `customer_agent` — AI customer-facing agent (8 keys)
+### `customer_agent` — AI customer-facing agent (7 keys)
 
 | Key | Label | Default |
 |---|---|---|
 | `customer_agent.enabled` | Customer Agent Enabled | `False` |
-| `customer_agent.dialect` | Response Dialect | `"egyptian"` |
 | `customer_agent.formality` | Formality Level | `"friendly"` |
 | `customer_agent.response_language` | Response Language | `"ar"` |
 | `customer_agent.handoff_enabled` | Human Handoff | `True` |
@@ -278,16 +277,17 @@ Consumed by: `pos/service.py` (notify_manager_on_variance), `purchasing/service.
 Consumed by: `pos/receipt_settings.py` (paper_width, show_logo, header, footer, copies,
 tax_detail), `pos/eta_adapter.py` (invoice_prefix).
 
-### `billing` — subscription and invoicing (3 keys)
+### `billing` — subscription and invoicing (2 keys)
 
 | Key | Label | Default |
 |---|---|---|
 | `billing.auto_renew` | Auto Renew | (see registry) |
-| `billing.currency` | Billing Currency | (see registry) |
 | `billing.notify_before_renewal_days` | Notify Before Renewal (days) | (see registry) |
 
 Consumed by: `billing/services/trial_expiry.py` (auto_renew, notify_before_renewal_days
-via direct SQL read).
+via direct SQL read; the currency it quotes comes from `tenants.currency`, not a
+registry key — Phase 2 removed `billing.currency` because it was a second currency
+that drifted from the trading currency every reader uses).
 
 ### `security` — access control policies (4 keys)
 

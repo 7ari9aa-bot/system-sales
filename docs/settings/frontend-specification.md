@@ -24,8 +24,7 @@ Settings are mounted under `/settings/*` in `frontend/src/App.jsx`. The routes a
 | `/settings/channels/:channel` | `ChannelsSettings` | P1 |
 | `/settings/ai` | `AI` | P2 |
 | `/settings/usage` | `Usage` | P2 |
-| `/settings/pos` | `PosSettings` | P1 |
-| `/settings/pos/:section` | `PosSettings` | P1 |
+| `/settings/pos/:page` | `SettingsSection` (section `pos`) | P1 |
 | `/settings/policies` | `PoliciesSettings` | P1 |
 | `/settings/billing` | `BillingSettings` | P3 |
 | `/settings/members` | `MembersSettings` | P3 |
@@ -137,12 +136,13 @@ read from the settings registry — channel state is managed through the integra
 
 Keys consumed: `capability.*` (8 keys, via the capabilities API).
 
-#### PosSettings (`/settings/pos`)
+#### POS settings (`/settings/pos/:page`)
 **Status:** ✅ working
 
-The POS settings screen. Has sub-sections (`/settings/pos/:section`) for devices, receipt
-format, and payment methods. The cashier app has its own settings components under
-`cashier/components/settings/` that consume `/settings/effective?domain=pos` and
+The POS settings pages are registry-driven Center pages (`SettingsSection`, section
+`pos`). The legacy wrapper `PosSettings` was removed in Phase 2 once every value it
+edited had a central editor; the cashier app's own settings components under
+`cashier/components/settings/` consume `/settings/effective?domain=pos` and
 `/settings/definitions?domain=pos`.
 
 Keys consumed: `pos.*` (16 keys), `print.*` (8 keys), `einvoice.*` (15 keys).
@@ -161,11 +161,13 @@ Keys consumed: `inventory.*` (12 keys), `orders.*` (3 keys), `purchasing.*` (5 k
 #### AI Settings (`/settings/ai`)
 **Status:** ✅ working
 
-Controls the customer AI agent and analytics agent. The `AnalyticsAgentCard` sub-component
-reads `analytics_agent` domain via `/settings/effective?domain=analytics_agent`. The dialect
-setting (`customer_agent.dialect`) is managed via a dedicated `dialectSetting.js` helper.
+Controls the customer AI agent and analytics agent. The analytics agent's four settings
+live in the Center (`ai/analytics-agent`); the console only links there (Phase 2 removed
+the partial `AnalyticsAgentCard` editor, which showed 3 of the 4 keys). The dialect
+is not a registry key any more (Phase 2): the `DialectCard` writes `tenants.dialect` via
+`PUT /tenants/{id}/dialect`, and the customer agent reads that column.
 
-Keys consumed: `customer_agent.*` (8 keys), `analytics_agent.*` (4 keys).
+Keys consumed: `customer_agent.*` (7 keys), `analytics_agent.*` (4 keys).
 
 #### Usage (`/settings/usage`)
 **Status:** ✅ working

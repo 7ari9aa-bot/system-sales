@@ -19,6 +19,34 @@ vi.mock("@/lib/api", () => ({
   api: vi.fn(() => Promise.resolve(null)),
 }));
 
+// The registry hook loads its definitions over the network, which never runs under
+// renderToStaticMarkup — so the policies card is tested against canned defs, the same
+// four keys the registry owns at team/roles.
+vi.mock("@/components/settings/useSettings", () => ({
+  useSettings: () => ({
+    defs: [
+      { key: "team.default_role", type: "enum", label_en: "Default role", allowed_values: ["cashier", "member"], enforced: true },
+      { key: "team.require_2fa", type: "bool", label_en: "Require two-step verification", enforced: true },
+      { key: "team.session_timeout_minutes", type: "number", label_en: "Session timeout (minutes)", enforced: true },
+      { key: "team.allow_member_invites", type: "bool", label_en: "Allow member invites", enforced: true },
+    ],
+    values: {
+      "team.default_role": "cashier",
+      "team.require_2fa": false,
+      "team.session_timeout_minutes": 30,
+      "team.allow_member_invites": true,
+    },
+    sources: {},
+    setValue: vi.fn(),
+    save: vi.fn(),
+    reset: vi.fn(),
+    dirty: false,
+    saving: false,
+    error: "",
+    notice: "",
+  }),
+}));
+
 vi.mock("@/lib/AuthContext", () => ({
   useAuth: () => ({
     user: {
@@ -70,6 +98,23 @@ describe("TeamSettings", () => {
   test("roles page says the base roles are not editable here", () => {
     const html = render("/settings/team/roles");
     expect(html).toContain("decided by the platform");
+  });
+
+  test("roles page is the single editor for the four team policies", () => {
+    // Phase 2: the TeamPolicyCard that edited these four keys from the invitations
+    // page is gone — team/roles is their registry home, so this page edits them.
+    const html = render("/settings/team/roles");
+    expect(html).toContain("Team policies");
+    for (const label of [
+      "Default role",
+      "Require two-step verification",
+      "Session timeout (minutes)",
+      "Allow member invites",
+    ]) {
+      expect(html).toContain(label);
+    }
+    // Nothing to save yet: the Save button only appears once a value changes.
+    expect(html).not.toContain('data-testid="team-policies-save"');
   });
 
   test("matrix page explains that read, write and approve differ", () => {
