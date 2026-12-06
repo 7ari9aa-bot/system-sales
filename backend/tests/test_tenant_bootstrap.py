@@ -191,6 +191,7 @@ async def test_register_does_not_fail_when_the_plan_is_absent(
     # environment state, zero writes to the frozen reference plane.
     absent_code = f"absent-{uuid.uuid4().hex[:8]}"
     monkeypatch.setattr(bootstrap_module, "DEFAULT_PLAN_CODE", absent_code)
+
     # Rebase note (F16): the plan a signup trials on is now resolved by
     # billing, which falls back to the hardcoded "starter" and never reads
     # the identity constant above — so the constant patch alone no longer
