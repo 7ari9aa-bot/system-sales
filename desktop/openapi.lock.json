@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 744,
-    "sha256": "c8458cedb9d577719a9daf53741db5df4e2368e383ea837a1133acf4ad6f357f",
+    "sha256": "fea91ca379886792e2df32b7995a13eeadfb8e1a268204c6a75b203452803171",
     "typed_operations": 418
   },
   "spec": {
@@ -6350,6 +6350,13 @@
             "payments": {
               "$ref": "#/components/schemas/Customer360Payments"
             },
+            "returns": {
+              "items": {
+                "$ref": "#/components/schemas/Customer360Return"
+              },
+              "title": "Returns",
+              "type": "array"
+            },
             "stats": {
               "$ref": "#/components/schemas/Customer360Stats"
             },
@@ -6382,6 +6389,7 @@
             "addresses",
             "notes",
             "orders",
+            "returns",
             "conversations",
             "tasks",
             "payments",
@@ -6673,6 +6681,55 @@
             "extra"
           ],
           "title": "Customer360Profile",
+          "type": "object"
+        },
+        "Customer360Return": {
+          "description": "One POS return receipt (``POS-RET-…``) on this customer's order.",
+          "properties": {
+            "amount": {
+              "description": "str(Decimal) (§47) — what the return refunded.",
+              "title": "Amount",
+              "type": "string"
+            },
+            "created_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Created At"
+            },
+            "id": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            },
+            "number": {
+              "title": "Number",
+              "type": "string"
+            },
+            "order_id": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            },
+            "order_number": {
+              "description": "Display number of the original order — the till receipt number when it has one, else the order's own number (same rule as Customer360Order).",
+              "title": "Order Number",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "number",
+            "order_id",
+            "order_number",
+            "amount"
+          ],
+          "title": "Customer360Return",
           "type": "object"
         },
         "Customer360Stats": {
