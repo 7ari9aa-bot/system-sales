@@ -16,8 +16,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
+import SettingsToggle from "@/components/settings/ui/SettingsToggle";
+import { humanizeValue } from "@/components/settings/ui/humanize";
 
 /** What the server sends instead of a value the caller may not read (router MASKED_VALUE). */
 export const MASKED_VALUE = "******";
@@ -98,8 +99,8 @@ export function SettingField({ defn, value, onChange, isAr, source }) {
 
     if (defn.type === "bool") {
       return (
-        <Switch
-          aria-label={label}
+        <SettingsToggle
+          ariaLabel={label}
           checked={Boolean(value)}
           disabled={inert}
           onCheckedChange={(checked) => onChange(defn.key, checked)}
@@ -115,7 +116,12 @@ export function SettingField({ defn, value, onChange, isAr, source }) {
           </SelectTrigger>
           <SelectContent>
             {defn.allowed_values.map((v) => (
-              <SelectItem key={v} value={v}>{v}</SelectItem>
+              // The server sends codes ("done", "retail", "apparel"); the
+              // person reads words. Humanised here, not in the registry — the
+              // stored value stays the code (see humanize.js).
+              <SelectItem key={v} value={v}>
+                {humanizeValue(v, isAr)}
+              </SelectItem>
             ))}
           </SelectContent>
         </Select>

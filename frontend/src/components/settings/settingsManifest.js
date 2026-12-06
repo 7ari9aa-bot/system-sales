@@ -62,6 +62,13 @@ export const SETTINGS_GROUP_KEYS = [
 /**
  * The twenty sections, in map order.
  *
+ * `scope` is the map's §4.1 grouping, one of "personal" | "workspace" | "store":
+ * the scope badge in the settings header reads it, so every section says which
+ * level it configures. Personal is section 01 only; workspace is the org/billing
+ * boundary (workspace, team, channels, security, billing, developers); the rest
+ * is the store's day-to-day operation. A section's scope is a property of the
+ * section, not a second list kept beside it.
+ *
  * `to` is the section's LANDING page — the first page that is real today, never a route that
  * only redirects. `pages` lists the pages the section owns (only the live ones: a page the map
  * marks pending has nothing to edit and must not be a tab).
@@ -73,6 +80,7 @@ export const SETTINGS_SECTIONS = [
     // gates them. A staff member with no settings code at all still changes their own password.
     personal: true,
     slug: "profile",
+    scope: "personal",
     labelKey: "settings.nav.profile",
     to: "/settings",
     icon: User,
@@ -82,6 +90,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "02",
     slug: "workspace",
+    scope: "workspace",
     labelKey: "settings.nav.workspace",
     to: "/settings/workspace",
     icon: Store,
@@ -90,6 +99,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "03",
     slug: "team",
+    scope: "workspace",
     labelKey: "settings.nav.team",
     to: "/settings/team/members",
     icon: Users,
@@ -98,6 +108,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "04",
     slug: "store",
+    scope: "store",
     labelKey: "settings.nav.store",
     to: "/settings/store/business-profile",
     icon: Building2,
@@ -113,6 +124,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "05",
     slug: "locations",
+    scope: "store",
     labelKey: "settings.nav.locations",
     to: "/settings/locations/all-branches",
     icon: MapPin,
@@ -128,6 +140,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "06",
     slug: "catalog",
+    scope: "store",
     labelKey: "settings.nav.catalog",
     to: "/settings/catalog/product-settings",
     icon: Package,
@@ -143,6 +156,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "07",
     slug: "sales",
+    scope: "store",
     labelKey: "settings.nav.sales",
     to: "/settings/sales/sales-settings",
     icon: Receipt,
@@ -158,6 +172,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "08",
     slug: "pos",
+    scope: "store",
     labelKey: "settings.nav.pos",
     to: "/settings/pos/pos-settings",
     icon: ScanLine,
@@ -173,6 +188,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "09",
     slug: "inventory",
+    scope: "store",
     labelKey: "settings.nav.inventory",
     to: "/settings/inventory/inventory-settings",
     icon: Boxes,
@@ -189,6 +205,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "10",
     slug: "purchasing",
+    scope: "store",
     labelKey: "settings.nav.purchasing",
     to: "/settings/purchasing/purchasing-settings",
     icon: Truck,
@@ -212,6 +229,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "11",
     slug: "customers",
+    scope: "store",
     labelKey: "settings.nav.customers",
     to: "/settings/customers/customer-data",
     icon: UserRound,
@@ -239,6 +257,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "12",
     slug: "channels",
+    scope: "workspace",
     labelKey: "settings.nav.channels",
     to: "/settings/channels",
     icon: MessageSquare,
@@ -257,6 +276,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "13",
     slug: "ai",
+    scope: "store",
     labelKey: "settings.nav.ai",
     to: "/settings/ai",
     icon: Sparkles,
@@ -278,6 +298,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "14",
     slug: "analytics",
+    scope: "store",
     labelKey: "settings.nav.analytics",
     to: "/settings/analytics/metrics-and-indicators",
     icon: BarChart3,
@@ -295,6 +316,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "15",
     slug: "automation",
+    scope: "store",
     labelKey: "settings.nav.automation",
     to: "/settings/automation/workflows",
     icon: Workflow,
@@ -310,6 +332,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "16",
     slug: "notifications",
+    scope: "store",
     labelKey: "settings.nav.workspaceNotifications",
     to: "/settings/notifications/notification-channels",
     icon: Bell,
@@ -324,6 +347,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "17",
     slug: "data",
+    scope: "store",
     labelKey: "settings.nav.data",
     to: "/settings/data/data-privacy",
     icon: Database,
@@ -335,6 +359,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "18",
     slug: "security",
+    scope: "workspace",
     labelKey: "settings.nav.governance",
     to: "/settings/security/security-policies",
     icon: ShieldCheck,
@@ -351,6 +376,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "19",
     slug: "billing",
+    scope: "workspace",
     labelKey: "settings.nav.billing",
     to: "/settings/billing/current-plan",
     icon: Wallet,
@@ -359,6 +385,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "20",
     slug: "developers",
+    scope: "workspace",
     labelKey: "settings.nav.developers",
     to: "/settings/developers/webhooks",
     icon: Code2,
