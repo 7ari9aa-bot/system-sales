@@ -51,6 +51,10 @@ function createEmptyModelItem(index, defaultBrandId = "", defaultPrice = "", def
     threshold: "",
     colors: [],
     sizes: [],
+    // The third variant axis (G12): the merchant names it (length, fit,
+    // pack) and picks its values. Empty means the garment is size x colour.
+    thirdAxis: "",
+    thirds: [],
     rows: [],
     picked: [],
     status: "idle", // "idle" | "saving" | "done" | "error"
@@ -257,6 +261,8 @@ export default function ProductForm({
         threshold: product?.threshold ?? seed?.threshold ?? (product?.variants?.find((v) => v.reorderLevel != null)?.reorderLevel != null ? String(product.variants.find((v) => v.reorderLevel != null).reorderLevel) : ""),
         colors: product?.colors ?? [],
         sizes: product?.sizes ?? [],
+        thirdAxis: product?.thirdAxis ?? "",
+        thirds: product?.thirds ?? [],
         rows: initialRows,
         picked: [],
         status: "idle",
@@ -461,6 +467,35 @@ export default function ProductForm({
     );
   }
 
+  // The third axis (G12): unpicking a value drops its rows, like a colour
+  // or a size; renaming the axis keeps the values, they just read under
+  // the new name.
+  function toggleThird(value) {
+    setModels((prev) =>
+      prev.map((m, idx) => {
+        if (idx !== activeIdx) return m;
+        const thirds = m.thirds ?? [];
+        const exists = thirds.includes(value);
+        const nextRows = exists ? (m.rows ?? []).filter((r) => r.third !== value) : (m.rows ?? []);
+        return {
+          ...m,
+          thirds: exists ? thirds.filter((t) => t !== value) : [...thirds, value],
+          rows: nextRows,
+        };
+      })
+    );
+  }
+
+  function setThirdAxis(name) {
+    setModels((prev) =>
+      prev.map((m, idx) =>
+        idx !== activeIdx
+          ? m
+          : { ...m, thirdAxis: name, rows: (m.rows ?? []).map((r) => ({ ...r, thirdAxis: name })) }
+      )
+    );
+  }
+
   function pickImages(files) {
     const list = Array.from(files ?? []);
     if (list.length === 0) return;
@@ -491,7 +526,7 @@ export default function ProductForm({
   }
 
   function generateRows() {
-    const problem = variantLimitProblem(cur.colors, cur.sizes);
+    const problem = variantLimitProblem(cur.colors, cur.sizes, cur.thirds ?? []);
     if (problem) {
       setMatrixError(problem);
       return;
@@ -499,8 +534,11 @@ export default function ProductForm({
     setMatrixError("");
     const rawSkuBase = resolveSkuBase({ product, serverBase: serverSkuBase, existingSkus });
     const skuBase = models.length > 1 ? `${rawSkuBase}-M${String(cur.modelNumber ?? (activeIdx + 1)).padStart(2, "0")}` : rawSkuBase;
+    // One third-axis value or none: without a third axis the garment
+    // builds exactly as before (a single pass with third null).
+    const thirds = (cur.thirds ?? []).length ? cur.thirds : [null];
     const next = [];
-    const totalCount = cur.colors.length * cur.sizes.length;
+    const totalCount = cur.colors.length * cur.sizes.length * thirds.length;
     const totalQty = Number(cur.totalQuantity) || 0;
     const baseStockPerVariant = totalCount > 0 && totalQty > 0 ? Math.floor(totalQty / totalCount) : 0;
     const remainder = totalCount > 0 && totalQty > 0 ? totalQty % totalCount : 0;
@@ -508,7 +546,10 @@ export default function ProductForm({
     let idx = 0;
     cur.colors.forEach((color, ci) => {
       cur.sizes.forEach((size, si) => {
-        const existing = (cur.rows ?? []).find((r) => r.color === color && r.size === size);
+        thirds.forEach((third, ti) => {
+        const existing = (cur.rows ?? []).find(
+          (r) => r.color === color && r.size === size && (r.third ?? null) === third
+        );
         const assignedStock = existing ? existing.stock : (baseStockPerVariant + (idx < remainder ? 1 : 0));
         // التركيبة اللي اتولدت قبل ما يتكتب سعر (سعرها صفر) بتاخد سعر الموديل
         // الحالي عند إعادة التوليد — وإلا بتفضل بلا سعر للأبد، وإعادة التوليد
@@ -520,10 +561,12 @@ export default function ProductForm({
               sellPrice: Number(existing.sellPrice) > 0 ? existing.sellPrice : cur.sellPrice || 0,
             }
           : {
-              id: `row-${ci}-${si}`,
+              id: `row-${ci}-${si}-${ti}`,
               color,
               size,
-              sku: `${skuBase}-${String(ci + 1).padStart(2, "0")}${String(si + 1).padStart(2, "0")}`,
+              third: third ?? "",
+              thirdAxis: third == null ? "" : cur.thirdAxis ?? "",
+              sku: `${skuBase}-${String(ci + 1).padStart(2, "0")}${String(si + 1).padStart(2, "0")}${third == null ? "" : String(ti + 1).padStart(2, "0")}`,
               barcode: "",
               sellPrice: cur.sellPrice || 0,
               stock: assignedStock,
@@ -531,6 +574,7 @@ export default function ProductForm({
             };
         next.push(nextRow);
         idx++;
+        });
       });
     });
 
@@ -1165,6 +1209,10 @@ export default function ProductForm({
               sizes={cur.sizes ?? []}
               onToggleSize={toggleSize}
               presetSizes={presetSizes}
+              thirdAxis={cur.thirdAxis ?? ""}
+              onThirdAxisChange={setThirdAxis}
+              thirds={cur.thirds ?? []}
+              onToggleThird={toggleThird}
               canGenerate={(cur.colors ?? []).length > 0 && (cur.sizes ?? []).length > 0}
               onGenerate={generateRows}
             />
@@ -1177,7 +1225,7 @@ export default function ProductForm({
           <div className={SECTION_HEAD}>
             <span className={DOT} />
             <h2 className={SECTION_TITLE}>جدول التركيبات والمخزون للموديل</h2>
-            <span className={SECTION_HINT}>SKU وباركود ورصيد افتتاحي لكل تركيبة لون × مقاس مع إمكانية تخصيص المقاسات المتوفرة فقط</span>
+            <span className={SECTION_HINT}>SKU وباركود ورصيد افتتاحي لكل تركيبة لون × مقاس{cur.thirdAxis ? ` × ${cur.thirdAxis}` : ""} مع إمكانية تخصيص المقاسات المتوفرة فقط</span>
           </div>
           <fieldset disabled={isCurLocked} className={cn("mt-[18px] space-y-3", isCurLocked ? "opacity-75 pointer-events-none select-none" : "")}>
             {activeWarehouses.length > 0 && (

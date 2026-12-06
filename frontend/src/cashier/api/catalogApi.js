@@ -125,6 +125,11 @@ function optionValues(v) {
   const o = {};
   if (String(v.color ?? "").trim()) o.color = String(v.color).trim();
   if (String(v.size ?? "").trim()) o.size = String(v.size).trim();
+  // The third axis (G12): the merchant-named key (length, fit, pack) rides
+  // along under its own name, so the backend reads it as the third axis.
+  if (String(v.thirdAxis ?? "").trim() && String(v.third ?? "").trim()) {
+    o[String(v.thirdAxis).trim()] = String(v.third).trim();
+  }
   return o;
 }
 

@@ -25,12 +25,13 @@ function loadStoredCustomColors() {
 }
 
 // اختيار الألوان والمقاسات مع دعم إضافة ألوان مخصصة وحفظها للمستقبل.
-export default function ProductVariantsPicker({ colors, onToggleColor, sizes, onToggleSize, presetSizes, canGenerate, onGenerate }) {
+export default function ProductVariantsPicker({ colors, onToggleColor, sizes, onToggleSize, presetSizes, canGenerate, onGenerate, thirdAxis = "", onThirdAxisChange = () => {}, thirds = [], onToggleThird = () => {} }) {
   const { options } = useShopOptions();
   const queryClient = useQueryClient();
   const [isAddingColor, setIsAddingColor] = useState(false);
   const [newColorName, setNewColorName] = useState("");
   const [newColorHex, setNewColorHex] = useState("#A45A2A");
+  const [newThirdValue, setNewThirdValue] = useState("");
   const migratedRef = useRef(false);
 
   // One-time migration of the old browser list into the backend palette.
@@ -217,9 +218,70 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
         </div>
       </FormField>
 
+      {/* المحور الثالث (اختياري، G12): الطول أو القصّة أو العبوة — قيمة لكل
+          تركيبة، فالبنطلون يتباع بطولين والمقاس واللون نفسهما. بدون اسم
+          للمحور لا تُولَّد قيم ثالثة. */}
+      <FormField label="محور ثالث (اختياري — مثال: الطول، القصّة، العبوة)">
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            value={thirdAxis}
+            onChange={(e) => onThirdAxisChange(e.target.value)}
+            placeholder="اسم المحور (الطول…)"
+            aria-label="اسم المحور الثالث"
+            className="h-10 min-w-0 flex-1 basis-32 rounded-lg border border-input bg-background px-3 text-sm focus:outline-none"
+          />
+          <input
+            type="text"
+            value={newThirdValue}
+            onChange={(e) => setNewThirdValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                const v = newThirdValue.trim();
+                if (v && thirdAxis.trim() && !thirds.includes(v)) onToggleThird(v);
+                setNewThirdValue("");
+              }
+            }}
+            placeholder="قيمة جديدة (مثال: 32)"
+            aria-label="قيمة جديدة للمحور الثالث"
+            disabled={!thirdAxis.trim()}
+            className="h-10 min-w-0 flex-1 basis-32 rounded-lg border border-input bg-background px-3 text-sm focus:outline-none disabled:opacity-50"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              const v = newThirdValue.trim();
+              if (v && thirdAxis.trim() && !thirds.includes(v)) onToggleThird(v);
+              setNewThirdValue("");
+            }}
+            disabled={!thirdAxis.trim() || !newThirdValue.trim()}
+            className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#C2410C] px-4 text-xs font-bold text-white shadow hover:bg-[#A94C08] disabled:opacity-50"
+          >
+            <Plus className="h-4 w-4" /> إضافة قيمة
+          </button>
+        </div>
+        {thirds.length > 0 && (
+          <div className={CHIPS}>
+            {thirds.map((t) => (
+              <button
+                key={t}
+                type="button"
+                aria-pressed={true}
+                onClick={() => onToggleThird(t)}
+                className={cn(CHIP, CHIP_ON)}
+              >
+                {t}
+                <X className="h-3.5 w-3.5" />
+              </button>
+            ))}
+          </div>
+        )}
+      </FormField>
+
       <button type="button" className={`${PRIMARY_BTN} self-start`} disabled={!canGenerate} onClick={onGenerate}>
         <Wand2 className="h-4 w-4" />
-        توليد جدول المتغيرات ({colors.length} لون × {sizes.length} مقاس)
+        توليد جدول المتغيرات ({colors.length} لون × {sizes.length} مقاس{thirds.length > 0 ? ` × ${thirds.length} ${thirdAxis}` : ""})
       </button>
     </div>
   );

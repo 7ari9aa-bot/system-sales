@@ -248,3 +248,45 @@ describe("planProductEdit: the variant's own identity and lifecycle", () => {
     expect(plan.variantPatches).toEqual([]);
   });
 });
+
+describe("productToForm third axis (G12)", () => {
+  const withThird = {
+    id: "p2",
+    title: "بنطلون",
+    variants: [
+      { id: "v1", sku: "PN-1", price: "300.00", option_values: { المقاس: "M", اللون: "أسود", الطول: "30" }, is_active: true },
+      { id: "v2", sku: "PN-2", price: "300.00", option_values: { المقاس: "M", اللون: "أسود", الطول: "32" }, is_active: true },
+      { id: "v3", sku: "PN-3", price: "300.00", option_values: { المقاس: "L", اللون: "أسود", الطول: "30" }, is_active: true },
+    ],
+  };
+  it("reads the axis name once and its values as the thirds", () => {
+    const f = productToForm(withThird);
+    expect(f.thirdAxis).toBe("الطول");
+    expect(f.thirds).toEqual(["30", "32"]);
+    expect(f.variants[0].third).toBe("30");
+  });
+  it("is empty on a two-axis product", () => {
+    expect(productToForm(backend).thirdAxis).toBe("");
+    expect(productToForm(backend).thirds).toEqual([]);
+  });
+  it("changing only the third sends only the third axis patch", () => {
+    const b = productToForm(withThird);
+    const after = structuredClone(b);
+    after.variants[0].third = "34";
+    const plan = planProductEdit(b, after);
+    expect(plan.variantPatches).toEqual([
+      { id: "v1", patch: { option_values: { color: "أسود", size: "M", الطول: "34" } } },
+    ]);
+  });
+  it("changing the size keeps the third, it never wipes it", () => {
+    const b = productToForm(withThird);
+    const after = structuredClone(b);
+    after.variants[0].size = "L";
+    const plan = planProductEdit(b, after);
+    expect(plan.variantPatches[0].patch.option_values).toEqual({
+      color: "أسود",
+      size: "L",
+      الطول: "30",
+    });
+  });
+});
