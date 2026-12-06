@@ -276,16 +276,22 @@ class RelocateRequest(BaseModel):
 
 
 @router.get("/warehouses")
-async def list_warehouses(ctx: TenantCtxDep):
+async def list_warehouses(ctx: TenantCtxDep, include_inactive: bool = False):
+    """The shop's active warehouses, in creation order.
+
+    ``include_inactive`` is for the settings page only: a retired warehouse
+    stays listed there so the owner can reactivate it. Every other caller
+    (pickers, stock screens) sees active rows only — a retired warehouse
+    must never be offered as a place to put stock.
+    """
     from sqlalchemy import select
 
     from app.modules.inventory.models import Warehouse
 
-    q = (
-        select(Warehouse)
-        .where(Warehouse.tenant_id == ctx.tenant_id, Warehouse.is_active.is_(True))
-        .order_by(Warehouse.created_at.asc())
-    )
+    conditions = [Warehouse.tenant_id == ctx.tenant_id]
+    if not include_inactive:
+        conditions.append(Warehouse.is_active.is_(True))
+    q = select(Warehouse).where(*conditions).order_by(Warehouse.created_at.asc())
     rows = list((await ctx.session.execute(q)).scalars())
     return [_warehouse_out(w) for w in rows]
 

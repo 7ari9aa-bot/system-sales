@@ -1,8 +1,14 @@
 import { api } from "./api";
 
 export const supplyChainApi = {
-  // Warehouses
-  listWarehouses: () => api("/inventory/warehouses"),
+  // Warehouses (D26, round 2): the settings page lists retired rows too
+  // (includeInactive) so the owner can reactivate one; every other caller
+  // sees active rows only.
+  listWarehouses: (includeInactive = false) =>
+    api(`/inventory/warehouses${includeInactive ? "?include_inactive=true" : ""}`),
+  createWarehouse: (body) => api("/inventory/warehouses", { method: "POST", body }),
+  updateWarehouse: (warehouseId, body) =>
+    api(`/inventory/warehouses/${warehouseId}`, { method: "PATCH", body }),
 
   // Locations & Relocation
   listLocations: (warehouseId) => api(`/inventory/warehouses/${warehouseId}/locations`),

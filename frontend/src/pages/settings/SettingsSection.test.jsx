@@ -129,6 +129,11 @@ vi.mock("@/components/settings/ApparelOptionsPanel", () => ({
 
 const returnWindowMock = vi.fn(() => null);
 const inventoryRecordsMock = vi.fn(() => null);
+const warehousesMock = vi.fn(() => null);
+
+vi.mock("@/components/settings/WarehousesSettings", () => ({
+  default: (props) => warehousesMock(props),
+}));
 
 vi.mock("@/components/settings/InventoryRecordsPanel", () => ({
   default: (props) => inventoryRecordsMock(props),
@@ -389,10 +394,10 @@ describe("SettingsSection", () => {
     expect(opts.page).toBe("stock-limits");
   });
 
-  test("the warehouses page shows the rows it governs", () => {
+  test("the warehouses page is the warehouses editor, not the read-only records panel", () => {
     renderAt("/settings/inventory/warehouses");
-    const props = inventoryRecordsMock.mock.calls.at(-1)[0];
-    expect(props.endpoint).toBe("/inventory/warehouses");
+    expect(warehousesMock).toHaveBeenCalled();
+    expect(inventoryRecordsMock).not.toHaveBeenCalled();
   });
 
   test.each([
