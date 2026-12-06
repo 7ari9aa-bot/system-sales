@@ -257,6 +257,9 @@ class AuthService:
         country_code: str | None = None,
         terms_accepted: bool | None = None,
         offer_activity_setup: bool = False,
+        # F16: the pricing plan the signup came from (?plan=<code>). Resolved
+        # by billing in seed_tenant_defaults; None = the starter default.
+        plan_code: str | None = None,
     ) -> tuple[User, Tenant]:
         """Create user + tenant + owner membership + seeded defaults.
 
@@ -417,7 +420,7 @@ class AuthService:
             provisioned.get("workspace_id"), provisioned.get("location_id")
         )
         try:
-            await seed_tenant_defaults(session, tenant.id)
+            await seed_tenant_defaults(session, tenant.id, plan_code=plan_code, email=email)
         finally:
             reset_current_scope(scope_token)
         if sector or branches:

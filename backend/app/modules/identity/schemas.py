@@ -11,6 +11,12 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, mo
 # Same shape the telemetry ingest accepts (platform/services/telemetry.py). Always
 # used with fullmatch: a "$" anchor would let a trailing newline through.
 _VISITOR_ID_RE = re.compile(r"[A-Za-z0-9_-]{8,64}")
+_PLAN_CODE_RE = re.compile(r"[a-z0-9-]{1,31}")
+
+# The sectors the product actually serves — the same live flags the register
+# page's SECTORS list carries (apparel, retail). Restaurants/pharmacies are
+# waitlist-only until they launch.
+LIVE_SECTORS = frozenset({"apparel", "retail"})
 
 
 class RegisterRequest(BaseModel):
@@ -32,6 +38,23 @@ class RegisterRequest(BaseModel):
     phone: str | None = Field(default=None, max_length=32)
     sector: str | None = Field(default=None, max_length=64)
     branches: str | None = Field(default=None, max_length=64)
+
+    @field_validator("sector", mode="before")
+    @classmethod
+    def _refuse_not_live_sector(cls, value):
+        # H3: the live-sector set is the frontend's (Register.jsx SECTORS live
+        # flags: apparel, retail). The select only hides the rest, and the URL
+        # can still carry one (?sector=restaurants) — refuse it here with 422
+        # instead of registering into an apparel-only dashboard. Enforced at
+        # the HTTP layer only, deliberately: AuthService.register still stores
+        # any sector value, and test_signup_shop_choices pins that an unknown
+        # sector is stored without a vertical at the service level.
+        if value is None:
+            return None
+        if isinstance(value, str) and value.strip().lower() in LIVE_SECTORS:
+            return value.strip().lower()
+        raise ValueError("sector is not live yet")
+
     # The anonymous id the website tracker keeps in localStorage. Optional, and
     # a malformed value is DROPPED, never a reason to refuse a signup: attribution
     # must not be able to break registration.
@@ -52,6 +75,18 @@ class RegisterRequest(BaseModel):
     shop_name: str | None = Field(default=None, max_length=255)
     country_code: str | None = Field(default=None, max_length=2)
     terms_accepted: bool | None = None
+    # F16: the pricing plan the visitor picked (?plan=<code> on the pricing
+    # page). Carried to the tenant's trial; an unknown code falls back to
+    # starter in billing, and a malformed one is DROPPED, never a reason to
+    # refuse a signup — a stale pricing link must not break registration.
+    plan_code: str | None = Field(default=None, max_length=31)
+
+    @field_validator("plan_code", mode="before")
+    @classmethod
+    def _drop_bad_plan_code(cls, value):
+        if value is None:
+            return None
+        return value if isinstance(value, str) and _PLAN_CODE_RE.fullmatch(value) else None
 
     @field_validator("shop_name", mode="before")
     @classmethod

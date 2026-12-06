@@ -26,7 +26,7 @@ describe("ContactInfoPanel", () => {
   });
   test("counts what was actually shared", () => {
     const messages = [
-      { id: "1", contentType: "image", mediaUrl: "u1", createdAt: "2026-11-17T08:00:00Z" },
+      { id: "1", contentType: "image", mediaUrl: "https://cdn/x.jpg", createdAt: "2026-11-17T08:00:00Z" },
       { id: "2", text: "https://a.io/x", createdAt: "2026-11-17T09:00:00Z" },
     ];
     const out = html({ conversation: conv({ messages }) });
@@ -39,6 +39,20 @@ describe("ContactInfoPanel", () => {
     const out = html({ conversation: conv({ messages }) });
     expect(out).toContain('data-testid="info-media"');
     expect(out).toContain("https://cdn/x.jpg");
+  });
+  test("F22: a javascript: image never renders an <img> src", () => {
+    const messages = [{ id: "j", contentType: "image", mediaUrl: "javascript:alert(1)", createdAt: "2026-11-17T08:00:00Z" }];
+    const out = html({ conversation: conv({ messages }) });
+    expect(out).not.toContain("javascript:");
+    expect(out).not.toContain('data-testid="info-media"');
+    expect(out).toContain("No shared media");
+  });
+  test("F22: a javascript: doc is not counted as shared", () => {
+    const messages = [{ id: "j", contentType: "file", mediaUrl: "javascript:alert(1)", text: "evil.pdf", createdAt: "2026-11-17T08:00:00Z" }];
+    const out = html({ conversation: conv({ messages }) });
+    expect(out).not.toContain("javascript:");
+    expect(out).not.toContain('data-testid="info-doc"');
+    expect(out).toMatch(/Docs[^<]*<span[^>]*>0</);
   });
   test("says so when nothing is shared", () => {
     expect(html()).toContain("No shared media");

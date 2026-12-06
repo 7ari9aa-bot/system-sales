@@ -31,6 +31,10 @@ a skipped migration test proves nothing, and the report must say so.
   (order_payments, pos_receipts, refunds) instead of crashing the
   deploy — no index is created for a missing table, and the downgrade
   must tolerate the missing indexes too.
+- 0519: every ``public_leads`` row moves into ``contact_leads`` as
+  ``kind='contact_sales'`` (country_code -> country, the rest mapped
+  column-for-column) and the table is dropped; downgrade recreates the
+  empty table and re-upgrade moves nothing.
 """
 
 from __future__ import annotations
@@ -618,3 +622,89 @@ async def test_0515_upgrade_skips_tables_missing_on_production(scratch_db) -> No
     assert await _indexes_exist(scratch_db, [n for n, _ in PERF_INDEXES_0515]) == set()
     _alembic_ok(scratch_db, "upgrade", "head")
     assert await _indexes_exist(scratch_db, [n for n, _ in PERF_INDEXES_0515]) == set()
+
+
+@pytest.mark.timeout(900)
+async def test_0519_retires_public_leads_into_contact_leads(scratch_db) -> None:
+    """Intake decision (Dec 5): team 7's contact_leads wins wholesale —
+    fe2026120519 moves every public_leads row into contact_leads as
+    kind='contact_sales' and drops the table. Downgrade recreates the
+    empty table; re-upgrade moves nothing and drops it again."""
+    _alembic_ok(scratch_db, "upgrade", "fe2026120518")
+    assert await _tables_exist(scratch_db, ("public_leads", "contact_leads")) == {
+        "public_leads",
+        "contact_leads",
+    }
+
+    # Seed two old-form rows ('new' is the only status the old service
+    # ever wrote — it had no update path).
+    engine = create_async_engine(scratch_db, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "INSERT INTO public_leads (id, email, topic, message, country_code, status)"
+                    " VALUES (:a, 'a@shop.test', 'workflow', 'hello', 'eg', 'new'),"
+                    " (:b, 'b@shop.test', 'governance', NULL, 'sa', 'new')"
+                ),
+                {"a": uuid.uuid4(), "b": uuid.uuid4()},
+            )
+    finally:
+        await engine.dispose()
+
+    _alembic_ok(scratch_db, "upgrade", "head")
+    assert await _tables_exist(scratch_db, ("public_leads",)) == set()
+
+    engine = create_async_engine(scratch_db, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.connect() as conn:
+            moved = (
+                (
+                    await conn.execute(
+                        text(
+                            "SELECT email, kind, topic, message, country, name, locale,"
+                            " source_url, status FROM public.contact_leads"
+                            " WHERE email IN ('a@shop.test', 'b@shop.test')"
+                            " ORDER BY email"
+                        )
+                    )
+                )
+                .mappings()
+                .all()
+            )
+    finally:
+        await engine.dispose()
+    assert len(moved) == 2
+    assert moved[0]["kind"] == "contact_sales"
+    assert moved[0]["topic"] == "workflow"
+    assert moved[0]["message"] == "hello"
+    assert moved[0]["country"] == "eg"
+    assert moved[0]["status"] == "new"
+    assert moved[0]["name"] is None
+    assert moved[0]["locale"] is None
+    assert moved[0]["source_url"] is None
+    assert moved[1]["kind"] == "contact_sales"
+    assert moved[1]["topic"] == "governance"
+    assert moved[1]["message"] is None
+    assert moved[1]["country"] == "sa"
+
+    # Downgrade recreates the empty table without touching the moved
+    # rows; re-upgrade moves nothing (the table is empty) and drops it
+    # again — no duplicates.
+    _alembic_ok(scratch_db, "downgrade", "fe2026120518")
+    assert await _tables_exist(scratch_db, ("public_leads",)) == {"public_leads"}
+    _alembic_ok(scratch_db, "upgrade", "head")
+    assert await _tables_exist(scratch_db, ("public_leads",)) == set()
+
+    engine = create_async_engine(scratch_db, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.connect() as conn:
+            count = await conn.scalar(
+                text(
+                    "SELECT count(*) FROM public.contact_leads"
+                    " WHERE email IN ('a@shop.test', 'b@shop.test')"
+                )
+            )
+    finally:
+        await engine.dispose()
+    assert count == 2

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { BackIcon, CloseIcon, DownloadIcon } from "./icons";
 import { indexOfMessage, step } from "./mediaGallery";
+import { safeMediaUrl } from "@/lib/safeMediaUrl";
 import { WHATSAPP_FONT } from "./WhatsAppBubble";
 
 const WORDS = {
@@ -56,6 +57,10 @@ export default function ImageViewer({ gallery, startId, lang = "ar", onClose }) 
   const atStart = index === 0;
   const atEnd = index === gallery.length - 1;
   const who = slide.side === "out" ? w.sent : w.received;
+  // F22: the gallery only holds allowlisted URLs (mediaGallery.js), but the
+  // viewer never trusts that alone — an unsafe slide renders nothing
+  // clickable and no image, instead of a `javascript:` href/src.
+  const slideSrc = safeMediaUrl(slide.url);
 
   return (
     <div
@@ -80,18 +85,20 @@ export default function ImageViewer({ gallery, startId, lang = "ar", onClose }) 
             {slide.time}{gallery.length > 1 && ` · ${index + 1} ${w.of} ${gallery.length}`}
           </div>
         </div>
-        <a
-          href={slide.url}
-          download
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={w.download}
-          title={w.download}
-          data-testid="viewer-download"
-          className="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-        >
-          <DownloadIcon size={22} />
-        </a>
+        {slideSrc && (
+          <a
+            href={slideSrc}
+            download
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={w.download}
+            title={w.download}
+            data-testid="viewer-download"
+            className="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          >
+            <DownloadIcon size={22} />
+          </a>
+        )}
       </div>
 
       <div className="relative flex min-h-0 flex-1 items-center justify-center px-14" onClick={(e) => { if (e.target === e.currentTarget) onClose?.(); }}>
@@ -105,10 +112,10 @@ export default function ImageViewer({ gallery, startId, lang = "ar", onClose }) 
             </button>
           </>
         )}
-        {failed ? (
+        {failed || !slideSrc ? (
           <p role="alert" className="text-[15px] text-white/80">{lang === "ar" ? "تعذّر تحميل الصورة" : "The photo could not be loaded"}</p>
         ) : (
-          <img key={slide.id} src={slide.url} alt={slide.caption || w.image} onError={() => setFailed(true)} className="max-h-full max-w-full rounded-md object-contain" data-testid="viewer-image" />
+          <img key={slide.id} src={slideSrc} alt={slide.caption || w.image} onError={() => setFailed(true)} className="max-h-full max-w-full rounded-md object-contain" data-testid="viewer-image" />
         )}
       </div>
 

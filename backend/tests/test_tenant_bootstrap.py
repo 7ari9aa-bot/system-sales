@@ -166,6 +166,7 @@ async def test_registering_a_tenant_that_already_has_defaults_is_safe(db: AsyncS
         "subscription": False,
         "budget_policy": False,
         "metric_definitions": False,
+        "enterprise_lead": False,
     }
 
     calendars = (
@@ -181,13 +182,26 @@ async def test_register_does_not_fail_when_the_plan_is_absent(
 ):
     """A missing plan is an environment state (provision.py not run), not a
     reason to refuse a signup — and it is reported, not swallowed."""
+    from app.modules.billing.service import BillingService
     from app.modules.identity import bootstrap as bootstrap_module
 
     # plans is SELECT-only for the runtime role since fd2026100410, so the
     # old "rename the seeded row" simulation now dies on privilege. Point
     # the seeding constant at a code that cannot exist instead — same
     # environment state, zero writes to the frozen reference plane.
-    monkeypatch.setattr(bootstrap_module, "DEFAULT_PLAN_CODE", f"absent-{uuid.uuid4().hex[:8]}")
+    absent_code = f"absent-{uuid.uuid4().hex[:8]}"
+    monkeypatch.setattr(bootstrap_module, "DEFAULT_PLAN_CODE", absent_code)
+
+    # Rebase note (F16): the plan a signup trials on is now resolved by
+    # billing, which falls back to the hardcoded "starter" and never reads
+    # the identity constant above — so the constant patch alone no longer
+    # simulates a missing plan. Resolve to the absent code instead; the real
+    # `plan_exists` check underneath then refuses the trial, which is the
+    # behaviour this test pins.
+    async def _resolve_absent(session, requested):
+        return absent_code
+
+    monkeypatch.setattr(BillingService, "resolve_signup_plan", _resolve_absent)
     _, tenant = await AuthService.register(
         db,
         tenant_name="No Plan Co",

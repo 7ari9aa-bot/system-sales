@@ -23,6 +23,8 @@ import {
   Copy,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { isSafeMediaLink, safeMediaUrl } from "@/lib/safeMediaUrl";
+import { approvalPayloadLines } from "@/lib/approvalPayload";
 import ConversationAvatar from "@/components/inbox/ConversationAvatar";
 import { MESSENGER_CHAT_THEMES } from "@/lib/channels";
 
@@ -630,10 +632,28 @@ export default function ChannelChat({
           >
             <div className="font-medium mb-1">{t("inbox.approval.title")}</div>
             <p className="opacity-90">{approval.action}</p>
-            {approval.payload?.arguments && (
-              <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-black/5 p-2 text-[11px]">
-                {JSON.stringify(approval.payload.arguments, null, 2)}
-              </pre>
+            {approval.payload?.arguments && approvalPayloadLines(approval.payload.arguments, t).length > 0 && (
+              <dl className="mt-2 space-y-0.5 text-[11px]">
+                {approvalPayloadLines(approval.payload.arguments, t).map(({ key, label, display, children }) => (
+                  <div key={key} className="flex gap-1.5 break-words">
+                    <dt className="shrink-0 font-medium">{label}</dt>
+                    <dd className="min-w-0 break-all">
+                      {children ? (
+                        <span className="block">
+                          {children.map((c) => (
+                            <span key={c.key} className="block">
+                              <span className="font-medium">{c.label}: </span>
+                              {c.display}
+                            </span>
+                          ))}
+                        </span>
+                      ) : (
+                        display
+                      )}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
             )}
             <div className="flex gap-2 mt-2.5">
               <button
@@ -1238,6 +1258,18 @@ function MessengerBubble({ m, messengerRow, showSeenAvatar, showIncomingAvatar, 
   const canAct = !m.unsaved && !m.deleted;
   const hoverButton = "grid h-7 w-7 place-items-center rounded-full text-[#65676b] hover:bg-[#f0f2f5] focus-visible:bg-[#f0f2f5] focus-visible:outline-none";
   const bare = shape === "photo" || shape === "video" || shape === "sticker" || shape === "bigEmoji";
+  // F22: a stored media URL is sender-controlled. Only https: (the app's own
+  // signed URLs) and blob: (local upload previews) may be rendered; a
+  // javascript:/data: URL must never reach an <img>/<video>/<a>. An unsafe
+  // photo/video renders a placeholder instead of a broken-or-hostile element,
+  // and an unsafe file renders as plain text, never a link.
+  const mediaSrc = safeMediaUrl(m.mediaUrl);
+  const mediaLinkOk = isSafeMediaLink(m.mediaUrl);
+  const mediaUnavailable = (
+    <div data-testid="messenger-media-unavailable" dir="auto" className="rounded-[18px] bg-[#f0f0f0] px-3 py-2 text-[13px] text-[#65676b]">
+      {ar ? "الوسائط غير متاحة" : "Media unavailable"}
+    </div>
+  );
   const caption = m.mediaUrl && m.text && !String(m.text).startsWith("blob:") && shape !== "file" ? String(m.text) : "";
   // A message that is only a web address gets Messenger's preview card under the bubble. The card
   // shows the site and the address the sender wrote; no title or picture is invented for it.
@@ -1254,22 +1286,27 @@ function MessengerBubble({ m, messengerRow, showSeenAvatar, showIncomingAvatar, 
   } else if (shape === "bigEmoji") {
     body = <div data-testid="messenger-big-emoji" title={m.time} className="text-[44px] leading-[1.1]" dir="auto">{String(m.text).trim()}</div>;
   } else if (shape === "photo" || shape === "sticker") {
-    const open = onOpenImage && shape === "photo" ? () => onOpenImage(m.id) : undefined;
-    body = (
+    const open = onOpenImage && shape === "photo" && mediaSrc ? () => onOpenImage(m.id) : undefined;
+    body = mediaSrc ? (
       <button type="button" data-testid={shape === "photo" ? "messenger-photo" : "messenger-sticker"} onClick={open} disabled={!open} aria-label={ar ? "فتح الصورة" : "Open photo"} className="block max-w-[260px] overflow-hidden rounded-[18px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0084ff]">
-        <img src={m.mediaUrl} alt="" loading="lazy" className={cn("block h-auto max-h-[320px] w-auto max-w-full object-cover", shape === "sticker" && "max-h-[150px] object-contain")} />
+        <img src={mediaSrc} alt="" loading="lazy" className={cn("block h-auto max-h-[320px] w-auto max-w-full object-cover", shape === "sticker" && "max-h-[150px] object-contain")} />
       </button>
-    );
+    ) : mediaUnavailable;
   } else if (shape === "video") {
-    body = (
-      <video data-testid="messenger-video" src={m.mediaUrl} controls preload="metadata" className="block max-h-[320px] max-w-[260px] rounded-[18px] bg-black" />
-    );
+    body = mediaSrc ? (
+      <video data-testid="messenger-video" src={mediaSrc} controls preload="metadata" className="block max-h-[320px] max-w-[260px] rounded-[18px] bg-black" />
+    ) : mediaUnavailable;
   } else if (shape === "file") {
-    body = (
+    body = mediaLinkOk ? (
       <a data-testid="messenger-file" href={m.mediaUrl} target="_blank" rel="noreferrer" className="flex max-w-[260px] items-center gap-2 rounded-[18px] bg-[#f0f0f0] px-3 py-2 text-[#050505] hover:bg-[#e4e6eb]">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#e4e6eb]"><Paperclip className="h-4 w-4 text-[#65676b]" /></span>
         <span dir="auto" className="min-w-0 truncate text-[14px] font-medium">{m.fileName || (ar ? "ملف" : "File")}</span>
       </a>
+    ) : (
+      <span data-testid="messenger-file" className="flex max-w-[260px] items-center gap-2 rounded-[18px] bg-[#f0f0f0] px-3 py-2 text-[#050505]">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#e4e6eb]"><Paperclip className="h-4 w-4 text-[#65676b]" /></span>
+        <span dir="auto" className="min-w-0 truncate text-[14px] font-medium">{m.fileName || (ar ? "ملف" : "File")}</span>
+      </span>
     );
   } else {
     body = (
@@ -1384,7 +1421,10 @@ function MessengerBubble({ m, messengerRow, showSeenAvatar, showIncomingAvatar, 
 function Bubble({ m, showSeen = false, messengerRow = null, instagramRow = null, showSeenAvatar = false, messengerTheme = null, isApp: _isApp, isWhatsApp, isInstagram: _isInstagram, isMessenger, isTelegram, lang: _lang, t, th, conversation: _conversation, showIncomingAvatar: _showIncomingAvatar, onReply, onReact, onRetry, onOpenImage }) {
   const out = m.side === "out";
   const isAudio = m.mediaType === "audio" || String(m.text || "").startsWith("🎤");
-  const mediaUrl = m.mediaUrl;
+  // F22: same allowlist as the Messenger branch — an unsafe stored URL
+  // renders as no media at all (the truthiness guards below already do
+  // that when mediaUrl is null).
+  const mediaUrl = safeMediaUrl(m.mediaUrl);
 
   if (isWhatsApp) {
     if (m.senderType === "system") {
@@ -1540,7 +1580,8 @@ export function VoiceBubble({ m, out, time, status, checkmarks, isWhatsApp = fal
   const [duration, setDuration] = useState(0);
   const [position, setPosition] = useState(0);
   const [failed, setFailed] = useState(false);
-  const src = m.mediaUrl || "";
+  // F22: an unsafe stored voice URL must never reach the <audio> element.
+  const src = safeMediaUrl(m.mediaUrl) || "";
 
   const toggle = () => {
     const audio = audioRef.current;

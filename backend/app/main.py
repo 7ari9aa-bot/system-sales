@@ -99,7 +99,6 @@ from app.modules.identity.router import workspaces_router as identity_workspaces
 from app.modules.identity.routers.google import router as google_auth_router
 from app.modules.imports.router import router as imports_router
 from app.modules.inventory.router import router as inventory_router
-from app.modules.leads.router import router as public_leads_router
 from app.modules.marketing.router import (
     analytics_router,
 )
@@ -122,6 +121,7 @@ from app.modules.orders.website_orders import router as website_orders_router
 from app.modules.platform.impersonation import router as platform_impersonation_router
 from app.modules.platform.router import router as platform_module_router
 from app.modules.platform.routers.channels import router as channel_status_router
+from app.modules.platform.routers.contact_intake import router as public_contact_intake_router
 from app.modules.platform.routers.owner import router as owner_console_router
 from app.modules.platform.routers.sites_platform import router as sites_platform_router
 from app.modules.platform.routers.telemetry import router as public_telemetry_router
@@ -585,8 +585,8 @@ def create_app() -> FastAPI:
         sites_platform_router,
         channel_status_router,
         public_telemetry_router,
+        public_contact_intake_router,
         public_markets_router,
-        public_leads_router,
         segments_router,
         automation_router,
         analytics_module_router,

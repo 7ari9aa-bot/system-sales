@@ -5,8 +5,15 @@
  *  أيضًا. اللغة تُستنتج من المسار نفسه عبر resolveLocalizedPath: العناوين
  *  الحية هي ‎/{country}/{lang}/...‎ (مثل ‎/eg/en/pricing‎)، ففحص
  *  startsWith("/en") كان يخطئ في الإنجليزية، و useT() يقرأ localStorage
- *  لا العنوان — وكلاهما لا يعكس لغة الصفحة المطلوبة. */
+ *  لا العنوان — وكلاهما لا يعكس لغة الصفحة المطلوبة.
+ *
+ * F20: the old page was a bare "404" with one link home. It now carries the
+ * site's own header and footer, a search box that filters the popular links
+ * (client-side — there is no site search backend to call), and the pages
+ * people actually look for, so a mistyped address is a detour, not a wall.
+ */
 
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { resolveLocalizedPath } from "@/lib/public-seo-routes.mjs";
 
@@ -14,9 +21,13 @@ const POPULAR_LINKS = [
   { href: "/product", ar: "المنصة", en: "Platform" },
   { href: "/features", ar: "الميزات", en: "Features" },
   { href: "/pricing", ar: "الأسعار", en: "Pricing" },
-  { href: "/download", ar: "تحميل التطبيق", en: "Download the app" },
+  { href: "/assistant", ar: "المساعد", en: "Assistant" },
   { href: "/support", ar: "الدعم", en: "Support" },
   { href: "/contact-sales", ar: "تواصل مع المبيعات", en: "Contact sales" },
+  { href: "/login", ar: "تسجيل الدخول", en: "Log in" },
+  { href: "/register", ar: "أنشئ حسابًا", en: "Create an account" },
+  { href: "/download", ar: "تحميل التطبيق", en: "Download the app" },
+  { href: "/blog", ar: "المدونة", en: "Blog" },
 ];
 
 export default function PageNotFound() {
@@ -36,6 +47,13 @@ export default function PageNotFound() {
   const title = isEn ? "Page not found" : "هذه الصفحة غير موجودة";
   const back = isEn ? "Back home" : "ارجع للرئيسية";
   const pick = (link) => (isEn ? link.en : link.ar);
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const links = q
+    ? POPULAR_LINKS.filter(
+        (l) => l.ar.includes(q) || l.en.toLowerCase().includes(q) || l.href.includes(q)
+      )
+    : POPULAR_LINKS;
   return (
     <div className="min-h-screen bg-[#0A0B0C] text-white">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
@@ -49,24 +67,51 @@ export default function PageNotFound() {
       <main className="mx-auto max-w-6xl px-6 py-16 text-center">
         <div className="font-display text-[64px] font-bold leading-none tracking-tight">404</div>
         <p className="mt-3 text-[16px] text-[#C6D9D4]">{title}</p>
+        <div className="mx-auto mt-6 max-w-md">
+          <label htmlFor="notfound-search" className="sr-only">
+            {isEn ? "Search the site" : "ابحث في الموقع"}
+          </label>
+          <input
+            id="notfound-search"
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={isEn ? "Search for a page…" : "ابحث عن صفحة…"}
+            className="w-full rounded-full border border-white/20 bg-white/5 px-4 py-2.5 text-sm text-white placeholder:text-white/50"
+          />
+        </div>
         <Link to={homeHref} className="mt-6 inline-flex rounded-full bg-[#4F6B5E] px-6 py-3 text-sm font-medium text-white hover:bg-[#3B5347]">
           {back}
         </Link>
         <div className="mx-auto mt-14 max-w-2xl">
           <p className="text-sm text-[#A8D8C0]">{isEn ? "Popular pages" : "صفحات شائعة"}</p>
-          <nav className="mt-4 flex flex-wrap justify-center gap-3" aria-label={isEn ? "Popular pages" : "صفحات شائعة"}>
-            {POPULAR_LINKS.map((link) => (
-              <Link
-                key={link.href}
-                to={`${prefix}${link.href}`}
-                className="rounded-full border border-white/20 px-4 py-2 text-sm text-white hover:border-white/50"
-              >
-                {pick(link)}
-              </Link>
-            ))}
-          </nav>
+          {links.length === 0 ? (
+            <p className="mt-4 text-sm text-[#C6D9D4]">{isEn ? "No page matches that search." : "لا توجد صفحة تطابق هذا البحث."}</p>
+          ) : (
+            <nav className="mt-4 flex flex-wrap justify-center gap-3" aria-label={isEn ? "Popular pages" : "صفحات شائعة"}>
+              {links.map((link) => (
+                <Link
+                  key={link.href}
+                  to={`${prefix}${link.href}`}
+                  className="rounded-full border border-white/20 px-4 py-2 text-sm text-white hover:border-white/50"
+                >
+                  {pick(link)}
+                </Link>
+              ))}
+            </nav>
+          )}
         </div>
       </main>
+      <footer className="border-t border-white/10">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-6 py-4 text-[12px] text-[#C6D9D4]">
+          <span>© 2026 FIHRIST</span>
+          <a href="mailto:support@fihrist.world" className="hover:text-white">support@fihrist.world</a>
+          <span className="flex gap-4">
+            <Link to={`${prefix}/privacy`} className="hover:text-white">{isEn ? "Privacy" : "الخصوصية"}</Link>
+            <Link to={`${prefix}/terms`} className="hover:text-white">{isEn ? "Terms" : "الشروط"}</Link>
+          </span>
+        </div>
+      </footer>
     </div>
   );
 }

@@ -22,6 +22,11 @@ import useUsageSummary from "@/hooks/useUsageSummary";
 import useApprovals from "@/hooks/useApprovals";
 import { formatCurrency } from "@/lib/regional";
 import { useI18n, useT } from "@/lib/i18n";
+import {
+  approvalEntityLabel,
+  approvalPayloadLines,
+  approvalRiskLabel,
+} from "@/lib/approvalPayload";
 import { api, apiCached, invalidateCache, peekCache } from "@/lib/api";
 import DialectCard from "@/components/settings/DialectCard";
 import AnalyticsAgentCard from "@/components/settings/AnalyticsAgentCard";
@@ -424,11 +429,29 @@ export default function AI() {
                 {pendingItems.slice(0, 5).map((item) => (
                   <div key={item.id} className="border-b border-border py-2.5">
                     <div className="text-[12px] font-medium truncate">{item.action}</div>
-                    <div className="text-[10.5px] text-muted-foreground mt-0.5">{item.risk_level} · {item.entity_type}</div>
+                    <div className="text-[10.5px] text-muted-foreground mt-0.5">{approvalRiskLabel(t, item.risk_level)} · {approvalEntityLabel(t, item.entity_type)}</div>
                     {item.payload && Object.keys(item.payload).length > 0 && (
-                      <div className="mt-1.5 text-[10.5px] font-mono text-muted-foreground break-all max-h-20 overflow-y-auto">
-                        {JSON.stringify(item.payload, null, 1).replace(/[{}\"]/g, '').trim()}
-                      </div>
+                      <dl className="mt-1.5 space-y-0.5 text-[11px] text-muted-foreground">
+                        {approvalPayloadLines(item.payload, t).map(({ key, label, display, children }) => (
+                          <div key={key} className="flex gap-1.5 break-words">
+                            <dt className="shrink-0 font-medium text-foreground/70">{label}</dt>
+                            <dd className="min-w-0 break-all">
+                              {children ? (
+                                <span className="block">
+                                  {children.map((c) => (
+                                    <span key={c.key} className="block">
+                                      <span className="font-medium text-foreground/70">{c.label}: </span>
+                                      {c.display}
+                                    </span>
+                                  ))}
+                                </span>
+                              ) : (
+                                display
+                              )}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
                     )}
                     <div className="mt-2 flex gap-2">
                       <button type="button" disabled={busyApproval === item.id} onClick={() => decideApproval(item, "APPROVED")} className="inline-flex items-center gap-1 rounded-md bg-success/10 px-2 py-1 text-[11px] text-success disabled:opacity-50"><Check className="h-3 w-3" />{isAr ? "موافقة" : "Approve"}</button>

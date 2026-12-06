@@ -24,6 +24,7 @@ export function registerPayload({
   phone,
   sector,
   branches,
+  plan,
 }) {
   const body = { email, password };
   if (captchaToken) body.captcha_token = captchaToken;
@@ -35,5 +36,9 @@ export function registerPayload({
   if (typeof branches === "string" && branches.trim()) body.branches = branches.trim();
   if (typeof country === "string" && COUNTRIES.some((c) => c.code === country)) body.country_code = country;
   if (terms === true) body.terms_accepted = true;
+  // F16: the pricing plan the visitor picked (?plan=<code>). Sent only when it
+  // looks like a plan code; the server drops anything malformed and falls
+  // back to starter for an unknown code, so a stale link never breaks signup.
+  if (typeof plan === "string" && /^[a-z0-9-]{1,31}$/.test(plan.trim())) body.plan_code = plan.trim();
   return body;
 }

@@ -1,6 +1,7 @@
 // What the "Contact info" panel can say about a chat, derived from the real
 // messages and the real customer row. Nothing here is invented: when a fact is
 // not known the panel leaves it out instead of filling in a placeholder.
+import { isSafeMediaLink, safeMediaUrl } from "@/lib/safeMediaUrl";
 
 const URL_RE = /\bhttps?:\/\/[^\s<>"')\]]+/gi;
 // Trailing punctuation belongs to the sentence, not to the link.
@@ -22,17 +23,21 @@ export function hostOf(url) {
 const isDeleted = (m) => Boolean(m?.deleted);
 
 // Photos and videos, newest first, as in the "Media" tab.
+// F22: a stored `javascript:`/`data:` URL is dropped here, so the panel's
+// <img>/<video> src and doc <a href> never receive it.
 export function mediaOf(messages) {
   return (messages || [])
     .filter((m) => !isDeleted(m) && m.mediaUrl && (m.contentType === "image" || m.contentType === "video" || m.mediaType === "image" || m.mediaType === "video"))
-    .map((m) => ({ id: m.id, url: m.mediaUrl, kind: m.contentType === "video" || m.mediaType === "video" ? "video" : "image", at: m.createdAt }))
+    .map((m) => ({ id: m.id, url: safeMediaUrl(m.mediaUrl), kind: m.contentType === "video" || m.mediaType === "video" ? "video" : "image", at: m.createdAt }))
+    .filter((item) => item.url !== null)
     .sort((a, b) => new Date(b.at) - new Date(a.at));
 }
 
 export function docsOf(messages) {
   return (messages || [])
     .filter((m) => !isDeleted(m) && m.contentType === "file" && m.mediaUrl)
-    .map((m) => ({ id: m.id, url: m.mediaUrl, name: (m.text && !/^(document|file)$/i.test(m.text) ? m.text : "") || "", at: m.createdAt }))
+    .map((m) => ({ id: m.id, url: isSafeMediaLink(m.mediaUrl) ? m.mediaUrl : null, name: (m.text && !/^(document|file)$/i.test(m.text) ? m.text : "") || "", at: m.createdAt }))
+    .filter((item) => item.url !== null)
     .sort((a, b) => new Date(b.at) - new Date(a.at));
 }
 

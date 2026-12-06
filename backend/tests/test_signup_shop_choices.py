@@ -122,6 +122,31 @@ def test_a_country_we_do_not_serve_yet_is_refused_not_defaulted(code) -> None:
         )
 
 
+@pytest.mark.parametrize("code", ["restaurants", "pharmacies", "general"])
+def test_a_sector_that_is_not_live_yet_is_refused_not_defaulted(code) -> None:
+    # H3: the frontend only hides not-live sectors in the list; the URL can
+    # still carry one, so the schema refuses it (422 at the route) instead of
+    # registering into a dashboard for a sector that does not exist yet.
+    with pytest.raises(PydanticError):
+        RegisterRequest(
+            email="a@example.dev",
+            password="strong-password-1",
+            shop_name="Sector Store",
+            sector=code,
+        )
+
+
+@pytest.mark.parametrize("code", ["apparel", "retail"])
+def test_a_live_sector_is_accepted(code) -> None:
+    body = RegisterRequest(
+        email="a@example.dev",
+        password="strong-password-1",
+        shop_name="Sector Store",
+        sector=code,
+    )
+    assert body.sector == code
+
+
 # ── what the service stores ───────────────────────────────────────────────────────────────────
 
 

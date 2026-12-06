@@ -56,7 +56,9 @@ class NotificationOut(BaseModel):
     id: uuid.UUID
     kind: str
     title: str | None
+    title_ar: str | None = None
     body: str
+    body_ar: str | None = None
     action_url: str | None
     payload: dict[str, Any]
     read_at: datetime | None
@@ -74,7 +76,9 @@ class NotificationOut(BaseModel):
             id=row.id,
             kind=row.kind,
             title=row.title,
+            title_ar=getattr(row, "title_ar", None),
             body=row.body,
+            body_ar=getattr(row, "body_ar", None),
             action_url=row.action_url,
             payload=row.payload or {},
             read_at=row.read_at,

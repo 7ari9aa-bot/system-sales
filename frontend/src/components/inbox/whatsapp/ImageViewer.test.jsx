@@ -55,4 +55,12 @@ describe("ImageViewer", () => {
   test("renders nothing for an empty gallery rather than an empty dark screen", () => {
     expect(render({ gallery: [], startId: "a" })).toBe("");
   });
+
+  test("F22: a javascript: slide emits no <a href> and no <img>", () => {
+    const html = render({ gallery: [slide("j", { url: "javascript:alert(1)" })], startId: "j" });
+    expect(html).not.toContain("javascript:");
+    expect(html).not.toContain('data-testid="viewer-download"');
+    expect(html).not.toContain('data-testid="viewer-image"');
+    expect(html).toContain("تعذّر تحميل الصورة");
+  });
 });

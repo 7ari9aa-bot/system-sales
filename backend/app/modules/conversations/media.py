@@ -74,6 +74,7 @@ from __future__ import annotations
 import logging
 import uuid
 from typing import Protocol
+from urllib.parse import urlsplit
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -182,6 +183,27 @@ BLOCKED_MEDIA_TYPES = frozenset(
 def normalize_mime(content_type: str | None) -> str:
     """Lower-case the media type and drop any parameters (`; charset=...`)."""
     return (content_type or "").split(";")[0].strip().lower()
+
+
+def is_safe_media_url(url: str | None) -> bool:
+    """The stored-URL allowlist (audit F22) — the backend half of the rule
+    the frontend enforces with ``isSafeMediaUrl``.
+
+    A stored ``media_url`` is sender-controlled and the inbox renders it as
+    ``<img>``/``<video>``/``<a>``, so the scheme is the whole question: only
+    ``https:`` (provider media and the app's own signed URLs) and the
+    internal ``s3:`` reference (outbound staff media, resolved by the send
+    worker — it never reaches a browser) are storable. ``javascript:``,
+    ``data:``, ``http:``, relative paths and unparseable strings are not.
+    Parse with :func:`urllib.parse.urlsplit` and compare the scheme — a
+    string prefix test would let ``https:evil``-style confusions through.
+    """
+    if not url or not isinstance(url, str):
+        return False
+    parts = urlsplit(url.strip())
+    # "https:evil" parses as https: with no host, so the scheme alone is not
+    # enough — the URL must name a host (https) or a bucket (s3).
+    return parts.scheme.lower() in {"https", "s3"} and bool(parts.netloc)
 
 
 def check_media_policy(*, content_type: str | None, size: int | None) -> str:

@@ -85,6 +85,53 @@ async def admin_list_tenants(
     }
 
 
+@router.get("/admin/contact-leads", response_model=schemas.ContactLeadListOut)
+async def admin_list_contact_leads(
+    ctx: TenantCtxDep,
+    kind: str | None = None,
+    status: str | None = None,
+    limit: PageLimit = schemas.PAGE_LIMIT_DEFAULT,
+    offset: PageOffset = 0,
+):
+    """§160: the public-website intake queue (audit F7/F8).
+
+    Platform-level rows, not tenant data: a lead has no tenant — it IS the
+    operator's inbound work. Newest first, paged with the shared ceiling.
+    """
+    _require_platform_admin(ctx)
+    from app.modules.platform.services import contact_intake
+
+    if kind is not None and kind not in contact_intake.KINDS:
+        raise ValidationError(f"kind must be one of {sorted(contact_intake.KINDS)}")
+    if status is not None and status not in contact_intake.STATUSES:
+        raise ValidationError(f"status must be one of {sorted(contact_intake.STATUSES)}")
+    total, rows = await contact_intake.list_contact_leads(
+        ctx.session, kind=kind, status=status, limit=limit, offset=offset
+    )
+    return {
+        "items": [contact_intake.contact_lead_out(row) for row in rows],
+        "total": int(total),
+        "limit": limit,
+        "offset": offset,
+    }
+
+
+@router.patch("/admin/contact-leads/{lead_id}", response_model=schemas.ContactLeadRowOut)
+async def admin_update_contact_lead(
+    ctx: TenantCtxDep, lead_id: uuid.UUID, body: schemas.ContactLeadStatusIn
+):
+    """Move one intake lead through new → contacted → qualified/converted/lost."""
+    _require_platform_admin(ctx)
+    from app.modules.platform.services import contact_intake
+
+    lead = await contact_intake.set_contact_lead_status(
+        ctx.session, lead_id=lead_id, status=body.status
+    )
+    if lead is None:
+        raise NotFoundError("contact lead not found")
+    return contact_intake.contact_lead_out(lead)
+
+
 @router.get("/admin/tenants/{tenant_id}", response_model=schemas.TenantDetailOut)
 async def admin_get_tenant(ctx: TenantCtxDep, tenant_id: uuid.UUID):
     """§160: one tenant's metadata + health (no customer/message data)."""

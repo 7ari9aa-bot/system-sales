@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from sqlalchemy import text as sa_text
@@ -62,6 +63,8 @@ async def seed_tenant_defaults(
     tenant_id: uuid.UUID,
     *,
     include_subscription: bool = True,
+    plan_code: str | None = None,
+    email: str | None = None,
 ) -> dict:
     """Create the default rows a tenant needs to be operational.
 
@@ -86,6 +89,7 @@ async def seed_tenant_defaults(
         "subscription": False,
         "budget_policy": False,
         "metric_definitions": False,
+        "enterprise_lead": False,
     }
 
     # --- business calendar -------------------------------------------------
@@ -165,17 +169,57 @@ async def seed_tenant_defaults(
 
     already_subscribed = await BillingService.has_any_subscription(session, tenant_id)
     if include_subscription and not already_subscribed:
-        if not await BillingService.plan_exists(session, DEFAULT_PLAN_CODE):
+        # F16: a signup that came from a pricing card trials on that plan
+        # (resolved by billing: unknown / contact-sales-only codes fall back
+        # to starter). Without a requested plan this is just the default.
+        effective_plan = await BillingService.resolve_signup_plan(session, plan_code)
+        if plan_code and effective_plan != plan_code:
+            logger.warning(
+                "tenant.seed_plan_fallback tenant=%s requested=%s effective=%s",
+                tenant_id,
+                plan_code,
+                effective_plan,
+            )
+        if not await BillingService.plan_exists(session, effective_plan):
             logger.warning(
                 "tenant.seed_skipped_subscription tenant=%s reason=plan_missing code=%s",
                 tenant_id,
-                DEFAULT_PLAN_CODE,
+                effective_plan,
             )
         else:
             await BillingService.start_trial(
-                session, tenant_id, plan_code=DEFAULT_PLAN_CODE, days=DEFAULT_TRIAL_DAYS
+                session, tenant_id, plan_code=effective_plan, days=DEFAULT_TRIAL_DAYS
             )
             created["subscription"] = True
+            # MEDIUM-3: an enterprise signup falls back to starter (the tier
+            # is contact-sales), but the intent must not vanish — Sales learns
+            # of it as a contact_sales lead for the registrant's email. The
+            # row is written with parameter-bound SQL, not by importing the
+            # platform contact-intake service: platform already imports
+            # identity (deps/models), so that edge would close an
+            # identity <-> platform cycle, which test_module_boundaries
+            # fails on. The INSERT policy (WITH CHECK (true)) admits the
+            # write, and the insert is best-effort — a failure here must
+            # never fail the registration it is attached to.
+            if plan_code == "enterprise" and email:
+                try:
+                    now = datetime.now(UTC)
+                    await session.execute(
+                        sa_text(
+                            "INSERT INTO contact_leads "
+                            "(id, kind, email, topic, source_url, status, created_at, updated_at) "
+                            "VALUES (:id, 'contact_sales', :email, 'billing', "
+                            "'/register?plan=enterprise', 'new', :now, :now)"
+                        ),
+                        {
+                            "id": str(uuid.uuid4()),
+                            "email": email.strip().lower(),
+                            "now": now,
+                        },
+                    )
+                    created["enterprise_lead"] = True
+                except Exception:
+                    logger.warning("tenant.seed_enterprise_lead_failed tenant=%s", tenant_id)
 
     # --- AI budget policy (§42) --------------------------------------------
     #

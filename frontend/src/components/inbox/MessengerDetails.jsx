@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { ChevronDown, Palette, Search, User, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { isSafeMediaLink, safeMediaUrl } from "@/lib/safeMediaUrl";
 import ConversationAvatar from "@/components/inbox/ConversationAvatar";
 import { messengerSharedItems } from "./messengerChat";
 
@@ -60,10 +61,23 @@ export default function MessengerDetails({ conversation, customerName, isAr, onC
                     <div className="space-y-3">
                       {shared.media.length > 0 && (
                         <div className="grid grid-cols-3 gap-1">
-                          {shared.media.map((m) => <img key={m.id} src={m.mediaUrl} alt="" loading="lazy" className="aspect-square w-full rounded object-cover" />)}
+                          {shared.media.map((m) => {
+                            // F22: a stored `javascript:`/`data:` URL never becomes an <img> src.
+                            const src = safeMediaUrl(m.mediaUrl);
+                            return src ? <img key={m.id} src={src} alt="" loading="lazy" className="aspect-square w-full rounded object-cover" /> : null;
+                          })}
                         </div>
                       )}
-                      {shared.files.map((m) => <a key={m.id} href={m.mediaUrl} target="_blank" rel="noreferrer" className="block truncate text-[#0064d1]">{m.fileName || m.mediaUrl}</a>)}
+                      {shared.files.map((m) => {
+                        // F22: an unsafe file URL renders as plain text, never as a link —
+                        // a `javascript:` href would run in the staff member's session.
+                        const href = isSafeMediaLink(m.mediaUrl) ? m.mediaUrl : null;
+                        return href ? (
+                          <a key={m.id} href={href} target="_blank" rel="noreferrer" className="block truncate text-[#0064d1]">{m.fileName || m.mediaUrl}</a>
+                        ) : (
+                          <span key={m.id} className="block truncate text-[#65676b]">{m.fileName || m.mediaUrl}</span>
+                        );
+                      })}
                       {shared.links.map((l, i) => <a key={`${l.id}-${i}`} href={l.url} target="_blank" rel="noreferrer" className="block truncate text-[#0064d1]" dir="ltr">{l.url}</a>)}
                     </div>
                   )

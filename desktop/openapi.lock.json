@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 742,
-    "sha256": "d35c619897740021d05d3814c49abb1b433a92c972d6d1daaf8922ba04d9725b",
-    "typed_operations": 416
+    "operations": 744,
+    "sha256": "c8458cedb9d577719a9daf53741db5df4e2368e383ea837a1133acf4ad6f357f",
+    "typed_operations": 418
   },
   "spec": {
     "components": {
@@ -5127,6 +5127,303 @@
             "resolution"
           ],
           "title": "ContactIssueResolution",
+          "type": "object"
+        },
+        "ContactLeadCreated": {
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "ok": {
+              "default": true,
+              "title": "Ok",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "title": "ContactLeadCreated",
+          "type": "object"
+        },
+        "ContactLeadIn": {
+          "properties": {
+            "captcha_token": {
+              "anyOf": [
+                {
+                  "maxLength": 2048,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Captcha Token"
+            },
+            "country": {
+              "anyOf": [
+                {
+                  "maxLength": 2,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Country"
+            },
+            "email": {
+              "format": "email",
+              "title": "Email",
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "contact_sales",
+                "support"
+              ],
+              "title": "Kind",
+              "type": "string"
+            },
+            "locale": {
+              "anyOf": [
+                {
+                  "maxLength": 5,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Locale"
+            },
+            "message": {
+              "anyOf": [
+                {
+                  "maxLength": 4000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Message"
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Name"
+            },
+            "source_url": {
+              "anyOf": [
+                {
+                  "maxLength": 2048,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Url"
+            },
+            "topic": {
+              "anyOf": [
+                {
+                  "maxLength": 63,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Topic"
+            }
+          },
+          "required": [
+            "kind",
+            "email"
+          ],
+          "title": "ContactLeadIn",
+          "type": "object"
+        },
+        "ContactLeadListOut": {
+          "description": "A page of intake rows, newest first.",
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/ContactLeadRowOut"
+              },
+              "title": "Items",
+              "type": "array"
+            },
+            "limit": {
+              "title": "Limit",
+              "type": "integer"
+            },
+            "offset": {
+              "title": "Offset",
+              "type": "integer"
+            },
+            "total": {
+              "title": "Total",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "items",
+            "total",
+            "limit",
+            "offset"
+          ],
+          "title": "ContactLeadListOut",
+          "type": "object"
+        },
+        "ContactLeadRowOut": {
+          "description": "One public-website intake row. Platform-level, not tenant data (§160\nforbids tenant data on this plane — a lead has no tenant at all).",
+          "properties": {
+            "country": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Country"
+            },
+            "created_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Created At"
+            },
+            "email": {
+              "title": "Email",
+              "type": "string"
+            },
+            "id": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            },
+            "kind": {
+              "title": "Kind",
+              "type": "string"
+            },
+            "locale": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Locale"
+            },
+            "message": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Message"
+            },
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Name"
+            },
+            "source_url": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Url"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            },
+            "topic": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Topic"
+            },
+            "updated_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Updated At"
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "email",
+            "status"
+          ],
+          "title": "ContactLeadRowOut",
+          "type": "object"
+        },
+        "ContactLeadStatusIn": {
+          "properties": {
+            "status": {
+              "enum": [
+                "new",
+                "contacted",
+                "qualified",
+                "converted",
+                "lost"
+              ],
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "title": "ContactLeadStatusIn",
           "type": "object"
         },
         "ConversionAttributionOut": {
@@ -15330,6 +15627,17 @@
               "title": "Body",
               "type": "string"
             },
+            "body_ar": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Body Ar"
+            },
             "created_at": {
               "format": "date-time",
               "title": "Created At",
@@ -15371,6 +15679,17 @@
                 }
               ],
               "title": "Title"
+            },
+            "title_ar": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Title Ar"
             }
           },
           "required": [
@@ -18372,75 +18691,6 @@
           "title": "ProviderPolicyUpsertRequest",
           "type": "object"
         },
-        "PublicLeadIn": {
-          "description": "One contact-sales submission. Everything is capped: a public form is\nan open write endpoint, so the body stays small and the topic is an enum\nthe form offers — no free-form routing values.",
-          "properties": {
-            "country_code": {
-              "anyOf": [
-                {
-                  "maxLength": 2,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Country Code"
-            },
-            "email": {
-              "format": "email",
-              "maxLength": 320,
-              "title": "Email",
-              "type": "string"
-            },
-            "message": {
-              "anyOf": [
-                {
-                  "maxLength": 2000,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Message"
-            },
-            "topic": {
-              "enum": [
-                "workflow",
-                "context",
-                "governance"
-              ],
-              "title": "Topic",
-              "type": "string"
-            }
-          },
-          "required": [
-            "email",
-            "topic"
-          ],
-          "title": "PublicLeadIn",
-          "type": "object"
-        },
-        "PublicLeadOut": {
-          "properties": {
-            "id": {
-              "format": "uuid",
-              "title": "Id",
-              "type": "string"
-            },
-            "status": {
-              "title": "Status",
-              "type": "string"
-            }
-          },
-          "required": [
-            "id",
-            "status"
-          ],
-          "title": "PublicLeadOut",
-          "type": "object"
-        },
         "PublicMarketOut": {
           "properties": {
             "capabilities": {
@@ -19712,6 +19962,18 @@
                 }
               ],
               "title": "Phone"
+            },
+            "plan_code": {
+              "anyOf": [
+                {
+                  "maxLength": 31,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Plan Code"
             },
             "sector": {
               "anyOf": [
@@ -25681,10 +25943,6 @@
               "title": "Id",
               "type": "string"
             },
-            "is_active": {
-              "title": "Is Active",
-              "type": "boolean"
-            },
             "lifecycle_state": {
               "title": "Lifecycle State",
               "type": "string"
@@ -25692,8 +25950,7 @@
           },
           "required": [
             "id",
-            "lifecycle_state",
-            "is_active"
+            "lifecycle_state"
           ],
           "title": "TenantStatusOut",
           "type": "object"
@@ -76636,6 +76893,277 @@
           ]
         }
       },
+      "/api/v1/platform/admin/contact-leads": {
+        "get": {
+          "description": "§160: the public-website intake queue (audit F7/F8).\n\nPlatform-level rows, not tenant data: a lead has no tenant — it IS the\noperator's inbound work. Newest first, paged with the shared ceiling.",
+          "operationId": "admin_list_contact_leads_api_v1_platform_admin_contact_leads_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "kind",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Kind"
+              }
+            },
+            {
+              "in": "query",
+              "name": "status",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Status"
+              }
+            },
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 50,
+                "maximum": 200,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Offset",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ContactLeadListOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Admin List Contact Leads",
+          "tags": [
+            "platform"
+          ]
+        }
+      },
+      "/api/v1/platform/admin/contact-leads/{lead_id}": {
+        "patch": {
+          "description": "Move one intake lead through new → contacted → qualified/converted/lost.",
+          "operationId": "admin_update_contact_lead_api_v1_platform_admin_contact_leads__lead_id__patch",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "lead_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Lead Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactLeadStatusIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ContactLeadRowOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Admin Update Contact Lead",
+          "tags": [
+            "platform"
+          ]
+        }
+      },
       "/api/v1/platform/admin/tenants": {
         "get": {
           "description": "§160: list all tenants on the deployment (metadata only, no tenant data).\n\nThe one cross-tenant list on this plane, and until now the one unbounded\nread of it: a deployment's whole tenant count was the size of the dump an\noperator's accidental ``GET`` pulled. Paged with the module's shared ceiling.\n\nOrdered ``(created_at, id)`` DESC, not ``created_at`` DESC. Tenants\nprovisioned together share one ``now()`` — the seed and any bulk provisioning\nrun produce stretches of identical timestamps — and an un-tied ORDER BY lets\nPostgreSQL break those ties differently on each read, so across pages one\ntenant is listed twice while another is never listed at all. ``id`` (the\nprimary key) is the tie-break that makes the sort a total order.",
@@ -91710,6 +92238,48 @@
           ]
         }
       },
+      "/api/v1/public/contact-leads": {
+        "post": {
+          "description": "Store one contact-sales / support submission and confirm receipt.",
+          "operationId": "submit_contact_lead_api_v1_public_contact_leads_post",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactLeadIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ContactLeadCreated"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Submit Contact Lead",
+          "tags": [
+            "public"
+          ]
+        }
+      },
       "/api/v1/public/geo": {
         "get": {
           "description": "Which country the visitor is in, per the edge — no auth, no database.\n\nThe site uses this to send a visitor to their own market instead of asking\nthem to pick one. Unknown is a normal answer: the caller falls back to the\nlive market rather than showing a country picker.",
@@ -91740,47 +92310,6 @@
           "summary": "Visitor Country",
           "tags": [
             "public"
-          ]
-        }
-      },
-      "/api/v1/public/leads": {
-        "post": {
-          "operationId": "submit_public_lead_api_v1_public_leads_post",
-          "requestBody": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicLeadIn"
-                }
-              }
-            },
-            "required": true
-          },
-          "responses": {
-            "201": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/PublicLeadOut"
-                  }
-                }
-              },
-              "description": "Successful Response"
-            },
-            "422": {
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/HTTPValidationError"
-                  }
-                }
-              },
-              "description": "Validation Error"
-            }
-          },
-          "summary": "Submit Public Lead",
-          "tags": [
-            "leads"
           ]
         }
       },

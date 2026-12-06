@@ -271,6 +271,46 @@ class VisitorEvent(Base):
     )
 
 
+class ContactLead(TimestampMixin, Base):
+    """A public-website intake row: contact-sales or support, from a visitor.
+
+    Platform-level, NOT tenant-scoped: the visitor has no tenant yet — this is
+    FIHRIST's own inbound lead, the row the sales/support team works from.
+    That is why it lives here (platform) and not on the tenant-scoped
+    ``marketing.leads`` table, which holds a shop's own customers' leads.
+
+    The form used to discard every submission (audit F7: onSubmit only
+    ``setSent(true)``); now every submission is a durable row with a status
+    (``new`` → ``contacted`` → ``qualified``/``converted``/``lost``) the owner
+    console lists. No IP is stored: Turnstile (when configured) plus the
+    anonymous-write rate bucket are the abuse controls, so the table holds
+    only what the team needs to reply.
+    """
+
+    __tablename__ = "contact_leads"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    # allowed: contact_sales | support
+    kind: Mapped[str] = mapped_column(String(15), nullable=False)
+    email: Mapped[str] = mapped_column(String(320), nullable=False)
+    name: Mapped[str | None] = mapped_column(String(255))
+    # The form's topic/focus (e.g. workflow | context | governance for sales;
+    # billing | technical | account for support). Free text is capped, never
+    # trusted as a routing key beyond the allowlist in the service.
+    topic: Mapped[str | None] = mapped_column(String(63))
+    message: Mapped[str | None] = mapped_column(Text)
+    locale: Mapped[str | None] = mapped_column(String(5))
+    country: Mapped[str | None] = mapped_column(String(2))
+    source_url: Mapped[str | None] = mapped_column(Text)
+    # allowed: new | contacted | qualified | converted | lost
+    status: Mapped[str] = mapped_column(String(15), server_default="new", nullable=False)
+
+    __table_args__ = (
+        Index("ix_contact_leads_kind_status", "kind", "status"),
+        Index("ix_contact_leads_created", "created_at"),
+    )
+
+
 class WebhookEndpoint(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):
     """Tenant-configured outbound webhooks (we call them, with signatures)."""
 
@@ -317,6 +357,12 @@ class Notification(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):
     title: Mapped[str | None] = mapped_column(String(127), nullable=True)
     subject: Mapped[str | None] = mapped_column(String(512), nullable=True)
     body: Mapped[str] = mapped_column(Text)
+    # MEDIUM-4: the Arabic render of title/body, stored beside the English
+    # so the bell can render per UI language (Header.jsx). Producers that
+    # have no Arabic copy leave these NULL and the English text is the
+    # fallback — the UI is Arabic-first, so new producers should fill both.
+    title_ar: Mapped[str | None] = mapped_column(String(127), nullable=True)
+    body_ar: Mapped[str | None] = mapped_column(Text, nullable=True)
     action_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     payload: Mapped[dict] = mapped_column(JSONB, server_default="{}")
     # allowed: queued | sent | failed
