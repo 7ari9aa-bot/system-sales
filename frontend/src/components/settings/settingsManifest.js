@@ -5,7 +5,6 @@ import {
   Building2,
   Code2,
   Database,
-  KeyRound,
   MapPin,
   MessageSquare,
   Package,
@@ -281,14 +280,15 @@ export const SETTINGS_SECTIONS = [
     labelKey: "settings.nav.analytics",
     to: "/settings/analytics/metrics-and-indicators",
     icon: BarChart3,
-    // Reports and dashboards are record screens, so they are link-aways (below) and the
-    // section opens on the one page here that is settings: the metrics it reads.
+    // Dashboards are a record screen, so they stay a link-away (below). Reports
+    // used to be one too, until `reports.managers_see_profit` needed a
+    // registry-driven editor: the page is a real settings page now (the switch
+    // above the read-only summary), and the section still opens on metrics.
     pages: ["reports", "dashboards", "metrics-and-indicators"],
     // Record screens, not settings: the module that owns these rows is where they are
     // read and changed. The tab stays as a short link so an old bookmark still lands
     // somewhere true (the owner's rule: Settings configures, modules operate).
     links: {
-      "reports": "/cashier/reports",
       "dashboards": "/analytics",
     },
   },
@@ -370,14 +370,15 @@ export const SETTINGS_SECTIONS = [
 ];
 
 /**
- * Section 01 is the signed-in person, so its five pages are navigation targets of their own:
+ * Section 01 is the signed-in person, so its pages are navigation targets of their own:
  * a cashier looks for "my password" without knowing that "My account" is a section. Every
  * other section is one entry that lands on its first real page, and the section's own tabs
  * carry the rest — that is how the Center stays twenty sections instead of thirty siblings.
+ * (Phase 2: /settings/login used to be a sibling here; it is a section of the security
+ * page now, so the entry is gone and the security entry is where "my password" lands.)
  */
 export const ACCOUNT_PAGE_ITEMS = [
   { to: "/settings", icon: User, labelKey: "settings.nav.profile", end: true, personal: true },
-  { to: "/settings/login", icon: KeyRound, labelKey: "settings.nav.login", personal: true },
   { to: "/settings/security", icon: ShieldCheck, labelKey: "settings.nav.security", personal: true },
   { to: "/settings/preferences", icon: SlidersHorizontal, labelKey: "settings.nav.preferences", personal: true },
   { to: "/settings/notifications", icon: Bell, labelKey: "settings.nav.notifications", personal: true },

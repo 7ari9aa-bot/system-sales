@@ -142,8 +142,9 @@ test("security reads the real two-step state instead of apologising for it", asy
 
 test("login can send a password reset link and never claims the mail arrived", async ({ page }) => {
   const state = await setup(page);
-  // recovery is a sign-in concern, so it lives on the sign-in page, not on the security screen
-  await page.goto("/settings/login");
+  // the reset link lives on the merged security page now (Phase 2: /settings/login
+  // forwards to /settings/security), not on a sign-in page of its own
+  await page.goto("/settings/security");
 
   await page.getByTestId("login-reset-link").click();
 

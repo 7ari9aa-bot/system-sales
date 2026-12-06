@@ -58,10 +58,7 @@ const ProfileSettings = lazy(() => import('@/pages/settings/ProfileSettings'));
 const WorkspaceSettings = lazy(() => import('@/pages/settings/WorkspaceSettings'));
 const TeamSettings = lazy(() => import('@/pages/settings/TeamSettings'));
 const ChannelsSettings = lazy(() => import('@/pages/settings/ChannelsSettings'));
-const PosSettings = lazy(() => import('@/pages/settings/PosSettings'));
 const SecuritySettings = lazy(() => import('@/pages/settings/SecuritySettings'));
-const LoginSettings = lazy(() => import('@/pages/settings/LoginSettings'));
-const ChangeEmail = lazy(() => import('@/pages/settings/ChangeEmail'));
 const ConfirmEmailChange = lazy(() => import('@/pages/ConfirmEmailChange'));
 const PreferencesSettings = lazy(() => import('@/pages/settings/PreferencesSettings'));
 const NotificationPreferences = lazy(() => import('@/pages/settings/NotificationPreferences'));
@@ -221,17 +218,16 @@ const DashboardRoutes = () => (
           <Route path="/settings/usage" element={<Usage />} />
           {/* Section 08 owns /settings/pos. The old wrapper's slugs that now have a canonical
               home forward to it, so an old bookmark lands on the single place that edits the
-              setting instead of a second editor. The tool screens that are not settings (receipts
-              tracking, team access, backup) stay reachable under /settings/pos/tools. */}
+              setting instead of a second editor. The wrapper itself (PosSettings) is gone —
+              Phase 2 removed it once `reports.managers_see_profit` had its central editor —
+              so /settings/pos/legacy/* and /settings/pos/tools/* no longer exist. */}
           <Route path="/settings/pos" element={<Navigate to="/settings/pos/pos-settings" replace />} />
-          <Route path="/settings/pos/legacy/:section" element={<PosSettings />} />
           <Route path="/settings/pos/shop" element={<Navigate to="/settings/store/business-profile" replace />} />
           <Route path="/settings/pos/policy" element={<Navigate to="/settings/store/business-policies" replace />} />
           <Route path="/settings/pos/einvoice" element={<Navigate to="/settings/sales/taxes-and-fees" replace />} />
           <Route path="/settings/pos/print" element={<Navigate to="/settings/pos/invoices-and-receipts" replace />} />
           <Route path="/settings/pos/lists" element={<Navigate to="/settings/catalog/categories" replace />} />
           <Route path="/settings/pos/devices" element={<Navigate to="/settings/pos/registers-and-devices" replace />} />
-          <Route path="/settings/pos/tools/:section" element={<PosSettings />} />
           <Route path="/settings/pos/:page" element={<SettingsSection section="pos" />} />
           <Route path="/settings/purchasing" element={<Navigate to="/settings/purchasing/suppliers" replace />} />
           <Route path="/settings/purchasing/:page" element={<SettingsSection section="purchasing" />} />
@@ -265,12 +261,16 @@ const DashboardRoutes = () => (
           <Route path="/settings/team/:section" element={<TeamSettings />} />
           <Route path="/settings/all" element={<UnifiedSettings />} />
           <Route path="/settings/security" element={<SecuritySettings />} />
-          <Route path="/settings/email" element={<ChangeEmail />} />
+          {/* The old personal addresses forward to the one security page (Phase 2):
+              /settings/login and /settings/email used to be separate pages for the
+              password, the address and the way back — they are sections of the
+              security page now. */}
+          <Route path="/settings/email" element={<Navigate to="/settings/security" replace />} />
+          <Route path="/settings/login" element={<Navigate to="/settings/security" replace />} />
           {/* Section 18. The path is longer than the personal-security screen above on purpose:
               "my password and my devices" and "the shop's security policies" are two different
               screens, and merging them would put a workspace control on a personal page. */}
           <Route path="/settings/security/:page" element={<SettingsSection section="security" />} />
-          <Route path="/settings/login" element={<LoginSettings />} />
           <Route path="/settings/preferences" element={<PreferencesSettings />} />
           <Route path="/settings/notifications" element={<NotificationPreferences />} />
           <Route path="/settings/notifications/:page" element={<SettingsSection section="notifications" />} />

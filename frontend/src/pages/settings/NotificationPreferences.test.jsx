@@ -10,7 +10,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import { I18nProvider } from "@/lib/i18n";
-import NotificationPreferences from "./NotificationPreferences";
+import NotificationPreferences, { channelSwitchDisabled } from "./NotificationPreferences";
 
 const render = () =>
   renderToStaticMarkup(
@@ -50,5 +50,36 @@ describe("NotificationPreferences", () => {
     const html = render();
     expect(html).toContain('value="22:00"');
     expect(html).toContain('value="07:00"');
+  });
+});
+
+describe("channelSwitchDisabled", () => {
+  test("a channel whose workspace master is off cannot move", () => {
+    // Phase 2, D6: the switch used to stay enabled and save a value the
+    // server would never honour — only the description changed.
+    expect(
+      channelSwitchDisabled({ locked: false, silent: true, busy: false, loaded: true }),
+    ).toBe(true);
+  });
+
+  test("a live channel still moves", () => {
+    expect(
+      channelSwitchDisabled({ locked: false, silent: false, busy: false, loaded: true }),
+    ).toBe(false);
+  });
+
+  test("the locked in-app row still cannot move", () => {
+    expect(
+      channelSwitchDisabled({ locked: true, silent: false, busy: false, loaded: true }),
+    ).toBe(true);
+  });
+
+  test("a busy page and an unloaded page both hold the switches", () => {
+    expect(
+      channelSwitchDisabled({ locked: false, silent: false, busy: true, loaded: true }),
+    ).toBe(true);
+    expect(
+      channelSwitchDisabled({ locked: false, silent: false, busy: false, loaded: false }),
+    ).toBe(true);
   });
 });

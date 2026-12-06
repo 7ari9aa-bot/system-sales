@@ -48,6 +48,34 @@ def agent_answers_on(agent_channels: list | None, channel: str | None) -> bool:
     return (channel or "").strip().lower() in allowed
 
 
+async def resolve_tenant_dialect(session: AsyncSession, tenant_id: uuid.UUID) -> str:
+    """The dialect the customer agent answers in: the shop's ONE dialect.
+
+    Read from the ``tenants.dialect`` column (the value the owner sets with
+    ``PUT /tenants/{id}/dialect``), resolved the same way the voice and
+    sales-intelligence readers resolve it — the owner's choice, else the
+    currency's, else neutral. Direct SQL, not an identity import: this module
+    must not import identity (the boundary ratchet), the same precedent the
+    billing sweep follows for its own tenant read. A missing row or a failed
+    read is neutral, never an exception the reply has to survive.
+    """
+    from app.modules.ai.agents.sales_intelligence.dialect import resolve
+    from sqlalchemy import text
+
+    try:
+        row = (
+            await session.execute(
+                text("SELECT dialect, currency FROM tenants WHERE id = :t"),
+                {"t": tenant_id},
+            )
+        ).first()
+    except Exception:  # noqa: BLE001 — a dialect read must never block the reply
+        return "msa"
+    if row is None:
+        return "msa"
+    return resolve(row[0], row[1])
+
+
 async def _handover_commitment_active(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -525,12 +553,20 @@ async def _do_auto_reply(
 
     try:
         # §settings: build the style directive from customer_agent settings
-        # (dialect, formality, response_language). These ride after the
-        # persona in the system prompt, colouring the reply's voice.
+        # (formality, response_language) plus the shop's ONE dialect — the
+        # ``tenants.dialect`` column the owner sets on /settings/ai. The
+        # registry key ``customer_agent.dialect`` is gone (Phase 2): it wrote a
+        # second value no other reader used, so an owner who set the dialect
+        # in one place changed only half the assistant. The column is read
+        # with direct SQL, not an identity import — the boundary ratchet
+        # forbids importing identity here (see the note below at the customer
+        # lookup) — and resolved the same way the voice and sales-intelligence
+        # readers resolve it: the owner's choice, else the currency's, else
+        # neutral. A read that fails must never block the reply.
         from app.modules.settings.service import SettingsService
 
         _svc = SettingsService(session, tenant_id)
-        dialect = await _svc.value("customer_agent.dialect")
+        dialect = await resolve_tenant_dialect(session, tenant_id)
         formality = await _svc.value("customer_agent.formality")
         resp_lang = await _svc.value("customer_agent.response_language")
         directive_parts: list[str] = []
@@ -539,6 +575,7 @@ async def _do_auto_reply(
             "egyptian": "استخدم اللهجة المصرية",
             "gulf": "استخدم اللهجة الخليجية",
             "levantine": "استخدم اللهجة الشامية",
+            "maghrebi": "استخدم اللهجة المغربية",
         }
         _FORMALITY_AR = {
             "formal": "كن رسمياً",

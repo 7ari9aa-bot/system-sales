@@ -377,7 +377,6 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         "notifications.low_stock_alert",  # scheduler_worker
         "notifications.order_received",  # orders/service.py
         "customer_agent.enabled",  # ai/hooks.py::maybe_auto_reply
-        "customer_agent.dialect",  # ai/hooks.py (style_directive)
         "customer_agent.formality",  # ai/hooks.py (style_directive)
         "customer_agent.response_language",  # ai/hooks.py (style_directive)
         "customer_agent.handoff_enabled",  # ai/tools/support
@@ -411,7 +410,6 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         "organization.fiscal_year_start_month",  # core/organization_settings.py
         "organization.brand_color",  # core/organization_settings.py
         "organization.default_language",  # core/organization_settings.py
-        "billing.currency",  # billing/services/trial_expiry.py::_tenant_billing_config
         "billing.notify_before_renewal_days",  # billing/services/trial_expiry.py
         "security.api_key_rotation_days",  # core/api_key_rotation.py
         "security.audit_retention_days",  # scheduler_worker (audit_retention_sweep)
@@ -1906,20 +1904,6 @@ _reg(
 )
 _reg(
     SettingDef(
-        key="customer_agent.dialect",
-        domain="customer_agent",
-        type=SettingType.ENUM,
-        default="egyptian",
-        scopes=(Scope.TENANT,),
-        allowed_values=("msa", "egyptian", "gulf", "levantine"),
-        label_ar="لهجة الرد",
-        label_en="Response Dialect",
-        description_ar="اللهجة التي يستخدمها الوكيل في الرد على العملاء.",
-        description_en="The dialect the agent uses when replying to customers.",
-    )
-)
-_reg(
-    SettingDef(
         key="customer_agent.formality",
         domain="customer_agent",
         type=SettingType.ENUM,
@@ -2476,22 +2460,6 @@ _reg(
 )
 _reg(
     SettingDef(
-        key="billing.currency",
-        domain="billing",
-        type=SettingType.ENUM,
-        default="EGP",
-        scopes=(Scope.TENANT,),
-        allowed_values=("EGP", "USD", "SAR", "AED"),
-        sensitivity=Sensitivity.SENSITIVE,
-        apply_mode=ApplyMode.APPROVAL_REQUIRED,
-        label_ar="عملة الفوترة",
-        label_en="Billing Currency",
-        description_ar="العملة المستخدمة في الفواتير والمدفوعات.",
-        description_en="The currency used for invoices and payments.",
-    )
-)
-_reg(
-    SettingDef(
         key="billing.notify_before_renewal_days",
         domain="billing",
         type=SettingType.NUMBER,
@@ -2637,7 +2605,11 @@ _PAGE_OVERRIDES: dict[str, str] = {
     "business.commercial_register": "legal-data",
     "business.terms_accepted_at": "legal-data",
     # Who may see profit is a permission, not a business fact: it belongs on the matrix.
-    "reports.managers_see_profit": "team/matrix",
+    # Phase 2: the key's only editor used to be the legacy POS wrapper's users
+    # tab, which never had a registry-driven home; the reports page is the
+    # Center page that owns it now (the matrix page is a hand-built read-only
+    # permission table and never renders registry fields).
+    "reports.managers_see_profit": "analytics/reports",
     # The return and exchange windows are a promise the shop makes to its customers, so they are
     # edited on the business policies page next to the wording of that promise — not buried in the
     # till settings. Section 07 links here rather than offering a second editor for the same rule.
