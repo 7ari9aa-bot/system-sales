@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, ChevronDown, LogOut, Menu, Settings2, X } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/AuthContext";
 import { SETTINGS_NAV_GROUPS, sectionByPath } from "@/components/settings/settingsManifest";
@@ -40,6 +41,22 @@ export default function SettingsLayout() {
   );
 }
 
+/**
+ * The account-menu line under the name: role · live plan name.
+ *
+ * The plan name is the one `GET /billing/subscription` returns — the same
+ * `plans.name` the billing page renders — never a hardcoded string: the old
+ * `sidebar.role` ("المالك · النمو" / "Owner · Growth") named a plan that does
+ * not exist in the catalogue. The role label comes from the `workspace.role.*`
+ * keys, the same set the workspace sections use for the signed-in person.
+ * No subscription (or a failed read) means the role alone, never a made-up
+ * plan; no role either means the plan alone.
+ */
+export function accountMenuLabel({ roleCode, planName, t }) {
+  const roleLabel = roleCode ? t(`workspace.role.${roleCode}`, roleCode) : "";
+  return [roleLabel, planName].filter(Boolean).join(" · ");
+}
+
 function SettingsLayoutBody() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -52,8 +69,25 @@ function SettingsLayoutBody() {
   // What the person may SEE comes from their grant in the active workspace, read once by
   // `SettingsAccessProvider` from /roles/me. The role code is still what the tenant switcher
   // shows; it no longer decides the navigation.
-  const { canSee, loading: accessLoading } = useSettingsAccess();
+  const { canSee, access, loading: accessLoading } = useSettingsAccess();
   const visibleGroups = visibleNavGroups(SETTINGS_NAV_GROUPS, canSee);
+  // The live plan name for the account-menu line. One read per shell mount;
+  // a failed read is not a refusal — the line falls back to the role alone
+  // and the server's own 403s still decide what the member may do.
+  const [planName, setPlanName] = useState(null);
+  React.useEffect(() => {
+    let alive = true;
+    api("/billing/subscription")
+      .then((data) => {
+        if (alive) setPlanName(data?.plan?.name || null);
+      })
+      .catch(() => {
+        if (alive) setPlanName(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
   const section = sectionByPath(pathname);
   const maySeeSection = section ? canSee(section) : true;
   const logoutLabel = lang === "ar" ? "تسجيل الخروج" : "Sign out";
@@ -149,7 +183,7 @@ function SettingsLayoutBody() {
                 <AccountAvatar user={user} />
                 <div className="leading-tight flex-1 min-w-0">
                   <div className="text-[12.5px] font-medium text-foreground whitespace-nowrap truncate" dir="ltr">{displayName}</div>
-                  <div className="text-[11px] text-muted-foreground whitespace-nowrap truncate">{t("sidebar.role")}</div>
+                  <div className="text-[11px] text-muted-foreground whitespace-nowrap truncate">{accountMenuLabel({ roleCode: access?.roleCode, planName, t })}</div>
                 </div>
                 <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
               </button>

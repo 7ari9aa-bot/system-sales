@@ -83,10 +83,17 @@ async def _should_lock(session, tenant_id: uuid.UUID, lock_start: datetime, now:
             {"t": tenant_id},
         )
     ).scalar_one_or_none()
-    if row is not None and bool(row):
+    # The registry default for billing.auto_renew is True, and
+    # BillingService.auto_renew_enabled agrees (True when no row exists): a
+    # tenant that never touched the toggle has auto-renew ON, so no row means
+    # convert, not lock. Only an explicit false opts the tenant out. A
+    # malformed stored value must never lock a tenant by itself, so anything
+    # that is not a real boolean false also converts.
+    if row is None or row is True:
         return False
-    # Default is True (billing.auto_renew default in the registry).
-    return True
+    if row is False:
+        return True
+    return False
 
 
 async def _tenant_billing_config(session, tenant_id: uuid.UUID) -> dict:

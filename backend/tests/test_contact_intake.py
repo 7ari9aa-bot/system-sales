@@ -101,6 +101,33 @@ async def test_public_post_stores_a_lead(db: AsyncSession, app_sessions_on_test_
     assert stored.country == "EG"
 
 
+async def test_public_post_plan_change_request_from_settings(
+    db: AsyncSession, app_sessions_on_test_connection
+):
+    """The settings plan page has no checkout to call, so a plan-change request is a
+    contact-sales lead on the billing topic. This pins the exact payload the settings
+    form sends, so a drift on either side breaks loudly."""
+    app = create_app()
+    response = await _post(
+        app,
+        {
+            **PAYLOAD,
+            "topic": "billing",
+            "message": "Current plan: Starter\nRequest: change_plan\nRequested plan: Pro",
+        },
+    )
+    assert response.status_code == 201, response.text
+    lead_id = uuid.UUID(response.json()["id"])
+    await bind_tenant(db, uuid.uuid4())
+    await db.execute(sa_text("SELECT set_config('app.is_platform_admin', 'true', true)"))
+    stored = (await db.execute(select(ContactLead).where(ContactLead.id == lead_id))).scalar_one()
+    assert stored.kind == "contact_sales"
+    assert stored.topic == "billing"
+    assert stored.status == "new"
+    assert "Starter" in stored.message
+    assert "Pro" in stored.message
+
+
 async def test_public_post_support_kind(db: AsyncSession, app_sessions_on_test_connection):
     app = create_app()
     response = await _post(app, {**PAYLOAD, "kind": "support", "topic": "billing"})
