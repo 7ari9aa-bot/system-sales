@@ -25,6 +25,10 @@
  *      from here — so when a live call dies without an explicit end, the
  *      provider records it and the circle offers a visible reconnect instead
  *      of silently dropping the call.
+ *    - failure: a call that fails to CONNECT leaves an error card above the
+ *      circle — the reason (mic denied vs connection) plus a retry — instead
+ *      of vanishing back to the idle circle in silence. A dropped live call
+ *      keeps its own reconnect card; the two never show together.
  *
  *  The timer is single-source-of-truth: `elapsedSeconds` from the provider.
  *  The `liveSince` fallback below only exists for standalone use without the
@@ -249,6 +253,33 @@ export default function FloatingVoiceCall() {
             type="button"
             data-testid="floating-voice-reconnect-dismiss"
             onClick={() => voice.dismissInterruptedCall?.()}
+            aria-label={t("voice.floating.dismiss", "تجاهل")}
+            title={t("voice.floating.dismiss", "تجاهل")}
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-surface hover:text-foreground"
+          >
+            ✕
+          </button>
+        </div>
+      ) : null}
+      {!voice.calling && voice.callFailure && !voice.interruptedCall ? (
+        <div
+          data-testid="floating-voice-error"
+          role="alert"
+          className="flex w-72 items-center gap-2 rounded-2xl border border-destructive/40 bg-card px-3 py-2 text-[12.5px] shadow-lg"
+        >
+          <span className="min-w-0 flex-1 text-destructive">{voice.callFailure.message}</span>
+          <button
+            type="button"
+            data-testid="floating-voice-retry"
+            onClick={() => voice.toggleCall?.()}
+            className="shrink-0 rounded-lg bg-primary px-2.5 py-1 text-[12px] font-medium text-primary-foreground"
+          >
+            {t("voice.floating.retry", "حاول مرة أخرى")}
+          </button>
+          <button
+            type="button"
+            data-testid="floating-voice-error-dismiss"
+            onClick={() => voice.dismissCallFailure?.()}
             aria-label={t("voice.floating.dismiss", "تجاهل")}
             title={t("voice.floating.dismiss", "تجاهل")}
             className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-surface hover:text-foreground"

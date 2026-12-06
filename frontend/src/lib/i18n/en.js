@@ -2402,6 +2402,7 @@ export default {
   "voice.floating.dismiss": "Dismiss",
   "voice.floating.minimize": "Minimize call",
   "voice.floating.reconnect": "Reconnect",
+  "voice.floating.retry": "Try again",
   "voice.floating.reconnectNote": "The call was interrupted by a page reload — tap to reconnect.",
   "voice.floating.startCall": "Start a voice call",
   "settings.agents.title": "Agent Settings",

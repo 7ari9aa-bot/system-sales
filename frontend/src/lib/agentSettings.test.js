@@ -1,10 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AUTONOMY_MODES,
   TONE_PRESETS,
   defaultAutonomy,
   defaultPersonality,
   defaultVoiceSettings,
+  fetchVoicePreviewUrl,
   isDefaultAgentName,
   loadVoices,
   matchesSubset,
@@ -132,6 +133,54 @@ describe("server capability probe", () => {
     const out = await publishAgent(apiFn, { id: "a1", kind: "sales_intelligence" });
     expect(apiFn).toHaveBeenCalledWith("/ai/agents/a1/publish", { method: "POST" });
     expect(out.version).toBe(2);
+  });
+});
+
+describe("voice preview fetch (V1: CSRF)", () => {
+  // Live 2026-12-06: every voice preview failed in production with "sample
+  // not available", including the TTS-backed ones. The preview POST went out
+  // on raw fetch WITHOUT the X-CSRF-Token header, and the backend refuses
+  // cookie-authenticated POSTs without it (403) before any TTS call — so the
+  // request never reached the synthesis path at all. Backend tests never
+  // caught it: they call the route function directly, with no HTTP, no auth
+  // and no CSRF.
+  let cookie = "";
+  beforeEach(() => {
+    cookie = "csrf_token=abc123";
+    vi.stubGlobal("document", {
+      get cookie() {
+        return cookie;
+      },
+      set cookie(v) {
+        cookie = v;
+      },
+    });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("sends the double-submit CSRF token on the preview POST", async () => {
+    const fetchImpl = vi.fn(async () => ({
+      ok: true,
+      headers: { get: () => "application/json" },
+      json: async () => ({ audio_url: "https://cdn.example.com/marin.mp3" }),
+    }));
+    const url = await fetchVoicePreviewUrl("marin", { fetchImpl });
+    expect(url).toBe("https://cdn.example.com/marin.mp3");
+    expect(fetchImpl).toHaveBeenCalledWith(
+      expect.stringContaining("/voice/voices/marin/preview"),
+      expect.objectContaining({
+        method: "POST",
+        credentials: "include",
+        headers: expect.objectContaining({ "X-CSRF-Token": "abc123" }),
+      }),
+    );
+  });
+
+  it("returns null when the server refuses the preview", async () => {
+    const fetchImpl = vi.fn(async () => ({ ok: false, status: 403 }));
+    await expect(fetchVoicePreviewUrl("pearl", { fetchImpl })).resolves.toBeNull();
   });
 });
 

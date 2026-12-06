@@ -259,8 +259,11 @@ export async function publicApi(path, { method = "POST", body } = {}) {
 
 /** قيمة الـcsrf من document.cookie — نفس اللي السيرفر حطه في الكوكي،
  *  وبتتردد كعنوان X-CSRF-Token على كل طلب تعديل (double-submit):
- *  مصادقة الكوكي بتعيد فتح باب CSRF، والعنوان ده هو الباب المقفول. */
-function csrfToken() {
+ *  مصادقة الكوكي بتعيد فتح باب CSRF، والعنوان ده هو الباب المقفول.
+ *  مصدّرة عشان الطلبات اللي بتستخدم fetch الخام (زي معاينة الصوت، اللي
+ *  بترجع audio مش JSON) تبعت نفس العنوان — طلب تعديل من غيره بيرجع 403
+ *  حتى لو الجلسة سليمة. */
+export function csrfToken() {
   const match = document.cookie.match(/(?:^|;\s*)csrf_token=([^;]+)/);
   return match ? decodeURIComponent(match[1]) : null;
 }

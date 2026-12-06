@@ -32,7 +32,7 @@
  *  voiceCatalog.js when GET /voice/voices is not there yet.
  */
 
-import { api, apiUrl } from "./api";
+import { api, apiUrl, csrfToken } from "./api";
 import { DEFAULT_VOICE_ID, VOICE_CATALOG, normalizeVoice } from "@/voice/voiceCatalog";
 
 export const AGENT_KINDS = Object.freeze({
@@ -186,11 +186,19 @@ export async function publishAgent(apiFn, agent) {
 /** A voice preview: POST /voice/voices/{id}/preview. The server answers with raw
  *  audio or {audio_url}; either way the caller gets a playable URL (an object URL
  *  for raw audio, which the caller must revoke) or null when the server has no
- *  preview for this voice yet. */
+ *  preview for this voice yet.
+ *
+ *  The POST carries the double-submit CSRF token like every other mutation:
+ *  the browser session is cookie-authenticated, and the server refuses a
+ *  cookie POST without X-CSRF-Token (403) before any synthesis runs — a
+ *  missing header used to report every voice as "no sample available". */
 export async function fetchVoicePreviewUrl(id, { fetchImpl = fetch } = {}) {
   const response = await fetchImpl(apiUrl(`/voice/voices/${encodeURIComponent(id)}/preview`), {
     method: "POST",
     credentials: "include",
+    headers: {
+      ...(csrfToken() ? { "X-CSRF-Token": csrfToken() } : {}),
+    },
   });
   if (!response.ok) return null;
   const type = response.headers?.get?.("content-type") ?? "";

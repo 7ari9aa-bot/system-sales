@@ -202,7 +202,7 @@ class OpenAITTSProvider:
                     "Content-Type": "application/json",
                 },
                 json={
-                    "model": self._model or settings.ai_tts_model,
+                    "model": self._model or settings.tts_model,
                     "input": text,
                     "voice": voice or settings.ai_tts_voice,
                 },

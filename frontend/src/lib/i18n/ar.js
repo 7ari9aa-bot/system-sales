@@ -2400,6 +2400,7 @@ export default {
   "voice.floating.dismiss": "تجاهل",
   "voice.floating.minimize": "تصغير المكالمة",
   "voice.floating.reconnect": "إعادة الاتصال",
+  "voice.floating.retry": "حاول مرة أخرى",
   "voice.floating.reconnectNote": "انقطعت المكالمة بسبب تحديث الصفحة — اضغط لإعادة الاتصال.",
   "voice.floating.startCall": "ابدأ مكالمة صوتية",
   "settings.agents.title": "إعدادات الوكلاء",

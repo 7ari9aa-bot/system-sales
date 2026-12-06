@@ -359,6 +359,28 @@ describe("startBrowserCall", () => {
     expect(onMicError).toHaveBeenCalledWith({ code: "mic_failed" });
   });
 
+  it("tells the caller WHY the mic failed, not just that the call failed", async () => {
+    // Live 2026-12-06: a call with no mic ended silently — the state machine
+    // knew the mic was the problem (onMicError) but the failure state carried
+    // only the generic "could not open the mic or connect" line, and the
+    // provider then wiped even that. The FAILED state must carry the
+    // mic-specific instruction, so every surface (composer, circle, screen)
+    // shows the reason and the next step instead of a generic failure.
+    const onState = vi.fn();
+    const denied = Object.assign(new Error("denied"), { code: "mic_denied" });
+    const mic = { start: vi.fn(async () => { throw denied; }), stop: vi.fn() };
+    const call = await startBrowserCall({
+      sessionId: SESSION,
+      apiFn: ticketOk,
+      wsFactory: vi.fn(async () => fakeSocket()),
+      micFactory: () => mic,
+      playerFactory: fakePlayer,
+      onState,
+    });
+    expect(call.state).toBe(STREAM_STATE.FAILED);
+    expect(onState).toHaveBeenCalledWith(STREAM_STATE.FAILED, MIC_ERROR_TEXT.mic_denied);
+  });
+
   it("starts the mic before it dials, so a granted mic still opens the call", async () => {
     const order = [];
     const socket = fakeSocket();

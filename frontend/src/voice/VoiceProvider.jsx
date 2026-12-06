@@ -100,6 +100,30 @@ export function elapsedSince(liveSince, nowMs = Date.now()) {
   return Math.max(0, Math.floor((nowMs - liveSince) / 1000));
 }
 
+/** The failure a finished call leaves behind, as the circle shows it.
+ *
+ *  Live 2026-12-06: a call that failed to connect vanished silently — the
+ *  state machine recorded the failure (callError) but the panel had already
+ *  closed and no surface rendered it. A mic failure and a connection failure
+ *  are different failures with different next steps, and the platform tells
+ *  them apart (onMicError codes vs the connection states), so the record
+ *  keeps the kind: ``mic_denied`` is a permission the owner can grant from
+ *  the lock icon, ``mic`` is a missing/broken mic, ``connection`` is
+ *  everything else. Null while a call runs or when there is no failure.
+ *  Pure, so the circle test can drive it without mounting the provider. */
+export function callFailureFor({ calling, micError, callError }, t) {
+  if (calling) return null;
+  if (micError) {
+    const key = micError.replace(/^mic_/, "");
+    return {
+      kind: micError === "mic_denied" ? "mic_denied" : "mic",
+      message: t(`voice.mic.${key}`, MIC_ERROR_TEXT[micError] ?? MIC_ERROR_TEXT.mic_failed),
+    };
+  }
+  if (callError) return { kind: "connection", message: callError };
+  return null;
+}
+
 /** A live call, recorded while it runs so a full page load — which kills the
  *  WebRTC session — can offer a reconnect instead of silently dropping it.
  *  sessionStorage, not localStorage: a reload in this tab recovers; a new tab
@@ -392,6 +416,11 @@ export default function VoiceProvider({ children }) {
     setInterruptedCall(null);
   }, []);
 
+  const dismissCallFailure = React.useCallback(() => {
+    setCallError(null);
+    setMicError("");
+  }, []);
+
   const interrupt = React.useCallback(() => {
     controllerRef.current?.interrupt();
     setInterrupted((current) => afterInterrupt(current, INTERRUPT_EVENTS.INTERRUPT));
@@ -416,6 +445,8 @@ export default function VoiceProvider({ children }) {
       calling,
       callState,
       callError,
+      callFailure: callFailureFor({ calling, micError, callError }, t),
+      dismissCallFailure,
       transcript,
       interim,
       interrupted,
@@ -457,6 +488,7 @@ export default function VoiceProvider({ children }) {
       interruptedCall,
       reconnectCall,
       dismissInterruptedCall,
+      dismissCallFailure,
       callThreadId,
       micPrompt,
       micError,
@@ -467,6 +499,7 @@ export default function VoiceProvider({ children }) {
       setChatHooks,
       markActivity,
       toggleMute,
+      t,
     ],
   );
 
