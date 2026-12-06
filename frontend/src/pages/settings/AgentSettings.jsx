@@ -37,7 +37,10 @@ import {
   AGENT_KINDS,
   DEFAULT_VOICE_ID,
   agentByKind,
+  diffAgentVsVersion,
+  latestPublishedVersion,
   loadAgents,
+  loadPublishedVersions,
   loadVoices,
   matchesSubset,
   patchAgent,
@@ -122,20 +125,46 @@ export default function AgentSettings() {
   // version, not the live row). The published version is remembered per
   // agent id so a tab switch keeps it; the error is cleared on every
   // attempt and on every tab switch, so a stale failure never follows the
-  // owner onto the other agent.
+  // owner onto the other agent. The bar also shows which version is live
+  // and what the saved row changed since — read from
+  // GET /ai/agents/{id}/versions whenever the agent changes, and refreshed
+  // after a publish. A failed versions load is shown as a failure, never
+  // as "never published".
   const [publishing, setPublishing] = React.useState(false);
   const [publishError, setPublishError] = React.useState("");
+  const [versionsError, setVersionsError] = React.useState("");
   const [publishedByAgent, setPublishedByAgent] = React.useState({});
+  const [publishedLoadedByAgent, setPublishedLoadedByAgent] = React.useState({});
   React.useEffect(() => {
     setPublishError("");
+    setVersionsError("");
   }, [tab]);
+  React.useEffect(() => {
+    if (!agent?.id) return undefined;
+    let alive = true;
+    loadPublishedVersions(api, agent)
+      .then((rows) => {
+        if (!alive) return;
+        setPublishedByAgent((cur) => ({ ...cur, [agent.id]: latestPublishedVersion(rows) }));
+        setPublishedLoadedByAgent((cur) => ({ ...cur, [agent.id]: true }));
+      })
+      .catch((err) => {
+        if (!alive) return;
+        setVersionsError(err?.message || "");
+        setPublishedLoadedByAgent((cur) => ({ ...cur, [agent.id]: true }));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [agent?.id]);
   const publish = React.useCallback(async () => {
     if (!agent || publishing) return;
     setPublishing(true);
     setPublishError("");
     try {
       const version = await publishAgent(api, agent);
-      setPublishedByAgent((cur) => ({ ...cur, [agent.id]: version?.version ?? null }));
+      setPublishedByAgent((cur) => ({ ...cur, [agent.id]: version ?? null }));
+      setPublishedLoadedByAgent((cur) => ({ ...cur, [agent.id]: true }));
     } catch (err) {
       setPublishError(err?.message || "");
     } finally {
@@ -242,8 +271,11 @@ export default function AgentSettings() {
               <PublishBar
                 dirty={agentDirty(agent?.id)}
                 publishing={publishing}
-                publishedVersion={publishedByAgent[agent?.id] ?? null}
+                published={publishedByAgent[agent?.id] ?? null}
+                publishedChanges={diffAgentVsVersion(agent, publishedByAgent[agent?.id] ?? null)}
                 publishError={publishError}
+                versionsError={versionsError}
+                versionsLoaded={publishedLoadedByAgent[agent?.id] ?? false}
                 onPublish={publish}
               />
               <IdentitySection agent={agent} canSave={canSave} onSave={saveSection} onDirtyChange={reportDirty} />
