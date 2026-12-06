@@ -42,7 +42,8 @@ def _invite_hash(token: str) -> str:
 
 class TenantService:
     # Tenant role hierarchy — the ORDER of the roles provision.py seeds.
-    _ROLE_RANK: dict[str, int] = {"owner": 3, "manager": 2, "staff": 1}
+    # Cashier is a peer of staff (rank 1): frontline, outranks nobody.
+    _ROLE_RANK: dict[str, int] = {"owner": 3, "manager": 2, "staff": 1, "cashier": 1}
 
     @staticmethod
     async def list_for_user(session, user_id: uuid.UUID) -> list[tuple[Tenant, str | None]]:

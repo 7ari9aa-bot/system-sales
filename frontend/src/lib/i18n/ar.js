@@ -1119,6 +1119,10 @@ export default {
   "members.role.admin": "مدير",
   "members.role.manager": "مشرف",
   "members.role.staff": "موظف",
+  "members.role.desc.owner": "وصول كامل للمتجر.",
+  "members.role.desc.manager": "وصول تشغيلي، بدون كتابة في الفوترة أو الإعدادات.",
+  "members.role.desc.staff": "واجهة أمامية: المحادثات والعملاء والطلبات.",
+  "members.role.desc.cashier": "واجهة أمامية: البيع في الكاشير واستلام المدفوعات والمرتجعات في الوردية.",
 
   // Billing
   "billing.title": "الباقة والفوترة",

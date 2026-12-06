@@ -19,10 +19,15 @@ import { Input } from "@/components/ui/input";
  * approval path all apply; this card does not write a separate API.
  */
 
+/** One naming system: the same Arabic names the roles page shows
+ * (``members.role.*``) — "manager" is مشرف there, not مدير, and "admin"
+ * is not a seeded role at all, so it has no label here. The options
+ * themselves come from the registry's allowed_values, so the dropdown can
+ * only ever offer roles that exist. */
 export const ROLE_LABELS = {
   cashier: { ar: "كاشير", en: "Cashier" },
-  manager: { ar: "مدير", en: "Manager" },
-  admin: { ar: "مسؤول", en: "Admin" },
+  staff: { ar: "موظف", en: "Staff" },
+  manager: { ar: "مشرف", en: "Manager" },
 };
 
 export const TEAM_KEYS = [

@@ -635,6 +635,12 @@ ROLES = [
     ("owner", "Owner", "Full access to the tenant"),
     ("manager", "Manager", "Operational access, no billing/settings writes"),
     ("staff", "Staff", "Frontline: conversations, customers, orders"),
+    # The till role: the registry's default for a new member
+    # (team.default_role) and the role the POS screens are written for.
+    # It was missing from the seed while the default pointed at it, so
+    # every invite without an explicit role failed with
+    # ValidationError("unknown role: cashier").
+    ("cashier", "Cashier", "Frontline: point of sale — sells, takes payments, works a shift"),
 ]
 
 RESOURCES = [
@@ -710,6 +716,12 @@ ROLE_MATRIX: dict[str, list[str]] = {
         "analytics:read",
     ],
 }
+
+# The cashier holds exactly the staff set: the till runs on orders/customers,
+# and pos:override stays manager-only (a cashier never overrides their own
+# shift — customer_accounts/router.py). Built from staff, not duplicated, so
+# the two frontline roles cannot drift apart silently.
+ROLE_MATRIX["cashier"] = list(ROLE_MATRIX["staff"])
 
 ALL_CHANNELS = ["whatsapp", "instagram", "messenger", "facebook", "telegram", "webchat"]
 

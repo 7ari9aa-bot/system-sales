@@ -2336,7 +2336,7 @@ _reg(
         type=SettingType.ENUM,
         default="cashier",
         scopes=(Scope.TENANT,),
-        allowed_values=("cashier", "manager", "admin"),
+        allowed_values=("cashier", "staff", "manager"),
         label_ar="دور العضو الجديد الافتراضي",
         label_en="Default Role for New Members",
         description_ar="الدور الذي يُسند تلقائياً لعضو فريق جديد عند دعوته.",

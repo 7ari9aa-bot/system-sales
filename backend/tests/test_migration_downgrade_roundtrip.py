@@ -40,6 +40,12 @@ a skipped migration test proves nothing, and the report must say so.
   inclusion AND the active installation row on upgrade; downgrade to 0519
   removes both; re-upgrade restores both. A deliberately deactivated
   installation row is never reopened.
+- 0521: the cashier role is seeded for existing databases (owner /
+  manager / staff were planted by provision long ago, cashier never was,
+  so the default-role invite died with "unknown role: cashier"): the
+  role row lands with the provision seed's name/description and holds
+  exactly staff's live grants — never ``pos:override``; downgrade drops
+  the grants and the row, staff untouched; re-upgrade is a no-op.
 """
 
 from __future__ import annotations
@@ -739,6 +745,27 @@ async def _bi_rows(scratch_db: str, tenant_id: uuid.UUID) -> tuple[bool, bool]:
         await engine.dispose()
 
 
+async def _role_permission_codes(url: str, role_code: str) -> set[str]:
+    """The permission codes one role holds (empty set: the role is absent)."""
+    engine = create_async_engine(url, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.connect() as conn:
+            rows = (
+                await conn.execute(
+                    text(
+                        "SELECT p.code FROM permissions p"
+                        " JOIN role_permissions rp ON rp.permission_id = p.id"
+                        " JOIN roles r ON r.id = rp.role_id"
+                        " WHERE r.code = :code"
+                    ),
+                    {"code": role_code},
+                )
+            ).all()
+            return {row[0] for row in rows}
+    finally:
+        await engine.dispose()
+
+
 @pytest.mark.timeout(900)
 async def test_0520_sales_assistant_reaches_live_starter_tenants(scratch_db) -> None:
     """UX pass 1, bug 2: a live starter tenant provisioned before the ladder
@@ -896,3 +923,99 @@ async def test_0520_sales_assistant_reaches_live_starter_tenants(scratch_db) -> 
 
     _alembic_ok(scratch_db, "upgrade", "head")
     assert await _bi_rows(scratch_db, tenant_id) == (True, True)
+
+
+async def test_0521_seeds_cashier_role_from_staff_grants(scratch_db) -> None:
+    """BUG-C at the migration layer: fe2026120521 seeds the cashier role
+    for databases provision seeded long ago.
+
+    No migration ever wrote the ``roles`` table — provision.py did — so
+    the fixture plants the three old roles and a small permission set
+    itself, the way production looks today: staff holds orders/customers,
+    never ``pos:override``. The upgrade must land the cashier row with
+    the provision seed's name/description and exactly staff's grants;
+    the downgrade must drop the grants and the row while staff's grants
+    survive; re-upgrade must restore the same set, no duplicates.
+    """
+    _alembic_ok(scratch_db, "upgrade", "fe2026120520")
+    assert await _role_permission_codes(scratch_db, "cashier") == set()
+
+    engine = create_async_engine(scratch_db, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.begin() as conn:
+            for code, name in (
+                ("owner", "Owner"),
+                ("manager", "Manager"),
+                ("staff", "Staff"),
+            ):
+                await conn.execute(
+                    text(
+                        "INSERT INTO roles (id, code, name, description)"
+                        " VALUES (gen_random_uuid(), :code, :name, '')"
+                        " ON CONFLICT (code) DO NOTHING"
+                    ),
+                    {"code": code, "name": name},
+                )
+            for code, resource, action in (
+                ("orders:read", "orders", "read"),
+                ("customers:read", "customers", "read"),
+                ("pos:override", "pos", "override"),
+            ):
+                await conn.execute(
+                    text(
+                        "INSERT INTO permissions (id, code, resource, action)"
+                        " VALUES (gen_random_uuid(), :code, :resource, :action)"
+                        " ON CONFLICT (code) DO NOTHING"
+                    ),
+                    {"code": code, "resource": resource, "action": action},
+                )
+            await conn.execute(
+                text(
+                    "INSERT INTO role_permissions (role_id, permission_id)"
+                    " SELECT r.id, p.id FROM roles r, permissions p"
+                    " WHERE r.code = 'staff' AND p.code IN ('orders:read', 'customers:read')"
+                    " ON CONFLICT DO NOTHING"
+                )
+            )
+    finally:
+        await engine.dispose()
+
+    _alembic_ok(scratch_db, "upgrade", "head")
+
+    engine = create_async_engine(scratch_db, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.connect() as conn:
+            row = (
+                (
+                    await conn.execute(
+                        text("SELECT name, description FROM roles WHERE code = 'cashier'")
+                    )
+                )
+                .mappings()
+                .one_or_none()
+            )
+    finally:
+        await engine.dispose()
+    assert row is not None
+    assert row["name"] == "Cashier"
+    assert row["description"].startswith("Frontline: point of sale")
+    assert await _role_permission_codes(scratch_db, "cashier") == {
+        "orders:read",
+        "customers:read",
+    }
+
+    # Downgrade drops the grants and the row; staff keeps its grants.
+    _alembic_ok(scratch_db, "downgrade", "fe2026120520")
+    assert await _role_permission_codes(scratch_db, "cashier") == set()
+    assert await _role_permission_codes(scratch_db, "staff") == {
+        "orders:read",
+        "customers:read",
+    }
+
+    # Re-upgrade restores the same set — no duplicate grants (the
+    # role_permissions PK would reject them, so the count pins it).
+    _alembic_ok(scratch_db, "upgrade", "head")
+    assert await _role_permission_codes(scratch_db, "cashier") == {
+        "orders:read",
+        "customers:read",
+    }

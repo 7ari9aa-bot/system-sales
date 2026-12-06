@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/dashboard/ui";
 
-const ROLE_TONE = { owner: "primary", manager: "warning", staff: "muted" };
+const ROLE_TONE = { owner: "primary", manager: "warning", staff: "muted", cashier: "muted" };
 
 const initials = (member) =>
   (member?.full_name || member?.email || "?")
@@ -43,24 +43,36 @@ export default function MembersSettings({ view = "all" }) {
   const [revoking, setRevoking] = React.useState("");
   const [formOpen, setFormOpen] = React.useState(false);
   const [email, setEmail] = React.useState("");
-  const [roleCode, setRoleCode] = React.useState("staff");
+  // The form's default is the product default (team.default_role's registry
+  // default): a new member is a cashier unless the inviter picks otherwise.
+  const [roleCode, setRoleCode] = React.useState("cashier");
   const [error, setError] = React.useState("");
   const [createdInvite, setCreatedInvite] = React.useState(null);
   const [busyMember, setBusyMember] = React.useState("");
 
   const load = React.useCallback(async () => {
-    try {
-      const [roster, invites] = await Promise.all([api("/users"), api("/invitations")]);
-      setMembers(Array.isArray(roster) ? roster : []);
-      setInvitations(Array.isArray(invites) ? invites : []);
-      setError("");
-    } catch (err) {
-      setMembers(null);
-      setInvitations(null);
-      setError(err?.message || (isAr ? "تعذر تحميل الأعضاء" : "Could not load members"));
-    } finally {
-      setLoading(false);
+    // The roster and the invites are independent reads: one failing must not
+    // wipe the other — a failed roster fetch used to clear a just-created
+    // invitation from the table until a reload.
+    const [rosterRes, invitesRes] = await Promise.allSettled([
+      api("/users"),
+      api("/invitations"),
+    ]);
+    if (rosterRes.status === "fulfilled") {
+      setMembers(Array.isArray(rosterRes.value) ? rosterRes.value : []);
     }
+    if (invitesRes.status === "fulfilled") {
+      setInvitations(Array.isArray(invitesRes.value) ? invitesRes.value : []);
+    }
+    const failure = [rosterRes, invitesRes].find((res) => res.status === "rejected");
+    if (failure) {
+      setError(
+        failure.reason?.message || (isAr ? "تعذر تحميل الأعضاء" : "Could not load members")
+      );
+    } else {
+      setError("");
+    }
+    setLoading(false);
   }, [isAr]);
 
   React.useEffect(() => { void load(); }, [load]);
@@ -80,8 +92,21 @@ export default function MembersSettings({ view = "all" }) {
       });
       const inviteUrl = `${window.location.origin}/accept-invitation?token=${encodeURIComponent(invitation.token)}`;
       setCreatedInvite({ email: invitation.email, inviteUrl });
+      // Show the row at once, from the create response itself: the refetch
+      // below reconciles with the server, but the table must not wait on it
+      // (round-2 UX: the row only appeared after a manual reload).
+      setInvitations((prev) => {
+        const row = {
+          id: invitation.id,
+          email: invitation.email,
+          role_code: invitation.role_code,
+          status: invitation.status,
+        };
+        const list = Array.isArray(prev) ? prev : [];
+        return list.some((item) => item.id === row.id) ? list : [row, ...list];
+      });
       setEmail("");
-      setRoleCode("staff");
+      setRoleCode("cashier");
       setFormOpen(false);
       await load();
     } catch (err) {
@@ -192,6 +217,7 @@ export default function MembersSettings({ view = "all" }) {
             <label className="grid gap-1.5 text-[12px] text-muted-foreground">
               {isAr ? "الصلاحية" : "Role"}
               <select value={roleCode} onChange={(event) => setRoleCode(event.target.value)} className="h-9 rounded-md border border-input bg-background px-3 text-[13px] text-foreground">
+                <option value="cashier">{t("members.role.cashier")}</option>
                 <option value="staff">{t("members.role.staff")}</option>
                 <option value="manager">{t("members.role.manager")}</option>
               </select>
@@ -254,7 +280,6 @@ export default function MembersSettings({ view = "all" }) {
                               className="h-8 rounded-md border border-input bg-background px-2 text-[12.5px] text-foreground disabled:opacity-50"
                               data-testid="member-role"
                             >
-                              <option value="admin">{t("members.role.admin")}</option>
                               <option value="manager">{t("members.role.manager")}</option>
                               <option value="staff">{t("members.role.staff")}</option>
                               <option value="cashier">{t("members.role.cashier")}</option>

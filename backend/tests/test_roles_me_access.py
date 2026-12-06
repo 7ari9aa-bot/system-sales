@@ -61,9 +61,11 @@ def _app(db, ctx: TenantContext | None):
     return app
 
 
-# The three roles the platform seeds (scripts/provision.py ROLES). There is no tenant
-# "cashier" role: "cashier" is a POS desk, not a membership.
-@pytest.mark.parametrize("role_code", ["owner", "manager", "staff"])
+# The four roles the platform seeds (scripts/provision.py ROLES). "cashier" is
+# a membership now — the default role for a new member, holding the staff
+# grant — and the till operator it names is the same person: the POS desk
+# (a register/shift) is a separate concept from the role, not a rival to it.
+@pytest.mark.parametrize("role_code", ["owner", "manager", "staff", "cashier"])
 async def test_every_role_can_read_its_own_access(
     db, tenant_ctx, app_sessions_on_test_connection, role_code: str
 ) -> None:
