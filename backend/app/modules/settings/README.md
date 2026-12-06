@@ -350,7 +350,7 @@ Five presets ship out of the box, each a `{key: value}` dict applied at tenant s
 | `ecommerce` | 12 | Online-only. Auto-reserve with 24h TTL, FIFO, orders reserve on create. |
 | `omnichannel` | 12 | POS + online. Auto-reserve 24h, FIFO, no location tracking. |
 | `enterprise` | 17 | Multi-branch chain. Centralised purchasing with approval, location tracking, quality checks, stocktake approval. |
-| `apparel_ground_shop` | 26 | Single apparel store, walk-in cash. Hides transfers/channel/UoM screens, disables serial/lot/expiry capabilities. |
+| `apparel_ground_shop` | 9 | Single apparel store, walk-in cash. Lists only the 9 keys that differ from the platform defaults: cash till + card settlement, no auto-reserve, hides transfers/channel/UoM screens, size×colour matrix on, order-received notification off. |
 
 > **Note**: `ecommerce`, `omnichannel` and `enterprise` set `inventory.reserve_ttl_minutes`
 > to 1440 (24h). The registry default is 15, so a shop that applies no preset is unchanged.
