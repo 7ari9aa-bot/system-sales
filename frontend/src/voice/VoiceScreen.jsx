@@ -113,6 +113,12 @@ export default function VoiceScreen({
   labels = {},
   meter = null,
   transcript = [],
+  // The inactivity safeguard asks here too, not only in the floating pill:
+  // the expanded screen sits above the pill and traps focus, so a prompt
+  // shown only in the pill is invisible and unreachable in this view — and
+  // the call ends 30s later. The prompt states the deadline outright.
+  inactivePrompt = false,
+  onStillHere = () => {},
 }) {
   const layerRef = React.useRef(null);
   const dialogRef = React.useRef(null);
@@ -272,6 +278,23 @@ export default function VoiceScreen({
           </ul>
         ) : null}
         <div className="mt-auto text-center">
+          {inactivePrompt ? (
+            <div
+              data-testid="voice-screen-inactive"
+              role="alert"
+              className="mb-3 flex items-center justify-center gap-2 rounded-2xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm backdrop-blur"
+            >
+              <span>{t("voice.floating.stillThere", "هل ما زلت هنا؟ ستنتهي المكالمة خلال 30 ثانية إذا لم تردّ.")}</span>
+              <button
+                type="button"
+                data-testid="voice-screen-still-here"
+                onClick={onStillHere}
+                className="shrink-0 rounded-lg bg-white px-3 py-1 text-[13px] font-medium text-black"
+              >
+                {t("voice.floating.imHere", "أنا هنا")}
+              </button>
+            </div>
+          ) : null}
           <p
             data-testid="voice-screen-state"
             role="status"

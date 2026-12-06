@@ -43,7 +43,14 @@ async def run_voice_turn(
     if not (text or "").strip():
         raise ValidationError("a spoken turn needs an intelligible transcript")
 
-    thread = await ensure_session_thread(session, ctx, session_id=session_id)
+    # BUG 1 (live, 2026-12-05): ensure_session_thread returns the thread's UUID,
+    # not the row — every collaborator below (append_user_message, the runtime,
+    # get_assistant_reply_for) reads thread.id. Passing the UUID straight through
+    # crashed every spoken turn at the advisory lock with
+    # AttributeError: 'UUID' object has no attribute 'id', so the voice agent
+    # could never reach any store data. Resolve the id to the row first.
+    thread_id = await ensure_session_thread(session, ctx, session_id=session_id)
+    thread = await chat_service.get_thread(session, ctx, thread_id)
     user_row, created = await chat_service.append_user_message(
         session, ctx, thread, content=text.strip(), idempotency_key=idempotency_key
     )

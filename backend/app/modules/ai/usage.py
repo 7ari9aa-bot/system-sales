@@ -29,6 +29,7 @@ convenience, and the two buckets do not share a target:
 from __future__ import annotations
 
 import enum
+import logging
 import uuid
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -38,6 +39,24 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.ai.models import AIUsage
+
+logger = logging.getLogger(__name__)
+
+#: Silent booking drops, counted in-process (M5). ``book_usage_best_effort`` used to swallow
+#: a failed booking with only a log line: the cap and the usage card quietly under-counted
+#: and nobody could tell by how much. The count is visible to the usage summary's caller
+#: through :func:`booking_drop_count`; a deployment that needs alerting reads it there.
+#: Note the residual hole this does NOT close: a booking lands in the CALLER's transaction,
+#: so a caller rollback after a successful booking still erases the ledger row. Closing
+#: that needs the booking on its own committed transaction, which would change the
+#: reservation/settlement ordering the gateway relies on — recorded as a known limitation.
+_BOOKING_DROPS = 0
+
+
+def booking_drop_count() -> int:
+    """How many best-effort usage bookings have been dropped in this process."""
+    return _BOOKING_DROPS
+
 
 #: Namespace for bucket identities. Named by URL like every other stable id this
 #: codebase derives (`app/core/secrets.py`), so the derivation is reproducible
@@ -148,3 +167,43 @@ async def record_usage(
         )
     )
     await session.execute(stmt)
+
+
+async def book_usage_best_effort(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    agent_id: AgentBucket,
+    tokens_in: int = 0,
+    tokens_out: int = 0,
+    cost: Decimal = Decimal("0"),
+) -> None:
+    """Book spend for a call the runner never sees, without ever breaking the caller.
+
+    The runner books its own chat calls into ``ai_usage`` when a run finalises, but model calls
+    made outside a run — embeddings, vision embeddings, reranks, the chat-title call, the
+    image-kind classification — went through the gateway's budget reservation and were then
+    settled without ever landing in ``ai_usage``. The monthly cap (§42) and ``/ai/usage/summary``
+    both read ``ai_usage``, so that spend was invisible to the cap and to the owner: a tenant
+    could burn embedding/vision money past its limit while the usage card showed only chat.
+    Bookkeeping must never cost the caller its answer, so a failure here is logged and dropped —
+    the same containment the runner uses for failed-run usage.
+    """
+    try:
+        await record_usage(
+            session,
+            tenant_id,
+            agent_id=agent_id,
+            tokens_in=tokens_in,
+            tokens_out=tokens_out,
+            cost=cost,
+        )
+    except Exception:  # noqa: BLE001 — bookkeeping must not mask the caller's failure
+        global _BOOKING_DROPS
+        _BOOKING_DROPS += 1
+        logger.warning(
+            "ai.usage_unrecorded tenant=%s drops=%s",
+            tenant_id,
+            _BOOKING_DROPS,
+            exc_info=True,
+        )

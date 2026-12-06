@@ -14,11 +14,15 @@ import contextlib
 import datetime as dt
 import json
 import logging
+import time
 import uuid
 from typing import Annotated
 
+import httpx
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
 
 from app.core.errors import (
     NotFoundError,
@@ -35,6 +39,7 @@ from app.modules.voice.application.limits import (
     call_opens,
     caller_key,
     cap_reached,
+    preview_synth,
     ticket_mints,
 )
 from app.modules.voice.application.session_events import (
@@ -343,14 +348,261 @@ async def open_stream_ticket(ctx: VoiceCtx, session_id: uuid.UUID) -> StreamTick
     )
 
 
-async def _call_config(tenant_id) -> dict:
+# ---------- voice picker (GET /voice/voices, POST /voice/voices/{id}/preview) ----------
+#
+# The picker offers exactly the GPT-Live catalog — 38 real provider voices, no
+# ChatGPT-app names. A preview is one short TTS sample per voice, generated through
+# the configured TTS endpoint and cached in-process, so a voice costs at most one
+# provider call no matter how many owners tap it.
+
+#: The fixed sentence every preview speaks: short, Arabic, and the same for every
+#: voice, so the picker compares voices instead of sentences.
+#: The fixed preview sentence, in the voice's own gender agreement — a feminine
+#: voice previewing with "جاهز" would demo the very mismatch this file fixes.
+_PREVIEW_TEXT = "أهلاً بيك في متجرك، أنا مساعدك الصوتي، جاهز أساعدك في أي حاجة."
+_PREVIEW_TEXT_FEMININE = "أهلاً بيك في متجرك، أنا مساعدتك الصوتية، جاهزة أساعدك في أي حاجة."
+
+
+def _preview_text(voice_id: str) -> str:
+    from app.modules.voice.application.voice_profile import VOICES_BY_ID, Presentation
+
+    voice = VOICES_BY_ID.get(voice_id)
+    if voice is not None and voice.presentation is Presentation.FEMININE:
+        return _PREVIEW_TEXT_FEMININE
+    return _PREVIEW_TEXT
+
+
+#: In-process preview cache, keyed by voice id. The audio is the same for every tenant
+#: (one fixed sentence), so one entry per voice is the whole cache; a process restart
+#: re-generates at most one call per voice.
+_PREVIEW_CACHE: dict[str, bytes] = {}
+
+
+@router.get("/voices")
+async def list_voices(ctx: VoiceCtx) -> list[dict]:
+    """Every voice the provider offers, with the picker line for each."""
+    from app.modules.voice.application.voice_profile import VOICE_CATALOG
+
+    return [
+        {
+            "id": voice.voice_id,
+            "label": voice.label,
+            "language": voice.language,
+            "region": voice.regional_influence,
+            "presentation": voice.presentation.value,
+        }
+        for voice in VOICE_CATALOG
+    ]
+
+
+#: How long a cached preview stays valid. The audio is one fixed sentence per
+#: voice, so a day is fine — and a process restart clears the cache anyway.
+_PREVIEW_CACHE_TTL_SECONDS = 24 * 60 * 60
+#: How long a refused voice stays refused. The TTS endpoint ships only a subset
+#: of the catalog as speakable voices; without a negative cache every tap on a
+#: refused voice re-called the provider and re-failed. Ten minutes is long
+#: enough to stop a hammering loop and short enough that a fixed voice recovers.
+_PREVIEW_UNAVAILABLE_TTL_SECONDS = 10 * 60
+
+#: In-process preview cache, keyed by voice id. The audio is the same for every tenant
+#: (one fixed sentence), so one entry per voice is the whole cache; a process restart
+#: re-generates at most one call per voice. Keys are catalog-validated, so the
+#: cache is naturally bounded at 38 entries, and entries expire after
+#: ``_PREVIEW_CACHE_TTL_SECONDS``.
+_PREVIEW_CACHE: dict[str, bytes] = {}
+_PREVIEW_CACHED_AT: dict[str, float] = {}
+#: The upstream content type per cached voice (the TTS endpoint does not always
+#: return MP3 — labelling everything ``audio/mpeg`` was a lie). Defaults to
+#: ``audio/mpeg`` for entries seeded before this map existed.
+_PREVIEW_MEDIA_TYPES: dict[str, str] = {}
+#: One lock per voice: without it, concurrent first-taps for one voice each
+#: synthesised (thundering herd) and the "at most one provider call" claim was
+#: only true for sequential callers. A lock per voice, not one global lock, so
+#: a slow synthesis for ``coral`` does not block a preview of ``marin``.
+_PREVIEW_LOCKS: dict[str, asyncio.Lock] = {}
+#: Voices the TTS endpoint refused, with the monotonic time of the refusal.
+_PREVIEW_UNAVAILABLE: dict[str, float] = {}
+
+
+def _preview_cache_get(voice_id: str) -> bytes | None:
+    """A live cached preview, or None (missing or expired)."""
+    audio = _PREVIEW_CACHE.get(voice_id)
+    if audio is None:
+        return None
+    cached_at = _PREVIEW_CACHED_AT.get(voice_id)
+    if cached_at is None:
+        # Seeded directly (tests pre-seed ``_PREVIEW_CACHE`` without a
+        # timestamp): treat it as live and stamp it now.
+        _PREVIEW_CACHED_AT[voice_id] = time.monotonic()
+        return audio
+    if time.monotonic() - cached_at >= _PREVIEW_CACHE_TTL_SECONDS:
+        _PREVIEW_CACHE.pop(voice_id, None)
+        _PREVIEW_CACHED_AT.pop(voice_id, None)
+        _PREVIEW_MEDIA_TYPES.pop(voice_id, None)
+        return None
+    return audio
+
+
+def _preview_lock(voice_id: str) -> asyncio.Lock:
+    lock = _PREVIEW_LOCKS.get(voice_id)
+    if lock is None:
+        lock = asyncio.Lock()
+        _PREVIEW_LOCKS[voice_id] = lock
+    return lock
+
+
+async def _synthesize_preview(voice_id: str) -> tuple[bytes, str]:
+    """One short TTS sample for ``voice_id`` through the configured TTS endpoint.
+
+    Returns ``(audio, media_type)`` — the media type is the upstream's, not a
+    hardcoded ``audio/mpeg``. The TTS endpoint only ships a subset of the
+    GPT-Live catalog as speakable voices (the classic TTS names); a voice it
+    refuses is reported as unavailable rather than faked — a preview must be
+    the voice, not a stand-in.
+    """
+    from app.core.config import get_settings
+    from app.core.net_guard import assert_public_url
+
+    settings = get_settings()
+    base_url = settings.tts_base_url
+    api_key = settings.tts_api_key
+    if not base_url or not api_key:
+        raise StorageUnavailableError("voice previews are not configured")
+    url = f"{assert_public_url(base_url).rstrip('/')}/audio/speech"
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            response = await client.post(
+                url,
+                json={
+                    "model": settings.ai_tts_model,
+                    "voice": voice_id,
+                    "input": _preview_text(voice_id),
+                },
+                headers={"Authorization": f"Bearer {api_key}"},
+            )
+    except httpx.HTTPError as exc:
+        raise StorageUnavailableError("voice preview failed") from exc
+    if response.status_code >= 400:
+        logger.warning("voice.preview_failed voice=%s status=%s", voice_id, response.status_code)
+        raise StorageUnavailableError(f"voice preview is not available for {voice_id}")
+    return response.content, response.headers.get("content-type", "audio/mpeg")
+
+
+async def _book_preview_usage(ctx, voice_id: str) -> None:
+    """Book a preview synthesis into ``ai_usage`` (platform bucket).
+
+    Previews used to be entirely unbilled and invisible to the §42 cap and the
+    usage card. The booking is best-effort (it never fails the preview) and
+    uses the same ``len // 4`` token estimate the codebase uses for embeddings
+    — an estimate, not a metered count, like every other ``estimate_cost``
+    booking. The request session is committed so the row persists.
+    """
+    from app.modules.ai.budget import estimate_cost
+    from app.modules.ai.usage import PLATFORM_BUCKET, book_usage_best_effort
+
+    tokens_in = max(len(_preview_text(voice_id)) // 4, 1)
+    try:
+        await book_usage_best_effort(
+            ctx.session,
+            ctx.tenant_id,
+            agent_id=PLATFORM_BUCKET,
+            tokens_in=tokens_in,
+            tokens_out=0,
+            cost=estimate_cost(tokens_in, 0),
+        )
+        await ctx.session.commit()
+    except Exception:  # noqa: BLE001 — bookkeeping must never break the preview
+        logger.warning("voice.preview_book_failed voice=%s", voice_id, exc_info=True)
+        try:
+            await ctx.session.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+@router.post("/voices/{voice_id}/preview")
+async def preview_voice(ctx: VoiceCtx, voice_id: str) -> Response:
+    """A short audio sample of one voice (cached per voice, at most one provider call).
+
+    Cache hits cost nothing and are not rate-limited. A cold cache spends one
+    TTS call: rate-limited per caller (10/min, same as session opens), guarded
+    by a per-voice lock so concurrent first-taps synthesise exactly once, and
+    booked into ``ai_usage``. A refused voice is remembered briefly so every
+    tap does not re-call the provider.
+    """
+    from app.modules.voice.application.voice_profile import VOICES_BY_ID
+
+    if voice_id not in VOICES_BY_ID:
+        raise NotFoundError(f"voice {voice_id} not found")
+    audio = _preview_cache_get(voice_id)
+    if audio is None:
+        refused_at = _PREVIEW_UNAVAILABLE.get(voice_id)
+        if refused_at is not None:
+            if time.monotonic() - refused_at < _PREVIEW_UNAVAILABLE_TTL_SECONDS:
+                raise StorageUnavailableError(f"voice preview is not available for {voice_id}")
+            _PREVIEW_UNAVAILABLE.pop(voice_id, None)
+        if ctx is not None and not preview_synth.allow(caller_key(ctx.tenant_id, ctx.user.id)):
+            raise RateLimitExceededError("too many voice previews in the last minute")
+        async with _preview_lock(voice_id):
+            audio = _preview_cache_get(voice_id)
+            if audio is None:
+                try:
+                    audio, media_type = await _synthesize_preview(voice_id)
+                except StorageUnavailableError:
+                    _PREVIEW_UNAVAILABLE[voice_id] = time.monotonic()
+                    raise
+                _PREVIEW_CACHE[voice_id] = audio
+                _PREVIEW_CACHED_AT[voice_id] = time.monotonic()
+                _PREVIEW_MEDIA_TYPES[voice_id] = media_type
+                if ctx is not None:
+                    await _book_preview_usage(ctx, voice_id)
+    return Response(content=audio, media_type=_PREVIEW_MEDIA_TYPES.get(voice_id, "audio/mpeg"))
+
+
+async def _agent_id_for_voice_session(session, tenant_id, session_id) -> uuid.UUID | None:
+    """The agent a voice session speaks as, via its thread — or None when unknown.
+
+    The session owns a thread (``voice_sessions.ai_chat_thread_id``) and the thread
+    carries the agent; that is the seam the per-agent voice reads through, not a new
+    import: the voice module already reads AI rows through ``transcript_sync``.
+    """
+    from app.modules.voice.domain.models import VoiceSessionRow
+
+    row = (
+        await session.execute(
+            select(VoiceSessionRow).where(
+                VoiceSessionRow.id == session_id,
+                VoiceSessionRow.tenant_id == tenant_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None or row.ai_chat_thread_id is None:
+        return None
+    from app.modules.ai.models import AIChatThread
+
+    thread = (
+        await session.execute(
+            select(AIChatThread).where(
+                AIChatThread.id == row.ai_chat_thread_id,
+                AIChatThread.tenant_id == tenant_id,
+            )
+        )
+    ).scalar_one_or_none()
+    return thread.agent_id if thread is not None else None
+
+
+async def _call_config(tenant_id, session_id=None) -> dict:
     """The persona a call opens with, read from the shop's own row.
 
     A settings read must never be the reason a call cannot start: if the read fails the call is
     opened with the default profile, which still carries instructions, instead of an empty prompt.
+
+    The voice resolves from the AGENT's stored ``voice_id`` (via the session's thread → agent);
+    the env ``gpt_live_voice`` stays as the fallback when the agent stored no voice, and
+    ``marin`` when the env names nothing usable.
     """
     from app.core.db import get_sessionmaker
     from app.modules.voice.application.voice_profile import (
+        VOICES_BY_ID,
         ShopVoiceSettings,
         call_config_for,
         shop_voice_settings,
@@ -358,7 +610,38 @@ async def _call_config(tenant_id) -> dict:
 
     try:
         async with get_sessionmaker()() as session:
-            return call_config_for(await shop_voice_settings(session, tenant_id))
+            agent_id = None
+            if session_id is not None:
+                agent_id = await _agent_id_for_voice_session(session, tenant_id, session_id)
+            settings = await shop_voice_settings(session, tenant_id, agent_id=agent_id)
+            try:
+                config = call_config_for(settings)
+            except ValueError:
+                # A stale/unknown stored voice_id used to strip the WHOLE call
+                # persona: _pick_voice raised and the blanket except below
+                # returned the default profile, so the owner saw their chosen
+                # voice in Settings while every call lost the personality
+                # block, dialect and shop name. Fall back on the voice only —
+                # the default voice — and keep the rest of the persona. (New
+                # writes are validated against the catalog at PATCH time; this
+                # is the defense in depth for rows written before that.)
+                from dataclasses import replace
+
+                logger.warning(
+                    "voice.unknown_stored_voice tenant=%s voice_id=%r — "
+                    "falling back to the default voice, persona kept",
+                    tenant_id,
+                    settings.voice_id,
+                )
+                config = call_config_for(replace(settings, voice_id=None))
+            if not settings.voice_id:
+                # No stored voice: the env default is the fallback, not a hardcoded name.
+                from app.core.config import get_settings
+
+                env_voice = (get_settings().gpt_live_voice or "").strip()
+                if env_voice in VOICES_BY_ID:
+                    config = {**config, "voice": env_voice}
+            return config
     except Exception:  # noqa: BLE001 - a call is more important than the persona read
         logger.warning("voice.persona_read_failed tenant=%s", tenant_id, exc_info=True)
         return call_config_for(ShopVoiceSettings())
@@ -652,7 +935,7 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
             tenant_id=grant.tenant_id,
             user_id=grant.user_id,
             send_audio=websocket.send_bytes,
-            config=await _call_config(grant.tenant_id),
+            config=await _call_config(grant.tenant_id, session_id=session_id),
             # The caller reads what was heard and what was answered on the same socket that
             # carries the audio, so the call screen is not an orb with no words on it.
             send_transcript=_transcript_sender(websocket),

@@ -96,9 +96,14 @@ async def model_title(session, tenant_id, agent, question: str) -> str | None:
 
     The call goes through the gateway like every model call (budget reserve and settle included),
     carries no tools and no history, and its reply is cleaned by ``sanitize_title``. A failure here
-    must never touch the answer the owner is waiting for."""
+    must never touch the answer the owner is waiting for. The call's tokens are booked into
+    ``ai_usage`` here: the gateway reserves and settles, but only the runner books chat calls,
+    and a title is not a run — without this, every first question in every thread spent a model
+    call the cap and the usage card never saw."""
+    from app.modules.ai.budget import estimate_cost
     from app.modules.ai.gateway import AIGateway
     from app.modules.ai.runtime import AgentRunner
+    from app.modules.ai.usage import book_usage_best_effort
 
     text = fallback_title(question)
     if not text:
@@ -119,4 +124,12 @@ async def model_title(session, tenant_id, agent, question: str) -> str | None:
         )
     except Exception:  # noqa: BLE001 - a title is a nicety; the answer is what matters
         return None
+    await book_usage_best_effort(
+        session,
+        tenant_id,
+        agent_id=agent.id,
+        tokens_in=chat.tokens_in,
+        tokens_out=chat.tokens_out,
+        cost=estimate_cost(chat.tokens_in, chat.tokens_out),
+    )
     return sanitize_title(chat.content)

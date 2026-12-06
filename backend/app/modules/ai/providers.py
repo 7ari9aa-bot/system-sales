@@ -127,6 +127,74 @@ def _answer_text(content: object) -> str | None:
 _THINK_INNER = re.compile(r"<think(?:ing)?>(.*?)(?:</think(?:ing)?>|$)", re.DOTALL | re.IGNORECASE)
 
 
+def _sanitised_provider_error(status_code: int, what: str) -> ExternalProviderError:
+    """An error the client may see: status + generic text, never the provider body.
+
+    Provider error bodies carry upstream detail (keys, quotas, model names, internal
+    messages) that must not reach the merchant's screen or the SSE error frame — the
+    raw body used to be interpolated into the ``ExternalProviderError`` message,
+    which the error envelope returns verbatim. The status is kept in ``details``
+    so support can still tell a 429 from a 500; the body itself is only logged.
+    """
+    return ExternalProviderError(
+        f"{what} failed with HTTP {status_code}",
+        details={"status_code": status_code},
+    )
+
+
+class _StreamingAnswerFilter:
+    """Strip model thinking from streamed deltas, the same way ``_answer_text``
+    does for a whole reply.
+
+    The non-streamed path never shows thinking; the streamed path used to forward
+    ``delta.content`` verbatim, so a thinking model leaked its <think> blocks to the
+    client piece by piece. A chunk boundary can split a tag (``<th`` + ``ink>``) or
+    leave a ``<think>`` open across chunks, so the filter holds back an unclosed
+    block and any trailing partial tag until the next chunk decides it.
+    """
+
+    # A trailing fragment that could still become a <think...> / </think...> tag.
+    _PARTIAL_TAG = re.compile(r"<(?:/?t(?:h(?:i(?:n(?:k(?:i(?:n(?:g)?)?)?)?)?)?)?)?$")
+
+    def __init__(self) -> None:
+        self._buf = ""
+        #: The answer emitted so far. ``flush`` returns this plus the tail — the
+        #: first version returned only the leftover buffer, so a streamed reply
+        #: that filled several chunks came back empty.
+        self._answer = ""
+
+    def feed(self, delta: str) -> str:
+        """Return the answer text this delta makes safe to emit (possibly empty)."""
+        self._buf += delta
+        text = _THINK_BLOCK.sub("", self._buf)
+        open_at = _THINK_OPEN.search(text)
+        if open_at is not None:
+            # Thinking is still open: emit only what precedes it, keep the rest.
+            emittable, self._buf = text[: open_at.start()], text[open_at.start() :]
+        else:
+            emittable, self._buf = text, ""
+        # Hold back a trailing partial tag; it may complete into a think tag
+        # next chunk. The held fragment goes IN FRONT of the think remainder —
+        # appending it to the buffer the old way clobbered the unclosed block
+        # and its contents leaked as answer on the next chunk.
+        match = self._PARTIAL_TAG.search(emittable)
+        if match is not None:
+            held = emittable[match.start() :]
+            emittable = emittable[: match.start()]
+            self._buf = held + self._buf
+        self._answer += emittable
+        return emittable
+
+    def flush(self) -> str:
+        """The whole answer, stripped: an unclosed think block is thinking, not answer."""
+        tail = _answer_text(self._buf) or ""
+        match = self._PARTIAL_TAG.search(tail)
+        if match is not None:
+            # The stream ended mid-tag: a dangling "<th" is not answer text.
+            tail = tail[: match.start()]
+        return self._answer + tail
+
+
 def _reasoning_text(message: dict) -> str | None:
     """The model's thinking for this reply, whichever shape the endpoint used, or None.
 
@@ -387,10 +455,16 @@ class AIProvider:
                 await client.aclose()
 
         if response.status_code >= 400:
-            raise ExternalProviderError(
-                f"chat completion failed with HTTP {response.status_code}: {response.text[:300]}",
-                details={"status_code": response.status_code},
+            # The provider body is never the error the client sees (M2): the envelope returns
+            # this message verbatim, so it carries the status only. The body itself stays in
+            # the server log, where support can read it.
+            logger.warning(
+                "ai.provider_error model=%s status=%s body=%s",
+                model,
+                response.status_code,
+                response.text[:300],
             )
+            raise _sanitised_provider_error(response.status_code, "chat completion")
 
         try:
             body = response.json()
@@ -422,7 +496,6 @@ class AIProvider:
             raise
         except (KeyError, IndexError, TypeError, ValueError, json.JSONDecodeError) as exc:
             raise ExternalProviderError(f"malformed chat completion response: {exc}") from exc
-
 
     async def chat_stream(
         self,
@@ -465,7 +538,7 @@ class AIProvider:
             payload["max_tokens"] = max_tokens
 
         client, owned = _acquire_client(_client)
-        pieces: list[str] = []
+        streamed = _StreamingAnswerFilter()
         raw_model = model
         usage: dict = {}
         try:
@@ -479,10 +552,16 @@ class AIProvider:
                         # answer matters more than the accounting field, so it goes again without
                         # it rather than failing the turn.
                         raise _StreamOptionsRefused(body)
-                    raise ExternalProviderError(
-                        f"streamed chat completion failed with HTTP {response.status_code}: "
-                        f"{body[:300]}",
-                        details={"status_code": response.status_code},
+                    # Same sanitising as the non-streamed path (M2): the SSE error frame
+                    # carries this message, so the provider body never reaches the client.
+                    logger.warning(
+                        "ai.provider_stream_error model=%s status=%s body=%s",
+                        model,
+                        response.status_code,
+                        body[:300],
+                    )
+                    raise _sanitised_provider_error(
+                        response.status_code, "streamed chat completion"
                     )
                 async for line in response.aiter_lines():
                     if not line or not line.startswith("data:"):
@@ -503,15 +582,17 @@ class AIProvider:
                     delta = (choices[0].get("delta") or {}).get("content")
                     if not delta:
                         continue
-                    pieces.append(delta)
-                    if on_delta is not None:
-                        await on_delta(delta)
+                    # M1: streamed deltas go through the same thinking strip as the whole
+                    # reply — a verbatim forward leaked <think> blocks to the client.
+                    clean = streamed.feed(delta)
+                    if clean and on_delta is not None:
+                        await on_delta(clean)
         finally:
             if owned:
                 await client.aclose()
 
         return ChatCompletionResult(
-            content="".join(pieces),
+            content=streamed.flush(),
             tool_calls=[],
             tokens_in=int(usage.get("prompt_tokens") or 0),
             tokens_out=int(usage.get("completion_tokens") or 0),
@@ -644,16 +725,13 @@ class MultimodalEmbeddingProvider:
                 await client.aclose()
 
         if response.status_code >= 400:
-            # DashScope native errors carry {"code", "message"} — surface the
-            # message, "Model not exist." beats a bare status code.
-            try:
-                detail = response.json().get("message") or response.text[:200]
-            except ValueError:
-                detail = response.text[:200]
-            raise ExternalProviderError(
-                f"vision embedding failed with HTTP {response.status_code}: {detail}",
-                details={"status_code": response.status_code},
+            # Provider detail stays server-side (M2): the envelope returns this message.
+            logger.warning(
+                "ai.provider_error provider=vision_embedding status=%s body=%s",
+                response.status_code,
+                response.text[:200],
             )
+            raise _sanitised_provider_error(response.status_code, "vision embedding")
 
         try:
             body = response.json()
@@ -720,14 +798,13 @@ class JinaMultimodalEmbeddingProvider:
                 await client.aclose()
 
         if response.status_code >= 400:
-            try:
-                detail = response.json().get("detail") or response.text[:200]
-            except ValueError:
-                detail = response.text[:200]
-            raise ExternalProviderError(
-                f"vision embedding failed with HTTP {response.status_code}: {detail}",
-                details={"status_code": response.status_code},
+            # Provider detail stays server-side (M2): the envelope returns this message.
+            logger.warning(
+                "ai.provider_error provider=jina_vision_embedding status=%s body=%s",
+                response.status_code,
+                response.text[:200],
             )
+            raise _sanitised_provider_error(response.status_code, "vision embedding")
 
         try:
             entries = response.json()["data"]
@@ -796,10 +873,12 @@ class RerankerProvider:
                 await client.aclose()
 
         if response.status_code >= 400:
-            raise ExternalProviderError(
-                f"rerank failed with HTTP {response.status_code}: {response.text[:200]}",
-                details={"status_code": response.status_code},
+            logger.warning(
+                "ai.provider_error provider=reranker status=%s body=%s",
+                response.status_code,
+                response.text[:200],
             )
+            raise _sanitised_provider_error(response.status_code, "rerank")
 
         try:
             body = response.json()

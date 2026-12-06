@@ -26,6 +26,26 @@ from app.modules.ai.schemas import (
 router = APIRouter(prefix="/ai", tags=["ai"])
 
 
+def _validate_voice_id(voice_id: str | None) -> None:
+    """Reject a voice the GPT-Live catalog does not list, at write time.
+
+    The catalog lives in the voice module and ai must not import voice at
+    module level (module-boundary ratchet), so the import is function-scoped —
+    the pattern this file already uses for the registry. Without this, a
+    typo'd voice persisted silently and every call fell back to the env
+    default while Settings still showed the chosen voice (security M4); the
+    session-open fallback in ``voice/routers/sessions.py`` is now only the
+    defense in depth for rows written before this check.
+    """
+    if voice_id is None:
+        return
+    from app.core.errors import ValidationError
+    from app.modules.voice.application.voice_profile import VOICES_BY_ID
+
+    if voice_id.strip() not in VOICES_BY_ID:
+        raise ValidationError(f"unknown voice {voice_id!r}")
+
+
 @router.get("/agent-kinds")
 async def list_agent_kinds(ctx: TenantCtxDep) -> list[AgentKindOut]:
     """List all registered agent kinds and their definitions.
@@ -77,6 +97,7 @@ async def create_agent(ctx: SettingsCtx, body: AgentCreateRequest) -> AgentOut:
         raise ValidationError(
             f"Unknown agent kind '{body.kind}'. Registered kinds: {AgentRegistry.kinds()}"
         )
+    _validate_voice_id(body.voice_id)
 
     singleton = (defn.provisioning_policy or {}).get("singleton_per_tenant", True)
     if singleton:
@@ -114,6 +135,13 @@ async def create_agent(ctx: SettingsCtx, body: AgentCreateRequest) -> AgentOut:
         # Merchant-owned store voice: stored verbatim, no base merge — the
         # runtime composes base first, persona last.
         persona_prompt=(body.persona_prompt or "").strip() or None,
+        personality=dict(body.personality or {}),
+        voice_id=(body.voice_id or "").strip() or None,
+        voice_settings=dict(body.voice_settings or {}),
+        autonomy=dict(body.autonomy or {}),
+        memory_auto_save=body.memory_auto_save,
+        handoff_rules=body.handoff_rules,
+        channels=list(body.channels) if body.channels else None,
         description=body.description or defn.description,
     )
     ctx.session.add(agent)
@@ -175,6 +203,13 @@ async def update_agent(
 
     fields = body.model_dump(exclude_unset=True)
     if fields:
+        if "voice_id" in fields:
+            # Normalise like the create path does (strip; empty means clear),
+            # then validate against the catalog before the versioned update
+            # stores it verbatim.
+            voice_id = (fields["voice_id"] or "").strip() or None
+            _validate_voice_id(voice_id)
+            fields["voice_id"] = voice_id
         if "system_prompt" in fields and fields["system_prompt"] is not None:
             from app.modules.ai.core.registry import AgentRegistry
 

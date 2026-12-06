@@ -86,12 +86,18 @@ async def _default_classify_image_kind(
     *,
     gateway,
     alias: str,
+    agent_id: uuid.UUID | None = None,
 ) -> ImageKind:
     """One closed-vocabulary classification call through the governed gateway.
 
     Failure degrades to OTHER (no retrieval; the model still sees the image
     and answers) — never to PRODUCT, which would egress an unclassified photo
-    to the embedding provider."""
+    to the embedding provider. The call's tokens are booked into ``ai_usage``:
+    the gateway reserves and settles, but only the runner books chat calls, and
+    a classification is not a run — without this, every photo turn spent a
+    model call the cap and the usage card never saw. ``agent_id`` is None when
+    the caller could not resolve the customer agent; the spend is then booked
+    to the platform bucket rather than dropped."""
 
     try:
         result = await gateway.chat(
@@ -109,6 +115,17 @@ async def _default_classify_image_kind(
             ],
             temperature=0.0,
             max_tokens=16,
+        )
+        from app.modules.ai.budget import estimate_cost
+        from app.modules.ai.usage import PLATFORM_BUCKET, book_usage_best_effort
+
+        await book_usage_best_effort(
+            session,
+            tenant_id,
+            agent_id=agent_id if agent_id is not None else PLATFORM_BUCKET,
+            tokens_in=result.tokens_in,
+            tokens_out=result.tokens_out,
+            cost=estimate_cost(result.tokens_in, result.tokens_out),
         )
         raw = (result.content or "").strip().lower()
         for kind in ImageKind:
@@ -431,7 +448,12 @@ async def run_customer_turn(
 
                     gateway = AIGateway()
                 classified_kind = await _default_classify_image_kind(
-                    session, params.tenant_id, url, gateway=gateway, alias=alias
+                    session,
+                    params.tenant_id,
+                    url,
+                    gateway=gateway,
+                    alias=alias,
+                    agent_id=agent_row.id if agent_row is not None else None,
                 )
         if classified_kind in _SENSITIVE_IMAGE_KINDS:
             # §12.5 enforced SERVER-SIDE, before any embedding/rerank egress:

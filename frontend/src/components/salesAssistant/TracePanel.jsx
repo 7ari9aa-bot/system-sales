@@ -1,21 +1,19 @@
-/** "Thought for N s": the answer's measured steps, each opening to the model's own thinking, and
- *  why the answer took what it took. While the answer is written it is open and live; once done it
- *  folds into one line above the reply, like ChatGPT. All logic is in traceView.js. */
-import React, { useEffect, useRef, useState } from "react";
+/** What the assistant did before answering, in plain words — no numbers.
+ *
+ *  Response speed is a developer concern, not a client setting: the panel used
+ *  to show "Thought for N s", per-step seconds and a model/tools/other split.
+ *  All of that is gone from the client chat. What stays is the deterministic
+ *  why-summary the server writes from measured events ("read your sales",
+ *  "rewrote the answer") — the reason the answer took what it took, without a
+ *  stopwatch attached. The measured timings still exist server-side and in the
+ *  developer TimingPanel under Agent Settings → Advanced.
+ *
+ *  The server strips the model's own thinking before serialisation (issue #143),
+ *  so no step here ever opens to it. All logic is in traceView.js. */
+import React, { useEffect, useState } from "react";
 import { Brain, Check, ChevronDown, Clock, Database, PenLine, X } from "lucide-react";
 import { useT } from "@/lib/i18n";
-import { canOpen, seconds, stepLabel, thinkingMs, traceSteps, traceSummary } from "./traceView";
-
-/** Ticks while something is open, so a running step shows its seconds going up. */
-function useNow(active) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return undefined;
-    const id = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(id);
-  }, [active]);
-  return now;
-}
+import { stepLabel, traceSteps, traceSummary } from "./traceView";
 
 function StepIcon({ step }) {
   const cls = "h-3.5 w-3.5 shrink-0";
@@ -31,14 +29,6 @@ export default function TracePanel({ trace, live = false }) {
   const steps = traceSteps(trace);
   const summary = traceSummary(trace);
   const [open, setOpen] = useState(live);
-  const [opened, setOpened] = useState(() => new Set());
-  // when the page first saw each running step: the server's clock is not the browser's, so a
-  // running step's seconds are counted from when it appeared here, and replaced by the measured
-  // value as soon as the server writes it
-  const firstSeen = useRef(new Map());
-  const running = steps.some((s) => !s.done);
-  const now = useNow(live && running);
-  for (const s of steps) if (!s.done && !firstSeen.current.has(s.id)) firstSeen.current.set(s.id, Date.now());
 
   useEffect(() => {
     if (live) setOpen(true);
@@ -46,17 +36,7 @@ export default function TracePanel({ trace, live = false }) {
 
   if (steps.length === 0 && !summary) return null;
 
-  const toggle = (id) =>
-    setOpened((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-
-  const header = live
-    ? t("salesAssistant.trace.thinkingNow")
-    : t("salesAssistant.trace.thoughtFor").replace("{s}", seconds(thinkingMs(trace)));
+  const header = live ? t("salesAssistant.trace.thinkingNow") : t("salesAssistant.trace.thought");
 
   return (
     <div data-testid="assistant-trace" className="mb-2 text-[12.5px]">
@@ -75,54 +55,18 @@ export default function TracePanel({ trace, live = false }) {
       {open && (
         <div className="mt-1.5 border-s-2 border-border ps-3 space-y-1">
           <ul data-testid="assistant-trace-steps" className="space-y-0.5">
-            {steps.map((s) => {
-              const ms = s.done ? s.ms : now - (firstSeen.current.get(s.id) ?? now);
-              const expandable = canOpen(s);
-              const isOpen = opened.has(s.id);
-              return (
-                <li key={s.id} data-testid="assistant-trace-step" data-kind={s.kind} data-done={s.done ? "true" : "false"}>
-                  <button
-                    type="button"
-                    disabled={!expandable}
-                    aria-expanded={expandable ? isOpen : undefined}
-                    onClick={() => expandable && toggle(s.id)}
-                    className={`flex w-full items-center gap-2 rounded-md px-1 py-0.5 text-start ${
-                      expandable ? "hover:bg-surface cursor-pointer" : "cursor-default"
-                    } ${s.done ? "text-muted-foreground" : "text-foreground"}`}
-                  >
-                    <StepIcon step={s} />
-                    <span className="min-w-0 flex-1 truncate">{stepLabel(s, steps, t)}</span>
-                    <span className="num shrink-0 tabular-nums text-[11.5px] text-muted-foreground/80">
-                      {seconds(ms)} {t("salesAssistant.trace.sec")}
-                    </span>
-                    {expandable && (
-                      <ChevronDown className={`h-3 w-3 shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`} />
-                    )}
-                  </button>
-                  {expandable && isOpen && (
-                    <div
-                      data-testid="assistant-trace-reasoning"
-                      dir="auto"
-                      className="ms-6 mt-1 mb-1.5 max-h-64 overflow-y-auto scroll-slim whitespace-pre-wrap break-words rounded-lg bg-surface px-2.5 py-2 text-[11.5px] leading-5 text-muted-foreground"
-                    >
-                      {s.reasoning}
-                      {s.reasoningCut ? <span className="block mt-1 italic">{t("salesAssistant.trace.cut")}</span> : null}
-                    </div>
-                  )}
-                </li>
-              );
-            })}
+            {steps.map((s) => (
+              <li key={s.id} data-testid="assistant-trace-step" data-kind={s.kind} data-done={s.done ? "true" : "false"}>
+                <div className={`flex w-full items-center gap-2 rounded-md px-1 py-0.5 text-start ${s.done ? "text-muted-foreground" : "text-foreground"}`}>
+                  <StepIcon step={s} />
+                  <span className="min-w-0 flex-1 truncate">{stepLabel(s, steps, t)}</span>
+                </div>
+              </li>
+            ))}
           </ul>
 
           {summary && (
             <div data-testid="assistant-trace-summary" className="pt-1.5 space-y-1">
-              <p className="num text-[11.5px] text-muted-foreground">
-                {t("salesAssistant.trace.split")
-                  .replace("{total}", seconds(summary.total_ms))
-                  .replace("{model}", seconds(summary.model_ms))
-                  .replace("{tools}", seconds(summary.tools_ms))
-                  .replace("{other}", seconds(summary.other_ms))}
-              </p>
               {Array.isArray(summary.reasons) && summary.reasons.length > 0 ? (
                 <div data-testid="assistant-trace-why">
                   <p className="text-[11.5px] font-medium text-foreground/80">{t("salesAssistant.trace.why")}</p>

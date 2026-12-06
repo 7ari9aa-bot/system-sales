@@ -1,10 +1,11 @@
 /** How to present an answer's measured timeline: each thinking round and each read, how long it
- *  took, what the model thought, and why the whole answer took what it took.
+ *  took, and why the whole answer took what it took.
  *
  *  The server appends events while the answer is written (backend chat/trace.py): a ``start`` when
- *  a round or a read begins and an ``end`` with its measured duration (and, for a round, the
- *  model's own thinking), joined here by ``id``, plus one ``summary`` at the end. Nothing here is
- *  estimated: a duration shows only once the server measured it, and an open step says so.
+ *  a round or a read begins and an ``end`` with its measured duration, joined here by ``id``,
+ *  plus one ``summary`` at the end. Nothing here is estimated: a duration shows only once the
+ *  server measured it, and an open step says so. The model's own thinking is never shown: the
+ *  server strips it before serialisation (issue #143), so no step here ever opens to it.
  *  Plain functions so the rules are testable without a browser.
  */
 
@@ -28,8 +29,6 @@ export function traceSteps(trace) {
       row.ms = Number.isFinite(ev.ms) ? ev.ms : null;
       row.ok = ev.ok !== false;
       if (ev.kind === "model") {
-        row.reasoning = typeof ev.reasoning === "string" && ev.reasoning.trim() ? ev.reasoning : null;
-        row.reasoningCut = ev.reasoning_cut === true;
         row.tokensOut = Number.isFinite(ev.tokens_out) ? ev.tokens_out : null;
         row.answered = ev.answered === true;
       }
@@ -74,7 +73,9 @@ export function stepLabel(step, steps, t) {
   return t("salesAssistant.trace.round").replace("{n}", String(n));
 }
 
-/** Whether a step has thinking the owner can open. */
-export function canOpen(step) {
-  return step.kind === "model" && step.done && !!step.reasoning;
+/** Whether a step has anything the owner can open. Nothing does: the server strips the model's
+ *  thinking before serialisation (issue #143), so a step shows its label and measured time and
+ *  nothing behind it. Kept as a function so the panel asks the question in one place. */
+export function canOpen(_step) {
+  return false;
 }

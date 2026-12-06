@@ -364,7 +364,12 @@ export function parseTranscriptFrame(data) {
   if (!text) return null;
   const role = payload.role === "assistant" ? "assistant" : payload.role === "user" ? "user" : null;
   if (!role) return null;
-  return { role, text };
+  // Interim captions are not messages: a partial line is only ever shown as a
+  // caption while the speaker is still talking, and the final frame (or the
+  // server's saved turn) is what lands in the thread. A frame with no status is
+  // a completed turn, the only kind the server sent before partials existed.
+  const status = payload.status === "partial" ? "partial" : "final";
+  return { role, text, status };
 }
 
 /** تذكرة الستريم: 60 ثانية، جلسة واحدة، وتتحوّل مرة واحدة على السيرفر. */
@@ -420,6 +425,12 @@ export async function startBrowserCall({
   const player = playerFactory();
   let socket = null;
   let stopped = false;
+  // Muted means the mic still runs but its chunks never leave the browser: the
+  // caller stays in the call and can unmute without re-asking for the mic.
+  let muted = false;
+  const setMuted = (next) => {
+    muted = Boolean(next);
+  };
 
   // المايك الأول وبعدين السوكت: الشاشة كانت بتقول "قناة الصوت: متصلة" والمايك لسه معلّق
   // على نافذة إذن المتصفح، فنفتح جلسة صوتية مدفوعة لشخص مستحيل يسمعه. لو الإذن مرفوض أو
@@ -427,6 +438,7 @@ export async function startBrowserCall({
   try {
     await mic.start(
       (chunk) => {
+        if (muted) return;
         if (socket && socket.readyState === 1) socket.send(chunk);
       },
       (level) => onLevel({ mic: level })
@@ -631,6 +643,10 @@ export async function startBrowserCall({
         get audio() {
           return { frames: audio.frames, bytes: audio.bytes };
         },
+        mute: setMuted,
+        get muted() {
+          return muted;
+        },
         interrupt: () => {
           try {
             player.stop();
@@ -677,6 +693,10 @@ export async function startBrowserCall({
     },
     get audio() {
       return { frames: audio.frames, bytes: audio.bytes };
+    },
+    mute: setMuted,
+    get muted() {
+      return muted;
     },
     interrupt: () => {
       // Barge-in: silence the speaker now, and tell the server to drop the rest

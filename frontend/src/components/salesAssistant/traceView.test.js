@@ -22,7 +22,9 @@ describe("traceSteps", () => {
   it("joins start and end by id, in order, and keeps an open step open", () => {
     const s = traceSteps([...model(1, 4000), ...tool(2, 300), ...model(3, null)]);
     expect(s.map((x) => [x.id, x.kind, x.done])).toEqual([[1, "model", true], [2, "tool", true], [3, "model", false]]);
-    expect(s[0].reasoning).toBe("think");
+    // the server strips the model's thinking before serialisation (issue #143): a step never
+    // carries it, even when the stored event had one
+    expect(s[0].reasoning).toBeUndefined();
     expect(s[1].step).toBe("بقرا المبيعات");
     expect(s[2].ms).toBeUndefined();
   });
@@ -31,10 +33,10 @@ describe("traceSteps", () => {
     expect(s.map((x) => x.id)).toEqual([1]);
     expect(traceSteps(undefined)).toEqual([]);
   });
-  it("a failed round is marked and empty thinking is none", () => {
+  it("a failed round is marked and no thinking is ever surfaced", () => {
     const [r] = traceSteps(model(1, 10, { ok: false, reasoning: "  " }));
     expect(r.ok).toBe(false);
-    expect(r.reasoning).toBeNull();
+    expect(r.reasoning).toBeUndefined();
     expect(canOpen(r)).toBe(false);
   });
 });
@@ -62,9 +64,9 @@ describe("labels", () => {
     const steps = traceSteps(tool(1, 5, null));
     expect(stepLabel(steps[0], steps, t)).toBe("قراءة");
   });
-  it("only a finished round with thinking opens", () => {
+  it("no step opens: the thinking is stripped server-side, so there is nothing behind a step", () => {
     const steps = traceSteps([...model(1, 5), ...model(2, null), ...tool(3, 1)]);
-    expect(steps.map(canOpen)).toEqual([true, false, false]);
+    expect(steps.map(canOpen)).toEqual([false, false, false]);
   });
   it("a read never opens even if the server sent a reasoning field on it", () => {
     const [r] = traceSteps([
@@ -74,11 +76,12 @@ describe("labels", () => {
     expect(r.reasoning).toBeUndefined();
     expect(canOpen(r)).toBe(false);
   });
-  it("a round that has not ended cannot open even if thinking arrived early", () => {
+  it("a finished round never opens even if the server sent thinking on it", () => {
     const [r] = traceSteps([
       { id: 1, kind: "model", phase: "start", purpose: "answer" },
       { id: 1, kind: "model", phase: "end", ms: 5, reasoning: "x" },
     ]);
-    expect(canOpen({ ...r, done: false })).toBe(false);
+    expect(r.reasoning).toBeUndefined();
+    expect(canOpen(r)).toBe(false);
   });
 });

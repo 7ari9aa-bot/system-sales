@@ -1,0 +1,91 @@
+/** Identity: the agent's name and its avatar.
+ *
+ *  The avatar is initials in a coloured tile — there is no avatar upload on the
+ *  server yet, so the page does not offer one it cannot store. Per-agent
+ *  language is not offered either: the backend has no field for it (the
+ *  personality validator drops unknown keys), so a language select here would
+ *  reset on every reload and the save check would wrongly report the whole
+ *  personality as unstored. If a per-agent language is wanted, it needs a
+ *  backend field first. The section says where dialect IS set instead (the AI
+ *  console), so an owner looking for language finds a pointer, not silence.
+ *
+ *  The name is a per-agent draft: switching tabs keeps what was typed. An
+ *  empty name cannot be saved — the Save button stays disabled and the field
+ *  says so, instead of silently restoring the old name.
+ */
+
+import React from "react";
+import { Link } from "react-router-dom";
+import { useT } from "@/lib/i18n";
+import AgentSection, { Field } from "./AgentSection";
+import { useAgentDraft } from "./useAgentDraft";
+
+function initials(name) {
+  const parts = (name || "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  return parts.slice(0, 2).map((p) => p[0]).join("").toUpperCase();
+}
+
+export default function IdentitySection({ agent, canSave, onSave, onDirtyChange }) {
+  const t = useT();
+  const [name, setName, dirty, markSaved] = useAgentDraft(agent?.id, () => agent?.name ?? "");
+
+  React.useEffect(() => {
+    onDirtyChange?.(agent?.id, "identity", dirty);
+  }, [agent?.id, dirty, onDirtyChange]);
+
+  const empty = !name.trim();
+  const save = async () => {
+    if (empty) throw new Error(t("agentSettings.identity.nameRequired"));
+    const result = await onSave({ name: name.trim() });
+    if (!result?.unstored?.length) markSaved();
+    return result;
+  };
+
+  return (
+    <AgentSection
+      testId="agent-identity"
+      title={t("agentSettings.sections.identity")}
+      desc={t("agentSettings.identity.desc")}
+      canSave={canSave}
+      onSave={save}
+      saveDisabled={!canSave || empty}
+      dirty={dirty}
+    >
+      <div className="flex items-center gap-3">
+        <span
+          aria-hidden
+          className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-primary/10 font-display text-[18px] font-semibold text-primary"
+        >
+          {initials(name)}
+        </span>
+        <p className="text-[12.5px] text-muted-foreground">{t("agentSettings.identity.avatarHint")}</p>
+      </div>
+      <Field
+        label={t("agentSettings.identity.name")}
+        hint={t("agentSettings.identity.nameHint")}
+        htmlFor="agent-name"
+      >
+        <input
+          id="agent-name"
+          type="text"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          maxLength={255}
+          className="w-full max-w-md rounded-lg border border-border bg-background px-3 py-2 text-[13.5px] outline-none focus:border-primary/40"
+        />
+        {empty ? (
+          <p role="alert" className="mt-1 text-[12px] text-destructive">
+            {t("agentSettings.identity.nameRequired")}
+          </p>
+        ) : null}
+      </Field>
+      <p className="text-[12.5px] leading-6 text-muted-foreground">
+        {t("agentSettings.identity.dialectNote")}{" "}
+        <Link to="/settings/ai" className="font-medium text-primary hover:underline">
+          {t("settings.agents.goToConsole")}
+        </Link>
+      </p>
+    </AgentSection>
+  );
+}

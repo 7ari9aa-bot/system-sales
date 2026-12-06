@@ -20,6 +20,11 @@ from dataclasses import dataclass
 class Presentation(enum.StrEnum):
     FEMININE = "feminine"
     MASCULINE = "masculine"
+    # The provider documents no gender for this voice, or documents it as
+    # usable either way — so no gender-agreement instruction is emitted for it
+    # and nothing is guessed. Forcing a binary here is what made a voice sound
+    # one gender and speak another.
+    NEUTRAL = "neutral"
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,7 +39,26 @@ class VoiceOption:
 
 
 # The published GPT-Live voices. ``marin`` is the documented default and is listed first so a shop
-# with no preference gets the voice OpenAI itself falls back to.
+# with no preference gets the voice OpenAI itself falls back to. The nine Realtime-era names
+# (alloy, ash, ballad, cedar, coral, echo, sage, shimmer, verse) are real GPT-Live 1.1 voices
+# too — 38 in total. ChatGPT-app names (Arbor, Breeze, …) are NOT API voices and are never added.
+#
+# Presentation for the nine, verified 2026-12-05 against the provider's own docs — OpenAI's
+# GPT-Live voice table lists a Presentation only for the 21 newer voices, and the current
+# text-to-speech guide lists the 13 names with no gender at all, so the nine are NOT in any
+# provider table. What the provider DOES document:
+#   * echo — masculine, shimmer — feminine: OpenAI's older TTS character table
+#     ("Resonant and clear; masculine presentation" / "Bright and cheerful; feminine
+#     presentation"), corroborated by every secondary source checked.
+#   * coral — feminine: no OpenAI gender label, but unanimous across independent
+#     secondary sources (female in every voice table checked, no dissent).
+#   * cedar — masculine: uncontested in the sources that list it (one source; noted).
+#   * alloy — neutral: OpenAI's older TTS table says "Neutral and balanced; works as
+#     masculine or feminine".
+#   * ash, ballad, sage, verse — neutral: the provider documents nothing and the
+#     secondary sources CONFLICT (ash: neutral vs male; ballad: female vs male;
+#     sage: neutral vs female; verse: neutral vs male). Guessing a binary here is
+#     exactly the bug below, so they stay neutral until OpenAI documents one.
 VOICE_CATALOG: tuple[VoiceOption, ...] = (
     VoiceOption("marin", "English", "Neutral", Presentation.FEMININE, "Marin"),
     VoiceOption("gleam", "English", "North American", Presentation.FEMININE, "Gleam"),
@@ -65,6 +89,15 @@ VOICE_CATALOG: tuple[VoiceOption, ...] = (
     VoiceOption("harema", "Japanese", "Neutral", Presentation.FEMININE, "Harema"),
     VoiceOption("shida", "Japanese", "Neutral", Presentation.MASCULINE, "Shida"),
     VoiceOption("noeul", "Korean", "Neutral", Presentation.FEMININE, "Noeul"),
+    VoiceOption("alloy", "English", "Neutral", Presentation.NEUTRAL, "Alloy"),
+    VoiceOption("ash", "English", "Neutral", Presentation.NEUTRAL, "Ash"),
+    VoiceOption("ballad", "English", "Neutral", Presentation.NEUTRAL, "Ballad"),
+    VoiceOption("cedar", "English", "Neutral", Presentation.MASCULINE, "Cedar"),
+    VoiceOption("coral", "English", "Neutral", Presentation.FEMININE, "Coral"),
+    VoiceOption("echo", "English", "Neutral", Presentation.MASCULINE, "Echo"),
+    VoiceOption("sage", "English", "Neutral", Presentation.NEUTRAL, "Sage"),
+    VoiceOption("shimmer", "English", "Neutral", Presentation.FEMININE, "Shimmer"),
+    VoiceOption("verse", "English", "Neutral", Presentation.NEUTRAL, "Verse"),
 )
 
 VOICES_BY_ID: dict[str, VoiceOption] = {voice.voice_id: voice for voice in VOICE_CATALOG}
@@ -112,10 +145,40 @@ VOICE_ROLE_INSTRUCTIONS = (
 
 #: The first thing the caller hears. A silent open reads as a broken call, so the model is told to
 #: greet with one short sentence and then wait: the greeting is generated, never a stored line.
+#: Two forms: the greeting tells the model what to SAY about itself ("I'm ready"), so the
+#: masculine default would contradict the feminine gender line above — a feminine voice was
+#: literally instructed to say "أنا جاهز". The form follows the voice's presentation; neutral
+#: voices take the masculine default, the same as the model does unguided.
 VOICE_GREETING_INSTRUCTIONS = (
     "أول ما المكالمة تفتح سلّم على صاحب المحل بجملة واحدة قصيرة، باسم المحل لو عندك، "
     "وقوله إنك جاهز، وبعدها استنى سؤاله من غير ما تكمّل كلام من عندك."
 )
+VOICE_GREETING_INSTRUCTIONS_FEMININE = (
+    "أول ما المكالمة تفتح سلّمي على صاحب المحل بجملة واحدة قصيرة، باسم المحل لو عندك، "
+    "وقوليله إنك جاهزة، وبعدها استني سؤاله من غير ما تكمّلي كلام من عندك."
+)
+
+#: Grammatical gender agreement, per the selected voice's presentation — the fix for the live
+#: bug where a feminine voice spoke in masculine Arabic forms ("صيغة ولد"). Arabic marks the
+#: speaker's gender on adjectives and verbs about itself (جاهزة/جاهز، سعيدة/سعيد)، and the model
+#: defaults to masculine when nothing says otherwise, so the voice's gender has to be an
+#: instruction, not a hope. The line rides right after the personality block so it governs the
+#: personality's own self-reference too (nickname, tone, "I" statements), not just the fixed
+#: greeting lines. Neutral voices get no line: the provider documents no gender for them and
+#: guessing one is the same bug in the other direction. English needs none — it has no gendered
+#: adjectives — so this is emitted only for Arabic calls.
+GENDER_INSTRUCTIONS: dict[Presentation, str] = {
+    Presentation.FEMININE: (
+        "الصوت اللي بتتكلم بيه صوت ست، فاتكلم بصيغة المؤنث دايماً في كل جملة بتقولها عن نفسك — "
+        "بما فيها اسمك وشخصيتك اللي فوق: قول «أنا جاهزة» مش «أنا جاهز»، و«سعيدة أساعدك» مش "
+        "«سعيد أساعدك»، و«أقدر أجيبلك» بصيغة المؤنث. متستخدمش صيغة المذكر عن نفسك أبداً."
+    ),
+    Presentation.MASCULINE: (
+        "الصوت اللي بتتكلم بيه صوت راجل، فاتكلم بصيغة المذكر دايماً في كل جملة بتقولها عن نفسك — "
+        "بما فيها اسمك وشخصيتك اللي فوق: قول «أنا جاهز» مش «أنا جاهزة»، و«سعيد أساعدك» مش "
+        "«سعيدة أساعدك». متستخدمش صيغة المؤنث عن نفسك أبداً."
+    ),
+}
 
 DIALECT_INSTRUCTIONS: dict[ArabicDialect, str] = {
     ArabicDialect.EGYPTIAN: (
@@ -154,6 +217,10 @@ class ShopVoiceSettings:
     voice_id: str | None = None
     presentation: Presentation | None = None
     shop_name: str = ""
+    # The agent's composed personality block (``ai.personality.render_personality_block``) —
+    # the SAME block the text runtime composes, so voice and chat share one personality.
+    # Empty when the agent has neither a structured personality nor a legacy prompt.
+    personality_block: str = ""
 
     def normalised_country(self) -> str:
         return self.country_code.strip().upper()
@@ -204,7 +271,20 @@ def resolve_voice_profile(settings: ShopVoiceSettings) -> VoiceProfile:
     native = voice.language.strip().lower() == _language_name(language)
 
     parts: list[str] = []
+    # One personality for voice and text: the agent's composed block (structured
+    # personality + legacy prompt) rides first, exactly as the text runtime
+    # composes it — the old dialect-only block is gone as the sole persona.
+    if settings.personality_block.strip():
+        parts.append(settings.personality_block.strip())
     if language == "ar" and dialect is not None:
+        # Gender agreement for the selected voice's presentation (live bug,
+        # 2026-12-05): a feminine voice must speak feminine forms and a masculine
+        # voice masculine ones. It rides right after the personality block so it
+        # governs the personality's self-reference too. Neutral voices get no
+        # line — nothing is guessed about a voice the provider leaves ungendered.
+        gender_line = GENDER_INSTRUCTIONS.get(voice.presentation)
+        if gender_line:
+            parts.append(gender_line)
         # What the call is FOR, before how it sounds. Measured on the live gateway: with only a
         # dialect line the model opened the call in silence and waited, so a caller who pressed
         # «اتكلم معايا» and said nothing heard nothing and read the call as broken. It also had no
@@ -224,7 +304,13 @@ def resolve_voice_profile(settings: ShopVoiceSettings) -> VoiceProfile:
     if settings.shop_name.strip():
         parts.append(f"اسم المحل: {settings.shop_name.strip()}.")
     if language == "ar" and dialect is not None:
-        parts.append(VOICE_GREETING_INSTRUCTIONS)
+        # The greeting tells the model what to say about itself, so its form
+        # follows the voice's presentation too — the masculine default told a
+        # feminine voice to open with "أنا جاهز".
+        if voice.presentation is Presentation.FEMININE:
+            parts.append(VOICE_GREETING_INSTRUCTIONS_FEMININE)
+        else:
+            parts.append(VOICE_GREETING_INSTRUCTIONS)
     return VoiceProfile(
         voice_id=voice.voice_id,
         language=language,
@@ -257,7 +343,7 @@ def _language_name(code: str) -> str:
     }.get(code, code)
 
 
-async def shop_voice_settings(session, tenant_id) -> ShopVoiceSettings:
+async def shop_voice_settings(session, tenant_id, agent_id=None) -> ShopVoiceSettings:
     """What the shop already knows about itself, read once when a call opens.
 
     The profile used to be built nowhere in production: the resolver and its tests existed, but no
@@ -266,6 +352,12 @@ async def shop_voice_settings(session, tenant_id) -> ShopVoiceSettings:
     (what the caller hears it call itself), its country (which dialect), and the dialect the owner
     chose. A shop with no row, or a dialect string the catalog does not list, still gets a profile
     rather than an empty prompt — a call without a persona is the bug, not the fallback.
+
+    The voice and the personality come from the AGENT row (``agent_id`` when the caller
+    resolved one from the session's thread, else the tenant's ``sales_intelligence``
+    agent — the merchant assistant the browser call speaks as). An unknown stored
+    ``voice_id`` is left as-is here: ``_pick_voice`` raises on it and the caller
+    falls back to the default profile, so a stale voice can never break a call.
     """
     import uuid as _uuid
 
@@ -285,11 +377,33 @@ async def shop_voice_settings(session, tenant_id) -> ShopVoiceSettings:
             dialect = ArabicDialect(raw)
         except ValueError:
             dialect = None
+    voice_id: str | None = None
+    personality_block = ""
+    try:
+        from app.modules.ai.models import Agent
+        from app.modules.ai.personality import render_personality_block
+
+        agent_stmt = sa_select(Agent).where(Agent.tenant_id == _uuid.UUID(str(tenant_id)))
+        if agent_id is not None:
+            agent_stmt = agent_stmt.where(Agent.id == _uuid.UUID(str(agent_id)))
+        else:
+            agent_stmt = agent_stmt.where(Agent.kind == "sales_intelligence")
+        agent = (await session.execute(agent_stmt)).scalar_one_or_none()
+        if agent is not None:
+            voice_id = (getattr(agent, "voice_id", None) or "").strip() or None
+            personality_block = render_personality_block(
+                getattr(agent, "personality", None),
+                getattr(agent, "persona_prompt", None),
+            )
+    except Exception:  # noqa: BLE001 — a voice/personality read must never block the call
+        voice_id, personality_block = None, ""
     return ShopVoiceSettings(
         country_code=getattr(tenant, "country_code", None) or "EG",
         language=(getattr(tenant, "language", None) or "ar"),
         dialect=dialect,
+        voice_id=voice_id,
         shop_name=(tenant.name or "").strip(),
+        personality_block=personality_block,
     )
 
 

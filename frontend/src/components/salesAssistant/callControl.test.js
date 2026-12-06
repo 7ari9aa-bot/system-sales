@@ -83,16 +83,23 @@ describe("callControl", () => {
 describe("the composer shows the call button", () => {
   it("renders a real call control beside dictation", async () => {
     const Composer = (await import("./Composer")).default;
+    const VoiceProvider = (await import("@/voice/VoiceProvider")).default;
     const html = renderToStaticMarkup(
       React.createElement(
         I18nProvider,
         null,
-        React.createElement(Composer, { value: "", onChange() {}, onSend() {}, disabled: false, error: null }),
+        React.createElement(
+          VoiceProvider,
+          null,
+          React.createElement(Composer, { value: "", onChange() {}, onSend() {}, disabled: false, error: null }),
+        ),
       ),
     );
 
     expect(html).toContain('data-testid="assistant-call"');
-  });
+    // The provider chain (VoiceScreen, orb, floating pill) is a heavy import on
+    // this small box; the 5s default is not enough to load it.
+  }, 30_000);
 
   it("interrupt silences the call without ending it", async () => {
     const handle = { stop: vi.fn(), interrupt: vi.fn(), state: STREAM_STATE.LIVE };

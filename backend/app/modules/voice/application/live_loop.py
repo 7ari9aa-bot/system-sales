@@ -17,7 +17,7 @@ import asyncio
 import contextlib
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from app.modules.voice.application.client_delegation import DELEGATION_CREATED
@@ -100,12 +100,17 @@ class LiveCallLoop:
         *,
         audio_sink: Callable[[bytes], None],
         transcript_provider: Callable[[], str] | None = None,
+        on_partial_transcript: Callable[[str, str], Awaitable[None]] | None = None,
     ) -> None:
         self._provider = provider
         self._delegations = delegations
         self._audio_sink = audio_sink
         self._transcripts = TranscriptBuffer()
         self._transcript_provider = transcript_provider
+        # Interim captions for the browser: (role, text) per fragment. Partials are
+        # display-only — they never reach transcript_sync, which stays the ONLY
+        # writer of final turns. A slow or failing callback must never stall audio.
+        self._on_partial_transcript = on_partial_transcript
         self._voice_session_id: str | None = None
         self._provider_session: str | None = None
         self._closed = False
@@ -190,6 +195,16 @@ class LiveCallLoop:
     def handed_off(self) -> bool:
         return self._handed_off
 
+    async def _emit_partial(self, role: str, text: str) -> None:
+        """Forward one interim caption. Never raises: a caption must not stall audio."""
+        callback = self._on_partial_transcript
+        if callback is None or not text:
+            return
+        try:
+            await callback(role, text)
+        except Exception:  # noqa: BLE001 — the call matters more than the caption
+            logger.debug("voice.partial_transcript_failed role=%s", role, exc_info=True)
+
     async def push_audio(self, pcm: bytes) -> None:
         """Send caller audio. A closed call accepts nothing: silence is not a frame.
 
@@ -234,6 +249,9 @@ class LiveCallLoop:
             delta = event.get("delta")
             if isinstance(delta, str) and delta:
                 self._transcripts.append(delta)
+                # Live caption: the browser shows the words while they are spoken,
+                # not only when the turn completes. A partial is never a turn.
+                await self._emit_partial("user", delta)
                 # The caller talking again is a new turn: the speaker comes back - unless the
                 # call was handed to a person, where coming back is exactly the failure.
                 if not self._handed_off:
@@ -242,6 +260,15 @@ class LiveCallLoop:
             return "ignored"
 
         if kind == OUTPUT_TRANSCRIPT_DELTA:
+            # The model's spoken words, captioned live. The stored answer is still the
+            # text turn the delegation runs — this caption is display-only, never
+            # written to the thread. Without a caption listener the frame is still
+            # "ignored", exactly as before: the model's words are never fed back
+            # to it as the question, and nothing else reads them here.
+            delta = event.get("delta")
+            if isinstance(delta, str) and delta and self._on_partial_transcript is not None:
+                await self._emit_partial("assistant", delta)
+                return self._count("transcript")
             return "ignored"
 
         if kind == SESSION_CLOSED:

@@ -5,8 +5,7 @@
 
 import React from "react";
 import Markdown from "react-markdown";
-import { Check, Copy, RotateCcw } from "lucide-react";
-import { Badge } from "@/components/dashboard/ui";
+import { Check, Copy, Mic, RotateCcw } from "lucide-react";
 import Logo from "@/components/dashboard/Logo";
 import BlockRenderer from "@/components/salesAssistant/BlockRenderer";
 import TracePanel from "@/components/salesAssistant/TracePanel";
@@ -14,6 +13,38 @@ import { traceSteps } from "@/components/salesAssistant/traceView";
 import { generatingRow, stepsOf, withoutUnfinished } from "@/components/salesAssistant/progressSteps";
 import { useFormatters } from "@/lib/dates";
 import { useT } from "@/lib/i18n";
+import { memoryUpdatedOf } from "@/lib/agentSettings";
+
+/** A failed turn in the owner's words, not the raw error code: `run_failed`
+ *  is the only code the server produces, and anything else falls back to the
+ *  same plain line instead of a snake_case badge. */
+export function turnErrorText(code, t) {
+  if (typeof code === "string" && code) {
+    return t(`salesAssistant.turnError.${code}`, t("salesAssistant.turnError.unknown"));
+  }
+  return t("salesAssistant.turnError.run_failed");
+}
+
+/** Lines of a finished call the server never saved into the thread. A line
+ *  counts as saved when a message in the thread carries the same role and
+ *  text; everything else stays on screen marked "not saved" instead of
+ *  vanishing when the call ends. */
+export function unsavedLiveLines(lines, messages) {
+  const saved = new Set(
+    (Array.isArray(messages) ? messages : []).map((m) => {
+      const text =
+        m?.structured_content?.find?.((b) => b?.type === "text")?.body ?? m?.content ?? "";
+      return `${m?.role ?? ""}:${typeof text === "string" ? text.trim() : ""}`;
+    }),
+  );
+  return (Array.isArray(lines) ? lines : []).filter(
+    (line) =>
+      line &&
+      typeof line.text === "string" &&
+      line.text.trim() &&
+      !saved.has(`${line.role === "assistant" ? "assistant" : "user"}:${line.text.trim()}`),
+  );
+}
 
 function CopyButton({ text }) {
   const t = useT();
@@ -93,7 +124,7 @@ function Thinking({ steps = [], trace = null }) {
   );
 }
 
-export default function MessageList({ messages, outgoing, pending, streaming, onRetry }) {
+export default function MessageList({ messages, outgoing, pending, streaming, onRetry, liveTranscript = null, memoryNotices = {} }) {
   const t = useT();
   const { ago } = useFormatters();
   // The answer the server is still writing is drawn ONCE, by the wait indicator, with the steps the
@@ -134,6 +165,10 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
         const isStreaming = m.status === "streaming" && !!m.content;
         const isGenerating = !isStreaming && (m.status === "generating" || m.status === "pending");
         const isFailed = m.status === "failed";
+        const isVoice = m.modality === "live_voice";
+        // The turn's memory notice: carried on the message itself when the server
+        // returns it, or captured from the turn response by the page.
+        const memoryItems = memoryUpdatedOf(m).length > 0 ? memoryUpdatedOf(m) : (memoryNotices?.[m.id] ?? []);
         const textBody =
           m.structured_content?.find?.((b) => b?.type === "text")?.body ?? m.content ?? "";
         return (
@@ -166,7 +201,9 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
                   <Thinking steps={m.steps ?? []} trace={m.trace ?? null} />
                 ) : isFailed ? (
                   <div className="space-y-2.5">
-                    <Badge tone="destructive">{m.error_code || "run_failed"}</Badge>
+                    <p data-testid="assistant-turn-error" className="text-[12.5px] leading-6 text-destructive">
+                      {turnErrorText(m.error_code, t)}
+                    </p>
                     <div>
                       <button
                         type="button"
@@ -197,12 +234,42 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
                       {textBody}
                     </Markdown>
                     <BlockRenderer blocks={m.structured_content} />
+                    {isVoice ? (
+                      <p data-testid="assistant-voice-note" className="text-[11px] text-muted-foreground/80">
+                        {t("salesAssistant.transcriptNote")}
+                      </p>
+                    ) : null}
+                    {memoryItems.length > 0 ? (
+                      <div
+                        data-testid="assistant-memory-updated"
+                        className="flex items-start gap-2 rounded-xl bg-primary/5 px-3 py-2 text-[12px] leading-6 text-foreground/80"
+                      >
+                        <span aria-hidden className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+                        <span>
+                          <span className="font-medium">{t("salesAssistant.memoryUpdated")}</span>
+                          {memoryItems.map((item) => (
+                            <span key={item.id} className="block text-muted-foreground">
+                              {item.content}
+                            </span>
+                          ))}
+                        </span>
+                      </div>
+                    ) : null}
                   </div>
                 )}
               </div>
               {!isGenerating && (
                 <div className={`mt-1 flex items-center gap-2 px-1 ${isUser ? "justify-end" : ""}`}>
                   <span className="text-[10.5px] text-muted-foreground/70">{ago(m.created_at)}</span>
+                  {isVoice ? (
+                    <span
+                      data-testid="assistant-voice-marker"
+                      className="inline-flex items-center gap-1 rounded-md bg-surface px-1.5 py-0.5 text-[10.5px] font-medium text-muted-foreground"
+                    >
+                      <Mic className="h-3 w-3" />
+                      {t("salesAssistant.voiceMarker")}
+                    </span>
+                  ) : null}
                   {!isUser && !isFailed && textBody ? <CopyButton text={textBody} /> : null}
                 </div>
               )}
@@ -210,6 +277,66 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
           </div>
         );
       })}
+      {liveTranscript?.lines?.length || liveTranscript?.interim ? (
+        <div data-testid="assistant-live-transcript" aria-live="polite" className="space-y-6">
+          {liveTranscript.unsaved ? (
+            <p data-testid="assistant-live-unsaved" className="text-[12px] font-medium text-warning">
+              {t("salesAssistant.liveNotSaved")}
+            </p>
+          ) : null}
+          {(liveTranscript.lines ?? []).map((line, i) => {
+            const lineIsUser = line.role === "user";
+            return (
+              <div
+                key={`live-${i}`}
+                data-testid="assistant-live-line"
+                className={`flex gap-3 animate-fade-in ${lineIsUser ? "justify-end" : "justify-start"}`}
+              >
+                {!lineIsUser && (
+                  <span className="mt-1 shrink-0">
+                    <Logo size={28} />
+                  </span>
+                )}
+                <div className={lineIsUser ? "flex min-w-0 max-w-[85%] flex-col items-end" : "min-w-0 flex-1"}>
+                  <div
+                    className={
+                      lineIsUser
+                        ? "rounded-3xl bg-surface px-4 py-2.5 text-foreground"
+                        : "min-w-0 py-1"
+                    }
+                  >
+                    <p className="text-[13.5px] leading-6 whitespace-pre-wrap break-words">{line.text}</p>
+                  </div>
+                  <div className={`mt-1 flex items-center gap-2 px-1 ${lineIsUser ? "justify-end" : ""}`}>
+                    <span className="inline-flex items-center gap-1 rounded-md bg-surface px-1.5 py-0.5 text-[10.5px] font-medium text-muted-foreground">
+                      <Mic className="h-3 w-3" />
+                      {t("salesAssistant.voiceMarker")}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+          {liveTranscript.interim ? (
+            <div
+              data-testid="assistant-live-interim"
+              role="status"
+              aria-label={t("salesAssistant.liveInterim")}
+              className={`flex gap-3 opacity-60 ${liveTranscript.interim.role === "user" ? "justify-end" : "justify-start"}`}
+            >
+              <div className="max-w-[85%]">
+                <p className="mb-1 flex items-center gap-1 px-1 text-[11px] text-muted-foreground">
+                  <Mic className="h-3 w-3" />
+                  {t("salesAssistant.liveInterim")}
+                </p>
+                <p className="rounded-3xl bg-surface px-4 py-2.5 text-[13.5px] leading-6 whitespace-pre-wrap break-words">
+                  {liveTranscript.interim.text}
+                </p>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

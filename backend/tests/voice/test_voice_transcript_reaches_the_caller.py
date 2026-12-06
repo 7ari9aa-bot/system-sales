@@ -85,7 +85,7 @@ def _wire(monkeypatch, captured: dict):
         captured.update(kwargs)
         return _Call()
 
-    async def _config(_tenant_id):
+    async def _config(_tenant_id, session_id=None):
         return {}
 
     async def _noop(_session_id):

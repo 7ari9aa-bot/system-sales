@@ -32,11 +32,12 @@ contract restates what the code already sends instead of re-parsing it.
 
 from __future__ import annotations
 
+from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
 # ------------------------------------------------------------------------ money
 
@@ -126,7 +127,49 @@ class AgentCreateRequest(BaseModel):
     model: str | None = Field(default=None, max_length=127)
     system_prompt: str | None = None
     persona_prompt: str | None = None
+    personality: dict[str, Any] | None = None
+    voice_id: str | None = Field(default=None, max_length=64)
+    voice_settings: dict[str, Any] | None = None
+    autonomy: dict[str, Any] | None = None
+    memory_auto_save: bool | None = None
+    handoff_rules: str | None = None
+    channels: list[str] | None = None
     description: str | None = None
+
+    @field_validator("personality", mode="before")
+    @classmethod
+    def _validate_personality(cls, value):
+        from app.modules.ai.personality import validate_personality
+
+        return validate_personality(value)
+
+    @field_validator("voice_settings", mode="before")
+    @classmethod
+    def _validate_voice_settings(cls, value):
+        from app.modules.ai.personality import validate_voice_settings
+
+        return validate_voice_settings(value)
+
+    @field_validator("autonomy", mode="before")
+    @classmethod
+    def _validate_autonomy(cls, value):
+        from app.modules.ai.personality import validate_autonomy
+
+        return validate_autonomy(value)
+
+    @field_validator("handoff_rules", mode="before")
+    @classmethod
+    def _validate_handoff_rules(cls, value):
+        from app.modules.ai.personality import validate_handoff_rules
+
+        return validate_handoff_rules(value)
+
+    @field_validator("channels", mode="before")
+    @classmethod
+    def _validate_channels(cls, value):
+        from app.modules.ai.personality import validate_channels
+
+        return validate_channels(value)
 
 
 class AgentUpdateRequest(BaseModel):
@@ -143,10 +186,62 @@ class AgentUpdateRequest(BaseModel):
     model: str | None = Field(default=None, max_length=127)
     system_prompt: str | None = Field(default=None, min_length=1)
     persona_prompt: str | None = Field(default=None, min_length=1)
+    # Structured personality (JSONB), per-agent voice, voice behaviour, reply-agent
+    # autonomy. ``voice_id`` is shape-checked here only: the GPT-Live catalog lives
+    # in the voice module, and ai must not import voice (module-boundary ratchet).
+    # The catalog check happens in ``routers/agents.py`` (function-scoped import)
+    # at create/PATCH time; the session-open fallback in
+    # ``voice/routers/sessions.py`` is only the defense in depth for rows
+    # written before that check.
+    personality: dict[str, Any] | None = None
+    voice_id: str | None = Field(default=None, max_length=64)
+    voice_settings: dict[str, Any] | None = None
+    autonomy: dict[str, Any] | None = None
+    # Agent Settings follow-ups: per-agent memory auto-save (None = inherit the
+    # tenant toggle), handoff rules text, channels the agent replies on
+    # (None/empty = all). Validated in personality.py.
+    memory_auto_save: bool | None = None
+    handoff_rules: str | None = None
+    channels: list[str] | None = None
     description: str | None = None
     is_active: bool | None = None
     # NOTE: kind is intentionally excluded - immutable architectural property
     # set at creation. Mutating would bypass tool authorization (ADR-060).
+
+    @field_validator("personality", mode="before")
+    @classmethod
+    def _validate_personality(cls, value):
+        from app.modules.ai.personality import validate_personality
+
+        return validate_personality(value)
+
+    @field_validator("voice_settings", mode="before")
+    @classmethod
+    def _validate_voice_settings(cls, value):
+        from app.modules.ai.personality import validate_voice_settings
+
+        return validate_voice_settings(value)
+
+    @field_validator("autonomy", mode="before")
+    @classmethod
+    def _validate_autonomy(cls, value):
+        from app.modules.ai.personality import validate_autonomy
+
+        return validate_autonomy(value)
+
+    @field_validator("handoff_rules", mode="before")
+    @classmethod
+    def _validate_handoff_rules(cls, value):
+        from app.modules.ai.personality import validate_handoff_rules
+
+        return validate_handoff_rules(value)
+
+    @field_validator("channels", mode="before")
+    @classmethod
+    def _validate_channels(cls, value):
+        from app.modules.ai.personality import validate_channels
+
+        return validate_channels(value)
 
 
 class AgentDetailOut(BaseModel):
@@ -164,6 +259,13 @@ class AgentDetailOut(BaseModel):
     model: str | None = None
     system_prompt: str | None = None
     persona_prompt: str | None = None
+    personality: dict[str, Any] = Field(default_factory=dict)
+    voice_id: str | None = None
+    voice_settings: dict[str, Any] = Field(default_factory=dict)
+    autonomy: dict[str, Any] = Field(default_factory=dict)
+    memory_auto_save: bool | None = None
+    handoff_rules: str | None = None
+    channels: list[str] | None = None
     is_active: bool
     version: int
 
@@ -193,12 +295,19 @@ class AgentVersionOut(BaseModel):
     status: str
     system_prompt: str | None = None
     persona_prompt: str | None = None
+    personality: dict[str, Any] = Field(default_factory=dict)
+    voice_id: str | None = None
+    voice_settings: dict[str, Any] = Field(default_factory=dict)
+    autonomy: dict[str, Any] = Field(default_factory=dict)
+    memory_auto_save: bool | None = None
+    handoff_rules: str | None = None
+    channels: list[str] | None = None
     model: str | None = None
     temperature: float | None = None
     max_output_tokens: int | None = None
     run_limits: dict[str, Any]
     tool_policy: dict[str, Any]
-    published_at: str | None = None
+    published_at: datetime | None = None
     published_by: UUID | None = None
 
 

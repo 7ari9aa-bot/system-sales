@@ -145,7 +145,7 @@ async def test_the_caller_is_told_when_the_cap_ends_the_call(monkeypatch) -> Non
     async def _factory(**_kwargs):
         return call
 
-    async def _config(_tenant_id):
+    async def _config(_tenant_id, session_id=None):
         return {}
 
     async def _noop(_session_id):

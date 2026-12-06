@@ -10,7 +10,7 @@ import { seconds } from "./traceView";
 
 const RANGES = [1, 7, 30];
 
-export default function TimingPanel({ onClose }) {
+export default function TimingPanel({ onClose = null }) {
   const t = useT();
   const [days, setDays] = React.useState(7);
   const q = useQuery({
@@ -23,9 +23,11 @@ export default function TimingPanel({ onClose }) {
       <div className="flex items-center gap-2 border-b border-border px-4 py-3">
         <Gauge className="h-4 w-4 text-primary" />
         <h2 className="flex-1 text-[14px] font-semibold">{t("salesAssistant.timing.title")}</h2>
-        <button type="button" onClick={onClose} aria-label={t("memory.close")} className="rounded-lg p-1.5 text-muted-foreground hover:bg-surface">
-          <X className="h-4 w-4" />
-        </button>
+        {onClose ? (
+          <button type="button" onClick={onClose} aria-label={t("memory.close")} className="rounded-lg p-1.5 text-muted-foreground hover:bg-surface">
+            <X className="h-4 w-4" />
+          </button>
+        ) : null}
       </div>
       <div className="flex gap-1 px-4 pt-3">
         {RANGES.map((n) => (

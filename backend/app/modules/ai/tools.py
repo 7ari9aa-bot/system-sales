@@ -91,6 +91,22 @@ def register_tool(spec: ToolSpec, *, allow_override: bool = False) -> ToolSpec:
             f"Duplicate tool registration forbidden: tool '{spec.name}' is already "
             "registered with a different specification"
         )
+    # Fail-closed at registration: a money-named tool must be marked HIGH (the
+    # runtime then requires approval unconditionally) or listed in
+    # MONEY_ACTION_TOOLS (the runtime then gates it on the agent's autonomy,
+    # Confirm-first by default). Registering it LOW/MEDIUM with no entry would
+    # let the next run execute a money action inline — refuse loudly at
+    # startup instead of silently at runtime.
+    if (
+        spec.name not in MONEY_ACTION_TOOLS
+        and spec.risk_level != "HIGH"
+        and _money_action_for_tool(spec.name) is not None
+    ):
+        raise ValueError(
+            f"Money tool '{spec.name}' must be registered HIGH or listed in "
+            "MONEY_ACTION_TOOLS — a LOW/MEDIUM money tool would run inline "
+            "without approval"
+        )
     TOOLS[spec.name] = spec
     return spec
 
@@ -99,7 +115,117 @@ def get_tool(name: str) -> ToolSpec | None:
     return TOOLS.get(name)
 
 
-async def requires_approval(spec: ToolSpec, context: dict | None = None) -> bool:
+#: Money-action tools, by registered name → autonomy action. Empty today: the customer
+#: agent's tools are read-only plus handover, so no money tool exists to list. The
+#: mapping is the enforcement registry for the day one is added: a money tool's
+#: author registers its action here (or marks the tool HIGH), and the runtime
+#: gate below treats the entry as the money action.
+#:
+#: Fail-closed design (round-2 fix-up, HAMED-confirmed Confirm-first default):
+#: the runtime gate must never silently run a money action inline. It classifies
+#: a tool three ways, in order — registered money action, token-aware name
+#: pattern (the backstop for a future tool nobody registered yet), and the
+#: ``risk_level`` contract (HIGH = mutates business state). :func:`register_tool`
+#: additionally refuses to register a money-named tool as LOW/MEDIUM unless it
+#: is in this registry, so a future money tool fails loudly at startup instead
+#: of silently running inline. The name pattern is a heuristic backstop, not
+#: the primary control — the registry and the risk level are.
+MONEY_ACTION_TOOLS: dict[str, str] = {}
+
+#: Token sets that name a money action, as snake_case tokens that must ALL be
+#: present. Token-aware, not substring: ``address_lookup`` carries the token
+#: ``address`` but no money verb, so it is NOT a money tool, while
+#: ``apply_discount`` and ``issue_credit`` are. The ``_INFORMATIONAL_TOKENS``
+#: carve-out below keeps read-only lookups (``discount_info``,
+#: ``refund_policy``) out of the net.
+_MONEY_ACTION_PATTERNS: tuple[tuple[frozenset[str], str], ...] = (
+    (frozenset({"refund"}), "refund"),
+    (frozenset({"coupon"}), "discount"),
+    (frozenset({"credit"}), "refund"),
+    (frozenset({"gift", "card"}), "refund"),
+    (frozenset({"void"}), "order_change"),
+    (frozenset({"charge"}), "refund"),
+    (frozenset({"exchange"}), "order_change"),
+    (frozenset({"return", "order"}), "order_change"),
+    (frozenset({"price", "override"}), "discount"),
+    (frozenset({"cancel", "order"}), "order_change"),
+    (frozenset({"change", "order"}), "order_change"),
+    (frozenset({"update", "order"}), "order_change"),
+    (frozenset({"modify", "order"}), "order_change"),
+    (frozenset({"change", "address"}), "address_change"),
+    (frozenset({"update", "address"}), "address_change"),
+    (frozenset({"modify", "address"}), "address_change"),
+    (frozenset({"set", "address"}), "address_change"),
+    (frozenset({"discount"}), "discount"),
+    # Payment verbs (final review, security MED-1): a future payment tool
+    # whose author forgot to register it HIGH must still fail closed — the
+    # backstop used to miss the whole payment family (pay_invoice,
+    # capture_payment, payout, ...). Over-matching only costs an approval.
+    (frozenset({"pay"}), "refund"),
+    (frozenset({"capture"}), "refund"),
+    (frozenset({"authorize"}), "refund"),
+    (frozenset({"payout"}), "refund"),
+    (frozenset({"transfer"}), "refund"),
+    (frozenset({"settle"}), "refund"),
+    (frozenset({"voucher"}), "discount"),
+    (frozenset({"wallet"}), "refund"),
+    (frozenset({"withdraw"}), "refund"),
+    (frozenset({"deduct"}), "refund"),
+    (frozenset({"redeem"}), "discount"),
+    (frozenset({"cancel", "booking"}), "order_change"),
+    (frozenset({"cancel", "reservation"}), "order_change"),
+)
+
+#: A name that only DESCRIBES money (an info/policy page) is not a money
+#: action — unless it also carries an action verb, in which case it does
+#: something (``create_refund_policy`` writes; ``refund_policy`` only reads).
+_INFORMATIONAL_TOKENS = frozenset({"info", "policy"})
+_ACTION_VERBS = frozenset(
+    {
+        "apply",
+        "issue",
+        "create",
+        "grant",
+        "set",
+        "remove",
+        "update",
+        "change",
+        "modify",
+        "cancel",
+        "void",
+        "charge",
+        "redeem",
+        "override",
+    }
+)
+
+
+def _money_action_for_tool(name: str) -> str | None:
+    """The money action a tool performs, if it performs one (registered name, else pattern).
+
+    Token-aware: the name is split on ``_`` and matched as whole tokens, so
+    ``address_lookup`` (no money verb) is not an address change, while
+    ``issue_credit``, ``apply_coupon`` and ``void_order`` are. A purely
+    informational name (``discount_info``, ``refund_policy``) is not a money
+    action.
+    """
+    if name in MONEY_ACTION_TOOLS:
+        return MONEY_ACTION_TOOLS[name]
+    tokens = frozenset(name.lower().split("_"))
+    if tokens & _INFORMATIONAL_TOKENS and not (tokens & _ACTION_VERBS):
+        return None
+    for required, action in _MONEY_ACTION_PATTERNS:
+        if required <= tokens:
+            return action
+    return None
+
+
+async def requires_approval(
+    spec: ToolSpec,
+    context: dict | None = None,
+    *,
+    autonomy: dict | None = None,
+) -> bool:
     """§135: True when THIS call must wait for human approval before it runs.
 
     The agent runtime awaits this before executing; HIGH tools persist an
@@ -107,8 +233,29 @@ async def requires_approval(spec: ToolSpec, context: dict | None = None) -> bool
     until a user decides. LOW/MEDIUM tools run inline — MEDIUM marks
     light-touch side effects (the handover write) that are idempotent by
     design and need no human sign-off.
+
+    Money actions are Confirm-first by default (``ai.personality``): a refund,
+    order change, discount or address change requires an approval record before
+    executing unless the agent's ``autonomy`` object explicitly sets that action
+    to ``"autonomous"``. ``autonomy=None`` means Confirm-first for all of them.
+
+    Fail-closed: a spec whose ``risk_level`` is not one of LOW/MEDIUM/HIGH is
+    a malformed registration (a typo must not read as "safe"), so it requires
+    approval too. The money-name pattern is the backstop for a future tool
+    nobody registered yet; the primary controls are the registry and the
+    risk level — see :func:`register_tool`.
     """
-    return spec.risk_level == "HIGH"
+    if spec.risk_level == "HIGH":
+        return True
+    if spec.risk_level not in ("LOW", "MEDIUM"):
+        # Unknown risk level: fail closed, never inline.
+        return True
+    action = _money_action_for_tool(spec.name)
+    if action is not None:
+        from app.modules.ai.personality import money_action_requires_approval
+
+        return money_action_requires_approval(autonomy, action)
+    return False
 
 
 def tool_to_openai_schema(spec: ToolSpec) -> dict:

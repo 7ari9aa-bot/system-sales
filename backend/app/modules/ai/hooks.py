@@ -31,6 +31,23 @@ KNOWLEDGE_SNIPPETS = 3
 HISTORY_MESSAGES = 10
 
 
+def agent_answers_on(agent_channels: list | None, channel: str | None) -> bool:
+    """Does this agent reply on ``channel``? Pure, so it is unit-testable.
+
+    ``None``/empty on the agent row means ALL channels (the page defaults to
+    all, and a list the owner never touched must not mute the agent).
+    Channel names are matched case-insensitively; anything unrecognised on
+    the agent row was refused at write time (``personality.validate_channels``),
+    so a non-empty list that misses the channel is a deliberate opt-out.
+    """
+    if not agent_channels:
+        return True
+    allowed = {str(c).strip().lower() for c in agent_channels if str(c).strip()}
+    if not allowed:
+        return True
+    return (channel or "").strip().lower() in allowed
+
+
 async def _handover_commitment_active(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -373,6 +390,17 @@ async def _do_auto_reply(
                 break
 
     conversation = await ConversationService.get(session, tenant_id, conversation_id)
+    # Agent Settings channels: the owner chooses which channels the reply agent
+    # answers on. NULL/empty on the agent row means ALL channels (the page
+    # defaults to all). A channel the owner switched off simply waits for a
+    # human — like the disabled-agent gate above, no handover row is created.
+    if not agent_answers_on(getattr(agent, "channels", None), conversation.channel):
+        logger.info(
+            "auto-reply skipped: channel %s not enabled for agent conversation=%s",
+            conversation.channel,
+            conversation_id,
+        )
+        return
     # A6: never talk over a human. Closed and paused stay quiet forever —
     # a human ended them on purpose.
     if conversation.status in ("closed", "paused"):

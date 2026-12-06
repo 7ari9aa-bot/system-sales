@@ -1,11 +1,13 @@
 """Where an answer's time went, and what the model thought, written while the answer is produced.
 
-The owner sees how long the assistant thought, can open each step to read the model's own thinking,
-and gets a plain reason when an answer was slow. Every event is MEASURED where it happens: a model
-call is timed around the provider request (in the gateway), a tool around its handler, so nothing
-here is estimated or invented. Events are appended to ``ai_chat_messages.trace`` on their own
-session while the row is still ``generating``; the page polls the row, so a step appears when it
-begins and its thinking when it ends.
+The owner sees how long the assistant thought and why the answer took what it took. The model's
+own thinking is stored on the row (for the timing report and audit) but NEVER sent to the client:
+every route rebuilds the trace through :func:`client_trace` first (issue #143). What the client
+shows is the measured step — what was read, how long it took — never the model's words.
+Every event is MEASURED where it happens: a model call is timed around the provider request (in
+the gateway), a tool around its handler, so nothing here is estimated or invented. Events are
+appended to ``ai_chat_messages.trace`` on their own session while the row is still ``generating``;
+the page polls the row, so a step appears when it begins and its timing when it ends.
 
 Append-only on purpose. A call writes ``start`` when it begins and ``end`` (with its duration,
 tokens and thinking) when it returns, and the page joins them by ``id``. Two writers close together
@@ -26,6 +28,7 @@ import uuid
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import text
 
@@ -105,6 +108,70 @@ def clip_reasoning(reasoning: str | None) -> tuple[str | None, bool]:
     if len(reasoning) <= REASONING_MAX_CHARS:
         return reasoning, False
     return reasoning[:REASONING_MAX_CHARS].rstrip(), True
+
+
+#: Keys that carry raw model thinking, at any depth of a trace event. The stored row keeps them
+#: for the timing report and audit; the wire never carries them (issue #143): what the client
+#: shows is the measured step — what was read, how long it took — never the model's own words.
+#: ``reasoning_cut`` is a flag about the thinking, so it goes with it.
+#: ``analysis`` is deliberately NOT here: it is also the name of a legitimate structured-analysis
+#: field, and stripping it hid real answer data. ``thought`` stays: it is only ever thinking.
+REASONING_KEYS: frozenset[str] = frozenset(
+    {
+        "reasoning",
+        "reasoning_content",
+        "reasoning_details",
+        "redacted_thinking",
+        "thinking",
+        "thought",
+        "chain_of_thought",
+        "chain_of_thoughts",
+        "internal_reasoning",
+        "scratchpad",
+        "reasoning_cut",
+    }
+)
+
+
+def _strip_reasoning(value):
+    """`value` with every reasoning key removed, at any depth.
+
+    Dicts and lists are rebuilt without those keys. A string that parses as a JSON object or
+    array is stripped the same way (a tool that echoed a message dict) and re-serialised, so a
+    reasoning field nested inside a JSON string does not reach the client either. Anything else
+    passes through unchanged.
+    """
+    if isinstance(value, dict):
+        return {k: _strip_reasoning(v) for k, v in value.items() if k not in REASONING_KEYS}
+    if isinstance(value, list):
+        return [_strip_reasoning(v) for v in value]
+    if isinstance(value, str):
+        text = value.strip()
+        if len(text) >= 2 and text[0] in "{[":
+            try:
+                parsed = json.loads(text)
+            except ValueError:
+                return value
+            if isinstance(parsed, (dict, list)):
+                stripped = _strip_reasoning(parsed)
+                if stripped != parsed:
+                    return json.dumps(stripped, ensure_ascii=False)
+        return value
+    return value
+
+
+def client_trace(events: list[dict] | None) -> list[dict] | None:
+    """The trace the client may see: the same events, with raw model thinking removed.
+
+    Every route that returns a message rebuilds its trace through here first (see
+    ``chat/schemas.py`` ``MessageOut``), so the wire never carries reasoning however the row was
+    written. The stored row is untouched: the timing report and audit still read it.
+    """
+    if events is None:
+        return None
+    if not isinstance(events, list):
+        return events
+    return [_strip_reasoning(ev) for ev in events]
 
 
 async def _close(turn: _Turn) -> None:
@@ -318,6 +385,175 @@ async def finish(phases: dict[str, int] | None = None) -> None:
     if named:
         summary["phases"] = {k: int(v) for k, v in named.items()}
     await _append(turn, {"id": 0, **summary})
+
+
+#: A failed turn's plain-language reason, by failure family. The panel's "why" block is gated on
+#: a summary existing, so a turn that failed before ``finish()`` ran showed no reason at all —
+#: the owner saw a failed row and silence. These lines are written by the server from the
+#: exception family, never from the provider body, so nothing upstream leaks onto the screen.
+FAILURE_REASONS = {
+    "ai_budget": "انتهت ميزانية المساعد اليومية — يتجدّد السقف مع بداية يوم جديد.",
+    "provider": "مزوّد النموذج مردّش على السؤال — جرّب تاني بعد شوية.",
+    "egress_blocked": "اتمنع إرسال السؤال لمزوّد النموذج بسبب سياسة خروج البيانات.",
+    "rate_limited": "مزوّد النموذج مشغول دلوقتي — جرّب تاني بعد شوية.",
+    "generic": "حصلت مشكلة والرد مكملش — جرّب تاني، ولو اتكررت بلّغ الدعم.",
+}
+
+
+def failure_reason_for(exc: BaseException | None) -> tuple[str, str]:
+    """(code, plain Arabic reason) for a failed turn, from the exception family only."""
+    if exc is None:
+        return "generic", FAILURE_REASONS["generic"]
+    from app.core.errors import ExternalProviderError, ValidationError
+    from app.modules.ai.budget import AIBudgetExhaustedError
+
+    if isinstance(exc, AIBudgetExhaustedError):
+        return "ai_budget", FAILURE_REASONS["ai_budget"]
+    if isinstance(exc, ExternalProviderError):
+        details = getattr(exc, "details", None) or {}
+        status = details.get("status_code")
+        if status in (429, 409):
+            return "rate_limited", FAILURE_REASONS["rate_limited"]
+        return "provider", FAILURE_REASONS["provider"]
+    if isinstance(exc, ValidationError) and "egress" in str(exc).lower():
+        return "egress_blocked", FAILURE_REASONS["egress_blocked"]
+    return "generic", FAILURE_REASONS["generic"]
+
+
+def explain_failure(events: list[dict], total_ms: int, reason: str, code: str) -> dict:
+    """A summary for a turn that produced no answer — same shape as ``explain`` plus the reason.
+
+    The measured events are still counted (model rounds that ran, tools that read), so the
+    panel can say what happened before it failed instead of showing an empty row.
+    """
+    summary = explain(events, total_ms)
+    summary["failed"] = True
+    summary["failure_code"] = code
+    # ``reasons`` already holds measured causes; the failure reason leads, so the panel's
+    # "why" block has something plain to show even when nothing was slow enough to name.
+    summary["reasons"] = [reason, *summary["reasons"]]
+    summary["codes"] = ["turn_failed", *summary["codes"]]
+    return summary
+
+
+async def finish_failed_for(
+    tenant_id: uuid.UUID,
+    message_id: uuid.UUID,
+    exc: BaseException | None = None,
+    phases: dict[str, int] | None = None,
+) -> None:
+    """Append the failure summary for ``message_id``. Call while the row is still ``generating``.
+
+    The standalone form of ``finish_failed``: the turn's ``except`` runs after the
+    ``tracing()`` block has exited (so the contextvar is already reset), and it is
+    exactly there that the summary is needed. Writes on its own session and never
+    raises — a missing summary must not cost the owner the failure state itself.
+    """
+    try:
+        code, reason = failure_reason_for(exc)
+        async with core_db.get_sessionmaker()() as session:
+            await bind_tenant(session, tenant_id)
+            row = await session.execute(
+                text("SELECT trace FROM ai_chat_messages WHERE id = :id"), {"id": message_id}
+            )
+            events = row.scalar_one_or_none() or []
+            # Total time is measured from the first event's clock, not from here: reuse the
+            # events' own span when there is one, so the summary's total is honest.
+            started = [
+                e.get("at_ms")
+                for e in events
+                if isinstance(e, dict) and isinstance(e.get("at_ms"), int)
+            ]
+            total_ms = max(started) if started else 0
+            summary = explain_failure(events, total_ms, reason, code)
+            if phases:
+                summary["phases"] = {k: int(v) for k, v in phases.items()}
+            await session.execute(
+                text(
+                    "UPDATE ai_chat_messages "
+                    "   SET trace = COALESCE(trace, '[]'::jsonb) "
+                    "               || jsonb_build_array(CAST(:ev AS jsonb)) "
+                    " WHERE id = :id AND status = 'generating'"
+                ),
+                {"id": message_id, "ev": json.dumps({"id": 0, **summary}, ensure_ascii=False)},
+            )
+            await session.commit()
+    except Exception:  # noqa: BLE001 — a missed summary must never mask the failure
+        logger.warning("chat_trace.failure_summary_unwritten message=%s", message_id)
+
+
+async def finish_failed(
+    exc: BaseException | None = None, phases: dict[str, int] | None = None
+) -> None:
+    """Append the failure summary of this answer's time. Call while the row is still ``generating``.
+
+    The mirror of ``finish()`` for the failure path: ``turns.py`` used to call ``finish()``
+    only on success, so a failed turn landed with no summary and the panel's "why" block —
+    gated on a summary existing — showed nothing. Call this BEFORE marking the row failed;
+    ``_append`` only writes while the row is still ``generating``.
+    """
+    turn = _TURN.get()
+    if turn is None:
+        return
+    await finish_failed_for(turn.tenant_id, turn.message_id, exc, {**turn.phases, **(phases or {})})
+
+
+#: Stored model thinking is kept for the timing report and audit, but not forever (L3):
+#: a reasoning fragment is the model's words about a shop's data, and indefinite retention
+#: of it in ``ai_chat_messages.trace`` is a liability with no audit value after the
+#: window in which anyone actually reads a trace. Older than this, the reasoning keys
+#: are stripped from the stored trace; the measured steps and the summary stay.
+REASONING_RETENTION_DAYS = 30
+
+
+async def purge_stale_reasoning(
+    session, *, days: int = REASONING_RETENTION_DAYS, limit: int = 500
+) -> int:
+    """Strip reasoning keys from stored traces older than ``days``. Returns rows changed.
+
+    The purge removes the model's thinking from the stored row (the same keys
+    ``client_trace`` strips on the wire) and leaves the measured events and the
+    summary intact, so the timing report keeps working on old answers. A row whose
+    trace has no reasoning key is untouched. Best-effort by design: the caller is
+    a maintenance job, and a failure here must never break a turn — it raises, and
+    the caller logs it.
+
+    Two fixes over the first version: the candidate match looks for ANY
+    reasoning key (the old ``LIKE '%reasoning%'`` never matched a trace whose
+    only thinking keys were ``thinking`` / ``scratchpad`` / ``thought`` ...),
+    and the strip itself reuses :func:`_strip_reasoning`, so reasoning nested
+    inside a dict value or a JSON string is removed too (the old
+    ``elem - 'key'`` only stripped top-level keys of each trace element).
+    The candidate LIKEs are a superset on purpose — a row that only mentions
+    a key word in plain text is loaded, compared, and left alone. At most
+    ``limit`` rows per call; the daily scheduler sweep picks up the next batch
+    tomorrow, oldest first.
+    """
+    like = " OR ".join(f"trace::text LIKE '%{key}%'" for key in sorted(REASONING_KEYS))
+    rows = (
+        await session.execute(
+            text(
+                "SELECT id, trace FROM ai_chat_messages "
+                " WHERE created_at < :cutoff "
+                "   AND trace IS NOT NULL "
+                f"  AND ({like}) "
+                " ORDER BY created_at ASC "
+                " LIMIT :limit"
+            ),
+            {"cutoff": datetime.now(UTC) - timedelta(days=days), "limit": limit},
+        )
+    ).all()
+    touched = 0
+    for row_id, trace in rows:
+        stripped = _strip_reasoning(trace)
+        if stripped == trace:
+            continue
+        await session.execute(
+            text("UPDATE ai_chat_messages SET trace = CAST(:trace AS jsonb) WHERE id = :id"),
+            {"trace": json.dumps(stripped, ensure_ascii=False), "id": row_id},
+        )
+        touched += 1
+    return touched
 
 
 # What each reason code is called in the shop report: the same causes, without one answer's numbers.

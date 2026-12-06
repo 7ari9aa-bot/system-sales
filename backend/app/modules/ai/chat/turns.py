@@ -502,6 +502,11 @@ async def run_chat_turn(session, ctx, thread, *, on_delta=None) -> AIChatMessage
             assistant_id,
             type(exc).__name__,
         )
+        # UX HIGH: a failed turn used to land with no summary, so the panel's "why" block —
+        # gated on a summary existing — showed no plain reason at all. Write the failure
+        # summary BEFORE marking the row failed: the append only lands while it is
+        # still ``generating``.
+        await chat_trace.finish_failed_for(ctx.tenant_id, assistant_id, exc, phases)
         await _mark_turn_failed(session, ctx.tenant_id, thread, assistant_id)
         raise _owner_facing_failure(exc) from exc
 
@@ -528,6 +533,17 @@ async def run_chat_turn(session, ctx, thread, *, on_delta=None) -> AIChatMessage
     # or backgrounding the non-essential work «Make your users wait less», so the label is written
     # after the reply is delivered, in its own session, and failing to write it changes nothing.
     phases["save"] = int((time.perf_counter() - _mark) * 1000)
+    # Post-turn memory extraction (B6) runs AFTER the reply is delivered, in
+    # its own session — like the title upgrade below. It used to run inline
+    # here, before the response was returned, so every signal turn made the
+    # owner wait for an extra LLM round-trip on top of the answer. The
+    # trade-off is the notice: ``memory_updated`` on this response is now
+    # always empty (the memory still lands, and the Memory panel shows it) —
+    # a per-turn notice cannot ride a response that has already been sent.
+    # The field stays in the contract (``MessageOut.memory_updated``) so the
+    # frontend's notice path keeps working if a future path fills it again.
+    assistant.memory_updated = []
+    _schedule_memory_extraction(ctx, thread, user_row)
     _schedule_title_upgrade(ctx, thread, user_row)
     return assistant
 
@@ -535,6 +551,54 @@ async def run_chat_turn(session, ctx, thread, *, on_delta=None) -> AIChatMessage
 # Strong references: asyncio keeps only a weak one, so an unreferenced task can be garbage
 # collected mid-flight and the title would silently never arrive.
 _TITLE_TASKS: set[asyncio.Task] = set()
+
+# Same for memory extraction: a collected task means a memory silently never saved.
+_MEMORY_TASKS: set[asyncio.Task] = set()
+
+
+def _schedule_memory_extraction(ctx, thread, user_row) -> None:
+    """Extract one inferred memory in the background, on its own session.
+
+    Mirrors ``_schedule_title_upgrade``: plain values are captured while the
+    request session is still open (the background task runs after it closes),
+    the extraction gates itself on the master switch + auto-save toggle, and
+    a failure only logs — the answer is already delivered.
+    """
+    user_id = getattr(getattr(ctx, "user", None), "id", None)
+    if user_id is None:
+        return
+    tenant_id = ctx.tenant_id
+    agent_id = thread.agent_id
+    thread_id = thread.id
+    question = user_row.content
+
+    async def _run() -> None:
+        from app.core.db import get_sessionmaker
+        from app.modules.ai.memory_extract import extract_memories
+
+        async with get_sessionmaker()() as background:
+            try:
+                await bind_tenant(background, tenant_id)
+                await extract_memories(
+                    background,
+                    tenant_id,
+                    user_id,
+                    question=question,
+                    agent_id=agent_id,
+                )
+                await background.commit()
+            except Exception:  # noqa: BLE001 — extraction is a nicety
+                logger.warning(
+                    "chat_turn.memory_extract_failed thread=%s", thread_id, exc_info=True
+                )
+                try:
+                    await background.rollback()
+                except Exception:  # noqa: BLE001
+                    pass
+
+    task = asyncio.create_task(_run(), name="si.chat_memory_extract")
+    _MEMORY_TASKS.add(task)
+    task.add_done_callback(_MEMORY_TASKS.discard)
 
 
 def _schedule_title_upgrade(ctx, thread, user_row) -> None:

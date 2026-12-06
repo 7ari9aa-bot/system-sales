@@ -223,3 +223,24 @@ async def approve_evaluation(agent_version_id: uuid.UUID, ctx: ApproveCtx):
 
     ev = await AIEvaluationService.approve_rollout(ctx.session, ctx.tenant_id, agent_version_id)
     return _evaluation_out(ev)
+
+
+@router.post("/evaluations/{evaluation_id}/canary-measure", response_model=EvaluationOut)
+async def measure_canary(evaluation_id: uuid.UUID, ctx: ApproveCtx):
+    """Run the canary monitor's measurement for one evaluation, on demand.
+
+    The monitor (``AIEvaluationService.measure_canary``) is the only writer of
+    ``canary_success_rate``: it computes the candidate version's real success rate
+    from finished agent runs and writes it, so ``ramp_canary`` can advance. A
+    canary with too few finished runs answers 409 (unmeasured) rather than being
+    given a rate. The periodic pass is ``run_canary_monitor``; this endpoint is
+    the manual run + the operator's way to see what the monitor would write.
+
+    Approve-gated (``ai:approve``), not settings:write: a measurement arms a
+    ramp, so writing one is a rollout decision, not a settings edit. Only a
+    canarying evaluation can be measured.
+    """
+    from app.modules.ai.evaluation import AIEvaluationService
+
+    ev = await AIEvaluationService.measure_canary(ctx.session, ctx.tenant_id, evaluation_id)
+    return _evaluation_out(ev)

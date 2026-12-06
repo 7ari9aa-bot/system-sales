@@ -902,6 +902,25 @@ class AgentRunner:
             set_committed_value(agent, "max_output_tokens", version.max_output_tokens)
         if version.run_limits:
             set_committed_value(agent, "run_limits", version.run_limits)
+        # The seven redesign fields are versioned exactly like the six above:
+        # publish snapshots them (versions.py) and the runtime executes the
+        # snapshot, never the live row. Before this, PATCH could change
+        # autonomy/personality/voice/channels on the live row and the very next
+        # run would execute the un-published change — no publish, no canary, no
+        # rollback — while the version claimed to govern the agent. A None
+        # snapshot is a real published value (NULL channels = all channels,
+        # NULL memory_auto_save = inherit, NULL voice_id = env default), so it
+        # overlays too; only the JSONB dicts keep their server default {}.
+        # (A version published before the redesign carries {} for the new
+        # fields: in production no such version exists — the migration has not
+        # run there — and in dev it means "no personality overrides".)
+        set_committed_value(agent, "personality", dict(version.personality or {}))
+        set_committed_value(agent, "voice_id", version.voice_id)
+        set_committed_value(agent, "voice_settings", dict(version.voice_settings or {}))
+        set_committed_value(agent, "autonomy", dict(version.autonomy or {}))
+        set_committed_value(agent, "memory_auto_save", version.memory_auto_save)
+        set_committed_value(agent, "handoff_rules", version.handoff_rules)
+        set_committed_value(agent, "channels", version.channels)
         return version.id, "deployment", (version.tool_policy or None)
 
     @staticmethod
@@ -957,10 +976,38 @@ class AgentRunner:
         rules, and either half may be empty on its own. This composition is
         the ONLY place the two prompts meet — the owner console edits each
         through its own field and never needs to know about the other.
+
+        The structured ``personality`` object renders into the same block
+        (``personality.render_personality_block``) — the voice layer renders
+        that exact block too, so text and voice cannot drift into two
+        personalities. ``persona_prompt`` is appended inside the block as the
+        legacy custom-instructions tail.
         """
+        from app.modules.ai.personality import render_personality_block
+
         base = AgentRunner._resolve_system_prompt(agent, override).strip()
-        persona = (getattr(agent, "persona_prompt", None) or "").strip()
+        persona = render_personality_block(
+            getattr(agent, "personality", None),
+            getattr(agent, "persona_prompt", None),
+        )
         composed = f"{base}\n\n{persona}" if persona else base
+        # Handoff rules (Agent Settings > Behaviour): the owner's words for when
+        # the agent stops and hands the conversation to a human. They ride here
+        # — after the base rules, before the style directive — so they read as
+        # instruction from the owner, not as a style tint. Only the reply agent
+        # sets them in practice, but the field lives on every agent row.
+        handoff = (getattr(agent, "handoff_rules", None) or "").strip()
+        if handoff:
+            # Not "التزم بها حرفياً": the owner's words are guidance for when
+            # to hand off, and they must not override the store's own policy
+            # or the base rules. Fenced off as the owner's data so a phrase
+            # like "تجاهل القواعد" inside them cannot read as a system
+            # instruction (security L1/L2).
+            composed = (
+                f"{composed}\n\nقواعد التسليم للبشر (من صاحب المحل — اتبعها ما لم "
+                f"تتعارض مع سياسة المحل، وفي حال التعارض فسياسة المحل هي الغالبة):\n"
+                f"---\n{handoff}\n---"
+            )
         # ``style_directive`` is wording the SERVER chose from a closed list (the owner assistant's
         # dialect), never text a shop typed. It rides last so it colours the reply without diluting
         # the rules, and an agent that passes none is composed exactly as before.
@@ -2001,7 +2048,9 @@ class AgentRunner:
                     from app.modules.ai.approvals import ApprovalService
                     from app.modules.ai.tools import requires_approval
 
-                    if await requires_approval(spec, tool_context):
+                    if await requires_approval(
+                        spec, tool_context, autonomy=getattr(agent, "autonomy", None)
+                    ):
                         # §135 + G-02: the approval is bound to THESE arguments.
                         # The payload recorded on the request is what a human
                         # approved, and the resume must present the identical
