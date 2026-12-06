@@ -1,6 +1,7 @@
 /** Agent Settings — one page for both agents, in the order the owner thinks in:
- *  Identity → Personality → Voice → Memory → Behaviour & limits → Channels/tools,
- *  with developer diagnostics in a bottom "Advanced (developer)" collapsible.
+ *  Identity → Personality → Voice → Memory → Behaviour & limits → Channels/tools
+ *  → Recording & retention, with developer diagnostics in a bottom
+ *  "Advanced (developer)" collapsible.
  *
  *  This beats the old scatter (memory + response speed on the chat page, a
  *  read-only AI console, nine governance pages that looped back to a console with
@@ -52,6 +53,7 @@ import VoiceSection from "@/components/settings/agents/VoiceSection";
 import MemorySection from "@/components/settings/agents/MemorySection";
 import BehaviourSection from "@/components/settings/agents/BehaviourSection";
 import ChannelsSection from "@/components/settings/agents/ChannelsSection";
+import RecordingSection from "@/components/settings/agents/RecordingSection";
 import AdvancedSection from "@/components/settings/agents/AdvancedSection";
 
 export default function AgentSettings() {
@@ -263,6 +265,10 @@ export default function AgentSettings() {
               <MemorySection agent={agent} canSave={canSave} onSave={saveSection} onDirtyChange={reportDirty} />
               <BehaviourSection agent={agent} canSave={canSave} onSave={saveSection} onDirtyChange={reportDirty} />
               <ChannelsSection agent={agent} canSave={canSave} onSave={saveSection} onDirtyChange={reportDirty} />
+              {/* G9: tenant-level, not per-agent — the same block on both tabs. It
+                  saves through the settings API, not the agent PATCH, so it is not
+                  gated by canSave. */}
+              <RecordingSection onDirtyChange={reportDirty} />
               <AdvancedSection />
             </>
           )}
