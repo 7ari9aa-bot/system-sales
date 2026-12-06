@@ -78,7 +78,5 @@ async def make_tenant_row(
     workspace.tenant_id = tid
     await db.flush()
     for guc, value in prev.items():
-        await db.execute(
-            sa.text("SELECT set_config(:g, :v, true)"), {"g": guc, "v": value}
-        )
+        await db.execute(sa.text("SELECT set_config(:g, :v, true)"), {"g": guc, "v": value})
     return tenant
