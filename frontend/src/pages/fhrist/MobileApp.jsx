@@ -34,7 +34,7 @@ const desktopFeatures = [
   {
     icon: ShieldCheck,
     title: c('إدارة ورديات الكاشير وتقفيل اليومية', 'Shift & Daily Register Reconciliation'),
-    body: c('فتح وإغلاق جلسات العمل، مطابقة النقدية الفعلية مع المتوقع، تسجيل السحوبات والإيداعات، وطباعة تقرير الـ X/Z اليومي.', 'Open and close cashier shifts, reconcile expected cash against drawer tally, record drop/payout, and print X/Z reports.'),
+    body: c('فتح وإغلاق جلسات العمل، مطابقة النقدية الفعلية مع المتوقع، تسجيل السحوبات والإيداعات، وطباعة تقرير Z اليومي.', 'Open and close cashier shifts, reconcile expected cash against drawer tally, record drop/payout, and print the daily Z report.'),
   },
 ]
 
@@ -85,7 +85,7 @@ const hardwareSupported = [
 ]
 
 const desktopSpecs = [
-  { label: c('اسم التطبيق', 'App Name'), value: c('منظومة فهرس كاشير ديسكتوب (Fihrist POS Desktop)', 'Fihrist POS Desktop') },
+  { label: c('اسم التطبيق', 'App Name'), value: c('منظومة فهرست كاشير ديسكتوب (Fihrist POS Desktop)', 'Fihrist POS Desktop') },
   { label: c('الإصدار الحالي', 'Version'), value: c('v0.2.0 (Official Production)', 'v0.2.0 (Official Production)') },
   { label: c('أنظمة التشغيل', 'Supported OS'), value: c('Windows 10 / 11 (64-bit) • macOS 11+ (Apple Silicon & Intel)', 'Windows 10 / 11 (64-bit) • macOS 11+ (Apple Silicon & Intel)') },
   { label: c('المعمارية والتقنية', 'Core Technology'), value: c('Rust + Tauri 2 + React 19', 'Rust + Tauri 2 + React 19') },
@@ -97,7 +97,7 @@ const desktopSpecs = [
 ]
 
 const mobileSpecs = [
-  { label: c('اسم التطبيق', 'App Name'), value: c('منظومة فهرس للمبيعات (Fihrist Mobile)', 'Fihrist Sales OS Mobile') },
+  { label: c('اسم التطبيق', 'App Name'), value: c('منظومة فهرست للمبيعات (Fihrist Mobile)', 'Fihrist Sales OS Mobile') },
   { label: c('اسم الحزمة', 'Package ID'), value: c('world.fihrist.fihrist_mobile', 'world.fihrist.fihrist_mobile') },
   { label: c('رقم الإصدار', 'Version'), value: c('1.0.0 (Build 1)', '1.0.0 (Build 1)') },
   { label: c('حجم الملف', 'File Size'), value: c('75.7 ميجابايت (Universal APK)', '75.7 MB (Universal APK)') },
@@ -164,7 +164,7 @@ export default function MobileApp({ locale }) {
             <div className="principle-card" style={{ padding: '24px' }}>
               <span className="principle-mark"><Cpu size={32} /></span>
               <span className="demo-badge"><span className="demo-dot" /> {tx(c('جاهز للتشغيل الفوري', 'Ready To Deploy'), locale)}</span>
-              <h3 style={{ marginTop: '16px', marginBottom: '8px' }}>{tx(c('منظومة تطبيقات فهرس', 'Fihrist Apps Ecosystem'), locale)}</h3>
+              <h3 style={{ marginTop: '16px', marginBottom: '8px' }}>{tx(c('منظومة تطبيقات فهرست', 'Fihrist Apps Ecosystem'), locale)}</h3>
               <p style={{ fontSize: '0.9rem', opacity: 0.85, lineHeight: 1.5 }}>
                 {tx(
                   c(

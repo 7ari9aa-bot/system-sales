@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 736,
-    "sha256": "f8c7d520013bbe2c8c1293eef2780d86cb2ca3300077a620669955d2c52fad7c",
-    "typed_operations": 412
+    "operations": 737,
+    "sha256": "21dfbdbefeab584eed7afdce8391ab410bd77bfd265a9a39b850a2cb9634bb81",
+    "typed_operations": 413
   },
   "spec": {
     "components": {
@@ -18039,6 +18039,75 @@
           "title": "ProviderPolicyUpsertRequest",
           "type": "object"
         },
+        "PublicLeadIn": {
+          "description": "One contact-sales submission. Everything is capped: a public form is\nan open write endpoint, so the body stays small and the topic is an enum\nthe form offers — no free-form routing values.",
+          "properties": {
+            "country_code": {
+              "anyOf": [
+                {
+                  "maxLength": 2,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Country Code"
+            },
+            "email": {
+              "format": "email",
+              "maxLength": 320,
+              "title": "Email",
+              "type": "string"
+            },
+            "message": {
+              "anyOf": [
+                {
+                  "maxLength": 2000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Message"
+            },
+            "topic": {
+              "enum": [
+                "workflow",
+                "context",
+                "governance"
+              ],
+              "title": "Topic",
+              "type": "string"
+            }
+          },
+          "required": [
+            "email",
+            "topic"
+          ],
+          "title": "PublicLeadIn",
+          "type": "object"
+        },
+        "PublicLeadOut": {
+          "properties": {
+            "id": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "status"
+          ],
+          "title": "PublicLeadOut",
+          "type": "object"
+        },
         "PublicMarketOut": {
           "properties": {
             "capabilities": {
@@ -18202,6 +18271,33 @@
             "code": {
               "title": "Code",
               "type": "string"
+            },
+            "custom_price": {
+              "default": false,
+              "title": "Custom Price",
+              "type": "boolean"
+            },
+            "description_ar": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Description Ar"
+            },
+            "description_en": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Description En"
             },
             "features": {
               "additionalProperties": true,
@@ -90979,6 +91075,47 @@
           "summary": "Visitor Country",
           "tags": [
             "public"
+          ]
+        }
+      },
+      "/api/v1/public/leads": {
+        "post": {
+          "operationId": "submit_public_lead_api_v1_public_leads_post",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicLeadIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/PublicLeadOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Submit Public Lead",
+          "tags": [
+            "leads"
           ]
         }
       },

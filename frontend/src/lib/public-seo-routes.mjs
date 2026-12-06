@@ -12,6 +12,7 @@ export const SITE_ORIGIN = 'https://fihrist.world';
 const CORE_KEYS = [
   ['/', 'home'],
   ['/product', 'product'],
+  ['/features', 'features'],
   ['/conversations', 'conversations'],
   ['/context', 'context'],
   ['/assistant', 'assistant'],

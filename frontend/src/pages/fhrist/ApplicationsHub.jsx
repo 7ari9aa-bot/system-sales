@@ -218,7 +218,7 @@ export default function ApplicationsHub({ locale }) {
             title={tx(c('لماذا صُمم لكل قطاع تطبيقه الخاص؟', 'Why Dedicated Applications Per Industry?'), locale)}
             body={tx(
               c(
-                'الأنظمة العامة تفترض أن بيع الملابس مثل بيع السندوتشات أو بيع الدواء. في فهرس، بنينا واجهات متخصصة ومصطلحات تحاكي نشاطك بدقة.',
+                'الأنظمة العامة تفترض أن بيع الملابس مثل بيع السندوتشات أو بيع الدواء. في فهرست، بنينا واجهات متخصصة ومصطلحات تحاكي نشاطك بدقة.',
                 'Generic POS systems treat apparel like burgers or medicine. FIHRIST provides deep vertical specialization with zero friction.'
               ),
               locale

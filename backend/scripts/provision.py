@@ -35,6 +35,11 @@ import asyncpg  # noqa: E402
 from _bootstrap import load_settings  # noqa: E402
 
 from app.core.model_registry import Base  # noqa: E402
+from app.modules.billing.plan_copy import (  # noqa: E402
+    FALLBACK_MONTHLY_PRICES,
+    PLAN_DESCRIPTIONS,
+    annual_price,
+)
 
 GUC = "app.tenant_id"
 USER_GUC = "app.user_id"
@@ -864,43 +869,65 @@ async def seed(conn: asyncpg.Connection) -> None:
         )
 
     for code, name, price, features in PLANS:
+        description_ar, description_en = PLAN_DESCRIPTIONS[code]
         row = await conn.fetchrow("SELECT id FROM plans WHERE code = $1", code)
         if row is None:
             plan_id = await conn.fetchval(
                 """
-                INSERT INTO plans (id, code, name, price, currency, features)
-                VALUES (gen_random_uuid(), $1, $2, $3, 'EGP', $4::jsonb)
+                INSERT INTO plans (id, code, name, price, currency, features,
+                                   description_ar, description_en)
+                VALUES (gen_random_uuid(), $1, $2, $3, 'EGP', $4::jsonb, $5, $6)
                 RETURNING id
                 """,
                 code,
                 name,
                 price,
                 json.dumps(features),
+                description_ar,
+                description_en,
             )
         else:
             plan_id = row["id"]
-
-        # Seed country-specific plan prices for the primary markets
-        market_prices = [
-            ("EG", "EGP", price),
-            ("SA", "SAR", round(price * 0.08, 2) if price else 0),
-            ("AE", "AED", round(price * 0.08, 2) if price else 0),
-            ("QA", "QAR", round(price * 0.08, 2) if price else 0),
-        ]
-        for country_code, curr, cprice in market_prices:
+            # Backfill descriptions on plans seeded before they existed.
             await conn.execute(
                 """
-                INSERT INTO plan_prices (
-                    id, plan_id, country_code, currency, price, interval, is_active
-                )
-                VALUES (gen_random_uuid(), $1, $2, $3, $4, 'month', true)
-                ON CONFLICT (plan_id, country_code, interval) DO NOTHING
+                UPDATE plans SET description_ar = $2, description_en = $3
+                WHERE id = $1 AND description_ar IS NULL
                 """,
                 plan_id,
-                country_code,
-                curr,
-                cprice,
+                description_ar,
+                description_en,
             )
+
+        # Seed country-specific plan prices from the explicit per-country
+        # catalogue (plan_copy) — no FX ratio (F6) — month rows plus year
+        # rows at the advertised 15% saving (F5). Free plans get no year
+        # row: there is nothing to discount.
+        for country_code, curr in (
+            ("EG", "EGP"),
+            ("SA", "SAR"),
+            ("AE", "AED"),
+            ("QA", "QAR"),
+        ):
+            month_price = FALLBACK_MONTHLY_PRICES[country_code][code]
+            intervals = [("month", month_price)]
+            if month_price > 0:
+                intervals.append(("year", annual_price(month_price)))
+            for interval, cprice in intervals:
+                await conn.execute(
+                    """
+                    INSERT INTO plan_prices (
+                        id, plan_id, country_code, currency, price, interval, is_active
+                    )
+                    VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, true)
+                    ON CONFLICT (plan_id, country_code, interval) DO NOTHING
+                    """,
+                    plan_id,
+                    country_code,
+                    curr,
+                    cprice,
+                    interval,
+                )
 
     # Seed statutory country tax rates with effective dates
     tax_rates_data = [

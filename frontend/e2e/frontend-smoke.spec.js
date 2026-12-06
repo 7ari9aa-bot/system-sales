@@ -6,6 +6,7 @@ const PUBLIC_ROUTES = [
   "/",
   "/eg/ar",
   "/eg/ar/product",
+  "/eg/ar/features",
   "/eg/ar/conversations",
   "/eg/ar/context",
   "/eg/ar/assistant",
@@ -18,6 +19,7 @@ const PUBLIC_ROUTES = [
   "/eg/ar/support",
   "/eg/ar/solutions",
   "/eg/en",
+  "/eg/en/features",
   "/eg/en/pricing",
   "/eg/en/solutions",
   "/sa/ar/pricing",
@@ -133,6 +135,24 @@ test("login and pricing fit a mobile viewport without horizontal scrolling", asy
     );
   }
 });
+
+// One test per route (fresh page fixture each): six heavy marketing pages
+// in a single test exhaust the headless shell on a small runner
+// (net::ERR_INSUFFICIENT_RESOURCES / target crash), while one page per
+// route passes reliably.
+for (const route of ["/eg/ar", "/eg/ar/product", "/eg/ar/features", "/eg/ar/pricing", "/eg/ar/contact-sales", "/eg/en/features"]) {
+  test(`marketing page ${route} fits a 360px phone without horizontal scrolling`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto(route, { waitUntil: "domcontentloaded" });
+    const widths = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      content: document.documentElement.scrollWidth,
+    }));
+    expect(widths.content, `${route} must not overflow horizontally at 360px`).toBeLessThanOrEqual(
+      widths.viewport,
+    );
+  });
+}
 
 test("password-reset request stays generic and sends no saved bearer token", async ({ page }) => {
   let requestBody;

@@ -5,26 +5,107 @@ import { useCountry } from '@/lib/CountryContext';
 import { WaitlistLanding } from '@/components/fihrist/WaitlistLanding';
 import { resolveFaq, resolveContent } from '@/content/resolver';
 
+// The backend owns the catalogue (F1): this page renders only what
+// GET /public/markets/{country} returns. There is no hardcoded plan list
+// and no price fallback — a stale fallback is how the page once showed
+// three plans while the API sold five. While loading it shows a skeleton;
+// when the API is unreachable it says so and offers a retry, instead of
+// silently selling the wrong prices.
+const CHANNEL_LABELS = {
+  whatsapp: { ar: 'واتساب', en: 'WhatsApp' },
+  messenger: { ar: 'ماسنجر', en: 'Messenger' },
+  instagram: { ar: 'إنستجرام', en: 'Instagram' },
+  facebook: { ar: 'فيسبوك', en: 'Facebook' },
+  telegram: { ar: 'تيليجرام', en: 'Telegram' },
+  webchat: { ar: 'شات الموقع', en: 'Web chat' },
+};
+
+// Arabic count grammar (B4): 1 takes the singular + "واحد", 2 the dual,
+// 3-10 the plural, 11+ the singular accusative. English: 1 singular,
+// anything else plural. The old bullets wrote "3 مستخدم" and "1 AI Agents".
+// ar: { one: full "noun + واحد" phrase, two: dual, few: 3-10 plural,
+// many: 11+ singular accusative }; en: { one: singular, other: plural }.
+// Exported for tests: the grammar rules are the B4 contract.
+export function formatCount(n, ar, en, locale) {
+  if (locale !== 'ar') return `${n} ${n === 1 ? en.one : en.other}`
+  if (n === 1) return ar.one
+  if (n === 2) return ar.two
+  if (n >= 3 && n <= 10) return `${n} ${ar.few}`
+  return `${n} ${ar.many}`
+}
+
+const USERS_COUNT = {
+  ar: { one: 'مستخدم واحد', two: 'مستخدمان', few: 'مستخدمين', many: 'مستخدمًا' },
+  en: { one: 'Team Member', other: 'Team Members' },
+}
+const AI_AGENTS_COUNT = {
+  ar: { one: 'مساعد ذكاء اصطناعي واحد', two: 'مساعدا ذكاء اصطناعي', few: 'مساعدي ذكاء اصطناعي', many: 'مساعد ذكاء اصطناعي' },
+  en: { one: 'AI Agent', other: 'AI Agents' },
+}
+
+// Plan.features is a dict of limits (F2): render each limit as a real
+// bullet. `null` means unlimited; `channels: "*"` means every channel.
+// Unknown keys are entitlement internals, not marketing copy, so they are
+// skipped rather than rendered.
+// Exported for tests: the bullet rules are the F2 contract (dict features
+// -> per-plan bullets; null = unlimited, '*' = all channels, unknown keys
+// skipped, no invented limits).
+export function featureBullets(features, locale) {
+  if (!features || typeof features !== 'object' || Array.isArray(features)) return [];
+  const isAr = locale === 'ar';
+  const bullets = [];
+  if ('max_users' in features) {
+    bullets.push(
+      features.max_users == null
+        ? isAr ? 'مستخدمون بلا حد' : 'Unlimited users'
+        : formatCount(features.max_users, USERS_COUNT.ar, USERS_COUNT.en, locale)
+    );
+  }
+  if ('ai_agents' in features) {
+    bullets.push(
+      features.ai_agents == null
+        ? isAr ? 'مساعدو ذكاء اصطناعي بلا حد' : 'Unlimited AI Agents'
+        : formatCount(features.ai_agents, AI_AGENTS_COUNT.ar, AI_AGENTS_COUNT.en, locale)
+    );
+  }
+  if ('channels' in features) {
+    const channels = features.channels;
+    if (channels === '*') {
+      bullets.push(isAr ? 'جميع قنوات التواصل' : 'All channels');
+    } else if (Array.isArray(channels) && channels.length > 0) {
+      const names = channels.map((ch) => CHANNEL_LABELS[ch]?.[locale] || ch);
+      bullets.push(isAr ? `قنوات التواصل: ${names.join('، ')}` : `Channels: ${names.join(', ')}`);
+    }
+  }
+  return bullets;
+}
+
 export default function Pricing({ locale: propLocale }) {
   const { country, market, locale: ctxLocale, isWaitlist, formatPrice } = useCountry();
   const locale = propLocale || ctxLocale || 'ar';
   const isAr = locale === 'ar';
 
-  const [billing, setBilling] = useState('monthly');
+  // Billing state uses the API intervals ('month' | 'year') directly. The
+  // old toggle kept 'monthly'/'annual' state, so its lookup never matched a
+  // price row and it always showed the monthly price — times ten, labelled
+  // as a 15% saving (F5).
+  const [billing, setBilling] = useState('month');
   const [marketData, setMarketData] = useState(null);
-  const [_loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     let active = true;
     async function fetchMarket() {
+      setLoading(true);
+      setLoadError(false);
       try {
         const res = await fetch(`/api/v1/public/markets/${country}`);
-        if (res.ok) {
-          const data = await res.json();
-          if (active) setMarketData(data);
-        }
+        if (!res.ok) throw new Error(`markets ${res.status}`);
+        const data = await res.json();
+        if (active) setMarketData(data);
       } catch {
-        // Fallback gracefully on network / SSR
+        if (active) setLoadError(true);
       } finally {
         if (active) setLoading(false);
       }
@@ -40,51 +121,11 @@ export default function Pricing({ locale: propLocale }) {
     return <WaitlistLanding />;
   }
 
-  // Ratio for offline currency fallback (e.g. 1500 EGP ~ 120 SAR)
-  const priceRatio = market.currency === 'EGP' ? 1.0 : 0.08;
-
-  // Default plans if API is loading or offline
-  const plans = marketData?.plans || [
-    {
-      code: 'starter',
-      name: 'Starter',
-      prices: [{ interval: 'month', price: 0, currency: market.currency }],
-      features: {
-        ar: ['3 مستخدمين', 'واتساب وويب شات', 'مساعد ذكي واحد'],
-        en: ['3 Team Members', 'WhatsApp & WebChat', '1 AI Agent'],
-      },
-    },
-    {
-      code: 'pro',
-      name: 'Pro',
-      prices: [
-        {
-          interval: 'month',
-          price: Math.round(1500 * priceRatio),
-          currency: market.currency,
-        },
-      ],
-      features: {
-        ar: ['15 مستخدم', 'جميع قنوات التواصل', '10 مساعدين ذكاء اصطناعي', 'تقارير مبيعات متقدمة'],
-        en: ['15 Team Members', 'All Channels', '10 AI Agents', 'Advanced Analytics'],
-      },
-    },
-    {
-      code: 'business',
-      name: 'Business',
-      prices: [
-        {
-          interval: 'month',
-          price: Math.round(3500 * priceRatio),
-          currency: market.currency,
-        },
-      ],
-      features: {
-        ar: ['40 مستخدم', 'جميع القنوات وبوابات الدفع', '25 مساعد ذكي', 'دعم مخصص'],
-        en: ['40 Team Members', 'All Channels & Gateways', '25 AI Agents', 'Dedicated Support'],
-      },
-    },
-  ];
+  const plans = marketData?.plans || [];
+  // The annual toggle exists only when the catalogue actually has yearly
+  // prices (F5, Stripe pattern: show the monthly equivalent plus the billed
+  // total, and hide the toggle when there is no yearly price to show).
+  const hasYearlyPrices = plans.some((p) => p.prices?.some((pr) => pr.interval === 'year'));
 
   const faqs = resolveFaq(country, locale);
   const legalNotice = resolveContent(country, locale, 'legal')?.consumerNotice;
@@ -100,6 +141,12 @@ export default function Pricing({ locale: propLocale }) {
           `Transparent pricing in ${market.currency} with zero hidden fees. Start free and scale as your sales grow.`
         )}
         icon={Target}
+        steps={[
+          c('ابدأ مجاناً', 'Start free'),
+          c('اختر باقتك', 'Pick your plan'),
+          c('ادفع بعملة سوقك', 'Pay in your market currency'),
+          c('طوّر مع نمو مبيعاتك', 'Scale as your sales grow'),
+        ]}
       />
 
       <section className="section pricing-section">
@@ -109,22 +156,24 @@ export default function Pricing({ locale: propLocale }) {
               <span className="kicker">{tx(c('خيارات الخطط', 'Plan options'), locale)}</span>
               <strong>{tx(c(`التسعير في ${market.nameAr}`, `Pricing in ${market.nameEn}`), locale)}</strong>
             </div>
-            <div className="billing-toggle" role="group" aria-label={tx(c('دورة الفوترة', 'Billing cycle'), locale)}>
-              <button
-                type="button"
-                className={billing === 'monthly' ? 'active' : ''}
-                onClick={() => setBilling('monthly')}
-              >
-                {tx(c('شهري', 'Monthly'), locale)}
-              </button>
-              <button
-                type="button"
-                className={billing === 'annual' ? 'active' : ''}
-                onClick={() => setBilling('annual')}
-              >
-                {tx(c('سنوي (وفر 15%)', 'Annual (Save 15%)'), locale)}
-              </button>
-            </div>
+            {hasYearlyPrices && (
+              <div className="billing-toggle" role="group" aria-label={tx(c('دورة الفوترة', 'Billing cycle'), locale)}>
+                <button
+                  type="button"
+                  className={billing === 'month' ? 'active' : ''}
+                  onClick={() => setBilling('month')}
+                >
+                  {tx(c('شهري', 'Monthly'), locale)}
+                </button>
+                <button
+                  type="button"
+                  className={billing === 'year' ? 'active' : ''}
+                  onClick={() => setBilling('year')}
+                >
+                  {tx(c('سنوي (وفر 15%)', 'Annual (Save 15%)'), locale)}
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Tax Disclosure Banner: Only rendered if standard VAT applies */}
@@ -145,72 +194,108 @@ export default function Pricing({ locale: propLocale }) {
             </div>
           )}
 
-          <div className="pricing-grid">
-            {plans.map((plan, i) => {
-              const matchedPrice = plan.prices?.find((p) => p.interval === billing) || plan.prices?.[0];
-              const priceValue = matchedPrice?.price ?? 0;
-              const isFree = priceValue === 0;
-
-              return (
-                <article className={`price-card ${i === 1 ? 'featured' : ''}`} key={plan.code || plan.name}>
+          {loading && (
+            <div className="pricing-grid" aria-busy="true">
+              {[0, 1, 2].map((i) => (
+                <article className="price-card" key={i} aria-label={tx(c('جارٍ تحميل الأسعار…', 'Loading prices…'), locale)}>
                   <span className="plan-kicker">0{i + 1} / {tx(c('خطة', 'PLAN'), locale)}</span>
-                  <h3>{plan.name}</h3>
+                  <h3>…</h3>
+                  <div className="price"><small>{tx(c('جارٍ التحميل…', 'Loading…'), locale)}</small></div>
+                </article>
+              ))}
+            </div>
+          )}
 
-                  <div className="price">
-                    {isFree ? (
-                      tx(c('مجاناً', 'Free'), locale)
-                    ) : (
-                      formatPrice(billing === 'annual' ? Math.round(priceValue * 10) : priceValue)
-                    )}
-                    <small>
-                      {isFree
-                        ? tx(c('بدون بطاقة بنكية', 'No credit card needed'), locale)
-                        : billing === 'annual'
-                        ? tx(c('تدفع سنوياً', 'billed annually'), locale)
-                        : tx(c('شهرياً', 'per month'), locale)}
-                    </small>
-                  </div>
+          {loadError && !loading && (
+            <div className="pricing-note" role="alert">
+              <span className="demo-badge">
+                <ShieldCheck size={13} /> {tx(c('تعذّر تحميل الأسعار', 'Prices unavailable'), locale)}
+              </span>
+              <span>
+                {tx(
+                  c('تعذّر الوصول إلى الأسعار الآن. حاول مرة أخرى، أو تواصل مع المبيعات.',
+                    'Prices could not be loaded right now. Try again, or contact sales.'),
+                  locale
+                )}
+              </span>
+              <button className="btn btn-secondary" type="button" onClick={() => window.location.reload()}>
+                {tx(c('إعادة المحاولة', 'Retry'), locale)}
+              </button>
+              <a className="btn btn-secondary" href="/contact-sales">
+                {tx(c('تواصل مع المبيعات', 'Contact sales'), locale)}
+              </a>
+            </div>
+          )}
 
-                  <p>
-                    {isFree
-                      ? tx(c('مثالية للمتاجر الناشئة والبدايات السريعة.', 'Ideal for new stores and quick starts.'), locale)
-                      : i === 1
-                      ? tx(c('للمتاجر المتنامية التي تحتاج ميزات متقدمة.', 'For growing stores needing advanced sales tools.'), locale)
-                      : tx(c('للمتاجر الكبرى والعمليات متعددة الفرق.', 'For high-volume operations and multi-team stores.'), locale)}
-                  </p>
+          {!loading && !loadError && (
+            <div className="pricing-grid">
+              {plans.map((plan, i) => {
+                const monthPrice = plan.prices?.find((p) => p.interval === 'month');
+                const yearPrice = plan.prices?.find((p) => p.interval === 'year');
+                // Annual shows the monthly equivalent plus the billed total
+                // (Stripe pattern); a plan with no yearly row stays monthly.
+                const annual = billing === 'year' && yearPrice;
+                const priceValue = annual ? yearPrice.price : monthPrice?.price ?? 0;
+                const isFree = !plan.custom_price && priceValue === 0;
+                const description = isAr ? plan.description_ar : plan.description_en;
+                const bullets = featureBullets(plan.features, locale);
+                const featured = plan.code === 'pro';
 
-                  <ul>
-                    {Array.isArray(plan.features) ? (
-                      plan.features.map((f, idx) => (
-                        <li key={idx}>
-                          <Check size={15} /> {typeof f === 'string' ? f : tx(f, locale)}
-                        </li>
-                      ))
-                    ) : plan.features?.[locale] ? (
-                      plan.features[locale].map((f, idx) => (
+                return (
+                  <article className={`price-card ${featured ? 'featured' : ''}`} key={plan.code || plan.name}>
+                    <span className="plan-kicker">0{i + 1} / {tx(c('خطة', 'PLAN'), locale)}</span>
+                    <h3>{plan.name}</h3>
+
+                    <div className="price">
+                      {plan.custom_price ? (
+                        tx(c('تواصل مع المبيعات', 'Contact sales'), locale)
+                      ) : isFree ? (
+                        tx(c('مجاناً', 'Free'), locale)
+                      ) : annual ? (
+                        formatPrice(priceValue / 12)
+                      ) : (
+                        formatPrice(priceValue)
+                      )}
+                      <small>
+                        {plan.custom_price
+                          ? tx(c('تسعير مخصص', 'Custom pricing'), locale)
+                          : isFree
+                          ? tx(c('بدون بطاقة بنكية', 'No credit card needed'), locale)
+                          : annual
+                          ? tx(c(`شهرياً، تُدفع سنوياً ${formatPrice(priceValue)}`, `per month, billed annually ${formatPrice(priceValue)}`), locale)
+                          : tx(c('شهرياً', 'per month'), locale)}
+                      </small>
+                    </div>
+
+                    {description && <p>{description}</p>}
+
+                    <ul>
+                      {bullets.map((f, idx) => (
                         <li key={idx}>
                           <Check size={15} /> {f}
                         </li>
-                      ))
-                    ) : (
-                      <li>
-                        <Check size={15} /> {tx(c('ميزات كاملة', 'All core features'), locale)}
-                      </li>
-                    )}
-                  </ul>
+                      ))}
+                    </ul>
 
-                  <Button
-                    href={`/register?country=${country}&plan=${plan.code}`}
-                    kind={i === 1 ? 'primary' : 'secondary'}
-                  >
-                    {isFree
-                      ? tx(c('ابدأ مجاناً الآن', 'Start Free Now'), locale)
-                      : tx(c('اختر هذه الباقة', 'Select Plan'), locale)}
-                  </Button>
-                </article>
-              );
-            })}
-          </div>
+                    {plan.custom_price ? (
+                      <Button href="/contact-sales" kind={featured ? 'primary' : 'secondary'}>
+                        {tx(c('تواصل مع المبيعات', 'Contact sales'), locale)}
+                      </Button>
+                    ) : (
+                      <Button
+                        href={`/register?country=${country}&plan=${plan.code}`}
+                        kind={featured ? 'primary' : 'secondary'}
+                      >
+                        {isFree
+                          ? tx(c('ابدأ مجاناً الآن', 'Start Free Now'), locale)
+                          : tx(c('اختر هذه الباقة', 'Select Plan'), locale)}
+                      </Button>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
 
           {/* Verified Payment Methods Available in this Market */}
           {marketData?.payment_methods?.length > 0 && (

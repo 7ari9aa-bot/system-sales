@@ -29,6 +29,12 @@ export default function Security({ locale }) {
         title={c('الثقة تبدأ من وضوح ما يحدث.', 'Trust starts with clarity about what happens.')}
         body={c('تعرف كيف ترتبط معلومات العميل والمنتج والطلب بعمل فريقك، وأين يساعد AI وأين يتدخل الفريق.', 'See how customer, product, and order information connects to your team\'s work, where AI helps, and when your team steps in.')}
         icon={ShieldCheck}
+        footLabel={c('الأمان والتحكم', 'Security & control')}
+        steps={[
+          c('حدّد صلاحيات كل عضو', 'Set permissions per member'),
+          c('راجع سجل التدقيق', 'Review the audit log'),
+          c('اعزل بيانات كل متجر', 'Keep each store’s data isolated'),
+        ]}
       />
       <section className="section">
         <div className="container">

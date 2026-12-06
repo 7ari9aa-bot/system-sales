@@ -34,6 +34,12 @@ export function SolutionsIndex({ locale }) {
         icon={Layers3}
         ctaHref={localizePath('/contact-sales', locale, country)}
         ctaLabel={c('تواصل مع المبيعات', 'Contact sales')}
+        steps={[
+          c('اختر الحل الأقرب', 'Pick the closest solution'),
+          c('ابدأ من بياناتك', 'Start from your data'),
+          c('اربط المسار كاملاً', 'Connect the full journey'),
+          c('تابع الخطوة التالية', 'Follow the next step'),
+        ]}
       />
       <section className="section section-features">
         <div className="container">
@@ -66,6 +72,8 @@ export default function SolutionPage({ slug, locale }) {
     }))
   return (
     <>
+      {/* No custom steps: page.points are benefits ("what you get"), not a
+          sequence, so the hero keeps the default sales-journey steps. */}
       <DetailHero
         locale={locale}
         kicker={page.kicker}
