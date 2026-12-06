@@ -227,8 +227,9 @@ async def get_subscription(ctx: TenantCtxDep):
         ),
         "cancel_at_period_end": bool(subscription.cancel_at_period_end),
         # The renewal mechanism the plan panel renders: the tenant's
-        # billing.auto_renew preference (registry default True). Trials never
-        # auto-renew — the panel says so from the status, not from this flag.
+        # billing.auto_renew preference — an explicit stored choice only;
+        # no stored row reads as False (BillingService.auto_renew_enabled).
+        # Trials never auto-renew — the panel says so from the status, not from this flag.
         "auto_renew": await BillingService.auto_renew_enabled(ctx.session, ctx.tenant_id),
         "plan": (
             {

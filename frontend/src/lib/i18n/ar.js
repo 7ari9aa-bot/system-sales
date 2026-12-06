@@ -1453,7 +1453,6 @@ export default {
   "channel.telegram": "تيليجرام",
   "channel.webchat": "شات الموقع",
   "channel.email": "البريد",
-  "sidebar.role": "المالك · النمو",
   "sidebar.collapse": "طي الشريط الجانبي",
   "sidebar.expand": "فتح الشريط الجانبي",
   "customers.none": "لا يوجد عملاء بعد.",
