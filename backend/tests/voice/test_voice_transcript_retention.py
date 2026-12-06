@@ -19,7 +19,7 @@ import uuid
 from sqlalchemy import text
 
 from app.core.db import bind_tenant
-from app.modules.ai.models import AIChatMessage, AIChatThread, Agent
+from app.modules.ai.models import Agent, AIChatMessage, AIChatThread
 from app.modules.settings.service import SettingsService
 from app.modules.voice.domain.models import VoiceSessionRow, VoiceTurnRow
 
@@ -56,7 +56,10 @@ async def _message(db, tenant_id, thread_id, seq, *, role, voice_session_id, con
 
 async def _backdate(db, row_id, days):
     await db.execute(
-        text("UPDATE ai_chat_messages SET created_at = now() - make_interval(days => :days) WHERE id = :id"),
+        text(
+            "UPDATE ai_chat_messages SET created_at = now() - make_interval(days => :days)"
+            " WHERE id = :id"
+        ),
         {"days": days, "id": row_id},
     )
     await db.flush()
@@ -64,9 +67,7 @@ async def _backdate(db, row_id, days):
 
 async def _exists(db, row_id):
     return (
-        await db.execute(
-            text("SELECT 1 FROM ai_chat_messages WHERE id = :id"), {"id": row_id}
-        )
+        await db.execute(text("SELECT 1 FROM ai_chat_messages WHERE id = :id"), {"id": row_id})
     ).scalar_one_or_none() is not None
 
 
@@ -77,20 +78,40 @@ async def test_purge_deletes_only_expired_voice_transcripts(db, tenant_ctx):
     thread = await _thread(db, tenant_ctx)
     voice_session = uuid.uuid4()
     old_voice_user = await _message(
-        db, tenant_ctx.tenant_id, thread.id, 1,
-        role="user", voice_session_id=voice_session, content="old spoken question",
+        db,
+        tenant_ctx.tenant_id,
+        thread.id,
+        1,
+        role="user",
+        voice_session_id=voice_session,
+        content="old spoken question",
     )
     old_voice_assistant = await _message(
-        db, tenant_ctx.tenant_id, thread.id, 2,
-        role="assistant", voice_session_id=voice_session, content="old spoken answer",
+        db,
+        tenant_ctx.tenant_id,
+        thread.id,
+        2,
+        role="assistant",
+        voice_session_id=voice_session,
+        content="old spoken answer",
     )
     recent_voice = await _message(
-        db, tenant_ctx.tenant_id, thread.id, 3,
-        role="user", voice_session_id=voice_session, content="recent spoken question",
+        db,
+        tenant_ctx.tenant_id,
+        thread.id,
+        3,
+        role="user",
+        voice_session_id=voice_session,
+        content="recent spoken question",
     )
     old_typed = await _message(
-        db, tenant_ctx.tenant_id, thread.id, 4,
-        role="user", voice_session_id=None, content="old typed question",
+        db,
+        tenant_ctx.tenant_id,
+        thread.id,
+        4,
+        role="user",
+        voice_session_id=None,
+        content="old typed question",
     )
     await _backdate(db, old_voice_user.id, 31)
     await _backdate(db, old_voice_assistant.id, 31)
@@ -115,14 +136,21 @@ async def test_purge_leaves_other_tenants_alone(db, tenant_ctx, make_tenant):
     db.add(agent)
     await db.flush()
     thread = AIChatThread(
-        tenant_id=other.id, agent_id=agent.id, title="t",
+        tenant_id=other.id,
+        agent_id=agent.id,
+        title="t",
         created_by_user_id=tenant_ctx.user.id,
     )
     db.add(thread)
     await db.flush()
     foreign = await _message(
-        db, other.id, thread.id, 1,
-        role="user", voice_session_id=uuid.uuid4(), content="another shop's call",
+        db,
+        other.id,
+        thread.id,
+        1,
+        role="user",
+        voice_session_id=uuid.uuid4(),
+        content="another shop's call",
     )
     await _backdate(db, foreign.id, 31)
     await bind_tenant(db, tenant_ctx.tenant_id)
@@ -155,12 +183,22 @@ async def test_purge_keeps_the_turn_row_but_nulls_its_message_links(db, tenant_c
     db.add(session_row)
     await db.flush()
     user_msg = await _message(
-        db, tenant_ctx.tenant_id, thread.id, 1,
-        role="user", voice_session_id=session_id, content="old spoken question",
+        db,
+        tenant_ctx.tenant_id,
+        thread.id,
+        1,
+        role="user",
+        voice_session_id=session_id,
+        content="old spoken question",
     )
     assistant_msg = await _message(
-        db, tenant_ctx.tenant_id, thread.id, 2,
-        role="assistant", voice_session_id=session_id, content="old spoken answer",
+        db,
+        tenant_ctx.tenant_id,
+        thread.id,
+        2,
+        role="assistant",
+        voice_session_id=session_id,
+        content="old spoken answer",
     )
     await _backdate(db, user_msg.id, 31)
     await _backdate(db, assistant_msg.id, 31)
@@ -191,8 +229,13 @@ async def test_purge_with_zero_days_deletes_nothing(db, tenant_ctx):
 
     thread = await _thread(db, tenant_ctx)
     old_voice = await _message(
-        db, tenant_ctx.tenant_id, thread.id, 1,
-        role="user", voice_session_id=uuid.uuid4(), content="old spoken question",
+        db,
+        tenant_ctx.tenant_id,
+        thread.id,
+        1,
+        role="user",
+        voice_session_id=uuid.uuid4(),
+        content="old spoken question",
     )
     await _backdate(db, old_voice.id, 400)
 
@@ -206,8 +249,13 @@ async def test_transcript_purge_handler_reads_the_retention_window(db, tenant_ct
 
     thread = await _thread(db, tenant_ctx)
     old_voice = await _message(
-        db, tenant_ctx.tenant_id, thread.id, 1,
-        role="user", voice_session_id=uuid.uuid4(), content="old spoken question",
+        db,
+        tenant_ctx.tenant_id,
+        thread.id,
+        1,
+        role="user",
+        voice_session_id=uuid.uuid4(),
+        content="old spoken question",
     )
     await _backdate(db, old_voice.id, 31)
 
@@ -218,8 +266,13 @@ async def test_transcript_purge_handler_reads_the_retention_window(db, tenant_ct
 
     # The owner sets 0: the same job skips instead of deleting.
     old_voice2 = await _message(
-        db, tenant_ctx.tenant_id, thread.id, 2,
-        role="user", voice_session_id=uuid.uuid4(), content="another old call",
+        db,
+        tenant_ctx.tenant_id,
+        thread.id,
+        2,
+        role="user",
+        voice_session_id=uuid.uuid4(),
+        content="another old call",
     )
     await _backdate(db, old_voice2.id, 400)
     await SettingsService(db, tenant_ctx.tenant_id).set("voice.transcript_retention_days", 0)

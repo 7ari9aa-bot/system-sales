@@ -1399,12 +1399,8 @@ async def _handle_voice_transcript_purge(session, tenant_id, payload: dict) -> d
         purge_stale_voice_transcripts,
     )
 
-    deleted = await purge_stale_voice_transcripts(
-        session, tenant_id=tenant_id, days=int(days)
-    )
-    logger.info(
-        "scheduler.voice_transcript_purge tenant=%s rows=%d", tenant_id, deleted
-    )
+    deleted = await purge_stale_voice_transcripts(session, tenant_id=tenant_id, days=int(days))
+    logger.info("scheduler.voice_transcript_purge tenant=%s rows=%d", tenant_id, deleted)
     return {"deleted": deleted, "retention_days": int(days)}
 
 

@@ -16,8 +16,7 @@ import hashlib
 import hmac
 import uuid
 
-import pytest
-
+from app.modules.settings.service import SettingsService
 from app.modules.voice.application.inbound_calls import (
     InboundCallHandler,
     InMemoryCallStore,
@@ -38,7 +37,6 @@ from app.modules.voice.domain.routing import (
     RecordingMode,
     RouteType,
 )
-from app.modules.settings.service import SettingsService
 
 TENANT = uuid.UUID("22222222-2222-2222-2222-222222222222")
 SECRET = "g9-test-secret"
@@ -103,23 +101,15 @@ class TestEffectiveRecordingMode:
         )
 
     def test_off_everywhere_stays_off(self):
-        assert (
-            effective_recording_mode(RecordingMode.OFF, RecordingMode.OFF)
-            is RecordingMode.OFF
-        )
+        assert effective_recording_mode(RecordingMode.OFF, RecordingMode.OFF) is RecordingMode.OFF
 
 
 class TestTenantRecordingModeResolution:
     async def test_no_override_means_off(self, db, tenant_ctx):
-        assert (
-            await resolve_tenant_recording_mode(db, tenant_ctx.tenant_id)
-            is RecordingMode.OFF
-        )
+        assert await resolve_tenant_recording_mode(db, tenant_ctx.tenant_id) is RecordingMode.OFF
 
     async def test_override_is_read(self, db, tenant_ctx):
-        await SettingsService(db, tenant_ctx.tenant_id).set(
-            "voice.recording_mode", "with_notice"
-        )
+        await SettingsService(db, tenant_ctx.tenant_id).set("voice.recording_mode", "with_notice")
         assert (
             await resolve_tenant_recording_mode(db, tenant_ctx.tenant_id)
             is RecordingMode.WITH_NOTICE
@@ -138,17 +128,12 @@ class TestTenantRecordingModeResolution:
             {"tenant_id": tenant_ctx.tenant_id, "value": '{"v": "always"}'},
         )
         await db.flush()
-        assert (
-            await resolve_tenant_recording_mode(db, tenant_ctx.tenant_id)
-            is RecordingMode.OFF
-        )
+        assert await resolve_tenant_recording_mode(db, tenant_ctx.tenant_id) is RecordingMode.OFF
 
 
 class TestInboundCallFollowsTheTenantPolicy:
     async def test_tenant_notice_mode_records_with_notice(self):
-        handler = _handler(
-            resolver=lambda tenant_id: _resolved(RecordingMode.WITH_NOTICE)
-        )
+        handler = _handler(resolver=lambda tenant_id: _resolved(RecordingMode.WITH_NOTICE))
         record = await _call(handler)
         assert record.recording.allowed is True
         assert record.recording.notice_required is True
@@ -157,9 +142,7 @@ class TestInboundCallFollowsTheTenantPolicy:
     async def test_tenant_consent_mode_records_nothing_without_consent(self):
         # No consent capture path exists yet (the decision file says so), so the
         # consent mode stays shut until a caller consents — the UI must say so.
-        handler = _handler(
-            resolver=lambda tenant_id: _resolved(RecordingMode.WITH_CONSENT)
-        )
+        handler = _handler(resolver=lambda tenant_id: _resolved(RecordingMode.WITH_CONSENT))
         record = await _call(handler)
         assert record.recording.allowed is False
         assert record.recording.consent_required is True

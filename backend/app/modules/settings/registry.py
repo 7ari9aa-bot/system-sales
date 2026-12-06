@@ -2090,7 +2090,7 @@ _reg(
     )
 )
 
-# ================== VOICE RECORDING & TRANSCRIPT RETENTION (settings Phase 5, G9) ==================
+# ================== VOICE RECORDING & TRANSCRIPT RETENTION (Phase 5, G9) ==================
 #
 # Two separate keys for two separate decisions (the Figma pattern: AI availability vs
 # content-training are separate keys, and changing one never changes the other):
