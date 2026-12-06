@@ -281,7 +281,7 @@ describe("SaveBar", () => {
 
   test("Arabic copy when the UI is Arabic", () => {
     const html = render(
-      <SaveBar visible hasDirectChanges onSave={() => {}} />,
+      <SaveBar visible dirty hasDirectChanges isAr onSave={() => {}} />,
       "ar"
     );
     expect(html).toContain("لديك تغييرات غير محفوظة");
