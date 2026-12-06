@@ -31,7 +31,22 @@ async def organization_config(session: AsyncSession, tenant_id: uuid.UUID) -> di
 
     Direct SQL avoids a cyclic import (core → settings → ... → core).
     Returns final values with sensible defaults.
+
+    Inheritance is workspace -> store (settings-system Phase 2, G1): a
+    value set on the tenant's workspace (``workspace_settings``) wins over
+    the tenant's own row, which wins over the default. A workspace that
+    set nothing leaves the tenant's answer untouched.
     """
+    ws_rows = (
+        await session.execute(
+            text(
+                "SELECT ws.key, ws.value->'v' FROM workspace_settings ws "
+                "JOIN tenants t ON t.workspace_id = ws.workspace_id "
+                "WHERE t.id = :t AND ws.key = ANY(:keys)"
+            ),
+            {"t": tenant_id, "keys": list(_ORG_KEYS)},
+        )
+    ).all()
     rows = (
         await session.execute(
             text(
@@ -41,12 +56,16 @@ async def organization_config(session: AsyncSession, tenant_id: uuid.UUID) -> di
             {"t": tenant_id, "keys": list(_ORG_KEYS)},
         )
     ).all()
+    # Workspace first: a workspace row replaces the tenant row for that key.
+    merged: dict[str, Any] = {key: value for key, value in rows}
+    for key, value in ws_rows:
+        merged[key] = value
     values: dict[str, Any] = {
         "default_language": "ar",
         "brand_color": "#4F46E5",
         "fiscal_year_start_month": 1,
     }
-    for key, value in rows:
+    for key, value in merged.items():
         if key == "organization.default_language" and isinstance(value, str):
             values["default_language"] = value
         elif key == "organization.brand_color" and isinstance(value, str):

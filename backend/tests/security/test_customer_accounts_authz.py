@@ -52,9 +52,20 @@ _ROUTES = [
 ]
 
 
-@pytest.mark.parametrize("role", ["owner", "manager", "staff"])
+@pytest.mark.parametrize(
+    "role", ["owner", "admin", "manager", "cashier", "staff", "billing_manager"]
+)
 @pytest.mark.parametrize("method,path,body,allowed", _ROUTES)
 async def test_each_role_gets_exactly_what_it_should(role, method, path, body, allowed) -> None:
+    # The six seeded roles (settings-system Phase 3): cashier holds exactly the
+    # staff grant and admin holds the manager grant, so each inherits the
+    # other's cells; billing_manager holds only billing codes and is allowed
+    # nowhere on these finance routes.
+    expected = set(allowed)
+    if "staff" in allowed:
+        expected.add("cashier")
+    if "manager" in allowed:
+        expected.add("admin")
     app = create_app()
     # This matrix proves the role permissions on the routes, not product access. The stub session
     # cannot answer the application gate (it reads the account's lifecycle state), so the gate is
@@ -65,7 +76,7 @@ async def test_each_role_gets_exactly_what_it_should(role, method, path, body, a
     except Exception:  # noqa: BLE001 - the stub session blew up INSIDE the handler
         # an exception in the handler body means the permission gate already let the role in
         status = 500
-    if role in allowed:
+    if role in expected:
         assert status not in (401, 403), (role, method, path, status)
     else:
         assert status == 403, (role, method, path, status)

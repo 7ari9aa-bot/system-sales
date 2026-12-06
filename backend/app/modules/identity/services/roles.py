@@ -3,7 +3,7 @@
 The matrix page must never invent a permission: what it shows is exactly what
 ``role_permissions`` holds, joined to ``permissions`` for the resource/action split.
 Editing is deliberately absent — a role's permission set is a platform decision
-(the four seeded roles), and a page that could rewrite it would let a workspace
+(the six seeded roles), and a page that could rewrite it would let a workspace
 grant itself an action the rest of the code does not expect to exist.
 """
 
@@ -16,7 +16,9 @@ from app.modules.identity.models import Permission, Role, role_permissions
 
 #: The order roles are shown in: the ones that administer first. Unknown codes keep
 #: their alphabetical place after these, so a seeded extra role never disappears.
-ROLE_ORDER = ("owner", "admin", "manager", "cashier", "staff")
+#: The six seeded roles (scripts/provision.py ROLES): owner, admin, manager,
+#: cashier, staff, billing_manager.
+ROLE_ORDER = ("owner", "admin", "manager", "cashier", "staff", "billing_manager")
 
 
 class RoleService:

@@ -149,4 +149,20 @@ async def _load_overrides(
     for key, scope, scope_id, value in result.all():
         if (scope, scope_id) in wanted:
             out[(key, scope, scope_id)] = {"v": value}
+    # Workspace settings (fe2026120523, G1): the workspace object lives in
+    # its own table. A workspace link on the chain reads its row from there
+    # first — the workspace store is the canonical writer now, and a legacy
+    # tenant_settings workspace row only fills the gap when the workspace
+    # store has no row for the key. Mirrors SettingsService._load_overrides.
+    workspace_ids = [link.scope_id for link in chain if link.scope is Scope.WORKSPACE]
+    if workspace_ids:
+        ws_result = await session.execute(
+            text(
+                "SELECT key, workspace_id, value->'v' AS v FROM workspace_settings "
+                "WHERE workspace_id = ANY(:ws) AND key = ANY(:keys)"
+            ),
+            {"ws": workspace_ids, "keys": keys},
+        )
+        for key, workspace_id, value in ws_result.all():
+            out[(key, Scope.WORKSPACE.value, workspace_id)] = {"v": value}
     return out

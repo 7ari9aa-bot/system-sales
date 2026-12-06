@@ -1,6 +1,6 @@
 """Roles and the permission matrix.
 
-Read-only by design: the matrix is what the server enforces, and the four roles are
+Read-only by design: the matrix is what the server enforces, and the six roles are
 seeded by the platform. A writable matrix would be a second permission system that
 the guards in ``deps.py`` know nothing about.
 """

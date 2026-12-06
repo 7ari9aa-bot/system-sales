@@ -287,6 +287,24 @@ def _rls_statements() -> list[str]:
             f"CREATE POLICY {audit}_system_read ON public.{audit} FOR SELECT "
             f"USING (tenant_id IS NULL AND {admin_guard});"
         )
+
+    # Workspace settings (migration fe2026120523): the two tables carry no
+    # tenant_id — the setting belongs to the organisation — so the tenant
+    # loop above never sees them. Their policy keys on the workspace the
+    # bound tenant belongs to, so every store in the workspace reads the
+    # same rows and no store in another workspace can. Kept byte-identical
+    # to the migration so an already-migrated database converges.
+    for ws_table in ("workspace_settings", "workspace_settings_history"):
+        if ws_table not in Base.metadata.tables:
+            continue
+        ws_visible = f"workspace_id IN (SELECT workspace_id FROM public.tenants WHERE id = {guard})"
+        stmts.append(f"ALTER TABLE public.{ws_table} ENABLE ROW LEVEL SECURITY;")
+        stmts.append(f"ALTER TABLE public.{ws_table} FORCE ROW LEVEL SECURITY;")
+        stmts.append(f"DROP POLICY IF EXISTS tenant_isolation ON public.{ws_table};")
+        stmts.append(
+            f"CREATE POLICY tenant_isolation ON public.{ws_table} "
+            f"USING ({ws_visible}) WITH CHECK ({ws_visible});"
+        )
     return stmts
 
 
@@ -633,14 +651,22 @@ REFERENCE_PLANE_READ_POLICIES: tuple[str, ...] = (
 
 ROLES = [
     ("owner", "Owner", "Full access to the tenant"),
+    # Delegated administrator: runs the shop (settings included) but never
+    # touches billing — the billing section belongs to owner + billing_manager.
+    ("admin", "Admin", "Delegated administrator: everything except billing"),
     ("manager", "Manager", "Operational access, no billing/settings writes"),
+    # The till role. Seeded because team.default_role defaults to it and an
+    # invite without an explicit role resolves through it: before this seed
+    # existed every such invite failed ValidationError("unknown role: cashier").
+    # Its grant is the staff grant — the POS paths are gated on orders:read /
+    # orders:write + inventory:read, which staff already holds, so no new
+    # permission code is needed for sell, refunds, shifts or stock reads.
+    ("cashier", "Cashier", "Point of sale: sell, refunds, shifts, read inventory"),
     ("staff", "Staff", "Frontline: conversations, customers, orders"),
-    # The till role: the registry's default for a new member
-    # (team.default_role) and the role the POS screens are written for.
-    # It was missing from the seed while the default pointed at it, so
-    # every invite without an explicit role failed with
-    # ValidationError("unknown role: cashier").
-    ("cashier", "Cashier", "Frontline: point of sale — sells, takes payments, works a shift"),
+    # Billing-only specialist: reads the plan and changes it (plan change,
+    # cancel, payment method — the Phase 4 billing surface). No destructive
+    # action beyond billing, and no settings or operations grant.
+    ("billing_manager", "Billing Manager", "Billing only: read the plan and change it"),
 ]
 
 RESOURCES = [
@@ -704,6 +730,24 @@ ROLE_MATRIX: dict[str, list[str]] = {
         if not (r in ("settings", "billing") and a == "write")
     ]
     + ["ai:approve", "pos:override", "settings:branch_write"],
+    # A delegated administrator: the manager's grant plus the settings pen.
+    # Deliberately NOT billing (no billing:read/write — the billing section
+    # belongs to owner + billing_manager), NOT finance/purchasing/pii reads,
+    # and NOT the emergency bypass: an admin administers the shop, they do
+    # not own its money or its break-glass.
+    "admin": [
+        f"{r}:{a}"
+        for r in RESOURCES
+        for a in ACTIONS
+        if not (r in ("settings", "billing") and a == "write")
+    ]
+    + [
+        "ai:approve",
+        "pos:override",
+        "settings:branch_write",
+        "settings:write",
+        "settings:read_sensitive",
+    ],
     "staff": [
         "customers:read",
         "customers:write",
@@ -714,6 +758,30 @@ ROLE_MATRIX: dict[str, list[str]] = {
         "orders:read",
         "orders:write",
         "analytics:read",
+    ],
+    # The till role: the staff grant verbatim. Every POS path is gated on
+    # orders:read / orders:write (sell, refunds, voids, shifts) plus
+    # inventory:read (stock reads), all of which staff already holds — so the
+    # cashier needs no extra code, and crucially no pos:override: a cashier
+    # never approves their own override, a manager does.
+    "cashier": [
+        "customers:read",
+        "customers:write",
+        "conversations:read",
+        "conversations:write",
+        "products:read",
+        "inventory:read",
+        "orders:read",
+        "orders:write",
+        "analytics:read",
+    ],
+    # Billing only. The billing section (plan, usage, invoices) is visible to
+    # owner + billing_manager, and the mutating billing endpoints require
+    # billing:write, which only these two hold. Nothing else: no settings,
+    # no operations, no customer or order data.
+    "billing_manager": [
+        "billing:read",
+        "billing:write",
     ],
 }
 

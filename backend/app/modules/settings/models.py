@@ -11,6 +11,21 @@ Two tables:
   delete/reset) records who changed what, the before and after, and when.
   It is the audit trail that the operations team reads when a shop says
   "who changed my discount cap yesterday?".
+
+Plus the workspace pair (settings-system Phase 2, G1):
+
+* ``workspace_settings`` stores the workspace's own overrides for the
+  workspace-general keys (``organization.*`` + ``business.vertical``):
+  same overrides-only JSONB shape, keyed by workspace instead of tenant.
+  A store inherits its workspace's value when it holds no tenant override
+  of its own — see ``workspace_service`` and ``core.organization_settings``.
+  The table carries NO ``tenant_id``: a workspace setting belongs to the
+  organisation, and every store in that workspace reads the same row. Its
+  RLS policy (migration fe2026120523, mirrored in scripts/provision.py)
+  keys on ``workspace_id IN (SELECT workspace_id FROM tenants WHERE
+  id = app.tenant_id)`` instead of a tenant column.
+
+* ``workspace_settings_history`` is the same append-only audit for it.
 """
 
 from __future__ import annotations
@@ -251,5 +266,92 @@ class SettingChangeRequest(TenantMixin, TimestampMixin, IdMixin, Base):
             "ix_setting_change_requests_tenant_submitted",
             "tenant_id",
             "submitted_by",
+        ),
+    )
+
+
+class WorkspaceSetting(TimestampMixin, IdMixin, Base):
+    """One explicitly-set workspace-level configuration value.
+
+    Same overrides-only shape as ``TenantSetting`` (``value`` is JSONB
+    ``{"v": <actual>}``), keyed by workspace instead of tenant. A row means
+    "this workspace deliberately set this key"; absence means "inherit from
+    the tenant override, then the registry default".
+
+    No ``tenant_id`` column by design: the setting belongs to the
+    organisation, and every store in the workspace reads the same row (see
+    the module docstring for the RLS shape). ``updated_by`` is the member
+    who last set it.
+    """
+
+    __tablename__ = "workspace_settings"
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("workspaces.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    key: Mapped[str] = mapped_column(String(127), nullable=False)
+    # {"v": <actual_value>} — always a dict with one key, like tenant_settings.
+    value: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    # Who last set this value.
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+    __table_args__ = (
+        # At most one override per (workspace, key).
+        UniqueConstraint(
+            "workspace_id",
+            "key",
+            name="uq_workspace_settings_workspace_key",
+        ),
+        Index("ix_workspace_settings_workspace_key", "workspace_id", "key"),
+    )
+
+
+class WorkspaceSettingHistory(AppendOnlyCreatedAtMixin, IdMixin, Base):
+    """Append-only audit of every workspace settings change.
+
+    Mirrors ``TenantSettingHistory`` minus the tenant column: the workspace
+    is the audit scope. ``setting_id`` is the workspace_settings row the
+    change belongs to (NULL once that row is deleted — the history survives).
+    """
+
+    __tablename__ = "workspace_settings_history"
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("workspaces.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    setting_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("workspace_settings.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    key: Mapped[str] = mapped_column(String(127), nullable=False)
+    old_value: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    new_value: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    # allowed: set | reset
+    action: Mapped[str] = mapped_column(String(15), server_default="set")
+    changed_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    change_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Where the change came from: api | preset | restore | migration | rollback
+    source: Mapped[str] = mapped_column(String(31), server_default="api", nullable=False)
+
+    __table_args__ = (
+        Index(
+            "ix_workspace_settings_history_workspace_key",
+            "workspace_id",
+            "key",
+            "created_at",
+        ),
+        Index(
+            "ix_workspace_settings_history_workspace_time",
+            "workspace_id",
+            "created_at",
         ),
     )
