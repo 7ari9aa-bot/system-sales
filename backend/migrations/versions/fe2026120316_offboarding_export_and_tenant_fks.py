@@ -87,6 +87,18 @@ Two changes, one migration (platform-validation §5 and §6):
    for the owner's per-table disposition (delete vs. re-attribute)
    before this migration deploys.
 
+   Deploy guard (Dec 6): production never ran the migrations that
+   create customer_accounts / customer_ledger (fe2026112005) and
+   source_of_truth_policies (f9b0c1d2e3f4) — they were added behind
+   production's version — so the first ALTER TABLE below crashed the
+   deploy with UndefinedTableError and the new pod crash-looped.
+   upgrade() now asks information_schema which of the 30 tables exist
+   and skips the rest; downgrade() drops only constraints that exist.
+   The missing tables are NOT created here: that is pre-existing
+   schema divergence, a separate decision. Regression test:
+   test_0316_upgrade_skips_tables_missing_on_production in
+   tests/test_migration_downgrade_roundtrip.py.
+
    Consequence the code accounts for: with RESTRICT FKs in place, the
    hourly sweep (``OffboardingWorker.run_once``) can no longer purge via
    a bare ORM ``session.delete(tenant)`` — it would be refused while
@@ -146,6 +158,60 @@ _TENANT_FKS: tuple[tuple[str, str], ...] = (
 )
 
 
+def _existing_tenant_tables() -> set[str]:
+    """Tables from _TENANT_FKS that exist in schema public right now.
+
+    Production never ran the migrations that create customer_accounts /
+    customer_ledger (fe2026112005) and source_of_truth_policies
+    (f9b0c1d2e3f4) — they were added behind production's version, so
+    alembic considers them applied and the tables do not exist there.
+    The unguarded ADD CONSTRAINT died on the first of them with
+    UndefinedTableError and crash-looped the Dec 6 deploy. Skipping a
+    table that does not exist keeps the deploy moving; its FK lands if
+    and when the table arrives (a later migration — creating the tables
+    is a separate schema-divergence decision, not this fix).
+
+    Returns every table when the migration runs under a fake `op`
+    (the static checks in tests/test_migrations.py replace `op` with a
+    recorder whose get_bind() is None): there is no live catalog to
+    ask, and the recorded SQL must stay the full set.
+    """
+    bind = op.get_bind()
+    if bind is None:
+        return {table for table, _ in _TENANT_FKS}
+    rows = bind.execute(
+        sa.text(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_schema = 'public' AND table_name = ANY(:tables)"
+        ),
+        {"tables": [table for table, _ in _TENANT_FKS]},
+    )
+    return {row[0] for row in rows}
+
+
+def _existing_tenant_constraints() -> set[str]:
+    """Constraint names from _TENANT_FKS that exist right now.
+
+    The downgrade's mirror of the upgrade guard: after a guarded
+    upgrade the FKs for missing tables were never created, so dropping
+    them unconditionally would fail the same way. Checked against
+    pg_constraint (not just the table) so the downgrade also stays
+    correct if the tables arrive later without their FKs.
+    """
+    bind = op.get_bind()
+    if bind is None:
+        return {f"{table}_tenant_id_fkey" for table, _ in _TENANT_FKS}
+    rows = bind.execute(
+        sa.text(
+            "SELECT conname FROM pg_constraint "
+            "WHERE connamespace = 'public'::regnamespace "
+            "AND conname = ANY(:names)"
+        ),
+        {"names": [f"{table}_tenant_id_fkey" for table, _ in _TENANT_FKS]},
+    )
+    return {row[0] for row in rows}
+
+
 def upgrade() -> None:
     op.add_column("tenants", sa.Column("data_export_path", sa.Text(), nullable=True))
     op.add_column(
@@ -159,7 +225,10 @@ def upgrade() -> None:
         "tenants",
         sa.Column("data_export_waived_at", sa.DateTime(timezone=True), nullable=True),
     )
+    existing = _existing_tenant_tables()
     for table, action in _TENANT_FKS:
+        if table not in existing:
+            continue
         constraint = f"{table}_tenant_id_fkey"
         op.execute(
             sa.text(
@@ -169,13 +238,19 @@ def upgrade() -> None:
             )
         )
     for table, _action in _TENANT_FKS:
+        if table not in existing:
+            continue
         constraint = f"{table}_tenant_id_fkey"
         op.execute(sa.text(f"ALTER TABLE public.{table} VALIDATE CONSTRAINT {constraint}"))
 
 
 def downgrade() -> None:
+    existing = _existing_tenant_constraints()
     for table, _action in _TENANT_FKS:
-        op.drop_constraint(f"{table}_tenant_id_fkey", table, type_="foreignkey")
+        constraint = f"{table}_tenant_id_fkey"
+        if constraint not in existing:
+            continue
+        op.drop_constraint(constraint, table, type_="foreignkey")
     op.drop_column("tenants", "data_export_waived_at")
     op.drop_column("tenants", "data_export_waived")
     op.drop_column("tenants", "data_exported_at")
