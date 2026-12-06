@@ -46,7 +46,7 @@ warehouse and several registers; they are not the same entity and must not share
 |---|---|---|
 | 06 | **Products & catalog** | Product settings · Categories · Variants and options · Attributes and specs · SKU and barcode · Images and media · Product states |
 | 07 | **Sales, pricing and tax** — the rules of selling, not the act of selling | Sales settings · Price lists · Pricing · Discounts and offers · Taxes and fees · Exchange and returns |
-| 08 | **POS & registers** — configuring the till, not building a payment processor | POS settings · Registers and devices · Collection methods · Shifts · Cash movement · Invoices and receipts · Peripherals · Offline mode |
+| 08 | **POS & registers** — configuring the till, not building a payment processor | POS settings · Registers and devices · Collection methods · Shifts · Cash movement · Invoices and receipts |
 | 09 | **Inventory & warehousing** | Inventory settings · Warehouses · Stock states · Stock limits · Counts and adjustments · Transfers · Inventory cost |
 | 10 | **Purchasing & suppliers** | Suppliers · Purchasing settings · Purchase orders · Receiving and inspection · Supplier returns · Approval limits |
 | 11 | **Customers & support** — the customer relationship; the agent's behaviour lives in 13 | Customer data · Customer segments · Customer records · Inbox · Conversation routing · Reply templates · Support hours · Escalation to a human |
@@ -84,17 +84,13 @@ warehouse and several registers; they are not the same entity and must not share
 | 14 Dashboards | moved | `/settings/analytics/dashboards` → **`/analytics`** — the live overview moved to the analytics module; the Center keeps the address and links there|
 | 14 Metrics and indicators | done | `/settings/analytics/metrics-and-indicators` — the metric definitions the engine actually computes (`GET /analytics/metrics/definitions`), so no indicator is computed twice in two ways |
 | 14 Reports | done | `/settings/analytics/reports` — the registry page for `reports.managers_see_profit` (who may see profit in reports) above the read-only summary of report runs; the runs themselves live in the cashier module |
-| 14 Scheduled reports | pending | No report scheduler exists: the repo has no scheduler module and no stored report job, so a schedule editor here would write rows nothing reads. Needs a report job table plus a worker before the page is real |
 | 14 Analysis settings | pending | There is no analysis configuration to edit: periods, groupings and thresholds are arguments of the analytics calls, not stored settings. `GET /analytics/retention` and its per-class policies are real but belong to section 17 |
-| 14 Report permissions | pending | Report visibility is not modelled: there is no per-report or per-dashboard grant, so the page would be a second, weaker copy of the team roles in section 02 |
-| 14 | **Analytics & reports** | Dashboards · Metrics and indicators · Reports · Scheduled reports · Analysis settings · Report permissions |
+| 14 | **Analytics & reports** | Dashboards · Metrics and indicators · Reports · Analysis settings |
 | 15 Rules | done | `/settings/automation/rules` — a rule IS a workflow with a trigger event, so the page reads `GET /automation` (name, trigger event, state) instead of inventing a second rule table computed alongside the engine |
 | 15 Workflows | done | `/settings/automation/workflows` — every workflow with its state and current version; a running execution stays on the version it started with |
 | 15 Triggers and events | done | `/settings/automation/triggers-and-events` — the trigger events the engine really fires (`trigger_event`, e.g. `order.created`), not a list of theoretical events |
-| 15 Schedules | pending | The engine triggers on events only: there is no time-based trigger and no stored schedule, so a schedule editor here would write rows no worker reads. Needs a scheduled trigger type in the engine first |
-| 15 Approvals | pending | The automation engine has no approval step: a workflow's definition is steps and conditions, with no gate that waits for a person. The approvals that DO exist are the settings change workflow's, and they belong to section 18 |
 | 15 Execution attempts | moved | `/settings/automation/execution-attempts` → **`/automation`** — a run log belongs to the automation module that owns the runs; the Center links there|
-| 15 | **Automation & workflows** | Rules · Workflows · Triggers and events · Schedules · Approvals · Execution attempts |
+| 15 | **Automation & workflows** | Rules · Workflows · Triggers and events · Execution attempts |
 | 16 Notification channels | done | `/settings/notifications/notification-channels` — `notifications.email_enabled` and `notifications.push_enabled`, the two switches `notifications/service.py::dispatch` and the delivery worker actually read |
 | 16 Notification rules | done | `/settings/notifications/notification-rules` — `notifications.order_received` (orders/service.py) and `notifications.low_stock_alert` (the scheduler worker), the two rules that fire without a person asking |
 | 16 Message templates | done | `/settings/notifications/message-templates` — links to the single template editor in section 11. The wording is the shop's voice, not workspace notification policy, so this page refuses to open a second editor |
@@ -118,13 +114,12 @@ Agent boundaries are part of the design, not a prompt detail:
 | 17 Import | done | `/settings/data/import` — the real import sessions from `GET /imports/sessions` (state, where each got to), plus `imports.legacy_csv_endpoint`, the one import setting the registry carries |
 | 17 Export | pending | No export engine exists: an export is a job that must be generated and run, and there is no export job table and no worker reading one. The page says so plainly instead of offering a button that does nothing |
 | 17 Retention | done | `/settings/data/retention` — `GET /analytics/retention`, the position the retention worker runs on; the policy is written through `PUT /analytics/retention/policies/{data_class}`, the same endpoint the worker reads |
-| 17 Backups and restore | done | `/settings/data/backups-and-restore` — the offboarding screen (`DataSettings`): it reports the export the server actually serves (the file exists only DURING the offboarding window, and the page says so instead of offering a disabled button with no reason) and where the workspace stands in its lifecycle. There is still no backup table and no restore path in the product, and the page says that rather than showing a control wired to nothing. `/settings/danger` forwards here |
 | 17 Data privacy | done | `/settings/data/data-privacy` — the consents actually recorded (`GET /privacy/consents`); withdrawal is an event on the record, not an erasure of history |
 | 17 Data deletion | done | `/settings/data/data-deletion` — the data requests and their state (`GET /privacy/data-requests`); execution runs on `POST /privacy/data-requests/{id}/execute` after review, never from a click on the settings page |
-| 17 | **Data & privacy** | Import · Export · Retention · Backups and restore · Data privacy · Data deletion |
+| 17 | **Data & privacy** | Import · Export · Retention · Data privacy · Data deletion |
 | 18 | **Security & governance** | Security policies · Session control · Audit log · Settings change log · Approval requests · Sensitive settings · Emergency procedures |
 | 19 | **Plan & billing** | Current plan · Usage · Invoices · Payment methods · Billing details · Renewal and upgrade |
-| 20 | **Developers & API** — hidden from ordinary users; shown only to developer/integration roles | API keys · Webhooks · Connected apps · Rate limits · API logs · Developer environment |
+| 20 | **Developers & API** — hidden from ordinary users; shown only to developer/integration roles | Webhooks · Connected apps · Rate limits · API logs · Developer environment |
 
 Section 18 is where the existing Settings Engine (approvals, change history, sensitive keys,
 restore) becomes visible to the merchant. Section 20 is the only section that may be hidden by
@@ -273,8 +268,6 @@ section.
 | 08 Shifts | done | `/settings/pos/shifts` — `variance_reason_required`, `variance_approval_threshold` (high impact) |
 | 08 Cash movement | done | `/settings/pos/cash-movement` — `cash_movement_limit` (high impact) |
 | 08 Invoices and receipts | done | `/settings/pos/invoices-and-receipts` — the eight `print.*` keys |
-| 08 Peripherals | pending | no peripheral configuration is stored anywhere: the printer and drawer are driven by the print keys and the device's own settings |
-| 08 Offline mode | pending | the till has no offline queue or offline policy in the codebase, so a page would be a switch wired to nothing |
 | 09 Inventory settings | done | `/settings/inventory/inventory-settings` — `inventory.track_locations`, `inventory.show_channel_allocation` (`inventory.show_units_of_measure` removed in settings phase 6: it hid a screen for a feature that was never built) |
 | 09 Warehouses | done | `/settings/inventory/warehouses` — the active warehouses from `GET /inventory/warehouses`, with where they are really created and edited stated on the page |
 | 09 Stock states | done | `/settings/inventory/stock-states` — `auto_reserve`, `reserve_ttl_minutes`, `expiry_alert_days`, `dead_stock_days`: how stock is classified, which is not the same question as how it is costed |
@@ -301,7 +294,6 @@ section.
 | 19 Billing details | done | `/settings/billing/billing-details` — a link page, not an editor: the legal name, tax number, commercial register and address that print on an invoice are section 04's legal data, and a second copy here would be two tax numbers that can disagree |
 | 19 Payment methods | pending | No payment instrument is stored anywhere: `invoices.provider` records who billed, never a card, and no provider is configured. A page of payment methods would be a form writing rows nothing charges |
 | 19 Renewal and upgrade | pending | An upgrade is a checkout session, and the billing module has no checkout path until a payment provider is configured. What does exist — the auto-renew switch and the reminder window — is on `current-plan`, so this page would only repeat it |
-| 20 API keys | pending | There is no key store: nothing in the schema issues, lists or revokes a developer API key, so the page would show a button that mints nothing. What DOES exist is the rotation policy (`security.api_key_rotation_days`, edited in section 18) and provider credentials rotated from the integration screen, so the page names both instead of inventing a third place |
 | 20 Webhooks | done | `/settings/developers/webhooks` — the tenant's own outbound endpoints (`GET /webhook-endpoints`) plus a new delivery log (`GET /webhook-endpoints/deliveries`: status, attempts, response code, last error; the payload is never echoed back) |
 | 20 Connected apps | done | `/settings/developers/connected-apps` — a link page: the connected services are the integration rows owned by section 12, and a second editor here would be the duplicate the map forbids |
 | 20 Rate limits | done | `/settings/developers/rate-limits` — new `GET /platform/rate-limits` reports the middleware's own bucket table and window, and whether enforcement is on; a shop cannot raise its own ceiling, so the page reads and never edits |
