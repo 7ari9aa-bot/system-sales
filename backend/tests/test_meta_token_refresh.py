@@ -130,7 +130,7 @@ async def test_a_refreshable_row_without_a_source_token_is_skipped_quietly(
             changed = await refresh.refresh_integration(session, integration, client)
 
     assert changed is False
-    missing = [r for r in caplog.records if "missing_source" in r.message]
+    missing = [r for r in caplog.records if "missing_source" in r.getMessage()]
     assert missing, "the skip is still observable in the logs"
     assert all(r.levelno <= logging.DEBUG for r in missing)
     assert not [r for r in caplog.records if r.levelno >= logging.ERROR]

@@ -143,15 +143,12 @@ async def test_retry_refuses_a_closed_conversation(db, tenant_ctx):
         await retry_message(conv.id, msg.id, ctx=await ctx_for(db, tenant_ctx, "owner"))
 
 
-async def test_retry_refuses_a_message_owned_by_another_tenant(db, tenant_ctx):
+async def test_retry_refuses_a_message_owned_by_another_tenant(db, make_tenant, tenant_ctx):
     """A message (and conversation) under a different tenant must not be
     retryable from this tenant — not even to learn it exists."""
     from app.core.db import bind_tenant
-    from app.modules.identity.models import Tenant
 
-    other = Tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other Tenant")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other Tenant")
     await bind_tenant(db, other.id)
     customer = Customer(tenant_id=other.id, name="Foreign")
     db.add(customer)
