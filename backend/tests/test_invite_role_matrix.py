@@ -9,7 +9,8 @@ and the real dependency stack, the same harness as the 1.2 lifecycle matrix.
 Each cell's verdict is the status the API actually answers:
 
   201  the invitation was created (pending)
-  403  refused on authority — no credentials, the RBAC gate
+  401  no credentials at all (the auth dependency refuses first)
+  403  refused on authority — the RBAC gate
        (``settings:write``), or the service hierarchy guard
   400  the invited role code does not exist (role resolution precedes the
        hierarchy check, service.py invite — the documented 400)
@@ -158,8 +159,9 @@ _HTTP_ACTORS = (
 # which is exactly why the service-layer matrix above exists for those
 # inviters. Admin holds settings:write, so its cells run the hierarchy.
 HTTP_INVITE_MATRIX: dict[tuple[str, str], int] = {
-    # No credentials → no tenant context → refused outright.
-    **{(actor, invited): 403 for actor in ("anonymous",) for invited in _INVITED_ROLES},
+    # No credentials → unauthenticated (401), not 403: the auth dependency
+    # refuses before any tenant context or permission gate exists.
+    **{(actor, invited): 401 for actor in ("anonymous",) for invited in _INVITED_ROLES},
     # RBAC gate: staff, manager, cashier and billing_manager hold no
     # settings:write.
     **{
@@ -245,7 +247,7 @@ def test_the_service_matrix_covers_every_inviter_and_invited_exactly_once() -> N
 
 
 def test_the_http_matrix_covers_every_actor_and_invited_exactly_once() -> None:
-    """56 cells: 8 actor kinds x 7 invited roles, verdicts in {201, 400, 403}.
+    """56 cells: 8 actor kinds x 7 invited roles, verdicts in {201, 401, 400, 403}.
 
     The actor set is every seeded role reachable through the route plus the
     platform admin and the anonymous caller — the same actor vocabulary the
@@ -258,7 +260,7 @@ def test_the_http_matrix_covers_every_actor_and_invited_exactly_once() -> None:
     assert set(HTTP_INVITE_MATRIX) == {
         (actor, invited) for actor in _HTTP_ACTORS for invited in _INVITED_ROLES
     }
-    assert {verdict for verdict in HTTP_INVITE_MATRIX.values()} <= {200, 201, 400, 403}
+    assert {verdict for verdict in HTTP_INVITE_MATRIX.values()} <= {200, 201, 400, 401, 403}
 
 
 # --- the service-layer matrix -----------------------------------------------
@@ -370,8 +372,8 @@ async def test_http_invite_matrix(
 ) -> None:
     """Every HTTP cell has one pinned verdict (see HTTP_INVITE_MATRIX).
 
-    201 → the invitation exists and is pending; 403 → no credentials, the
-    RBAC gate, or the hierarchy guard; 400 → the invited code resolves to
+    201 → the invitation exists and is pending; 401 → no credentials; 403 →
+    the RBAC gate or the hierarchy guard; 400 → the invited code resolves to
     no role.
     """
     expected = HTTP_INVITE_MATRIX[(actor, invited)]
