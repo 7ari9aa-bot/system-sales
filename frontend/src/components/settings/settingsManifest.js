@@ -278,12 +278,13 @@ export const SETTINGS_SECTIONS = [
     id: "14",
     slug: "analytics",
     labelKey: "settings.nav.analytics",
-    to: "/settings/analytics/metrics-and-indicators",
+    to: "/settings/analytics/reports",
     icon: BarChart3,
     // Dashboards are a record screen, so they stay a link-away (below). Reports
     // used to be one too, until `reports.managers_see_profit` needed a
     // registry-driven editor: the page is a real settings page now (the switch
-    // above the read-only summary), and the section still opens on metrics.
+    // above the read-only summary), so the section opens on its first page,
+    // like every other section — the landing rule the manifest test pins.
     pages: ["reports", "dashboards", "metrics-and-indicators"],
     // Record screens, not settings: the module that owns these rows is where they are
     // read and changed. The tab stays as a short link so an old bookmark still lands
