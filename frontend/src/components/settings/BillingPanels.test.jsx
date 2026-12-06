@@ -1,7 +1,15 @@
 import { describe, expect, test } from "vitest";
 import ar from "@/lib/i18n/ar";
 import en from "@/lib/i18n/en";
-import { invoiceRow } from "./BillingPanels";
+import {
+  buildPlanChangeLead,
+  featureLabel,
+  invoiceRow,
+  renewalValue,
+  usageTone,
+} from "./BillingPanels";
+
+const tFor = (dict) => (key, fallback) => dict[key] ?? fallback ?? key;
 
 const SECTION_19_PAGES = ["current-plan", "usage", "invoices", "billing-details"];
 
@@ -66,6 +74,99 @@ describe("section 19 copy", () => {
         expect(dict[key], `${lang} is missing ${key}`).toBeTruthy();
       }
     }
+  });
+});
+
+describe("renewalValue", () => {
+  test("a trial with auto-renew ON converts — it must not say 'no auto-charge' next to an ON toggle", () => {
+    expect(
+      renewalValue({ status: "trialing", autoRenew: true, cancelAtPeriodEnd: false, t: tFor(ar) })
+    ).toBe("يتجدد تلقائياً");
+    expect(
+      renewalValue({ status: "trialing", autoRenew: true, cancelAtPeriodEnd: false, t: tFor(en) })
+    ).toBe("Auto-renews");
+  });
+
+  test("a trial with auto-renew OFF ends with no charge, as the toggle says", () => {
+    expect(
+      renewalValue({ status: "trialing", autoRenew: false, cancelAtPeriodEnd: false, t: tFor(en) })
+    ).toBe("Trial ends — no automatic charge");
+  });
+
+  test("a live plan follows the toggle, and a cancelled one ends at period end", () => {
+    const t = tFor(en);
+    expect(renewalValue({ status: "active", autoRenew: true, cancelAtPeriodEnd: false, t })).toBe(
+      "Auto-renews"
+    );
+    expect(renewalValue({ status: "active", autoRenew: false, cancelAtPeriodEnd: false, t })).toBe(
+      "—"
+    );
+    expect(renewalValue({ status: "active", autoRenew: true, cancelAtPeriodEnd: true, t })).toBe(
+      "Ends at period end"
+    );
+  });
+});
+
+describe("featureLabel", () => {
+  test("raw meter keys render as proper labels instead of code (UX N8)", () => {
+    expect(featureLabel("ai_agents", true)).toBe("وكلاء الذكاء الاصطناعي");
+    expect(featureLabel("ai_agents", false)).toBe("AI agents");
+    expect(featureLabel("max_users", true)).toBe("المستخدمون (المقاعد)");
+    expect(featureLabel("max_users", false)).toBe("Users (seats)");
+    expect(featureLabel("ai_tokens", false)).toBe("AI tokens");
+  });
+
+  test("an unknown feature still shows its key rather than a blank", () => {
+    expect(featureLabel("future_feature", false)).toBe("future_feature");
+  });
+});
+
+describe("usageTone", () => {
+  test("80% is near the limit, 100% is at it, below is quiet, unlimited never warns", () => {
+    expect(usageTone({ used: 79, limit: 100 })).toBeNull();
+    expect(usageTone({ used: 80, limit: 100 })).toBe("near");
+    expect(usageTone({ used: 99, limit: 100 })).toBe("near");
+    expect(usageTone({ used: 100, limit: 100 })).toBe("at");
+    expect(usageTone({ used: 120, limit: 100 })).toBe("at");
+    expect(usageTone({ used: 999, limit: null, isUnlimited: true })).toBeNull();
+    expect(usageTone({ used: 5, limit: 0 })).toBeNull();
+  });
+});
+
+describe("buildPlanChangeLead", () => {
+  test("a plan-change request is a contact-sales lead on the billing topic, with the plans in the message", () => {
+    const lead = buildPlanChangeLead({
+      requestType: "change_plan",
+      requestedPlan: "Pro",
+      currentPlan: "Starter",
+      message: "We outgrew starter.",
+      email: "owner@example.com",
+      name: "Luna Owner",
+      locale: "ar",
+    });
+    expect(lead.kind).toBe("contact_sales");
+    expect(lead.topic).toBe("billing");
+    expect(lead.email).toBe("owner@example.com");
+    expect(lead.message).toContain("Starter");
+    expect(lead.message).toContain("Pro");
+    expect(lead.message).toContain("We outgrew starter.");
+  });
+
+  test("a cancel request carries no requested plan, and no payment path is promised", () => {
+    const lead = buildPlanChangeLead({
+      requestType: "cancel",
+      requestedPlan: "",
+      currentPlan: "Pro",
+      message: "",
+      email: "owner@example.com",
+      name: null,
+      locale: "en",
+    });
+    expect(lead.kind).toBe("contact_sales");
+    expect(lead.topic).toBe("billing");
+    expect(lead.message).toContain("Pro");
+    expect(lead.message).not.toContain("Requested plan:");
+    expect(lead.message).not.toMatch(/checkout|pay now/i);
   });
 });
 

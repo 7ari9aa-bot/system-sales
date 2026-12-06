@@ -98,7 +98,10 @@ async def test_the_subscription_carries_its_plan(db: AsyncSession, tenant_ctx) -
     assert body["status"] == "trialing"
     assert body["plan"] is not None
     assert body["plan"]["code"] == "starter"
-    assert body["plan"]["name"]
+    # The plan name is the single source of truth: the billing panel and the
+    # settings account menu both render this name, never a hardcoded string
+    # (the menu used to say "Growth" for this very subscription).
+    assert body["plan"]["name"] == "Starter"
     # Money leaves the API as a string: a float would round a Numeric column on the way out.
     assert isinstance(body["plan"]["price"], str)
     assert body["cancel_at_period_end"] is False
