@@ -718,6 +718,7 @@ export default {
   "workspace.role.manager": "Manager",
   "workspace.role.staff": "Staff",
   "workspace.role.cashier": "Cashier",
+  "workspace.role.billing_manager": "Billing Manager",
   "workspace.role.member": "Member",
   "workspace.loading": "Loading…",
   "workspace.loadFailed": "The workspace could not be read.",
@@ -1103,6 +1104,7 @@ export default {
   "members.role.admin": "Admin",
   "members.role.manager": "Manager",
   "members.role.staff": "Staff",
+  "members.role.billing_manager": "Billing Manager",
 
   // Billing
   "billing.title": "Plan & billing",

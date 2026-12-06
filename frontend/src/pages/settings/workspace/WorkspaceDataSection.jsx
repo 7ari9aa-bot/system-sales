@@ -6,6 +6,11 @@ import { api } from "@/lib/api";
 import { activeTenant, activeTenantId } from "@/lib/activeTenant";
 import { useRegional, formatCurrency, formatDate } from "@/lib/regional";
 import SettingsShell, { SettingCard, SettingRow } from "@/components/settings/SettingsShell";
+// TODO(settings-map): the branch card belongs to section 05 (Locations). It is still
+// rendered here so nothing that works today disappears while that section is being
+// built; it moves out, not away, as soon as that page exists.
+import OrganizationBranchCard from "@/components/settings/OrganizationBranchCard";
+import WorkspaceGeneralCard from "./WorkspaceGeneralCard";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -164,7 +169,8 @@ export default function WorkspaceDataSection() {
           </div>
         </SettingCard>
 
-        <SettingCard title={t("settings.regional")} desc={t("settings.regional.desc")}>
+        <div id="workspace-regional">
+          <SettingCard title={t("settings.regional")} desc={t("settings.regional.desc")}>
           <div className="pt-2">
             <SettingRow label={t("regional.country")}>
               <Select value={countryCode} onValueChange={setCountryCode}>
@@ -224,6 +230,12 @@ export default function WorkspaceDataSection() {
             </Button>
           </div>
         </SettingCard>
+        </div>
+
+        <WorkspaceGeneralCard />
+      </div>
+      <div className="mt-6">
+        <OrganizationBranchCard />
       </div>
       <p className="mt-6 text-[11.5px] leading-relaxed text-muted-foreground">{t("workspace.data.logoNote")}</p>
     </SettingsShell>

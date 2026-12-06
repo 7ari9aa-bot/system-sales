@@ -119,7 +119,15 @@ export const SETTINGS_SECTIONS = [
       "working-hours",
       "business-policies",
       "legal-data",
+      "channels",
     ],
+    // Channels are configured once for the whole workspace (section 12, under
+    // Workspace → Integrations), not per store. The tab stays here as a short
+    // link so a store owner looking for "where do I connect WhatsApp" lands
+    // on the one editor instead of on a dead end.
+    links: {
+      channels: "/settings/channels",
+    },
   },
   {
     id: "05",
@@ -261,6 +269,9 @@ export const SETTINGS_SECTIONS = [
     labelKey: "settings.nav.channels",
     to: "/settings/channels",
     icon: MessageSquare,
+    // Workspace scope (map §4.1 section 9): a channel belongs to the
+    // organisation, not to one store — so the section lives under Workspace
+    // → Integrations in the admin group, with a link left in the store section.
     pages: [
       "connected-channels",
       "whatsapp",
@@ -382,6 +393,17 @@ export const SETTINGS_SECTIONS = [
     labelKey: "settings.nav.billing",
     to: "/settings/billing/current-plan",
     icon: Wallet,
+    // Gated by ROLE, not just by the settings grant: only the owner and the
+    // billing manager see the billing section (sidebar and direct address —
+    // SettingsLayout enforces `section.roles` the same way it does for
+    // section 20). The section's own grant is `billing:read`, not
+    // `settings:read`: a billing manager holds no settings code at all, and
+    // a manager who may read settings still does not see the bill. The
+    // server still gates every billing write on `billing:write` and leaves
+    // billing READS open to every member, so a suspended workspace can still
+    // read its own bill.
+    roles: ["owner", "billing_manager"],
+    permission: "billing:read",
     pages: ["current-plan", "usage", "invoices", "billing-details"],
   },
   {
@@ -417,7 +439,7 @@ const byId = (id) => SETTINGS_SECTIONS.find((section) => section.id === id);
 
 /** The sidebar, generated. Group headings are the map's five; items are sections (01 expands). */
 export const SETTINGS_NAV_GROUPS = [
-  { key: "settings.group.admin", items: [...ACCOUNT_PAGE_ITEMS, byId("02"), byId("03")] },
+  { key: "settings.group.admin", items: [...ACCOUNT_PAGE_ITEMS, byId("02"), byId("03"), byId("12")] },
   { key: "settings.group.business", items: [byId("04"), byId("05")] },
   {
     key: "settings.group.commerce",
@@ -518,6 +540,9 @@ const PAGE_LABEL_OVERRIDES = {
   "channels/data-sync": "settings.channels.dataSync.title",
   "channels/external-integrations": "settings.channels.external.title",
   "channels/connection-health": "settings.channels.health.title",
+  // A link page, not a second editor: the store section's "channels" tab
+  // hands over to the workspace channels section (see section 04 `links`).
+  "store/channels": "settings.nav.channels",
   "analytics/dashboards": "settings.analytics.overview.title",
   "analytics/metrics-and-indicators": "settings.analytics.metrics.title",
   "analytics/reports": "settings.analytics.reports.title",

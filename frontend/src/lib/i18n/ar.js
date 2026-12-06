@@ -718,6 +718,7 @@ export default {
   "workspace.role.manager": "مدير",
   "workspace.role.staff": "موظف",
   "workspace.role.cashier": "كاشير",
+  "workspace.role.billing_manager": "مدير الفوترة",
   "workspace.role.member": "عضو",
   "workspace.loading": "جارٍ التحميل…",
   "workspace.loadFailed": "تعذر قراءة بيانات مساحة العمل.",
@@ -1103,6 +1104,7 @@ export default {
   "members.role.admin": "مدير",
   "members.role.manager": "مشرف",
   "members.role.staff": "موظف",
+  "members.role.billing_manager": "مدير الفوترة",
 
   // Billing
   "billing.title": "الباقة والفوترة",

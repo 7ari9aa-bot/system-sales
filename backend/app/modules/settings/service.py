@@ -44,6 +44,7 @@ from app.modules.settings.models import (
     SettingChangeRequest,
     TenantSetting,
     TenantSettingHistory,
+    WorkspaceSetting,
 )
 from app.modules.settings.policy import authorize_write
 from app.modules.settings.registry import (
@@ -1397,7 +1398,36 @@ class SettingsService:
         rows = (await self._session.execute(stmt)).scalars().all()
         # Keep only rows that sit exactly on the chain: a branch override for a
         # DIFFERENT branch must never leak into this branch's answer.
-        return {(r.key, r.scope, r.scope_id): r for r in rows if (r.scope, r.scope_id) in wanted}
+        out = {(r.key, r.scope, r.scope_id): r for r in rows if (r.scope, r.scope_id) in wanted}
+        # Workspace settings (fe2026120523, G1): the workspace object lives in
+        # its own table, not in tenant_settings. A workspace link on the chain
+        # reads its row from there first — the workspace store is the canonical
+        # writer now, and a legacy tenant_settings workspace row only fills
+        # the gap when the workspace store has no row for the key.
+        workspace_ids = {link.scope_id for link in chain if link.scope is Scope.WORKSPACE}
+        if workspace_ids:
+            ws_rows = (
+                (
+                    await self._session.execute(
+                        select(WorkspaceSetting).where(
+                            WorkspaceSetting.workspace_id.in_(workspace_ids),
+                            WorkspaceSetting.key.in_(keys),
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            for ws in ws_rows:
+                out[(ws.key, Scope.WORKSPACE.value, ws.workspace_id)] = TenantSetting(
+                    tenant_id=self._tenant_id,
+                    key=ws.key,
+                    scope=Scope.WORKSPACE.value,
+                    scope_id=ws.workspace_id,
+                    value=ws.value,
+                    updated_by=ws.updated_by,
+                )
+        return out
 
     async def restore_to_snapshot(
         self,

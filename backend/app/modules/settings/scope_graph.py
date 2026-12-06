@@ -91,9 +91,25 @@ async def _exists(session: AsyncSession, scope: Scope, scope_id: uuid.UUID, tena
         # settings chain hanging off something that never receives messages.
         return await _channel_kind(session, tenant_id, scope_id) == _CHANNEL_KIND
     if scope is Scope.USER:
-        sql = f"SELECT 1 FROM {table} WHERE tenant_id = :tid AND user_id = :sid"  # noqa: S608
-    else:
-        sql = f"SELECT 1 FROM {table} WHERE tenant_id = :tid AND id = :sid"  # noqa: S608
+        # A member is a row in the legacy tenant_users mirror OR a grant on
+        # the tenant's workspace (workspace_memberships is the source of
+        # truth since fe2026120315 — a workspace-only member has no mirror
+        # row, and their own preference write must not 404 on them). The
+        # grant check goes through the SECURITY DEFINER helper because the
+        # grant row itself is RLS-hidden from anyone but its owner.
+        sql = "SELECT 1 FROM tenant_users WHERE tenant_id = :tid AND user_id = :sid"  # noqa: S608
+        row = await session.execute(text(sql), {"tid": tenant_id, "sid": scope_id})
+        if row.first() is not None:
+            return True
+        grant = await session.execute(
+            text(
+                "SELECT public._workspace_is_member("
+                ":sid, (SELECT workspace_id FROM tenants WHERE id = :tid))"
+            ),
+            {"tid": tenant_id, "sid": scope_id},
+        )
+        return bool(grant.scalar_one_or_none())
+    sql = f"SELECT 1 FROM {table} WHERE tenant_id = :tid AND id = :sid"  # noqa: S608
     row = await session.execute(text(sql), {"tid": tenant_id, "sid": scope_id})
     return row.first() is not None
 
