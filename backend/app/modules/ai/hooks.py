@@ -59,8 +59,9 @@ async def resolve_tenant_dialect(session: AsyncSession, tenant_id: uuid.UUID) ->
     billing sweep follows for its own tenant read. A missing row or a failed
     read is neutral, never an exception the reply has to survive.
     """
-    from app.modules.ai.agents.sales_intelligence.dialect import resolve
     from sqlalchemy import text
+
+    from app.modules.ai.agents.sales_intelligence.dialect import resolve
 
     try:
         row = (

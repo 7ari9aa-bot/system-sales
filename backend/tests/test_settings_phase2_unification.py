@@ -75,9 +75,7 @@ class TestCustomerAgentReadsTheTenantDialect:
         await db.flush()
         assert await resolve_tenant_dialect(db, tenant_ctx.tenant_id) == "gulf"
 
-    async def test_unset_falls_back_to_the_currency(
-        self, db: AsyncSession, tenant_ctx
-    ) -> None:
+    async def test_unset_falls_back_to_the_currency(self, db: AsyncSession, tenant_ctx) -> None:
         from app.modules.ai.hooks import resolve_tenant_dialect
         from app.modules.identity.models import Tenant
 
@@ -103,9 +101,7 @@ class TestCustomerAgentReadsTheTenantDialect:
         await db.flush()
         assert await resolve_tenant_dialect(db, tenant_ctx.tenant_id) == "msa"
 
-    async def test_maghrebi_is_a_real_answer_now(
-        self, db: AsyncSession, tenant_ctx
-    ) -> None:
+    async def test_maghrebi_is_a_real_answer_now(self, db: AsyncSession, tenant_ctx) -> None:
         # The registry key never offered maghrebi; the tenant column does, and
         # the customer agent must honour it like every other reader.
         from app.modules.ai.hooks import resolve_tenant_dialect
@@ -124,14 +120,10 @@ class TestCustomerAgentReadsTheTenantDialect:
 class TestTrialExpiryReadsTheTenantCurrency:
     """The sweep's currency is the tenant's trading currency, not a stale row."""
 
-    async def _set_currency(
-        self, db: AsyncSession, tenant_id, currency: str
-    ) -> None:
+    async def _set_currency(self, db: AsyncSession, tenant_id, currency: str) -> None:
         from app.modules.identity.models import Tenant
 
-        tenant = (
-            await db.execute(sa.select(Tenant).where(Tenant.id == tenant_id))
-        ).scalar_one()
+        tenant = (await db.execute(sa.select(Tenant).where(Tenant.id == tenant_id))).scalar_one()
         tenant.currency = currency
         await db.flush()
 
