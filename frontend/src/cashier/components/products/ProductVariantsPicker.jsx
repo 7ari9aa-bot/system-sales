@@ -1,58 +1,68 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Check, Palette, Plus, Wand2, X } from "lucide-react";
 import FormField from "@/cashier/components/products/FormField";
 import { CHIP, CHIP_ON, CHIPS, DOT, PRIMARY_BTN, SECTION, SECTION_HEAD, SECTION_TITLE, SWATCH_DOT } from "@/cashier/components/products/formStyles";
-import { useShopOptions } from "@/cashier/api/useShopOptions";
+import { SHOP_OPTIONS_KEY, useShopOptions } from "@/cashier/api/useShopOptions";
 import { catalogApi } from "@/cashier/api/catalogApi";
 import { cn } from "@/cashier/lib/utils";
 
+// The browser used to keep its own colour list under this key (D27). It is
+// no longer read: the backend palette is the single source. What is still
+// stored here is merged into the backend once, on first mount, and the key
+// is then dropped — a shop that added colours in an old browser keeps them,
+// and no browser list can ever shadow the palette again.
 const CUSTOM_COLORS_STORAGE_KEY = "fihrist_custom_colors";
 
-function loadCustomColors() {
+function loadStoredCustomColors() {
   try {
     const raw = localStorage.getItem(CUSTOM_COLORS_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((c) => c?.name) : [];
   } catch {
     return [];
   }
 }
 
-function saveCustomColors(list) {
-  try {
-    localStorage.setItem(CUSTOM_COLORS_STORAGE_KEY, JSON.stringify(list));
-  } catch {}
-}
-
-const QUICK_SWATCHES = [
-  { name: "أوف وايت", hex: "#FAF8F5" },
-  { name: "بيج", hex: "#E8DCB8" },
-  { name: "هافان", hex: "#A45A2A" },
-  { name: "كشمير", hex: "#D4A5A5" },
-  { name: "بترولي", hex: "#1A5B66" },
-  { name: "زيتي", hex: "#526343" },
-  { name: "عنابي", hex: "#661824" },
-  { name: "مستردة", hex: "#D4A017" },
-  { name: "كحلي داكن", hex: "#121F38" },
-];
-
 // اختيار الألوان والمقاسات مع دعم إضافة ألوان مخصصة وحفظها للمستقبل.
 export default function ProductVariantsPicker({ colors, onToggleColor, sizes, onToggleSize, presetSizes, canGenerate, onGenerate }) {
   const { options } = useShopOptions();
-  const [customColors, setCustomColors] = useState(loadCustomColors);
+  const queryClient = useQueryClient();
   const [isAddingColor, setIsAddingColor] = useState(false);
   const [newColorName, setNewColorName] = useState("");
   const [newColorHex, setNewColorHex] = useState("#A45A2A");
+  const migratedRef = useRef(false);
 
+  // One-time migration of the old browser list into the backend palette.
+  // The add endpoint merges one colour at a time and never replaces the
+  // palette, so a stored list can be sent whole; the key is dropped only
+  // after the merge succeeds, so a failed network leaves it for next time.
+  useEffect(() => {
+    if (migratedRef.current) return;
+    migratedRef.current = true;
+    const stored = loadStoredCustomColors();
+    if (!stored.length) {
+      try { localStorage.removeItem(CUSTOM_COLORS_STORAGE_KEY); } catch {}
+      return;
+    }
+    catalogApi.saveShopColours(stored).then(() => {
+      try { localStorage.removeItem(CUSTOM_COLORS_STORAGE_KEY); } catch {}
+      queryClient.invalidateQueries({ queryKey: SHOP_OPTIONS_KEY });
+    }).catch(() => {});
+  }, [queryClient]);
+
+  // The backend palette is the single source of colours. A colour the
+  // product already carries but the palette no longer lists still shows
+  // as a chip (grey dot) so the product never loses a colour silently.
   const allColours = useMemo(() => {
     const seen = new Set();
     const result = [];
-    for (const c of [...options.colours, ...customColors]) {
+    for (const c of options.colours) {
       if (c?.name && !seen.has(c.name)) {
         seen.add(c.name);
         result.push(c);
       }
     }
-    // وأي لون كان مسجلاً سابقاً في المنتج ولم يعد في القوائم يظهر كخيار
     for (const name of colors) {
       if (name && !seen.has(name)) {
         seen.add(name);
@@ -60,21 +70,23 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
       }
     }
     return result;
-  }, [options.colours, customColors, colors]);
+  }, [options.colours, colors]);
 
-  function handleSaveCustomColor() {
+  // Quick swatches come from the backend palette, not a hardcoded list:
+  // the old list carried a stale beige (#E8DCB8) the backend had already
+  // corrected to #D6C3A5, and a third list is how the three drifted apart.
+  const quickSwatches = useMemo(() => options.colours.slice(0, 9), [options.colours]);
+
+  async function handleSaveCustomColor() {
     const trimmed = newColorName.trim();
     if (!trimmed) return;
     const exists = allColours.some((c) => c.name.toLowerCase() === trimmed.toLowerCase());
-    let nextList = customColors;
     if (!exists) {
-      const entry = { name: trimmed, hex: newColorHex || "#A1A1AA" };
-      nextList = [...customColors, entry];
-      setCustomColors(nextList);
-      saveCustomColors(nextList);
-      // مزامنة الألوان مع المتجر في الخلفية إن أمكن
+      // Merge one colour into the shop palette; the endpoint is a no-op
+      // for a colour that is already there and never replaces the list.
       try {
-        catalogApi.saveShopColours(nextList).catch(() => {});
+        await catalogApi.saveShopColours([{ name: trimmed, hex: newColorHex || "#A1A1AA" }]);
+        queryClient.invalidateQueries({ queryKey: SHOP_OPTIONS_KEY });
       } catch {}
     }
     if (!colors.includes(trimmed)) {
@@ -156,7 +168,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
                     title="اختر الدرجة بالظبط"
                   />
                   <div className="flex flex-wrap gap-1.5">
-                    {QUICK_SWATCHES.map((qs) => (
+                    {quickSwatches.map((qs) => (
                       <button
                         key={qs.name}
                         type="button"
