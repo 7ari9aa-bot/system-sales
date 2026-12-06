@@ -16,6 +16,11 @@ a skipped migration test proves nothing, and the report must say so.
   fresh-DB verification.
 - 0316: all 30 tenant FKs + the 4 export columns exist after upgrade,
   are gone after downgrade to 0315, and come back cleanly on re-upgrade.
+- 0316 production divergence: the upgrade must skip the three tables
+  production never had (customer_accounts, customer_ledger,
+  source_of_truth_policies) instead of crashing the deploy — the other
+  27 FKs + the 4 export columns still land, and the downgrade tolerates
+  the missing tables too.
 - 0317: the two helper functions exist at head, the guarded delete
   refuses an active tenant, downgrade to 0316 drops the helpers and
   restores the 0314 function body, re-upgrade restores the guard.
@@ -46,6 +51,16 @@ EXPORT_COLUMNS = (
     "data_exported_at",
     "data_export_waived",
     "data_export_waived_at",
+)
+
+#: The three tables fe2026120316 lists that production never had: their
+#: creating migrations (fe2026112005 for customer_accounts /
+#: customer_ledger, f9b0c1d2e3f4 for source_of_truth_policies) were added
+#: behind production's version, so alembic considers them applied.
+MISSING_ON_PRODUCTION = (
+    "customer_accounts",
+    "customer_ledger",
+    "source_of_truth_policies",
 )
 
 
@@ -281,6 +296,24 @@ async def _export_columns_present(url: str) -> set[str]:
         await engine.dispose()
 
 
+async def _tables_exist(url: str, tables) -> set[str]:
+    engine = create_async_engine(url, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.connect() as conn:
+            rows = (
+                await conn.execute(
+                    text(
+                        "SELECT table_name FROM information_schema.tables "
+                        "WHERE table_schema = 'public' AND table_name = ANY(:tables)"
+                    ),
+                    {"tables": list(tables)},
+                )
+            ).all()
+            return {row[0] for row in rows}
+    finally:
+        await engine.dispose()
+
+
 async def _function_exists(url: str, name: str) -> bool:
     engine = create_async_engine(url, connect_args={"statement_cache_size": 0})
     try:
@@ -389,6 +422,49 @@ async def test_0316_roundtrip_fks_and_export_columns(scratch_db) -> None:
 
     _alembic_ok(scratch_db, "upgrade", "fe2026120316")
     assert await _fk_count(scratch_db) == len(FK_TABLES) == 30
+    assert await _export_columns_present(scratch_db) == set(EXPORT_COLUMNS)
+
+
+@pytest.mark.timeout(900)
+async def test_0316_upgrade_skips_tables_missing_on_production(scratch_db) -> None:
+    """Deploy-blocker (Dec 6): fe2026120316 crashed the production deploy
+    with UndefinedTableError because it ALTERs 30 tables unconditionally
+    and production lacks three of them. The migration must skip tables
+    that do not exist: the other 27 FKs + the 4 export columns still
+    land, and the downgrade must tolerate the missing tables too."""
+    _alembic_ok(scratch_db, "upgrade", "fe2026120315")
+    # The simulation premise: a fresh database at 0315 HAS all three
+    # tables — their creating migrations are ancestors of 0315.
+    assert await _tables_exist(scratch_db, MISSING_ON_PRODUCTION) == set(MISSING_ON_PRODUCTION), (
+        "fresh DB at 0315 lacks a table the simulation needs to drop"
+    )
+
+    # Simulate production: remove the three tables it never had.
+    engine = create_async_engine(scratch_db, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "DROP TABLE IF EXISTS customer_accounts, customer_ledger,"
+                    " source_of_truth_policies CASCADE"
+                )
+            )
+    finally:
+        await engine.dispose()
+    assert await _tables_exist(scratch_db, MISSING_ON_PRODUCTION) == set()
+
+    # The deploy step that crash-looped: upgrade head must succeed now.
+    _alembic_ok(scratch_db, "upgrade", "head")
+    assert await _fk_count(scratch_db) == len(FK_TABLES) - len(MISSING_ON_PRODUCTION) == 27
+    assert await _export_columns_present(scratch_db) == set(EXPORT_COLUMNS)
+
+    # Downgrade tolerates the missing tables, and re-upgrade restores
+    # the 27 FKs.
+    _alembic_ok(scratch_db, "downgrade", "fe2026120315")
+    assert await _fk_count(scratch_db) == 0
+    assert await _export_columns_present(scratch_db) == set()
+    _alembic_ok(scratch_db, "upgrade", "head")
+    assert await _fk_count(scratch_db) == 27
     assert await _export_columns_present(scratch_db) == set(EXPORT_COLUMNS)
 
 
