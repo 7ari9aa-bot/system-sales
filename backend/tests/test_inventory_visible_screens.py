@@ -57,15 +57,22 @@ def test_one_warehouse_hides_transfers_whatever_the_switch_says() -> None:
 
 @pytest.mark.asyncio
 async def test_a_shop_with_one_warehouse_shows_allocation_but_not_transfers(db, tenant_ctx) -> None:
+    # A fresh tenant has no warehouse until one is bootstrapped; either way there
+    # is nowhere to transfer to.
+    from app.modules.inventory.service import InventoryService
+
+    await InventoryService.get_default_warehouse(db, tenant_ctx.tenant_id)
     got = await visible_screens(db, tenant_ctx.tenant_id)
     assert set(got) == ALL
     assert got["channel_allocation"] is True
-    # A fresh tenant has exactly the one bootstrapped warehouse.
     assert got["warehouse_transfers"] is False
 
 
 @pytest.mark.asyncio
 async def test_a_second_warehouse_brings_transfers_back(db, tenant_ctx) -> None:
+    from app.modules.inventory.service import InventoryService
+
+    await InventoryService.get_default_warehouse(db, tenant_ctx.tenant_id)
     db.add(
         Warehouse(
             tenant_id=tenant_ctx.tenant_id,

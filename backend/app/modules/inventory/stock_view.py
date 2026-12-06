@@ -53,7 +53,15 @@ async def shop_default_level(session: AsyncSession, tenant_id: UUID) -> int:
         value = await SettingsService(session, tenant_id).value("inventory.low_stock_threshold")
     except Exception:
         return DEFAULT_REORDER_LEVEL
-    if isinstance(value, bool) or not isinstance(value, int):
+    # NUMBER settings validate to float (10 becomes 10.0), while the registry default is
+    # the int 2: both are the same level, and a non-whole number is not a level at all.
+    if isinstance(value, bool):
+        return DEFAULT_REORDER_LEVEL
+    if isinstance(value, float):
+        if not value.is_integer():
+            return DEFAULT_REORDER_LEVEL
+        value = int(value)
+    if not isinstance(value, int):
         return DEFAULT_REORDER_LEVEL
     if value < 0 or value > MAX_REORDER_LEVEL:
         return DEFAULT_REORDER_LEVEL

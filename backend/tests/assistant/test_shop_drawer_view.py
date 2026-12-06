@@ -68,7 +68,9 @@ async def _sell_cash(db, tenant_ctx, register, variant, customer, amount="100.00
 async def _seed_drawers(db, tenant_ctx):
     """One uncounted shift, one drawer 5 short, one drawer 5 over — all through the real close."""
     shift, variant, customer = await till(db, tenant_ctx)
-    # pos.take_payments is off by default, so this close records the day and no count.
+    # D24, phase 6: ``pos.take_payments`` defaults to on now, so this close is
+    # opted into record-only explicitly — it records the day and no count.
+    await SettingsService(db, tenant_ctx.tenant_id).set("pos.take_payments", False)
     await PosService.close_session(db, tenant_ctx.tenant_id, shift.id)
     profile_id = shift.profile_id
     await PosProfileService.update(

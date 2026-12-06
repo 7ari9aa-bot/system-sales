@@ -83,9 +83,7 @@ class TaxonomyServiceMixin:
         ).scalars()
         for sibling in siblings:
             if (sibling.name or "").strip().casefold() == cleaned.casefold():
-                raise ConflictError(
-                    f"category {cleaned!r} already exists here"
-                )
+                raise ConflictError(f"category {cleaned!r} already exists here")
         if parent_id is not None:
             parent = (
                 await session.execute(

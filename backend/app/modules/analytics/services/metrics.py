@@ -46,16 +46,22 @@ async def stock_health(
     (see `effective_level`), while an explicit 0 on the variant still means "stay quiet". When
     the caller passes nothing, the default is the owner's `inventory.low_stock_threshold`
     setting (settings map D22, phase 6) — the same default the screen and the alert report use.
+    The aggregate resolves that default itself (``StockViewService.summary`` reads it once and
+    reports which value it used), so this function does not import the settings reader a second
+    time: one resolution, one number.
     """
-    from app.modules.inventory.stock_view import shop_default_level
     from app.modules.pos.stock_view import StockViewService
 
     if low_stock_threshold is None:
-        low_stock_threshold = await shop_default_level(session, tenant_id)
-    # Refused here, before the reader is asked anything: a route parameter that never became a
-    # value (a FastAPI declaration) must not reach the shared aggregate.
-    threshold = bind_count(low_stock_threshold, "low_stock_threshold")
-    summary = await StockViewService.summary(session, tenant_id, default_reorder_level=threshold)
+        summary = await StockViewService.summary(session, tenant_id)
+        threshold = int(summary["default_reorder_level"])
+    else:
+        # Refused here, before the reader is asked anything: a route parameter that never became
+        # a value (a FastAPI declaration) must not reach the shared aggregate.
+        threshold = bind_count(low_stock_threshold, "low_stock_threshold")
+        summary = await StockViewService.summary(
+            session, tenant_id, default_reorder_level=threshold
+        )
     low = int(summary["low"])
     out = int(summary["out"])
     return {

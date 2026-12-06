@@ -591,6 +591,10 @@ class StockViewService:
             "out": out_count,
             "low": low_count,
             "alerts": out_count + low_count,
+            # The default that was actually applied (the owner's
+            # ``inventory.low_stock_threshold`` setting when the caller passed none):
+            # the analytics band reads it back instead of resolving it a second time.
+            "default_reorder_level": int(default_reorder_level),
             "cost_value": str(to_money(Decimal(row.cost_value or 0))),
             "retail_value": str(to_money(Decimal(row.retail_value or 0))),
             "unknown_cost_variants": int(row.unknown),

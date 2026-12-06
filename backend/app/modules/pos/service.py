@@ -3998,9 +3998,11 @@ class PosService(PosReceiptReads):
     ) -> None:
         """Refuse a silent record-only sale in a shop that never chose it.
 
-        ``pos.take_payments`` defaults to off, and an apparel shop that skipped its setup keeps
-        that default. Selling in that state looks completely normal and records no money at all, so
-        the shop only finds out when the drawer and the books disagree. The owner can still run
+        ``pos.take_payments`` defaults to on (D24, phase 6), so a sale with no payment
+        lines is refused before it reaches this check. This guard is for the shop that
+        opted out of taking payments and never finished its setup either: selling in
+        that state looks completely normal and records no money at all, so the shop
+        only finds out when the drawer and the books disagree. The owner can still run
         this way on purpose: ``pos.allow_record_only_sales`` is the explicit yes.
         """
         mode = await PosService.payments_mode(session, tenant_id, pos_session)

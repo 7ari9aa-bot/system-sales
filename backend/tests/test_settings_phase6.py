@@ -1,4 +1,4 @@
-"""Settings phase 6: the settings that now drive behaviour (D11, D14, D22, D24, D27).
+"""Settings phase 6: the settings that now drive behaviour (D11, D14, D22, D24, D27, G13).
 
 Each test fails on main 08ae13b2 (the setting is ignored, the number is
 unreadable, or the default is wrong) and passes on this branch.
@@ -18,6 +18,16 @@ from app.modules.inventory.service import InventoryService
 from app.modules.pos.models import PosReceipt
 from app.modules.pos.service import PosService
 from app.modules.settings.service import SettingsService
+
+
+@pytest.fixture(autouse=True)
+async def _retail_core(db, tenant_ctx):
+    """The seasons route case posts to a real router, and the catalogue is gated on
+    the subscription (``retail.core``): without this the gate answers
+    ``not_entitled`` and the route case fails with 403 before the handler runs."""
+    from tests._pos_helpers import entitle_retail_core
+
+    await entitle_retail_core(db, tenant_ctx.tenant_id)
 
 
 async def _register(db, tenant_ctx):
@@ -261,3 +271,130 @@ async def test_two_sales_with_one_prefix_number_without_gaps(db, tenant_ctx):
     assert first["receipt_number"] != second["receipt_number"]
     assert first["receipt_number"].endswith("-0001")
     assert second["receipt_number"].endswith("-0002")
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# G13: seasons and collections are managed lists, not free text
+# ═══════════════════════════════════════════════════════════════════════════
+
+
+@pytest.mark.asyncio
+async def test_a_shop_can_create_list_and_retire_a_season(db, tenant_ctx):
+    from app.modules.catalog.apparel.lists import ShopListService
+
+    tid = tenant_ctx.tenant_id
+    created = await ShopListService.create(db, tid, "season", " SS26 ")
+    assert created["name"] == "SS26"
+    assert created["is_active"] is True
+    assert created["position"] == 0
+    listed = await ShopListService.list(db, tid, "season")
+    assert [row["name"] for row in listed] == ["SS26"]
+
+    renamed = await ShopListService.rename(db, tid, "season", created["id"], "FW26")
+    assert renamed["name"] == "FW26"
+    retired = await ShopListService.set_active(db, tid, "season", created["id"], False)
+    assert retired["is_active"] is False
+    # Retiring keeps the row: old products keep their label, and it can come back.
+    assert [row["name"] for row in await ShopListService.list(db, tid, "season")] == ["FW26"]
+    await ShopListService.delete(db, tid, "season", created["id"])
+    assert await ShopListService.list(db, tid, "season") == []
+
+
+@pytest.mark.asyncio
+async def test_a_season_name_cannot_repeat_in_one_shop(db, tenant_ctx):
+    from app.modules.catalog.apparel.lists import ShopListService
+    from app.modules.errors import NotFoundError
+
+    tid = tenant_ctx.tenant_id
+    await ShopListService.create(db, tid, "season", "SS26")
+    with pytest.raises(ConflictError):
+        await ShopListService.create(db, tid, "season", " ss26 ")
+    with pytest.raises(NotFoundError):
+        await ShopListService.rename(db, tid, "season", uuid.uuid4(), "FW26")
+
+
+@pytest.mark.asyncio
+async def test_one_shops_seasons_never_show_in_another(db, tenant_ctx):
+    from app.modules.catalog.apparel.lists import ShopListService
+
+    tid = tenant_ctx.tenant_id
+    await ShopListService.create(db, tid, "collection", "رمضان")
+    assert await ShopListService.list(db, uuid.uuid4(), "collection") == []
+    assert await ShopListService.list(db, tid, "season") == []
+
+
+# ── through the real routes ────────────────────────────────────────────────────
+
+
+class _TestClient:
+    """One app build per test: ``create_app()`` compiles every route's regexes, so
+    rebuilding it per call costs minutes when the machine is busy (this case makes
+    seven calls and tripped the 300s per-test ceiling). The only thing that changes
+    between calls is the permission set, so the overrides are re-pointed per call
+    on the same app."""
+
+    def __init__(self, db, tenant_ctx):
+        from tests.security.test_role_authz_matrix import _authz_app
+
+        self.db = db
+        self.tenant_ctx = tenant_ctx
+        self.app = _authz_app()
+
+    async def __call__(self, method, path, *, perms, body=None):
+        from httpx import ASGITransport, AsyncClient
+
+        from app.modules.identity.deps import AuthedUser, TenantContext, get_db, get_tenant_ctx
+
+        ctx = TenantContext(
+            session=self.db,
+            user=AuthedUser(
+                id=self.tenant_ctx.user.id,
+                tenant_id=self.tenant_ctx.tenant_id,
+                role_code="x",
+                is_platform_admin=False,
+            ),
+            tenant_id=self.tenant_ctx.tenant_id,
+            role_code="x",
+            permission_codes=perms,
+        )
+        db = self.db
+
+        async def _db():
+            yield db
+
+        self.app.dependency_overrides[get_tenant_ctx] = lambda: ctx
+        self.app.dependency_overrides[get_db] = _db
+        async with AsyncClient(
+            transport=ASGITransport(app=self.app), base_url="http://test", timeout=120
+        ) as client:
+            return await client.request(method, path, json=body)
+
+
+@pytest.mark.asyncio
+async def test_the_seasons_route_creates_lists_renames_and_retires(db, tenant_ctx):
+    call = _TestClient(db, tenant_ctx)
+    read = {"products:read"}
+    write = {"products:read", "products:write"}
+    url = "/api/v1/apparel/seasons"
+
+    assert (await call("GET", url, perms=read)).json() == []
+    created = await call("POST", url, perms=write, body={"name": "SS26"})
+    assert created.status_code == 201, created.text
+    row_id = created.json()["id"]
+    assert created.json()["name"] == "SS26"
+
+    dup = await call("POST", url, perms=write, body={"name": "ss26"})
+    assert dup.status_code == 409, dup.text
+
+    renamed = await call("PATCH", f"{url}/{row_id}", perms=write, body={"name": "FW26"})
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["name"] == "FW26"
+
+    retired = await call("PATCH", f"{url}/{row_id}/active", perms=write, body={"is_active": False})
+    assert retired.status_code == 200, retired.text
+    assert retired.json()["is_active"] is False
+
+    assert (await call("POST", url, perms=read, body={"name": "x"})).status_code == 403
+    deleted = await call("DELETE", f"{url}/{row_id}", perms=write)
+    assert deleted.status_code == 204, deleted.text
+    assert (await call("GET", url, perms=read)).json() == []

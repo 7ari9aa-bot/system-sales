@@ -211,6 +211,11 @@ Consumed by: `catalog/services/products.py` (tax_rate), `catalog/services/varian
 the built-in shoe sizes), `ai/agents/customer/tools/catalog.py`
 (show_out_of_stock), `catalog/routers/imports.py` (legacy_csv_endpoint).
 
+Seasons and collections are not settings keys: they are managed lists
+(`catalog/apparel/lists.py`, tables `seasons` / `collections`, migration
+`fe2026120526`), edited in the apparel options panel, and offered by the
+product form instead of a free-text season.
+
 ### `purchasing` — purchase orders and receiving (5 keys)
 
 | Key | Label | Default | Segments |
