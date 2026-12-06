@@ -190,6 +190,105 @@ async def revoke_profile_user(profile_id: UUID, user_id: UUID, ctx: PosConfigCtx
     await PosProfileService.revoke_user(ctx.session, ctx.tenant_id, profile_id, user_id)
 
 
+# --------------------------------------------------------- manager PINs ----
+# D15 (round 2): the manager PIN flow. A manager sets their own PIN here
+# (settings UI hook: the POS settings page), and the till verifies it when
+# an action needs an override — see pos.manager_pins for the rules.
+
+
+class SetPinRequest(BaseModel):
+    pin: str = Field(min_length=4, max_length=8)
+    current_pin: str | None = Field(default=None, min_length=4, max_length=8)
+
+
+class DeletePinRequest(BaseModel):
+    current_pin: str = Field(min_length=4, max_length=8)
+
+
+class VerifyPinRequest(BaseModel):
+    manager_user_id: UUID
+    pin: str = Field(min_length=4, max_length=8)
+
+
+class RevokeGrantRequest(BaseModel):
+    grant_token: str = Field(min_length=1, max_length=255)
+
+
+@router.get("/manager-pins/managers")
+async def list_pin_managers(ctx: PosReadCtx):
+    """The managers the till may ask for a PIN from (names only — never
+    whether one of them has a PIN set)."""
+    from app.modules.pos.manager_pins import ManagerPinService
+
+    return await ManagerPinService.managers_with_pin_rights(ctx.session, ctx.tenant_id)
+
+
+@router.get("/manager-pins/me")
+async def get_my_pin(ctx: PosManagerCtx):
+    """Whether the calling manager has a PIN set. The PIN itself is never
+    returned, and a cashier may not ask about anyone else's."""
+    from app.modules.pos.manager_pins import ManagerPinService
+
+    return {
+        "user_id": str(ctx.user.id),
+        "has_pin": await ManagerPinService.has_pin(ctx.session, ctx.tenant_id, ctx.user.id),
+    }
+
+
+@router.post("/manager-pins", status_code=201)
+async def set_my_pin(body: SetPinRequest, ctx: PosManagerCtx):
+    """Set (or rotate) the calling manager's own PIN. Rotating needs the
+    current one; a manager who forgot it asks the owner to delete the row."""
+    from app.modules.pos.manager_pins import ManagerPinService
+
+    await ManagerPinService.set_pin(
+        ctx.session, ctx.tenant_id, ctx.user.id, pin=body.pin, current_pin=body.current_pin
+    )
+    return {"user_id": str(ctx.user.id), "has_pin": True}
+
+
+@router.delete("/manager-pins/me", status_code=204)
+async def delete_my_pin(body: DeletePinRequest, ctx: PosManagerCtx):
+    """Remove the calling manager's own PIN. The current PIN is required,
+    so a cashier at the till cannot clear the manager's PIN for them."""
+    from app.modules.pos.manager_pins import ManagerPinService
+
+    await ManagerPinService.delete_pin(
+        ctx.session, ctx.tenant_id, ctx.user.id, current_pin=body.current_pin
+    )
+    return None
+
+
+@router.post("/manager-pins/verify")
+async def verify_manager_pin(body: VerifyPinRequest, ctx: PosWriteCtx):
+    """The till's override prompt: a manager types their PIN, and the till
+    gets a 10-minute grant token to send as ``X-Manager-PIN-Grant``. A wrong
+    PIN is refused like a missing one; five in a row locks the manager's
+    PIN for 15 minutes (429)."""
+    from app.core.redis import get_redis_or_none
+    from app.modules.pos.manager_pins import GRANT_TTL_SECONDS, ManagerPinService
+
+    token = await ManagerPinService.verify_pin(
+        ctx.session,
+        ctx.tenant_id,
+        manager_user_id=body.manager_user_id,
+        cashier_user_id=ctx.user.id,
+        pin=body.pin,
+        redis_client=get_redis_or_none(),
+    )
+    return {"grant_token": token, "expires_in_seconds": GRANT_TTL_SECONDS}
+
+
+@router.post("/manager-pins/revoke", status_code=204)
+async def revoke_manager_pin_grant(body: RevokeGrantRequest, ctx: PosWriteCtx):
+    """Give the grant back early: the manager walked away from the till."""
+    from app.core.redis import get_redis_or_none
+    from app.modules.pos.manager_pins import ManagerPinService
+
+    await ManagerPinService.revoke_grant(get_redis_or_none(), body.grant_token)
+    return None
+
+
 # ------------------------------------------------------------ registers ----
 
 

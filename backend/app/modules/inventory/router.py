@@ -287,16 +287,76 @@ async def list_warehouses(ctx: TenantCtxDep):
         .order_by(Warehouse.created_at.asc())
     )
     rows = list((await ctx.session.execute(q)).scalars())
-    return [
-        {
-            "id": str(w.id),
-            "name": w.name,
-            "code": w.code,
-            "address": w.address,
-            "is_active": w.is_active,
-        }
-        for w in rows
-    ]
+    return [_warehouse_out(w) for w in rows]
+
+
+def _warehouse_out(w) -> dict:
+    return {
+        "id": str(w.id),
+        "name": w.name,
+        "code": w.code,
+        "address": w.address,
+        "is_active": w.is_active,
+    }
+
+
+class CreateWarehouseRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    code: str | None = Field(default=None, max_length=31)
+    address: str | None = Field(default=None, max_length=1000)
+
+
+class UpdateWarehouseRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    address: str | None = Field(default=None, max_length=1000)
+    is_active: bool | None = None
+
+
+@router.post("/warehouses", status_code=201)
+async def create_warehouse(
+    body: CreateWarehouseRequest,
+    ctx: Annotated[TenantContext, Depends(require_permission("settings:write"))],
+):
+    """A second warehouse (D26, round 2): the shop's stockrooms, at last
+    creatable through the product. A code the caller spells out must be
+    free; without one it is derived from the name."""
+    from app.modules.inventory.services.warehouses import WarehouseService
+
+    row = await WarehouseService.create(
+        ctx.session, ctx.tenant_id, name=body.name, code=body.code, address=body.address
+    )
+    return _warehouse_out(row)
+
+
+@router.get("/warehouses/{warehouse_id}")
+async def get_warehouse(warehouse_id: uuid.UUID, ctx: TenantCtxDep):
+    """One warehouse, active or retired — a retired row stays readable so
+    the settings page can offer to reactivate it."""
+    from app.modules.inventory.services.warehouses import WarehouseService
+
+    row = await WarehouseService.get(ctx.session, ctx.tenant_id, warehouse_id)
+    return _warehouse_out(row)
+
+
+@router.patch("/warehouses/{warehouse_id}")
+async def update_warehouse(
+    warehouse_id: uuid.UUID,
+    body: UpdateWarehouseRequest,
+    ctx: Annotated[TenantContext, Depends(require_permission("settings:write"))],
+):
+    """Rename, or retire / reactivate. Retiring the last active warehouse,
+    or one still holding stock, is refused — the service says why."""
+    from app.modules.inventory.services.warehouses import WarehouseService
+
+    row = await WarehouseService.update(
+        ctx.session,
+        ctx.tenant_id,
+        warehouse_id,
+        name=body.name,
+        address=body.address,
+        is_active=body.is_active,
+    )
+    return _warehouse_out(row)
 
 
 @router.get("/warehouses/{warehouse_id}/locations", response_model=list[LocationOut])
