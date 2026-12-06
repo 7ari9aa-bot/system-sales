@@ -57,6 +57,22 @@ export default function SettingsLayout() {
   );
 }
 
+/**
+ * The account-menu line under the name: role · live plan name.
+ *
+ * The plan name is the one `GET /billing/subscription` returns — the same
+ * `plans.name` the billing page renders — never a hardcoded string: the old
+ * `sidebar.role` ("المالك · النمو" / "Owner · Growth") named a plan that does
+ * not exist in the catalogue. The role label comes from the `workspace.role.*`
+ * keys, the same set the workspace sections use for the signed-in person.
+ * No subscription (or a failed read) means the role alone, never a made-up
+ * plan; no role either means the plan alone.
+ */
+export function accountMenuLabel({ roleCode, planName, t }) {
+  const roleLabel = roleCode ? t(`workspace.role.${roleCode}`, roleCode) : "";
+  return [roleLabel, planName].filter(Boolean).join(" · ");
+}
+
 function SettingsLayoutBody() {
   const { pathname } = useLocation();
   const navigate = useNavigate();

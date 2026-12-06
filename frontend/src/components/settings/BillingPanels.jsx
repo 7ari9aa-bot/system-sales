@@ -13,13 +13,21 @@
  * - `GET /billing/invoices` lists the tenant's invoices, frozen period snapshots included.
  * - `billing.auto_renew`, `billing.currency` and `billing.notify_before_renewal_days` are
  *   registry keys the trial-expiry service reads, and their home is `billing/current-plan`.
+ * - There is no payment path yet, so a plan change / cancel / payment-method request is a
+ *   `contact_sales` lead on the `billing` topic (`POST /public/contact-leads`), triaged by
+ *   the team — an honest request form, never a fake checkout. Owner-only: the
+ *   `billing_manager` role does not exist yet (Phase 3 creates it).
  */
 import React from "react";
 import { Link } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
-import { api } from "@/lib/api";
+import { api, publicApi } from "@/lib/api";
+import { useAuth } from "@/lib/AuthContext";
+import { formatDate } from "@/lib/regional";
 import { SettingCard } from "@/components/settings/SettingsShell";
+import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
+import Turnstile, { turnstileEnabled } from "@/components/Turnstile";
 import { Badge } from "@/components/dashboard/ui";
 import { formatDay, formatMoney, humanizeValue } from "@/components/settings/ui/humanize";
 
@@ -79,10 +87,96 @@ const STATUS_TONE = {
   expired: "muted",
 };
 
+/**
+ * The renewal row, by status AND by the auto-renew toggle — never by status
+ * alone. A trial with auto-renew ON converts instead of locking (the registry
+ * default is True, and the trial-expiry sweep honours it), so it reads
+ * "auto-renews"; only a trial with the toggle OFF reads "trial ends — no
+ * auto-charge". The old row said the latter for every trial, next to an ON
+ * toggle, which is the contradiction the UX pass found.
+ */
+export function renewalValue({ status, autoRenew, cancelAtPeriodEnd, t }) {
+  if (status === "trialing") {
+    return autoRenew
+      ? t("settings.billing.plan.autoRenews")
+      : t("settings.billing.plan.trialNoCharge");
+  }
+  if (cancelAtPeriodEnd) return t("settings.billing.plan.endsAtPeriodEnd");
+  if (status === "active" && autoRenew) return t("settings.billing.plan.autoRenews");
+  return "—";
+}
+
+/**
+ * Metered-feature keys are code, not copy ("ai_agents 0/1" on an Arabic
+ * screen is UX N8). The map lives here, not in the i18n dictionaries: the
+ * dictionaries are the UX round's active files. An unknown key still shows
+ * its key rather than a blank.
+ */
+const FEATURE_LABELS = {
+  max_users: { ar: "المستخدمون (المقاعد)", en: "Users (seats)" },
+  ai_agents: { ar: "وكلاء الذكاء الاصطناعي", en: "AI agents" },
+  ai_tokens: { ar: "رموز الذكاء الاصطناعي", en: "AI tokens" },
+  messages_outbound: { ar: "الرسائل الصادرة", en: "Outbound messages" },
+  messages: { ar: "الرسائل", en: "Messages" },
+  orders: { ar: "الطلبات", en: "Orders" },
+};
+
+export function featureLabel(feature, isAr) {
+  const entry = FEATURE_LABELS[feature];
+  if (!entry) return feature;
+  return isAr ? entry.ar : entry.en;
+}
+
+/** Read-only near-limit signal from the same numbers the gate refuses on. */
+export function usageTone({ used, limit, isUnlimited }) {
+  if (isUnlimited || limit == null || limit <= 0) return null;
+  const pct = (Number(used) || 0) / Number(limit) * 100;
+  if (pct >= 100) return "at";
+  if (pct >= 80) return "near";
+  return null;
+}
+
+export const PLAN_CHANGE_REQUEST_TYPES = ["change_plan", "cancel", "add_payment_method"];
+export const PLAN_CHANGE_PLANS = ["Starter", "Basic", "Pro", "Business", "Enterprise"];
+
+/**
+ * The body a plan-change / cancel / payment-method request sends to
+ * `POST /public/contact-leads`: kind `contact_sales`, topic `billing`, and a
+ * message that carries the current plan, the request, and the owner's note —
+ * so admin triage (`GET /admin/contact-leads`) can act without asking what
+ * the tenant is on. No checkout language anywhere: there is no payment path
+ * to promise.
+ */
+export function buildPlanChangeLead({
+  requestType,
+  requestedPlan,
+  currentPlan,
+  message,
+  email,
+  name,
+  locale,
+}) {
+  const lines = [`Current plan: ${currentPlan || "unknown"}`, `Request: ${requestType}`];
+  if (requestType === "change_plan" && requestedPlan) {
+    lines.push(`Requested plan: ${requestedPlan}`);
+  }
+  const note = (message || "").trim();
+  if (note) lines.push("", note);
+  return {
+    kind: "contact_sales",
+    topic: "billing",
+    email: (email || "").trim(),
+    name: (name || "").trim() || undefined,
+    message: lines.join("\n"),
+    locale: locale || undefined,
+  };
+}
+
 export function SubscriptionPanel() {
   const t = useT();
   const { lang } = useI18n();
   const isAr = lang === "ar";
+  const { user } = useAuth();
   const state = useJson("/billing/subscription");
   const body = state.data || {};
   const plan = body.plan;
@@ -135,19 +229,17 @@ export function SubscriptionPanel() {
               disagree about whether renewal is on. */}
           <Row
             label={t("settings.billing.plan.renewal")}
-            value={
-              body.status === "trialing"
-                ? t("settings.billing.plan.trialNoCharge")
-                : body.cancel_at_period_end
-                ? t("settings.billing.plan.endsAtPeriodEnd")
-                : body.status === "active" && body.auto_renew
-                ? t("settings.billing.plan.autoRenews")
-                : "—"
-            }
+            value={renewalValue({
+              status: body.status,
+              autoRenew: body.auto_renew,
+              cancelAtPeriodEnd: body.cancel_at_period_end,
+              t,
+            })}
             last
           />
         </>
       )}
+      <PlanChangeRequest planName={plan?.name || null} user={user} />
       <p className="mt-3 border-t border-border pt-3 text-[11.5px] leading-relaxed text-muted-foreground">
         {t("settings.billing.plan.whereToEdit")}{" "}
         {/* The note says the plan limits are counted elsewhere, so it carries the way there:
@@ -157,6 +249,173 @@ export function SubscriptionPanel() {
         </Link>
       </p>
     </Frame>
+  );
+}
+
+/**
+ * Plan change / cancel / payment-method request — owner only.
+ *
+ * No payment provider is configured, so there is no checkout to offer and no
+ * plan-change write to call. The form sends a `contact_sales` lead on the
+ * `billing` topic to the public intake (the same endpoint the contact-sales
+ * page uses, with the same Turnstile rule), and the team handles it. The
+ * `billing_manager` role does not exist yet — Phase 3 creates it — so the
+ * gate is the owner role alone, and anyone else sees why, not a dead button.
+ */
+function PlanChangeRequest({ planName, user }) {
+  const { lang } = useI18n();
+  const isAr = lang === "ar";
+  const { access } = useSettingsAccess();
+  const [requestType, setRequestType] = React.useState("change_plan");
+  const [requestedPlan, setRequestedPlan] = React.useState("");
+  const [email, setEmail] = React.useState(user?.email || "");
+  const [message, setMessage] = React.useState("");
+  const [sending, setSending] = React.useState(false);
+  const [sent, setSent] = React.useState(false);
+  const [error, setError] = React.useState("");
+  const [captchaToken, setCaptchaToken] = React.useState(null);
+  const [captchaReset, setCaptchaReset] = React.useState(0);
+
+  // The grant is still loading: say nothing yet, rather than flashing the
+  // wrong gate to the owner for a frame.
+  if (!access) return null;
+  if (access.roleCode !== "owner") {
+    return (
+      <p className="mt-3 border-t border-border pt-3 text-[11.5px] leading-relaxed text-muted-foreground">
+        {isAr
+          ? "طلبات تغيير الخطة أو إلغائها للمالك فقط — دور مدير الفوترة لم يُنشأ بعد."
+          : "Plan change and cancellation requests are for the store owner only — the billing-manager role does not exist yet."}
+      </p>
+    );
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setError("");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError(isAr ? "أدخل بريدًا صحيحًا." : "Enter a valid email.");
+      return;
+    }
+    if (turnstileEnabled() && !captchaToken) {
+      setError(isAr ? "أكمل التحقق الأمني أولاً." : "Complete the security check first.");
+      return;
+    }
+    setSending(true);
+    try {
+      await publicApi("/public/contact-leads", {
+        method: "POST",
+        body: {
+          ...buildPlanChangeLead({
+            requestType,
+            requestedPlan,
+            currentPlan: planName,
+            message,
+            email,
+            name: user?.full_name || null,
+            locale: lang,
+          }),
+          captcha_token: captchaToken || undefined,
+          source_url: typeof window !== "undefined" ? window.location.href : undefined,
+        },
+      });
+      setSent(true);
+    } catch {
+      setCaptchaReset((n) => n + 1);
+      setError(
+        isAr ? "تعذّر إرسال الطلب. حاول مرة أخرى." : "Could not send the request. Try again."
+      );
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const inputClass =
+    "mt-1 h-9 w-full rounded-lg border border-border bg-background px-3 text-[13px] text-foreground";
+  const labelClass = "block text-[12.5px] font-medium text-foreground";
+
+  return (
+    <div className="mt-3 border-t border-border pt-3">
+      <p className="text-[13px] font-medium text-foreground">
+        {isAr ? "طلب تغيير الخطة" : "Request a plan change"}
+      </p>
+      <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">
+        {isAr
+          ? "لا يوجد مسار دفع مضبوط في النظام بعد — تغيير الخطة أو إلغاؤها أو إضافة طريقة دفع تتم عبر فريق المبيعات. أرسل طلباً وسيردّون عليك بالبريد."
+          : "No payment path is configured yet — changing or cancelling the plan, or adding a payment method, is handled by the sales team. Send a request and they will reply by email."}
+      </p>
+      {sent ? (
+        <p className="mt-3 text-[13px] text-foreground">
+          {isAr
+            ? "وصل طلبك — سيتواصل معك فريق المبيعات على بريدك."
+            : "Request received — the sales team will reach out by email."}
+        </p>
+      ) : (
+        <form onSubmit={handleSubmit} className="mt-3 space-y-3">
+          <label className={labelClass}>
+            {isAr ? "نوع الطلب" : "Request type"}
+            <select
+              className={inputClass}
+              value={requestType}
+              onChange={(e) => setRequestType(e.target.value)}
+            >
+              <option value="change_plan">{isAr ? "تغيير الخطة" : "Change plan"}</option>
+              <option value="cancel">{isAr ? "إلغاء الخطة" : "Cancel plan"}</option>
+              <option value="add_payment_method">
+                {isAr ? "إضافة طريقة دفع" : "Add a payment method"}
+              </option>
+            </select>
+          </label>
+          {requestType === "change_plan" && (
+            <label className={labelClass}>
+              {isAr ? "الخطة المطلوبة" : "Requested plan"}
+              <select
+                className={inputClass}
+                value={requestedPlan}
+                onChange={(e) => setRequestedPlan(e.target.value)}
+              >
+                <option value="">{isAr ? "اختر خطة…" : "Choose a plan…"}</option>
+                {PLAN_CHANGE_PLANS.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label className={labelClass}>
+            {isAr ? "البريد" : "Email"}
+            <input
+              className={inputClass}
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              dir="ltr"
+            />
+          </label>
+          <label className={labelClass}>
+            {isAr ? "ملاحظة (اختياري)" : "Note (optional)"}
+            <textarea
+              className="mt-1 min-h-16 w-full rounded-lg border border-border bg-background px-3 py-2 text-[13px] text-foreground"
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+            />
+          </label>
+          <Turnstile onToken={setCaptchaToken} resetKey={captchaReset} action="plan-change-request" />
+          {error && (
+            <p role="alert" className="text-[13px] text-destructive">
+              {error}
+            </p>
+          )}
+          <button
+            type="submit"
+            disabled={sending}
+            className="h-9 rounded-lg bg-primary px-4 text-[13px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+          >
+            {sending ? (isAr ? "جارٍ الإرسال…" : "Sending…") : isAr ? "إرسال الطلب" : "Send request"}
+          </button>
+        </form>
+      )}
+    </div>
   );
 }
 
@@ -198,15 +457,35 @@ export function PlanUsagePanel() {
             const used = Number(row.used) || 0;
             const limit = Number(row.limit) || 0;
             const pct = unlimited || limit <= 0 ? 0 : Math.min(100, (used / limit) * 100);
+            const tone = usageTone({ used, limit, isUnlimited: unlimited });
             return (
               <li key={row.feature} className="py-2.5">
                 <div className="flex items-center justify-between gap-3 text-[12.5px]">
                   <span>{usageFeatureLabel(row.feature, t)}</span>
-                  <span className="tabular-nums text-muted-foreground">
-                    {used.toLocaleString()}
-                    {unlimited
-                      ? ` / ${isAr ? "بلا حد" : "unlimited"}`
-                      : ` / ${limit.toLocaleString()}`}
+                  <span className="flex items-center gap-2">
+                    {tone && (
+                      <span
+                        className={
+                          tone === "at"
+                            ? "rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive"
+                            : "rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400"
+                        }
+                      >
+                        {tone === "at"
+                          ? isAr
+                            ? "بلغ الحد"
+                            : "At limit"
+                          : isAr
+                            ? "قارب الحد"
+                            : "Near limit"}
+                      </span>
+                    )}
+                    <span className="tabular-nums text-muted-foreground">
+                      {used.toLocaleString()}
+                      {unlimited
+                        ? ` / ${isAr ? "بلا حد" : "unlimited"}`
+                        : ` / ${limit.toLocaleString()}`}
+                    </span>
                   </span>
                 </div>
                 {!unlimited && (

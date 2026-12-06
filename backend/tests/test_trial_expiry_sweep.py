@@ -174,6 +174,7 @@ async def test_a_trial_that_started_before_the_cutoff_is_never_touched(db, lock_
 
 async def test_a_trial_that_started_exactly_at_the_cutoff_is_locked(db, lock_on) -> None:
     tenant_id = await _tenant(db, ("trialing", CUTOFF, CUTOFF + timedelta(days=14)))
+    await _set_auto_renew(db, tenant_id, False)
 
     await lock_expired_trials(now=NOW)
 
@@ -259,6 +260,7 @@ async def test_a_suspended_tenant_is_left_alone(db, lock_on) -> None:
 
 async def test_running_it_twice_changes_nothing_the_second_time(db, lock_on) -> None:
     tenant_id = await _tenant(db, _expired_trial())
+    await _set_auto_renew(db, tenant_id, False)
 
     await lock_expired_trials(now=NOW)
     second = await lock_expired_trials(now=NOW)
@@ -269,6 +271,7 @@ async def test_running_it_twice_changes_nothing_the_second_time(db, lock_on) -> 
 
 async def test_one_locked_tenant_does_not_lock_its_neighbour(db, lock_on) -> None:
     expired = await _tenant(db, _expired_trial())
+    await _set_auto_renew(db, expired, False)
     paying = await _tenant(db, ("active", CUTOFF, CUTOFF + timedelta(days=30)))
 
     await lock_expired_trials(now=NOW)
@@ -279,6 +282,7 @@ async def test_one_locked_tenant_does_not_lock_its_neighbour(db, lock_on) -> Non
 
 async def test_a_locked_tenant_is_audited_with_a_reason(db, lock_on) -> None:
     tenant_id = await _tenant(db, _expired_trial())
+    await _set_auto_renew(db, tenant_id, False)
 
     await lock_expired_trials(now=NOW)
 
@@ -292,6 +296,7 @@ async def test_a_locked_tenant_is_audited_with_a_reason(db, lock_on) -> None:
 
 async def test_paying_unlocks_a_locked_tenant(db, lock_on) -> None:
     tenant_id = await _tenant(db, _expired_trial())
+    await _set_auto_renew(db, tenant_id, False)
     await lock_expired_trials(now=NOW)
     assert (await _state(db, tenant_id))[0] == "trial_expired"
 
@@ -344,6 +349,9 @@ async def test_a_locked_tenant_is_shut_out_of_the_api_but_can_still_reach_billin
         )
     )
     await db.flush()
+    # No auto_renew row means the registry default (True) applies and the trial
+    # converts instead of locking — the lock here needs an explicit opt-out.
+    await _set_auto_renew(db, tenant_ctx.tenant_id, False)
     await lock_expired_trials(now=NOW)
     assert (await _state(db, tenant_ctx.tenant_id))[0] == "trial_expired"
 
