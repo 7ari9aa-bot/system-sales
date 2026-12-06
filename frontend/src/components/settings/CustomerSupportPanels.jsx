@@ -17,7 +17,7 @@ import { Link } from "react-router-dom";
 import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { SettingCard } from "@/components/settings/SettingsShell";
-import { Button } from "@/components/ui/button";
+import { SettingsButton, SettingsNotice, SettingsTextInput } from "@/components/settings/ui";
 import { Badge } from "@/components/dashboard/ui";
 
 export function SupportHoursLink() {
@@ -111,16 +111,8 @@ export function EscalationPanel({ policies = [], onSaved }) {
       title={t("settings.customers.escalation.title")}
       desc={t("settings.customers.escalation.desc")}
     >
-      {error ? (
-        <p role="alert" className="mb-2 text-[13px] text-destructive">
-          {error}
-        </p>
-      ) : null}
-      {notice ? (
-        <p role="status" className="mb-2 text-[13px] text-emerald-600">
-          {notice}
-        </p>
-      ) : null}
+      {error ? <SettingsNotice tone="error" className="mb-2">{error}</SettingsNotice> : null}
+      {notice ? <SettingsNotice tone="success" className="mb-2">{notice}</SettingsNotice> : null}
 
       {policies.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">
@@ -148,45 +140,47 @@ export function EscalationPanel({ policies = [], onSaved }) {
       )}
 
       <form onSubmit={save} className="mt-3 grid gap-2 sm:grid-cols-5">
-        <input
+        <SettingsTextInput
+          width="full"
           required
           value={form.name}
           onChange={(e) => setForm({ ...form, name: e.target.value })}
           placeholder={t("settings.customers.escalation.namePlaceholder")}
-          className="rounded-md border border-input bg-background px-2 py-1 text-[13px]"
         />
-        <input
+        <SettingsTextInput
+          width="full"
           required
           type="number"
           min="1"
           value={form.first_response_minutes}
           onChange={(e) => setForm({ ...form, first_response_minutes: e.target.value })}
           placeholder={t("settings.customers.escalation.firstResponse")}
-          className="num rounded-md border border-input bg-background px-2 py-1 text-[13px]"
+          className="num"
         />
-        <input
+        <SettingsTextInput
+          width="full"
           required
           type="number"
           min="1"
           value={form.resolution_minutes}
           onChange={(e) => setForm({ ...form, resolution_minutes: e.target.value })}
           placeholder={t("settings.customers.escalation.resolution")}
-          className="num rounded-md border border-input bg-background px-2 py-1 text-[13px]"
+          className="num"
         />
-        <input
+        <SettingsTextInput
+          width="full"
           value={form.applies_to_channel}
           onChange={(e) => setForm({ ...form, applies_to_channel: e.target.value })}
           placeholder={t("settings.customers.escalation.channelPlaceholder")}
-          className="rounded-md border border-input bg-background px-2 py-1 text-[13px]"
         />
-        <Button type="submit" size="sm" disabled={saving}>
+        <SettingsButton type="submit" variant="primary" size="sm" disabled={saving}>
           <Plus className="h-4 w-4" />
           <span className="ms-1.5">
             {saving
               ? t("settings.customers.escalation.saving")
               : t("settings.customers.escalation.save")}
           </span>
-        </Button>
+        </SettingsButton>
       </form>
 
       <div className="mt-3 space-y-1 text-[12px] text-muted-foreground">

@@ -11,7 +11,7 @@ import { Archive, Loader2, Plus } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { SettingCard } from "@/components/settings/SettingsShell";
-import { Button } from "@/components/ui/button";
+import { SettingsButton, SettingsNotice, SettingsTextInput } from "@/components/settings/ui";
 import { Badge } from "@/components/dashboard/ui";
 
 const EMPTY = { name: "", code: "", priority: 0, is_default: false };
@@ -101,16 +101,8 @@ export default function PriceListsPanel() {
 
   return (
     <SettingCard title={t("settings.sales.priceLists.title")} desc={t("settings.sales.priceLists.desc")}>
-      {error ? (
-        <p role="alert" className="mb-2 text-[13px] text-destructive">
-          {error}
-        </p>
-      ) : null}
-      {notice ? (
-        <p role="status" className="mb-2 text-[13px] text-emerald-600">
-          {notice}
-        </p>
-      ) : null}
+      {error ? <SettingsNotice tone="error" className="mb-2">{error}</SettingsNotice> : null}
+      {notice ? <SettingsNotice tone="success" className="mb-2">{notice}</SettingsNotice> : null}
 
       {lists.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">{t("settings.sales.priceLists.empty")}</p>
@@ -173,19 +165,19 @@ export default function PriceListsPanel() {
       ) : null}
 
       <form onSubmit={create} className="mt-3 grid gap-2 sm:grid-cols-4">
-        <input
+        <SettingsTextInput
+          width="full"
           required
           value={form.name}
           onChange={(e) => setForm({ ...form, name: e.target.value })}
           placeholder={t("settings.sales.priceLists.namePlaceholder")}
-          className="rounded-md border border-input bg-background px-2 py-1 text-[13px]"
         />
-        <input
+        <SettingsTextInput
+          width="full"
           required
           value={form.code}
           onChange={(e) => setForm({ ...form, code: e.target.value })}
           placeholder={t("settings.sales.priceLists.codePlaceholder")}
-          className="rounded-md border border-input bg-background px-2 py-1 text-[13px]"
         />
         <label className="flex items-center gap-1 text-[12px]">
           <input
@@ -195,10 +187,10 @@ export default function PriceListsPanel() {
           />
           {t("settings.sales.priceLists.makeDefault")}
         </label>
-        <Button type="submit" size="sm" disabled={saving}>
+        <SettingsButton type="submit" variant="primary" size="sm" disabled={saving}>
           <Plus className="me-1 h-3.5 w-3.5" />
           {saving ? t("settings.sales.priceLists.saving") : t("settings.sales.priceLists.create")}
-        </Button>
+        </SettingsButton>
       </form>
 
       <p className="mt-3 text-[12px] text-muted-foreground">

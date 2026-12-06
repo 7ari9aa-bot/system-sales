@@ -8,6 +8,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useOptionalT } from "@/lib/i18n";
+import { SettingsSelect } from "@/components/settings/ui";
 
 /**
  * Scope selector for the unified settings page.
@@ -69,11 +71,13 @@ export default function ScopeSelector({
     [options, scopeId],
   );
 
+  const t = useOptionalT();
   const scopeLabel = (opt) => (isAr ? opt.labelAr : opt.labelEn);
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Select
+      <SettingsSelect
+        width="sm"
         value={scope}
         onValueChange={(next) => {
           onScopeChange(next);
@@ -81,18 +85,9 @@ export default function ScopeSelector({
           // a register scope and the server would answer "not found".
           onScopeIdChange(null);
         }}
-      >
-        <SelectTrigger className="w-[160px]">
-          <SelectValue placeholder={isAr ? "اختر النطاق…" : "Select scope…"} />
-        </SelectTrigger>
-        <SelectContent>
-          {offeredOptions.map((opt) => (
-            <SelectItem key={opt.value} value={opt.value}>
-              {scopeLabel(opt)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        options={offeredOptions.map((opt) => ({ value: opt.value, label: scopeLabel(opt) }))}
+        placeholder={t("settings.scope.selectScope", "Select scope…")}
+      />
 
       {scope !== "tenant" && (
         <div className="flex items-center gap-2">
@@ -105,16 +100,10 @@ export default function ScopeSelector({
               <SelectValue
                 placeholder={
                   state.loading
-                    ? isAr
-                      ? "جارٍ التحميل…"
-                      : "Loading…"
+                    ? t("settings.scope.loading", "Loading…")
                     : options.length === 0
-                      ? isAr
-                        ? "لا يوجد شيء للاختيار"
-                        : "Nothing to pick"
-                      : isAr
-                        ? "اختر بالاسم…"
-                        : "Pick by name…"
+                      ? t("settings.scope.nothingToPick", "Nothing to pick")
+                      : t("settings.scope.pickByName", "Pick by name…")
                 }
               />
             </SelectTrigger>
@@ -131,12 +120,12 @@ export default function ScopeSelector({
           </Select>
           {selected ? (
             <span className="text-[11px] text-muted-foreground">
-              {isAr ? "المعرّف" : "ID"}: {selected.id.slice(0, 8)}
+              {t("settings.scope.id", "ID")}: {selected.id.slice(0, 8)}
             </span>
           ) : null}
           {state.error ? (
             <span className="text-[11px] text-destructive">
-              {isAr ? "تعذّر تحميل القائمة" : "Could not load the list"}
+              {t("settings.scope.loadFailed", "Could not load the list")}
             </span>
           ) : null}
         </div>

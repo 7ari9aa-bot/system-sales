@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { ArrowUpRight } from "lucide-react";
+import { useT } from "@/lib/i18n";
 
 /**
  * The card a record screen shows inside the Center: where the rows actually live.
@@ -12,21 +13,20 @@ import { ArrowUpRight } from "lucide-react";
  * The page keeps its address, so a bookmark or a link in a message still lands on an answer:
  * this card, and one button to the real screen.
  */
-export function ModuleLinkPage({ to, title, isAr }) {
+export function ModuleLinkPage({ to, title }) {
+  const t = useT();
   return (
     <div className="max-w-xl rounded-xl border border-border bg-card p-6">
       <h2 className="font-display text-[16px] font-semibold">{title}</h2>
       <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
-        {isAr
-          ? "هذه الشاشة تعرض سجلات، لا إعدادات، فمكانها الطبيعي في الموديول الذي يملك هذه السجلات. أما الإعدادات نفسها فلا تزال هنا في مركز الإعدادات."
-          : "This screen shows records, not settings, so it lives in the module that owns those records. The settings that shape it are still here in the Settings Center."}
+        {t("settings.moduleLink.body")}
       </p>
       <Link
         to={to}
         data-testid="module-link"
         className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-[13px] font-medium text-primary-foreground"
       >
-        {isAr ? "افتح الشاشة الأصلية" : "Open the real screen"}
+        {t("settings.moduleLink.open")}
         <ArrowUpRight className="h-3.5 w-3.5" />
       </Link>
     </div>
@@ -41,14 +41,13 @@ export function ModuleLinkPage({ to, title, isAr }) {
  * only editor for those keys. Its RECORD list still belongs to the module, so the list goes and
  * this note takes its place: the settings stay, the rows are one click away.
  */
-export function ModuleRecordsNote({ to, isAr }) {
+export function ModuleRecordsNote({ to }) {
+  const t = useT();
   return (
     <div className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-[12.5px] text-muted-foreground">
-      {isAr
-        ? "السجلات نفسها (الحركات والعمليات) مكانها الموديول، والإعدادات أعلاه هي التي تتحكم فيها."
-        : "The records themselves live in the module; the settings above are what shape them."}{" "}
+      {t("settings.moduleRecords.body")}{" "}
       <Link to={to} className="font-medium text-primary underline-offset-2 hover:underline" data-testid="module-records-link">
-        {isAr ? "افتح السجلات" : "Open the records"}
+        {t("settings.moduleRecords.open")}
       </Link>
     </div>
   );

@@ -1,5 +1,5 @@
 import React from "react";
-import { useI18n } from "@/lib/i18n";
+import { useT } from "@/lib/i18n";
 
 /**
  * A page the manifest names but nobody has written yet.
@@ -10,13 +10,10 @@ import { useI18n } from "@/lib/i18n";
  * this in the app means the manifest and the wrapper drifted, which is the bug worth showing.
  */
 export default function MissingPage({ slug }) {
-  const { lang } = useI18n();
-  const isAr = lang === "ar";
+  const t = useT();
   return (
     <div className="rounded-lg border border-border bg-muted/40 px-3 py-4 text-[13px] text-muted-foreground">
-      {isAr
-        ? `الصفحة «${slug}» معرَّفة في خريطة المركز لكن شاشتها لم تُبنَ بعد.`
-        : `The page “${slug}” is declared in the Center map but its screen is not built yet.`}
+      {t("settings.missingPage", { slug })}
     </div>
   );
 }

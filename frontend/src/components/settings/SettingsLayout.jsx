@@ -114,7 +114,7 @@ function SettingsLayoutBody() {
   const visibleGroups = visibleNavGroups(SETTINGS_NAV_GROUPS, canSee);
   const section = sectionByPath(pathname);
   const maySeeSection = section ? canSee(section) : true;
-  const logoutLabel = lang === "ar" ? "تسجيل الخروج" : "Sign out";
+  const logoutLabel = t("settings.layout.signOut");
 
   async function handleLogout() {
     if (loggingOut) return;
@@ -203,7 +203,7 @@ function SettingsLayoutBody() {
           </Link>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button type="button" aria-label={lang === "ar" ? "قائمة الحساب" : "Account menu"} className="mt-2 flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <button type="button" aria-label={t("settings.layout.accountMenu")} className="mt-2 flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <AccountAvatar user={user} />
                 <div className="leading-tight flex-1 min-w-0">
                   <div className="text-[12.5px] font-medium text-foreground whitespace-nowrap truncate" dir="ltr">{displayName}</div>
@@ -224,7 +224,7 @@ function SettingsLayoutBody() {
               </DropdownMenuItem>
               <DropdownMenuItem disabled={loggingOut} onSelect={() => { setOpen(false); void handleLogout(); }} className="h-9 cursor-pointer text-[13px] text-destructive focus:text-destructive">
                 <LogOut className="h-4 w-4" />
-                <span>{loggingOut ? (lang === "ar" ? "جارٍ تسجيل الخروج…" : "Signing out…") : logoutLabel}</span>
+                <span>{loggingOut ? t("settings.layout.signingOut") : logoutLabel}</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
