@@ -192,12 +192,27 @@ class RetentionWorker(StreamWorker):
 #   3. After the retention window expires, SchedulerWorker's global hourly
 #      sweep calls `run_once()` in a tenant-bound transaction for hard delete.
 #
-# The hard delete is a CASCADE: deleting the tenant row cascades to all
-# tenant-scoped tables (customers, conversations, messages, orders, etc.)
-# via the FK ON DELETE CASCADE. The tenant.data_purged audit row commits
-# INSIDE the delete transaction; the independent `tenant_data_purged`
-# security event is emitted by OffboardingWorker.sweep_expired AFTER that
-# commit succeeds — an audit row inside the transaction, an event after it.
+# The hard delete goes through offboarding.delete_tenant, driven by the
+# DELETION_MANIFEST: tenant-scoped tables in the reviewed order, guarded
+# ledger rows via the SECURITY DEFINER function, audit_logs anonymised.
+# (The CASCADE-only story ended with fe2026120316: the RESTRICT FKs on
+# ledger/financial tables refuse a bare tenant-row delete.) The
+# tenant.data_purged audit row commits INSIDE the delete transaction; the
+# independent `tenant_data_purged` security event is emitted by
+# OffboardingWorker.sweep_expired AFTER that commit succeeds — an audit row
+# inside the transaction, an event after it.
+#
+# Round 5 (security H1, HAMED's decision — recorded for his confirmation):
+# the sweep AUTO-EXPORTS before purging. The manual path refuses a purge
+# with no export and no waive (the §5 gate in lifecycle.py), but the
+# sweep has no requester to waive — so it records the export itself via
+# the same record_data_export / export_data path, and the export's path
+# rides in the tenant_data_purged event. The alternative — silently
+# purging unexported — is data loss by design and is not acceptable;
+# stalling the sweep on it would contradict the blanket approval to
+# keep the work moving. If the export itself fails, the purge fails
+# closed (the exception aborts the tenant's transaction and the sweep
+# logs it, leaving the tenant for the next hour).
 
 
 class OffboardingWorker:
@@ -208,11 +223,21 @@ class OffboardingWorker:
     """
 
     @staticmethod
-    async def run_once(session, tenant_id, *, now: datetime | None = None) -> dict:
+    async def run_once(
+        session, tenant_id, *, now: datetime | None = None, storage_dir=None
+    ) -> dict:
         """Check if a tenant's offboarding retention has expired.
 
         If the retention window has NOT expired, returns the remaining days.
         If it HAS expired, performs the final hard delete (CASCADE).
+
+        The purge is never unexported (round 5, security H1): before the
+        delete, the sweep records the §49 export itself — via the same
+        ``record_data_export`` / ``export_data`` path the manual export
+        route uses — unless the tenant already has one recorded or the
+        export was explicitly waived. ``storage_dir`` is a test hook (the
+        export route passes its own dir the same way); production uses
+        the configured ``tenant_export_dir``.
         """
         from app.modules.identity.models import Tenant
         from app.modules.platform.models import AuditLog
@@ -254,9 +279,33 @@ class OffboardingWorker:
             }
 
         # The retention window has expired — preserve a minimal global audit
-        # row, then hard-delete the tenant. Its business tables cascade from
-        # tenants.id; audit_logs.tenant_id is ON DELETE SET NULL, so the purge
-        # record survives without retaining the deleted tenant's data.
+        # row, then hard-delete the tenant via the manifest. Its business
+        # tables go in the reviewed order; audit_logs.tenant_id is
+        # anonymised to NULL by the guarded function, so the purge record
+        # survives without retaining the deleted tenant's data. (A bare
+        # session.delete(tenant) used to rely on the CASCADE — the
+        # RESTRICT FKs added in fe2026120316 refuse that while ledger
+        # rows exist, so the sweep must go through delete_tenant too.)
+        #
+        # Round 5, security H1: export BEFORE the delete, or the purge
+        # destroys data no copy of exists. The export is recorded on the
+        # tenant row (path + time) exactly as the manual route records it,
+        # so the tenant_data_purged event below can carry it; the row
+        # itself is gone by then, so the path is captured in a plain
+        # variable first. A tenant that already exported keeps its
+        # earlier copy (no second file); a waived export stays waived.
+        # If the export raises, the purge does not run — fail closed.
+        from app.modules.identity.services.offboarding import (
+            delete_tenant,
+            record_data_export,
+        )
+
+        export_waived = bool(tenant.data_export_waived)
+        if tenant.data_export_path is None and not export_waived:
+            export_path = await record_data_export(session, tenant_id, storage_dir=storage_dir)
+        else:
+            export_path = tenant.data_export_path
+
         session.add(
             AuditLog(
                 tenant_id=tenant_id,
@@ -268,20 +317,21 @@ class OffboardingWorker:
                     "lifecycle_state": tenant.lifecycle_state,
                     "deletion_scheduled_at": tenant.deletion_scheduled_at.isoformat(),
                 },
-                after={"action": "hard_delete_cascade"},
+                after={"action": "hard_delete", "export_path": export_path},
             )
         )
-        await session.delete(tenant)
-        await session.flush()
+        await delete_tenant(session, tenant_id)
 
         logger.info(
-            "offboarding.finalized tenant=%s — data purged via cascade",
+            "offboarding.finalized tenant=%s — data purged via manifest",
             tenant_id,
         )
         return {
             "tenant_id": str(tenant_id),
             "action": "purged",
             "purged_at": now.isoformat(),
+            "export_path": export_path,
+            "export_waived": export_waived,
         }
 
     @staticmethod
@@ -466,9 +516,18 @@ class OffboardingWorker:
                         result = await OffboardingWorker.run_once(session, tenant_id, now=now)
                 if result["action"] == "purged":
                     purged += 1
+                    # Round 5, security H1: the purge never runs
+                    # unexported, and the event says so — the export's
+                    # path when the sweep recorded one, the waive flag
+                    # when the tenant's export was explicitly waived.
                     await _record_security_event(
                         "tenant_data_purged",
-                        details={"tenant_id": str(tenant_id), "action": "hard_delete_cascade"},
+                        details={
+                            "tenant_id": str(tenant_id),
+                            "action": "hard_delete",
+                            "export_path": result.get("export_path"),
+                            "export_waived": bool(result.get("export_waived", False)),
+                        },
                     )
             except Exception:  # noqa: BLE001 — one blocked tenant must not starve the batch
                 logger.exception("offboarding.purge_failed tenant=%s", tenant_id)

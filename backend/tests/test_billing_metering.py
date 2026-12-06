@@ -59,7 +59,6 @@ from app.modules.billing.service import (
     _quantize_money,
 )
 from app.modules.identity.deps import TenantContext
-from app.modules.identity.models import Tenant
 
 PERIOD_START = date(2026, 8, 1)
 PERIOD_END = date(2026, 9, 1)
@@ -482,12 +481,10 @@ async def test_reading_a_period_that_was_never_closed_is_not_found(
 
 
 async def test_one_tenants_usage_never_enters_anothers_snapshot(
-    db: AsyncSession, tenant_ctx
+    db: AsyncSession, make_tenant, tenant_ctx
 ) -> None:
     """Every tenant-scoped query filters tenant_id, and RLS is not the only net."""
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Tenant")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Tenant")
 
     await _record_usage_on(db, tenant_ctx.tenant_id, "messages", "10.00", PERIOD_START)
 
@@ -607,8 +604,13 @@ async def test_concurrent_overlapping_closes_cannot_both_succeed(db_url: str) ->
             async with seed.begin():
                 await seed.execute(
                     text(
-                        "INSERT INTO tenants (id, slug, name) "
-                        "VALUES (:id, :slug, 'Billing close race')"
+                        "WITH ws AS (INSERT INTO workspaces (id, tenant_id, name, slug, "
+                        "is_active, created_at, updated_at) VALUES "
+                        "(CAST(md5(:slug || '::ws') AS UUID), NULL, 'WS', :slug || '-ws', "
+                        "true, now(), now())) "
+                        "INSERT INTO tenants (id, slug, name, workspace_id) "
+                        "VALUES (:id, :slug, 'Billing close race', "
+                        "CAST(md5(:slug || '::ws') AS UUID))"
                     ),
                     {"id": tenant_id, "slug": f"bill-{tenant_id.hex[:12]}"},
                 )

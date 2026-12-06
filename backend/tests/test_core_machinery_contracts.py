@@ -433,10 +433,11 @@ def test_a_malformed_cursor_is_a_client_error_with_a_code() -> None:
 # ---------------------------------------------------------------------------
 
 
-async def test_search_never_crosses_the_tenant_boundary(db: AsyncSession, tenant_ctx) -> None:
+async def test_search_never_crosses_the_tenant_boundary(
+    db: AsyncSession, make_tenant, tenant_ctx
+) -> None:
     from app.modules.catalog.models import Product
     from app.modules.customers.models import Customer
-    from app.modules.identity.models import Tenant
 
     suffix = uuid.uuid4().hex[:8]
     mine = Customer(
@@ -451,12 +452,11 @@ async def test_search_never_crosses_the_tenant_boundary(db: AsyncSession, tenant
         status="active",
     )
     db.add_all([mine, my_product])
+    await db.flush()
 
     # A second real tenant (customers.tenant_id is FK'd to tenants) holding
     # rows with the SAME names — a boundary test needs a genuine lookalike.
-    other_tenant = Tenant(slug=f"t-{suffix}", name="Other Tenant")
-    db.add(other_tenant)
-    await db.flush()
+    other_tenant = await make_tenant(slug=f"t-{suffix}", name="Other Tenant")
     await bind_tenant(db, other_tenant.id)
     theirs = Customer(
         tenant_id=other_tenant.id,

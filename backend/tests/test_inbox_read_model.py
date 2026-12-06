@@ -607,17 +607,26 @@ async def inbox_seed(db):
     from app.core.db import bind_tenant
     from app.modules.conversations.models import Conversation, Message
     from app.modules.customers.models import Customer
-    from app.modules.identity.models import Tenant
+    from app.modules.identity.models import User
     from app.modules.operations.models import SLAEvent
+    from tests._tenant_factory import make_tenant_row
 
-    db.add(
-        Tenant(
-            id=TENANT,
-            slug=f"inbox-{uuid.uuid4().hex[:8]}",
-            name="Inbox Read Model Tenant",
-        )
+    # fe2026120315: tenants.workspace_id is NOT NULL — the factory
+    # provisions the workspace first, owned by a throwaway user.
+    owner = User(
+        email=f"inbox-{uuid.uuid4().hex[:8]}@test.local",
+        password_hash="x",
+        full_name="Inbox Owner",
     )
+    db.add(owner)
     await db.flush()
+    await make_tenant_row(
+        db,
+        tenant_id=TENANT,
+        slug=f"inbox-{uuid.uuid4().hex[:8]}",
+        name="Inbox Read Model Tenant",
+        owner_user_id=owner.id,
+    )
 
     await bind_tenant(db, TENANT)
     customer = Customer(tenant_id=TENANT, name="منى", phone="+201000000000")
@@ -789,16 +798,25 @@ async def test_page_is_tenant_isolated(db, inbox_seed) -> None:
     from app.core.db import bind_tenant
     from app.modules.conversations.models import Conversation
     from app.modules.customers.models import Customer
-    from app.modules.identity.models import Tenant
+    from app.modules.identity.models import User
+    from tests._tenant_factory import make_tenant_row
 
-    db.add(
-        Tenant(
-            id=OTHER_TENANT,
-            slug=f"inbox-x-{uuid.uuid4().hex[:8]}",
-            name="Inbox Stranger Tenant",
-        )
+    # fe2026120315: tenants.workspace_id is NOT NULL — the factory
+    # provisions the workspace first, owned by a throwaway user.
+    stranger_owner = User(
+        email=f"inbox-x-{uuid.uuid4().hex[:8]}@test.local",
+        password_hash="x",
+        full_name="Inbox Stranger Owner",
     )
+    db.add(stranger_owner)
     await db.flush()
+    await make_tenant_row(
+        db,
+        tenant_id=OTHER_TENANT,
+        slug=f"inbox-x-{uuid.uuid4().hex[:8]}",
+        name="Inbox Stranger Tenant",
+        owner_user_id=stranger_owner.id,
+    )
 
     await bind_tenant(db, OTHER_TENANT)
     other = Customer(tenant_id=OTHER_TENANT, name="أخرى")

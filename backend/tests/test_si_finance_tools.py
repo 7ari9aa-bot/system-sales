@@ -362,18 +362,15 @@ async def test_unknown_profit_registers_no_profit_fact(db, tenant_ctx):
     assert "revenue" in facts
 
 
-async def test_one_shop_never_sees_another_shops_money(db, tenant_ctx):
+async def test_one_shop_never_sees_another_shops_money(db, make_tenant, tenant_ctx):
     from app.core.db import bind_tenant
-    from app.modules.identity.models import Tenant
 
     mine = tenant_ctx.tenant_id
     v = await _variant(db, mine, "Mine", cost=10)
     await _delivered_sale(db, mine, [(v, 1, 100)])
     cat = await _category(db, mine)
     await _expense(db, mine, cat, 60)
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other")
     await bind_tenant(db, other.id)
     p = (await _si_profit_summary(db, other.id, days=30))["summary"]
     e = (await _si_expenses_summary(db, other.id, days=30))["summary"]

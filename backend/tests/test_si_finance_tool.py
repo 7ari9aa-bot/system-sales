@@ -197,22 +197,21 @@ async def test_a_missing_cost_still_hides_profit_through_the_merged_tool(db, ten
     assert out["limitations"], "the gap in the costs was not stated"
 
 
-async def test_one_shop_never_sees_another_shops_money_through_the_merged_tool(db, tenant_ctx):
+async def test_one_shop_never_sees_another_shops_money_through_the_merged_tool(
+    db, make_tenant, tenant_ctx
+):
     """Both directions, through the merged tool: a shop with money must not leak it to a shop
     without, and the empty shop must not see the rich one's numbers."""
     import uuid
 
     from app.core.db import bind_tenant
-    from app.modules.identity.models import Tenant
 
     mine = tenant_ctx.tenant_id
     v = await _variant(db, mine, "Mine", cost=10)
     await _delivered_sale(db, mine, [(v, 1, 100)])
     cat = await _category(db, mine)
     await _expense(db, mine, cat, 60)
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other")
 
     await bind_tenant(db, other.id)
     theirs_profit = (await T._si_finance(db, other.id, report="profit", days=30))["summary"]

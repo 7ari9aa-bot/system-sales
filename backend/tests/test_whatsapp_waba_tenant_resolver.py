@@ -18,7 +18,6 @@ from sqlalchemy import text as sa_text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.secrets import encrypt_credentials_dict
-from app.modules.identity.models import Tenant
 from app.modules.platform.models import Integration
 
 BACKEND = Path(__file__).resolve().parent.parent
@@ -97,10 +96,11 @@ async def _resolve(db: AsyncSession, waba):
 
 
 async def _other_tenant(db: AsyncSession) -> uuid.UUID:
-    tenant = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Test Tenant")
-    db.add(tenant)
-    await db.flush()
-    return tenant.id
+    from tests._tenant_factory import make_tenant_row
+
+    # fe2026120315: tenants.workspace_id is NOT NULL — a bare Tenant row
+    # cannot be flushed; the factory provisions the workspace first.
+    return (await make_tenant_row(db, name="Other Test Tenant")).id
 
 
 async def test_finds_the_one_store_that_owns_the_account(db: AsyncSession, tenant_ctx) -> None:

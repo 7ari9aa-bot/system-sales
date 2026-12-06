@@ -32,6 +32,15 @@ class CustomerAccount(TenantMixin, TimestampMixin, IdMixin, Base):
 
     __tablename__ = "customer_accounts"
 
+    # fe2026120316: tenant FK is ON DELETE RESTRICT in the DB (see the
+    # AgentVersion override for why the mixin's CASCADE is overridden).
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("tenants.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+
     customer_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("customers.id", ondelete="RESTRICT"), nullable=False
     )
@@ -51,6 +60,15 @@ class CustomerLedgerEntry(TenantMixin, AppendOnlyCreatedAtMixin, IdMixin, Base):
     """One movement on a customer's account. Never updated, never deleted."""
 
     __tablename__ = "customer_ledger"
+
+    # fe2026120316: tenant FK is ON DELETE RESTRICT in the DB (see the
+    # AgentVersion override for why the mixin's CASCADE is overridden).
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("tenants.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
 
     # The order entries happened in. created_at is the transaction's start and is identical for
     # every entry posted in one transaction, so it cannot order a statement; this can.

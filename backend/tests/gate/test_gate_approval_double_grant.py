@@ -51,7 +51,7 @@ from app.modules.ai.approvals import ApprovalService, payload_fingerprint
 from app.modules.ai.models import ApprovalRequest
 from app.modules.conversations.models import Conversation
 from app.modules.customers.models import Customer
-from app.modules.identity.models import Tenant, User
+from app.modules.identity.models import User
 
 pytestmark = [pytest.mark.gate]
 
@@ -84,15 +84,21 @@ async def _seed(engine: AsyncEngine, *, status: str) -> dict:
     """
     factory = async_sessionmaker(engine, expire_on_commit=False)
     slug = uuid.uuid4().hex[:10]
+    from tests._tenant_factory import make_tenant_row
+
     async with factory() as session, session.begin():
-        tenant = Tenant(slug=f"appr-{slug}", name="Approval Gate")
         reviewer = User(
             email=f"appr-{slug}@test.local",
             password_hash=hash_password("secret-password"),
             full_name="Reviewer",
         )
-        session.add_all([tenant, reviewer])
+        session.add(reviewer)
         await session.flush()
+        # fe2026120315: tenants.workspace_id is NOT NULL — the factory
+        # provisions the workspace first, owned by the reviewer.
+        tenant = await make_tenant_row(
+            session, slug=f"appr-{slug}", name="Approval Gate", owner_user_id=reviewer.id
+        )
         tenant_id, reviewer_id = tenant.id, reviewer.id
         await bind_tenant(session, tenant_id)
 

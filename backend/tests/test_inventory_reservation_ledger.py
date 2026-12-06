@@ -537,7 +537,13 @@ async def test_two_concurrent_reserves_on_the_last_unit_admit_exactly_one(
     async with engine.connect() as boot:
         async with boot.begin():
             await boot.execute(
-                sa.text("INSERT INTO tenants (id, slug, name) VALUES (:id, :slug, :name)"),
+                sa.text(
+                    "WITH ws AS (INSERT INTO workspaces (id, tenant_id, name, slug, "
+                    "is_active, created_at, updated_at) VALUES (CAST(md5(:slug || '::ws') AS "
+                    "UUID), NULL, 'WS', :slug || '-ws', true, now(), now())) INSERT INTO "
+                    "tenants (id, slug, name, workspace_id) VALUES (:id, :slug, :name, "
+                    "CAST(md5(:slug || '::ws') AS UUID))"
+                ),
                 {
                     "id": tenant_id,
                     "slug": f"race-{uuid.uuid4().hex[:10]}",

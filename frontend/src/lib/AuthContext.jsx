@@ -1,6 +1,7 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, getTokens, setTokens, prefetchDashboard, ApiError } from "@/lib/api";
+import { api, clearStoredScope, getTokens, setTokens, prefetchDashboard, ApiError } from "@/lib/api";
+import { consumeGoogleSignInMarker } from "@/lib/googleAuth";
 import { queryClientInstance } from "@/lib/query-client";
 import { currentVisitorId } from "@/lib/visitorId";
 import { setShopCurrency } from "@/cashier/lib/format";
@@ -21,6 +22,15 @@ export function AuthProvider({ children }) {
   const [authError, setAuthError] = useState(null);
   const navigate = useNavigate();
 
+  // A Google sign-in lands with ?google_signed_in=1 (the backend's callback
+  // redirect carries it on success only). The marker is consumed once, on
+  // mount, before the session check below: if the session it proves is
+  // confirmed, the stored scope — which belonged to whoever signed in last —
+  // is forgotten. A returning session lands with no marker and keeps its
+  // remembered workspace; clearing in checkUserAuth generally would wipe
+  // it on every returning session.
+  const googleSignInRef = useRef(false);
+
   // Every amount on every screen is written in the shop's own currency. Whenever the signed-in
   // user changes (login, switch of shop, logout) the sign follows; a user in several shops uses the
   // single shop's currency, and none is set otherwise so the default stands.
@@ -29,6 +39,13 @@ export function AuthProvider({ children }) {
   }, [user]);
 
   const checkUserAuth = useCallback(async () => {
+    // Round 5, UX-M5: capture the Google flag synchronously at check
+    // start and reset the ref at once. Reading it only when /auth/me
+    // resolves meant a failed check never reset it, and a remount
+    // between start and resolve (StrictMode double effects) could
+    // overwrite it before the success branch ever read it.
+    const wasGoogle = googleSignInRef.current;
+    googleSignInRef.current = false;
     if (!getTokens()) {
       setUser(null);
       setAuthError(null);
@@ -40,15 +57,21 @@ export function AuthProvider({ children }) {
       const me = await api("/auth/me");
       setUser(me);
       setAuthError(null);
+      if (wasGoogle) {
+        // The Google sign-in is proven by the session just confirmed.
+        clearStoredScope();
+      }
       prefetchDashboard(); // بيانات الداشبورد تتجهز أول ما الجلسة تفتح
       return true;
     } catch (error) {
       setUser(null);
       if (error?.status === 401 || error?.code === "unauthorized") {
         setTokens(null);
+        clearStoredScope();
         setAuthError({ type: "auth_required" });
       } else if (error?.code === "user_not_registered") {
         setTokens(null);
+        clearStoredScope();
         setAuthError({ type: "user_not_registered" });
       } else {
         // A network/server failure is not proof that a saved session expired.
@@ -61,10 +84,16 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
+    googleSignInRef.current = consumeGoogleSignInMarker();
     void checkUserAuth();
   }, [checkUserAuth]);
 
   const login = useCallback(async (email, password, captchaToken) => {
+    // A scope stored in this browser belonged to whoever signed in last: a
+    // new account that inherits it is refused on every dashboard card with
+    // "workspace not available for this tenant". Forget it — but only once
+    // the sign-in is proven: clearing before the request wiped a legitimate
+    // remembered workspace on a mere typo'd password.
     let data;
     try {
       data = await api("/auth/login", {
@@ -73,6 +102,9 @@ export function AuthProvider({ children }) {
       });
     } catch (error) {
       if (error?.code === "mfa_required") {
+        // The password was right (the server only issues a challenge for
+        // it), so the previous account's scope is stale from here on.
+        clearStoredScope();
         const challengeId = error?.details?.challenge_id ?? error?.details?.challengeId;
         if (challengeId) return { requiresMfa: true, challengeId };
         throw new ApiError("The server requires MFA but did not return a challenge ID.", {
@@ -85,6 +117,7 @@ export function AuthProvider({ children }) {
     if (!data?.access_token || !data?.refresh_token) {
       throw new ApiError("The server returned an incomplete login response.", { code: "invalid_token_pair" });
     }
+    clearStoredScope();
     setTokens({ access_token: data.access_token, refresh_token: data.refresh_token });
     const me = await api("/auth/me");
     setUser(me);
@@ -94,6 +127,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const verifyMfa = useCallback(async (challengeId, code) => {
+    // Same rule as login: only a proven sign-in forgets the stored scope —
+    // a wrong authenticator code must not wipe the remembered workspace.
     const data = await api("/auth/mfa/verify", {
       method: "POST",
       body: { challenge_id: challengeId, code },
@@ -101,6 +136,7 @@ export function AuthProvider({ children }) {
     if (!data?.access_token || !data?.refresh_token) {
       throw new ApiError("The server returned an incomplete login response.", { code: "invalid_token_pair" });
     }
+    clearStoredScope();
     setTokens({ access_token: data.access_token, refresh_token: data.refresh_token });
     const me = await api("/auth/me");
     setUser(me);
@@ -117,6 +153,12 @@ export function AuthProvider({ children }) {
     const body = visitor_id ? { ...payload, visitor_id } : payload;
     const data = await api("/auth/register", { method: "POST", body });
     if (data?.access_token) {
+      // Same stale-scope rule as login: a fresh account starts unscoped —
+      // but only once the sign-in is proven. Clearing before the request
+      // wiped the previous account's scope on a 422 / duplicate email /
+      // network failure (round 5, UX-M1 — the exact M10 pattern fixed
+      // for login and verifyMfa).
+      clearStoredScope();
       setTokens({ access_token: data.access_token, refresh_token: data.refresh_token });
       const me = await api("/auth/me");
       setUser(me);
@@ -143,6 +185,9 @@ export function AuthProvider({ children }) {
       /* الشبكة غير متاحة — نكمل الخروج */
     }
     setTokens(null);
+    // The next person to sign in on this machine must not inherit this
+    // account's workspace/branch choice (see login above).
+    clearStoredScope();
     setUser(null);
     // Tenant-data cache teardown happens inside setTokens(null) (api.js) —
     // kept explicit here so the logout path reads self-contained.

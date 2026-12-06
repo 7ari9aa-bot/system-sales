@@ -83,6 +83,10 @@ async def register(
     invitation to that address bind the victim's role to the attacker's
     account). CONTRACT CHANGE: callers that read the registered user's id from
     this response must move to /auth/me after sign-in.
+
+    The store/brand name (``shop_name``) is required: it names the tenant and
+    its workspace, and a signup without one is refused (422) instead of
+    minting a store named after the owner's email address.
     """
     # Bot gate BEFORE any work or any account lookup, and identical for every
     # address, so it can never reveal whether the address is already taken.
@@ -450,9 +454,7 @@ async def revoke_other_sessions(
     full = await service.UserService.get(session, user.id)
     tenant_id = user.tenant_id
     ua, ip = _client_meta(request)
-    pair = service.AuthService._issue_pair(
-        session, full, tenant_id, user_agent=ua, ip=ip
-    )
+    pair = service.AuthService._issue_pair(session, full, tenant_id, user_agent=ua, ip=ip)
     cookies.set_auth_cookies(response, pair.access_token, pair.refresh_token)
     response.headers["Cache-Control"] = "no-store"
     return schemas.RevokedSessionsOut(
@@ -531,7 +533,9 @@ async def request_email_change(
 
 
 @router.post("/auth/email-change/confirm")
-async def confirm_email_change(body: schemas.EmailChangeConfirm, session: DbSession, response: Response):
+async def confirm_email_change(
+    body: schemas.EmailChangeConfirm, session: DbSession, response: Response
+):
     """Confirm one side; the swap runs when the other side is already confirmed."""
     status = await service.EmailChangeService.confirm(session, token=body.token)
     response.headers["Cache-Control"] = "no-store"

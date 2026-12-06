@@ -19,7 +19,6 @@ from app.modules.ai.agents.customer.ledger import facts_from_tool_calls
 from app.modules.ai.agents.customer.tools.store import GetStoreInfoArgs
 from app.modules.ai.models import KnowledgeItem
 from app.modules.ai.tools import get_tool, tool_to_openai_schema
-from app.modules.identity.models import Tenant
 from app.modules.orders.deposit_service import DepositService
 
 
@@ -291,17 +290,22 @@ async def test_only_inactive_deposit_rules_are_not_published(db, tenant_ctx):
     assert _facts(info) == []
 
 
-async def test_policy_and_deposit_reads_are_tenant_isolated(db, tenant_ctx, unavailable_embeddings):
+async def test_policy_and_deposit_reads_are_tenant_isolated(
+    db, make_tenant, tenant_ctx, unavailable_embeddings
+):
     tenant_id = tenant_ctx.tenant_id
     await policies.save_policy(db, tenant_id, "return", "الاسترجاع خلال 14 يوم.")
     await DepositService.save_policy(
         db, tenant_id, name="First tenant", deposit_type="fixed", deposit_value="125"
     )
-    other = Tenant(slug=f"commerce-{uuid.uuid4().hex[:10]}", name="Other", currency="USD")
-    db.add(other)
-    await db.flush()
+    # fe2026120315: tenants.workspace_id is NOT NULL — the fixture
+    # provisions the workspace first; currency is set after binding the new
+    # tenant, because the tenants UPDATE policy only admits the bound tenant.
+    other = await make_tenant(slug=f"commerce-{uuid.uuid4().hex[:10]}", name="Other")
     other_id = other.id
     await bind_tenant(db, other_id)
+    other.currency = "USD"
+    await db.flush()
     assert (await _info(db, other_id, topic="return"))["items"] == []
     assert (await _info(db, other_id, topic="deposit"))["deposit_policy"] is None
     await policies.save_policy(db, other_id, "return", "الاسترجاع خلال 9 أيام.")

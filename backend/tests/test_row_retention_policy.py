@@ -182,6 +182,11 @@ class _ForbiddenSession:
 
 
 def _app(session, permissions: set[str]):
+    from app.modules.analytics.routers._deps import _analytics_gate
+
+    app = create_app()
+    app.dependency_overrides[_analytics_gate] = lambda: None
+
     async def _ctx() -> TenantContext:
         return TenantContext(
             session=session,
@@ -191,7 +196,6 @@ def _app(session, permissions: set[str]):
             permission_codes=set(permissions),
         )
 
-    app = create_app()
     app.dependency_overrides[get_tenant_ctx] = _ctx
     return app
 
@@ -841,15 +845,14 @@ async def test_ingress_rows_awaiting_human_hands_survive(db: AsyncSession, tenan
     assert await _exists(db, "webhook_events", fresh)
 
 
-async def test_another_tenants_rows_are_never_touched(db: AsyncSession, tenant_ctx) -> None:
+async def test_another_tenants_rows_are_never_touched(
+    db: AsyncSession, make_tenant, tenant_ctx
+) -> None:
     """The tenant predicate is explicit, and RLS is the backstop — both must hold
     for a store whose tenant column is resolved at ingress rather than by FK.
     """
-    from app.modules.identity.models import Tenant
 
-    other = Tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other")
     # webhook_events is FORCE RLS, so even a neighbour's ingress row is written
     # with that tenant bound.
     await bind_tenant(db, other.id)

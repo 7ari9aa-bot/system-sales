@@ -132,6 +132,14 @@ async def admin_update_tenant_status(
     status: str,
     reason: str | None = None,
     x_break_glass_token: Annotated[str | None, Header()] = None,
+    # StrictBool (round 5, Sec-L1) cannot be used on a QUERY param: it
+    # rejects the string "true" itself, so ?waive_export=true would 422
+    # (verified against FastAPI). The fail-closed intent is kept by
+    # parsing the raw string here instead: exactly "true" / "false" pass,
+    # "1" / "yes" / anything else is a 422 — nothing is silently
+    # coerced to True. The JSON-body twin of this flag
+    # (LifecycleTransitionRequest) uses StrictBool directly.
+    waive_export: str | None = None,
 ):
     """§160/§48: move a tenant's lifecycle state (suspend, reactivate, ...).
 
@@ -144,10 +152,27 @@ async def admin_update_tenant_status(
     and writes the before/after audit + security trail (§66/§67). Request
     validation happens BEFORE the capability is consumed: a bad request must
     not destroy the one-shot token.
+
+    ``waive_export`` applies only to ``deleted`` (§5): the explicit,
+    audited skip of the pre-delete export. Without it (and without a
+    recorded export) the transition refuses once the window has elapsed.
     """
     _require_platform_admin(ctx)
     from app.modules.identity.models import Tenant
     from app.modules.identity.service import STATE_POLICIES, TenantLifecycleService
+
+    # Sec-L1, query-param twin of StrictBool: see the signature comment.
+    if waive_export is None:
+        waive_export_bool = False
+    elif waive_export == "true":
+        waive_export_bool = True
+    elif waive_export == "false":
+        waive_export_bool = False
+    else:
+        raise ValidationError(
+            "waive_export must be 'true' or 'false'",
+            details={"waive_export": waive_export},
+        )
 
     if status not in STATE_POLICIES:
         raise ValidationError(
@@ -180,6 +205,11 @@ async def admin_update_tenant_status(
         status,
         reason=reason,
         actor_user_id=ctx.user.id,
+        waive_export=waive_export_bool,
+        # The service enforces PLATFORM_ONLY_LIFECYCLE_TARGETS itself
+        # (round 5, Sec-L4); this route already required the platform
+        # admin flag plus a break-glass capability above.
+        actor_is_platform_admin=ctx.user.is_platform_admin,
     )
     return {
         "id": str(tenant.id),

@@ -570,7 +570,15 @@ class SecurityEvent(AppendOnlyCreatedAtMixin, Base):
     #        | api_key_created | webhook_changed | integration_connected
     #        | suspicious_activity | data_export | data_deletion | break_glass
     event_type: Mapped[str] = mapped_column(String(63))
-    tenant_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    # fe2026120316 gave this table a RESTRICT tenant FK in the DB; the
+    # model declared a bare UUID with no FK at all, so metadata.create_all
+    # built it without one and autogenerate would drop the DB's. The
+    # column stays nullable (system-wide events carry no tenant).
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("tenants.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
     actor_user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     details: Mapped[dict] = mapped_column(JSONB, server_default="{}")
     ip: Mapped[str | None] = mapped_column(String(64))

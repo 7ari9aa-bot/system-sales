@@ -129,6 +129,18 @@ class AgentVersion(TenantMixin, TimestampMixin, Base):
 
     __tablename__ = "agent_versions"
 
+    # fe2026120316 made this table's tenant FK ON DELETE RESTRICT (ledger /
+    # financial / audit-adjacent): TenantMixin declares CASCADE, so the
+    # column is overridden here to match the database. The DB is the
+    # enforcement point; this keeps metadata.create_all and alembic
+    # autogenerate from "fixing" it back to CASCADE.
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("tenants.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     agent_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("agents.id", ondelete="CASCADE")

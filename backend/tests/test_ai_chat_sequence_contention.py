@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.core.db import bind_tenant
 from app.modules.ai import models as ai_models
 from app.modules.ai.chat import service as chat_service
-from app.modules.identity.models import Tenant, User
+from app.modules.identity.models import User
 
 
 @pytest.fixture
@@ -38,10 +38,9 @@ async def shop(_engine, factory):
     tenant_id = uuid.uuid4()
     user_id = uuid.uuid4()
     thread_id = uuid.uuid4()
+    from tests._tenant_factory import make_tenant_row
+
     async with factory() as session:
-        session.add(
-            Tenant(id=tenant_id, slug=f"chatseq-{tenant_id.hex[:10]}", name="Chat Seq Shop")
-        )
         session.add(
             User(
                 id=user_id,
@@ -51,6 +50,15 @@ async def shop(_engine, factory):
             )
         )
         await session.flush()
+        # fe2026120315: tenants.workspace_id is NOT NULL — the factory
+        # provisions the workspace first, owned by this user.
+        await make_tenant_row(
+            session,
+            tenant_id=tenant_id,
+            slug=f"chatseq-{tenant_id.hex[:10]}",
+            name="Chat Seq Shop",
+            owner_user_id=user_id,
+        )
         await bind_tenant(session, tenant_id)
         agent = ai_models.Agent(
             id=uuid.uuid4(), tenant_id=tenant_id, kind="sales_intelligence", name="SI"

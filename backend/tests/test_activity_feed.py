@@ -148,21 +148,27 @@ async def test_a_tenant_never_sees_another_tenants_activity(db, tenant_ctx) -> N
     from sqlalchemy import select
 
     from app.core.security import hash_password
-    from app.modules.identity.models import Role, Tenant, TenantUser, User
+    from app.modules.identity.models import Role, TenantUser, User
 
     shift = await _shift(db, tenant_ctx)
     await _expense(db, tenant_ctx, shift, "77.00", "سري")
     mine, _ = await ActivityService.feed(db, tenant_ctx.tenant_id)
 
+    from tests._tenant_factory import make_tenant_row
+
     role = (await db.execute(select(Role).where(Role.code == "owner"))).scalar_one()
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other")
     user = User(
         email=f"o-{uuid.uuid4().hex[:8]}@test.local",
         password_hash=hash_password("secret-password"),
         full_name="Other",
     )
-    db.add_all([other, user])
+    db.add(user)
     await db.flush()
+    # fe2026120315: tenants.workspace_id is NOT NULL — the factory
+    # provisions the workspace first, owned by this user.
+    other = await make_tenant_row(
+        db, slug=f"t-{uuid.uuid4().hex[:10]}", name="Other", owner_user_id=user.id
+    )
     await db.execute(text("SELECT set_config('app.user_id', :u, true)"), {"u": str(user.id)})
     db.add(TenantUser(tenant_id=other.id, user_id=user.id, role_id=role.id))
     await db.flush()

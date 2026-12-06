@@ -116,9 +116,11 @@ async def _order(
 
 async def _foreign_tenant(db: AsyncSession) -> uuid.UUID:
     """A second tenant, bound as the current RLS subject on return."""
-    other = Tenant(slug=f"dp-{uuid.uuid4().hex[:10]}", name="Deposit Stranger")
-    db.add(other)
-    await db.flush()
+    from tests._tenant_factory import make_tenant_row
+
+    # fe2026120315: tenants.workspace_id is NOT NULL — the factory
+    # provisions the workspace first (owner: the bound tenant_ctx user).
+    other = await make_tenant_row(db, slug=f"dp-{uuid.uuid4().hex[:10]}", name="Deposit Stranger")
     return other.id
 
 
@@ -617,7 +619,7 @@ async def test_preview_floors_items_base_when_discount_also_covers_shipping(db, 
         deposit_value="20",
         calculation_base=BASE_ITEMS_AFTER_DISCOUNTS,
     )
-    async with _client(db, tenant_ctx.tenant_id, {"orders:read"}) as client:
+    async with await _entitled_client(db, tenant_ctx.tenant_id, {"orders:read"}) as client:
         response = await client.get(f"{API}/{order.id}/deposit")
     assert response.status_code == 200
     assert response.json()["deposit"] == "0.00"
@@ -875,6 +877,22 @@ def _client(
     return AsyncClient(transport=ASGITransport(app=app), base_url="http://test", timeout=20)
 
 
+async def _entitled_client(
+    db: AsyncSession, tenant_id: uuid.UUID, permissions: set[str], *, user_id: uuid.UUID = USER_ID
+) -> AsyncClient:
+    """``_client`` for a tenant that bought the core product.
+
+    The orders router carries ``workspace_gate("retail.core")``: without a live
+    subscription the request dies with 403 ``not_entitled`` before the handler
+    runs. The gate itself is covered by ``test_orders_gate_wiring.py`` (and the
+    other gate-wiring suites); these tests are about the deposit engine.
+    """
+    from tests._entitle import entitle_core_shop
+
+    await entitle_core_shop(db, tenant_id, "retail.core")
+    return _client(db, tenant_id, permissions, user_id=user_id)
+
+
 def test_the_deposit_routes_are_mounted() -> None:
     paths = create_app().openapi()["paths"]
     assert "/api/v1/orders/deposit-policies" in paths
@@ -909,7 +927,7 @@ async def test_http_save_and_list_carry_money_as_strings(db: AsyncSession, tenan
     A JSON number would be parsed by the browser as a float, and the merchant's
     20.00 percent would arrive as 20 with no scale at all.
     """
-    async with _client(
+    async with await _entitled_client(
         db,
         tenant_ctx.tenant_id,
         {"orders:read", "settings:read", "settings:write"},
@@ -952,7 +970,7 @@ async def test_http_deposit_preview_of_one_order(db: AsyncSession, tenant_ctx) -
         deposit_value=Decimal("20"),
     )
 
-    async with _client(db, tenant_ctx.tenant_id, {"orders:read"}) as client:
+    async with await _entitled_client(db, tenant_ctx.tenant_id, {"orders:read"}) as client:
         response = await client.get(f"{API}/{order.id}/deposit")
     assert response.status_code == 200, response.text
     body = response.json()
@@ -968,7 +986,7 @@ async def test_http_rejects_an_invalid_policy_with_the_engines_words(
 ) -> None:
     """The refusal reason survives the trip to the client — the merchant reads
     WHY, not just that the save failed."""
-    async with _client(db, tenant_ctx.tenant_id, {"settings:write"}) as client:
+    async with await _entitled_client(db, tenant_ctx.tenant_id, {"settings:write"}) as client:
         response = await client.post(
             f"{API}/deposit-policies",
             json={

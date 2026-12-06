@@ -21,7 +21,6 @@ import pytest
 from app.core.db import bind_tenant
 from app.modules.ai.agents.sales_intelligence import tools as T
 from app.modules.ai.tools import get_tool
-from app.modules.identity.models import Tenant
 from tests.test_si_finance_tools import _category, _expense, _variant
 from tests.test_si_why_tool import _two_periods
 
@@ -42,10 +41,8 @@ def _by_source(result) -> dict:
     return {row["source"]: row for row in result["summary"]["sources"]}
 
 
-async def test_an_empty_shop_is_told_apart_from_a_shop_with_data(db, tenant_ctx):
-    empty = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Empty")
-    db.add(empty)
-    await db.flush()
+async def test_an_empty_shop_is_told_apart_from_a_shop_with_data(db, make_tenant, tenant_ctx):
+    empty = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Empty")
     await _two_periods(db, tenant_ctx.tenant_id)
 
     await bind_tenant(db, tenant_ctx.tenant_id)
@@ -111,10 +108,8 @@ async def test_it_never_carries_an_amount(db, tenant_ctx):
         assert set(row) == {"source", "recorded", "count", "first", "last"}, set(row)
 
 
-async def test_one_shop_never_sees_another_shops_counts(db, tenant_ctx):
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other")
-    db.add(other)
-    await db.flush()
+async def test_one_shop_never_sees_another_shops_counts(db, make_tenant, tenant_ctx):
+    other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other")
     await _two_periods(db, tenant_ctx.tenant_id)
 
     await bind_tenant(db, other.id)

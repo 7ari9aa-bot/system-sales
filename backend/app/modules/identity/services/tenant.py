@@ -6,7 +6,6 @@ Extracted from the original monolithic service.py.
 from __future__ import annotations
 
 import hashlib
-
 import secrets
 import uuid
 from datetime import timedelta
@@ -22,6 +21,7 @@ from app.modules.identity.models import (
     Tenant,
     TenantUser,
     User,
+    WorkspaceMembership,
 )
 from app.modules.identity.services._common import (
     _now,
@@ -39,13 +39,24 @@ def _invite_hash(token: str) -> str:
     """
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
+
 class TenantService:
     # Tenant role hierarchy — the ORDER of the roles provision.py seeds.
     _ROLE_RANK: dict[str, int] = {"owner": 3, "manager": 2, "staff": 1}
 
     @staticmethod
     async def list_for_user(session, user_id: uuid.UUID) -> list[tuple[Tenant, str | None]]:
-        rows = (
+        """Every tenant this user can enter, with their role in each.
+
+        fe2026120315 — the union of the legacy ``tenant_users`` rows and the
+        stores owned by workspaces the user belongs to. A workspace-only
+        member's stores arrive here even though they hold no ``tenant_users``
+        row at all. Where both exist, the workspace role wins (it is the
+        source of truth now); ``/auth/me`` and the switcher list from this,
+        so a workspace-only member sees their stores instead of an empty
+        switcher.
+        """
+        legacy_rows = (
             await session.execute(
                 select(Tenant, Role.code)
                 .join(TenantUser, TenantUser.tenant_id == Tenant.id)
@@ -53,7 +64,23 @@ class TenantService:
                 .where(TenantUser.user_id == user_id, Tenant.is_active.is_(True))
             )
         ).all()
-        return [(tenant, role_code) for tenant, role_code in rows]
+        derived_rows = (
+            await session.execute(
+                select(Tenant, Role.code)
+                .join(
+                    WorkspaceMembership,
+                    WorkspaceMembership.workspace_id == Tenant.workspace_id,
+                )
+                .outerjoin(Role, Role.id == WorkspaceMembership.role_id)
+                .where(WorkspaceMembership.user_id == user_id, Tenant.is_active.is_(True))
+            )
+        ).all()
+        merged: dict[uuid.UUID, tuple[Tenant, str | None]] = {}
+        for tenant, role_code in legacy_rows:
+            merged[tenant.id] = (tenant, role_code)
+        for tenant, role_code in derived_rows:
+            merged[tenant.id] = (tenant, role_code)
+        return list(merged.values())
 
     @staticmethod
     async def invite(
@@ -143,6 +170,7 @@ class TenantService:
         role_code: str,
         actor_role_code: str | None,
         actor_is_platform_admin: bool = False,
+        actor_user_id: uuid.UUID | None = None,
     ) -> None:
         """Change one membership's role, under the same rank guard as an invite.
 
@@ -155,6 +183,22 @@ class TenantService:
           guard's rule, applied to a different verb);
         - a caller may not hand out a role at or above their own rank either, which
           is how "manager promotes self to owner" would otherwise be possible.
+
+        The rank guard reads the target's EFFECTIVE role — the workspace grant
+        first, the legacy row only as fallback (``resolve_effective_membership``)
+        — not the legacy role: the two can diverge, and guarding on the legacy
+        row would let a manager "demote" someone who effectively outranks
+        them, or refuse a change to someone who effectively does not.
+
+        The change lands on BOTH grants, on every successful call, whoever
+        the actor is (round 5, security H2). The workspace grant is the
+        source of truth, so a legacy-only update leaves the member running
+        with the old permissions. An owner actor writes the grant through
+        the ORM (the WITH CHECK admits owners); any other actor — a
+        manager, or a platform admin with no grant of their own — writes
+        it through the narrow SECURITY DEFINER function
+        ``_workspace_set_member_role`` (fe2026120317), which re-checks the
+        actor's rank itself, so the sync cannot be used to escalate.
         """
         membership = (
             await session.execute(
@@ -166,7 +210,17 @@ class TenantService:
         if membership is None:
             raise NotFoundError("that person is not a member of this workspace")
         membership_row, current_code = membership
-        if current_code == "owner":
+        # The rank guard reads the EFFECTIVE role (workspace grant wins),
+        # not the legacy row: the two can diverge, and the guard must see
+        # the role the member actually runs as. Function-scope import —
+        # deps is the module that owns this read.
+        from app.modules.identity.deps import resolve_effective_membership
+
+        _eff_role_id, effective_code, _is_member = await resolve_effective_membership(
+            session, user_id=user_id, tenant_id=tenant_id
+        )
+        effective_code = effective_code or current_code
+        if effective_code == "owner":
             raise PermissionDeniedError("ownership is transferred, not reassigned")
         if role_code == "owner" and not actor_is_platform_admin:
             raise PermissionDeniedError("only a platform admin can assign the owner role")
@@ -179,13 +233,13 @@ class TenantService:
 
         if not actor_is_platform_admin:
             actor_rank = TenantService._ROLE_RANK.get(actor_role_code or "")
-            target_rank = TenantService._ROLE_RANK.get(current_code or "")
+            target_rank = TenantService._ROLE_RANK.get(effective_code or "")
             new_rank = TenantService._ROLE_RANK.get(role_code)
             if actor_rank is None or new_rank is None:
                 raise PermissionDeniedError("unknown role in this request")
             if target_rank is None or actor_rank <= target_rank:
                 raise PermissionDeniedError(
-                    f"a {actor_role_code or 'unknown'} role cannot change a {current_code} member"
+                    f"a {actor_role_code or 'unknown'} role cannot change a {effective_code} member"
                 )
             if actor_rank <= new_rank:
                 raise PermissionDeniedError(
@@ -194,6 +248,102 @@ class TenantService:
 
         membership_row.role_id = new_role.id
         await session.flush()
+        # fe2026120315 — the workspace grant is the source of truth, so the
+        # role change must land there too, or the two grants diverge and the
+        # member keeps the old permissions. The grant lives on the store's
+        # owning workspace; a member with no grant yet (legacy row only) gets
+        # one, so the next request reads the new role from the workspace.
+        # The sync runs on EVERY successful change regardless of actor
+        # (round 5, security H2): a manager demote that updated only the
+        # legacy row never took effect, because resolve_effective_membership
+        # reads the workspace grant first.
+        tenant_row = (
+            await session.execute(select(Tenant).where(Tenant.id == tenant_id))
+        ).scalar_one_or_none()
+        if tenant_row is not None and tenant_row.workspace_id is not None:
+            if actor_role_code == "owner":
+                grant = (
+                    await session.execute(
+                        select(WorkspaceMembership).where(
+                            WorkspaceMembership.workspace_id == tenant_row.workspace_id,
+                            WorkspaceMembership.user_id == user_id,
+                        )
+                    )
+                ).scalar_one_or_none()
+                if grant is None:
+                    session.add(
+                        WorkspaceMembership(
+                            workspace_id=tenant_row.workspace_id,
+                            user_id=user_id,
+                            tenant_id=tenant_id,
+                            role_id=new_role.id,
+                            is_default=False,
+                        )
+                    )
+                else:
+                    grant.role_id = new_role.id
+                await session.flush()
+            else:
+                # A non-owner actor cannot write the grant row through the
+                # ORM — the WITH CHECK admits owners (and, since round 5,
+                # nobody else) — so the sync goes through the narrow
+                # SECURITY DEFINER function, which re-checks the actor's
+                # rank, refuses self-changes and owner targets, and
+                # refuses grants at or above the actor's rank. The actor's
+                # id is required: without it the function cannot check
+                # anything, and the change fails closed instead of
+                # silently diverging.
+                if actor_user_id is None:
+                    raise PermissionDeniedError(
+                        "the actor's identity is required to sync the "
+                        "workspace grant for a non-owner role change"
+                    )
+                await TenantService._sync_workspace_grant(
+                    session,
+                    workspace_id=tenant_row.workspace_id,
+                    tenant_id=tenant_id,
+                    user_id=user_id,
+                    role_id=new_role.id,
+                    actor_user_id=actor_user_id,
+                )
+
+    @staticmethod
+    async def _sync_workspace_grant(
+        session,
+        *,
+        workspace_id: uuid.UUID,
+        tenant_id: uuid.UUID,
+        user_id: uuid.UUID,
+        role_id: uuid.UUID,
+        actor_user_id: uuid.UUID,
+    ) -> None:
+        """Upsert one workspace grant through ``_workspace_set_member_role``.
+
+        The function (fe2026120317) is SECURITY DEFINER because the
+        memberships WITH CHECK admits only owners; it re-checks the
+        actor's authority itself — grant on the workspace (or a
+        DB-verified platform admin), target below the actor's rank, new
+        role below the actor's rank, no self-changes, no owner target —
+        so a raw call cannot escalate either. Its refusal surfaces as a
+        domain error, not a raw database error.
+        """
+        try:
+            await session.execute(
+                sa.text("SELECT public._workspace_set_member_role(:wid, :uid, :rid, :tid, :aid)"),
+                {
+                    "wid": workspace_id,
+                    "uid": user_id,
+                    "rid": role_id,
+                    "tid": tenant_id,
+                    "aid": actor_user_id,
+                },
+            )
+        except sa.exc.DBAPIError as exc:
+            raise PermissionDeniedError(
+                f"the workspace grant could not be updated: {exc.orig}"
+                if getattr(exc, "orig", None) is not None
+                else "the workspace grant could not be updated"
+            ) from exc
 
     @staticmethod
     async def remove_member(
@@ -234,6 +384,44 @@ class TenantService:
                     f"a {actor_role_code or 'unknown'} role cannot remove a {current_code} member"
                 )
         await session.delete(membership_row)
+        await session.flush()
+        # The TenantUser row was the membership; the workspace grants and
+        # location grants that hung off it must go too, or the removed
+        # person keeps entering workspaces and branches they no longer
+        # belong to. (Location grants are best-effort under RLS when the
+        # actor is a platform admin rather than a tenant member — the
+        # location_access policy only admits a member writer — but they are
+        # unreachable without a workspace grant, which this always removes.)
+        # fe2026120315: delete by the owning workspace as well as by the
+        # tenant id — a grant written while the workspace was standalone
+        # carries tenant_id NULL, so the tenant-scoped delete alone would
+        # leave the removed person inside the store's own workspace.
+        owning_workspace_id = (
+            await session.execute(select(Tenant.workspace_id).where(Tenant.id == tenant_id))
+        ).scalar_one_or_none()
+        await session.execute(
+            sa.text(
+                "DELETE FROM public.workspace_memberships WHERE tenant_id = :tid AND user_id = :uid"
+            ),
+            {"tid": tenant_id, "uid": user_id},
+        )
+        if owning_workspace_id is not None:
+            await session.execute(
+                sa.text(
+                    "DELETE FROM public.workspace_memberships "
+                    "WHERE workspace_id = :wid AND user_id = :uid"
+                ),
+                {"wid": owning_workspace_id, "uid": user_id},
+            )
+        await session.execute(
+            sa.text(
+                "DELETE FROM public.user_location_access ula "
+                "WHERE ula.user_id = :uid AND EXISTS ("
+                "SELECT 1 FROM public.locations l "
+                "WHERE l.id = ula.location_id AND l.tenant_id = :tid)"
+            ),
+            {"uid": user_id, "tid": tenant_id},
+        )
         await session.flush()
 
     @staticmethod
@@ -290,9 +478,7 @@ class TenantService:
             {"tenant_id": str(tenant_id)},
         )
         invitation = (
-            await session.execute(
-                select(Invitation).where(Invitation.token == _invite_hash(token))
-            )
+            await session.execute(select(Invitation).where(Invitation.token == _invite_hash(token)))
         ).scalar_one_or_none()
         if invitation is None:
             # A row created before tokens were hashed still holds the clear
@@ -369,6 +555,32 @@ class TenantService:
                 is_default=False,
             )
         )
+        await session.flush()
+        # The invitee needs a workspace grant for the tenant's workspace,
+        # or resolve_scope 403s them on every workspace-scoped read. The
+        # grant is minted through the narrow SECURITY DEFINER function
+        # ``_workspace_grant_for_invitee`` (fe2026120317), which requires
+        # a matching PENDING invitation for this tenant, role and the
+        # invitee's own email — the invitation is the authorization. The
+        # old WITH CHECK self-grant branch that let any member mint a
+        # non-owner grant for themselves is gone (round 5, Sec-M1); an
+        # invitation's role is never owner unless a platform admin issued
+        # it, and in that case the invitation check itself admits the
+        # owner role. Tenants without a workspace yet
+        # (pre-provisioning) get no grant.
+        tenant_row = (
+            await session.execute(select(Tenant).where(Tenant.id == invitation.tenant_id))
+        ).scalar_one_or_none()
+        if tenant_row is not None and tenant_row.workspace_id is not None:
+            await session.execute(
+                sa.text("SELECT public._workspace_grant_for_invitee(:wid, :uid, :rid, :tid)"),
+                {
+                    "wid": tenant_row.workspace_id,
+                    "uid": user.id,
+                    "rid": invitation.role_id,
+                    "tid": invitation.tenant_id,
+                },
+            )
         invitation.status = "accepted"
         invitation.accepted_at = _now()
         return user, invitation

@@ -42,7 +42,7 @@ from sqlalchemy.ext.asyncio import (
 
 from app.core.db import bind_tenant
 from app.core.fairness import DEFAULT_DAILY_BUDGETS, ResourceType, check_budget, consume
-from app.modules.identity.models import Tenant
+from app.modules.identity.models import User
 from app.modules.platform.models import ScheduledJob
 from app.workers import scheduler_worker as sw
 
@@ -172,13 +172,28 @@ async def _seed_backlog(
     engine: AsyncEngine, *, noisy_jobs: int, quiet_jobs: int
 ) -> tuple[uuid.UUID, uuid.UUID]:
     """Two tenants with COMMITTED due jobs: one floods, one barely speaks."""
+    from tests._tenant_factory import make_tenant_row
+
     factory = async_sessionmaker(engine, expire_on_commit=False)
     tenants: list[uuid.UUID] = []
+    owner = User(
+        email=f"noisy-{uuid.uuid4().hex[:8]}@test.local",
+        password_hash="x",
+        full_name="Gate Owner",
+    )
     for label, count in (("noisy", noisy_jobs), ("quiet", quiet_jobs)):
         async with factory() as session, session.begin():
-            tenant = Tenant(slug=f"{label}-{uuid.uuid4().hex[:10]}", name=label)
-            session.add(tenant)
-            await session.flush()
+            # fe2026120315: tenants.workspace_id is NOT NULL — the factory
+            # provisions the workspace first.
+            if label == "noisy":
+                session.add(owner)
+                await session.flush()
+            tenant = await make_tenant_row(
+                session,
+                slug=f"{label}-{uuid.uuid4().hex[:10]}",
+                name=label,
+                owner_user_id=owner.id,
+            )
             await bind_tenant(session, tenant.id)
             for n in range(count):
                 session.add(

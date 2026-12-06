@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import hash_password
 from app.main import create_app
 from app.modules.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
-from app.modules.identity.models import Tenant, TenantUser, User
+from app.modules.identity.models import TenantUser, User
 from app.modules.settings.service import SettingsService
 
 ALL_PERMS = {"settings:read", "settings:write"}
@@ -55,6 +55,13 @@ async def _http(app: FastAPI):
     return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
 
 
+async def _enable_multi_branch(db: AsyncSession, tenant_id: uuid.UUID) -> None:
+    """fe2026120315: every tenant is born with its Main workspace (register
+    provisions it), so creating one more is a SECOND workspace and the
+    multi_branch gate applies. Tests that create workspaces opt in first."""
+    await SettingsService(db, tenant_id).set("organization.multi_branch", True, permissions=None)
+
+
 async def _member(db: AsyncSession, tenant_ctx) -> User:
     """A second user with an explicit membership row (grants must target members)."""
     member = User(
@@ -72,6 +79,7 @@ async def _member(db: AsyncSession, tenant_ctx) -> User:
 
 
 async def test_workspace_create_list_update(db: AsyncSession, tenant_ctx) -> None:
+    await _enable_multi_branch(db, tenant_ctx.tenant_id)
     app = _app(_make_ctx(db, tenant_ctx, ALL_PERMS))
     async with await _http(app) as client:
         created = await client.post(
@@ -85,7 +93,11 @@ async def test_workspace_create_list_update(db: AsyncSession, tenant_ctx) -> Non
 
         listed = await client.get("/api/v1/hierarchy/workspaces")
         assert listed.status_code == 200
-        assert [w["id"] for w in listed.json()["items"]] == [ws["id"]]
+        # The tenant's provisioned Main workspace is listed alongside the new one.
+        assert {w["id"] for w in listed.json()["items"]} == {
+            str(tenant_ctx.tenant.workspace_id),
+            ws["id"],
+        }
 
         patched = await client.patch(
             f"/api/v1/hierarchy/workspaces/{ws['id']}", json={"is_active": False}
@@ -95,6 +107,7 @@ async def test_workspace_create_list_update(db: AsyncSession, tenant_ctx) -> Non
 
 
 async def test_workspace_slug_conflicts_within_tenant(db: AsyncSession, tenant_ctx) -> None:
+    await _enable_multi_branch(db, tenant_ctx.tenant_id)
     app = _app(_make_ctx(db, tenant_ctx, ALL_PERMS))
     async with await _http(app) as client:
         first = await client.post("/api/v1/hierarchy/workspaces", json={"name": "A", "slug": "dup"})
@@ -105,20 +118,21 @@ async def test_workspace_slug_conflicts_within_tenant(db: AsyncSession, tenant_c
         assert second.status_code == 409
 
 
-async def test_workspace_foreign_tenant_is_404_not_leak(db: AsyncSession, tenant_ctx) -> None:
+async def test_workspace_foreign_tenant_is_404_not_leak(
+    db: AsyncSession, tenant_ctx, make_tenant
+) -> None:
     # A workspace in ANOTHER tenant, seeded under that tenant's GUC binding.
-    other = Tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"other-{uuid.uuid4().hex[:8]}", name="Other")
     from app.core.db import bind_tenant
 
     await bind_tenant(db, other.id)
     ws_out = sa.text(
-        "INSERT INTO workspaces (id, tenant_id, name, slug, is_active, created_at, updated_at)"
-        " VALUES (:id, :t, 'Foreign', 'foreign', true, now(), now())"
+        "INSERT INTO workspaces (id, tenant_id, name, slug, is_active, "
+        "created_at, updated_at, owner_user_id)"
+        " VALUES (:id, :t, 'Foreign', 'foreign', true, now(), now(), :o)"
     )
     foreign_id = uuid.uuid4()
-    await db.execute(ws_out, {"id": foreign_id, "t": other.id})
+    await db.execute(ws_out, {"id": foreign_id, "t": other.id, "o": tenant_ctx.user.id})
     await bind_tenant(db, tenant_ctx.tenant_id)
 
     app = _app(_make_ctx(db, tenant_ctx, ALL_PERMS))
@@ -130,6 +144,7 @@ async def test_workspace_foreign_tenant_is_404_not_leak(db: AsyncSession, tenant
 
 
 async def test_location_crud_under_workspace(db: AsyncSession, tenant_ctx) -> None:
+    await _enable_multi_branch(db, tenant_ctx.tenant_id)
     app = _app(_make_ctx(db, tenant_ctx, ALL_PERMS))
     async with await _http(app) as client:
         ws = (
@@ -150,10 +165,6 @@ async def test_location_crud_under_workspace(db: AsyncSession, tenant_ctx) -> No
             json={"name": "Branch 1b", "code": "B1"},
         )
         assert dup.status_code == 409
-        # Enable multi-branch so the second workspace can be created.
-        await SettingsService(db, tenant_ctx.tenant_id).set(
-            "organization.multi_branch", True, permissions=None
-        )
         ws2 = (
             await client.post(
                 "/api/v1/hierarchy/workspaces", json={"name": "North", "slug": "north"}
@@ -233,6 +244,7 @@ async def test_location_crud_under_workspace(db: AsyncSession, tenant_ctx) -> No
 
 async def test_location_grant_revoke_flow(db: AsyncSession, tenant_ctx) -> None:
     member = await _member(db, tenant_ctx)
+    await _enable_multi_branch(db, tenant_ctx.tenant_id)
     app = _app(_make_ctx(db, tenant_ctx, ALL_PERMS))
     async with await _http(app) as client:
         ws = (
@@ -271,6 +283,7 @@ async def test_location_grant_revoke_flow(db: AsyncSession, tenant_ctx) -> None:
 
 
 async def test_grant_refuses_non_member(db: AsyncSession, tenant_ctx) -> None:
+    await _enable_multi_branch(db, tenant_ctx.tenant_id)
     app = _app(_make_ctx(db, tenant_ctx, ALL_PERMS))
     async with await _http(app) as client:
         ws = (

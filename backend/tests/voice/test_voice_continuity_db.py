@@ -94,15 +94,12 @@ async def test_a_session_without_a_thread_still_opens_its_own(db, tenant_ctx) ->
     assert await _threads(db, tenant_ctx.tenant_id) == 1
 
 
-async def test_another_shops_thread_is_never_adopted(db, tenant_ctx) -> None:
-    from app.modules.identity.models import Tenant
+async def test_another_shops_thread_is_never_adopted(db, make_tenant, tenant_ctx) -> None:
 
     await _agent(db, tenant_ctx.tenant_id)
     mine = await chat_service.create_thread(db, tenant_ctx, title="محادثة")
 
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Shop")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Shop")
     # The row must BELONG to the other shop: voice_sessions is RLS-forced, so inserting it while
     # bound to a different tenant is refused — and a test that only passes because the row went
     # in under the wrong tenant proves nothing about isolation.
@@ -144,8 +141,13 @@ async def test_a_typed_turn_and_a_spoken_turn_are_two_carriers_of_one_conversati
     record = await _session(db, tenant_ctx)
     await ensure_session_thread(db, tenant_ctx, session_id=record.session_id, thread_id=typed.id)
 
-    async def _stub_turn(session, ctx, thread):
-        """Write the answer row the real runtime writes, without calling a model."""
+    async def _stub_turn(session, ctx, thread, *, on_delta=None):
+        """Write the answer row the real runtime writes, without calling a model.
+
+        ``run_chat_turn`` takes ``on_delta`` since the live-streaming turn
+        landed; the stub stands in for it, so it must accept the same call.
+        """
+        _ = on_delta
         sequence_no = (
             await session.execute(
                 sa.text(

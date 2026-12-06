@@ -45,7 +45,7 @@ from sqlalchemy.ext.asyncio import (
 from app.core.db import bind_tenant
 from app.core.errors import ValidationError
 from app.modules.customers.models import Customer
-from app.modules.identity.models import Tenant
+from app.modules.identity.models import User
 from app.modules.platform.tenant_restore import (
     TenantRestoreService,
     TenantRestoreStatus,
@@ -112,10 +112,24 @@ async def _seed_tenant(
     one of them — that is the incident this scenario is about.
     """
     ids: list[uuid.UUID] = []
+    from tests._tenant_factory import make_tenant_row
+
     async with _tx(engine) as session:
-        tenant = Tenant(slug=f"restore-{label}-{uuid.uuid4().hex[:8]}", name=label)
-        session.add(tenant)
+        owner = User(
+            email=f"restore-{label}-{uuid.uuid4().hex[:8]}@test.local",
+            password_hash="x",
+            full_name="Gate Owner",
+        )
+        session.add(owner)
         await session.flush()
+        # fe2026120315: tenants.workspace_id is NOT NULL — the factory
+        # provisions the workspace first.
+        tenant = await make_tenant_row(
+            session,
+            slug=f"restore-{label}-{uuid.uuid4().hex[:8]}",
+            name=label,
+            owner_user_id=owner.id,
+        )
         tenant_id = tenant.id
         await bind_tenant(session, tenant_id)
         for _ in range(tombstoned):

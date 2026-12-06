@@ -38,6 +38,13 @@ async def _workspace(db: AsyncSession, tenant_id: uuid.UUID, name: str) -> Works
     return ws
 
 
+async def _enable_multi_branch(db: AsyncSession, tenant_id: uuid.UUID) -> None:
+    """A second workspace is a second branch: the gate must be on first."""
+    from app.modules.settings.service import SettingsService
+
+    await SettingsService(db, tenant_id).set("organization.multi_branch", True, permissions=None)
+
+
 async def _installed(db: AsyncSession, workspace_id: uuid.UUID) -> dict[str, bool]:
     rows = (
         await db.execute(
@@ -70,21 +77,32 @@ async def test_a_new_subscription_installs_for_the_businesses_that_already_exist
 async def test_a_subscription_with_no_businesses_yet_installs_nothing_and_does_not_fail(
     db: AsyncSession, tenant_ctx
 ) -> None:
-    """Onboarding order is not fixed: subscribing before creating the shop is legal."""
+    """Onboarding order is not fixed: subscribing before creating the shop is legal.
+
+    fe2026120315 — "no businesses yet" no longer exists: every tenant is born
+    with its Main workspace, so a trial installs for exactly that one shop and
+    nothing else. The empty-install case this test used to prove is now the
+    Main workspace alone.
+    """
     tenant_id = tenant_ctx.tenant_id
     await _inclusions(db, tenant_id, "retail.core")
 
     subscription = await BillingService.start_trial(db, tenant_id, plan_code="basic")
 
     assert subscription.id is not None
+    installed = await _installed(db, tenant_ctx.tenant.workspace_id)
+    assert installed.get("retail.core") is True
     rows = (
         await db.execute(
-            select(WorkspaceAppInstallation.id).where(
+            select(WorkspaceAppInstallation.workspace_id).where(
                 WorkspaceAppInstallation.tenant_id == tenant_id
             )
         )
     ).all()
-    assert rows == []
+    assert rows, "the trial installs for the one shop that exists"
+    assert {row[0] for row in rows} == {tenant_ctx.tenant.workspace_id}, (
+        "installations exist only for the Main workspace — no other shop was invented"
+    )
 
 
 async def test_a_business_created_after_the_subscription_arrives_installed(
@@ -94,6 +112,7 @@ async def test_a_business_created_after_the_subscription_arrives_installed(
     tenant_id = tenant_ctx.tenant_id
     await _inclusions(db, tenant_id, "retail.core")
     await BillingService.start_trial(db, tenant_id, plan_code="basic")
+    await _enable_multi_branch(db, tenant_id)
 
     created = await HierarchyService.create_workspace(
         db, tenant_id, name="New shop", slug=uuid.uuid4().hex[:12]
@@ -108,6 +127,7 @@ async def test_a_business_on_an_account_without_a_subscription_gets_no_rows(
 ) -> None:
     """Creating a shop is not a purchase: nothing is installed for free."""
     tenant_id = tenant_ctx.tenant_id
+    await _enable_multi_branch(db, tenant_id)
 
     created = await HierarchyService.create_workspace(
         db, tenant_id, name="Unpaid shop", slug=uuid.uuid4().hex[:12]
@@ -136,6 +156,7 @@ async def test_the_workspace_path_installs_only_what_was_bought(
     )
     await db.flush()
 
+    await _enable_multi_branch(db, tenant_id)
     created = await HierarchyService.create_workspace(
         db, tenant_id, name="Core only", slug=uuid.uuid4().hex[:12]
     )

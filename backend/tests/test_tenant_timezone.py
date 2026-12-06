@@ -702,7 +702,7 @@ async def test_a_writer_without_the_permission_is_refused(db: AsyncSession, tena
 
 
 async def test_a_tenant_with_its_own_zone_gets_its_own_day_labels(
-    db: AsyncSession, tenant_ctx, monkeypatch
+    db: AsyncSession, make_tenant, tenant_ctx, monkeypatch
 ) -> None:
     """THE case this gap exists for, CI-only.
 
@@ -731,9 +731,7 @@ async def test_a_tenant_with_its_own_zone_gets_its_own_day_labels(
     assert own_summary["timezone_source"] == "tenant"
 
     # A second tenant, no column, the same instant: the deployment still answers.
-    plain = Tenant(slug=f"plain-{uuid.uuid4().hex[:10]}", name="No Zone Tenant")
-    db.add(plain)
-    await db.flush()
+    plain = await make_tenant(slug=f"plain-{uuid.uuid4().hex[:10]}", name="No Zone Tenant")
     await bind_tenant(db, plain.id)
     await _collected(db, plain.id, amount="70.00", paid_at=paid_at)
 

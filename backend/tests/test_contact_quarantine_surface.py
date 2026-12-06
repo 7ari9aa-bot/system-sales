@@ -49,7 +49,6 @@ from app.modules.customers.router import router as customers_router
 from app.modules.customers.service import CustomerService
 from app.modules.errors import NotFoundError
 from app.modules.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
-from app.modules.identity.models import Tenant
 
 EGYPT = "+201001234567"
 FABRICATED = "+9640201001234567"
@@ -108,8 +107,17 @@ def test_resolving_a_contact_issue_is_gated_by_customers_write() -> None:
 
 def _permission_only_app(permissions: set[str]):
     """The real app with ONLY the auth context swapped; nothing touches the DB
-    because a refused caller never reaches a handler."""
+    because a refused caller never reaches a handler.
+
+    The router-level application gate (``_customers_gate``) is overridden
+    out as well: it runs before the endpoint's permission check and asks the
+    database whether the tenant is operational, which a session-less context
+    cannot answer. This test's point is the permission gate alone.
+    """
+    from app.modules.customers.routers.customers import _customers_gate
+
     app = create_app()
+    app.dependency_overrides[_customers_gate] = lambda: None
 
     async def _ctx() -> TenantContext:
         return TenantContext(
@@ -164,6 +172,22 @@ async def _marked(
     db.add(customer)
     await db.flush()
     return customer.id
+
+
+async def _entitled_client(db: AsyncSession, tenant_ctx, permissions: set[str]) -> AsyncClient:
+    """``_client`` for a tenant that bought customer engagement.
+
+    The customers router carries ``workspace_gate("customer.engagement")``
+    (which depends on ``retail.core``): without a live subscription the
+    request dies with 403 ``not_entitled`` before the handler runs, and the
+    test would be asserting on the gate instead of the queue. The gate
+    itself is covered by ``test_customers_gate_wiring.py``.
+    """
+    from tests._entitle import entitle_core_shop
+
+    await entitle_core_shop(db, tenant_ctx.tenant_id, "customer.engagement")
+    await entitle_core_shop(db, tenant_ctx.tenant_id, "retail.core")
+    return _client(db, tenant_ctx, permissions)
 
 
 def _client(db: AsyncSession, tenant_ctx, permissions: set[str]) -> AsyncClient:
@@ -252,7 +276,7 @@ async def test_confirm_genuine_clears_only_the_review_keys_and_audits(
         tenant_ctx.tenant_id,
         flag={**_REVIEW_MARK, **_COLLISION_MARK, "phone_from": "01001234567"},
     )
-    async with _client(db, tenant_ctx, WRITE) as client:
+    async with await _entitled_client(db, tenant_ctx, WRITE) as client:
         response = await client.post(
             RESOLVE_PATH_TPL.format(row_id),
             json={"issue": LEGACY_ISSUE, "resolution": "confirm_genuine"},
@@ -281,7 +305,7 @@ async def test_correct_stores_the_canonical_phone_and_clears_the_review_mark(
     db: AsyncSession, tenant_ctx
 ) -> None:
     row_id = await _marked(db, tenant_ctx.tenant_id, flag=dict(_REVIEW_MARK))
-    async with _client(db, tenant_ctx, PII) as client:
+    async with await _entitled_client(db, tenant_ctx, PII) as client:
         response = await client.post(
             RESOLVE_PATH_TPL.format(row_id),
             json={"issue": LEGACY_ISSUE, "resolution": "correct", "phone": "0100 123 4567"},
@@ -304,7 +328,7 @@ async def test_correct_refuses_a_phone_another_live_customer_already_holds(
     await db.flush()
     row_id = await _marked(db, tenant_ctx.tenant_id, flag=dict(_REVIEW_MARK))
 
-    async with _client(db, tenant_ctx, PII) as client:
+    async with await _entitled_client(db, tenant_ctx, PII) as client:
         response = await client.post(
             RESOLVE_PATH_TPL.format(row_id),
             json={"issue": LEGACY_ISSUE, "resolution": "correct", "phone": "01001234567"},
@@ -320,7 +344,7 @@ async def test_correct_canonicalizes_with_the_same_strict_rule_as_every_write(
 ) -> None:
     """An unparseable value must 400 the request, never reach the uniqueness key."""
     row_id = await _marked(db, tenant_ctx.tenant_id, flag=dict(_REVIEW_MARK))
-    async with _client(db, tenant_ctx, WRITE) as client:
+    async with await _entitled_client(db, tenant_ctx, WRITE) as client:
         response = await client.post(
             RESOLVE_PATH_TPL.format(row_id),
             json={"issue": LEGACY_ISSUE, "resolution": "correct", "phone": "call me maybe"},
@@ -331,7 +355,7 @@ async def test_correct_canonicalizes_with_the_same_strict_rule_as_every_write(
 
 async def test_correct_without_a_phone_is_refused(db: AsyncSession, tenant_ctx) -> None:
     row_id = await _marked(db, tenant_ctx.tenant_id, flag=dict(_REVIEW_MARK))
-    async with _client(db, tenant_ctx, WRITE) as client:
+    async with await _entitled_client(db, tenant_ctx, WRITE) as client:
         response = await client.post(
             RESOLVE_PATH_TPL.format(row_id),
             json={"issue": LEGACY_ISSUE, "resolution": "correct"},
@@ -348,7 +372,7 @@ async def test_confirm_distinct_clears_only_the_collision_mark(
     db: AsyncSession, tenant_ctx
 ) -> None:
     row_id = await _marked(db, tenant_ctx.tenant_id, flag={**_REVIEW_MARK, **_COLLISION_MARK})
-    async with _client(db, tenant_ctx, WRITE) as client:
+    async with await _entitled_client(db, tenant_ctx, WRITE) as client:
         response = await client.post(
             RESOLVE_PATH_TPL.format(row_id),
             json={"issue": COLLISION_ISSUE, "resolution": "confirm_distinct"},
@@ -366,7 +390,7 @@ async def test_merging_two_customers_is_not_an_offered_resolution(
     conversations and ledgers and tombstones a row. That is POST
     /customers/merge's human-gated job, not a mark-clearer's."""
     row_id = await _marked(db, tenant_ctx.tenant_id, flag=dict(_COLLISION_MARK))
-    async with _client(db, tenant_ctx, WRITE) as client:
+    async with await _entitled_client(db, tenant_ctx, WRITE) as client:
         response = await client.post(
             RESOLVE_PATH_TPL.format(row_id),
             json={"issue": COLLISION_ISSUE, "resolution": "merge"},
@@ -385,7 +409,7 @@ async def test_merging_two_customers_is_not_an_offered_resolution(
 
 
 async def test_an_unknown_customer_is_a_404_shaped_refusal(db: AsyncSession, tenant_ctx) -> None:
-    async with _client(db, tenant_ctx, WRITE) as client:
+    async with await _entitled_client(db, tenant_ctx, WRITE) as client:
         response = await client.post(
             RESOLVE_PATH_TPL.format(uuid.uuid4()),
             json={"issue": LEGACY_ISSUE, "resolution": "confirm_genuine"},
@@ -400,7 +424,7 @@ async def test_resolving_a_closed_issue_answers_with_the_servers_real_state(
     """No lie, in either direction: the row has a collision, not a review mark,
     and the refusal says so."""
     row_id = await _marked(db, tenant_ctx.tenant_id, flag=dict(_COLLISION_MARK))
-    async with _client(db, tenant_ctx, WRITE) as client:
+    async with await _entitled_client(db, tenant_ctx, WRITE) as client:
         first = await client.post(
             RESOLVE_PATH_TPL.format(row_id),
             json={
@@ -429,7 +453,7 @@ async def test_a_row_that_was_never_marked_refuses_resolution(db: AsyncSession, 
     plain = Customer(id=uuid.uuid4(), tenant_id=tenant_ctx.tenant_id, name="Clean", phone=EGYPT)
     db.add(plain)
     await db.flush()
-    async with _client(db, tenant_ctx, WRITE) as client:
+    async with await _entitled_client(db, tenant_ctx, WRITE) as client:
         response = await client.post(
             RESOLVE_PATH_TPL.format(plain.id),
             json={"issue": LEGACY_ISSUE, "resolution": "confirm_genuine"},
@@ -439,7 +463,7 @@ async def test_a_row_that_was_never_marked_refuses_resolution(db: AsyncSession, 
 
 async def test_an_unknown_issue_name_is_a_400(db: AsyncSession, tenant_ctx) -> None:
     row_id = await _marked(db, tenant_ctx.tenant_id, flag=dict(_REVIEW_MARK))
-    async with _client(db, tenant_ctx, WRITE) as client:
+    async with await _entitled_client(db, tenant_ctx, WRITE) as client:
         response = await client.post(
             RESOLVE_PATH_TPL.format(row_id),
             json={"issue": "smells_fishy", "resolution": "confirm_genuine"},
@@ -453,7 +477,7 @@ async def test_an_unknown_issue_name_is_a_400(db: AsyncSession, tenant_ctx) -> N
 
 
 async def test_foreign_quarantined_rows_are_invisible_and_unresolvable(
-    db: AsyncSession, tenant_ctx
+    db: AsyncSession, make_tenant, tenant_ctx
 ) -> None:
     """Another tenant's quarantine is invisible AND unwritable — proved twice.
 
@@ -466,15 +490,13 @@ async def test_foreign_quarantined_rows_are_invisible_and_unresolvable(
     stay checked as the caller, and the surviving mark is read as its OWNER,
     where a real clearing would be visible.
     """
-    other = Tenant(slug=f"foreign-{uuid.uuid4().hex[:8]}", name="Foreign Tenant")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"foreign-{uuid.uuid4().hex[:8]}", name="Foreign Tenant")
     async with _seen_as(db, other.id):
         foreign_id = await _marked(db, other.id, flag=dict(_REVIEW_MARK), name="Foreign")
 
     own_id = await _marked(db, tenant_ctx.tenant_id, flag=dict(_REVIEW_MARK), name="Own")
 
-    async with _client(db, tenant_ctx, WRITE) as client:
+    async with await _entitled_client(db, tenant_ctx, WRITE) as client:
         listed = await client.get("/api/v1/customers/contact-data-issues")
         assert listed.status_code == 200, listed.text
         ids = [item["customer_id"] for item in listed.json()["items"]]
@@ -624,7 +646,7 @@ async def test_the_queue_lists_the_mark_the_raw_value_and_the_collision_peer(
         flag={"phone_collision": {"canonical": EGYPT, "peer_customer_ids": [str(holder.id)]}},
     )
 
-    async with _client(db, tenant_ctx, PII) as client:
+    async with await _entitled_client(db, tenant_ctx, PII) as client:
         listed = await client.get("/api/v1/customers/contact-data-issues")
 
     assert listed.status_code == 200, listed.text
@@ -669,7 +691,7 @@ async def test_tombstoned_customers_leave_the_queue(db: AsyncSession, tenant_ctx
         {"cid": archived_id},
     )
 
-    async with _client(db, tenant_ctx, WRITE) as client:
+    async with await _entitled_client(db, tenant_ctx, WRITE) as client:
         listed = await client.get("/api/v1/customers/contact-data-issues")
         assert listed.json()["items"] == []
         response = await client.post(

@@ -8,8 +8,9 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.db import bind_tenant
+from app.core.ids import uuid7
 from app.core.security import hash_password
-from app.modules.identity.models import Role, Tenant, TenantUser, User
+from app.modules.identity.models import Role, Tenant, TenantUser, User, Workspace
 from app.modules.pos.profiles import PosProfileService
 from app.modules.pos.service import PosService
 from tests._pos_sell import sell  # noqa: F401  (re-exported)
@@ -143,17 +144,42 @@ async def make_tenant(db_url, label):
     engine = create_async_engine(db_url, pool_size=4, connect_args={"statement_cache_size": 0})
     factory = async_sessionmaker(engine, expire_on_commit=False)
     tenant_id = uuid.uuid4()
+    workspace_id = uuid7()
     async with factory() as s:
         role = (await s.execute(sa.select(Role).where(Role.code == "owner"))).scalar_one()
+        # fe2026120315 — one store, exactly one workspace: the tenant is born
+        # with its workspace (standalone first, back-linked right after — the
+        # same order AuthService.register uses, because the two rows reference
+        # each other and tenants.workspace_id is NOT NULL). The user GUC is
+        # bound before the workspace insert: the INSERT ... RETURNING admits
+        # the tenant-less row only via the owner branch.
         user = User(
+            id=uuid.uuid4(),
             email=f"{label}-{uuid.uuid4().hex[:8]}@test.local",
             password_hash=hash_password("x-secret-pw"),
             full_name=label,
         )
-        tenant = Tenant(id=tenant_id, slug=f"{label}-{uuid.uuid4().hex[:8]}", name=_TENANT_NAME)
-        s.add_all([tenant, user])
-        await s.flush()
+        workspace = Workspace(
+            id=workspace_id,
+            tenant_id=None,
+            owner_user_id=user.id,
+            name=f"{label} Main Workspace",
+            slug="main",
+        )
         await s.execute(sa.text("SELECT set_config('app.user_id', :u, true)"), {"u": str(user.id)})
+        s.add_all([user, workspace])
+        await s.flush()
+        tenant = Tenant(
+            id=tenant_id,
+            slug=f"{label}-{uuid.uuid4().hex[:8]}",
+            name=_TENANT_NAME,
+            workspace_id=workspace_id,
+        )
+        s.add(tenant)
+        await s.flush()
+        await bind_tenant(s, tenant_id)
+        workspace.tenant_id = tenant_id
+        await s.flush()
         s.add(TenantUser(tenant_id=tenant_id, user_id=user.id, role_id=role.id))
         await s.commit()
         user_id = user.id

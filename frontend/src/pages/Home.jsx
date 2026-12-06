@@ -4,6 +4,8 @@ import BusinessPulse from "@/components/dashboard/sections/BusinessPulse";
 import NeedsAttention from "@/components/dashboard/sections/NeedsAttention";
 import SalesPerformance from "@/components/dashboard/sections/SalesPerformance";
 import { InventorySnapshot } from "@/components/dashboard/sections/Snapshots";
+import WorkspaceUnavailableNotice from "@/components/dashboard/WorkspaceUnavailableNotice";
+import useSalesStats from "@/hooks/useSalesStats";
 import { useActiveSector } from "@/hooks/useActiveSector";
 
 /**
@@ -12,6 +14,15 @@ import { useActiveSector } from "@/hooks/useActiveSector";
  */
 export default function Home() {
   const { isApparel, sector } = useActiveSector();
+  const live = useSalesStats();
+  const isFallback = !isApparel && Boolean(sector) && sector !== "apparel" && sector !== "general";
+
+  // Same single picker state as ApparelDashboard, for the non-apparel
+  // fallback below (its cards read the same hook and would each repeat the
+  // 403). The apparel path checks the flag itself inside ApparelDashboard.
+  if (isFallback && live?.workspaceUnavailable) {
+    return <WorkspaceUnavailableNotice onRetry={live.retryDashboard} />;
+  }
 
   // تطبيق قطاع الملابس هو التطبيق المعتمد والنشط حالياً
   if (isApparel || sector === "apparel" || !sector || sector === "general") {

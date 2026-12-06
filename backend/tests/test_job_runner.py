@@ -332,7 +332,13 @@ async def test_two_connections_cannot_claim_the_same_job(db_url):
         async with factory() as seed:
             async with seed.begin():
                 await seed.execute(
-                    text("INSERT INTO tenants (id, slug, name) VALUES (:id, :slug, 'Claim race')"),
+                    text(
+                        "WITH ws AS (INSERT INTO workspaces (id, tenant_id, name, slug, "
+                        "is_active, created_at, updated_at) VALUES (CAST(md5(:slug || '::ws') AS "
+                        "UUID), NULL, 'WS', :slug || '-ws', true, now(), now())) INSERT INTO "
+                        "tenants (id, slug, name, workspace_id) VALUES (:id, :slug, 'Claim race', "
+                        "CAST(md5(:slug || '::ws') AS UUID))"
+                    ),
                     {"id": str(tenant_id), "slug": f"claim-{tenant_id.hex[:12]}"},
                 )
                 await bind_tenant(seed, tenant_id)

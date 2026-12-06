@@ -7,7 +7,6 @@ import uuid
 import app.core.model_registry  # noqa: F401  (loads every table so foreign keys resolve)
 from app.core.db import bind_tenant
 from app.modules.catalog.service import CatalogService
-from app.modules.identity.models import Tenant
 from app.modules.imports import lookup
 from app.modules.imports.validation import Existing
 from app.modules.inventory.models import Warehouse
@@ -53,11 +52,9 @@ async def test_existing_reports_products_skus_barcodes_and_active_warehouses(db,
     assert ex.warehouse_codes == {"MAIN"}
 
 
-async def test_another_shops_data_is_never_visible(db, tenant_ctx):
+async def test_another_shops_data_is_never_visible(db, make_tenant, tenant_ctx):
     mine = tenant_ctx.tenant_id
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Shop")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Shop")
     await bind_tenant(db, other.id)
     await _product(db, other.id, "secret", "SECRET-1")
     await _warehouse(db, other.id, "THEIRS")

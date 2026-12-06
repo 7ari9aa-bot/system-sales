@@ -97,22 +97,27 @@ async def _create_workspace(db: AsyncSession, tenant_id: uuid.UUID):
     )
 
 
-async def test_first_workspace_always_allowed(db, tenant_ctx):
-    """Even with multi_branch off, the first workspace is fine."""
-    ws = await _create_workspace(db, tenant_ctx.tenant_id)
-    assert ws.id is not None
+async def test_first_workspace_is_provisioned_at_registration(db, tenant_ctx):
+    """fe2026120315: the first workspace is provisioned at registration, not
+    created by hand — the tenant already has exactly one, and a second one
+    is what the multi_branch gate now guards."""
+    from app.modules.identity.services.hierarchy import HierarchyService
+
+    workspaces = await HierarchyService.list_workspaces(db, tenant_ctx.tenant_id)
+    assert len(workspaces) == 1
+    assert workspaces[0].id == tenant_ctx.tenant.workspace_id
+    with pytest.raises(ValidationError, match="multi-branch is not enabled"):
+        await _create_workspace(db, tenant_ctx.tenant_id)
 
 
 async def test_second_workspace_blocked_when_multi_branch_off(db, tenant_ctx):
     """With multi_branch=False (default), a second workspace is rejected."""
-    await _create_workspace(db, tenant_ctx.tenant_id)
     with pytest.raises(ValidationError, match="multi-branch is not enabled"):
         await _create_workspace(db, tenant_ctx.tenant_id)
 
 
 async def test_second_workspace_allowed_when_multi_branch_on(db, tenant_ctx):
     """Flipping multi_branch=True allows a second workspace."""
-    await _create_workspace(db, tenant_ctx.tenant_id)
     await SettingsService(db, tenant_ctx.tenant_id).set(
         "organization.multi_branch", True, permissions=None
     )
@@ -121,16 +126,17 @@ async def test_second_workspace_allowed_when_multi_branch_on(db, tenant_ctx):
 
 
 async def test_max_branches_enforced(db, tenant_ctx):
-    """max_branches=1 allows one more workspace, then blocks the next."""
+    """max_branches=3 allows two more workspaces (one is provisioned at
+    registration), then blocks the next."""
     await SettingsService(db, tenant_ctx.tenant_id).set(
         "organization.multi_branch", True, permissions=None
     )
     await SettingsService(db, tenant_ctx.tenant_id).set(
-        "organization.max_branches", 2, permissions=None
+        "organization.max_branches", 3, permissions=None
     )
     await _create_workspace(db, tenant_ctx.tenant_id)
     await _create_workspace(db, tenant_ctx.tenant_id)
-    with pytest.raises(ValidationError, match="maximum of 2"):
+    with pytest.raises(ValidationError, match="maximum of 3"):
         await _create_workspace(db, tenant_ctx.tenant_id)
 
 

@@ -337,9 +337,8 @@ async def test_a_transactional_send_is_not_blocked_by_missing_marketing_consent(
     assert message.id is not None
 
 
-async def test_consent_for_one_tenant_does_not_authorise_another(db, tenant_ctx):
+async def test_consent_for_one_tenant_does_not_authorise_another(db, make_tenant, tenant_ctx):
     from app.core.db import bind_tenant
-    from app.modules.identity.models import Tenant
 
     # Tenant A: consent granted, promotional send allowed.
     customer_a, conversation_a = await _customer_and_conversation(db, tenant_ctx.tenant_id)
@@ -350,9 +349,7 @@ async def test_consent_for_one_tenant_does_not_authorise_another(db, tenant_ctx)
     assert allowed.id is not None
 
     # Tenant B: its own customer + conversation, but NO consent of its own.
-    other = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Tenant")
-    db.add(other)
-    await db.flush()
+    other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other Tenant")
     await bind_tenant(db, other.id)
     _, conversation_b = await _customer_and_conversation(db, other.id)
 

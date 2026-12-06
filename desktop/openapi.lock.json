@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 735,
-    "sha256": "7cfeefd9f9eb5ab88607495401eab1fe8b6621aca955fcaa7b572430ed0d1593",
-    "typed_operations": 411
+    "operations": 736,
+    "sha256": "f8c7d520013bbe2c8c1293eef2780d86cb2ca3300077a620669955d2c52fad7c",
+    "typed_operations": 412
   },
   "spec": {
     "components": {
@@ -12850,7 +12850,7 @@
           "type": "object"
         },
         "LifecycleTransitionRequest": {
-          "description": "Platform-admin request to move a tenant to another §48 state.\n\n``password`` is the §146 step-up for the one tenant-side-requestable\ntransition (offboarding): it is ignored for platform-admin callers, whose\nauthority gate is the DB-verified platform flag.",
+          "description": "Platform-admin request to move a tenant to another §48 state.\n\n``password`` is the §146 step-up for the one tenant-side-requestable\ntransition (offboarding): it is ignored for platform-admin callers, whose\nauthority gate is the DB-verified platform flag.\n\n``waive_export`` applies only to ``deleted``: the platform admin may\nskip the pre-delete export, but only by saying so explicitly — the\nservice records the waive on the tenant row and in the audit trail.",
           "properties": {
             "password": {
               "anyOf": [
@@ -12881,6 +12881,11 @@
               "minLength": 1,
               "title": "State",
               "type": "string"
+            },
+            "waive_export": {
+              "default": false,
+              "title": "Waive Export",
+              "type": "boolean"
             }
           },
           "required": [
@@ -19206,7 +19211,7 @@
           "type": "object"
         },
         "RegisterRequest": {
-          "description": "email + password only is the minimal signup contract; the tenant\nname/slug and display name are derived server-side when omitted.",
+          "description": "email + password + the store/brand name is the minimal signup contract.\n\nThe store name is REQUIRED (``shop_name`` on the sign-up form, with the\nlegacy ``tenant_name`` accepted as an alias): it names the tenant and its\nworkspace, and the tenant slug is derived from it. Shopify and Slack both\nask for the store/workspace name as a required signup step — neither\ninvents one from the email address, and neither do we. The display name\nis derived server-side from the email only as a last resort for the\nUSER's own name, never for the store or workspace.",
           "properties": {
             "branches": {
               "anyOf": [
@@ -24878,6 +24883,23 @@
         },
         "TenantLifecycleOut": {
           "properties": {
+            "data_export_waived": {
+              "default": false,
+              "title": "Data Export Waived",
+              "type": "boolean"
+            },
+            "data_exported_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Data Exported At"
+            },
             "deletion_scheduled_at": {
               "anyOf": [
                 {
@@ -28942,6 +28964,37 @@
           "title": "WorkspaceListOut",
           "type": "object"
         },
+        "WorkspaceMemberOut": {
+          "description": "One member of a workspace, with the role they hold in it.\n\nThe roster is what makes the owner and the roles visible on the workspace\npages instead of a bare member count: a workspace whose owner and roles\ncannot be seen is one nobody can tell apart from any other.",
+          "properties": {
+            "display_name": {
+              "title": "Display Name",
+              "type": "string"
+            },
+            "role_code": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Role Code"
+            },
+            "user_id": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "user_id",
+            "display_name"
+          ],
+          "title": "WorkspaceMemberOut",
+          "type": "object"
+        },
         "WorkspaceMembershipOut": {
           "description": "One workspace the person belongs to, as the switcher lists it.",
           "properties": {
@@ -28958,9 +29011,39 @@
               "title": "Lifecycle State",
               "type": "string"
             },
+            "members": {
+              "items": {
+                "$ref": "#/components/schemas/WorkspaceMemberOut"
+              },
+              "title": "Members",
+              "type": "array"
+            },
             "name": {
               "title": "Name",
               "type": "string"
+            },
+            "owner_display_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner Display Name"
+            },
+            "owner_user_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner User Id"
             },
             "role_code": {
               "anyOf": [
@@ -28999,23 +29082,59 @@
               "title": "Is Active",
               "type": "boolean"
             },
+            "members": {
+              "items": {
+                "$ref": "#/components/schemas/WorkspaceMemberOut"
+              },
+              "title": "Members",
+              "type": "array"
+            },
             "name": {
               "title": "Name",
               "type": "string"
+            },
+            "owner_display_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner Display Name"
+            },
+            "owner_user_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner User Id"
             },
             "slug": {
               "title": "Slug",
               "type": "string"
             },
             "tenant_id": {
-              "format": "uuid",
-              "title": "Tenant Id",
-              "type": "string"
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tenant Id"
             }
           },
           "required": [
             "id",
-            "tenant_id",
             "name",
             "slug",
             "is_active"
@@ -29067,9 +29186,39 @@
               "title": "Member Count",
               "type": "integer"
             },
+            "members": {
+              "items": {
+                "$ref": "#/components/schemas/WorkspaceMemberOut"
+              },
+              "title": "Members",
+              "type": "array"
+            },
             "name": {
               "title": "Name",
               "type": "string"
+            },
+            "owner_display_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner Display Name"
+            },
+            "owner_user_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner User Id"
             },
             "role_code": {
               "anyOf": [
@@ -38948,6 +39097,16 @@
                 "title": "Visitor Id",
                 "type": "string"
               }
+            },
+            {
+              "in": "query",
+              "name": "shop_name",
+              "required": false,
+              "schema": {
+                "default": "",
+                "title": "Shop Name",
+                "type": "string"
+              }
             }
           ],
           "responses": {
@@ -39546,7 +39705,7 @@
       },
       "/api/v1/auth/register": {
         "post": {
-          "description": "Signup, neutral on purpose (external audit, account pre-hijack).\n\nThe same 202 body is returned whether the address was fresh or already\ntaken: a fresh registration creates an UNVERIFIED account + tenant and\nqueues a verification email; a taken address re-queues that verification\n(throttled) and changes nothing. The previous 201 + CurrentUser response\n— and the 409 \"email already registered\" it replaced for duplicates —\nwere a user-enumeration oracle, and the duplicate path was half of the\npre-hijack attack (register a victim's address first, then let an\ninvitation to that address bind the victim's role to the attacker's\naccount). CONTRACT CHANGE: callers that read the registered user's id from\nthis response must move to /auth/me after sign-in.",
+          "description": "Signup, neutral on purpose (external audit, account pre-hijack).\n\nThe same 202 body is returned whether the address was fresh or already\ntaken: a fresh registration creates an UNVERIFIED account + tenant and\nqueues a verification email; a taken address re-queues that verification\n(throttled) and changes nothing. The previous 201 + CurrentUser response\n— and the 409 \"email already registered\" it replaced for duplicates —\nwere a user-enumeration oracle, and the duplicate path was half of the\npre-hijack attack (register a victim's address first, then let an\ninvitation to that address bind the victim's role to the attacker's\naccount). CONTRACT CHANGE: callers that read the registered user's id from\nthis response must move to /auth/me after sign-in.\n\nThe store/brand name (``shop_name``) is required: it names the tenant and\nits workspace, and a signup without one is refused (422) instead of\nminting a store named after the owner's email address.",
           "operationId": "register_api_v1_auth_register_post",
           "requestBody": {
             "content": {
@@ -56185,6 +56344,66 @@
             }
           },
           "summary": "Create Workspace",
+          "tags": [
+            "hierarchy"
+          ]
+        }
+      },
+      "/api/v1/hierarchy/workspaces/standalone": {
+        "post": {
+          "description": "Create a workspace that belongs to NO tenant yet (fe2026120315).\n\nDeliberately NOT tenant-scoped: the workspace is the top-level org and\nstores attach to it later, so the caller may hold no tenant at all (a\nbrand-new account creates its workspace before its first store, exactly\nlike Slack's \"create a workspace\" or Shopify's \"create a store from\ninside the organization\"). Only the authenticated user is required; they\nbecome the workspace's owner, with the owner grant, in the same flush.\nThe user GUC is bound so the workspaces / workspace_memberships RLS\nowner branches admit the caller as the writer.\n\nCreation stays API-only (round 5, UX-M2): no UI calls this route, by\ndesign — a created standalone workspace DOES appear in the switcher\n(``WorkspaceService.memberships`` lists standalone memberships) and is\nenterable from there, but there is no create-workspace screen.",
+          "operationId": "create_standalone_workspace_api_v1_hierarchy_workspaces_standalone_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceCreate"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/WorkspaceOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Create Standalone Workspace",
           "tags": [
             "hierarchy"
           ]
@@ -75887,7 +76106,7 @@
       },
       "/api/v1/platform/admin/tenants/{tenant_id}/status": {
         "patch": {
-          "description": "§160/§48: move a tenant's lifecycle state (suspend, reactivate, ...).\n\n§147: this is a cross-tenant privileged action, so platform-admin rights\nalone are NOT enough — the caller must present a one-shot break-glass\ncapability scoped to this tenant and ``tenant_status_change``.\n\nThe mutation runs through TenantLifecycleService.transition — the single\nwriter that validates the state machine, keeps ``is_active`` consistent\nand writes the before/after audit + security trail (§66/§67). Request\nvalidation happens BEFORE the capability is consumed: a bad request must\nnot destroy the one-shot token.",
+          "description": "§160/§48: move a tenant's lifecycle state (suspend, reactivate, ...).\n\n§147: this is a cross-tenant privileged action, so platform-admin rights\nalone are NOT enough — the caller must present a one-shot break-glass\ncapability scoped to this tenant and ``tenant_status_change``.\n\nThe mutation runs through TenantLifecycleService.transition — the single\nwriter that validates the state machine, keeps ``is_active`` consistent\nand writes the before/after audit + security trail (§66/§67). Request\nvalidation happens BEFORE the capability is consumed: a bad request must\nnot destroy the one-shot token.\n\n``waive_export`` applies only to ``deleted`` (§5): the explicit,\naudited skip of the pre-delete export. Without it (and without a\nrecorded export) the transition refuses once the window has elapsed.",
           "operationId": "admin_update_tenant_status_api_v1_platform_admin_tenants__tenant_id__status_patch",
           "parameters": [
             {
@@ -75923,6 +76142,22 @@
                   }
                 ],
                 "title": "Reason"
+              }
+            },
+            {
+              "in": "query",
+              "name": "waive_export",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Waive Export"
               }
             },
             {
@@ -103625,7 +103860,7 @@
       },
       "/api/v1/tenants/{tenant_id}/offboarding/export": {
         "post": {
-          "description": "§49: export all tenant data during the offboarding window.\n\nOnly available when the tenant is in the 'offboarding' state — the\nadmin uses this to take their data out before the retention window\nexpires and the data is purged.",
+          "description": "§49: export all tenant data during the offboarding window.\n\nOnly available when the tenant is in the 'offboarding' state — the\nadmin uses this to take their data out before the retention window\nexpires and the data is purged.\n\nThe download is the same file the `deleted` gate reads: recording the\nexport (path + time on the tenant row) is what lets the platform admin\nmove the tenant to `deleted` once the window has elapsed.",
           "operationId": "export_tenant_data_api_v1_tenants__tenant_id__offboarding_export_post",
           "parameters": [
             {

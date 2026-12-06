@@ -8,7 +8,7 @@ import { UserPlus, Mail, Lock, Loader2, Store, User, Phone, Shirt, CheckCircle2,
 import AuthLayout from "@/components/AuthLayout";
 import Turnstile, { turnstileEnabled } from "@/components/Turnstile";
 import { safeReturnTo } from "@/lib/authReturnTo";
-import { googleAuthorizeUrl } from "@/lib/googleAuth";
+import { googleAuthorizeUrl, googleErrorMessage } from "@/lib/googleAuth";
 import { COUNTRIES, registerPayload } from "@/lib/registerPayload";
 import { authErrorText } from "@/lib/errorMessages";
 
@@ -45,15 +45,46 @@ export default function Register() {
   const [branches, setBranches] = useState("1");
   const [country, setCountry] = useState("EG");
   const [terms, setTerms] = useState(false);
-  const [error, setError] = useState("");
   const { register, login } = useAuth();
   const [loading, setLoading] = useState(false);
+  // Round 5, UX-M3: a Google sign-up refused for want of a store name
+  // lands back HERE (?error=google_store_name_required) with the
+  // readable message, instead of on /login where the name cannot be
+  // supplied at all.
+  const [error, setError] = useState(() => googleErrorMessage(window.location.search, locale));
   const [captchaToken, setCaptchaToken] = useState(null);
   const [captchaReset, setCaptchaReset] = useState(0);
+
+  const handleGoogleSignup = (e) => {
+    e.preventDefault();
+    // The store name travels with the Google round trip (signed OAuth state)
+    // so the new account's store is named after it. A Google sign-up with no
+    // store name is refused server-side rather than named after the email,
+    // so the name is asked for here, on this page, before leaving for Google.
+    if (!shopName.trim()) {
+      setError(tx(c("أدخل اسم المحل / البراند التجاري أولاً قبل التسجيل بجوجل", "Enter your shop / brand name first to sign up with Google"), locale));
+      document.getElementById("shop-name")?.focus();
+      return;
+    }
+    // No scope clearing here: the click proves nothing — the sign-in may
+    // still fail at Google, and clearing now would wipe a legitimate
+    // remembered workspace on a mere cancelled attempt. The backend's
+    // callback redirect carries google_signed_in=1 on success, and
+    // AuthContext clears the scope once, after that session is confirmed.
+    window.location.href = googleAuthorizeUrl(safeReturnTo(), undefined, shopName);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    // Round 5, UX-L3: check the shop name here, with the specific
+    // message, instead of relying on the HTML `required` bubble (which
+    // says nothing useful) or the server's generic 422 wording.
+    if (!shopName.trim()) {
+      setError(tx(c("أدخل اسم المحل / البراند التجاري", "Enter your shop / brand name"), locale));
+      document.getElementById("shop-name")?.focus();
+      return;
+    }
     if (password !== confirmPassword) {
       setError(tx(c("كلمتا المرور غير متطابقتين", "Passwords do not match"), locale));
       return;
@@ -218,7 +249,8 @@ export default function Register() {
         </div>
 
         <a
-          href={googleAuthorizeUrl(safeReturnTo())}
+          href={googleAuthorizeUrl(safeReturnTo(), undefined, shopName)}
+          onClick={handleGoogleSignup}
           className="flex items-center justify-center gap-2 w-full rounded-md border border-border bg-background px-4 py-2.5 text-xs sm:text-sm font-medium transition-colors hover:bg-accent"
         >
           <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" className="shrink-0">

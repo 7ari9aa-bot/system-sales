@@ -210,10 +210,10 @@ def test_the_unused_money_value_object_is_gone() -> None:
 
 async def test_a_tenant_row_declares_its_currency_and_defaults_to_egp(
     db: AsyncSession,
+    make_tenant,
+    tenant_ctx,
 ) -> None:
-    tenant = Tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Default Currency Co")
-    db.add(tenant)
-    await db.flush()
+    tenant = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Default Currency Co")
     assert tenant.currency == "EGP"
 
 

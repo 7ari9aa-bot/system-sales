@@ -77,8 +77,16 @@ def _strings_in(path: Path) -> list[str]:
 
 
 def _normalise(signature: str) -> str:
-    """`public.f(text)` and `f(text)` are the same function; qualify and lower-case it."""
-    sig = signature.lower().replace(" ", "")
+    """`public.f(text)` and `f(text)` are the same function; qualify and lower-case it.
+
+    All whitespace is collapsed, not just spaces: a migration may write a
+    GRANT across lines (``finish_invitation_delivery(\\n uuid, boolean, …)``)
+    while provision.py writes the same grant on one line — the signature is
+    the same function either way, and the probe must compare signatures, not
+    formatting. Collapsing whitespace cannot hide a missing grant: a function
+    provision.py never grants still has no normalised signature to match.
+    """
+    sig = re.sub(r"\s+", "", signature.lower())
     return sig if "." in sig.split("(")[0] else f"public.{sig}"
 
 

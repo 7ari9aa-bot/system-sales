@@ -114,7 +114,13 @@ class TestTenantIsolation:
 
         other_tenant = uuid.uuid4()
         await db.execute(
-            sa.text("INSERT INTO tenants (id, slug, name) VALUES (:id, :slug, 'Other')"),
+            sa.text(
+                "WITH ws AS (INSERT INTO workspaces (id, tenant_id, name, slug, "
+                "is_active, created_at, updated_at) VALUES (CAST(md5(:slug || '::ws') AS "
+                "UUID), NULL, 'WS', :slug || '-ws', true, now(), now())) INSERT INTO "
+                "tenants (id, slug, name, workspace_id) VALUES (:id, :slug, 'Other', "
+                "CAST(md5(:slug || '::ws') AS UUID))"
+            ),
             {"id": str(other_tenant), "slug": f"other-{uuid.uuid4().hex[:8]}"},
         )
         await bind_tenant(db, other_tenant)
@@ -153,7 +159,13 @@ class TestTenantIsolation:
 
         other_tenant = uuid.uuid4()
         await db.execute(
-            sa.text("INSERT INTO tenants (id, slug, name) VALUES (:id, :slug, 'Other')"),
+            sa.text(
+                "WITH ws AS (INSERT INTO workspaces (id, tenant_id, name, slug, "
+                "is_active, created_at, updated_at) VALUES (CAST(md5(:slug || '::ws') AS "
+                "UUID), NULL, 'WS', :slug || '-ws', true, now(), now())) INSERT INTO "
+                "tenants (id, slug, name, workspace_id) VALUES (:id, :slug, 'Other', "
+                "CAST(md5(:slug || '::ws') AS UUID))"
+            ),
             {"id": str(other_tenant), "slug": f"other-{uuid.uuid4().hex[:8]}"},
         )
         await bind_tenant(db, other_tenant)

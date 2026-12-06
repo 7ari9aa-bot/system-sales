@@ -2,6 +2,24 @@
 
 IDENTITY domain — tenants, users, tenant_users, roles, permissions.
 
+## The workspace model (inversion in progress, migration fe2026120313)
+
+The workspace is the top-level org/billing boundary: it CONTAINS members
+(`workspace_memberships` — the one membership table for workspace access),
+stores (`tenants.workspace_id` — a workspace owns many stores), branches and
+channels. A workspace may exist without a tenant (`workspaces.tenant_id`
+NULL, `owner_user_id` set); `tenants.workspace_id` is the store's workspace.
+
+`tenant_users` is deprecated as a source of truth for workspace access
+(`resolve_scope` never reads it) but still carries the tenant-level role
+that `build_tenant_context` turns into permission codes.
+
+Still open (not in this pass): an HTTP route for creating a standalone
+workspace, the `/auth/me` + switcher move from tenant rows to workspace
+rows, the role source moving from `tenant_users` to `workspace_memberships`,
+and locations becoming workspace-scoped instead of store-scoped. Those need
+an OpenAPI lock regeneration (Python 3.13) and frontend switcher work.
+
 ## Where things are
 
 - `bootstrap.py`

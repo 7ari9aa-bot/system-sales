@@ -84,11 +84,14 @@ export default function WorkspaceSwitchSection() {
         {(rows || []).map((workspace, index) => {
           const isCurrent = workspace.id === currentId;
           const enterable = workspace.is_active && workspace.lifecycle_state !== "suspended";
+          const ownerPart = workspace.owner_display_name
+            ? ` · ${t("workspace.ownership.owner")}: ${workspace.owner_display_name}`
+            : "";
           return (
             <SettingRow
               key={workspace.id}
               label={workspace.name}
-              desc={`${workspace.slug} · ${t(`workspace.role.${workspace.role_code || "member"}`)}`}
+              desc={`${workspace.slug} · ${t(`workspace.role.${workspace.role_code || "member"}`)}${ownerPart}`}
               last={index === (rows || []).length - 1}
             >
               {isCurrent ? (
