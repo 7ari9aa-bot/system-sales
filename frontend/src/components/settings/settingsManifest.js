@@ -364,10 +364,11 @@ export const SETTINGS_SECTIONS = [
     labelKey: "settings.nav.data",
     to: "/settings/data/data-privacy",
     icon: Database,
-    // "backups-and-restore" is the offboarding screen (`DataSettings`), served by its own
-    // route: the tab leads there, and /settings/danger forwards to it.
+    // The offboarding screen (`DataSettings`) is served by its own route, not by a tab here:
+    // merchant backup/restore does not exist as a product capability (no backup table, no
+    // restore path), so the section promises no such page. /settings/danger forwards to it.
     // /settings/data/data-privacy is the landing the router already redirects to.
-    pages: ["data-privacy", "import", "retention", "data-deletion", "backups-and-restore"],
+    pages: ["data-privacy", "import", "retention", "data-deletion"],
   },
   {
     id: "18",
@@ -559,7 +560,6 @@ const PAGE_LABEL_OVERRIDES = {
   "data/retention": "settings.data.retention.title",
   "data/data-privacy": "settings.data.privacy.title",
   "data/data-deletion": "settings.data.deletion.title",
-  "data/backups-and-restore": "settings.data.backups.title",
 };
 
 /** The section whose route segment is `slug`, or undefined. */

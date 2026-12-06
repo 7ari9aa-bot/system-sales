@@ -465,13 +465,11 @@ describe("SettingsSection", () => {
   });
 
   test("a page the map still marks pending gets no tab", () => {
-    // Images and media and offline mode have nothing to edit yet, so the strip must not offer a
-    // link that lands on an empty screen.
+    // Images and media has nothing to edit yet, so the strip must not offer a
+    // link that lands on an empty screen. (Offline mode used to be named here too;
+    // it was removed from the map outright, so there is no tab left to guard.)
     expect(renderAt("/settings/catalog/product-states")).not.toContain(
       'href="/settings/catalog/images-and-media"',
-    );
-    expect(renderAt("/settings/pos/pos-settings")).not.toContain(
-      'href="/settings/pos/offline-mode"',
     );
   });
 

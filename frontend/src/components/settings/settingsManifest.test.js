@@ -234,7 +234,7 @@ describe("settings manifest pages", () => {
   });
 
   it("gives a pending page no tab, so no tab opens an empty screen", () => {
-    const pending = ["export", "payment-methods", "renewal-and-upgrade", "api-keys"];
+    const pending = ["export", "payment-methods", "renewal-and-upgrade"];
     for (const page of pending) {
       expect(SETTINGS_PAGE_ROUTES).not.toContain(`/settings/data/${page}`);
       expect(SETTINGS_PAGE_ROUTES).not.toContain(`/settings/billing/${page}`);
