@@ -646,7 +646,7 @@ export default {
   "profile.jobTitle": "Job title",
   "profile.jobTitle.save": "Save job title",
   "profile.jobTitle.desc": "Optional — shown to your team beside your name.",
-  "profile.phone.desc": "Optional — kept for contact. SMS verification is not available yet.",
+  "profile.phone.desc": "Optional — kept for contact.",
   "profile.contact.saved": "Saved.",
   "profile.contact.failed": "Not saved. Try again.",
   "profile.contact.clear": "Clear",
@@ -1854,10 +1854,6 @@ export default {
   "settings.pos.pages.cash-movement.desc": "The cash movement the drawer allows.",
   "settings.pos.pages.invoices-and-receipts.title": "Invoices and receipts",
   "settings.pos.pages.invoices-and-receipts.desc": "The receipt: width, logo, text and print copies.",
-  "settings.pos.pages.peripherals.title": "Peripherals",
-  "settings.pos.pages.peripherals.desc": "The printer, cash drawer and scanner.",
-  "settings.pos.pages.offline-mode.title": "Offline mode",
-  "settings.pos.pages.offline-mode.desc": "Selling while the internet is down.",
 
   "settings.nav.inventory": "Inventory & warehousing",
   "settings.inventory.title": "Inventory & warehousing",
@@ -2151,11 +2147,6 @@ export default {
   "settings.data.retention.desc": "The current retention position: the limits and policies the retention worker actually runs on.",
   "settings.data.retention.empty": "No retention policies yet.",
   "settings.data.retention.whereToEdit": "The policy is written through the same endpoint the worker reads, so no retention period is computed anywhere else.",
-  // The page this tab opens is the offboarding screen (`DataSettings`), so the label is the
-  // screen's own name: a tab called "Backups and restore" that opens "Data & offboarding" is
-  // the same drift as a nav entry that opens a different page than it names.
-  "settings.data.backups.title": "Data & offboarding",
-  "settings.data.backups.desc": "The export the server actually serves, and where the workspace stands.",
   "settings.data.privacy.title": "Privacy and consents",
   "settings.data.privacy.desc": "The consents actually recorded: who agreed to what and when, from the privacy module itself.",
   "settings.data.privacy.empty": "No consents recorded yet.",

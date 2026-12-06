@@ -274,10 +274,11 @@ const DashboardRoutes = () => (
           <Route path="/settings/preferences" element={<PreferencesSettings />} />
           <Route path="/settings/notifications" element={<NotificationPreferences />} />
           <Route path="/settings/notifications/:page" element={<SettingsSection section="notifications" />} />
-          {/* Section 17's "Backups and restore" IS the offboarding screen: what the backup
-              actually is here (a file the server serves only during the offboarding window) and
-              where the workspace stands. It is declared BEFORE :page so the real screen wins the
-              match instead of the static apology the section would otherwise render. */}
+          {/* The offboarding screen: what the export actually is here (a file the server serves
+              only during the offboarding window) and where the workspace stands. It is not a
+              tab of section 17 — merchant backup/restore does not exist, so no tab promises it.
+              It is declared BEFORE :page so the real screen wins the match instead of the static
+              apology the section would otherwise render. */}
           <Route path="/settings/data/backups-and-restore" element={<DataSettings />} />
           <Route path="/settings/data/:page" element={<SettingsSection section="data" />} />
           {/* The old address stays a way in, never a second screen. */}
