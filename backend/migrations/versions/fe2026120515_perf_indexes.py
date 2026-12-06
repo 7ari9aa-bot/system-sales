@@ -41,6 +41,29 @@ agent branch merged; the agent branch has now merged (PR #148, 2026-12-06),
 so ``down_revision`` is ``fe2026120514`` and the chain runs
 ``... -> 0513 -> 0514 -> 0515``.
 
+PRODUCTION DIVERGENCE (Dec 6, 2026-12-06): the unguarded upgrade below
+crash-looped the deploy of main ``06ec496e`` (PR #153) — the pod log shows
+``UndefinedTableError: relation "order_payments" does not exist`` on the
+first CREATE INDEX, and the container restarted and retried the same
+failing migration. A read-only census of the production Supabase project
+``sales`` the same day shows why: ``order_payments``, ``pos_receipts``
+and ``refunds`` exist in schema ``apparel`` (85 tables), NOT in ``public``
+(180 tables; ``tenants`` lives there). The migrations and the models all
+assume a single ``public`` schema, and alembic's connection resolves the
+bare table names to ``public`` — while the app connection evidently
+resolves them (the dashboard works on production), so the two connections
+do not see the same catalog. The creating migrations (stage1
+``0b79f7470c1a`` for ``order_payments`` / ``refunds``,
+``fd2026100406`` for ``pos_receipts``) ARE ancestors of this revision and
+long predate production — the tables were never "never created"; they live
+in the other schema. The guard below skips a table that does not exist in
+``public``; its index lands if and when the table arrives there.
+Reconciling the two-schema layout (or teaching alembic the search_path the
+app connection uses) is a separate schema-divergence decision — do NOT
+create the tables in ``public`` here: they already exist in ``apparel``,
+and duplicating them would split reads and writes between two tables of
+the same name.
+
 Revision ID: fe2026120515
 Revises: fe2026120514
 Create Date: 2026-12-05 14:00:00.000000
@@ -56,33 +79,91 @@ down_revision: str | None = "fe2026120514"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-
-def upgrade() -> None:
-    op.create_index(
+#: (index name, table, columns). The refunds entry carries an expression
+#: element — see the module docstring: the refunded-money fragment
+#: predicates on COALESCE(processed_at, created_at), not on processed_at
+#: alone, so an index on plain processed_at cannot serve that range.
+_PERF_INDEXES: tuple[tuple[str, str, list], ...] = (
+    (
         "ix_order_payments_tenant_status_paid",
         "order_payments",
         ["tenant_id", "status", "paid_at"],
-        unique=False,
-    )
-    op.create_index(
+    ),
+    (
         "ix_pos_receipts_tenant_kind_issued",
         "pos_receipts",
         ["tenant_id", "kind", "issued_at"],
-        unique=False,
-    )
-    # Expression index: the refunded-money fragment predicates on
-    # COALESCE(processed_at, created_at), not on processed_at alone (see the
-    # module docstring). A plain (tenant_id, status, processed_at) index
-    # cannot serve that range — NULL processed_at rows never enter it.
-    op.create_index(
+    ),
+    (
         "ix_refunds_tenant_status_processed",
         "refunds",
         ["tenant_id", "status", sa.text("COALESCE(processed_at, created_at)")],
-        unique=False,
+    ),
+)
+
+
+def _existing_tables() -> set[str]:
+    """Tables from _PERF_INDEXES that exist in schema public right now.
+
+    Production keeps these three tables in schema ``apparel``, not
+    ``public`` (read-only census, 2026-12-06), so the unguarded CREATE
+    INDEX died on the first of them with UndefinedTableError and
+    crash-looped the Dec 6 deploy. Skipping a table that does not exist
+    in ``public`` keeps the deploy moving; its index lands if and when
+    the table arrives there (reconciling the two-schema layout is a
+    separate decision, not this fix).
+
+    Returns every table when the migration runs under a fake `op`
+    (the static checks in tests/test_migrations.py replace `op` with a
+    recorder whose get_bind() is None): there is no live catalog to
+    ask, and the recorded SQL must stay the full set.
+    """
+    bind = op.get_bind()
+    if bind is None:
+        return {table for _, table, _ in _PERF_INDEXES}
+    rows = bind.execute(
+        sa.text(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_schema = 'public' AND table_name = ANY(:tables)"
+        ),
+        {"tables": [table for _, table, _ in _PERF_INDEXES]},
     )
+    return {row[0] for row in rows}
+
+
+def _existing_indexes() -> set[str]:
+    """Index names from _PERF_INDEXES that exist in schema public right now.
+
+    The downgrade's mirror of the upgrade guard: after a guarded
+    upgrade the indexes for missing tables were never created, so
+    dropping them unconditionally would fail the same way. Checked
+    against pg_indexes (not just the table) so the downgrade also stays
+    correct if the tables arrive later without their indexes.
+    """
+    bind = op.get_bind()
+    if bind is None:
+        return {name for name, _, _ in _PERF_INDEXES}
+    rows = bind.execute(
+        sa.text(
+            "SELECT indexname FROM pg_indexes "
+            "WHERE schemaname = 'public' AND indexname = ANY(:names)"
+        ),
+        {"names": [name for name, _, _ in _PERF_INDEXES]},
+    )
+    return {row[0] for row in rows}
+
+
+def upgrade() -> None:
+    existing = _existing_tables()
+    for name, table, columns in _PERF_INDEXES:
+        if table not in existing:
+            continue
+        op.create_index(name, table, columns, unique=False)
 
 
 def downgrade() -> None:
-    op.drop_index("ix_refunds_tenant_status_processed", table_name="refunds")
-    op.drop_index("ix_pos_receipts_tenant_kind_issued", table_name="pos_receipts")
-    op.drop_index("ix_order_payments_tenant_status_paid", table_name="order_payments")
+    existing = _existing_indexes()
+    for name, table, _columns in reversed(_PERF_INDEXES):
+        if name not in existing:
+            continue
+        op.drop_index(name, table_name=table)
