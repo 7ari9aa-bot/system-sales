@@ -120,6 +120,7 @@ def test_register_request_drops_a_malformed_plan_code():
     request = RegisterRequest(
         email="a@b.co",
         password="Str0ng-Test-Passphrase-2026",
+        shop_name="Plan Store",
         plan_code="PRO!!",
     )
     assert request.plan_code is None
@@ -129,6 +130,7 @@ def test_register_request_keeps_a_wellformed_plan_code():
     request = RegisterRequest(
         email="a@b.co",
         password="Str0ng-Test-Passphrase-2026",
+        shop_name="Plan Store",
         plan_code="pro",
     )
     assert request.plan_code == "pro"
