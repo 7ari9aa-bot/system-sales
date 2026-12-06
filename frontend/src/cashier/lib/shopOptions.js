@@ -14,6 +14,11 @@ const FALLBACK_HEX = "#A1A1AA";
 /** What the screens use when the backend has not answered: the built-in lists, unchanged. */
 export const BUILT_IN_OPTIONS = Object.freeze(normaliseOptions({ size_sets: SIZE_SETS, colours: COLORS }));
 
+/** The seasons a shop that never saved its own sees (G13). The managed list
+ * (GET /apparel/seasons) replaces these the moment the shop has one; a shop
+ * with no managed seasons still gets the four seasons plus all-year. */
+export const DEFAULT_SEASONS = ["صيفي", "شتوي", "ربيعي", "خريفي", "طوال العام"];
+
 /** Backend answer -> { sizeSets: {name: [sizes]}, colours: [{name, hex}] }. A malformed answer keeps the built-ins. */
 export function normaliseOptions(raw) {
   const sets = raw && typeof raw.size_sets === "object" && raw.size_sets && !Array.isArray(raw.size_sets) ? raw.size_sets : null;

@@ -1,23 +1,29 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Input } from "@/cashier/components/ui/input";
 import { Button } from "@/cashier/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/cashier/components/ui/select";
 import { INPUT, SELECT_TRIGGER } from "@/cashier/components/products/formStyles";
+import { SHOP_SEASONS_KEY, useShopSeasons } from "@/cashier/api/useShopOptions";
+import { catalogApi } from "@/cashier/api/catalogApi";
+
+// Kept here so existing imports keep working; the list itself lives in
+// shopOptions.js next to the other built-in fallbacks.
+export { DEFAULT_SEASONS } from "@/cashier/lib/shopOptions";
 
 const NONE = "__none__";
 
-export const DEFAULT_SEASONS = [
-  "صيفي",
-  "شتوي",
-  "ربيعي",
-  "خريفي",
-  "طوال العام",
-];
+// The browser used to keep its own season list under this key (G13). It is
+// no longer read: the managed list is the single source. What is still
+// stored here is merged into the backend once, on first mount, and the key
+// is then dropped.
+const CUSTOM_SEASONS_STORAGE_KEY = "fihrist_custom_seasons";
 
-function loadSavedSeasons() {
+function loadStoredCustomSeasons() {
   try {
-    const raw = localStorage.getItem("fihrist_custom_seasons");
-    return raw ? JSON.parse(raw) : [];
+    const raw = localStorage.getItem(CUSTOM_SEASONS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((s) => typeof s === "string" && s.trim()) : [];
   } catch {
     return [];
   }
@@ -25,31 +31,55 @@ function loadSavedSeasons() {
 
 /**
  * منتقي الموسم:
- * - خيارات جاهزة: صيفي، شتوي، ربيعي، خريفي، طوال العام.
- * - زر "+ موسم جديد" يتيح للتاجر إضافة أي موسم أو تشكيلة خاصة وحفظها لاستخدامها لاحقاً.
+ * - الخيارات من قائمة المواسم المُدارة للمتجر (أو المواسم الافتراضية إن لم يحفظ المتجر قائمته بعد).
+ * - زر "+ موسم جديد" يضيف الموسم إلى قائمة المتجر في الخلفية، فيظهر لكل الأجهزة.
  */
 export default function SeasonPicker({ value, onChange, placeholder = "اختر الموسم", noneLabel = "بدون موسم" }) {
+  const { seasons } = useShopSeasons();
+  const queryClient = useQueryClient();
   const [adding, setAdding] = useState(false);
   const [seasonName, setSeasonName] = useState("");
-  const [customSeasons, setCustomSeasons] = useState(loadSavedSeasons);
+  const migratedRef = useRef(false);
 
+  // One-time migration of the old browser list into the managed list.
+  useEffect(() => {
+    if (migratedRef.current) return;
+    migratedRef.current = true;
+    const stored = loadStoredCustomSeasons();
+    if (!stored.length) {
+      try { localStorage.removeItem(CUSTOM_SEASONS_STORAGE_KEY); } catch {}
+      return;
+    }
+    (async () => {
+      for (const name of stored) {
+        try { await catalogApi.addShopSeason(name); } catch {}
+      }
+      try { localStorage.removeItem(CUSTOM_SEASONS_STORAGE_KEY); } catch {}
+      queryClient.invalidateQueries({ queryKey: SHOP_SEASONS_KEY });
+    })();
+  }, [queryClient]);
+
+  // A season the product already carries but the list no longer offers
+  // still shows, so the product never loses its season silently.
   const allSeasons = useMemo(() => {
-    const set = new Set([...DEFAULT_SEASONS, ...customSeasons]);
+    const set = new Set(seasons);
     if (value && value !== NONE) {
       set.add(value);
     }
     return Array.from(set);
-  }, [customSeasons, value]);
+  }, [seasons, value]);
 
-  function handleSaveNew() {
+  async function handleSaveNew() {
     const clean = seasonName.trim();
     if (!clean) return;
-    if (!customSeasons.includes(clean) && !DEFAULT_SEASONS.includes(clean)) {
-      const next = [...customSeasons, clean];
-      setCustomSeasons(next);
-      try {
-        localStorage.setItem("fihrist_custom_seasons", JSON.stringify(next));
-      } catch {}
+    // Save to the managed list first: a season added here must exist for
+    // the next product on the next device, not just in this browser.
+    try {
+      await catalogApi.addShopSeason(clean);
+      queryClient.invalidateQueries({ queryKey: SHOP_SEASONS_KEY });
+    } catch {
+      // A duplicate (409) means the season is already there; anything
+      // else still picks it for this product, the list just stays as is.
     }
     onChange(clean);
     setSeasonName("");
