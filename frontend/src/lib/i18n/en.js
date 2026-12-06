@@ -1103,6 +1103,10 @@ export default {
   "members.role.admin": "Admin",
   "members.role.manager": "Manager",
   "members.role.staff": "Staff",
+  "members.role.desc.owner": "Full access to the tenant",
+  "members.role.desc.manager": "Operational access, no billing/settings writes",
+  "members.role.desc.staff": "Frontline: conversations, customers, orders",
+  "members.role.desc.cashier": "Frontline: point of sale — sells, takes payments, works a shift",
 
   // Billing
   "billing.title": "Plan & billing",

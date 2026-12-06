@@ -423,14 +423,20 @@ async def test_platform_admin_plane_reachable_for_real_platform_admin() -> None:
 
 
 def test_the_seed_itself_matches_the_documented_role_model() -> None:
-    """Guard the fixture: owner ⊇ manager ⊇ staff, and the two exclusions that
-    define 'manager' (no settings:write / billing:write) actually hold."""
-    owner, manager, staff = (
+    """Guard the fixture: owner ⊇ manager ⊇ staff, cashier is staff's peer,
+    and the two exclusions that define 'manager' (no settings:write /
+    billing:write) actually hold."""
+    owner, manager, staff, cashier = (
         set(ROLE_MATRIX["owner"]),
         set(ROLE_MATRIX["manager"]),
         set(ROLE_MATRIX["staff"]),
+        set(ROLE_MATRIX["cashier"]),
     )
     assert staff <= manager <= owner
+    assert cashier == staff
+    assert cashier <= manager <= owner
     assert "settings:write" in owner and "settings:write" not in manager
     assert "billing:write" in owner and "billing:write" not in manager
     assert "settings:write" not in staff
+    assert "settings:write" not in cashier
+    assert "pos:override" not in cashier

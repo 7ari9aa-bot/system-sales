@@ -49,7 +49,9 @@ export default function TeamRolesSection() {
             <SettingRow
               key={role.code}
               label={t(`members.role.${role.code}`)}
-              desc={role.description || role.code}
+              desc={t(`members.role.desc.${role.code}`, {
+                _fallback: role.description || role.code,
+              })}
               last={index === matrix.roles.length - 1}
             >
               <span className="text-[12px] font-medium tabular-nums text-muted-foreground">
