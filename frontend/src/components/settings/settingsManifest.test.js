@@ -109,6 +109,9 @@ describe("settings manifest", () => {
       ...SETTINGS_GROUP_KEYS,
       ...ACCOUNT_PAGE_ITEMS.map((item) => item.labelKey),
       ...SETTINGS_SECTIONS.map((section) => section.labelKey),
+      // Plain sidebar items too, not only sections: the agents entry is an item, not a
+      // section, and its label must exist in both languages just the same.
+      ...SETTINGS_NAV_GROUPS.flatMap((group) => group.items.map((item) => item.labelKey)),
     ];
     const missing = labelKeys.filter((key) => !(key in en) || !(key in ar));
     expect(missing).toEqual([]);

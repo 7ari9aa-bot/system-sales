@@ -46,12 +46,23 @@ def test_every_key_in_the_preset_is_a_real_setting_with_a_valid_value() -> None:
 def test_the_preset_makes_the_till_take_cash_to_a_walk_in_and_never_on_account() -> None:
     p = PRESETS[NAME]
     assert p["pos.take_payments"] is True
-    assert p["pos.require_customer"] is False
-    assert p["pos.allow_sale_on_account"] is False
+    # A walk-in shop never sells on account and never needs a customer on the sale. Both are
+    # the platform defaults, so the preset does not list them — but the shop the owner gets
+    # after applying it must still behave that way.
+    assert REGISTRY["pos.require_customer"].default is False
+    assert REGISTRY["pos.allow_sale_on_account"].default is False
 
 
-def test_the_preset_switches_off_batches_serials_locations_and_quality_hold() -> None:
-    p = PRESETS[NAME]
+@pytest.mark.asyncio
+async def test_the_preset_switches_off_batches_serials_locations_and_quality_hold(
+    db, tenant_ctx
+) -> None:
+    """The shop the owner gets after applying it: no batches, no serials, no shelf locations,
+    no quality hold, no auto-reserve, nothing centralised. Only auto-reserve is a key the
+    preset itself sets (it differs from the default); the rest are the platform defaults the
+    preset used to pin — the effective behaviour is the same either way."""
+    svc = SettingsService(db, tenant_ctx.tenant_id)
+    await svc.apply_preset(NAME, user_id=tenant_ctx.user.id, permissions=OWNER)
     for key in (
         "capability.serial_tracking",
         "capability.lot_expiry",
@@ -61,14 +72,21 @@ def test_the_preset_switches_off_batches_serials_locations_and_quality_hold() ->
         "inventory.auto_reserve",
         "purchasing.centralized",
     ):
-        assert p[key] is False, key
+        assert (await svc.resolve(key)).value is False, key
 
 
-def test_the_preset_keeps_the_low_stock_alert_and_the_size_colour_matrix_on() -> None:
-    p = PRESETS[NAME]
-    assert p["notifications.low_stock_alert"] is True
-    assert p["capability.variant_matrix"] is True
-    assert p["inventory.stocktake_approval_required"] is True
+@pytest.mark.asyncio
+async def test_the_preset_keeps_the_low_stock_alert_and_the_size_colour_matrix_on(
+    db, tenant_ctx
+) -> None:
+    """The shop the owner gets after applying it: the low-stock alert stays on, the size×colour
+    matrix is on, stocktakes still need approval. Only the matrix is a key the preset itself
+    sets (it differs from the default); the other two are the platform defaults."""
+    svc = SettingsService(db, tenant_ctx.tenant_id)
+    await svc.apply_preset(NAME, user_id=tenant_ctx.user.id, permissions=OWNER)
+    assert (await svc.resolve("notifications.low_stock_alert")).value is True
+    assert (await svc.resolve("capability.variant_matrix")).value is True
+    assert (await svc.resolve("inventory.stocktake_approval_required")).value is True
 
 
 def test_the_preset_hides_transfers_online_allocation_and_units_of_measure() -> None:
@@ -194,7 +212,28 @@ async def test_the_apply_route_applies_it_and_refuses_a_cashier(db, tenant_ctx) 
     assert ok.json()["applied_count"] == len(PRESETS[NAME])
 
 
+# The preset holds exactly the nine keys that change anything against the registry defaults.
+# The other twenty-one keys the old preset listed pinned the platform default exactly, so
+# applying them wrote rows that changed nothing; the owner was told "30 settings" for nine
+# real changes. See _OLD_APPAREL_VALUES below: a fresh shop that applies this trimmed preset
+# ends up with exactly the same effective settings as one that applied the old thirty-key one.
 _EXPECTED = {
+    "business.vertical": "apparel",
+    "pos.take_payments": True,
+    "pos.settle_payment_methods": True,
+    "inventory.auto_reserve": False,
+    "inventory.show_warehouse_transfers": False,
+    "inventory.show_channel_allocation": False,
+    "inventory.show_units_of_measure": False,
+    "capability.variant_matrix": True,
+    "notifications.order_received": False,
+}
+
+
+# What the old thirty-key preset (physical_retail + apparel own values, merged) held, as the
+# contract for the equivalence test below. If this table is wrong, the equivalence test fails
+# against the OLD preset too — it is a copy of the values the audit verified key by key.
+_OLD_APPAREL_VALUES = {
     "business.type": "retail",
     "business.vertical": "apparel",
     "pos.take_payments": True,
@@ -234,3 +273,15 @@ def test_the_preset_holds_exactly_these_values_and_no_others() -> None:
     assert PRESETS[NAME] == _EXPECTED
     for key, value in PRESETS[NAME].items():
         assert type(value) is type(_EXPECTED[key]), key
+
+
+@pytest.mark.asyncio
+async def test_applying_the_trimmed_preset_matches_the_old_thirty_key_preset(
+    db, tenant_ctx
+) -> None:
+    """The trim must be behaviour-identical: a fresh shop that applies the nine-key preset ends
+    up with exactly the same effective settings on all thirty keys the old preset listed."""
+    svc = SettingsService(db, tenant_ctx.tenant_id)
+    await svc.apply_preset(NAME, user_id=tenant_ctx.user.id, permissions=OWNER)
+    for key, value in _OLD_APPAREL_VALUES.items():
+        assert (await svc.resolve(key)).value == value, key

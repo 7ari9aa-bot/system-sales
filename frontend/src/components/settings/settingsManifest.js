@@ -1,6 +1,7 @@
 import {
   BarChart3,
   Bell,
+  Bot,
   Boxes,
   Building2,
   Code2,
@@ -422,7 +423,19 @@ export const SETTINGS_NAV_GROUPS = [
   },
   {
     key: "settings.group.intelligence",
-    items: [byId("12"), byId("13"), byId("14"), byId("15"), byId("16"), byId("17")],
+    // Agent Settings is one page for both agents, not a twenty-first section: it sits right
+    // after the AI section as a plain sidebar item (Phase 1, D8), so the owner can reach it
+    // without knowing the address. The settings-system session absorbs it into the Center
+    // map proper; until then this item is the entry, and the AI console still links it too.
+    items: [
+      byId("12"),
+      byId("13"),
+      { to: "/settings/agents", icon: Bot, labelKey: "settings.ai.agents.title" },
+      byId("14"),
+      byId("15"),
+      byId("16"),
+      byId("17"),
+    ],
   },
   { key: "settings.group.advanced", items: [byId("18"), byId("19"), byId("20")] },
 ];
@@ -452,10 +465,6 @@ export const SETTINGS_UNLISTED_SCREENS = [
   {
     to: "/settings/all",
     why: "The unified editor that lists every key at once. It is a working screen, not a place in the map: the map's twenty sections are how a person is meant to arrive.",
-  },
-  {
-    to: "/settings/agents",
-    why: "Agent Settings is one page for both agents (identity, personality, voice, memory, behaviour, channels) that the later settings-system session will absorb into the Center map; until that session renumbers the map it stays reachable by address and from the AI console, not a twenty-first section.",
   },
 ];
 

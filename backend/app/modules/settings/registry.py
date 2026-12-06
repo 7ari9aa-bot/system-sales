@@ -429,6 +429,18 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         # Phase 8 wiring — keys read by their consumers but not yet listed.
         "print.barcode_format",  # pos/receipt_settings.py::receipt_settings
         "print.invoice_prefix",  # pos/receipt_settings.py::receipt_settings
+        # The eight generated `capability.*` keys: the capabilities reader resolves every one
+        # through `f"capability.{n}"` (settings/capabilities.py::shop_capabilities), so no
+        # literal ever appears in a reader and the guard test used to miss them. Each is an
+        # owner switch the runtime obeys (variant_matrix gates the size×colour matrix routes).
+        "capability.variant_matrix",  # settings/capabilities.py::capability_enabled
+        "capability.lot_expiry",  # settings/capabilities.py::capability_enabled
+        "capability.fefo_picking",  # settings/capabilities.py::capability_enabled
+        "capability.prescription_required",  # settings/capabilities.py::capability_enabled
+        "capability.modifiers",  # settings/capabilities.py::capability_enabled
+        "capability.recipe_bom",  # settings/capabilities.py::capability_enabled
+        "capability.serial_tracking",  # settings/capabilities.py::capability_enabled
+        "capability.weight_scale",  # settings/capabilities.py::capability_enabled
         "organization.fiscal_year_start_month",  # core/organization_settings.py
         "organization.brand_color",  # core/organization_settings.py
         "organization.default_language",  # core/organization_settings.py
