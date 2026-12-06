@@ -20,6 +20,9 @@ class SettingDefOut(BaseModel):
     min_value: float | None = None
     max_value: float | None = None
     max_length: int | None = None
+    # Which control the Settings Center renders: null = the one implied by ``type``;
+    # "color" = a colour picker plus the HEX text (``organization.brand_color``).
+    widget: str | None = None
     permission: str
     audit: bool
     # How a change reaches the runtime (§27): immediate, validated, approval_required.

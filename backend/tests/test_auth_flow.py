@@ -37,6 +37,7 @@ from app.modules.identity.service import (
     TenantService,
     UserService,
 )
+from app.modules.settings.service import SettingsService
 
 
 async def test_register_login_refresh_logout(db):
@@ -621,6 +622,11 @@ async def test_register_names_tenant_and_workspace_after_the_store(db):
     assert workspaces[0].name == "براند كوتون Main Workspace"
     assert workspaces[0].slug == "main"
     assert workspaces[0].owner_user_id == user.id
+    # The brand name starts as the store name: the brand-identity page reads
+    # business.trade_name, and a new shop used to open it to an empty field even
+    # though the store name was registered.
+    trade_name = await SettingsService(db, tenant.id).resolve("business.trade_name")
+    assert trade_name.value == "براند كوتون"
 
 
 async def test_register_slug_falls_back_when_the_store_name_has_no_latin_letters(db):

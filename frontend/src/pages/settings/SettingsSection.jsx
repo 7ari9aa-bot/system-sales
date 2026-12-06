@@ -14,10 +14,11 @@
  *   - direct save for ordinary keys, a change request for approval-required ones;
  *   - the "not active yet" mark on any key no code reads.
  */
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { AlertTriangle, RotateCcw, Save, ShieldAlert } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
+import { toast } from "@/components/ui/use-toast";
 import { api } from "@/lib/api";
 import SettingsShell, { SettingCard } from "@/components/settings/SettingsShell";
 import { SettingField } from "@/components/settings/SettingField";
@@ -227,6 +228,29 @@ function scopesOfferedBy(defs) {
   return [...offered].sort();
 }
 
+/**
+ * The toast title for a save outcome, or null when there is nothing to announce.
+ *
+ * The page already shows the outcome as an inline banner, but it sits below the tabs
+ * and reads as page furniture — a shop owner who pressed Save in the header missed it
+ * entirely on the brand-identity page. The toast is the confirmation that cannot be
+ * missed. Pure so the mapping is testable without a browser.
+ */
+export function saveToastForNotice(notice, isAr) {
+  switch (notice) {
+    case "saved":
+      return isAr ? "تم الحفظ" : "Saved";
+    case "saved_with_pending":
+      return isAr ? "تم الحفظ — والباقي بانتظار الموافقة" : "Saved — the rest awaits approval";
+    case "saved_request_failed":
+      return isAr ? "تم الحفظ — وتعذّر إرسال طلب التغيير" : "Saved — the change request failed";
+    case "change_request_submitted":
+      return isAr ? "تم إرسال طلب التغيير" : "Change request submitted";
+    default:
+      return null;
+  }
+}
+
 export default function SettingsSection({ section }) {
   const { page } = useParams();
   const { lang } = useI18n();
@@ -269,6 +293,23 @@ export default function SettingsSection({ section }) {
   // The preview panel renders the diff the server just confirmed, so it appears only while the
   // page has unsaved edits — exactly as /settings/all does.
   const showPreview = Boolean(s.preview) && s.dirty;
+
+  // The save confirmation as a toast, not only the inline banner: the banner sits below
+  // the tabs and reads as page furniture, so a save on this page looked like nothing
+  // happened. The guard keeps a repeated effect from toasting the same outcome twice,
+  // and resets when the notice clears so the next save announces again.
+  const lastToastedNotice = useRef("");
+  useEffect(() => {
+    if (!s.notice) {
+      lastToastedNotice.current = "";
+      return;
+    }
+    if (s.notice === lastToastedNotice.current) return;
+    const title = saveToastForNotice(s.notice, isAr);
+    if (!title) return;
+    lastToastedNotice.current = s.notice;
+    toast({ title, duration: 5000 });
+  }, [s.notice, isAr]);
 
   // A record screen is not configured here. Before this, the Center carried its own copy of the
   // supplier list, the purchase orders, the inbox, the reports and the run log — a second

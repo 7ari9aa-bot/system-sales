@@ -130,6 +130,7 @@ def _def_to_out(d: SettingDef) -> SettingDefOut:
         min_value=d.min_value,
         max_value=d.max_value,
         max_length=d.max_length,
+        widget=d.widget,
         permission=d.permission,
         audit=d.audit,
         apply_mode=d.apply_mode.value,

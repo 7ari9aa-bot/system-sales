@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 744,
-    "sha256": "c8458cedb9d577719a9daf53741db5df4e2368e383ea837a1133acf4ad6f357f",
+    "sha256": "76d6a487cab3460b8fb996f6f4a8de5370e00353ac23800e0d64fe1592bed68e",
     "typed_operations": 418
   },
   "spec": {
@@ -23236,6 +23236,17 @@
             "type": {
               "title": "Type",
               "type": "string"
+            },
+            "widget": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Widget"
             }
           },
           "required": [
