@@ -87,9 +87,14 @@ def reconcile_statements(*, tenant_id: uuid.UUID | None = None) -> list[tuple[st
     scope = " AND s.tenant_id = :tid" if tenant_id is not None else ""
     if tenant_id is not None:
         params["tid"] = str(tenant_id)
+    # The tenants join is the FK in SQL form: a subscription whose tenant is
+    # gone (a test purge that disabled FK checks, never a production delete)
+    # must not make the INSERT write an inclusion for a tenant that does not
+    # exist — that is a crash-looping deploy, the 0316/0515 failure class.
     live = (
         "SELECT DISTINCT s.tenant_id, s.plan_id, p.code AS plan_code "
         "FROM subscriptions s JOIN plans p ON p.id = s.plan_id "
+        "JOIN tenants t ON t.id = s.tenant_id "
         f"WHERE s.status = ANY(:live){scope}"
     )
     delete = (
