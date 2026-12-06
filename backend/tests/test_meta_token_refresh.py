@@ -83,6 +83,157 @@ async def test_page_token_is_reloaded_for_the_same_page() -> None:
     assert result == "new-page-token"
 
 
+async def test_a_refreshable_row_without_a_source_token_is_skipped_quietly(
+    monkeypatch, caplog
+) -> None:
+    """Pre-fix Instagram Login rows are refreshable with no source token to
+    exchange — the sweep used to log an error for each one on every pass,
+    forever. They are skipped quietly now (and new rows store
+    refreshable=False at connect time)."""
+    import logging
+
+    from app.modules.platform.services.secrets import IntegrationCredentialsService
+
+    now = datetime.now(UTC)
+    integration = Integration(provider="instagram", credentials={})
+    session = SimpleNamespace(flush=lambda: None)
+
+    async def flush():
+        return None
+
+    session.flush = flush
+    credentials = {
+        "api_key": "login-token",
+        "_meta": {
+            "refreshable": True,
+            "expires_at": (now + timedelta(days=2)).isoformat(),
+            "login": "instagram_login",
+        },
+    }
+
+    async def decrypt(_session, _integration):
+        return credentials.copy()
+
+    monkeypatch.setattr(IntegrationCredentialsService, "decrypt", decrypt)
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    settings.meta_app_id = "app-id"
+    settings.meta_app_secret = "app-secret"
+    monkeypatch.setattr("app.core.config.get_settings", lambda: settings)
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        raise AssertionError("a sourceless row must never reach Meta")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        with caplog.at_level(logging.DEBUG, logger="app.workers.meta_token_refresh"):
+            changed = await refresh.refresh_integration(session, integration, client)
+
+    assert changed is False
+    missing = [r for r in caplog.records if "missing_source" in r.getMessage()]
+    assert missing, "the skip is still observable in the logs"
+    assert all(r.levelno <= logging.DEBUG for r in missing)
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+
+
+async def test_a_failed_legacy_refresh_never_mirrors_the_fabricated_expiry(
+    monkeypatch,
+) -> None:
+    """Legacy WhatsApp rows predate expiry metadata, so enrollment invents
+    expires_at=now to make the row due once. That timestamp is not a fact
+    about the token — mirroring it reported token_state=expired for what
+    may be a valid permanent token. A failed attempt mirrors nothing (and
+    clears a stale mirror), so the row reports unknown."""
+    from app.modules.platform.services.secrets import IntegrationCredentialsService
+
+    now = datetime.now(UTC)
+    integration = Integration(
+        provider="whatsapp",
+        credentials={},
+        config={
+            "_connection": {
+                "verified_at": now.isoformat(),
+                # A bogus mirror from a previous run: it must be cleared.
+                "token_expires_at": (now - timedelta(days=1)).isoformat(),
+            }
+        },
+    )
+    session = SimpleNamespace(flush=lambda: None)
+
+    async def flush():
+        return None
+
+    session.flush = flush
+    credentials = {"access_token": "old-system-token"}
+
+    async def decrypt(_session, _integration):
+        return credentials.copy()
+
+    monkeypatch.setattr(IntegrationCredentialsService, "decrypt", decrypt)
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    settings.meta_app_id = "app-id"
+    settings.meta_app_secret = "app-secret"
+    settings.meta_whatsapp_config_id = "legacy-config"
+    monkeypatch.setattr("app.core.config.get_settings", lambda: settings)
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        # A refusal that is neither a dead grant nor transient: the generic
+        # failure path, where the legacy row is marked unsupported.
+        return httpx.Response(400, json={"error": {"code": 1, "message": "nope"}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        changed = await refresh.refresh_integration(session, integration, client)
+
+    assert changed is False
+    assert "token_expires_at" not in integration.config["_connection"]
+    saved = decrypt_credentials_dict(integration.credentials)
+    assert saved["_meta"]["legacy_unknown_expiry"] is True
+    assert saved["_meta"]["refreshable"] is False
+    assert saved["_meta"]["refresh_status"] == "unsupported_legacy_token"
+
+
+async def test_the_sweep_skips_int_valued_expiry_rows(monkeypatch) -> None:
+    """Pre-existing rows that stored raw expires_in seconds: parse says
+    "unknown", and _due requires a str, so the row can never become due —
+    the sweep must skip it without ever calling Meta (only a reconnect can
+    record a real expiry)."""
+    from app.modules.platform.services.secrets import IntegrationCredentialsService
+
+    now = datetime.now(UTC)
+    integration = Integration(provider="instagram", credentials={})
+    session = SimpleNamespace(flush=lambda: None)
+
+    async def flush():
+        return None
+
+    session.flush = flush
+    credentials = {
+        "api_key": "page-token",
+        "_meta": {
+            "refreshable": True,
+            # Raw seconds, not an ISO timestamp — due yesterday, in seconds.
+            "expires_at": int((now - timedelta(days=1)).timestamp()),
+            "source_access_token": "user-token",
+            "page_id": "page-1",
+        },
+    }
+
+    async def decrypt(_session, _integration):
+        return credentials.copy()
+
+    monkeypatch.setattr(IntegrationCredentialsService, "decrypt", decrypt)
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        raise AssertionError("an int-valued expiry must never reach Meta")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        changed = await refresh.refresh_integration(session, integration, client)
+
+    assert changed is False
+
+
 async def test_refresh_integration_rotates_whatsapp_credential(monkeypatch) -> None:
     from app.modules.platform.services.secrets import IntegrationCredentialsService
 

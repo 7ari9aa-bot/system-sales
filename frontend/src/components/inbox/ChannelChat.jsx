@@ -57,6 +57,7 @@ import { checkFile as checkChannelFile, mimeOf as mimeOfChannelFile } from "./ch
 import { uploadMedia } from "@/lib/inboxSend";
 import { ChoiceBody, ContactBody, DocumentBody, InteractiveBody, LocationBody, OrderBody, PhotoBody, StickerBody, UnsupportedBody, VideoBody } from "./whatsapp/MessageBodies";
 import { InstagramBubble } from "./instagram/InstagramBubble";
+import { friendlySendError } from "@/pages/settings/channels/channelHelpers";
 import { instagramQuoteText } from "./instagram/messageKind";
 import { instagramGroup } from "./instagram/igGroup";
 import IgAvatar from "@/components/instagram/IgAvatar";
@@ -90,6 +91,7 @@ export default function ChannelChat({
   t,
   onSend,
   onReact,
+  onRetryMessage,
   onListStateChange,
   pinnedCount = 0,
   onApprove,
@@ -121,6 +123,13 @@ export default function ChannelChat({
   const [attachError, setAttachError] = useState("");
   const [customer360Record, setCustomer360Record] = useState(null);
   const [waCustomer, setWaCustomer] = useState(null);
+
+  // One failed message's Retry button, wherever the row is drawn: the server
+  // only re-queues from `failed`, so a second press while one is in flight is
+  // refused instead of sending twice.
+  const handleRetryFailed = (msg) => {
+    if (onRetryMessage && conversation?.id) void onRetryMessage(conversation.id, msg.id);
+  };
 
   // The real customer record (email, spend, purchase block) is read only while
   // the WhatsApp contact panel is open, and never trusted past this chat.
@@ -587,10 +596,12 @@ export default function ChannelChat({
                 isMessenger={isMessenger}
                 isTelegram={isTelegram}
                 lang={lang}
+                t={t}
                 th={th}
                 conversation={conversation}
                 onReply={setReplyingTo}
                 onReact={onReact}
+                onRetry={onRetryMessage ? handleRetryFailed : undefined}
                 onOpenImage={setViewerId}
                 showSeen={isInstagram && m.status === "read" && m.id === lastSentId}
                 messengerRow={messengerRow}
@@ -599,6 +610,9 @@ export default function ChannelChat({
                 showSeenAvatar={isMessenger && m.id === messengerSeenId}
                 showIncomingAvatar={isMessenger && m.side !== "out" && (index === visibleMessages.length - 1 || visibleMessages[index + 1]?.side === "out")}
               />
+              {m.side === "out" && m.status === "failed" && !isMessenger && (
+                <FailedSendRow m={m} lang={lang} t={t} onRetry={onRetryMessage ? handleRetryFailed : undefined} />
+              )}
             </React.Fragment>
           );
         })}
@@ -1165,10 +1179,46 @@ export default function ChannelChat({
 }
 
 // Subcomponent: Message Bubble
+// A failed outbound message, shown the way Zendesk / Hi Marley show one: the
+// reason the send failed, in the merchant's language, with a Retry button —
+// not a silent red icon. The reason is the server's own text (provider
+// refusal, closed window, dead token); when it carries nothing, the generic
+// "Failed to send" stands in. Rendered under the bubble on every channel.
+function FailedSendRow({ m, lang, t, onRetry }) {
+  const ar = lang === "ar";
+  const rawReason = typeof m.error === "string" ? m.error.trim() : "";
+  // The visible line is a sentence the owner can act on, never the raw
+  // provider JSON the worker stored; the raw text stays in the title for
+  // support, and the tick's tooltip names the same friendly reason.
+  const reason = rawReason ? friendlySendError(rawReason, m.errorCode, ar) : "";
+  return (
+    <div data-testid="failed-send-row" className="flex justify-end">
+      <div className="mt-1 flex max-w-[85%] flex-wrap items-center justify-end gap-2 px-1 text-[11px]" dir="auto">
+        <span className="break-words text-[#e41e3f]" title={rawReason || undefined}>
+          {reason || t("inbox.messageFailed", ar ? "فشل الإرسال" : "Failed to send")}
+        </span>
+        {onRetry && (
+          <button
+            type="button"
+            data-testid="retry-send"
+            disabled={Boolean(m.retrying)}
+            onClick={() => { void onRetry(m); }}
+            className="font-medium text-primary underline disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {m.retrying
+              ? t("inbox.retryingSend", ar ? "جارٍ إعادة الإرسال…" : "Retrying…")
+              : t("inbox.retrySend", ar ? "إعادة الإرسال" : "Retry send")}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // One Messenger message. Its look follows messengerMessageShape: a photo, video or sticker stands
 // on the page with no bubble, a file is a card, a removed message is a grey line, a system line is
 // centred grey text, and text and audio sit in the blue or grey bubble.
-function MessengerBubble({ m, messengerRow, showSeenAvatar, showIncomingAvatar, messengerTheme, th, lang, conversation, onReply, onOpenImage, onReact }) {
+function MessengerBubble({ m, messengerRow, showSeenAvatar, showIncomingAvatar, messengerTheme, th, lang, t, conversation, onReply, onOpenImage, onReact, onRetry }) {
   // Messenger's hover row offers react, reply and copy. The reaction picker is the same six emoji
   // Messenger itself offers, because the Send API refuses any other.
   const [reactOpen, setReactOpen] = useState(false);
@@ -1320,7 +1370,7 @@ function MessengerBubble({ m, messengerRow, showSeenAvatar, showIncomingAvatar, 
         )}
       </div>
       {out && m.status === "failed" && (
-        <div className="mt-1 px-1 text-[11px] text-[#e41e3f]" dir="auto">{ar ? "لم يتم الإرسال" : "Not sent"}</div>
+        <FailedSendRow m={m} lang={lang} t={t} onRetry={onRetry} />
       )}
       {showSeenAvatar && (
         <span data-testid="messenger-seen-avatar" className="mt-1 inline-flex">
@@ -1331,7 +1381,7 @@ function MessengerBubble({ m, messengerRow, showSeenAvatar, showIncomingAvatar, 
   );
 }
 
-function Bubble({ m, showSeen = false, messengerRow = null, instagramRow = null, showSeenAvatar = false, messengerTheme = null, isApp: _isApp, isWhatsApp, isInstagram: _isInstagram, isMessenger, isTelegram, lang: _lang, th, conversation: _conversation, showIncomingAvatar: _showIncomingAvatar, onReply, onReact, onOpenImage }) {
+function Bubble({ m, showSeen = false, messengerRow = null, instagramRow = null, showSeenAvatar = false, messengerTheme = null, isApp: _isApp, isWhatsApp, isInstagram: _isInstagram, isMessenger, isTelegram, lang: _lang, t, th, conversation: _conversation, showIncomingAvatar: _showIncomingAvatar, onReply, onReact, onRetry, onOpenImage }) {
   const out = m.side === "out";
   const isAudio = m.mediaType === "audio" || String(m.text || "").startsWith("🎤");
   const mediaUrl = m.mediaUrl;
@@ -1357,7 +1407,7 @@ function Bubble({ m, showSeen = false, messengerRow = null, instagramRow = null,
       <div className="mt-1 flex items-center justify-end gap-1 text-[11px] text-[#667781]" dir="ltr">
         <span>{m.time}</span>
         <MessageSource m={m} lang={_lang} />
-        {out && <MessageStatus status={m.status} lang={_lang} />}
+        {out && <MessageStatus status={m.status} lang={_lang} error={m.error || null} errorCode={m.errorCode ?? null} />}
       </div>
     );
     const withCaption = (body, text = caption) => (
@@ -1437,7 +1487,7 @@ function Bubble({ m, showSeen = false, messengerRow = null, instagramRow = null,
   // Messenger: a gradient bubble, 18px corners that square to 4px where two bubbles of the same
   // group meet, the time alone (no ticks), and the reader's avatar under the last bubble they read.
   if (isMessenger) {
-    return <MessengerBubble m={m} messengerRow={messengerRow} showSeenAvatar={showSeenAvatar} showIncomingAvatar={_showIncomingAvatar} messengerTheme={messengerTheme} th={th} lang={_lang} conversation={_conversation} onReply={onReply} onOpenImage={onOpenImage} onReact={onReact && !m.unsaved ? (emoji) => { void onReact(_conversation.id, m.id, emoji, m.myReaction || ""); } : undefined} />;
+    return <MessengerBubble m={m} messengerRow={messengerRow} showSeenAvatar={showSeenAvatar} showIncomingAvatar={_showIncomingAvatar} messengerTheme={messengerTheme} th={th} lang={_lang} t={t} conversation={_conversation} onReply={onReply} onOpenImage={onOpenImage} onReact={onReact && !m.unsaved ? (emoji) => { void onReact(_conversation.id, m.id, emoji, m.myReaction || ""); } : undefined} onRetry={onRetry} />;
   }
 
 

@@ -16,6 +16,7 @@ from app.core.circuit_breaker import PROVIDER_WHATSAPP, get_breaker
 from app.core.config import get_settings
 from app.core.errors import ExternalProviderError
 from app.modules.conversations.gateway.base import (
+    ChannelAdapter,
     InboundMessage,
     OutboundMessage,
     ProviderCredentials,
@@ -74,7 +75,7 @@ def _restriction_detail(event: str, value: dict) -> str:
     return _short(info.get("violation_type")) if isinstance(info, dict) else ""
 
 
-class WhatsAppAdapter:
+class WhatsAppAdapter(ChannelAdapter):
     name = "whatsapp"
 
     # ---------- webhook auth ----------
@@ -124,26 +125,49 @@ class WhatsAppAdapter:
         phone number, so a batch can never write one merchant's message into
         another merchant's inbox.
         """
-        grouped: dict[str | None, list[dict]] = {}
-        for entry in payload.get("entry", []) or []:
+        grouped: dict[object, list[dict]] = {}
+        # The entry an account-level change came from: its id (and time) is
+        # the fallback resolve_template_account reads when the change names
+        # no phone number and no waba_info. Rebuilding the part as a bare
+        # {"changes": [...]} used to drop it, so an account-level-only
+        # delivery (template/quality/account update) was ACKed and then
+        # dropped as unplaceable. Each part keeps its first entry's id/time.
+        # Account-level changes are keyed per entry, never merged: two
+        # business accounts batched together must not collapse under the
+        # first entry's id and be filed under the wrong tenant.
+        origins: dict[object, dict] = {}
+        for index, entry in enumerate(payload.get("entry", []) or []):
             for change in entry.get("changes", []) or []:
                 value = change.get("value") or {}
                 metadata = value.get("metadata") or {}
                 phone_number_id = str(metadata.get("phone_number_id") or "").strip()
-                grouped.setdefault(phone_number_id or None, []).append(change)
+                if phone_number_id:
+                    key: object = phone_number_id
+                else:
+                    key = ("__account__", str(entry.get("id") or ""), index)
+                grouped.setdefault(key, []).append(change)
+                origins.setdefault(
+                    key,
+                    {"id": entry.get("id"), "time": entry.get("time")},
+                )
 
-        if len(grouped) == 1 and next(iter(grouped)) is not None:
-            return [(next(iter(grouped)), payload)]
+        if len(grouped) == 1 and isinstance(next(iter(grouped)), str):
+            return [(next(iter(grouped)), payload)]  # type: ignore[list-item]
 
         return [
             (
-                phone_number_id,
+                key if isinstance(key, str) else None,
                 {
-                    **{key: value for key, value in payload.items() if key != "entry"},
-                    "entry": [{"changes": changes}],
+                    **{k: value for k, value in payload.items() if k != "entry"},
+                    "entry": [
+                        {
+                            **{k: v for k, v in origins[key].items() if v is not None},
+                            "changes": changes,
+                        }
+                    ],
                 },
             )
-            for phone_number_id, changes in grouped.items()
+            for key, changes in grouped.items()
         ]
 
     #: Meta's field name for "a template's review state changed".

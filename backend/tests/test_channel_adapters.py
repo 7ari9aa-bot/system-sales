@@ -22,6 +22,7 @@ from app.core.errors import ExternalProviderError
 from app.modules.conversations.gateway import registry as gateway_registry
 from app.modules.conversations.gateway.base import OutboundMessage, ProviderCredentials
 from app.modules.conversations.gateway.email import email_adapter
+from app.modules.conversations.gateway.facebook import facebook_adapter
 from app.modules.conversations.gateway.instagram import instagram_adapter
 from app.modules.conversations.gateway.messenger import messenger_adapter
 from app.modules.conversations.gateway.registry import ADAPTERS
@@ -584,6 +585,7 @@ ALL_ADAPTERS = [
     messenger_adapter,
     instagram_adapter,
     telegram_adapter,
+    facebook_adapter,
     email_adapter,
     webchat_adapter,
 ]
@@ -649,6 +651,22 @@ _CANONICAL_INBOUND = {
             "from": {"first_name": "Sara"},
             "text": "مرحبا",
         },
+    },
+    # Facebook Page reuses Messenger's protocol verbatim (same entry shape,
+    # same endpoint) under its own provider name.
+    "facebook": {
+        "entry": [
+            {
+                "id": "PAGE-1",
+                "messaging": [
+                    {
+                        "sender": {"id": "PSID-1"},
+                        "recipient": {"id": "PAGE-1"},
+                        "message": {"mid": "mid.c1", "text": "مرحبا"},
+                    }
+                ],
+            }
+        ]
     },
     "email": {
         "from": "Alice <alice@example.test>",
@@ -719,6 +737,192 @@ def test_adapter_contract_resolves_a_tenant_key_from_the_canonical_payload(adapt
 
 
 @pytest.mark.parametrize("adapter", ALL_ADAPTERS, ids=ALL_ADAPTER_IDS)
+def test_adapter_contract_split_by_account_is_a_protocol_hook(adapter):
+    """Every adapter answers split_by_account; each part still normalizes.
+
+    The webhook router used to call this through getattr with a silent
+    fallback, so a missing hook filed every account's messages under the first
+    tenant. The hook is now on the ChannelAdapter protocol and the router
+    calls it directly — a missing implementation is a loud error, not a
+    silent mis-file. Single-account channels return [payload] unchanged.
+    """
+    parts = adapter.split_by_account(_CANONICAL_INBOUND[adapter.name])
+    assert isinstance(parts, list) and len(parts) >= 1
+    for part in parts:
+        assert isinstance(part, dict)
+        assert adapter.parse_inbound(part)
+
+
+def test_whatsapp_split_by_account_splits_a_two_number_batch():
+    """A batched Meta delivery naming two phone_number_ids splits per account,
+    so the router can tenant-resolve each part separately."""
+    payload = {
+        "entry": [
+            {
+                "changes": [
+                    {
+                        "value": {
+                            "metadata": {"phone_number_id": "PNID-ONE"},
+                            "contacts": [{"wa_id": "201000000001"}],
+                            "messages": [
+                                {
+                                    "id": "wamid.one",
+                                    "from": "201000000001",
+                                    "type": "text",
+                                    "text": {"body": "one"},
+                                }
+                            ],
+                        }
+                    }
+                ]
+            },
+            {
+                "changes": [
+                    {
+                        "value": {
+                            "metadata": {"phone_number_id": "PNID-TWO"},
+                            "contacts": [{"wa_id": "201000000002"}],
+                            "messages": [
+                                {
+                                    "id": "wamid.two",
+                                    "from": "201000000002",
+                                    "type": "text",
+                                    "text": {"body": "two"},
+                                }
+                            ],
+                        }
+                    }
+                ]
+            },
+        ]
+    }
+    parts = whatsapp_adapter.split_by_account(payload)
+    assert len(parts) == 2
+    bodies = sorted(msg.body for part in parts for msg in whatsapp_adapter.parse_inbound(part))
+    assert bodies == ["one", "two"]
+    keys = sorted(whatsapp_adapter.resolve_tenant_key(part) for part in parts)
+    assert keys == ["PNID-ONE", "PNID-TWO"]
+
+
+def test_whatsapp_split_keeps_the_entry_id_on_an_account_level_only_batch():
+    """An account-level-only delivery (template review state, no phone
+    number) used to come out of the split as {"changes": [...]} with no
+    entry id — resolve_template_account then had no fallback and the
+    delivery was ACKed and dropped. The part must keep the originating
+    entry's id (and time) so the account can still be placed."""
+    payload = {
+        "object": "whatsapp_business_account",
+        "entry": [
+            {
+                "id": "WABA-1",
+                "time": 1_700_000_000,
+                "changes": [
+                    {
+                        "field": "message_template_status_update",
+                        "value": {
+                            "event": "APPROVED",
+                            "message_template_name": "hello_world",
+                            "message_template_language": "en_US",
+                        },
+                    }
+                ],
+            },
+            {
+                "id": "WABA-2",
+                "time": 1_700_000_001,
+                "changes": [
+                    {
+                        "field": "account_update",
+                        "value": {"event": "ACCOUNT_RESTRICTION"},
+                    }
+                ],
+            },
+        ],
+    }
+    parts = whatsapp_adapter.split_by_account(payload)
+    assert len(parts) == 2
+    by_id = {part["entry"][0]["id"]: part for part in parts}
+    assert set(by_id) == {"WABA-1", "WABA-2"}
+    assert by_id["WABA-1"]["entry"][0]["time"] == 1_700_000_000
+    # Each part still resolves to its own business account — nothing is
+    # merged under the first entry's id, and nothing is dropped.
+    assert whatsapp_adapter.resolve_template_account(by_id["WABA-1"]) == "WABA-1"
+    assert whatsapp_adapter.resolve_template_account(by_id["WABA-2"]) == "WABA-2"
+
+
+def test_messenger_split_by_account_splits_a_two_page_batch():
+    """A batched delivery naming two Pages splits per Page, so the router
+    can tenant-resolve each part separately (the multi-account override at
+    messenger.py:118 was never exercised in splitting mode)."""
+    payload = {
+        "entry": [
+            {
+                "id": "PAGE-1",
+                "messaging": [
+                    {
+                        "sender": {"id": "PSID-1"},
+                        "recipient": {"id": "PAGE-1"},
+                        "message": {"mid": "mid.one", "text": "one"},
+                    }
+                ],
+            },
+            {
+                "id": "PAGE-2",
+                "messaging": [
+                    {
+                        "sender": {"id": "PSID-2"},
+                        "recipient": {"id": "PAGE-2"},
+                        "message": {"mid": "mid.two", "text": "two"},
+                    }
+                ],
+            },
+        ]
+    }
+    parts = messenger_adapter.split_by_account(payload)
+    assert len(parts) == 2
+    bodies = sorted(msg.body for part in parts for msg in messenger_adapter.parse_inbound(part))
+    assert bodies == ["one", "two"]
+    keys = sorted(messenger_adapter.resolve_tenant_key(part) for part in parts)
+    assert keys == ["PAGE-1", "PAGE-2"]
+
+
+def test_instagram_split_by_account_splits_a_two_account_batch():
+    """A batched delivery naming two Instagram accounts splits per account
+    (the multi-account override at instagram.py:341 was never exercised in
+    splitting mode)."""
+    payload = {
+        "entry": [
+            {
+                "id": "IG-1",
+                "messaging": [
+                    {
+                        "sender": {"id": "IG-USER-1"},
+                        "recipient": {"id": "IG-1"},
+                        "message": {"mid": "mid.one", "text": "one"},
+                    }
+                ],
+            },
+            {
+                "id": "IG-2",
+                "messaging": [
+                    {
+                        "sender": {"id": "IG-USER-2"},
+                        "recipient": {"id": "IG-2"},
+                        "message": {"mid": "mid.two", "text": "two"},
+                    }
+                ],
+            },
+        ]
+    }
+    parts = instagram_adapter.split_by_account(payload)
+    assert len(parts) == 2
+    bodies = sorted(msg.body for part in parts for msg in instagram_adapter.parse_inbound(part))
+    assert bodies == ["one", "two"]
+    accounts = sorted(instagram_adapter.account_ids(part)[0] for part in parts)
+    assert accounts == ["IG-1", "IG-2"]
+
+
+@pytest.mark.parametrize("adapter", ALL_ADAPTERS, ids=ALL_ADAPTER_IDS)
 def test_adapter_contract_no_handshake_for_unconfigured_channels(adapter):
     """With nothing configured, the GET handshake verifies NOTHING — None."""
     assert adapter.verify_request({}) is None
@@ -766,6 +970,7 @@ async def test_adapter_contract_send_returns_a_provider_id_string():
         "messenger": ProviderCredentials(config={"api_key": "PAGE-TOKEN"}),
         "instagram": ProviderCredentials(config={"api_key": "IG-TOKEN", "account_id": "IG-1"}),
         "telegram": ProviderCredentials(config={"bot_token": "BOT"}),
+        "facebook": ProviderCredentials(config={"api_key": "PAGE-TOKEN"}),
         "email": ProviderCredentials(config={"api_key": "ESP-KEY"}),
         "webchat": ProviderCredentials(config={}),
     }
@@ -774,6 +979,7 @@ async def test_adapter_contract_send_returns_a_provider_id_string():
         "messenger": "mid.out1",
         "instagram": "mid.out1",
         "telegram": "77",
+        "facebook": "mid.out1",
         "email": "sg-out-1",
         "webchat": None,  # local id — asserted by type only
     }

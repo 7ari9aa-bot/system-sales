@@ -21,4 +21,9 @@ describe("the channel list carries the Facebook permissions a connection lacks",
     const fb = facebook([row({ status: "active", credentials_verified: false, webhook_status: "receiving" })]);
     expect(fb).toMatchObject({ integrationId: "i1", connected: false, webhookStatus: "receiving", credentialsVerified: false });
   });
+  it("carries the provider token expiry state through for the settings screen", () => {
+    const fb = facebook([row({ token_expires_at: "2026-12-20T00:00:00Z", token_state: "expiring_soon" })]);
+    expect(fb).toMatchObject({ tokenExpiresAt: "2026-12-20T00:00:00Z", tokenState: "expiring_soon" });
+    expect(facebook([row()])).toMatchObject({ tokenExpiresAt: null, tokenState: "unknown" });
+  });
 });

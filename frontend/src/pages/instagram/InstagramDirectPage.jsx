@@ -163,7 +163,7 @@ export default function InstagramDirectPage({ folder: routeFolder = "primary" })
 
 function InstagramThread({ data, onBack }) {
   const navigate = useNavigate();
-  const { channel, lang, t, current, pendingApproval, loadingMessages, loadingOlderMessages, messageCursor, loadOlderMessages, messagesError, activeChannel, setMessageRetryAttempt, sending, pendingDecision, handleSend, handleReact, changeListState, decideApproval } = data;
+  const { channel, lang, t, current, pendingApproval, loadingMessages, loadingOlderMessages, messageCursor, loadOlderMessages, messagesError, activeChannel, setMessageRetryAttempt, sending, pendingDecision, handleSend, handleReact, handleRetryMessage, changeListState, decideApproval } = data;
   return (
     <ChannelChat
       channel={channel}
@@ -184,6 +184,7 @@ function InstagramThread({ data, onBack }) {
       t={t}
       onSend={handleSend}
       onReact={handleReact}
+      onRetryMessage={handleRetryMessage}
       onListStateChange={changeListState}
       onApprove={() => decideApproval(pendingApproval, "APPROVED")}
       onDecline={() => decideApproval(pendingApproval, "REJECTED")}

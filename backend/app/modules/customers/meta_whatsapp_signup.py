@@ -843,6 +843,12 @@ async def whatsapp_signup_complete(
         # The clock Meta's 24-hour sync window runs from (contacts + history requests must be
         # sent inside it), recorded once at the moment the number proved it runs both ways.
         integration_config["coexistence_verified_at"] = verified_at
+    # Mirror the token expiry to plaintext _connection metadata so the status
+    # endpoints can show it without decrypting on every read (see
+    # app.core.meta_tokens.mirror_token_expiry).
+    from app.core.meta_tokens import mirror_token_expiry
+
+    integration_config = mirror_token_expiry(integration_config, token_expires_at)
     secrets_to_store = {"access_token": token}
     secrets_to_store["_meta"] = {
         "expires_at": token_expires_at,

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import logging
+import re
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
@@ -56,6 +58,40 @@ logger = logging.getLogger(__name__)
 _FILE_CHANNELS = ("whatsapp", "instagram", "messenger", "telegram")
 
 router = APIRouter(tags=["inbox"])
+
+
+#: The provider error code inside a stored send failure, e.g.
+#: ``whatsapp send failed: 400 {"error": {"code": 131030, ...}}``.
+_ERROR_CODE_RE = re.compile(r'"code"\s*:\s*(-?\d+)')
+
+
+def _send_error_code(error: str | None) -> int | None:
+    """The Meta/provider error code buried in a stored send failure, or None.
+
+    There is no ``error_code`` column — the worker stores ``str(exc)[:500]``,
+    and the adapter's exception already embeds the provider's JSON body, so
+    the code is recovered from the text at read time. The frontend maps the
+    code to a sentence the owner can act on (friendlySendError); without it
+    the bubble could only print the raw JSON. A failure the server wrote
+    itself ("blocked by messaging policy: ...") carries no code and answers
+    None — its text is already human-readable.
+    """
+    if not isinstance(error, str) or not error:
+        return None
+    tail = error[error.find("{") :]
+    if tail.startswith("{"):
+        try:
+            body = json.loads(tail)
+        except ValueError:
+            body = None
+        if isinstance(body, dict):
+            nested = body.get("error")
+            if isinstance(nested, dict) and isinstance(nested.get("code"), int):
+                return nested["code"]
+            if isinstance(body.get("code"), int):
+                return body["code"]
+    match = _ERROR_CODE_RE.search(error)
+    return int(match.group(1)) if match else None
 
 
 async def _allowed_channels(ctx: TenantContext) -> set[str] | None:
@@ -295,6 +331,15 @@ def _present_messages(rows, media_urls: dict, outside_page: dict | None = None) 
                 "content_type": m.content_type,
                 "card": None if m.deleted else _present_card(m),
                 "status": m.status,
+                # Why this send failed (provider refusal, closed window, dead
+                # token). The bubble shows it with a Retry button; without the
+                # field the frontend could only draw a silent red icon.
+                "error": None if m.deleted else m.error,
+                # The provider's numeric error code (131030, 190, ...) recovered
+                # from the stored failure text — the frontend maps it to a
+                # sentence the owner can act on. None for failures the server
+                # wrote itself, whose text is already human-readable.
+                "error_code": None if m.deleted else _send_error_code(m.error),
                 "edited": bool(m.edited),
                 "deleted": bool(m.deleted),
                 "created_at": m.created_at.isoformat(),
@@ -688,6 +733,39 @@ async def send_message(
     )
     if media is not None:
         await OutboundMediaService.attach(ctx.session, media, message)
+    await add_outbox_event(
+        ctx.session,
+        aggregate_type="message",
+        aggregate_id=message.id,
+        event_type="message.outbound",
+        tenant_id=ctx.tenant_id,
+        payload={"message_id": str(message.id), "conversation_id": str(conversation_id)},
+    )
+    return {"id": str(message.id), "status": message.status}
+
+
+@router.post("/conversations/{conversation_id}/messages/{message_id}/retry")
+async def retry_message(
+    conversation_id: uuid.UUID,
+    message_id: uuid.UUID,
+    ctx: TenantContext = Depends(require_permission("conversations:write")),
+):
+    """Re-send a message that failed — the same authorization as sending.
+
+    Only from ``failed`` (the service's conditional claim refuses anything
+    else, so a second retry while one is in flight is a 409, never a second
+    send). The message is re-queued and a fresh ``message.outbound`` event is
+    staged in the same transaction, so "row re-queued + work queued" is
+    atomic; the worker's QUEUED→SENDING claim is what actually sends it.
+    """
+    from app.core.events.writer import add_outbox_event
+
+    conversation = await ConversationService.get(ctx.session, ctx.tenant_id, conversation_id)
+    await _ensure_channel_access(ctx, conversation)
+    await _ensure_channel_send(ctx, conversation)
+    message = await ConversationService.retry_failed_message(
+        ctx.session, ctx.tenant_id, conversation_id, message_id
+    )
     await add_outbox_event(
         ctx.session,
         aggregate_type="message",

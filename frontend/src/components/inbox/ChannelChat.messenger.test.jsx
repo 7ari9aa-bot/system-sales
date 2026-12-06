@@ -177,11 +177,13 @@ describe("ChannelChat on Messenger", () => {
     expect(html).not.toContain('data-testid="messenger-photo"');
   });
 
-  test("a message that failed to send shows a red mark and says so, with no fake retry", () => {
-    const html = render([msg("m1", { text: "hi", side: "out", status: "failed" })]);
+  test("a message that failed to send shows a red mark and its reason, and no retry button when none is wired", () => {
+    const html = render([msg("m1", { text: "hi", side: "out", status: "failed", error: "Meta refused the message" })]);
     expect(html).toContain('data-testid="messenger-failed"');
-    expect(html).toContain("لم يتم الإرسال");
-    expect(html).not.toContain("messenger-retry");
+    expect(html).toContain("Meta refused the message");
+    // This render wires no retry handler, so the row never pretends a retry
+    // exists when there is nothing to call.
+    expect(html).not.toContain('data-testid="retry-send"');
   });
 
   test("a message that was sent has no failure mark", () => {

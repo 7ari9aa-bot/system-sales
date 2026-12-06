@@ -1008,6 +1008,14 @@ async def _connect_page(
         **verified.identity_config,
         "_connection": connection_meta,
     }
+    # Mirror the token expiry to plaintext _connection metadata so the status
+    # endpoints can show it without decrypting on every read (see
+    # app.core.meta_tokens.mirror_token_expiry).
+    from app.core.meta_tokens import mirror_token_expiry
+
+    integration_config = mirror_token_expiry(
+        integration_config, credentials.get("_meta", {}).get("expires_at")
+    )
     encrypted = encrypt_credentials_dict(credentials)
     try:
         if existing is None:

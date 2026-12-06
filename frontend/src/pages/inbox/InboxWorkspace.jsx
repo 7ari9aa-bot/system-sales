@@ -28,6 +28,7 @@ export default function InboxWorkspace({ embedded = false }) {
     filter,
     finishChatListResize,
     handleReact,
+    handleRetryMessage,
     handleResizeKeyDown,
     handleResizePointerDown,
     handleResizePointerMove,
@@ -355,6 +356,7 @@ export default function InboxWorkspace({ embedded = false }) {
           t={t}
           onSend={handleSend}
           onReact={handleReact}
+          onRetryMessage={handleRetryMessage}
           onListStateChange={changeListState}
           pinnedCount={isWhatsApp ? conversations.filter((row) => row.pinnedAt && !row.archivedAt).length : 0}
           onApprove={() => decideApproval(pendingApproval, "APPROVED")}

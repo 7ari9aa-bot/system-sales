@@ -37,4 +37,34 @@ describe("ChannelChat on WhatsApp", () => {
   test("the viewer is closed until a photo is opened", () => {
     expect(render([msg("m1", { mediaType: "image", mediaUrl: "https://x/a.jpg" })])).not.toContain('data-testid="image-viewer"');
   });
+
+  test("a failed outbound message shows the reason and a retry button", () => {
+    const html = render(
+      [msg("m1", { text: "hello", side: "out", status: "failed", error: "blocked by messaging policy" })],
+      { onRetryMessage() {} },
+    );
+    expect(html).toContain('data-testid="failed-send-row"');
+    expect(html).toContain("blocked by messaging policy");
+    expect(html).toContain('data-testid="retry-send"');
+  });
+
+  test("a failed message without a reason still says it failed, and a sent one shows no failure row", () => {
+    const failed = render([msg("m1", { text: "hello", side: "out", status: "failed" })], { onRetryMessage() {} });
+    expect(failed).toContain('data-testid="failed-send-row"');
+    expect(failed).toContain("فشل الإرسال");
+    expect(render([msg("m1", { text: "hello", side: "out", status: "sent" })])).not.toContain('data-testid="failed-send-row"');
+  });
+
+  test("a raw provider refusal shows the friendly sentence, with the raw text only in the title", () => {
+    const raw = 'whatsapp send failed: 400 {"error": {"message": "(#131030) Recipient has not messaged", "code": 131030}}';
+    const html = render(
+      [msg("m1", { text: "hello", side: "out", status: "failed", error: raw, errorCode: 131030 })],
+      { onRetryMessage() {} },
+    );
+    expect(html).toContain("العميل لم يراسلك منذ أكثر من ٢٤ ساعة — أرسل قالبًا معتمدًا");
+    const visible = html.match(/<span class="break-words text-\[#e41e3f\]"[^>]*>([^<]+)<\/span>/);
+    expect(visible).not.toBeNull();
+    expect(visible[1]).toBe("العميل لم يراسلك منذ أكثر من ٢٤ ساعة — أرسل قالبًا معتمدًا");
+    expect(html).toContain("131030"); // kept in the title attribute, for support
+  });
 });

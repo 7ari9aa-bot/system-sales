@@ -34,6 +34,19 @@ describe("MessageStatus", () => {
     expect(html).toContain("فشل الإرسال");
   });
 
+  test("a failed message names its reason on hover", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(MessageStatus, { status: "failed", lang: "en", error: "blocked by messaging policy" })
+    );
+    expect(html).toContain("Failed to send: blocked by messaging policy");
+  });
+
+  test("a failed message without a reason keeps the plain label", () => {
+    const html = render("failed", "en");
+    expect(html).toContain('title="Failed to send"');
+    expect(html).not.toContain("Failed to send:");
+  });
+
   test("a queued message is not drawn as a tick", () => {
     const html = render("queued", "en");
     expect(html).toContain('data-status="queued"');

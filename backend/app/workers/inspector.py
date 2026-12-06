@@ -52,17 +52,18 @@ def _describe_entry(entry_id: str, fields: dict[str, Any]) -> dict[str, Any]:
 
     A real entry is rebuilt with ``deserialize()``, so the inspector never
     re-derives the envelope's field names by hand — and ``id`` is the ENVELOPE
-    id, not the per-XADD bus uuid ``fields["id"]`` happens to hold. A row
-    written before the envelope existed (there are such rows in production
-    ``outbox_events``) cannot be deserialized; it is reported from its raw
-    fields rather than raising, so the inspector still shows what is stuck.
-    ``envelope`` tells the operator which shape they are looking at.
+    id, not the per-XADD bus uuid ``fields["transport_id"]`` happens to hold.
+    A row written before the envelope existed (there are such rows in
+    production ``outbox_events``) cannot be deserialized; it is reported from
+    its raw fields rather than raising, so the inspector still shows what is
+    stuck. ``envelope`` tells the operator which shape they are looking at.
     """
     payload = _loads(fields.get("payload"))
     meta = _loads(fields.get("meta"))
     item: dict[str, Any] = {
         "entry_id": entry_id,
-        "id": _text(fields.get("id"), entry_id),
+        # Pre-rename entries carry "id" instead of "transport_id".
+        "id": _text(fields.get("transport_id", fields.get("id")), entry_id),
         "payload": payload,
         "meta": meta,
         "envelope": False,

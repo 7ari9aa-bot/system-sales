@@ -17,6 +17,7 @@ import {
   ATTENTION_STATES,
   CONNECTION_FIELDS,
   connectingHint,
+  tokenExpiryRelative,
 } from "@/pages/settings/channels/channelHelpers";
 
 export default function ChannelsView({ s }) {
@@ -131,6 +132,20 @@ export default function ChannelsView({ s }) {
                       </div>
                       <div className="text-[12px] text-muted-foreground">{status}</div>
                       {displayName && displayName !== localizedChannelName && <div className="text-[11px] text-muted-foreground">{displayName}</div>}
+                      {/* A dying provider token is the one failure the owner can
+                          still prevent: Meta's long-lived tokens last ~60 days,
+                          and the first sign used to be a failed send. */}
+                      {(channel.tokenState === "expiring_soon" || channel.tokenState === "expired") && (
+                        <div
+                          data-testid={`token-expiry-${channel.id}`}
+                          className={`mt-1 text-[11px] font-medium ${channel.tokenState === "expired" ? "text-destructive" : "text-amber-700"}`}
+                        >
+                          {channel.tokenState === "expired"
+                            ? t("channels.tokenExpired")
+                            : t("channels.tokenExpiringSoon")}
+                          {channel.tokenExpiresAt && ` · ${tokenExpiryRelative(channel.tokenExpiresAt, isAr)} (${new Intl.DateTimeFormat(isAr ? "ar-EG" : "en", { dateStyle: "medium" }).format(new Date(channel.tokenExpiresAt))})`}
+                        </div>
+                      )}
                       <FacebookRelinkNotice channel={channel} isAr={isAr} />
                       <ChannelDiagnostics channel={channel} isAr={isAr} />
                       {channel.integrationId && (

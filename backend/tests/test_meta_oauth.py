@@ -428,6 +428,9 @@ async def test_business_login_uses_expiring_system_user_refresh_contract(
     assert stored["_meta"]["source_access_token"] == LONG_LIVED_TOKEN
     assert stored["_meta"]["page_id"] == PAGE_ID  # the Page that owns the IG account
     assert stored["_meta"]["expires_at"]
+    # The mirror call site (meta_oauth.py): the same ISO timestamp is
+    # stamped to plaintext _connection metadata for the status endpoints.
+    assert row.config["_connection"]["token_expires_at"] == stored["_meta"]["expires_at"]
 
 
 async def test_callback_connects_instagram_via_the_ig_account(

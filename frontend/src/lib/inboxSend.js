@@ -147,3 +147,19 @@ export async function sendReaction(conversationId, messageId, emoji, { api = def
     return { ok: false, error: e?.message || "Could not send the reaction." };
   }
 }
+
+/** Re-send a message that failed. The server only re-queues from `failed`,
+ *  and its conditional claim makes a second retry while one is in flight a
+ *  409 instead of a second send — so pressing Retry twice cannot duplicate.
+ *  @returns {Promise<{ok: true, message: object|null} | {ok: false, error: string}>} */
+export async function retryMessage(conversationId, messageId, { api = defaultApi } = {}) {
+  try {
+    const message = await api(`/conversations/${conversationId}/messages/${messageId}/retry`, {
+      method: "POST",
+      body: {},
+    });
+    return { ok: true, message: message ?? null };
+  } catch (e) {
+    return { ok: false, error: e?.message || "Could not retry the message." };
+  }
+}

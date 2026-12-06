@@ -61,7 +61,13 @@ class RedisStreamsBus:
         entry_id = await self._client.xadd(
             stream,
             {
-                "id": str(uuid.uuid4()),
+                # The transport id is NOT an event id: it is a fresh uuid per
+                # XADD, minted only so a stream entry has a stable handle.
+                # It used to be called "id", which made every audit re-find
+                # the C4 dedupe bug (dedupe keys on a per-publish random id).
+                # The stable dedupe key is meta["outbox_id"]; readers take
+                # this field only as the last-resort Event.id fallback.
+                "transport_id": str(uuid.uuid4()),
                 "ts": str(time.time()),
                 "payload": json.dumps(payload, default=str),
                 "meta": json.dumps(meta or {}, default=str),
@@ -100,7 +106,10 @@ class RedisStreamsBus:
             for stream_name, entries in resp or []:
                 for entry_id, fields in entries:
                     yield Event(
-                        id=fields.get("id", entry_id),
+                        # Entries written by a pre-rename relay still carry
+                        # "id"; the fallback keeps a mixed-version deploy
+                        # reading them instead of dropping to the entry id.
+                        id=fields.get("transport_id", fields.get("id", entry_id)),
                         stream=stream_name,
                         payload=json.loads(fields.get("payload", "{}")),
                         meta=json.loads(fields.get("meta", "{}")),
@@ -141,7 +150,7 @@ class RedisStreamsBus:
         for entry_id, fields in entries or []:
             events.append(
                 Event(
-                    id=fields.get("id", entry_id),
+                    id=fields.get("transport_id", fields.get("id", entry_id)),
                     stream=stream,
                     payload=json.loads(fields.get("payload", "{}")),
                     meta=json.loads(fields.get("meta", "{}")),

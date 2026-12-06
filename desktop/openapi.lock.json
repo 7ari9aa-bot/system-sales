@@ -1,7 +1,7 @@
 {
   "measured": {
-    "operations": 741,
-    "sha256": "23b30bac76bae97a123660be16f84682c55ac5eedaa49f579098a8559973a6a4",
+    "operations": 742,
+    "sha256": "d35c619897740021d05d3814c49abb1b433a92c972d6d1daaf8922ba04d9725b",
     "typed_operations": 416
   },
   "spec": {
@@ -45047,6 +45047,122 @@
             }
           },
           "summary": "React To Message",
+          "tags": [
+            "inbox"
+          ]
+        }
+      },
+      "/api/v1/conversations/{conversation_id}/messages/{message_id}/retry": {
+        "post": {
+          "description": "Re-send a message that failed — the same authorization as sending.\n\nOnly from ``failed`` (the service's conditional claim refuses anything\nelse, so a second retry while one is in flight is a 409, never a second\nsend). The message is re-queued and a fresh ``message.outbound`` event is\nstaged in the same transaction, so \"row re-queued + work queued\" is\natomic; the worker's QUEUED→SENDING claim is what actually sends it.",
+          "operationId": "retry_message_api_v1_conversations__conversation_id__messages__message_id__retry_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "conversation_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Conversation Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "path",
+              "name": "message_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Message Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Retry Message",
           "tags": [
             "inbox"
           ]

@@ -28,6 +28,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import DomainError, ExternalProviderError, ValidationError
+from app.core.meta_tokens import mirror_token_expiry, token_expiry
 from app.core.secrets import encrypt_credentials_dict
 from app.modules.platform.models import Integration
 
@@ -202,8 +203,18 @@ async def exchange_and_connect(
         # otherwise would make the Page flows act on an id that does not exist.
         "login": LOGIN_MARKER,
         "_meta": {
-            "expires_at": account["expires_in"],
-            "refreshable": True,
+            # An ISO timestamp like every other Meta flow: the raw seconds
+            # used to be stored here, which no reader could place on a clock
+            # (the refresh sweep silently never treated these tokens as due).
+            "expires_at": token_expiry(account["expires_in"]),
+            # NOT refreshable: the sweep refreshes by exchanging a stored
+            # source token and re-minting the Page token, and this flow
+            # stores neither — there is no Page (see above) and the login
+            # token itself is the credential, not a source token to
+            # exchange. Marking it refreshable only bought an error log on
+            # every sweep ("missing_source") for a token the worker can
+            # never renew; when it expires the owner reconnects.
+            "refreshable": False,
             "login": LOGIN_MARKER,
         },
     }
@@ -215,6 +226,11 @@ async def exchange_and_connect(
         "login": LOGIN_MARKER,
     }
     integration_config = {**config, "_connection": connection_meta}
+    # Mirror the token expiry to plaintext _connection metadata so the status
+    # endpoints can show it without decrypting on every read.
+    integration_config = mirror_token_expiry(
+        integration_config, credentials.get("_meta", {}).get("expires_at")
+    )
     encrypted = encrypt_credentials_dict(credentials)
     try:
         if existing is None:

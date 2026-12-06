@@ -255,13 +255,20 @@ class MessageWorker(StreamWorker):
     async def handle(self, event: Event) -> None:
         # Read the event through the §19 envelope's read half (finding 2): the
         # type and tenant claim come from the envelope, never hand-parsed from
-        # payload/meta. A non-envelope entry fails CLOSED — dropped rather than
-        # processed without a tenant.
+        # payload/meta. A non-envelope entry raises PermanentError — it is
+        # dead-lettered with its bytes kept for an operator, never processed
+        # without a tenant and never dropped silently.
         try:
             envelope = deserialize_event(event)
         except (ValidationError, KeyError, TypeError, ValueError):
+            # A non-envelope entry used to be dropped here with a warning —
+            # invisible to every retry/DLQ surface. It can never succeed on
+            # retry (the bytes will not become an envelope), so it
+            # dead-letters immediately as a permanent failure: _on_dead_letter
+            # cannot attribute it (no tenant), but the DLQ row keeps the bytes
+            # for an operator to inspect.
             logger.warning("message.event_without_envelope id=%s", event.id)
-            return
+            raise PermanentError("event is not a §19 envelope") from None
 
         if envelope.type == "message.received":
             await self._on_received(envelope)
@@ -286,12 +293,18 @@ class MessageWorker(StreamWorker):
         try:
             envelope = deserialize_event(event)
         except (ValidationError, KeyError, TypeError, ValueError):
+            # No envelope → no tenant, no conversation to hand over. The DLQ
+            # row itself is still written by _run_with_lineage, so the bytes
+            # are kept for an operator; this method only adds the handover,
+            # which needs a conversation to attribute.
             return  # no envelope → no tenant, no conversation to be honest to
         if envelope.type not in ("message.received", "message.outbound"):
             return
         conversation_id = envelope.payload.get("conversation_id")
         message_id = envelope.payload.get("message_id")
         if not conversation_id:
+            # Same as above: nothing to hand over without a conversation, and
+            # the DLQ row _run_with_lineage writes keeps the bytes.
             return
         from app.core.db import bind_tenant
 
@@ -339,11 +352,46 @@ class MessageWorker(StreamWorker):
         re-publishes; the per-XADD bus uuid would make replays look new."""
         return str(envelope.meta.get("outbox_id") or envelope.id)
 
+    async def _handover_for_missing_ai(self, tenant_id: uuid.UUID, conversation_id: str) -> None:
+        """Hand an unanswered conversation to a human when ai.hooks is missing.
+
+        Best-effort and never raising: the message itself is already stored,
+        and a handover failure must not turn an auto-reply gap into a worker
+        retry storm. The handover is idempotent — one open handover per
+        conversation — so a repeated ImportError converges on the same row.
+        """
+        try:
+            conversation_uuid = uuid.UUID(str(conversation_id))
+        except (TypeError, ValueError):
+            return
+        try:
+            from app.modules.ai.handover import request_human_takeover
+
+            async with SessionLocal() as session:
+                async with session.begin():
+                    await bind_tenant(session, tenant_id)
+                    await request_human_takeover(
+                        session,
+                        tenant_id,
+                        conversation_id=conversation_uuid,
+                        reason="failure",
+                        note="ai.hooks not installed — auto-reply unavailable",
+                    )
+        except Exception:
+            logger.exception("ai.hooks handover failed conversation=%s", conversation_id)
+
     async def _on_received(self, envelope: EventEnvelope) -> None:
         conversation_id = envelope.payload.get("conversation_id")
         logger.info("message.received conversation=%s", conversation_id)
         if not conversation_id:
-            return
+            # A valid envelope that names no conversation cannot be answered
+            # or handed over — but it must not be silently marked done
+            # either: it dead-letters as a permanent failure, so the DLQ
+            # keeps the bytes for an operator instead of consuming the event
+            # invisibly. (The same decision as a non-envelope entry in
+            # handle(): a payload that can never name a conversation will not
+            # become one on retry.)
+            raise PermanentError("message.received without conversation_id")
         tenant_id = envelope.tenant_id
         dedupe_uuid = uuid.UUID(self._dedupe_id(envelope))
         # WHICH message this event carries — see _event_message_id.
@@ -351,7 +399,23 @@ class MessageWorker(StreamWorker):
         claimed = False
         try:
             from app.modules.ai.hooks import maybe_auto_reply
-
+        except ImportError:
+            # Narrowed to the import line on purpose: the import runs BEFORE
+            # any claim exists, so there is no claim to drop here — the
+            # conversation is handed to a human and the event is done. An
+            # ImportError from anywhere ELSE in the handler used to be
+            # swallowed by this same clause, so unrelated import failures
+            # never retried or dead-lettered; they now fall through to the
+            # generic handler below. Logged with the traceback: a missing
+            # module is a deploy problem, and "not installed" without the
+            # cause is not diagnosable.
+            logger.exception(
+                "ai.hooks not installed — handing conversation %s to a human",
+                conversation_id,
+            )
+            await self._handover_for_missing_ai(tenant_id, conversation_id)
+            return
+        try:
             # Phase 1: Atomic durable processing claim (§127)
             # Checks for finished or active processing; reclaims stale in_progress claims (>5m);
             # inserts fresh claim. Committed BEFORE external work so crash leaves observable state.
@@ -447,8 +511,6 @@ class MessageWorker(StreamWorker):
                         )
                         .values(status="done", processed_at=func.now())
                     )
-        except ImportError:
-            logger.debug("ai.hooks not installed — skipping auto-reply")
         except ConversationBusy:
             # Retryable by contract (lease.py): clean up in_progress claim and re-raise
             # so the event is requeued instead of being left locked or marked done.
@@ -672,6 +734,16 @@ class MessageWorker(StreamWorker):
                 )
             )
         ).scalar_one()
+
+        # A retry re-queues the message, but the conversation can be closed
+        # before the worker picks it up — retry_failed_message's claim is
+        # atomic with the close, and this is the same guard at SEND time, so
+        # a closed conversation never sends. Failed, not skipped: the row
+        # must say why it will never go out.
+        if conversation.status == "closed":
+            message.status = "failed"
+            message.error = "conversation is closed"
+            raise PermanentError("conversation is closed")
 
         # §30: re-evaluate the channel policy at SEND time, not only when the
         # message was created. A reply queued during a backlog can easily be

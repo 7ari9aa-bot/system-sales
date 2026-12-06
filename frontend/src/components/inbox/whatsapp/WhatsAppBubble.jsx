@@ -67,7 +67,7 @@ function Meta({ m, out, lang }) {
       {m.ai && <Sparkles className="h-3 w-3 text-amber-500" aria-hidden="true" />}
       {/* Business App / AI / FIHRIST: who wrote this outbound message. */}
       <MessageSource m={m} lang={lang} className="text-[10.5px] font-medium" />
-      {out && <MessageStatus status={m.status} lang={lang} />}
+      {out && <MessageStatus status={m.status} lang={lang} error={m.error || null} errorCode={m.errorCode ?? null} />}
     </span>
   );
 }
