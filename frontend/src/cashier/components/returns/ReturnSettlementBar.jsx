@@ -30,16 +30,17 @@ export default function ReturnSettlementBar({ value, restock, onRestockChange, r
         </div>
       ) : null}
 
-      <p className="max-w-[250px] text-center text-[11px] text-muted-foreground">
-        {takePayments === false
-          ? "أمين الصندوق لا يسجّل مدفوعات: يُسجَّل المبلغ على الفاتورة فقط"
-          : "الخادم يرد المبلغ على وسائل الدفع الأصلية: النقدي يخرج من درج الوردية، والبطاقة أو المحفظة تتعكس على الماكينة ويُسجَّل رقم المرجع"}
-      </p>
-
-      <div className="rounded-lg bg-muted/50 px-4 py-1 text-center">
-        <p className="text-[12px] font-semibold text-foreground/70">قيمة المرتجع</p>
-        <p className="num font-heading text-lg font-extrabold text-emerald-600">{fmtMoney(value)}</p>
-      </div>
+      {takePayments === false ? (
+        <p className="text-[11px] text-muted-foreground">أمين الصندوق لا يسجّل مدفوعات: يُسجَّل المبلغ على الفاتورة فقط</p>
+      ) : (
+        // The refund explanation lives behind one short toggle instead of a paragraph plus a
+        // second, bigger copy of the value: the bar stays one row tall, like the totals bar
+        // under the original table, so both tables keep the same size.
+        <details className="text-[11px] text-muted-foreground">
+          <summary className="cursor-pointer font-semibold text-foreground/70">طريقة الرد</summary>
+          <p>الرد على وسائل الدفع الأصلية للفاتورة: النقدي يخرج من درج الوردية، والبطاقة أو المحفظة تنعكس على الماكينة ويُسجَّل رقم المرجع</p>
+        </details>
+      )}
     </div>
   );
 }

@@ -18,6 +18,11 @@ export function returnableLines(saleDetail) {
       variantId: l.variant_id,
       name: l.title ?? l.sku ?? "—",
       sku: l.sku ?? "",
+      // The variant's own size and colour, straight from the receipt: the tables show what
+      // was actually sold, so the cashier can verify the piece coming back. A line the
+      // server sent without them reads blank, never invented.
+      size: l.size ?? "",
+      color: l.color ?? "",
       unitPriceMinor: toMinor(l.unit_price),
       linePct: Number(l.discount_pct ?? 0) || 0,
       sold,
@@ -156,7 +161,7 @@ const METHOD_LABEL = { cash: "نقدي", card: "بطاقة", transfer: "تحوي
  */
 export function returnSettlementSummary(result) {
   const refunded = Number(result?.refunded ?? 0);
-  // A card reversal is promised at the counter and proven at the machine. Saying "اترد" about it
+  // A card reversal is promised at the counter and proven at the machine. Saying "تم رد" about it
   // before the cashier confirms the reference tells the customer they were paid back when they
   // were not, so the pending part is named separately.
   const pending = (result?.awaiting_confirmation ?? []).reduce(
@@ -173,7 +178,7 @@ export function returnSettlementSummary(result) {
       : text;
   const withManual = (text) =>
     manual > 0
-      ? `${text} — ${manual.toFixed(2)} ج.م يترد يدويًا على الماكينة ويُسجَّل رقم المرجع`
+      ? `${text} — ${manual.toFixed(2)} ج.م يُرد يدويًا على الماكينة ويُسجَّل رقم المرجع`
       : text;
   const uncollected = Number(result?.refund_uncollected ?? 0);
   const byMethod = result?.refund_by_method ?? {};
@@ -186,7 +191,7 @@ export function returnSettlementSummary(result) {
     // ``refunded`` from the server is already the money that actually went back; the pending card
     // slice is reported separately below, so subtracting it here counted it twice and showed zero.
     const confirmed = refunded;
-    parts.push(withPending(withManual(`اترد ${confirmed.toFixed(2)} ج.م`)));
+    parts.push(withPending(withManual(`تم رد ${confirmed.toFixed(2)} ج.م`)));
   }
   const methods = Object.entries(byMethod)
     .map(([method, value]) => `${METHOD_LABEL[method] ?? method} ${value}`)
@@ -226,8 +231,8 @@ export function tableLine(l) {
     key: l.variantId,
     barcode: l.sku,
     code: l.sku,
-    size: "",
-    color: "",
+    size: l.size ?? "",
+    color: l.color ?? "",
     qty: l.sold,
     // What the customer really paid: the line's own discount comes off, so a 300 shirt sold at 10% off
     // reads 270 here, the same figure the refund estimate and the server use.
