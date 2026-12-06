@@ -5,12 +5,12 @@ database, like ``test_migration_downgrade_roundtrip.py`` (which this file
 must not edit):
 
 - 0523 (Phase 3): ``workspace_settings`` + ``workspace_settings_history``
-  (the G1 workspace settings object). Upgrade to fe2026120519: neither
+  (the G1 workspace settings object). Upgrade to fe2026120521: neither
   table exists; upgrade to head: both exist, with the unique key and the
   history indexes, and a row round-trips through them; downgrade to
-  fe2026120519: both tables are gone; re-upgrade to head: both come back.
+  fe2026120521: both tables are gone; re-upgrade to head: both come back.
 - 0526 (Phase 6): the ``seasons`` and ``collections`` tables exist after
-  upgrade, are gone after downgrade to 0519, and come back cleanly on
+  upgrade, are gone after downgrade to 0523, and come back cleanly on
   re-upgrade. Both tables carry row-level security from the same migration
   (the boot reconciler refuses a tenant table without it).
 
@@ -164,7 +164,7 @@ async def _rls_on(url: str, *names: str) -> dict[str, bool]:
 
 async def test_0523_roundtrip_workspace_settings(scratch_db) -> None:
     url = scratch_db
-    _alembic_ok(url, "upgrade", "fe2026120519")
+    _alembic_ok(url, "upgrade", "fe2026120521")
     assert await _tables_exist(url, TABLES_0523) == set()
 
     _alembic_ok(url, "upgrade", "head")
@@ -219,7 +219,7 @@ async def test_0523_roundtrip_workspace_settings(scratch_db) -> None:
     finally:
         await engine.dispose()
 
-    _alembic_ok(url, "downgrade", "fe2026120519")
+    _alembic_ok(url, "downgrade", "fe2026120521")
     assert await _tables_exist(url, TABLES_0523) == set()
 
     _alembic_ok(url, "upgrade", "head")
@@ -238,7 +238,7 @@ async def test_0526_seasons_and_collections_round_trip(scratch_db) -> None:
         "collections": True,
     }
 
-    _alembic_ok(url, "downgrade", "fe2026120519")
+    _alembic_ok(url, "downgrade", "fe2026120523")
     assert await _tables(url, "seasons", "collections") == {
         "seasons": False,
         "collections": False,

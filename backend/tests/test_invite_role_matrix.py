@@ -64,13 +64,15 @@ _SERVICE_INVITERS = (
     "ghost",
     "platform_admin",
 )
+
 # (inviter, invited) -> verdict, service layer. EVERY cell has one verdict:
 #   allow         — a pending invitation is created
 #   deny          — PermissionDeniedError (strict outrank / platform-admin-only
 #                   owner invitations / unknown inviter rank, fail closed)
 #   unknown_role  — ValidationError: the invited code resolves to no role
 SERVICE_INVITE_MATRIX: dict[tuple[str, str], str] = {
-    # owner (rank 4): strictly outranks everything below; owner invitations    # are platform-admin-only, so a peer-owner invite is refused.
+    # owner (rank 4): strictly outranks everything below; owner invitations
+    # are platform-admin-only, so a peer-owner invite is refused.
     ("owner", "owner"): "deny",
     ("owner", "admin"): "allow",
     ("owner", "manager"): "allow",
@@ -85,7 +87,8 @@ SERVICE_INVITE_MATRIX: dict[tuple[str, str], str] = {
     ("admin", "cashier"): "allow",
     ("admin", "staff"): "allow",
     ("admin", "billing_manager"): "allow",
-    # manager (rank 2): strictly outranks the rank-1 roles only.    ("manager", "owner"): "deny",
+    # manager (rank 2): strictly outranks the rank-1 roles only.
+    ("manager", "owner"): "deny",
     ("manager", "admin"): "deny",
     ("manager", "manager"): "deny",
     ("manager", "cashier"): "allow",
@@ -99,7 +102,8 @@ SERVICE_INVITE_MATRIX: dict[tuple[str, str], str] = {
     ("cashier", "manager"): "deny",
     ("cashier", "cashier"): "deny",
     ("cashier", "staff"): "deny",
-    ("cashier", "billing_manager"): "deny",    ("staff", "owner"): "deny",
+    ("cashier", "billing_manager"): "deny",
+    ("staff", "owner"): "deny",
     ("staff", "admin"): "deny",
     ("staff", "manager"): "deny",
     ("staff", "cashier"): "deny",
@@ -110,27 +114,31 @@ SERVICE_INVITE_MATRIX: dict[tuple[str, str], str] = {
     ("billing_manager", "manager"): "deny",
     ("billing_manager", "cashier"): "deny",
     ("billing_manager", "staff"): "deny",
-    ("billing_manager", "billing_manager"): "deny",    # ghost: a rank the table cannot place — fails CLOSED on every invite.
+    ("billing_manager", "billing_manager"): "deny",
+    # ghost: a rank the table cannot place — fails CLOSED on every invite.
     ("ghost", "owner"): "deny",
     ("ghost", "admin"): "deny",
     ("ghost", "manager"): "deny",
     ("ghost", "cashier"): "deny",
     ("ghost", "staff"): "deny",
-    ("ghost", "billing_manager"): "deny",    # platform admin: the §146/§147 authority — the one inviter allowed to
+    ("ghost", "billing_manager"): "deny",
+    # platform admin: the §146/§147 authority — the one inviter allowed to
     # mint an owner, so it outranks everything seeded.
     ("platform_admin", "owner"): "allow",
     ("platform_admin", "admin"): "allow",
     ("platform_admin", "manager"): "allow",
     ("platform_admin", "cashier"): "allow",
     ("platform_admin", "staff"): "allow",
-    ("platform_admin", "billing_manager"): "allow",    # unknown invited code: role resolution precedes the hierarchy check for
+    ("platform_admin", "billing_manager"): "allow",
+    # unknown invited code: role resolution precedes the hierarchy check for
     # every inviter — nothing can mint a role that does not exist.
     ("owner", "superwizard"): "unknown_role",
     ("admin", "superwizard"): "unknown_role",
     ("manager", "superwizard"): "unknown_role",
     ("cashier", "superwizard"): "unknown_role",
     ("staff", "superwizard"): "unknown_role",
-    ("billing_manager", "superwizard"): "unknown_role",    ("ghost", "superwizard"): "unknown_role",
+    ("billing_manager", "superwizard"): "unknown_role",
+    ("ghost", "superwizard"): "unknown_role",
     ("platform_admin", "superwizard"): "unknown_role",
 }
 
@@ -144,6 +152,7 @@ _HTTP_ACTORS = (
     "owner",
     "platform_admin",
 )
+
 # (actor, invited) -> the status POST /tenants/{id}/invitations must answer.
 # EVERY cell has a verdict. The RBAC gate fires before the hierarchy: staff,
 # manager, cashier and billing_manager hold no settings:write, so even a
@@ -170,13 +179,15 @@ HTTP_INVITE_MATRIX: dict[tuple[str, str], int] = {
     ("admin", "staff"): 201,
     ("admin", "billing_manager"): 201,
     ("admin", "superwizard"): 400,
-    # Owner (settings:write, rank 4): peer-owner refused, below-rank allowed,    # unknown role is the documented 400.
+    # Owner (settings:write, rank 4): peer-owner refused, below-rank allowed,
+    # unknown role is the documented 400.
     ("owner", "owner"): 403,
     ("owner", "admin"): 201,
     ("owner", "manager"): 201,
     ("owner", "cashier"): 201,
     ("owner", "staff"): 201,
-    ("owner", "billing_manager"): 201,    ("owner", "superwizard"): 400,
+    ("owner", "billing_manager"): 201,
+    ("owner", "superwizard"): 400,
     # DB-verified platform admin: owner invitations allowed, below-rank too,
     # unknown role still a 400 (resolution precedes hierarchy for everyone).
     ("platform_admin", "owner"): 201,
@@ -184,7 +195,8 @@ HTTP_INVITE_MATRIX: dict[tuple[str, str], int] = {
     ("platform_admin", "manager"): 201,
     ("platform_admin", "cashier"): 201,
     ("platform_admin", "staff"): 201,
-    ("platform_admin", "billing_manager"): 201,    ("platform_admin", "superwizard"): 400,
+    ("platform_admin", "billing_manager"): 201,
+    ("platform_admin", "superwizard"): 400,
 }
 
 
@@ -209,6 +221,7 @@ def _provisioned_role_codes() -> set[str]:
 
 def test_the_service_matrix_covers_every_inviter_and_invited_exactly_once() -> None:
     """56 cells: 8 inviters x 7 invited roles, each once, verdicts in vocabulary.
+
     The inviter set is every seeded role plus the platform admin and the
     unknown rank; the invited set is every seeded role plus one provably
     unknown code. ``_ROLE_RANK`` must mirror provision.py's ROLES exactly —
@@ -216,7 +229,8 @@ def test_the_service_matrix_covers_every_inviter_and_invited_exactly_once() -> N
     the strict-outrank rule this matrix pins.
     """
     seeded = _provisioned_role_codes()
-    assert seeded == {"owner", "admin", "manager", "cashier", "staff", "billing_manager"}    assert set(TenantService._ROLE_RANK) == seeded, (
+    assert seeded == {"owner", "admin", "manager", "cashier", "staff", "billing_manager"}
+    assert set(TenantService._ROLE_RANK) == seeded, (
         "TenantService._ROLE_RANK no longer mirrors provision.py's ROLES — "
         "extend the matrix with the new rank before seeding it"
     )
@@ -234,8 +248,8 @@ def test_the_service_matrix_covers_every_inviter_and_invited_exactly_once() -> N
 
 
 def test_the_http_matrix_covers_every_actor_and_invited_exactly_once() -> None:
-<<<<<<< HEAD
     """56 cells: 8 actor kinds x 7 invited roles, verdicts in {201, 401, 400, 403}.
+
     The actor set is every seeded role reachable through the route plus the
     platform admin and the anonymous caller — the same actor vocabulary the
     1.2 lifecycle matrix uses.

@@ -361,22 +361,6 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         "business.vertical",  # core/shop_type.py::choose_vertical
         "business.setup_state",  # core/activity_setup.py::read_state
         "business.type",  # core/shop_type.py::choose_vertical (derived from vertical)
-        # The eight capability switches. They ARE read — ``capabilities.shop_capabilities``
-        # (called from pos/service.py, inventory/services/expiry.py and
-        # applications/repository.py) resolves each ``capability.<name>`` through
-        # ``capability_enabled`` — but the reader builds the key with an f-string, so the
-        # literal-string guard in tests/test_settings_enforced_keys.py cannot see them
-        # (settings-map D16). Without this entry ``SettingDef.enforced`` is False and the
-        # Settings Center renders every capability switch disabled, which is what a shop
-        # owner saw on the business-profile page: toggles that could not be changed.
-        "capability.variant_matrix",  # settings/capabilities.py::shop_capabilities
-        "capability.lot_expiry",  # settings/capabilities.py::shop_capabilities
-        "capability.fefo_picking",  # settings/capabilities.py::shop_capabilities
-        "capability.prescription_required",  # settings/capabilities.py::shop_capabilities
-        "capability.modifiers",  # settings/capabilities.py::shop_capabilities
-        "capability.recipe_bom",  # settings/capabilities.py::shop_capabilities
-        "capability.serial_tracking",  # settings/capabilities.py::shop_capabilities
-        "capability.weight_scale",  # settings/capabilities.py::shop_capabilities
         "reports.managers_see_profit",  # core/profit_report.py::_ProfitGate
         "business.terms_accepted_at",  # identity/services/auth.py::_record_signup_choices (record)
         "business.trade_name",  # pos/receipt_settings.py + pos/eta_adapter.py::_seller

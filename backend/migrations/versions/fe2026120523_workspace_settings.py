@@ -39,7 +39,7 @@ from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 revision: str = "fe2026120523"
-down_revision: str | None = "fe2026120519"
+down_revision: str | None = "fe2026120521"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
