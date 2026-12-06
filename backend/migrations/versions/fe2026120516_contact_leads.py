@@ -19,8 +19,8 @@ isolation policy:
 - UPDATE: same tenant-GUC gate as SELECT, so only the admin plane can move a
   lead's status.
 
-Revision ID: fe2026120501
-Revises: fe2026120312
+Revision ID: fe2026120516
+Revises: fe2026120515
 Create Date: 2026-12-05 13:40:00.000000
 """
 
@@ -29,8 +29,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "fe2026120501"
-down_revision: str | None = "fe2026120312"
+revision: str = "fe2026120516"
+down_revision: str | None = "fe2026120515"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

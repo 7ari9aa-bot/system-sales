@@ -1,6 +1,6 @@
 """Tighten contact_leads RLS to the platform-admin guard + CHECK constraints.
 
-fe2026120501 gated SELECT/UPDATE on a bound tenant GUC — but any
+fe2026120516 gated SELECT/UPDATE on a bound tenant GUC — but any
 tenant-bound session could then SELECT every lead in the table, including
 the visitors' emails (PII). The table is platform-level, not tenant-scoped:
 only the owner console's admin plane reads it, and that plane binds
@@ -9,7 +9,7 @@ against the users row on every request). The policies now require that
 guard, matching the repo's established admin guard
 (fd2026100409_isolation_hardening).
 
-A follow-up migration, not an edit of fe2026120501: that migration already
+A follow-up migration, not an edit of fe2026120516: that migration already
 shipped on the branch, and rewriting it would diverge every database it
 already ran on.
 
@@ -17,8 +17,8 @@ Also pins kind/status to their enums at the database level — the service
 validates kind, but a bad status could previously be written by any path
 that touches the row.
 
-Revision ID: fe2026120503
-Revises: fe2026120501
+Revision ID: fe2026120517
+Revises: fe2026120516
 Create Date: 2026-12-05 20:30:00.000000
 """
 
@@ -26,8 +26,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "fe2026120503"
-down_revision: str | None = "fe2026120501"
+revision: str = "fe2026120517"
+down_revision: str | None = "fe2026120516"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
