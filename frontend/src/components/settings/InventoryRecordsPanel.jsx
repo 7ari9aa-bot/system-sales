@@ -7,10 +7,12 @@
  */
 import React from "react";
 import { Loader2 } from "lucide-react";
-import { useT } from "@/lib/i18n";
+import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { SettingCard } from "@/components/settings/SettingsShell";
 import { Badge } from "@/components/dashboard/ui";
+import { EmptyState } from "@/components/settings/ui";
+import { humanizeValue } from "@/components/settings/ui/humanize";
 
 export default function InventoryRecordsPanel({
   endpoint,
@@ -24,6 +26,8 @@ export default function InventoryRecordsPanel({
   filter,
 }) {
   const t = useT();
+  const { lang } = useI18n();
+  const isAr = lang === "ar";
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState("");
   const [rows, setRows] = React.useState([]);
@@ -60,7 +64,7 @@ export default function InventoryRecordsPanel({
           {error}
         </p>
       ) : rows.length === 0 ? (
-        <p className="text-[13px] text-muted-foreground">{t(emptyKey)}</p>
+        <EmptyState title={t(emptyKey)} />
       ) : (
         <ul className="divide-y divide-border">
           {rows.map((row, i) => (
@@ -68,7 +72,9 @@ export default function InventoryRecordsPanel({
               {columns.map((c) =>
                 c.kind === "badge" ? (
                   <Badge key={c.key} tone="muted">
-                    {row[c.key] ?? "—"}
+                    {/* Badges hold server codes ("confirmed", "customer", true);
+                        the person reads words (see humanize.js). */}
+                    {humanizeValue(row[c.key], isAr)}
                   </Badge>
                 ) : (
                   <span

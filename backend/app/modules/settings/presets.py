@@ -86,7 +86,6 @@ _PRESET_DEFS: dict[str, PresetDef] = {
             "inventory.reserve_ttl_minutes": 1440,
             "inventory.fifo_enabled": True,
             "orders.reserve_on": "create",
-            "orders.allow_backorder": False,
             "orders.deduct_stock_on": "confirm",
             "notifications.order_received": True,
         },
@@ -104,7 +103,6 @@ _PRESET_DEFS: dict[str, PresetDef] = {
             "inventory.reserve_ttl_minutes": 1440,
             "inventory.fifo_enabled": True,
             "orders.reserve_on": "create",
-            "orders.allow_backorder": False,
             "notifications.order_received": True,
         },
     ),
@@ -127,42 +125,41 @@ _PRESET_DEFS: dict[str, PresetDef] = {
             "purchasing.centralized": True,
         },
     ),
-    # ---- Preset 5: محل ملابس أرضي (extends physical_retail) -------------
+    # ---- Preset 5: محل ملابس أرضي -----------------------------------------
     # Chosen on purpose by the owner (POST /settings/presets/apparel_ground_shop); picking the
     # apparel vertical alone never applies it, so a shop that already chose apparel keeps working
-    # as it does. Everything here is a value for a switch that already exists. The last three hide
-    # the screens a one-store, walk-in-only shop does not use (transfers between warehouses, online
-    # stock allocation, units of measure); they hide only, and the owner can turn any back on.
+    # as it does. Everything here is a value for a switch that already exists.
+    #
+    # This preset is STANDALONE on purpose: it lists only the nine keys that differ from the
+    # registry defaults. It used to extend physical_retail, which made the merged preset thirty
+    # keys — but twenty-one of them pinned the platform default exactly, so they wrote rows
+    # that changed nothing and the owner was told "30 settings" for nine real changes. A fresh
+    # shop that applies these nine ends up with exactly the same effective settings as one
+    # that applied the old thirty (pinned by test_apparel_ground_shop_preset.py). The last
+    # three hide the screens a one-store, walk-in-only shop does not use (transfers between
+    # warehouses, online stock allocation, units of measure); they hide only, and the owner
+    # can turn any back on.
     "apparel_ground_shop": PresetDef(
         name="apparel_ground_shop",
-        extends="physical_retail",
         label_ar="محل ملابس أرضي",
         label_en="Apparel Ground Shop",
         description_ar="فرع واحد، كاشير واحد، نقدي",
         description_en="Single-store, single-till, cash-only apparel shop",
         values={
             "business.vertical": "apparel",
-            # money: the till takes cash, sells to a walk-in, never on account
+            # money: the till takes cash; a ground shop that takes card must count the
+            # terminal too, or the card total is the one figure nobody ever checks
+            # against the bank
             "pos.take_payments": True,
-            "pos.allow_sale_on_account": False,
-            "pos.variance_reason_required": True,
-            # a ground shop that takes card must count the terminal too, or the card total is the
-            # one figure nobody ever checks against the bank
             "pos.settle_payment_methods": True,
-            "pos.return_restock_default": True,
-            # stock: one place, no batches or serials, no online holds, no shelf locations
-            "inventory.fifo_enabled": True,
-            "inventory.stocktake_approval_required": True,
+            # stock: no auto-reserve on a walk-in sale
+            "inventory.auto_reserve": False,
+            # hide the screens a one-store, walk-in-only shop does not use
             "inventory.show_warehouse_transfers": False,
             "inventory.show_channel_allocation": False,
-            "inventory.show_units_of_measure": False,
-            "capability.serial_tracking": False,
-            "capability.lot_expiry": False,
-            "capability.fefo_picking": False,
-            "capability.weight_scale": False,
+            # the size×colour matrix is what makes this an apparel shop
             "capability.variant_matrix": True,
-            # buying: no approval chain, one shop so nothing is centralised
-            "purchasing.centralized": False,
+            # walk-in sales never raise an order-received notification
             "notifications.order_received": False,
         },
     ),

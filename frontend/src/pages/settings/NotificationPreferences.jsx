@@ -30,6 +30,17 @@ const CHANNELS = [
   { channel: "push", label_key: "notif.channel.push", locked: false, enabled: false },
 ];
 
+/** Whether a channel's own switch may move.
+ *
+ * A switch the workspace master turned off must not move: it would save a
+ * value the server will never honour (Phase 2, D6). The in-app row is locked
+ * for the same reason — the bell is the record, not a preference — so the
+ * rule is one function, not two ad-hoc conditions.
+ */
+export function channelSwitchDisabled({ locked, silent, busy, loaded }) {
+  return Boolean(locked || silent || busy || !loaded);
+}
+
 function Switch({ checked, onChange, label, testid, disabled }) {
   return (
     <button
@@ -133,7 +144,12 @@ export default function NotificationPreferences() {
                     label={t(channel.label_key)}
                     testid={`notif-${channel.channel}`}
                     checked={channel.enabled}
-                    disabled={channel.locked || Boolean(busy) || state == null}
+                    disabled={channelSwitchDisabled({
+                      locked: channel.locked,
+                      silent,
+                      busy: Boolean(busy),
+                      loaded: state != null,
+                    })}
                     onChange={(value) => save(channel.channel, { [`${channel.channel}_enabled`]: value })}
                   />
                 </div>

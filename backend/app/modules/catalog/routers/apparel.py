@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from app.modules.catalog.apparel.barcode_service import BarcodeService
 from app.modules.catalog.apparel.label import SIZES, label_svg
+from app.modules.catalog.apparel.lists import ShopListService
 from app.modules.catalog.apparel.options import ShopOptionsService
 from app.modules.catalog.apparel.service import ApparelMatrixService
 from app.modules.errors import ConflictError, ValidationError
@@ -173,8 +174,76 @@ async def save_shop_colours(body: SaveColoursRequest, ctx: WriteCtx):
     return await ShopOptionsService.get(ctx.session, ctx.tenant_id)
 
 
+@router.post("/apparel/options/colours/add")
+async def add_shop_colour(body: ColourIn, ctx: WriteCtx):
+    """Merge one colour into the shop's palette; the whole palette is never replaced.
+
+    The product form calls this when the owner adds a colour while building a product
+    (settings map D27, phase 6): the old call PUT the form's whole local list, which
+    replaced the palette the owner built in settings. Returns the palette as it stands.
+    """
+    await ShopOptionsService.add_colour(ctx.session, ctx.tenant_id, body.model_dump())
+    return await ShopOptionsService.get(ctx.session, ctx.tenant_id)
+
+
 @router.delete("/apparel/options")
 async def reset_shop_options(ctx: WriteCtx):
     """Forget the shop's own lists and go back to the built-in ones."""
     await ShopOptionsService.reset(ctx.session, ctx.tenant_id)
     return await ShopOptionsService.get(ctx.session, ctx.tenant_id)
+
+
+# ── Seasons and collections: managed lists, not free text (G13, phase 6) ────────────────
+
+
+class CreateListRowRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=63)
+
+
+class RenameListRowRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=63)
+
+
+class SetListRowActiveRequest(BaseModel):
+    is_active: bool
+
+
+def _list_kind(kind: str) -> str:
+    if kind not in ("season", "collection"):
+        raise ValidationError(f"unknown list {kind!r}")
+    return kind
+
+
+@router.get("/apparel/{kind}s")
+async def list_shop_rows(kind: str, ctx: TenantCtxDep):
+    """The shop's seasons (or collections), in the owner's order."""
+    return await ShopListService.list(ctx.session, ctx.tenant_id, _list_kind(kind))
+
+
+@router.post("/apparel/{kind}s", status_code=201)
+async def create_shop_row(kind: str, body: CreateListRowRequest, ctx: WriteCtx):
+    kind = _list_kind(kind)
+    return await ShopListService.create(ctx.session, ctx.tenant_id, kind, body.name)
+
+
+@router.patch("/apparel/{kind}s/{row_id}")
+async def rename_shop_row(kind: str, row_id: UUID, body: RenameListRowRequest, ctx: WriteCtx):
+    kind = _list_kind(kind)
+    return await ShopListService.rename(ctx.session, ctx.tenant_id, kind, row_id, body.name)
+
+
+@router.patch("/apparel/{kind}s/{row_id}/active")
+async def set_shop_row_active(
+    kind: str, row_id: UUID, body: SetListRowActiveRequest, ctx: WriteCtx
+):
+    kind = _list_kind(kind)
+    return await ShopListService.set_active(
+        ctx.session, ctx.tenant_id, kind, row_id, body.is_active
+    )
+
+
+@router.delete("/apparel/{kind}s/{row_id}", status_code=204)
+async def delete_shop_row(kind: str, row_id: UUID, ctx: WriteCtx):
+    kind = _list_kind(kind)
+    await ShopListService.delete(ctx.session, ctx.tenant_id, kind, row_id)
+    return None

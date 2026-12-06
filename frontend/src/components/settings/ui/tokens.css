@@ -1,0 +1,71 @@
+/**
+ * Settings design tokens — the shared visual system for every settings page.
+ *
+ * Sources (HAMED's standing instruction: follow the big platforms, don't guess):
+ * - Shopify Polaris (admin settings): white cards on a quiet grey canvas, one accent
+ *   spent only on links/focus, near-black primary actions, 4px spacing base, 8px card
+ *   radii, sentence-case labels. Tokens verified against Polaris's published token set
+ *   (bg #f1f1f1, surface #ffffff, text #303030, accent #005bd3, 4px base).
+ * - GitHub Primer (the app's base palette): settings flow downward, locked/inherited
+ *   values are shown read-only with their source, never hidden.
+ * - Notion settings: one surface split into labelled scope groups ("My …" vs workspace),
+ *   cost consequences stated at the point of action.
+ *
+ * These tokens do NOT invent a new palette: they alias the app theme (the warm-cream
+ * dashboard theme in index.css) and pin only what settings needs on top of it — one
+ * accent, card radius, content width, shadow, spacing scale. Light and dark both follow
+ * the dashboard theme because the values resolve through var(--primary) etc.
+ *
+ * Scope: `[data-settings-ui]` is set on the SettingsLayout root, so the tokens apply to
+ * every settings page and to nothing else.
+ */
+[data-settings-ui] {
+  /* Surfaces — page canvas, card, quiet zones. */
+  --st-bg: hsl(var(--background));
+  --st-surface: hsl(var(--card));
+  --st-surface-muted: hsl(var(--surface));
+  --st-surface-subtle: hsl(var(--surface-subtle));
+
+  /* Lines. */
+  --st-border: hsl(var(--border));
+  --st-border-strong: hsl(var(--input));
+
+  /* Type — one ink, one muted. */
+  --st-text: hsl(var(--foreground));
+  --st-text-muted: hsl(var(--muted-foreground));
+
+  /* ONE accent: the dashboard primary (deep teal in light, near-white ink in dark).
+     It is the only colour a button, link or active nav item may use. Everything else
+     is neutral, except semantic tones (danger/success/warning) on the value they mark. */
+  --st-accent: hsl(var(--primary));
+  --st-accent-contrast: hsl(var(--primary-foreground));
+  --st-accent-soft: hsl(var(--primary-soft));
+
+  /* Semantic tones — for the value they mark only, never for decoration. */
+  --st-danger: hsl(var(--destructive));
+  --st-danger-contrast: hsl(var(--destructive-foreground));
+  --st-success: hsl(var(--success));
+  --st-success-soft: hsl(var(--success-soft));
+  --st-warning: hsl(var(--warning));
+  --st-warning-soft: hsl(var(--warning-soft));
+
+  /* Focus — visible on every control, same colour as the accent. */
+  --st-focus: hsl(var(--ring));
+
+  /* Shape. */
+  --st-radius-card: 10px;
+  --st-radius-control: 8px;
+  --st-radius-pill: 999px;
+
+  /* Layout. */
+  --st-content-max: 880px;
+  --st-shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px -12px rgb(0 0 0 / 0.1);
+
+  /* Spacing scale — 4px base, 8px steps (Polaris). */
+  --st-space-1: 4px;
+  --st-space-2: 8px;
+  --st-space-3: 12px;
+  --st-space-4: 16px;
+  --st-space-6: 24px;
+  --st-space-8: 32px;
+}

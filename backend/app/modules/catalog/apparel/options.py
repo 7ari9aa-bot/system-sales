@@ -27,9 +27,13 @@ from app.modules.errors import ValidationError
 DEFAULT_SIZE_SETS: dict[str, list[str]] = {
     "clothing": ["S", "M", "L", "XL", "XXL"],
     "kids": ["2 سنة", "4 سنوات", "6 سنوات", "8 سنوات"],
-    "shoes": ["39", "40", "41", "42", "43"],
+    "shoes": ["36", "37", "38", "39", "40", "41", "42", "43", "44", "45", "46", "47"],
     "one": ["مقاس واحد"],
 }
+#: The second half of the colours is the product form's quick swatches, merged in (settings map
+#: D27, phase 6): the till and the form offered two different palettes, and the beige disagreed
+#: (#D6C3A5 here, #E8DCB8 there). One canonical value per colour now: the backend's beige wins,
+#: the form's beige is dropped, and the eight new shades join the ten that were already here.
 DEFAULT_COLOURS: list[dict[str, str | None]] = [
     {"name": "أسود", "hex": "#18181B"},
     {"name": "أبيض", "hex": "#F4F4F5"},
@@ -41,7 +45,26 @@ DEFAULT_COLOURS: list[dict[str, str | None]] = [
     {"name": "أخضر زيتي", "hex": "#4D7C0F"},
     {"name": "وردي", "hex": "#F472B6"},
     {"name": "بني", "hex": "#78350F"},
+    {"name": "أوف وايت", "hex": "#FAF8F5"},
+    {"name": "هافان", "hex": "#A45A2A"},
+    {"name": "كشمير", "hex": "#D4A5A5"},
+    {"name": "بترولي", "hex": "#1A5B66"},
+    {"name": "زيتي", "hex": "#526343"},
+    {"name": "عنابي", "hex": "#661824"},
+    {"name": "مستردة", "hex": "#D4A017"},
+    {"name": "كحلي داكن", "hex": "#121F38"},
 ]
+
+#: Built-in shoe sizes per size system (settings map G13, phase 6): the owner's
+#: catalog.size_system setting picks which of these a shop that never saved its own
+#: sets is shown. EU is the built-in "shoes" set above; US/UK are the same range in
+#: their own numbering. A shop that saved its own sets keeps them, whatever the
+#: setting says.
+SHOE_SIZES_BY_SYSTEM: dict[str, list[str]] = {
+    "EU": DEFAULT_SIZE_SETS["shoes"],
+    "US": ["4", "5", "6", "7", "8", "9", "10", "11", "12", "13"],
+    "UK": ["3", "4", "5", "6", "7", "8", "9", "10", "11", "12"],
+}
 
 MAX_SIZE_SETS = 40
 MAX_SIZES_PER_SET = 60
@@ -85,7 +108,19 @@ class ShopOptionsService:
     """Read, replace and reset the shop's size sets and colours."""
 
     @staticmethod
+    async def _size_system(session: AsyncSession, tenant_id: UUID) -> str:
+        """Which shoe-size system the shop uses (``catalog.size_system``, G13, phase 6)."""
+        from app.modules.settings.service import SettingsService
+
+        try:
+            value = await SettingsService(session, tenant_id).value("catalog.size_system")
+        except Exception:
+            return "EU"
+        return value if value in SHOE_SIZES_BY_SYSTEM else "EU"
+
+    @staticmethod
     async def get(session: AsyncSession, tenant_id: UUID) -> dict[str, Any]:
+        size_system = await ShopOptionsService._size_system(session, tenant_id)
         sets = (
             (
                 await session.execute(
@@ -108,11 +143,18 @@ class ShopOptionsService:
             .scalars()
             .all()
         )
+        if sets:
+            size_sets = {s.name: list(s.sizes) for s in sets}
+        else:
+            # The built-in sets, with the shoe sizes of the shop's own system. A shop that
+            # saved its own sets never reaches this branch, so the setting can never rewrite
+            # what the owner chose.
+            size_sets = copy.deepcopy(DEFAULT_SIZE_SETS)
+            size_sets["shoes"] = list(SHOE_SIZES_BY_SYSTEM[size_system])
         return {
             "customised": bool(sets or colours),
-            "size_sets": (
-                {s.name: list(s.sizes) for s in sets} if sets else copy.deepcopy(DEFAULT_SIZE_SETS)
-            ),
+            "size_system": size_system,
+            "size_sets": size_sets,
             "colours": (
                 [{"name": c.name, "hex": c.hex} for c in colours]
                 if colours
@@ -172,6 +214,35 @@ class ShopOptionsService:
                     )
                 )
             await session.flush()
+
+    @staticmethod
+    async def add_colour(
+        session: AsyncSession, tenant_id: UUID, colour: object
+    ) -> list[dict[str, str | None]]:
+        """Merge ONE colour into the shop's palette; never replace it (D27, phase 6).
+
+        The product form used to PUT its whole local list through ``save_colours``,
+        which replaced the palette the owner built in settings with whatever that
+        browser had. Adding here merges: a new name is appended at the end, a name
+        already there keeps its place and takes the new shade. A shop that saved
+        nothing starts from the built-in list, so one add cannot shrink eighteen
+        colours to one. Returns the palette as it now stands.
+        """
+        cleaned = _clean_colour(colour)
+        current = await ShopOptionsService.get(session, tenant_id)
+        colours: list[dict[str, str | None]] = list(current["colours"])
+        folded = _fold(str(cleaned["name"]))
+        replaced = False
+        for i, existing in enumerate(colours):
+            if _fold(str(existing["name"])) == folded:
+                colours[i] = cleaned
+                replaced = True
+        if not replaced:
+            if len(colours) >= MAX_COLOURS:
+                raise ValidationError(f"a shop has at most {MAX_COLOURS} colours")
+            colours.append(cleaned)
+        await ShopOptionsService.save_colours(session, tenant_id, colours)
+        return colours
 
     @staticmethod
     async def reset(session: AsyncSession, tenant_id: UUID) -> None:

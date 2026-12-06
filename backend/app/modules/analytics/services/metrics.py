@@ -13,7 +13,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import NotFoundError
 
 from ._common import (
-    LOW_STOCK_THRESHOLD,
     ZERO,
     _money,
     bind_count,
@@ -32,7 +31,7 @@ async def stock_health(
     session: AsyncSession,
     tenant_id: uuid.UUID,
     *,
-    low_stock_threshold: int = LOW_STOCK_THRESHOLD,
+    low_stock_threshold: int | None = None,
 ) -> dict:
     """Replenishment signal, split so an empty shelf is not "low stock" noise.
 
@@ -44,14 +43,25 @@ async def stock_health(
     number in the snapshot and the rows behind "Manage Inventory" cannot drift apart.
 
     `low_stock_threshold` stays the shop default: it applies to a variant that has no stored level
-    (see `effective_level`), while an explicit 0 on the variant still means "stay quiet".
+    (see `effective_level`), while an explicit 0 on the variant still means "stay quiet". When
+    the caller passes nothing, the default is the owner's `inventory.low_stock_threshold`
+    setting (settings map D22, phase 6) — the same default the screen and the alert report use.
+    The aggregate resolves that default itself (``StockViewService.summary`` reads it once and
+    reports which value it used), so this function does not import the settings reader a second
+    time: one resolution, one number.
     """
     from app.modules.pos.stock_view import StockViewService
 
-    # Refused here, before the reader is asked anything: a route parameter that never became a
-    # value (a FastAPI declaration) must not reach the shared aggregate.
-    threshold = bind_count(low_stock_threshold, "low_stock_threshold")
-    summary = await StockViewService.summary(session, tenant_id, default_reorder_level=threshold)
+    if low_stock_threshold is None:
+        summary = await StockViewService.summary(session, tenant_id)
+        threshold = int(summary["default_reorder_level"])
+    else:
+        # Refused here, before the reader is asked anything: a route parameter that never became
+        # a value (a FastAPI declaration) must not reach the shared aggregate.
+        threshold = bind_count(low_stock_threshold, "low_stock_threshold")
+        summary = await StockViewService.summary(
+            session, tenant_id, default_reorder_level=threshold
+        )
     low = int(summary["low"])
     out = int(summary["out"])
     return {

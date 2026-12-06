@@ -33,7 +33,7 @@ describe("visibleTabs", () => {
   it("hides both and leaves the five other tabs in order", () => {
     expect(ids(visibleTabs(TABS, { warehouse_transfers: false, channel_allocation: false }))).toEqual(["receipts", "replenishment", "locations", "valuation", "traceability"]);
   });
-  it("never touches the units-of-measure switch (it has no tab)", () => {
+  it("ignores a switch the server no longer sends (units of measure was removed with its setting)", () => {
     expect(ids(visibleTabs(TABS, { units_of_measure: false }))).toEqual(ids(TABS));
   });
   it("does not change the list it was given", () => {

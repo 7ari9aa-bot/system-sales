@@ -1,11 +1,11 @@
 import {
   BarChart3,
   Bell,
+  Bot,
   Boxes,
   Building2,
   Code2,
   Database,
-  KeyRound,
   MapPin,
   MessageSquare,
   Package,
@@ -62,6 +62,13 @@ export const SETTINGS_GROUP_KEYS = [
 /**
  * The twenty sections, in map order.
  *
+ * `scope` is the map's §4.1 grouping, one of "personal" | "workspace" | "store":
+ * the scope badge in the settings header reads it, so every section says which
+ * level it configures. Personal is section 01 only; workspace is the org/billing
+ * boundary (workspace, team, channels, security, billing, developers); the rest
+ * is the store's day-to-day operation. A section's scope is a property of the
+ * section, not a second list kept beside it.
+ *
  * `to` is the section's LANDING page — the first page that is real today, never a route that
  * only redirects. `pages` lists the pages the section owns (only the live ones: a page the map
  * marks pending has nothing to edit and must not be a tab).
@@ -73,6 +80,7 @@ export const SETTINGS_SECTIONS = [
     // gates them. A staff member with no settings code at all still changes their own password.
     personal: true,
     slug: "profile",
+    scope: "personal",
     labelKey: "settings.nav.profile",
     to: "/settings",
     icon: User,
@@ -82,6 +90,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "02",
     slug: "workspace",
+    scope: "workspace",
     labelKey: "settings.nav.workspace",
     to: "/settings/workspace",
     icon: Store,
@@ -90,6 +99,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "03",
     slug: "team",
+    scope: "workspace",
     labelKey: "settings.nav.team",
     to: "/settings/team/members",
     icon: Users,
@@ -98,6 +108,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "04",
     slug: "store",
+    scope: "store",
     labelKey: "settings.nav.store",
     to: "/settings/store/business-profile",
     icon: Building2,
@@ -108,11 +119,20 @@ export const SETTINGS_SECTIONS = [
       "working-hours",
       "business-policies",
       "legal-data",
+      "channels",
     ],
+    // Channels are configured once for the whole workspace (section 12, under
+    // Workspace → Integrations), not per store. The tab stays here as a handover
+    // card (SettingsSection renders it for store/channels) so a store owner
+    // looking for "where do I connect WhatsApp" lands on the one editor
+    // instead of on a dead end. It is NOT a `links` entry: that map is for
+    // module record screens, and a link that stays inside the Center would
+    // render the "records, not settings" card for a settings page.
   },
   {
     id: "05",
     slug: "locations",
+    scope: "store",
     labelKey: "settings.nav.locations",
     to: "/settings/locations/all-branches",
     icon: MapPin,
@@ -128,6 +148,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "06",
     slug: "catalog",
+    scope: "store",
     labelKey: "settings.nav.catalog",
     to: "/settings/catalog/product-settings",
     icon: Package,
@@ -143,6 +164,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "07",
     slug: "sales",
+    scope: "store",
     labelKey: "settings.nav.sales",
     to: "/settings/sales/sales-settings",
     icon: Receipt,
@@ -158,6 +180,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "08",
     slug: "pos",
+    scope: "store",
     labelKey: "settings.nav.pos",
     to: "/settings/pos/pos-settings",
     icon: ScanLine,
@@ -173,6 +196,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "09",
     slug: "inventory",
+    scope: "store",
     labelKey: "settings.nav.inventory",
     to: "/settings/inventory/inventory-settings",
     icon: Boxes,
@@ -189,6 +213,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "10",
     slug: "purchasing",
+    scope: "store",
     labelKey: "settings.nav.purchasing",
     to: "/settings/purchasing/purchasing-settings",
     icon: Truck,
@@ -212,6 +237,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "11",
     slug: "customers",
+    scope: "store",
     labelKey: "settings.nav.customers",
     to: "/settings/customers/customer-data",
     icon: UserRound,
@@ -239,9 +265,13 @@ export const SETTINGS_SECTIONS = [
   {
     id: "12",
     slug: "channels",
+    scope: "workspace",
     labelKey: "settings.nav.channels",
     to: "/settings/channels",
     icon: MessageSquare,
+    // Workspace scope (map §4.1 section 9): a channel belongs to the
+    // organisation, not to one store — so the section lives under Workspace
+    // → Integrations in the admin group, with a link left in the store section.
     pages: [
       "connected-channels",
       "whatsapp",
@@ -257,6 +287,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "13",
     slug: "ai",
+    scope: "store",
     labelKey: "settings.nav.ai",
     to: "/settings/ai",
     icon: Sparkles,
@@ -278,23 +309,27 @@ export const SETTINGS_SECTIONS = [
   {
     id: "14",
     slug: "analytics",
+    scope: "store",
     labelKey: "settings.nav.analytics",
-    to: "/settings/analytics/metrics-and-indicators",
+    to: "/settings/analytics/reports",
     icon: BarChart3,
-    // Reports and dashboards are record screens, so they are link-aways (below) and the
-    // section opens on the one page here that is settings: the metrics it reads.
+    // Dashboards are a record screen, so they stay a link-away (below). Reports
+    // used to be one too, until `reports.managers_see_profit` needed a
+    // registry-driven editor: the page is a real settings page now (the switch
+    // above the read-only summary), so the section opens on its first page,
+    // like every other section — the landing rule the manifest test pins.
     pages: ["reports", "dashboards", "metrics-and-indicators"],
     // Record screens, not settings: the module that owns these rows is where they are
     // read and changed. The tab stays as a short link so an old bookmark still lands
     // somewhere true (the owner's rule: Settings configures, modules operate).
     links: {
-      "reports": "/cashier/reports",
       "dashboards": "/analytics",
     },
   },
   {
     id: "15",
     slug: "automation",
+    scope: "store",
     labelKey: "settings.nav.automation",
     to: "/settings/automation/workflows",
     icon: Workflow,
@@ -310,6 +345,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "16",
     slug: "notifications",
+    scope: "store",
     labelKey: "settings.nav.workspaceNotifications",
     to: "/settings/notifications/notification-channels",
     icon: Bell,
@@ -324,6 +360,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "17",
     slug: "data",
+    scope: "store",
     labelKey: "settings.nav.data",
     to: "/settings/data/data-privacy",
     icon: Database,
@@ -335,6 +372,7 @@ export const SETTINGS_SECTIONS = [
   {
     id: "18",
     slug: "security",
+    scope: "workspace",
     labelKey: "settings.nav.governance",
     to: "/settings/security/security-policies",
     icon: ShieldCheck,
@@ -351,14 +389,27 @@ export const SETTINGS_SECTIONS = [
   {
     id: "19",
     slug: "billing",
+    scope: "workspace",
     labelKey: "settings.nav.billing",
     to: "/settings/billing/current-plan",
     icon: Wallet,
+    // Gated by ROLE, not just by the settings grant: only the owner and the
+    // billing manager see the billing section (sidebar and direct address —
+    // SettingsLayout enforces `section.roles` the same way it does for
+    // section 20). The section's own grant is `billing:read`, not
+    // `settings:read`: a billing manager holds no settings code at all, and
+    // a manager who may read settings still does not see the bill. The
+    // server still gates every billing write on `billing:write` and leaves
+    // billing READS open to every member, so a suspended workspace can still
+    // read its own bill.
+    roles: ["owner", "billing_manager"],
+    permission: "billing:read",
     pages: ["current-plan", "usage", "invoices", "billing-details"],
   },
   {
     id: "20",
     slug: "developers",
+    scope: "workspace",
     labelKey: "settings.nav.developers",
     to: "/settings/developers/webhooks",
     icon: Code2,
@@ -370,14 +421,15 @@ export const SETTINGS_SECTIONS = [
 ];
 
 /**
- * Section 01 is the signed-in person, so its five pages are navigation targets of their own:
+ * Section 01 is the signed-in person, so its pages are navigation targets of their own:
  * a cashier looks for "my password" without knowing that "My account" is a section. Every
  * other section is one entry that lands on its first real page, and the section's own tabs
  * carry the rest — that is how the Center stays twenty sections instead of thirty siblings.
+ * (Phase 2: /settings/login used to be a sibling here; it is a section of the security
+ * page now, so the entry is gone and the security entry is where "my password" lands.)
  */
 export const ACCOUNT_PAGE_ITEMS = [
   { to: "/settings", icon: User, labelKey: "settings.nav.profile", end: true, personal: true },
-  { to: "/settings/login", icon: KeyRound, labelKey: "settings.nav.login", personal: true },
   { to: "/settings/security", icon: ShieldCheck, labelKey: "settings.nav.security", personal: true },
   { to: "/settings/preferences", icon: SlidersHorizontal, labelKey: "settings.nav.preferences", personal: true },
   { to: "/settings/notifications", icon: Bell, labelKey: "settings.nav.notifications", personal: true },
@@ -387,7 +439,7 @@ const byId = (id) => SETTINGS_SECTIONS.find((section) => section.id === id);
 
 /** The sidebar, generated. Group headings are the map's five; items are sections (01 expands). */
 export const SETTINGS_NAV_GROUPS = [
-  { key: "settings.group.admin", items: [...ACCOUNT_PAGE_ITEMS, byId("02"), byId("03")] },
+  { key: "settings.group.admin", items: [...ACCOUNT_PAGE_ITEMS, byId("02"), byId("03"), byId("12")] },
   { key: "settings.group.business", items: [byId("04"), byId("05")] },
   {
     key: "settings.group.commerce",
@@ -395,7 +447,18 @@ export const SETTINGS_NAV_GROUPS = [
   },
   {
     key: "settings.group.intelligence",
-    items: [byId("12"), byId("13"), byId("14"), byId("15"), byId("16"), byId("17")],
+    // Agent Settings is one page for both agents, not a twenty-first section: it sits right
+    // after the AI section as a plain sidebar item (Phase 1, D8), so the owner can reach it
+    // without knowing the address. The settings-system session absorbs it into the Center
+    // map proper; until then this item is the entry, and the AI console still links it too.
+    items: [
+      byId("13"),
+      { to: "/settings/agents", icon: Bot, labelKey: "settings.ai.agents.title" },
+      byId("14"),
+      byId("15"),
+      byId("16"),
+      byId("17"),
+    ],
   },
   { key: "settings.group.advanced", items: [byId("18"), byId("19"), byId("20")] },
 ];
@@ -425,10 +488,6 @@ export const SETTINGS_UNLISTED_SCREENS = [
   {
     to: "/settings/all",
     why: "The unified editor that lists every key at once. It is a working screen, not a place in the map: the map's twenty sections are how a person is meant to arrive.",
-  },
-  {
-    to: "/settings/agents",
-    why: "Agent Settings is one page for both agents (identity, personality, voice, memory, behaviour, channels) that the later settings-system session will absorb into the Center map; until that session renumbers the map it stays reachable by address and from the AI console, not a twenty-first section.",
   },
 ];
 
@@ -480,6 +539,10 @@ const PAGE_LABEL_OVERRIDES = {
   "channels/data-sync": "settings.channels.dataSync.title",
   "channels/external-integrations": "settings.channels.external.title",
   "channels/connection-health": "settings.channels.health.title",
+  // A link page, not a second editor: the store section's "channels" tab
+  // hands over to the workspace channels section (a handover card rendered
+  // by SettingsSection for store/channels, not a `links` entry).
+  "store/channels": "settings.nav.channels",
   "analytics/dashboards": "settings.analytics.overview.title",
   "analytics/metrics-and-indicators": "settings.analytics.metrics.title",
   "analytics/reports": "settings.analytics.reports.title",

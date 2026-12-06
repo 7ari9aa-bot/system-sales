@@ -27,7 +27,8 @@ const access = (roleCode, codes) => ({ roleCode, permissions: new Set(codes) });
 
 const STAFF = access("staff", ["customers:read", "orders:read"]);
 const MANAGER = access("manager", [SETTINGS_READ, "settings:branch_write"]);
-const OWNER = access("owner", [SETTINGS_READ, SETTINGS_WRITE]);
+// The seeded matrix gives the owner every code, billing included.
+const OWNER = access("owner", [SETTINGS_READ, SETTINGS_WRITE, "billing:read", "billing:write"]);
 
 describe("settings access", () => {
   it("hides every shop section from a member with no settings code", () => {
@@ -57,6 +58,16 @@ describe("settings access", () => {
     expect(canSeeSection(OWNER, developers)).toBe(true);
     expect(canSeeSection(access("admin", [SETTINGS_READ, SETTINGS_WRITE]), developers)).toBe(true);
     expect(canSeeSection({ roleCode: "staff", permissions: new Set([SETTINGS_READ]) }, developers)).toBe(false);
+  });
+
+  it("keeps the billing section to the owner and the billing manager", () => {
+    // Section 19 asks for a role on top of the grant: a manager who may read settings still
+    // does not see the bill, and a billing manager who may not write settings does.
+    const billing = sectionBySlug("billing");
+    expect(canSeeSection(OWNER, billing)).toBe(true);
+    expect(canSeeSection(access("billing_manager", ["billing:read", "billing:write"]), billing)).toBe(true);
+    expect(canSeeSection(MANAGER, billing)).toBe(false);
+    expect(canSeeSection(access("admin", [SETTINGS_READ, SETTINGS_WRITE]), billing)).toBe(false);
   });
 
   it("answers null while the grant is unknown instead of guessing", () => {
@@ -131,7 +142,6 @@ describe("the sidebar under a grant", () => {
     const routes = visible.flatMap((group) => group.items.map((item) => item.to));
     expect(routes).toEqual([
       "/settings",
-      "/settings/login",
       "/settings/security",
       "/settings/preferences",
       "/settings/notifications",

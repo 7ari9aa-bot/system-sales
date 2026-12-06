@@ -74,6 +74,15 @@ class Scope(enum.StrEnum):
     POS_PROFILE = "pos_profile"
     REGISTER = "register"
     CHANNEL = "channel"
+    # Personal overrides: a member's own preference, writable by that member
+    # (see policy.authorize_write) and readable through the user link of the
+    # chain. Today exactly one key allows it — notifications.order_received —
+    # and that is deliberate, not an omission: the rest of personal
+    # preferences (language, timezone, date format, default page, theme)
+    # live in users.* columns behind GET/PATCH /users/me/preferences, not in
+    # the settings engine. Do NOT remove this value: a staff member writing
+    # their own order notification through it is covered by
+    # test_settings_engine_db.test_staff_can_write_nothing_but_their_own_preference.
     USER = "user"
 
 
@@ -345,28 +354,13 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         "inventory.safety_stock_default",  # inventory/services/replenishment.py::set_policy
         "inventory.show_warehouse_transfers",  # inventory/services/screens.py::visible_screens
         "inventory.show_channel_allocation",  # inventory/services/screens.py::visible_screens
-        "inventory.show_units_of_measure",  # inventory/services/screens.py::visible_screens
+        # One definition, three readers: analytics card, stock screen, alert report.
+        "inventory.low_stock_threshold",  # metrics.py + stock_view.py + reporting.py
         "inventory.expiry_alert_days",  # inventory/services/expiry.py::expiry_report
         "inventory.dead_stock_days",  # core/dead_stock_report.py::DeadStockReportService.report
         "business.vertical",  # core/shop_type.py::choose_vertical
         "business.setup_state",  # core/activity_setup.py::read_state
         "business.type",  # core/shop_type.py::choose_vertical (derived from vertical)
-        # The eight capability switches. They ARE read — ``capabilities.shop_capabilities``
-        # (called from pos/service.py, inventory/services/expiry.py and
-        # applications/repository.py) resolves each ``capability.<name>`` through
-        # ``capability_enabled`` — but the reader builds the key with an f-string, so the
-        # literal-string guard in tests/test_settings_enforced_keys.py cannot see them
-        # (settings-map D16). Without this entry ``SettingDef.enforced`` is False and the
-        # Settings Center renders every capability switch disabled, which is what a shop
-        # owner saw on the business-profile page: toggles that could not be changed.
-        "capability.variant_matrix",  # settings/capabilities.py::shop_capabilities
-        "capability.lot_expiry",  # settings/capabilities.py::shop_capabilities
-        "capability.fefo_picking",  # settings/capabilities.py::shop_capabilities
-        "capability.prescription_required",  # settings/capabilities.py::shop_capabilities
-        "capability.modifiers",  # settings/capabilities.py::shop_capabilities
-        "capability.recipe_bom",  # settings/capabilities.py::shop_capabilities
-        "capability.serial_tracking",  # settings/capabilities.py::shop_capabilities
-        "capability.weight_scale",  # settings/capabilities.py::shop_capabilities
         "reports.managers_see_profit",  # core/profit_report.py::_ProfitGate
         "business.terms_accepted_at",  # identity/services/auth.py::_record_signup_choices (record)
         "business.trade_name",  # pos/receipt_settings.py + pos/eta_adapter.py::_seller
@@ -392,13 +386,11 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         "inventory.quality_check_on_receipt",  # purchasing/service.py::PurchaseService.receive
         # Phase 6–7 wiring: settings now read by the services they govern.
         "orders.reserve_on",  # orders/service.py::checkout
-        "orders.allow_backorder",  # orders/service.py::checkout
         # confirm_sale, create_shipment, set_shipment_status
         "orders.deduct_stock_on",  # orders/service.py
         "notifications.low_stock_alert",  # scheduler_worker
         "notifications.order_received",  # orders/service.py
         "customer_agent.enabled",  # ai/hooks.py::maybe_auto_reply
-        "customer_agent.dialect",  # ai/hooks.py (style_directive)
         "customer_agent.formality",  # ai/hooks.py (style_directive)
         "customer_agent.response_language",  # ai/hooks.py (style_directive)
         "customer_agent.handoff_enabled",  # ai/tools/support
@@ -417,6 +409,7 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         "branch.allow_independent_purchasing",  # purchasing/service.py
         "catalog.sku_format",  # catalog/variants.py
         "catalog.barcode_auto_generate",  # catalog/variants.py
+        "catalog.size_system",  # catalog/apparel/options.py::ShopOptionsService.get
         "catalog.default_tax_rate",  # catalog/products.py
         "catalog.show_out_of_stock",  # ai/tools/catalog
         "catalog.max_variants_per_product",  # catalog/variants.py
@@ -429,10 +422,21 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         # Phase 8 wiring — keys read by their consumers but not yet listed.
         "print.barcode_format",  # pos/receipt_settings.py::receipt_settings
         "print.invoice_prefix",  # pos/receipt_settings.py::receipt_settings
+        # The eight generated `capability.*` keys: the capabilities reader resolves every one
+        # through `f"capability.{n}"` (settings/capabilities.py::shop_capabilities), so no
+        # literal ever appears in a reader and the guard test used to miss them. Each is an
+        # owner switch the runtime obeys (variant_matrix gates the size×colour matrix routes).
+        "capability.variant_matrix",  # settings/capabilities.py::capability_enabled
+        "capability.lot_expiry",  # settings/capabilities.py::capability_enabled
+        "capability.fefo_picking",  # settings/capabilities.py::capability_enabled
+        "capability.prescription_required",  # settings/capabilities.py::capability_enabled
+        "capability.modifiers",  # settings/capabilities.py::capability_enabled
+        "capability.recipe_bom",  # settings/capabilities.py::capability_enabled
+        "capability.serial_tracking",  # settings/capabilities.py::capability_enabled
+        "capability.weight_scale",  # settings/capabilities.py::capability_enabled
         "organization.fiscal_year_start_month",  # core/organization_settings.py
         "organization.brand_color",  # core/organization_settings.py
         "organization.default_language",  # core/organization_settings.py
-        "billing.currency",  # billing/services/trial_expiry.py::_tenant_billing_config
         "billing.notify_before_renewal_days",  # billing/services/trial_expiry.py
         "security.api_key_rotation_days",  # core/api_key_rotation.py
         "security.audit_retention_days",  # scheduler_worker (audit_retention_sweep)
@@ -1097,7 +1101,11 @@ _reg(
         key="pos.take_payments",
         domain="pos",
         type=SettingType.BOOL,
-        default=False,
+        # True is what a till does: a shop that skipped setup used to sell without
+        # recording any payment at all (the old False default), and only the apparel
+        # preset flipped it. A shop that wants record-only sales says so explicitly
+        # with pos.allow_record_only_sales. (Settings map D24, phase 6.)
+        default=True,
         scopes=(Scope.TENANT, Scope.BRANCH, Scope.POS_PROFILE),
         audit=True,
         branch_delegable=False,
@@ -1443,25 +1451,9 @@ _reg(
         ),
     )
 )
-_reg(
-    SettingDef(
-        key="inventory.show_units_of_measure",
-        domain="inventory",
-        type=SettingType.BOOL,
-        default=True,
-        scopes=(Scope.TENANT,),
-        label_ar="إظهار وحدات القياس",
-        label_en="Show units of measure",
-        description_ar=(
-            "يُظهر اختيار وحدة القياس وتحويلها (كرتونة، دستة). "
-            "أطفئه لمحل يبيع بالقطعة فقط. لا يحذف أي بيانات."
-        ),
-        description_en=(
-            "Shows unit-of-measure choice and conversion (carton, dozen). "
-            "Turn off for a shop that sells by the piece only. Deletes no data."
-        ),
-    )
-)
+# inventory.show_units_of_measure was REMOVED (settings map D13, phase 6): it hid a
+# screen for a units-of-measure feature that was never built. Re-add it together
+# with the feature, not before.
 _reg(
     SettingDef(
         key="inventory.quality_check_on_receipt",
@@ -1508,6 +1500,32 @@ _reg(
         label_en="Default Safety Stock",
         description_ar="مخزون الأمان المعتمد لصنف لم يُحدَّد له مخزون أمان خاص.",
         description_en="The safety buffer used for an item that states none of its own.",
+    )
+)
+_reg(
+    SettingDef(
+        key="inventory.low_stock_threshold",
+        domain="inventory",
+        type=SettingType.NUMBER,
+        # 2 is what the stock screen and the analytics card have always used as the
+        # shop default (StockViewService DEFAULT_REORDER_LEVEL, analytics
+        # LOW_STOCK_THRESHOLD). It applies to a variant with no stored reorder
+        # level; a stored level on the variant always wins, and a stored 0 means
+        # "stay quiet". One number, one definition — see D22, phase 6.
+        default=2,
+        scopes=(Scope.TENANT,),
+        min_value=0,
+        max_value=10000,
+        label_ar="حد نقص المخزون الافتراضي",
+        label_en="Default Low-Stock Threshold",
+        description_ar=(
+            "عدد القطع الذي يُعتبر عنده الصنف منخفضاً عندما لا يكون له حد إعادة طلب "
+            "خاص. حد إعادة الطلب الخاص بالصنف يغلبه دائماً، والصفر يعني بلا تنبيه."
+        ),
+        description_en=(
+            "Units at which a variant counts as low when it has no reorder level of "
+            "its own. A variant's own reorder level always wins; zero means no alert."
+        ),
     )
 )
 
@@ -1600,27 +1618,9 @@ _reg(
         description_en="When an order's stock is reserved: on creation or on confirmation.",
     )
 )
-_reg(
-    SettingDef(
-        key="orders.allow_backorder",
-        domain="orders",
-        type=SettingType.BOOL,
-        default=False,
-        scopes=(Scope.TENANT, Scope.CHANNEL),
-        branch_delegable=True,
-        segments=("retail", "fnb", "wholesale"),
-        label_ar="السماح بالطلب المسبق",
-        label_en="Allow Backorder",
-        description_ar=(
-            "قبول طلب صنف رصيده غير كافٍ على أن يُوفَّر لاحقاً — غير مفعّلة حالياً: "
-            "نقص المخزون يرفض الطلب."
-        ),
-        description_en=(
-            "Accept an order for an item without enough stock, to be fulfilled later. "
-            "Not currently enforced: short stock refuses the order."
-        ),
-    )
-)
+# orders.allow_backorder was REMOVED (settings map D12, phase 6): a documented
+# no-op shown as a real setting. Short stock refuses the order; a real backorder
+# flow (hold on restock) is a product build, not a switch. Re-add it with that flow.
 _reg(
     SettingDef(
         key="orders.deduct_stock_on",
@@ -1856,7 +1856,10 @@ _reg(
         key="print.invoice_prefix",
         domain="print",
         type=SettingType.STRING,
-        default="INV",
+        # "POS" is what receipts have always printed. The old "INV" default never
+        # matched reality: wiring the setting with it would have silently renumbered
+        # every shop's receipts. (Settings map D11, phase 6.)
+        default="POS",
         scopes=(Scope.TENANT, Scope.BRANCH),
         max_length=15,
         branch_delegable=True,
@@ -1923,20 +1926,6 @@ _reg(
         label_en="Customer Agent Enabled",
         description_ar="تفعيل الرد التلقائي على رسائل العملاء عبر القنوات.",
         description_en="Enable automated replies to customer messages across channels.",
-    )
-)
-_reg(
-    SettingDef(
-        key="customer_agent.dialect",
-        domain="customer_agent",
-        type=SettingType.ENUM,
-        default="egyptian",
-        scopes=(Scope.TENANT,),
-        allowed_values=("msa", "egyptian", "gulf", "levantine"),
-        label_ar="لهجة الرد",
-        label_en="Response Dialect",
-        description_ar="اللهجة التي يستخدمها الوكيل في الرد على العملاء.",
-        description_en="The dialect the agent uses when replying to customers.",
     )
 )
 _reg(
@@ -2108,7 +2097,10 @@ _reg(
         domain="organization",
         type=SettingType.NUMBER,
         default=1,
-        scopes=(Scope.TENANT,),
+        # Workspace-settable: the fiscal year is an organisation rule, so a
+        # workspace default flows down to its stores (workspace_settings is
+        # the store; see settings/workspace_service.py).
+        scopes=(Scope.TENANT, Scope.WORKSPACE),
         min_value=1,
         max_value=12,
         label_ar="بداية السنة المالية (شهر)",
@@ -2151,7 +2143,9 @@ _reg(
         domain="organization",
         type=SettingType.ENUM,
         default="ar",
-        scopes=(Scope.TENANT,),
+        # Workspace-settable: the default language is an organisation default
+        # that flows down to its stores (see fiscal_year_start_month above).
+        scopes=(Scope.TENANT, Scope.WORKSPACE),
         allowed_values=("ar", "en"),
         label_ar="اللغة الافتراضية",
         label_en="Default Language",
@@ -2165,7 +2159,9 @@ _reg(
         domain="organization",
         type=SettingType.STRING,
         default="",
-        scopes=(Scope.TENANT,),
+        # Workspace-settable: the brand colour is an organisation default
+        # that flows down to its stores (see fiscal_year_start_month above).
+        scopes=(Scope.TENANT, Scope.WORKSPACE),
         max_length=7,
         widget="color",
         label_ar="لون العلامة التجارية",
@@ -2268,16 +2264,42 @@ _reg(
         key="catalog.barcode_auto_generate",
         domain="catalog",
         type=SettingType.BOOL,
-        # OFF by default: the auto path writes a UUID-derived code that is not an
-        # EAN-13, so the label printer refuses it (ValidationError) and the barcode
-        # endpoint reports the variant as already labelled. A shop opts in only if
-        # it wants that placeholder; POST /products/{id}/barcodes is the real path.
+        # OFF by default: most shops enter manufacturer codes by hand. When it is
+        # on, variant creation assigns a proper internal EAN-13 from the shop's
+        # gap-free counter (the same path as POST /products/{id}/barcodes), so the
+        # label printer accepts it. (Settings map D14, phase 6: the old comment
+        # claiming a UUID-derived code was stale — the generator already wrote
+        # EAN-13; only the comment lied.)
         default=False,
         scopes=(Scope.TENANT,),
         label_ar="توليد الباركود تلقائياً",
         label_en="Auto-Generate Barcodes",
         description_ar="توليد باركود تلقائي للمنتجات التي لم يُدخل لها باركود يدوي.",
         description_en="Auto-generate a barcode for products without a manually entered one.",
+    )
+)
+_reg(
+    SettingDef(
+        key="catalog.size_system",
+        domain="catalog",
+        type=SettingType.ENUM,
+        # EU is what the shop's built-in shoe set has always been (39–43). The
+        # system picks the built-in shoe sizes a shop is offered before it saves
+        # its own sets; it never rewrites a set the owner already saved.
+        # (Settings map G13, phase 6.)
+        default="EU",
+        scopes=(Scope.TENANT,),
+        allowed_values=("EU", "US", "UK"),
+        label_ar="نظام المقاسات",
+        label_en="Size System",
+        description_ar=(
+            "نظام المقاسات الذي تُعرض به مقاسات الأحذية الافتراضية: أوروبي أو أمريكي "
+            "أو بريطاني. لا يغيّر مجموعات المقاسات المحفوظة."
+        ),
+        description_en=(
+            "The size system for the built-in shoe sizes: European, US or UK. "
+            "It never rewrites size sets the owner already saved."
+        ),
     )
 )
 _reg(
@@ -2495,6 +2517,10 @@ _reg(
         default=False,
         scopes=(Scope.TENANT,),
         audit=True,
+        # Billing keys are written by owner + billing_manager only: the
+        # billing section is gated to those two roles, so a settings writer
+        # (e.g. an admin) must not be able to move them through /settings/bulk.
+        permission="billing:write",
         sensitivity=Sensitivity.SENSITIVE,
         apply_mode=ApplyMode.APPROVAL_REQUIRED,
         label_ar="التجديد التلقائي للاشتراك",
@@ -2515,22 +2541,6 @@ _reg(
 )
 _reg(
     SettingDef(
-        key="billing.currency",
-        domain="billing",
-        type=SettingType.ENUM,
-        default="EGP",
-        scopes=(Scope.TENANT,),
-        allowed_values=("EGP", "USD", "SAR", "AED"),
-        sensitivity=Sensitivity.SENSITIVE,
-        apply_mode=ApplyMode.APPROVAL_REQUIRED,
-        label_ar="عملة الفوترة",
-        label_en="Billing Currency",
-        description_ar="العملة المستخدمة في الفواتير والمدفوعات.",
-        description_en="The currency used for invoices and payments.",
-    )
-)
-_reg(
-    SettingDef(
         key="billing.notify_before_renewal_days",
         domain="billing",
         type=SettingType.NUMBER,
@@ -2538,6 +2548,8 @@ _reg(
         scopes=(Scope.TENANT,),
         min_value=0,
         max_value=30,
+        # Owner + billing_manager only (see billing.auto_renew above).
+        permission="billing:write",
         sensitivity=Sensitivity.SENSITIVE,
         apply_mode=ApplyMode.APPROVAL_REQUIRED,
         label_ar="تنبيه قبل التجديد (أيام)",
@@ -2676,7 +2688,11 @@ _PAGE_OVERRIDES: dict[str, str] = {
     "business.commercial_register": "legal-data",
     "business.terms_accepted_at": "legal-data",
     # Who may see profit is a permission, not a business fact: it belongs on the matrix.
-    "reports.managers_see_profit": "team/matrix",
+    # Phase 2: the key's only editor used to be the legacy POS wrapper's users
+    # tab, which never had a registry-driven home; the reports page is the
+    # Center page that owns it now (the matrix page is a hand-built read-only
+    # permission table and never renders registry fields).
+    "reports.managers_see_profit": "analytics/reports",
     # The return and exchange windows are a promise the shop makes to its customers, so they are
     # edited on the business policies page next to the wording of that promise — not buried in the
     # till settings. Section 07 links here rather than offering a second editor for the same rule.
@@ -2688,6 +2704,7 @@ _PAGE_OVERRIDES: dict[str, str] = {
     "catalog.max_variants_per_product": "variants-and-options",
     "catalog.sku_format": "sku-and-barcode",
     "catalog.barcode_auto_generate": "sku-and-barcode",
+    "catalog.size_system": "attributes-and-specs",
     "catalog.show_out_of_stock": "product-states",
     # The till domain is fourteen keys over five pages. What a new product defaults to is not the
     # same question as who may take money, so the payment, variance and cash keys name their pages.
@@ -2723,6 +2740,7 @@ _PAGE_OVERRIDES: dict[str, str] = {
     "inventory.expiry_alert_days": "stock-states",
     "inventory.dead_stock_days": "stock-states",
     "inventory.safety_stock_default": "stock-limits",
+    "inventory.low_stock_threshold": "stock-limits",
     "inventory.stocktake_approval_required": "counts-and-adjustments",
     "inventory.show_warehouse_transfers": "transfers",
     "inventory.quality_check_on_receipt": "transfers",

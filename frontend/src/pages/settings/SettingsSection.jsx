@@ -16,12 +16,13 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { AlertTriangle, RotateCcw, Save, ShieldAlert } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
 import { toast } from "@/components/ui/use-toast";
 import { api } from "@/lib/api";
 import SettingsShell, { SettingCard } from "@/components/settings/SettingsShell";
 import { SettingField } from "@/components/settings/SettingField";
+import { SaveBar, EmptyState } from "@/components/settings/ui";
 import StorePolicyEditor from "@/components/settings/StorePolicyEditor";
 import BranchesPanel from "@/components/settings/BranchesPanel";
 import ApparelOptionsPanel from "@/components/settings/ApparelOptionsPanel";
@@ -30,6 +31,7 @@ import ReturnWindowPanel from "@/components/settings/ReturnWindowPanel";
 import { MetricsPanel, OverviewPanel, ReportsPanel } from "@/components/settings/AnalyticsPanels";
 import ExecutionsPanel from "@/components/settings/AutomationPanels";
 import ChannelLinkCard from "@/components/settings/NotificationPanels";
+import NotificationCenterSettings from "@/components/settings/NotificationCenterSettings";
 import { GenericListPanel, KeyValuePanel, StaticNotePanel } from "@/components/settings/DataPanels";
 import InventoryRecordsPanel from "@/components/settings/InventoryRecordsPanel";
 import WhatsAppTemplateBuilder from "@/components/settings/WhatsAppTemplateBuilder";
@@ -70,7 +72,6 @@ import { ModuleLinkPage, ModuleRecordsNote } from "@/components/settings/ModuleL
 import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
 import ScopeSelector from "@/components/settings/ScopeSelector";
 import PreviewPanel from "@/components/settings/PreviewPanel";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/dashboard/ui";
 
 /** Human names for the registry domains a page may group its keys by. */
@@ -167,16 +168,22 @@ const PANEL_PAGES = new Set([
   "automation/workflows",
   "automation/triggers-and-events",
   "automation/execution-attempts",
-  // Section 16: recipients and templates are not this section's to edit. A person's own
-  // preferences live in section 01 and the templates in section 11, so both pages say so and
-  // link there rather than growing a second editor.
+  // Section 16: the three registry pages (channels, rules, quiet hours) render one merged
+  // panel — NotificationCenterSettings, channel first, then event, then when — instead of
+  // three tabs of the same seven keys. Recipients and templates are not this section's to
+  // edit: a person's own preferences live in section 01 and the templates in section 11,
+  // so both pages say so and link there rather than growing a second editor.
+  "notifications/notification-channels",
+  "notifications/notification-rules",
+  "notifications/alerts-and-escalation",
   "notifications/recipients",
   "notifications/message-templates",
   // Section 17: every page here reads a module that already owns the record (imports, privacy,
   // retention), or says plainly which engine does not exist yet rather than showing an editor
-  // that would write rows nothing reads.
+  // that would write rows nothing reads. Export is gone entirely (the page was removed
+  // in Phase 1, D9; the panel followed in phase 6): it promised a download no engine
+  // produces, so there is no tab and no panel for it.
   "data/import",
-  "data/export",
   "data/retention",
   "data/backups-and-restore",
   "data/data-privacy",
@@ -286,7 +293,22 @@ export default function SettingsSection({ section }) {
   const title = currentPage
     ? t(currentPage.labelKey)
     : t(`settings.${section}.pages.${page}.title`, t(`settings.${section}.title`));
-  const desc = t(`settings.${section}.pages.${page}.desc`, t(`settings.${section}.subtitle`));
+  // Brand identity promises a logo ("الشعار واللون والاسم التجاري") that has no
+  // field: no tenant logo upload endpoint exists anywhere (the avatar hook only
+  // does PUT /users/me/avatar), while the workspace page's own note sends the
+  // logo here. Until a logo upload lands, the heading must not promise one, so
+  // the copy is overridden here instead of in ar.js/en.js (the UX round owns
+  // those files). i18n key to fix after UX merges:
+  // settings.store.pages.brand-identity.desc — restore the logo wording when
+  // the upload exists.
+  const BRAND_IDENTITY_DESC = {
+    ar: "اللون والاسم التجاري كما يظهر أمام العميل.",
+    en: "Colour and trade name as the customer meets them.",
+  };
+  const desc =
+    `${section}/${page}` === "store/brand-identity"
+      ? BRAND_IDENTITY_DESC[isAr ? "ar" : "en"]
+      : t(`settings.${section}.pages.${page}.desc`, t(`settings.${section}.subtitle`));
 
   const hasApprovalChanges = s.approvalRequiredKeys.length > 0;
   const hasDirectChanges = s.changedEntries.some((e) => !e.needsApproval);
@@ -333,48 +355,12 @@ export default function SettingsSection({ section }) {
     );
   }
 
+  // The save actions live in the sticky save bar at the bottom of the page
+  // (Polaris ui-save-bar pattern), not in the header: on a long settings page
+  // the header scrolls away and the Save button with it. Same buttons, same
+  // handlers, same labels — only the place changed.
   return (
-    <SettingsShell
-      title={title}
-      subtitle={desc}
-      actions={
-        <div className="flex items-center gap-2">
-          {s.dirty && (
-            <Button variant="outline" size="sm" onClick={s.reset} disabled={s.saving}>
-              <RotateCcw className="h-3.5 w-3.5" />
-              {isAr ? "تراجع" : "Reset"}
-            </Button>
-          )}
-          {s.dirty && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => s.runPreview()}
-              disabled={s.previewing}
-            >
-              {isAr ? "معاينة" : "Preview"}
-            </Button>
-          )}
-          {hasApprovalChanges && mayWrite && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => s.submitChangeRequest()}
-              disabled={s.saving}
-            >
-              <ShieldAlert className="h-3.5 w-3.5" />
-              {s.saving ? "…" : isAr ? "طلب تغيير" : "Request change"}
-            </Button>
-          )}
-          {hasDirectChanges && mayWrite && (
-            <Button size="sm" onClick={s.save} disabled={!s.dirty || s.saving}>
-              <Save className="h-3.5 w-3.5" />
-              {s.saving ? "…" : isAr ? "حفظ" : "Save"}
-            </Button>
-          )}
-        </div>
-      }
-    >
+    <SettingsShell title={title} subtitle={desc}>
       {!mayWrite && (
         <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-[12.5px] text-muted-foreground">
           {t("settings.access.readOnly")}
@@ -476,10 +462,8 @@ export default function SettingsSection({ section }) {
       {domains.length === 0 &&
         !POLICY_KEYS_BY_PAGE[`${section}/${page}`] &&
         !PANEL_PAGES.has(`${section}/${page}`) && (
-        <div className="py-8 text-center text-[13px] text-muted-foreground">
-          {t("settings.store.empty")}
-        </div>
-      )}
+          <EmptyState title={t("settings.store.empty")} />
+        )}
 
       {domains.map((domain) => (
         <SettingCard key={domain} title={domainLabels[domain] || domain}>
@@ -629,7 +613,9 @@ export default function SettingsSection({ section }) {
         <ChannelLinkCard
           titleKey="settings.notifications.recipients.title"
           descKey="settings.notifications.recipients.desc"
-          to="/settings/my-account/notifications"
+          // Was the my-account notifications address — a route that never existed
+          // (map D8): the card 404'd. The real personal page is /settings/notifications.
+          to="/settings/notifications"
           linkKey="settings.notifications.recipients.link"
         />
       )}
@@ -642,9 +628,29 @@ export default function SettingsSection({ section }) {
         />
       )}
 
+      {/* Store section: channels are configured once for the workspace (section 12),
+          so this tab is a handover card to the one editor, not a second editor. */}
+      {`${section}/${page}` === "store/channels" && (
+        <ChannelLinkCard
+          titleKey="settings.nav.channels"
+          descKey="settings.store.channels.desc"
+          to="/settings/channels"
+          linkKey="settings.store.channels.link"
+        />
+      )}
+
+      {/* Section 16, merged: channels, rules and quiet hours are one page (G6, phase 6).
+          The three tabs all land on it — the panel is the page, not a section of it. */}
+      {[
+        "notifications/notification-channels",
+        "notifications/notification-rules",
+        "notifications/alerts-and-escalation",
+      ].includes(`${section}/${page}`) && <NotificationCenterSettings />}
+
       {/* Section 17: data and privacy. Retention is a real setting the retention worker reads;
-          imports, consents and data requests are real records with their own lifecycle. Export and
-          restore have no engine yet and say so instead of offering a button that does nothing. */}
+          imports, consents and data requests are real records with their own lifecycle. Restore
+          has no engine yet and says so instead of offering a button that does nothing. Export
+          is removed entirely — see the PANEL_PAGES note above. */}
       {`${section}/${page}` === "data/import" && (
         <GenericListPanel
           endpoint="/imports/sessions"
@@ -652,14 +658,6 @@ export default function SettingsSection({ section }) {
           descKey="settings.data.import.desc"
           footerKey="settings.data.import.whereToEdit"
           emptyKey="settings.data.import.empty"
-        />
-      )}
-
-      {`${section}/${page}` === "data/export" && (
-        <StaticNotePanel
-          titleKey="settings.data.export.title"
-          descKey="settings.data.export.desc"
-          bodyKey="settings.data.export.body"
         />
       )}
 
@@ -1111,6 +1109,21 @@ export default function SettingsSection({ section }) {
           </Badge>
         </div>
       )}
+
+      <SaveBar
+        visible={s.dirty || hasApprovalChanges}
+        dirty={s.dirty}
+        saving={s.saving}
+        previewing={s.previewing}
+        hasApprovalChanges={hasApprovalChanges}
+        hasDirectChanges={hasDirectChanges}
+        mayWrite={mayWrite}
+        isAr={isAr}
+        onReset={s.reset}
+        onPreview={() => s.runPreview()}
+        onRequestChange={() => s.submitChangeRequest()}
+        onSave={s.save}
+      />
     </SettingsShell>
   );
 }

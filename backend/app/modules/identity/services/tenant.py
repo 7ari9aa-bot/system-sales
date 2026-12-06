@@ -43,7 +43,17 @@ def _invite_hash(token: str) -> str:
 class TenantService:
     # Tenant role hierarchy — the ORDER of the roles provision.py seeds.
     # Cashier is a peer of staff (rank 1): frontline, outranks nobody.
-    _ROLE_RANK: dict[str, int] = {"owner": 3, "manager": 2, "staff": 1, "cashier": 1}
+    _ROLE_RANK: dict[str, int] = {
+        "owner": 4,
+        "admin": 3,
+        "manager": 2,
+        # Cashier, staff and billing_manager all sit at the bottom: none of
+        # them outranks another, so none of them can invite anyone. A
+        # billing_manager is a billing specialist, not a people manager.
+        "cashier": 1,
+        "staff": 1,
+        "billing_manager": 1,
+    }
 
     @staticmethod
     async def list_for_user(session, user_id: uuid.UUID) -> list[tuple[Tenant, str | None]]:

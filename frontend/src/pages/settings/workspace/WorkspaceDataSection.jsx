@@ -6,12 +6,7 @@ import { api } from "@/lib/api";
 import { activeTenant, activeTenantId } from "@/lib/activeTenant";
 import { useRegional, formatCurrency, formatDate } from "@/lib/regional";
 import SettingsShell, { SettingCard, SettingRow } from "@/components/settings/SettingsShell";
-// TODO(settings-map): the brand colour belongs to section 04 (Store & Business) and the
-// branch card to section 05 (Locations). They are still rendered here so nothing that
-// works today disappears while those two sections are being built; they move out, not
-// away, as soon as those pages exist.
-import OrganizationBranchCard from "@/components/settings/OrganizationBranchCard";
-import BrandColorCard from "@/components/settings/BrandColorCard";
+import WorkspaceGeneralCard from "./WorkspaceGeneralCard";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -170,7 +165,8 @@ export default function WorkspaceDataSection() {
           </div>
         </SettingCard>
 
-        <SettingCard title={t("settings.regional")} desc={t("settings.regional.desc")}>
+        <div id="workspace-regional">
+          <SettingCard title={t("settings.regional")} desc={t("settings.regional.desc")}>
           <div className="pt-2">
             <SettingRow label={t("regional.country")}>
               <Select value={countryCode} onValueChange={setCountryCode}>
@@ -230,10 +226,9 @@ export default function WorkspaceDataSection() {
             </Button>
           </div>
         </SettingCard>
-      </div>
-      <div className="mt-6">
-        <OrganizationBranchCard />
-        <BrandColorCard />
+        </div>
+
+        <WorkspaceGeneralCard />
       </div>
       <p className="mt-6 text-[11.5px] leading-relaxed text-muted-foreground">{t("workspace.data.logoNote")}</p>
     </SettingsShell>

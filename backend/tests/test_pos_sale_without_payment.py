@@ -22,8 +22,15 @@ pytestmark = pytest.mark.asyncio
 
 
 async def _shop(db, tenant_ctx):
-    shift, variant, customer = await till(db, tenant_ctx)
+    from app.modules.settings.service import SettingsService
+
     # The till helper opens a shift; close it so the test proves a sale needs none.
+    # D24, phase 6: ``pos.take_payments`` defaults to on now, so the tenant has to
+    # opt into record-only explicitly — otherwise the close demands a drawer count
+    # and the sale demands a payment line, which is exactly what this file proves
+    # a record-only shop never needs.
+    await SettingsService(db, tenant_ctx.tenant_id).set("pos.take_payments", False)
+    shift, variant, customer = await till(db, tenant_ctx)
     await PosService.close_session(db, tenant_ctx.tenant_id, shift.id)
     await start_day(db, tenant_ctx, shift.register_id)
     register = await PosService._get_register(db, tenant_ctx.tenant_id, shift.register_id)

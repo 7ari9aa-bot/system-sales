@@ -165,88 +165,111 @@ class InventoryReportingService:
         *,
         warehouse_id: UUID | None = None,
     ) -> list[dict[str, Any]]:
-        """Find variants where sellable stock is below or at the policy min_stock."""
+        """Find variants at or below their reorder level — the ONE low-stock definition.
+
+        The level is the variant's stored ``reorder_level`` when the owner set one, else the
+        shop-wide ``inventory.low_stock_threshold`` setting (settings map D22, phase 6); a
+        stored 0 stays quiet. Sellable is on-hand minus quarantined, exactly as the inventory
+        screen and the analytics card count it, so the three can no longer disagree. The
+        replenishment policy's ``min_stock`` no longer drives the alert: it only plans how
+        much a replenishment run suggests ordering (its ``max_stock`` still sizes the
+        ``reorder_quantity`` below when a policy exists).
+        """
+        from app.modules.inventory.stock_view import (
+            effective_level,
+            shop_default_level,
+            stock_status,
+        )
+
+        default_level = await shop_default_level(session, tenant_id)
+        q_bal = select(InventoryBalance).where(InventoryBalance.tenant_id == tenant_id)
+        if warehouse_id:
+            q_bal = q_bal.where(InventoryBalance.warehouse_id == warehouse_id)
+        balances = list((await session.execute(q_bal)).scalars())
+
+        settings = {
+            row.variant_id: row.reorder_level
+            for row in (
+                await session.execute(
+                    select(VariantStockSetting).where(VariantStockSetting.tenant_id == tenant_id)
+                )
+            ).scalars()
+        }
         q_pol = select(InventoryPolicy).where(InventoryPolicy.tenant_id == tenant_id)
         if warehouse_id:
             q_pol = q_pol.where(InventoryPolicy.warehouse_id == warehouse_id)
-
-        policies = list((await session.execute(q_pol)).scalars())
+        policies = {
+            (pol.variant_id, pol.warehouse_id): pol
+            for pol in (await session.execute(q_pol)).scalars()
+        }
 
         alerts = []
-        for pol in policies:
-            bal = (
+        for bal in balances:
+            stored = settings.get(bal.variant_id)
+            level = effective_level(stored, default_level)
+            sellable = max(0, bal.on_hand - bal.quarantined)
+            if stock_status(sellable, level) == "in":
+                continue
+            pol = policies.get((bal.variant_id, bal.warehouse_id))
+            # The alert is read by people, in a notification and on the
+            # low-stock screen — it carries the names, not just the ids.
+            # A notification that says "Variant <uuid> in warehouse
+            # <uuid>" is noise nobody can act on.
+            variant = (
                 await session.execute(
-                    select(InventoryBalance).where(
-                        InventoryBalance.tenant_id == tenant_id,
-                        InventoryBalance.variant_id == pol.variant_id,
-                        InventoryBalance.warehouse_id == pol.warehouse_id,
+                    select(ProductVariant).where(
+                        ProductVariant.tenant_id == tenant_id,
+                        ProductVariant.id == bal.variant_id,
                     )
                 )
             ).scalar_one_or_none()
-
-            on_hand = bal.on_hand if bal else 0
-            quarantined = bal.quarantined if bal else 0
-            reserved = bal.reserved if bal else 0
-            available = max(0, on_hand - quarantined - reserved)
-
-            if available <= pol.min_stock:
-                # The alert is read by people, in a notification and on the
-                # low-stock screen — it carries the names, not just the ids.
-                # A notification that says "Variant <uuid> in warehouse
-                # <uuid>" is noise nobody can act on.
-                variant = (
+            product = None
+            if variant is not None:
+                product = (
                     await session.execute(
-                        select(ProductVariant).where(
-                            ProductVariant.tenant_id == tenant_id,
-                            ProductVariant.id == pol.variant_id,
+                        select(Product).where(
+                            Product.tenant_id == tenant_id,
+                            Product.id == variant.product_id,
                         )
                     )
                 ).scalar_one_or_none()
-                product = None
-                if variant is not None:
-                    product = (
-                        await session.execute(
-                            select(Product).where(
-                                Product.tenant_id == tenant_id,
-                                Product.id == variant.product_id,
-                            )
-                        )
-                    ).scalar_one_or_none()
-                warehouse = (
-                    await session.execute(
-                        select(Warehouse).where(
-                            Warehouse.tenant_id == tenant_id,
-                            Warehouse.id == pol.warehouse_id,
-                        )
+            warehouse = (
+                await session.execute(
+                    select(Warehouse).where(
+                        Warehouse.tenant_id == tenant_id,
+                        Warehouse.id == bal.warehouse_id,
                     )
-                ).scalar_one_or_none()
-                if product is not None:
-                    detail = variant.title
-                    if not detail and variant.option_values:
-                        detail = ", ".join(
-                            f"{k} {v}" for k, v in sorted(variant.option_values.items())
-                        )
-                    variant_label = f"{product.title} — {detail}" if detail else product.title
-                elif variant is not None:
-                    variant_label = variant.title or variant.sku or "صنف غير معروف"
-                else:
-                    variant_label = "صنف غير معروف"
-                alerts.append(
-                    {
-                        "variant_id": str(pol.variant_id),
-                        "warehouse_id": str(pol.warehouse_id),
-                        "variant_label": variant_label,
-                        "warehouse_name": (
-                            warehouse.name if warehouse is not None else "مخزن غير معروف"
-                        ),
-                        "available": available,
-                        "min_stock": pol.min_stock,
-                        "deficit": pol.min_stock - available,
-                        "reorder_quantity": max(0, pol.max_stock - available)
-                        if pol.max_stock
-                        else pol.min_stock - available,
-                    }
                 )
+            ).scalar_one_or_none()
+            if product is not None:
+                detail = variant.title
+                if not detail and variant.option_values:
+                    detail = ", ".join(f"{k} {v}" for k, v in sorted(variant.option_values.items()))
+                variant_label = f"{product.title} — {detail}" if detail else product.title
+            elif variant is not None:
+                variant_label = variant.title or variant.sku or "صنف غير معروف"
+            else:
+                variant_label = "صنف غير معروف"
+            alerts.append(
+                {
+                    "variant_id": str(bal.variant_id),
+                    "warehouse_id": str(bal.warehouse_id),
+                    "variant_label": variant_label,
+                    "warehouse_name": (
+                        warehouse.name if warehouse is not None else "مخزن غير معروف"
+                    ),
+                    "available": sellable,
+                    "min_stock": level,
+                    "reorder_level": level,
+                    "threshold_source": ("variant" if stored is not None else "shop_default"),
+                    "deficit": level - sellable,
+                    "reorder_quantity": (
+                        max(0, pol.max_stock - sellable)
+                        if pol is not None and pol.max_stock
+                        else max(0, level - sellable)
+                    ),
+                }
+            )
 
         return alerts
 

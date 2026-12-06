@@ -54,6 +54,26 @@ async def _get(app, path: str):
         return await client.get(path)
 
 
+# ------------------------------------------------------- the auto-renew rule --
+
+
+def test_auto_renew_definition_says_what_the_toggle_does_on_a_trial() -> None:
+    """The ``billing.auto_renew`` toggle is the trial's fate, not just a renewal
+    switch: off (the default — explicit opt-in only) the trial ends and the
+    account locks, on it converts and stays open. The definition's own copy
+    must say that, because the Settings Center renders the toggle from this
+    definition — a generic \"renews automatically\" next to a panel that says
+    \"trial ends, no charge\" is the contradiction the UX pass found."""
+    from app.modules.settings.registry import get_definition
+
+    defn = get_definition("billing.auto_renew")
+    assert defn.default is False
+    for description in (defn.description_en, defn.description_ar):
+        lowered = description.lower()
+        assert "trial" in lowered or "تجربة" in description
+        assert "lock" in lowered or "قفل" in description
+
+
 # ------------------------------------------------------------------ routing --
 
 
@@ -78,7 +98,10 @@ async def test_the_subscription_carries_its_plan(db: AsyncSession, tenant_ctx) -
     assert body["status"] == "trialing"
     assert body["plan"] is not None
     assert body["plan"]["code"] == "starter"
-    assert body["plan"]["name"]
+    # The plan name is the single source of truth: the billing panel and the
+    # settings account menu both render this name, never a hardcoded string
+    # (the menu used to say "Growth" for this very subscription).
+    assert body["plan"]["name"] == "Starter"
     # Money leaves the API as a string: a float would round a Numeric column on the way out.
     assert isinstance(body["plan"]["price"], str)
     assert body["cancel_at_period_end"] is False

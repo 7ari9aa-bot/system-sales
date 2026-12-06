@@ -99,9 +99,9 @@ describe("settings manifest", () => {
     }
   });
 
-  it("hides exactly one section by role, and it is the developers section", () => {
+  it("hides exactly two sections by role: developers and billing", () => {
     const gated = SETTINGS_SECTIONS.filter((section) => section.roles);
-    expect(gated.map((section) => section.id)).toEqual(["20"]);
+    expect(gated.map((section) => section.id)).toEqual(["19", "20"]);
   });
 
   it("gives every entry a label in both languages", () => {
@@ -109,6 +109,9 @@ describe("settings manifest", () => {
       ...SETTINGS_GROUP_KEYS,
       ...ACCOUNT_PAGE_ITEMS.map((item) => item.labelKey),
       ...SETTINGS_SECTIONS.map((section) => section.labelKey),
+      // Plain sidebar items too, not only sections: the agents entry is an item, not a
+      // section, and its label must exist in both languages just the same.
+      ...SETTINGS_NAV_GROUPS.flatMap((group) => group.items.map((item) => item.labelKey)),
     ];
     const missing = labelKeys.filter((key) => !(key in en) || !(key in ar));
     expect(missing).toEqual([]);
@@ -205,6 +208,29 @@ describe("settings manifest pages", () => {
     expect(channels.pages).toContain("data-sync");
     expect(channels.pages).toContain("external-integrations");
     expect(channels.pages).toContain("connection-health");
+  });
+
+  it("keeps channels under the workspace (admin group), with a link in the store section", () => {
+    const admin = SETTINGS_NAV_GROUPS.find((group) => group.key === "settings.group.admin");
+    expect(admin.items.map((item) => item.id)).toContain("12");
+    const intelligence = SETTINGS_NAV_GROUPS.find(
+      (group) => group.key === "settings.group.intelligence"
+    );
+    expect(intelligence.items.map((item) => item.id)).not.toContain("12");
+    const store = sectionBySlug("store");
+    expect(store.pages).toContain("channels");
+    // The handover is a card the Center renders, not a `links` entry: that map is
+    // for module record screens, and a link staying inside the Center would render
+    // the "records, not settings" card for a settings page.
+    expect(pageLink(store, "channels")).toBeNull();
+    expect(TAB_SOURCES.SettingsSection).toContain('"store/channels"');
+    expect(TAB_SOURCES.SettingsSection).toContain('to="/settings/channels"');
+    expect(SETTINGS_PAGE_ROUTES).toContain("/settings/store/channels");
+  });
+
+  it("gates billing to the owner and the billing manager", () => {
+    const billing = sectionBySlug("billing");
+    expect(billing.roles).toEqual(["owner", "billing_manager"]);
   });
 
   it("gives a pending page no tab, so no tab opens an empty screen", () => {

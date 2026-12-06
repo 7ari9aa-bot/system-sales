@@ -380,3 +380,37 @@ class ShopColour(TenantMixin, TimestampMixin, IdMixin, Base):
     position: Mapped[int] = mapped_column(Integer, server_default="0")
 
     __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_shop_colours_tenant_name"),)
+
+
+class Season(TenantMixin, TimestampMixin, IdMixin, Base):
+    """One season the shop sells in ("SS26", "FW26"), managed in settings (G13, phase 6).
+
+    Products used to carry the season as free text, so "SS26", "ss26" and " SS26" were
+    three seasons. A row here is the one spelling, in the order the owner gave; the
+    product form offers these instead of a free-text box. ``is_active`` retires a
+    season without deleting it: old products keep pointing at the name.
+    """
+
+    __tablename__ = "seasons"
+
+    name: Mapped[str] = mapped_column(String(63))
+    position: Mapped[int] = mapped_column(Integer, server_default="0")
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default="true")
+
+    __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_seasons_tenant_name"),)
+
+
+class Collection(TenantMixin, TimestampMixin, IdMixin, Base):
+    """One collection the shop sells ("Ramadan", "Back to School"), managed in settings.
+
+    Same shape as a season: one spelling, in the owner's order, retired rather than
+    deleted so old products keep their label.
+    """
+
+    __tablename__ = "collections"
+
+    name: Mapped[str] = mapped_column(String(63))
+    position: Mapped[int] = mapped_column(Integer, server_default="0")
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default="true")
+
+    __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_collections_tenant_name"),)

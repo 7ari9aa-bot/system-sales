@@ -351,7 +351,8 @@ class Notification(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):
     customer_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("customers.id", ondelete="SET NULL"), nullable=True
     )
-    # channel: email | sms | push | inapp
+    # channel: email | push | inapp (SMS is not planned: no provider is wired, so the
+    # channel is not offered anywhere — settings phase 6)
     channel: Mapped[str] = mapped_column(String(15), server_default="inapp")
     kind: Mapped[str] = mapped_column(String(31), server_default="system")
     title: Mapped[str | None] = mapped_column(String(127), nullable=True)

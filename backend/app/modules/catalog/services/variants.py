@@ -158,7 +158,10 @@ class VariantServiceMixin:
             if existing is None:
                 # Generate a proper EAN-13 from the shop's gap-free counter (same
                 # path as POST /products/{id}/barcodes), not a UUID-derived hash.
-                seq = await next_sequence(session, tenant_id, "BC", 0)
+                # `year` is keyword-only on next_sequence: the old positional 0
+                # raised TypeError, so enabling the key crashed every variant
+                # create instead of generating a barcode (settings map D14).
+                seq = await next_sequence(session, tenant_id, "BC", year=0)
                 barcode_val = internal_ean13(seq)
                 session.add(
                     ProductIdentifier(

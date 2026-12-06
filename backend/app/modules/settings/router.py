@@ -49,6 +49,7 @@ from app.modules.settings.schemas import (
     TenantSettingOut,
 )
 from app.modules.settings.service import ResolvedSetting, SettingsService
+from app.modules.settings.workspace_service import WorkspaceSettingsService
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -249,6 +250,109 @@ async def resolve_effective_setting(
     svc = SettingsService(ctx.session, ctx.tenant_id)
     resolved = await svc.resolve(key, scope=Scope(scope), scope_id=scope_id)
     return _resolved_to_out(resolved, can_read_sensitive=_can_read_sensitive(ctx))
+
+
+# ---------------------------------------------------------------------------
+# Workspace settings object (G1)
+# ---------------------------------------------------------------------------
+# Registered BEFORE the /{key:path} routes below: the :path converter
+# would otherwise swallow /workspace/<key> as a tenant key named
+# "workspace/<key>". The workspace is the caller's own workspace
+# (tenants.workspace_id); the key set is WORKSPACE_SETTINGS_KEYS.
+
+
+@router.get("/workspace", response_model=dict[str, ResolvedSettingOut])
+async def get_workspace_settings(ctx: SettingsReadCtx) -> dict[str, ResolvedSettingOut]:
+    """The workspace's effective values for every workspace-general key.
+
+    Resolved at workspace scope through the engine: workspace store row,
+    then legacy tenant_settings workspace row, then the tenant override,
+    then the registry default — with the scope/inherited/default marks.
+    """
+    svc = WorkspaceSettingsService(ctx.session, ctx.tenant_id)
+    resolved = await svc.resolved()
+    can_read = _can_read_sensitive(ctx)
+    return {k: _resolved_to_out(v, can_read_sensitive=can_read) for k, v in resolved.items()}
+
+
+@router.put("/workspace/{key:path}", response_model=ResolvedSettingOut)
+async def set_workspace_setting(
+    key: str,
+    body: SetSettingRequest,
+    ctx: SettingsWriteCtx,
+) -> ResolvedSettingOut:
+    """Set one workspace-general key on the caller's workspace.
+
+    Approval-gated keys are refused here (none of the workspace keys is
+    gated today); a key outside the workspace set is a 400. The write
+    appends a workspace_settings_history row and a settings.changed outbox
+    event, and answers with the freshly resolved value.
+    """
+    svc = WorkspaceSettingsService(ctx.session, ctx.tenant_id)
+    await svc.set(
+        key,
+        body.value,
+        user_id=ctx.user.id,
+        reason=body.reason,
+        permissions=ctx.permission_codes,
+        expected_history_id=body.expected_history_id,
+    )
+    resolved = (await svc.resolved())[key]
+    return _resolved_to_out(resolved, can_read_sensitive=_can_read_sensitive(ctx))
+
+
+@router.delete("/workspace/{key:path}", response_model=dict)
+async def reset_workspace_setting(
+    key: str,
+    ctx: SettingsWriteCtx,
+) -> dict:
+    """Delete the workspace override, reverting to the inherited value."""
+    svc = WorkspaceSettingsService(ctx.session, ctx.tenant_id)
+    deleted = await svc.reset(key, user_id=ctx.user.id, permissions=ctx.permission_codes)
+    return {"deleted": deleted}
+
+
+@router.get("/workspace/history", response_model=list[SettingHistoryOut])
+async def get_workspace_settings_history(
+    ctx: SettingsReadCtx,
+    key: Annotated[str | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[SettingHistoryOut]:
+    """The workspace's audit trail, newest first, optionally for one key."""
+    svc = WorkspaceSettingsService(ctx.session, ctx.tenant_id)
+    rows = await svc.history(key=key)
+    ws_id = await svc.workspace_id()
+    can_read = _can_read_sensitive(ctx)
+    out = []
+    for r in rows[:limit]:
+        try:
+            defn = get_definition(r.key)
+        except KeyError:
+            defn = None
+        old_raw = r.old_value.get("v") if isinstance(r.old_value, dict) else r.old_value
+        new_raw = r.new_value.get("v") if isinstance(r.new_value, dict) else r.new_value
+        if defn is not None:
+            old_val = _mask_if_sensitive(defn, old_raw, can_read)
+            new_val = _mask_if_sensitive(defn, new_raw, can_read)
+        else:
+            old_val, new_val = old_raw, new_raw
+        out.append(
+            SettingHistoryOut(
+                id=r.id,
+                setting_id=r.setting_id,
+                key=r.key,
+                scope=Scope.WORKSPACE.value,
+                scope_id=ws_id,
+                old_value=old_val,
+                new_value=new_val,
+                action=r.action,
+                changed_by=r.changed_by,
+                change_reason=r.change_reason,
+                source=r.source,
+                created_at=r.created_at.isoformat() if r.created_at else "",
+            )
+        )
+    return out
 
 
 # ---------------------------------------------------------------------------
