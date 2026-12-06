@@ -164,14 +164,14 @@ def _refuse_declarations(where: str, *values: Any) -> None:
 def _stub_readers(monkeypatch: pytest.MonkeyPatch, calls: list[tuple]) -> None:
     """Replace the canonical readers with recorders — the router must ONLY call."""
 
-    async def summary(session, tenant_id, *, since, until, timezone=None):  # noqa: ANN001
-        _refuse_declarations("revenue_summary", since, until, timezone)
-        calls.append(("revenue_summary", tenant_id, since, until, timezone))
+    async def summary(session, tenant_id, *, since, until, timezone=None, zone=None, currency=None):  # noqa: ANN001
+        _refuse_declarations("revenue_summary", since, until, timezone, zone, currency)
+        calls.append(("revenue_summary", tenant_id, since, until, zone))
         return _summary()
 
-    async def series(session, tenant_id, *, since, until, timezone=None):  # noqa: ANN001
-        _refuse_declarations("daily_revenue_series", since, until, timezone)
-        calls.append(("daily_revenue_series", tenant_id, since, until, timezone))
+    async def series(session, tenant_id, *, since, until, timezone=None, zone=None):  # noqa: ANN001
+        _refuse_declarations("daily_revenue_series", since, until, timezone, zone)
+        calls.append(("daily_revenue_series", tenant_id, since, until, zone))
         return _series()
 
     async def stock(session, tenant_id, *, low_stock_threshold=2):  # noqa: ANN001
@@ -179,9 +179,21 @@ def _stub_readers(monkeypatch: pytest.MonkeyPatch, calls: list[tuple]) -> None:
         calls.append(("stock_health", tenant_id, low_stock_threshold))
         return _stock()
 
+    async def locale(session, tenant_id, caller_timezone=None):  # noqa: ANN001
+        # The router resolves the zone + currency ONCE and hands the pair down,
+        # so this is a lookup, not a figure — it is stubbed but not recorded in
+        # ``calls`` (the delegation test asserts the exact set of figure readers).
+        from app.modules.analytics.timekit import ResolvedTimezone
+
+        return (
+            ResolvedTimezone(caller_timezone or "Africa/Cairo", source="tenant"),
+            "EGP",
+        )
+
     monkeypatch.setattr(analytics_service, "revenue_summary", summary)
     monkeypatch.setattr(analytics_service, "daily_revenue_series", series)
     monkeypatch.setattr(analytics_service, "stock_health", stock)
+    monkeypatch.setattr(analytics_service, "resolve_locale", locale)
 
 
 def _money_calls(calls: list[tuple]) -> list[tuple]:
@@ -575,7 +587,13 @@ async def test_overview_reports_seeded_money_in_its_named_families(
     rows = [
         (row["day"], row["gross_revenue"], row["net_revenue"]) for row in payload["daily_series"]
     ]
-    assert rows == [("2026-03-10", "100.00", "60.00")]
+    # Zero-filled: the window covers Mar 1-14 (until is Mar 15 00:00 UTC, a
+    # midnight, so that day is excluded); the sale lands on the 10th and the
+    # other thirteen days read zero instead of being dropped.
+    assert [day for day, _gross, _net in rows] == [f"2026-03-{day:02d}" for day in range(1, 15)]
+    by_day = {day: (gross, net) for day, gross, net in rows}
+    assert by_day["2026-03-10"] == ("100.00", "60.00")
+    assert all(value == ("0.00", "0.00") for day, value in by_day.items() if day != "2026-03-10")
     assert payload["currency"]
     # The stock band is the argument this case used to die on: the call omits
     # `low_stock_threshold`, so the route's DEFAULT is what reaches the integer
@@ -595,6 +613,12 @@ async def test_overview_lets_the_tenant_decide_the_zone_when_the_caller_names_no
     a Cairo shop that had declared ``Africa/Cairo`` still got UTC days on this
     screen while its till counted Cairo days. Measured live on fihrist.world the
     overview answered ``timezone: UTC, timezone_source: fallback``.
+
+    The route still resolves the zone once and hands it down — but the
+    resolution now goes through ``resolve_locale``, which consults the
+    tenant's row (caller -> tenant -> deployment -> UTC). With no caller
+    zone, the zone both readers share must come from the tenant's column,
+    which is what ``source == "tenant"`` pins here.
     """
     calls: list[tuple] = []
     _stub_readers(monkeypatch, calls)
@@ -604,7 +628,11 @@ async def test_overview_lets_the_tenant_decide_the_zone_when_the_caller_names_no
     )
 
     zones = {zone for _name, _tenant, _since, _until, zone in _money_calls(calls)}
-    assert zones == {None}, "the route pinned a zone instead of letting the tenant decide"
+    assert len(zones) == 1, "both money readers must share one zone"
+    zone = zones.pop()
+    assert zone == "Africa/Cairo" and zone.source == "tenant", (
+        "with no caller zone the tenant's own column must decide, not the route"
+    )
 
 
 @pytest.mark.asyncio

@@ -71,7 +71,7 @@ async def daily_series(
     resolve_timezone(timezone)
     zone = await analytics_service.resolve_report_timezone(ctx.session, ctx.tenant_id, timezone)
     rows = await analytics_service.daily_revenue_series(
-        ctx.session, ctx.tenant_id, since=since, until=until, timezone=zone
+        ctx.session, ctx.tenant_id, since=since, until=until, zone=zone
     )
     return {
         "timezone": str(zone),
@@ -160,20 +160,27 @@ async def analytics_overview(
     since, until = _bind_window(since, until)
     # The caller's own zone is validated here so a name that does not exist is refused
     # before any query runs. When the caller names no zone the value stays None: the
-    # readers resolve it themselves in the order caller -> tenants.timezone ->
-    # deployment -> UTC. Resolving it HERE first skipped the tenant's own column and
-    # answered with the deployment zone, so a Cairo shop that had set Africa/Cairo was
-    # still bucketed in UTC on this screen while its till counted Cairo days.
+    # resolution below keeps the order caller -> tenants.timezone -> deployment ->
+    # UTC, and resolving it here WITHOUT the tenant's column once answered with
+    # the deployment zone, so a Cairo shop that had set Africa/Cairo was still
+    # bucketed in UTC on this screen while its till counted Cairo days. The
+    # resolution happens ONCE here (``resolve_locale``) and is handed down to
+    # the summary and the series, instead of each reader re-querying the
+    # same tenant row.
     if timezone is not None:
         timezone = str(resolve_timezone(timezone))
     start, end = _window(days, since, until)
+    # The zone and currency are resolved ONCE here and handed down: the
+    # summary and the series used to re-query the same tenant row each, and
+    # the response's currency was read a third time below. One row, one read.
+    zone, currency = await analytics_service.resolve_locale(ctx.session, ctx.tenant_id, timezone)
     summary = _money_json(
         await analytics_service.revenue_summary(
-            ctx.session, ctx.tenant_id, since=start, until=end, timezone=timezone
+            ctx.session, ctx.tenant_id, since=start, until=end, zone=zone, currency=currency
         )
     )
     series = await analytics_service.daily_revenue_series(
-        ctx.session, ctx.tenant_id, since=start, until=end, timezone=timezone
+        ctx.session, ctx.tenant_id, since=start, until=end, zone=zone
     )
     stock = await analytics_service.stock_health(
         ctx.session, ctx.tenant_id, low_stock_threshold=low_stock_threshold

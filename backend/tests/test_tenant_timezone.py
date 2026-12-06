@@ -115,21 +115,25 @@ class _StubResult:
 
 
 class _StubSession:
-    """A session that answers ONLY the tenant's zone lookup.
+    """A session that answers ONLY the tenant-row lookup.
 
     Enough to drive the resolution wiring with no database: the lookup is the
-    new input, and everything above it is the chain under test.
+    new input, and everything above it is the chain under test. It answers
+    the row as ``(zone, currency)`` — the two columns ``tenant_locale`` reads
+    — not a 1-tuple: a stub that answers one column silently pins the wrong
+    shape for every reader that takes the pair.
     """
 
-    def __init__(self, zone: str | None) -> None:
+    def __init__(self, zone: str | None, currency: str | None = "EGP") -> None:
         self.zone = zone
+        self.currency = currency
         self.lookups = 0
 
     async def execute(self, statement, _params=None):  # noqa: ANN001
         sql = str(statement)
-        assert "tenants" in sql, f"not the tenant-zone lookup: {sql[:60]}"
+        assert "tenants" in sql, f"not the tenant-row lookup: {sql[:60]}"
         self.lookups += 1
-        return _StubResult((self.zone,))
+        return _StubResult((self.zone, self.currency))
 
 
 # ================================================= the order, in one place ==
@@ -224,6 +228,19 @@ async def test_a_reader_asks_the_tenants_row_for_its_zone() -> None:
     assert session.lookups == 1
 
 
+async def test_the_locale_stub_answers_both_columns_of_the_tenant_row() -> None:
+    """N3: the stub used to answer a 1-tuple ``(zone,)`` — ``tenant_locale``
+    reads two columns, so the shape it pins has to be the pair, or a reader
+    that takes the pair is tested against a row that cannot exist."""
+    zone, currency = await analytics_service.resolve_locale(
+        _StubSession("Africa/Cairo", "SAR"), TENANT
+    )
+
+    assert zone == "Africa/Cairo"
+    assert zone.source == "tenant"
+    assert currency == "SAR"
+
+
 async def test_a_tenant_with_no_column_keeps_the_deployment_behaviour(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -261,19 +278,24 @@ async def test_the_summary_reports_the_zone_and_which_layer_answered(
     """``timezone`` alone is not honest: a reader has to be able to tell the
     merchant's own zone apart from the deployment's guess."""
 
-    async def _money(session, tenant_id, *, since, until):
-        return Decimal("0.00")
+    async def _aggregates(session, tenant_id, *, since, until):  # noqa: ANN001
+        # The one combined aggregate the summary reads (gross, refunded, count).
+        return Decimal("0.00"), Decimal("0.00"), 0
 
-    async def _count(session, tenant_id, *, since, until):
-        return 0
+    async def _locale(session, tenant_id, caller_timezone=None):  # noqa: ANN001
+        # The zone + currency arrive in one lookup now, not two; the tenant's
+        # column is still the layer that answers when the caller names none.
+        return resolve_timezone(caller_timezone, tenant_timezone="Africa/Cairo"), "EGP"
 
-    async def _currency(session, tenant_id):
-        return "EGP"
+    monkeypatch.setattr(analytics_service, "resolve_locale", _locale)
+    # NOTE: ``app.modules.analytics.services.revenue`` cannot be addressed by
+    # dotted path: the services package imports a FUNCTION named ``revenue``
+    # into its namespace, which shadows the submodule attribute. The real
+    # module still lives in sys.modules — patch the object, not the path.
+    import sys
 
-    monkeypatch.setattr(analytics_service, "revenue", _money)
-    monkeypatch.setattr(analytics_service, "refunded_amount", _money)
-    monkeypatch.setattr(analytics_service, "orders_count", _count)
-    monkeypatch.setattr(analytics_service, "resolve_tenant_currency", _currency)
+    revenue_module = sys.modules["app.modules.analytics.services.revenue"]
+    monkeypatch.setattr(revenue_module, "_summary_aggregates", _aggregates)
 
     summary = await analytics_service.revenue_summary(
         _StubSession("Africa/Cairo"),
@@ -726,7 +748,10 @@ async def test_a_tenant_with_its_own_zone_gets_its_own_day_labels(
         db, cairo, since=W1_SINCE, until=W1_UNTIL
     )
     own_summary = await analytics_service.revenue_summary(db, cairo, since=W1_SINCE, until=W1_UNTIL)
-    assert [r["day"] for r in own_rows] == ["2026-03-15"]
+    # Zero-filled: the window covers Mar 1 02:00 .. Mar 15 02:00 Cairo, so the
+    # series is Mar 1-15 (15 rows); the sale lands on the 15th, the rest zero.
+    assert [r["day"] for r in own_rows] == [f"2026-03-{day:02d}" for day in range(1, 16)]
+    assert {r["day"]: r for r in own_rows}["2026-03-15"]["gross_revenue"] == Decimal("70.00")
     assert own_summary["timezone"] == "Africa/Cairo"
     assert own_summary["timezone_source"] == "tenant"
 
@@ -741,7 +766,13 @@ async def test_a_tenant_with_its_own_zone_gets_its_own_day_labels(
     other_summary = await analytics_service.revenue_summary(
         db, plain.id, since=W1_SINCE, until=W1_UNTIL
     )
-    assert [r["day"] for r in other_rows] == ["2026-03-14"]
+    # Deployment zone (New York): the window opens Feb 28 19:00 EST and closes
+    # Mar 14 20:00 EDT, so the series is Feb 28 .. Mar 14 (15 rows); the same
+    # instant is still the 14th here.
+    assert [r["day"] for r in other_rows] == ["2026-02-28"] + [
+        f"2026-03-{day:02d}" for day in range(1, 15)
+    ]
+    assert {r["day"]: r for r in other_rows}["2026-03-14"]["gross_revenue"] == Decimal("70.00")
     assert other_summary["timezone"] == DEPLOYMENT
     assert other_summary["timezone_source"] == "deployment"
 

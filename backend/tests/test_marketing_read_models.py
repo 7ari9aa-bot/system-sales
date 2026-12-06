@@ -31,6 +31,7 @@ import pathlib
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -80,7 +81,12 @@ class _NoSqlSession:
 
 
 class _ZeroCountsSession:
-    """Answers the dashboard's plain row counts with 0, nothing else."""
+    """Answers the dashboard's plain row counts with 0, nothing else.
+
+    The counts used to arrive as five scalar queries (``.scalar_one()``
+    each); they now arrive as ONE row of five columns (``.one()``), so the
+    fake answers both shapes with the same zeros.
+    """
 
     def __init__(self) -> None:
         self.stmts: list[object] = []
@@ -91,6 +97,15 @@ class _ZeroCountsSession:
 
     def scalar_one(self) -> int:
         return 0
+
+    def one(self) -> SimpleNamespace:
+        return SimpleNamespace(
+            open_conversations=0,
+            unread_messages=0,
+            total_customers=0,
+            active_products=0,
+            ai_orders=0,
+        )
 
 
 def _canonical_rows() -> list[dict]:
@@ -512,11 +527,29 @@ async def test_daily_orders_buckets_a_late_utc_sale_into_the_merchant_day(
 
     utc_day = instant.astimezone(UTC).date().isoformat()
     dubai_day = (instant + timedelta(hours=4)).date().isoformat()
-    assert {r["day"] for r in utc_rows} == {utc_day}
-    assert {r["day"] for r in local_rows} == {dubai_day}
+    # Zero-filled: a 30-day window returns every merchant day in it (30-31
+    # rows depending on where midnight falls), not only the days that sold.
+    # The sale still lands on its own day in each zone; the rest read zero.
     assert dubai_day != utc_day
-    assert local_rows[0]["orders"] == 1
-    assert Decimal(local_rows[0]["gross_revenue"]) == Decimal("70.00")
+    assert 30 <= len(utc_rows) <= 31
+    assert 30 <= len(local_rows) <= 31
+    by_utc = {r["day"]: r for r in utc_rows}
+    by_local = {r["day"]: r for r in local_rows}
+    assert utc_day in by_utc and dubai_day in by_local
+    assert by_utc[utc_day]["orders"] == 1
+    assert Decimal(by_utc[utc_day]["gross_revenue"]) == Decimal("70.00")
+    assert by_local[dubai_day]["orders"] == 1
+    assert Decimal(by_local[dubai_day]["gross_revenue"]) == Decimal("70.00")
+    assert all(
+        row["orders"] == 0 and Decimal(row["gross_revenue"]) == Decimal("0.00")
+        for day, row in by_utc.items()
+        if day != utc_day
+    )
+    assert all(
+        row["orders"] == 0 and Decimal(row["gross_revenue"]) == Decimal("0.00")
+        for day, row in by_local.items()
+        if day != dubai_day
+    )
 
 
 async def test_orders_summary_agrees_with_the_analytics_dashboard(
@@ -600,3 +633,125 @@ async def test_dashboard_separates_an_empty_shelf_from_a_low_one(
     assert summary["out_of_stock_count"] == 2
     assert summary["low_stock_threshold"] == analytics_service.LOW_STOCK_THRESHOLD
     assert "low_stock" not in summary
+
+
+async def test_dashboard_counts_come_from_the_combined_query_on_real_rows(
+    db: AsyncSession, tenant_ctx
+) -> None:
+    """S1: the five dashboard counts had zero DB-backed coverage; the
+    consolidation makes the gap load-bearing — one combined SELECT now carries
+    all five, so a wrong predicate in any subquery is invisible unless a real
+    database answers it. This seeds every branch of every predicate (open vs
+    closed, unread on a closed conversation, active vs draft/archived, ai vs
+    web, inside vs outside the 30-day window) PLUS a second tenant's rows,
+    and asserts all five numbers. A real DB session, not the
+    ``_ZeroCountsSession`` stub — the stub answers hardcoded zeros, which is
+    exactly what this test must not do."""
+    from app.core.db import bind_tenant
+    from app.modules.catalog.models import Product
+    from app.modules.conversations.models import Conversation
+    from app.modules.customers.models import Customer
+
+    tid = tenant_ctx.tenant_id
+    now = datetime.now(UTC)
+
+    async def _customer(tenant_id: uuid.UUID, name: str) -> Customer:
+        customer = Customer(tenant_id=tenant_id, name=name)
+        db.add(customer)
+        await db.flush()
+        return customer
+
+    async def _order(
+        tenant_id: uuid.UUID,
+        customer_id: uuid.UUID,
+        *,
+        channel: str,
+        created_at: datetime,
+    ) -> Order:
+        order = Order(
+            tenant_id=tenant_id,
+            customer_id=customer_id,
+            number=f"SO-{uuid.uuid4().hex[:10].upper()}",
+            status="completed",
+            grand_total=Decimal("10.00"),
+            placed_at=created_at,
+            channel=channel,
+            created_at=created_at,
+        )
+        db.add(order)
+        await db.flush()
+        return order
+
+    # Conversations: 2 open (unread 3 + 0), 1 closed (unread 5). The unread
+    # total sums over ALL conversations, so the closed row still counts there.
+    c1 = await _customer(tid, "Open One")
+    c2 = await _customer(tid, "Open Two")
+    c3 = await _customer(tid, "Closed One")
+    for customer, status, unread in (
+        (c1, "open", 3),
+        (c2, "open", 0),
+        (c3, "closed", 5),
+    ):
+        db.add(
+            Conversation(
+                tenant_id=tid,
+                customer_id=customer.id,
+                channel="whatsapp",
+                status=status,
+                unread_count=unread,
+            )
+        )
+    await db.flush()
+
+    # Products: 2 active, 1 draft, 1 archived.
+    for status in ("active", "active", "draft", "archived"):
+        db.add(
+            Product(
+                tenant_id=tid,
+                title=f"P-{uuid.uuid4().hex[:8]}",
+                slug=f"p-{uuid.uuid4().hex[:8]}",
+                status=status,
+            )
+        )
+    await db.flush()
+
+    # Orders: 1 ai inside the window, 1 ai 40 days old, 1 web inside it.
+    await _order(tid, c1.id, channel="ai", created_at=now - timedelta(hours=2))
+    await _order(tid, c1.id, channel="ai", created_at=now - timedelta(days=40))
+    await _order(tid, c1.id, channel="web", created_at=now - timedelta(hours=2))
+
+    # A second tenant's rows — an open conversation, a customer, an active
+    # product and a fresh ai order — must not leak into any count.
+    from tests._tenant_factory import make_tenant_row
+
+    # Rebase fallout (identity merge): tenants.workspace_id is NOT NULL, so
+    # a bare Tenant(...) can no longer be flushed — go through the factory.
+    other = await make_tenant_row(db, slug=f"other-{uuid.uuid4().hex[:10]}", name="Other Tenant")
+    await bind_tenant(db, other.id)
+    other_customer = await _customer(other.id, "Other Buyer")
+    db.add(
+        Conversation(
+            tenant_id=other.id,
+            customer_id=other_customer.id,
+            channel="whatsapp",
+            status="open",
+            unread_count=7,
+        )
+    )
+    db.add(
+        Product(
+            tenant_id=other.id,
+            title=f"P-{uuid.uuid4().hex[:8]}",
+            slug=f"p-{uuid.uuid4().hex[:8]}",
+            status="active",
+        )
+    )
+    await _order(other.id, other_customer.id, channel="ai", created_at=now)
+    await bind_tenant(db, tid)
+
+    summary = await analytics.dashboard_summary(db, tid)
+
+    assert summary["conversations"] == {"open": 2, "unread": 8}
+    assert summary["customers"] == 3
+    assert summary["products_active"] == 2
+    assert summary["ai_orders_30d"] == 1

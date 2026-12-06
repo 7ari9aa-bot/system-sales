@@ -281,10 +281,18 @@ export function InboxProvider({ children }) {
   const loadInboxPage = useCallback(async ({ cursor = null, replace = false } = {}) => {
     const params = new URLSearchParams({ limit: String(INBOX_PAGE_SIZE) });
     if (cursor) params.set("cursor", cursor);
-    const response = await api(`/inbox?${params.toString()}`);
     // The default list hides archived chats; the first page also fetches them so
-    // the Archived entry and its view are complete.
-    const archivedResponse = cursor ? null : await api(`/inbox?${new URLSearchParams({ limit: String(INBOX_PAGE_SIZE), archived: "true" }).toString()}`).catch(() => null);
+    // the Archived entry and its view are complete. Both requests start before
+    // either is awaited: they are independent, and awaiting the first before
+    // starting the second made every inbox open pay two round trips in a row.
+    const activeRequest = api(`/inbox?${params.toString()}`);
+    const archivedRequest = cursor
+      ? null
+      : api(
+          `/inbox?${new URLSearchParams({ limit: String(INBOX_PAGE_SIZE), archived: "true" }).toString()}`
+        ).catch(() => null);
+    const response = await activeRequest;
+    const archivedResponse = archivedRequest ? await archivedRequest : null;
     const page = Object.fromEntries(CHANNELS.map((channel) => [channel.id, []]));
     const seenIds = new Set();
     for (const row of [...(response?.items ?? []), ...(archivedResponse?.items ?? [])]) {

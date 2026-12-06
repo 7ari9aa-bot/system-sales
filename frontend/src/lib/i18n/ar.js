@@ -1472,7 +1472,7 @@ export default {
   "notfound.back": "ارجع للرئيسية",
   "announcement.dismiss": "إغلاق التنبيه",
 "notifications.empty": "لا توجد إشعارات.",
-  "common.loading": "جار التحميل…",
+  "common.loading": "جارٍ التحميل…",
 "inventory.balances": "أرصدة المخزون",
   "inventory.onHandTotal": "إجمالي المتاح",
   "inventory.reservedTotal": "إجمالي المحجوز",

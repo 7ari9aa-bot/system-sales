@@ -386,6 +386,118 @@ async def test_summary_reports_the_tenants_currency_not_a_literal(
     assert summary["currency"] == await resolve_tenant_currency(db, tid)
 
 
+class _RefusingSession:
+    """A session that fails any query: the paths under test must not need one."""
+
+    async def execute(self, *_args, **_kwargs):
+        raise AssertionError("this path must not query the database")
+
+
+async def test_revenue_summary_normalises_a_pre_resolved_zone_and_currency(
+    db: AsyncSession, tenant_ctx
+) -> None:
+    """N1: pre-resolved inputs were trusted blindly — a plain-string zone
+    raised AttributeError on ``.source`` and a lowercase currency went to the
+    wire as-is. A bare string carries no provenance, so it is read as the
+    caller's own choice (source ``param``); a currency is upper-cased like
+    ``resolve_locale`` already does for the tenant row."""
+    from app.modules.analytics.service import revenue_summary
+
+    tid = tenant_ctx.tenant_id
+    await _collected(db, tid, amount="100.00", paid_at=_at(60))
+
+    summary = await revenue_summary(
+        db, tid, since=W1_SINCE, until=W1_UNTIL, zone="Africa/Cairo", currency="egp"
+    )
+    assert summary["timezone"] == "Africa/Cairo"
+    assert summary["timezone_source"] == "param"
+    assert summary["currency"] == "EGP"
+    assert summary["gross_revenue"] == Decimal("100.00")
+
+
+async def test_revenue_summary_matches_the_standalone_readers_on_real_locale(
+    db: AsyncSession, tenant_ctx, monkeypatch
+) -> None:
+    """S2: the new seams stub out exactly the contracts they used to pin — the
+    summary test stubs ``_summary_aggregates`` + ``resolve_locale``, so nothing
+    pinned the REAL ``resolve_locale`` against a real tenant row, nor the
+    summary's aggregates against the standalone readers on shared fixtures.
+    Both halves are pinned here, on real rows, with no stubs at all."""
+    from app.core.db import bind_tenant
+    from app.modules.analytics import service as analytics_service
+    from app.modules.analytics.timekit import REPORTING_TZ_ENV
+    from app.modules.identity.service import TenantSettingsService
+
+    tid = tenant_ctx.tenant_id
+    # (a) a tenant row with zone + currency set. Set BEFORE seeding, so the
+    # currency change does not trip the already-traded guard.
+    await TenantSettingsService.set_timezone(
+        db, tid, "Africa/Cairo", actor_user_id=tenant_ctx.user.id
+    )
+    await TenantSettingsService.set_currency(db, tid, "SAR", actor_user_id=tenant_ctx.user.id)
+
+    payment = await _collected(db, tid, amount="100.00", paid_at=_at(60))
+    await _refund(db, tid, payment, amount="40.00", processed_at=_at(120))
+
+    zone, currency = await analytics_service.resolve_locale(db, tid)
+    assert zone == "Africa/Cairo"
+    assert zone.source == "tenant"
+    assert currency == "SAR"
+
+    summary = await analytics_service.revenue_summary(db, tid, since=W1_SINCE, until=W1_UNTIL)
+    assert summary["gross_revenue"] == await analytics_service.revenue(
+        db, tid, since=W1_SINCE, until=W1_UNTIL
+    )
+    assert summary["refunded_amount"] == await analytics_service.refunded_amount(
+        db, tid, since=W1_SINCE, until=W1_UNTIL
+    )
+    assert summary["orders_count"] == await analytics_service.orders_count(
+        db, tid, since=W1_SINCE, until=W1_UNTIL
+    )
+    assert summary["gross_revenue"] == Decimal("100.00")
+    assert summary["refunded_amount"] == Decimal("40.00")
+    assert summary["orders_count"] == 1
+    assert summary["timezone"] == "Africa/Cairo"
+    assert summary["timezone_source"] == "tenant"
+    assert summary["currency"] == "SAR"
+
+    # (b) a tenant with neither set: the deployment zone answers, and the
+    # currency falls back to the deployment default (EGP).
+    monkeypatch.setenv(REPORTING_TZ_ENV, "America/New_York")
+    from tests._tenant_factory import make_tenant_row
+
+    # Rebase fallout (identity merge): tenants.workspace_id is NOT NULL, so
+    # a bare Tenant(...) can no longer be flushed — go through the factory.
+    plain = await make_tenant_row(
+        db, slug=f"plain-{uuid.uuid4().hex[:10]}", name="No Locale Tenant"
+    )
+    await bind_tenant(db, plain.id)
+    plain_payment = await _collected(db, plain.id, amount="70.00", paid_at=_at(30))
+    await _refund(db, plain.id, plain_payment, amount="20.00", processed_at=_at(90))
+
+    zone2, currency2 = await analytics_service.resolve_locale(db, plain.id)
+    assert zone2 == "America/New_York"
+    assert zone2.source == "deployment"
+    assert currency2 == "EGP"
+
+    summary2 = await analytics_service.revenue_summary(db, plain.id, since=W1_SINCE, until=W1_UNTIL)
+    assert summary2["gross_revenue"] == await analytics_service.revenue(
+        db, plain.id, since=W1_SINCE, until=W1_UNTIL
+    )
+    assert summary2["refunded_amount"] == await analytics_service.refunded_amount(
+        db, plain.id, since=W1_SINCE, until=W1_UNTIL
+    )
+    assert summary2["orders_count"] == await analytics_service.orders_count(
+        db, plain.id, since=W1_SINCE, until=W1_UNTIL
+    )
+    assert summary2["gross_revenue"] == Decimal("70.00")
+    assert summary2["refunded_amount"] == Decimal("20.00")
+    assert summary2["orders_count"] == 1
+    assert summary2["timezone"] == "America/New_York"
+    assert summary2["timezone_source"] == "deployment"
+    assert summary2["currency"] == "EGP"
+
+
 # ---------------------------------------------------------- M10: tz -------
 
 
@@ -399,14 +511,35 @@ async def test_daily_series_buckets_a_late_utc_sale_in_the_merchant_day(
     await _collected(db, tid, amount="70.00", paid_at=datetime(2026, 3, 14, 23, 30, tzinfo=UTC))
 
     utc_rows = await daily_revenue_series(db, tid, since=W1_SINCE, until=W2_UNTIL, timezone="UTC")
-    assert [r["day"] for r in utc_rows] == ["2026-03-14"]
+    # Zero-filled: every merchant day in the window gets a row (Mar 1-31), not
+    # only the days that sold — a 30-day chart over sparse data used to render
+    # a single point. The sale still lands on its own day; the rest read zero.
+    assert [r["day"] for r in utc_rows] == [f"2026-03-{day:02d}" for day in range(1, 32)]
+    by_utc_day = {r["day"]: r for r in utc_rows}
+    assert by_utc_day["2026-03-14"]["gross_revenue"] == Decimal("70.00")
+    assert by_utc_day["2026-03-14"]["orders_count"] == 1
+    assert all(
+        row["gross_revenue"] == Decimal("0.00") and row["orders_count"] == 0
+        for day, row in by_utc_day.items()
+        if day != "2026-03-14"
+    )
 
     local_rows = await daily_revenue_series(
         db, tid, since=W1_SINCE, until=W2_UNTIL, timezone="Asia/Dubai"
     )
-    assert [r["day"] for r in local_rows] == ["2026-03-15"]
-    assert local_rows[0]["gross_revenue"] == Decimal("70.00")
-    assert local_rows[0]["orders_count"] == 1
+    # Dubai is UTC+4: the window opens Mar 1 04:00 and closes Apr 1 04:00 local,
+    # so the series runs Mar 1 .. Apr 1 (32 days) and the sale lands Mar 15.
+    assert [r["day"] for r in local_rows] == [f"2026-03-{day:02d}" for day in range(1, 32)] + [
+        "2026-04-01"
+    ]
+    by_local_day = {r["day"]: r for r in local_rows}
+    assert by_local_day["2026-03-15"]["gross_revenue"] == Decimal("70.00")
+    assert by_local_day["2026-03-15"]["orders_count"] == 1
+    assert all(
+        row["gross_revenue"] == Decimal("0.00") and row["orders_count"] == 0
+        for day, row in by_local_day.items()
+        if day != "2026-03-15"
+    )
 
 
 async def test_daily_series_net_never_goes_negative_on_a_refund_only_day(
@@ -433,6 +566,36 @@ async def test_daily_series_net_never_goes_negative_on_a_refund_only_day(
     assert by_day["2026-03-20"]["gross_revenue"] == Decimal("0.00")
     assert by_day["2026-03-20"]["net_revenue"] == Decimal("0.00")
     assert by_day["2026-03-20"]["refund_excess"] == Decimal("50.00")
+
+
+async def test_an_empty_window_returns_no_rows_not_one_zero_row() -> None:
+    """N2: ``since == until`` at a non-midnight instant returned one zero row.
+
+    The old sparse series returned [] for an empty window (no bucket could
+    exist); the zero-fill loop turns the same window into one row for the day
+    both edges sit in. An empty window is still empty — and it needs no
+    database at all, so the zone is passed pre-resolved."""
+    from app.modules.analytics.service import daily_revenue_series
+    from app.modules.analytics.timekit import resolve_timezone
+
+    zone = resolve_timezone("UTC")
+    instant = datetime(2026, 3, 14, 10, 30, tzinfo=UTC)
+    assert (
+        await daily_revenue_series(
+            _RefusingSession(), uuid.uuid4(), since=instant, until=instant, zone=zone
+        )
+        == []
+    )
+    assert (
+        await daily_revenue_series(
+            _RefusingSession(),
+            uuid.uuid4(),
+            since=instant,
+            until=instant - timedelta(hours=1),
+            zone=zone,
+        )
+        == []
+    )
 
 
 # ------------------------------------------------------ M10: low stock ----

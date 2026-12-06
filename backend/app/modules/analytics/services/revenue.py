@@ -9,6 +9,8 @@ from decimal import Decimal
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.analytics.timekit import ResolvedTimezone, resolve_timezone
+
 
 async def _resolve_tenant_currency(session, tenant_id):
     from app.modules.analytics import service as analytics_service
@@ -26,6 +28,36 @@ from ._common import (  # noqa: E402
     bind_window,
     net_of,
 )
+
+# One definition of "the money the shop took in", shared by the single-row
+# reader and the combined summary below — the same rule as
+# ``_REFUNDED_MONEY_SQL``: the gross and refunded families drifted apart once
+# already, and a fragment copied in two places is how it happens again.
+# The fragment returns ``(at, amount)`` rows; the caller aggregates them.
+_GROSS_MONEY_SQL = f"""
+                SELECT r.issued_at AS at, o.grand_total AS amount
+                  FROM pos_receipts r
+                  JOIN orders o ON o.id = r.order_id AND o.tenant_id = r.tenant_id
+                 WHERE r.tenant_id = :tenant_id
+                   AND r.kind = 'sale'
+                   AND o.status <> 'cancelled'
+                   AND o.deleted_at IS NULL
+                   AND r.issued_at >= :since
+                   AND r.issued_at < :until
+                UNION ALL
+                SELECT p.paid_at AS at, p.amount AS amount
+                  FROM order_payments p
+                 WHERE p.tenant_id = :tenant_id
+                   AND p.status IN {_GROSS_PAYMENT_STATUSES}
+                   AND p.paid_at >= :since
+                   AND p.paid_at < :until
+                   AND NOT EXISTS (
+                       SELECT 1 FROM pos_receipts pr
+                        WHERE pr.tenant_id = p.tenant_id
+                          AND pr.order_id = p.order_id
+                          AND pr.kind = 'sale'
+                   )
+"""
 
 # One definition of "the money the shop gave back", shared by the summary and the day
 # series. They drifted apart once already: the summary guarded a till-sold order on its
@@ -87,28 +119,7 @@ async def revenue(
             f"""
             SELECT COALESCE(SUM(amount), 0)
               FROM (
-                    SELECT o.grand_total AS amount
-                      FROM pos_receipts r
-                      JOIN orders o ON o.id = r.order_id AND o.tenant_id = r.tenant_id
-                     WHERE r.tenant_id = :tenant_id
-                       AND r.kind = 'sale'
-                       AND o.status <> 'cancelled'
-                       AND o.deleted_at IS NULL
-                       AND r.issued_at >= :since
-                       AND r.issued_at < :until
-                    UNION ALL
-                    SELECT p.amount AS amount
-                      FROM order_payments p
-                     WHERE p.tenant_id = :tenant_id
-                       AND p.status IN {_GROSS_PAYMENT_STATUSES}
-                       AND p.paid_at >= :since
-                       AND p.paid_at < :until
-                       AND NOT EXISTS (
-                           SELECT 1 FROM pos_receipts pr
-                            WHERE pr.tenant_id = p.tenant_id
-                              AND pr.order_id = p.order_id
-                              AND pr.kind = 'sale'
-                       )
+                    {_GROSS_MONEY_SQL}
                    ) sold
             """
         ),
@@ -202,6 +213,48 @@ async def aov(
     return _aov(gross, count)
 
 
+async def _summary_aggregates(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    since: datetime,
+    until: datetime,
+) -> tuple[Decimal, Decimal, int]:
+    """Gross, refunded and order count for one window in ONE statement.
+
+    ``revenue_summary`` used to await the three readers one after another —
+    three round trips that all scan the same window, each paying its own
+    latency (and, across regions, its own network hop). The three aggregates
+    are scalar subqueries over the SAME fragments the single readers use
+    (``_GROSS_MONEY_SQL`` / ``_REFUNDED_MONEY_SQL`` / the placed-orders
+    predicate), so the numbers cannot drift from the ones the standalone
+    readers return — ``test_analytics_correctness`` pins both paths to the
+    same fixtures. One statement, one round trip, same arithmetic.
+    """
+    since, until = bind_window(since, until)
+    row = (
+        await session.execute(
+            text(
+                f"""
+                SELECT
+                  (SELECT COALESCE(SUM(amount), 0)
+                     FROM ({_GROSS_MONEY_SQL}) sold) AS gross,
+                  (SELECT COALESCE(SUM(amount), 0)
+                     FROM ({_REFUNDED_MONEY_SQL}) refunded) AS refunded,
+                  (SELECT COUNT(*)
+                     FROM orders
+                    WHERE tenant_id = :tenant_id
+                      AND status NOT IN {_UNPLACED_ORDER_STATUSES}
+                      AND placed_at >= :since
+                      AND placed_at < :until) AS orders_count
+                """
+            ),
+            {"tenant_id": str(tenant_id), "since": since, "until": until},
+        )
+    ).one()
+    return _money(row[0]), _money(row[1]), int(row[2] or 0)
+
+
 async def revenue_summary(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -209,18 +262,43 @@ async def revenue_summary(
     since: datetime,
     until: datetime,
     timezone: str | None = None,
+    zone: ResolvedTimezone | str | None = None,
+    currency: str | None = None,
 ) -> dict:
-    """Every money figure for one window, each labelled with its own family."""
+    """Every money figure for one window, each labelled with its own family.
+
+    Two statements, not five: the aggregates come from
+    :func:`_summary_aggregates` in one round trip, and the tenant row (zone +
+    currency) is read once via ``tenant_locale`` — or not at all when the
+    caller already resolved it and passes ``zone``/``currency`` (the overview
+    route resolves once and shares it with the daily series instead of every
+    reader re-querying the same row).
+
+    Pre-resolved inputs are normalised, not trusted blindly: a bare-string
+    zone carries no provenance, so it is read as the caller's own choice
+    (source ``param`` — the same rule ``resolve_timezone`` applies to a
+    ``?timezone=`` value), and a currency is stripped and upper-cased the way
+    ``resolve_locale`` upper-cases the tenant row's. Passing a plain string
+    used to raise ``AttributeError`` on ``zone.source``; a lowercase currency
+    used to reach the wire as-is.
+    """
     from app.modules.analytics import service as analytics_service
 
     since, until = bind_window(since, until)
-    gross = await analytics_service.revenue(session, tenant_id, since=since, until=until)
-    refunded = await analytics_service.refunded_amount(session, tenant_id, since=since, until=until)
+    if isinstance(zone, str) and not isinstance(zone, ResolvedTimezone):
+        zone = resolve_timezone(zone)
+    if isinstance(currency, str):
+        currency = currency.strip().upper() or None
+    gross, refunded, count = await _summary_aggregates(session, tenant_id, since=since, until=until)
     net, excess = net_of(gross, refunded)
-    count = await analytics_service.orders_count(session, tenant_id, since=since, until=until)
-    zone = await analytics_service.resolve_report_timezone(session, tenant_id, timezone)
+    if zone is None or currency is None:
+        resolved_zone, resolved_currency = await analytics_service.resolve_locale(
+            session, tenant_id, timezone
+        )
+        zone = resolved_zone if zone is None else zone
+        currency = resolved_currency if currency is None else currency
     return {
-        "currency": await analytics_service.resolve_tenant_currency(session, tenant_id),
+        "currency": currency,
         "timezone": str(zone),
         "timezone_source": zone.source,
         "since": since.isoformat(),
@@ -242,13 +320,37 @@ async def daily_revenue_series(
     since: datetime,
     until: datetime,
     timezone: str | None = None,
+    zone=None,
 ) -> list[dict]:
-    """Gross/net revenue, refunds and order counts per MERCHANT day (gap M10)."""
+    """Gross/net revenue, refunds and order counts per MERCHANT day (gap M10).
+
+    Days with no sales are returned as ZERO rows, not omitted: a 30-day
+    chart over sparse data used to render a single point (the dashboard tour
+    saw exactly one point, 2026-12-03) because the series only listed days
+    that had a bucket. A chart with one point reads as broken; a flat line
+    reads as no sales. The numbers are unchanged — only the empty days are
+    made explicit. ``zone`` lets the overview route resolve the merchant zone
+    once and share it with the summary instead of each reader re-querying
+    the tenant row.
+    """
+    from datetime import timedelta
+    from zoneinfo import ZoneInfo
+
     from app.modules.analytics import service as analytics_service
 
     since, until = bind_window(since, until)
-    zone = str(await analytics_service.resolve_report_timezone(session, tenant_id, timezone))
-    common = {"tenant_id": str(tenant_id), "since": since, "until": until, "tz": zone}
+    if since >= until:
+        # An empty window is empty: the old sparse series returned [] here
+        # (no bucket could exist), but the zero-fill loop below turns
+        # ``since == until`` at a non-midnight instant into one zero row for
+        # the day both edges sit in. Refuse before resolving the zone, so an
+        # empty window costs no query at all.
+        return []
+    if zone is None:
+        zone = await analytics_service.resolve_report_timezone(session, tenant_id, timezone)
+    zone_name = str(zone)
+    tz = ZoneInfo(zone_name)
+    common = {"tenant_id": str(tenant_id), "since": since, "until": until, "tz": zone_name}
 
     gross = await analytics_service._sum_by_bucket(
         session,
@@ -256,28 +358,7 @@ async def daily_revenue_series(
         SELECT date_trunc('day', money.at AT TIME ZONE CAST(:tz AS text)) AS day,
                COALESCE(SUM(money.amount), 0) AS value
           FROM (
-                SELECT r.issued_at AS at, o.grand_total AS amount
-                  FROM pos_receipts r
-                  JOIN orders o ON o.id = r.order_id AND o.tenant_id = r.tenant_id
-                 WHERE r.tenant_id = :tenant_id
-                   AND r.kind = 'sale'
-                   AND o.status <> 'cancelled'
-                   AND o.deleted_at IS NULL
-                   AND r.issued_at >= :since
-                   AND r.issued_at < :until
-                UNION ALL
-                SELECT p.paid_at AS at, p.amount AS amount
-                  FROM order_payments p
-                 WHERE p.tenant_id = :tenant_id
-                   AND p.status IN {_GROSS_PAYMENT_STATUSES}
-                   AND p.paid_at >= :since
-                   AND p.paid_at < :until
-                   AND NOT EXISTS (
-                       SELECT 1 FROM pos_receipts pr
-                        WHERE pr.tenant_id = p.tenant_id
-                          AND pr.order_id = p.order_id
-                          AND pr.kind = 'sale'
-                   )
+                {_GROSS_MONEY_SQL}
                ) money
          GROUP BY 1
         """,
@@ -309,8 +390,22 @@ async def daily_revenue_series(
         common,
     )
 
+    # Every merchant day the window touches gets a row. The window edges are
+    # instants, so a window ending exactly at merchant midnight excludes that
+    # final day; anything else includes the partial day it lands in.
+    first_day = since.astimezone(tz).date()
+    last_day = until.astimezone(tz).date()
+    until_local = until.astimezone(tz)
+    if (
+        until_local.hour == 0
+        and until_local.minute == 0
+        and until_local.second == 0
+        and until_local.microsecond == 0
+    ):
+        last_day = last_day - timedelta(days=1)
     series: list[dict] = []
-    for day in sorted(set(gross) | set(refunded) | set(counts)):
+    day = first_day
+    while day <= last_day:
         day_gross = gross.get(day, ZERO)
         day_refunded = refunded.get(day, ZERO)
         day_count = counts.get(day, 0)
@@ -325,4 +420,5 @@ async def daily_revenue_series(
                 "orders_count": day_count,
             }
         )
+        day = day + timedelta(days=1)
     return series
