@@ -83,6 +83,26 @@ export async function fetchAllStock(fetchPage) {
   throw new Error("قائمة المخزون لا تنتهي. أبلغ الدعم الفني قبل البيع.");
 }
 
+/** Balances per request when walking the whole balance list (the server caps a page at 500). */
+export const BALANCES_PAGE = 500;
+
+/**
+ * Every balance row, page by page. Like the stock view it has no `total`: the last page is the
+ * first one shorter than a page. The server orders pages by (variant_id, warehouse_id), so
+ * rows neither repeat nor disappear between pages. `fetchPage(offset, limit)` returns the rows
+ * of that window.
+ */
+export async function fetchAllBalances(fetchPage) {
+  const all = [];
+  for (let page = 0; page < ITEMS_MAX_PAGES; page += 1) {
+    const res = await fetchPage(page * BALANCES_PAGE, BALANCES_PAGE);
+    const rows = Array.isArray(res) ? res : (res?.items ?? []);
+    all.push(...rows);
+    if (rows.length < BALANCES_PAGE) return all;
+  }
+  throw new Error("قائمة الأرصدة لا تنتهي. أبلغ الدعم الفني قبل البيع.");
+}
+
 /** Fill each catalog variant's barcode from the stock rows. A variant with none keeps an empty one. */
 export function withBarcodes(catalog, stockRows) {
   const byVariant = new Map();

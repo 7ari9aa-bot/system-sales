@@ -1,6 +1,6 @@
 /**
  * Catalog WRITE client: products, variants, barcodes, price, opening stock, status.
- * (Reads already live in posApi.products / posApi.stockBalances.)
+ * (Reads already live in posApi.products / posApi.stockBalancesPage.)
  *
  * Backend facts this file is built on (probed against the real API, not guessed):
  *  - POST /products makes a DRAFT with NO variants. A draft is invisible to the POS (it only
