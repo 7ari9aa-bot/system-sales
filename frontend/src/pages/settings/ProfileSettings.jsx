@@ -133,7 +133,7 @@ export default function ProfileSettings() {
     }
   }
 
-  const roleLabel = tenant?.role_code || "—";
+  const roleLabel = tenant?.role_code ? t(`workspace.role.${tenant.role_code}`, tenant.role_code) : "—";
 
   return (
     <SettingsShell title={t("settings.nav.profile")} subtitle={t("settings.profile.desc")}>
@@ -236,8 +236,11 @@ export default function ProfileSettings() {
                 </span>
               )}
             </span>
-            {!user?.email_verified && (
-              <Link to="/verify-email" className="text-[12.5px] font-medium text-primary hover:underline">
+            {!user?.email_verified && user?.email && (
+              <Link
+                to={`/verify-email?email=${encodeURIComponent(user.email)}`}
+                className="text-[12.5px] font-medium text-primary hover:underline"
+              >
                 {t("profile.email.verify")}
               </Link>
             )}

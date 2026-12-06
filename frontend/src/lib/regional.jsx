@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useMemo, useEffect } from "react";
+import { useOptionalLang } from "./i18n";
 
 // Country / market profiles. Designed so adding a country is a configuration,
 // not a redesign. Currency is part of the regional profile, not the UI language.
@@ -96,10 +97,21 @@ const STORAGE_KEY = "salesos.country";
 // usable from any component without prop-drilling. The provider keeps it in sync.
 let activeCurrency = COUNTRIES[DEFAULT_COUNTRY_CODE].currency;
 let activeLocale = COUNTRIES[DEFAULT_COUNTRY_CODE].dateLocale;
+// The date locale follows the UI language, not the country: an Arabic screen must read
+// "6 ديسمبر 2026", not "6 Dec 2026". Latin digits stay, so the layout is stable in
+// both languages. It starts as the country's locale and the provider re-points it.
+let activeDateLocale = COUNTRIES[DEFAULT_COUNTRY_CODE].dateLocale;
 
 export function setRegionalConfig({ currency, dateLocale } = {}) {
   if (currency) activeCurrency = currency;
-  if (dateLocale) activeLocale = dateLocale;
+  if (dateLocale) {
+    activeLocale = dateLocale;
+    activeDateLocale = dateLocale;
+  }
+}
+
+export function setDateLocale(locale) {
+  if (locale) activeDateLocale = locale;
 }
 
 // Locale-aware currency formatter. No hardcoded symbols.
@@ -112,16 +124,29 @@ export function formatCurrency(n, compact = false, currency = activeCurrency) {
     ? { notation: "compact", maximumFractionDigits: 1 }
     : { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 };
   try {
-    return new Intl.NumberFormat(activeLocale, {
+    const formatted = new Intl.NumberFormat(activeLocale, {
       style: "currency",
       currency,
       ...opts,
-    })
-      .format(n)
-      .replace(/\u00A0/g, " ");
+    }).format(n);
+    return spaceCurrencyCode(formatted);
   } catch {
     return `${currency} ${n.toLocaleString(activeLocale)}`;
   }
+}
+
+/**
+ * A currency CODE (EGP, SAR) is not a symbol: some ICU builds render it glued to the
+ * number ("EGP124,820") and others join it with a non-breaking space that disappears
+ * in RTL flow. A code always gets exactly one plain space beside the number; a symbol
+ * ($, £) is left exactly as Intl renders it. Pure so the spacing is testable.
+ */
+export function spaceCurrencyCode(formatted) {
+  const leading = formatted.match(/^([A-Z]{3})[\s\u00A0]*(.+)$/);
+  if (leading) return `${leading[1]} ${leading[2]}`;
+  const trailing = formatted.match(/^(.+?)[\s\u00A0]*([A-Z]{3})$/);
+  if (trailing) return `${trailing[1]} ${trailing[2]}`;
+  return formatted;
 }
 
 export function formatNumber(n) {
@@ -131,14 +156,18 @@ export function formatNumber(n) {
 // Dates follow the UI language, not the country profile: every country
 // profile pins dateLocale to en-GB, so an Arabic UI got "6 Dec 2026".
 // The provider keeps data-lang on <html>; without a document (tests,
-// SSR) the country locale is the fallback.
+// SSR) the module-level activeDateLocale — kept in sync by the provider
+// via setDateLocale / setRegionalConfig — is the fallback.
 function uiDateLocale() {
-  if (typeof document === "undefined") return activeLocale;
-  const lang =
-    document.documentElement.getAttribute("data-lang") ||
-    document.documentElement.lang ||
-    "";
-  return lang.startsWith("ar") ? "ar-EG-u-nu-latn" : activeLocale;
+  if (typeof document !== "undefined") {
+    const lang =
+      document.documentElement.getAttribute("data-lang") ||
+      document.documentElement.lang ||
+      "";
+    if (lang.startsWith("ar")) return "ar-EG-u-nu-latn";
+    if (lang) return activeLocale;
+  }
+  return activeDateLocale;
 }
 
 export function formatDate(d, opts) {
@@ -152,13 +181,17 @@ export function RegionalProvider({ children }) {
     if (typeof window === "undefined") return DEFAULT_COUNTRY_CODE;
     return localStorage.getItem(STORAGE_KEY) || DEFAULT_COUNTRY_CODE;
   });
+  // No provider around (a test, a portalled screen) means English dates: the
+  // app itself always provides the language, so this only guards the fallback.
+  const lang = useOptionalLang("en");
 
   const country = COUNTRIES[countryCode] || COUNTRIES[DEFAULT_COUNTRY_CODE];
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, countryCode);
     setRegionalConfig({ currency: country.currency, dateLocale: country.dateLocale });
-  }, [countryCode]);
+    setDateLocale(lang === "ar" ? "ar-u-nu-latn" : country.dateLocale);
+  }, [countryCode, country, lang]);
 
   const value = useMemo(
     () => ({ countryCode, setCountryCode, country, countries: COUNTRIES }),

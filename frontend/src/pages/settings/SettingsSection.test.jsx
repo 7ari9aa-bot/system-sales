@@ -528,3 +528,36 @@ describe("SettingsSection inner navigation", () => {
     expect(html).not.toContain("settings.ai.pages");
   });
 });
+
+/**
+ * The save confirmation as a toast, not only the inline banner.
+ *
+ * The banner sits below the tabs and reads as page furniture — a save on the
+ * brand-identity page looked like nothing happened. The toast title is the
+ * confirmation that cannot be missed; the mapping is pure, so it is tested here
+ * without a browser.
+ */
+const { saveToastForNotice } = await import("./SettingsSection");
+
+describe("saveToastForNotice", () => {
+
+  test("a plain save announces itself in both languages", () => {
+    expect(saveToastForNotice("saved", true)).toBe("تم الحفظ");
+    expect(saveToastForNotice("saved", false)).toBe("Saved");
+  });
+
+  test("a mixed save names the pending half, and a failed request half is named too", () => {
+    expect(saveToastForNotice("saved_with_pending", true)).toContain("تم الحفظ");
+    expect(saveToastForNotice("saved_with_pending", false)).toContain("Saved");
+    expect(saveToastForNotice("saved_request_failed", true)).toContain("تم الحفظ");
+    expect(saveToastForNotice("saved_request_failed", false)).toContain("Saved");
+    expect(saveToastForNotice("change_request_submitted", true)).toBeTruthy();
+    expect(saveToastForNotice("change_request_submitted", false)).toBeTruthy();
+  });
+
+  test("no notice, and a notice that is not a save, announce nothing", () => {
+    expect(saveToastForNotice("", true)).toBeNull();
+    expect(saveToastForNotice("change_request_approved", true)).toBeNull();
+    expect(saveToastForNotice("nonsense", false)).toBeNull();
+  });
+});
