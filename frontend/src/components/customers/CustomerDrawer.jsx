@@ -36,6 +36,31 @@ const EVENT_ICONS = {
   system: Sparkles,
 };
 
+// Order statuses arrive from the API as English machine words ("confirmed"); the
+// record page must show the merchant's language, never the raw word. Unknown
+// future statuses fall back to the raw word rather than a blank badge.
+const ORDER_STATUS_LABELS = {
+  created: { ar: "جديد", en: "Created" },
+  pending: { ar: "قيد الانتظار", en: "Pending" },
+  confirmed: { ar: "مؤكّد", en: "Confirmed" },
+  processing: { ar: "قيد التجهيز", en: "Processing" },
+  paid: { ar: "مدفوع", en: "Paid" },
+  stock_reserved: { ar: "محجوز المخزون", en: "Stock reserved" },
+  fulfilled: { ar: "مُنفَّذ", en: "Fulfilled" },
+  completed: { ar: "مكتمل", en: "Completed" },
+  shipped: { ar: "تم الشحن", en: "Shipped" },
+  delivered: { ar: "تم التوصيل", en: "Delivered" },
+  cancelled: { ar: "ملغى", en: "Cancelled" },
+  returned: { ar: "مُرجَع", en: "Returned" },
+  draft: { ar: "مسودة", en: "Draft" },
+};
+
+function orderStatusLabel(status, lang) {
+  const entry = ORDER_STATUS_LABELS[status];
+  if (!entry) return status;
+  return lang === "ar" ? entry.ar : entry.en;
+}
+
 function formatDate(value, lang = "ar") {
   if (!value) return "—";
   const date = new Date(value);
@@ -99,12 +124,24 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
   const notes = record?.notes || [];
 
   const ltv = Number(profile.lifetime_value || 0);
+  // Money split (B12): the lifetime value is the NET after returns, and a fully
+  // returned sale used to read as "spent EGP 0" with no purchase and no return
+  // anywhere. The summary names all three — gross purchases, returns, net —
+  // from the 360 payments block (orders_total is committed gross, refunded_total
+  // is what came back, net_collected is what stayed).
+  const payments = record?.payments || null;
+  const gross = Number(payments?.orders_total || 0);
+  const refunded = Number(payments?.refunded_total || 0);
+  const returns = record?.returns || [];
   // Total orders is the server's count, not the length of the page it returned: the
   // drawer asks for at most 50 orders, so a customer with more showed "Total Orders: 50"
   // (and an average order value divided by 50). Older responses without the count fall
   // back to the page length.
   const ordersCount = record?.stats?.orders_total ?? orders.length;
-  const aov = ordersCount > 0 ? ltv / ordersCount : 0;
+  // Average order value is over the GROSS committed purchases, not the net:
+  // a 450 sale fully returned is still a 450 order — dividing the net (0)
+  // by the count showed "average order EGP 0" and hid the sale again.
+  const aov = ordersCount > 0 ? gross / ordersCount : 0;
   const isVip = ltv >= 1000 || ordersCount >= 3;
 
   // Toggle Block status
@@ -272,13 +309,32 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
 
         {/* Quick KPI Strip — held whole while the 360 record loads: the lifetime value already
             comes from the list row, so showing it next to a 0-order count (or a real count next
-            to a still-loading value) is the "spent with 0 orders" contradiction again. */}
+            to a still-loading value) is the "spent with 0 orders" contradiction again.
+            Gross / returns / net (B12): the net alone hid a fully returned sale ("spent EGP 0"
+            with a 450 purchase and a 450 return nowhere), so the strip names the gross
+            purchase, what came back, and the net that stayed. */}
         <div className="grid grid-cols-4 gap-3 px-6 py-3.5 bg-surface/40 border-b border-border text-center shrink-0" aria-busy={loading}>
           <div className="p-2 rounded-xl bg-card border border-border/80">
-            <div className="text-[11px] text-muted-foreground">{isAr ? "إجمالي الإنفاق" : "Total Spent"}</div>
+            <div className="text-[11px] text-muted-foreground">{isAr ? "إجمالي المشتريات" : "Gross Purchases"}</div>
+            <div className="font-display text-[15px] font-bold text-foreground tabular-nums mt-0.5">
+              {loading ? <span aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"}>جارٍ التحميل…</span> : formatCurrency(gross)}
+            </div>
+            {!loading && refunded > 0 && (
+              <div className="text-[11px] text-muted-foreground tabular-nums mt-0.5">
+                {isAr ? "مرتجعات: " : "Returns: "}{formatCurrency(-refunded)}
+              </div>
+            )}
+          </div>
+          <div className="p-2 rounded-xl bg-card border border-border/80">
+            <div className="text-[11px] text-muted-foreground">{isAr ? "صافي الإنفاق" : "Net Spent"}</div>
             <div className="font-display text-[15px] font-bold text-foreground tabular-nums mt-0.5">
               {loading ? <span aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"}>جارٍ التحميل…</span> : formatCurrency(ltv)}
             </div>
+            {!loading && refunded > 0 && (
+              <div className="text-[11px] text-muted-foreground mt-0.5">
+                {isAr ? "بعد المرتجعات" : "after returns"}
+              </div>
+            )}
           </div>
           <div className="p-2 rounded-xl bg-card border border-border/80">
             <div className="text-[11px] text-muted-foreground">{isAr ? "عدد الطلبات" : "Total Orders"}</div>
@@ -293,12 +349,6 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
             <div className="text-[11px] text-muted-foreground">{isAr ? "متوسط الطلب" : "Avg Order"}</div>
             <div className="font-display text-[15px] font-bold text-foreground tabular-nums mt-0.5">
               {loading ? <span aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"}>جارٍ التحميل…</span> : formatCurrency(aov)}
-            </div>
-          </div>
-          <div className="p-2 rounded-xl bg-card border border-border/80">
-            <div className="text-[11px] text-muted-foreground">{isAr ? "تاريخ التسجيل" : "Customer Since"}</div>
-            <div className="text-[12px] font-semibold text-foreground truncate mt-0.5">
-              {loading ? <span aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"}>جارٍ التحميل…</span> : profile.created_at ? new Date(profile.created_at).toLocaleDateString(isAr ? "ar-EG" : "en-US", { month: "short", year: "numeric" }) : "—"}
             </div>
           </div>
         </div>
@@ -428,6 +478,18 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                     </div>
                   </div>
 
+                  {/* Registration — moved out of the KPI strip (B12), which now spends
+                      its four cells on gross / net / orders / average. */}
+                  <div className="rounded-2xl border border-border bg-card p-4 flex items-center justify-between">
+                    <span className="text-[12.5px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
+                      <Calendar className="h-4 w-4" />
+                      <span>{isAr ? "تاريخ التسجيل" : "Customer Since"}</span>
+                    </span>
+                    <span className="text-[13px] font-semibold text-foreground">
+                      {profile.created_at ? new Date(profile.created_at).toLocaleDateString(isAr ? "ar-EG" : "en-US", { month: "short", year: "numeric" }) : "—"}
+                    </span>
+                  </div>
+
                   {/* Customer Tags */}
                   <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
                     <h4 className="text-[12.5px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
@@ -524,16 +586,25 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
               {/* TAB 2: ORDERS & INVOICES */}
               {activeTab === "orders" && (
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-3 flex-wrap">
                     <h4 className="text-[13px] font-semibold text-muted-foreground uppercase tracking-wider">
                       {isAr ? `جميع الفواتير والمبيعات (${orders.length})` : `All Orders (${orders.length})`}
                     </h4>
+                    {/* B12: the old header printed the NET as a bare "الإجمالي: EGP 0" next to
+                        a 450 order with no explanation. The total is the same gross /
+                        returns / net split the summary strip shows, labelled. */}
                     <span className="text-[12px] text-muted-foreground font-medium">
-                      {isAr ? "الإجمالي:" : "Total:"} <strong className="text-foreground">{formatCurrency(ltv)}</strong>
+                      {isAr ? "إجمالي المشتريات: " : "Gross purchases: "}<strong className="text-foreground">{formatCurrency(gross)}</strong>
+                      {refunded > 0 && (
+                        <>
+                          {" • "}{isAr ? "المرتجعات: " : "Returns: "}<strong className="text-foreground">{formatCurrency(-refunded)}</strong>
+                        </>
+                      )}
+                      {" • "}{isAr ? "الصافي: " : "Net: "}<strong className="text-foreground">{formatCurrency(ltv)}</strong>
                     </span>
                   </div>
 
-                  {orders.length === 0 ? (
+                  {orders.length === 0 && returns.length === 0 ? (
                     <div className="py-12 text-center rounded-2xl border border-dashed border-border p-6 space-y-2">
                       <Receipt className="h-8 w-8 mx-auto text-muted-foreground/60" />
                       <div className="text-[14px] font-semibold text-foreground">{isAr ? "لا توجد طلبات مسجلة بعد" : "No orders found"}</div>
@@ -553,7 +624,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                                   #{order.number || String(order.id).slice(0, 8)}
                                 </span>
                                 <Badge tone={order.status === "completed" || order.status === "paid" ? "success" : "muted"}>
-                                  {order.status}
+                                  {orderStatusLabel(order.status, lang)}
                                 </Badge>
                               </div>
                               <div className="text-[11.5px] text-muted-foreground mt-1 flex items-center gap-2">
@@ -582,6 +653,48 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                               ))}
                             </div>
                           )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Returns (B12) — a return used to be invisible here: the history
+                      listed the order only, so a fully returned sale read as "spent
+                      EGP 0" with no purchase and no return. Return receipts carry
+                      POS-RET- numbers; each names the order it came back from. */}
+                  {returns.length > 0 && (
+                    <div className="space-y-2.5 pt-2">
+                      <h4 className="text-[13px] font-semibold text-muted-foreground uppercase tracking-wider">
+                        {isAr ? `المرتجعات (${returns.length})` : `Returns (${returns.length})`}
+                      </h4>
+                      {returns.map((ret) => (
+                        <div
+                          key={ret.id}
+                          className="rounded-xl border border-border bg-card p-4 space-y-1.5"
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono text-[14px] font-bold text-foreground">
+                                  #{ret.number}
+                                </span>
+                                <Badge tone="muted">{isAr ? "مرتجع" : "Returned"}</Badge>
+                              </div>
+                              <div className="text-[11.5px] text-muted-foreground mt-1">
+                                {isAr ? "مرتجع من الطلب " : "Return of order "}
+                                <span className="font-mono">{ret.order_number}</span>
+                              </div>
+                              <div className="text-[11.5px] text-muted-foreground mt-1 flex items-center gap-2">
+                                <Calendar className="h-3.5 w-3.5" />
+                                <span>{formatDate(ret.created_at, lang)}</span>
+                              </div>
+                            </div>
+                            <div className="text-right">
+                              <div className="text-[15px] font-bold text-foreground tabular-nums">
+                                {formatCurrency(-Number(ret.amount || 0))}
+                              </div>
+                            </div>
+                          </div>
                         </div>
                       ))}
                     </div>

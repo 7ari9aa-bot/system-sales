@@ -451,6 +451,7 @@ MONEY_FIELDS_BY_SCHEMA: dict[str, tuple[str, ...]] = {
     "CustomerDetail": ("lifetime_value",),
     "Customer360Profile": ("lifetime_value",),
     "Customer360Order": ("grand_total",),
+    "Customer360Return": ("amount",),
     "Customer360Payments": (
         "orders_total",
         "paid_total",

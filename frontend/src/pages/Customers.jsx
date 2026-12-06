@@ -10,6 +10,8 @@ import {
   ArrowUpDown,
   Filter,
   Inbox,
+  Plus,
+  X,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { PageHeader, Badge } from "@/components/dashboard/ui";
@@ -35,6 +37,50 @@ export default function Customers() {
   const [reloadAttempt, setReloadAttempt] = useState(0);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
+
+  // Add-customer form (B12): the page had no way to create a customer at all — the
+  // only path was entering name+phone in the POS during a sale. The form posts to
+  // the existing POST /customers endpoint (S-01), it invents no new API.
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newPhone, setNewPhone] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [savingCustomer, setSavingCustomer] = useState(false);
+  const [addError, setAddError] = useState(null);
+
+  async function handleAddCustomer(e) {
+    e.preventDefault();
+    const name = newName.trim();
+    if (!name || savingCustomer) return;
+    setSavingCustomer(true);
+    setAddError(null);
+    try {
+      const created = await api("/customers", {
+        method: "POST",
+        body: {
+          name,
+          phone: newPhone.trim() || null,
+          email: newEmail.trim() || null,
+        },
+      });
+      setCustomers((prev) => [created, ...(prev || [])]);
+      setShowAddForm(false);
+      setNewName("");
+      setNewPhone("");
+      setNewEmail("");
+      setSelected(created);
+    } catch (err) {
+      // A number another live customer already holds is 409: say so in words
+      // instead of the server's bare message.
+      setAddError(
+        err?.status === 409
+          ? (isAr ? "رقم الهاتف هذا مسجل لعميل آخر بالفعل." : "This phone number already belongs to another customer.")
+          : (err?.message || (isAr ? "تعذر إضافة العميل." : "Could not add the customer."))
+      );
+    } finally {
+      setSavingCustomer(false);
+    }
+  }
 
   useEffect(() => {
     let alive = true;
@@ -131,6 +177,16 @@ export default function Customers() {
       <PageHeader
         title={isAr ? "قاعدة العملاء (CRM)" : t("customers.title")}
         subtitle={isAr ? "سجل شامل لكل من تواصل واشترى من متجرك عبر الكاشير والقنوات." : t("customers.subtitle")}
+        actions={
+          <button
+            type="button"
+            onClick={() => { setAddError(null); setShowAddForm(true); }}
+            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-primary text-primary-foreground text-[13px] font-semibold hover:opacity-90 transition-opacity"
+          >
+            <Plus className="h-4 w-4" />
+            <span>{isAr ? "إضافة عميل" : "Add Customer"}</span>
+          </button>
+        }
       />
 
       {/* Top Rich Metric Cards */}
@@ -408,6 +464,104 @@ export default function Customers() {
           </div>
         )}
       </div>
+
+      {/* Add Customer dialog */}
+      {showAddForm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={() => !savingCustomer && setShowAddForm(false)}>
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-xs" />
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="add-customer-title"
+            className="relative w-full max-w-md rounded-2xl bg-card border border-border shadow-2xl p-6 space-y-4 text-foreground"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 id="add-customer-title" className="font-display text-[17px] font-bold">
+                {isAr ? "إضافة عميل جديد" : "Add a new customer"}
+              </h3>
+              <button
+                type="button"
+                aria-label={isAr ? "إغلاق" : "Close"}
+                disabled={savingCustomer}
+                onClick={() => setShowAddForm(false)}
+                className="h-8 w-8 grid place-items-center rounded-lg hover:bg-surface text-muted-foreground hover:text-foreground transition-colors"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddCustomer} className="space-y-3">
+              <label className="block space-y-1.5">
+                <span className="text-[12.5px] font-medium text-muted-foreground">
+                  {isAr ? "الاسم" : "Name"} *
+                </span>
+                <input
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder={isAr ? "اسم العميل" : "Customer name"}
+                  required
+                  maxLength={255}
+                  autoFocus
+                  className="w-full h-10 rounded-xl border border-border bg-surface px-3 text-[13.5px] outline-none focus:ring-2 focus:ring-primary/40"
+                />
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-[12.5px] font-medium text-muted-foreground">
+                  {isAr ? "رقم الهاتف" : "Phone"}
+                </span>
+                <input
+                  value={newPhone}
+                  onChange={(e) => setNewPhone(e.target.value)}
+                  placeholder={isAr ? "01xxxxxxxxx" : "01xxxxxxxxx"}
+                  dir="ltr"
+                  maxLength={31}
+                  className="w-full h-10 rounded-xl border border-border bg-surface px-3 text-[13.5px] outline-none focus:ring-2 focus:ring-primary/40"
+                />
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-[12.5px] font-medium text-muted-foreground">
+                  {isAr ? "البريد الإلكتروني" : "Email"}
+                </span>
+                <input
+                  type="email"
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  placeholder="name@example.com"
+                  dir="ltr"
+                  maxLength={320}
+                  className="w-full h-10 rounded-xl border border-border bg-surface px-3 text-[13.5px] outline-none focus:ring-2 focus:ring-primary/40"
+                />
+              </label>
+
+              {addError && (
+                <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive">
+                  {addError}
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={savingCustomer}
+                  onClick={() => setShowAddForm(false)}
+                  className="h-9 px-4 rounded-xl border border-border text-[13px] font-medium hover:bg-surface disabled:opacity-60 transition-colors"
+                >
+                  {isAr ? "إلغاء" : "Cancel"}
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingCustomer || !newName.trim()}
+                  className="inline-flex items-center gap-2 h-9 px-4 rounded-xl bg-primary text-primary-foreground text-[13px] font-semibold hover:opacity-90 disabled:opacity-50 transition-opacity"
+                >
+                  {savingCustomer && <Loader2 className="h-4 w-4 animate-spin" />}
+                  {isAr ? "إضافة العميل" : "Add customer"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
 
       {/* Customer 360 Drawer */}
       <CustomerDrawer
