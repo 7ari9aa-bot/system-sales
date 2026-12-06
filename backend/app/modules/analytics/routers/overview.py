@@ -98,16 +98,17 @@ async def daily_series(
 async def stock_health(
     ctx: TenantCtxDep,
     low_stock_threshold: Annotated[
-        int,
+        int | None,
         Query(
             ge=0,
             le=MAX_LOW_STOCK_THRESHOLD,
             description=(
                 "Available units at which a variant counts as low. Bound on both "
-                "sides because it reaches SQL as `available <= :threshold`."
+                "sides because it reaches SQL as `available <= :threshold`. "
+                "Omitted, the owner's inventory.low_stock_threshold setting applies."
             ),
         ),
-    ] = analytics_service.LOW_STOCK_THRESHOLD,
+    ] = None,
 ) -> dict[str, Any]:
     """Replenishment signal with empty shelves split out of 'low stock'."""
     health = await analytics_service.stock_health(
@@ -145,16 +146,17 @@ async def analytics_overview(
         ),
     ] = None,
     low_stock_threshold: Annotated[
-        int,
+        int | None,
         Query(
             ge=0,
             le=MAX_LOW_STOCK_THRESHOLD,
             description=(
                 "Available units at which a variant counts as low. The same bound "
-                "the standalone stock-health route carries."
+                "the standalone stock-health route carries. Omitted, the owner's "
+                "inventory.low_stock_threshold setting applies."
             ),
         ),
-    ] = analytics_service.LOW_STOCK_THRESHOLD,
+    ] = None,
 ) -> dict[str, Any]:
     """One call for the analytics screen: money, orders, AOV, days, stock."""
     since, until = _bind_window(since, until)

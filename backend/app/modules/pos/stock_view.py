@@ -28,6 +28,7 @@ from app.modules.inventory.stock_view import (
     DEFAULT_REORDER_LEVEL,
     StockLevelService,
     StocktakeGateway,
+    shop_default_level,
     stock_status,
 )
 from app.modules.orders.money import to_money
@@ -312,10 +313,14 @@ class StockViewService:
         variant_id: UUID | None = None,
         limit: int = 500,
         offset: int = 0,
-        default_reorder_level: int = DEFAULT_REORDER_LEVEL,
+        default_reorder_level: int | None = None,
     ) -> list[dict]:
         limit = max(1, min(int(limit), 1000))
         offset = max(0, int(offset))
+        if default_reorder_level is None:
+            # The shop-wide default, not the hardcoded 2: the owner's
+            # inventory.low_stock_threshold setting (settings map D22, phase 6).
+            default_reorder_level = await shop_default_level(session, tenant_id)
         if warehouse_id is not None:
             await StockViewService.ensure_warehouse(session, tenant_id, warehouse_id)
         query = StockViewService._stock_query(
@@ -363,6 +368,7 @@ class StockViewService:
             season=season,
             material=material,
             size=size,
+            default_reorder_level=await shop_default_level(session, tenant_id),
             color=color,
             status=status,
             warehouse_id=warehouse_id,
@@ -510,7 +516,7 @@ class StockViewService:
         tenant_id: UUID,
         *,
         warehouse_id: UUID | None = None,
-        default_reorder_level: int = DEFAULT_REORDER_LEVEL,
+        default_reorder_level: int | None = None,
     ) -> dict:
         """Totals over EVERY active variant, in ONE aggregate.
 
@@ -521,6 +527,10 @@ class StockViewService:
         aggregate runs over the same joins with no page, and the status rule is the same CASE as
         ``stock_status``.
         """
+        if default_reorder_level is None:
+            # Same default as the grid: the owner's inventory.low_stock_threshold
+            # setting (settings map D22, phase 6), never the hardcoded 2.
+            default_reorder_level = await shop_default_level(session, tenant_id)
         if warehouse_id is not None:
             await StockViewService.ensure_warehouse(session, tenant_id, warehouse_id)
         held = StockViewService._held(tenant_id, warehouse_id)
@@ -581,6 +591,10 @@ class StockViewService:
             "out": out_count,
             "low": low_count,
             "alerts": out_count + low_count,
+            # The default that was actually applied (the owner's
+            # ``inventory.low_stock_threshold`` setting when the caller passed none):
+            # the analytics band reads it back instead of resolving it a second time.
+            "default_reorder_level": int(default_reorder_level),
             "cost_value": str(to_money(Decimal(row.cost_value or 0))),
             "retail_value": str(to_money(Decimal(row.retail_value or 0))),
             "unknown_cost_variants": int(row.unknown),

@@ -86,7 +86,6 @@ _PRESET_DEFS: dict[str, PresetDef] = {
             "inventory.reserve_ttl_minutes": 1440,
             "inventory.fifo_enabled": True,
             "orders.reserve_on": "create",
-            "orders.allow_backorder": False,
             "orders.deduct_stock_on": "confirm",
             "notifications.order_received": True,
         },
@@ -104,7 +103,6 @@ _PRESET_DEFS: dict[str, PresetDef] = {
             "inventory.reserve_ttl_minutes": 1440,
             "inventory.fifo_enabled": True,
             "orders.reserve_on": "create",
-            "orders.allow_backorder": False,
             "notifications.order_received": True,
         },
     ),
@@ -159,7 +157,6 @@ _PRESET_DEFS: dict[str, PresetDef] = {
             # hide the screens a one-store, walk-in-only shop does not use
             "inventory.show_warehouse_transfers": False,
             "inventory.show_channel_allocation": False,
-            "inventory.show_units_of_measure": False,
             # the size×colour matrix is what makes this an apparel shop
             "capability.variant_matrix": True,
             # walk-in sales never raise an order-received notification

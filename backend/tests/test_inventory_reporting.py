@@ -89,29 +89,71 @@ async def test_low_stock_and_dead_stock_reports(db: AsyncSession, tenant_ctx):
     )
     var = await CatalogService.add_variant(db, tid, prod.id, price="15.00")
 
-    # Set min_stock=15
+    # The replenishment policy alone does NOT raise an alert any more (settings map D22,
+    # phase 6): the alert reads the variant's reorder level, and the policy's max_stock
+    # only sizes the suggested reorder quantity.
     await ReplenishmentService.set_policy(
         db, tid, variant_id=var.id, warehouse_id=wh.id, min_stock=15, max_stock=30
     )
 
-    # Stock only 8 units (< 15 -> triggers low stock alert)
+    # Stock only 8 units — above the shop default of 2, so no alert yet.
     await InventoryService.move(
         db, tid, var.id, wh.id, direction="in", quantity=8, reason="purchase"
     )
+    assert (await InventoryReportingService.low_stock_alerts(db, tid, warehouse_id=wh.id)) == []
 
+    # The shop's own level for this variant: 15. 8 units is short by 7.
+    await StockLevelService.set_reorder_level(db, tid, var.id, 15)
     alerts = await InventoryReportingService.low_stock_alerts(db, tid, warehouse_id=wh.id)
     assert len(alerts) == 1
     assert alerts[0]["variant_id"] == str(var.id)
     assert alerts[0]["available"] == 8
     assert alerts[0]["min_stock"] == 15
+    assert alerts[0]["reorder_level"] == 15
+    assert alerts[0]["threshold_source"] == "variant"
     assert alerts[0]["deficit"] == 7
     assert alerts[0]["reorder_quantity"] == 22  # target_stock 30 - available 8
+
+    # A stored 0 stays quiet: the owner decided not to hear about this variant.
+    await StockLevelService.set_reorder_level(db, tid, var.id, 0)
+    assert (await InventoryReportingService.low_stock_alerts(db, tid, warehouse_id=wh.id)) == []
 
     # Dead stock check: variant with stock on hand and 0 sales in past 30 days
     dead = await InventoryReportingService.dead_stock(db, tid, days_inactive=30, warehouse_id=wh.id)
     assert len(dead) == 1
     assert dead[0]["variant_id"] == str(var.id)
     assert dead[0]["on_hand"] == 8
+
+
+@pytest.mark.asyncio
+async def test_low_stock_alert_falls_back_to_the_shop_setting(db: AsyncSession, tenant_ctx):
+    """No stored level: the alert reads inventory.low_stock_threshold (D22, phase 6)."""
+    from app.modules.settings.service import SettingsService
+
+    tid = tenant_ctx.tenant_id
+    wh = await _warehouse(db, tid)
+
+    prod = await CatalogService.create_product(
+        db, tid, title="Default Prod", slug=f"dp-{uuid.uuid4().hex[:8]}"
+    )
+    var = await CatalogService.add_variant(db, tid, prod.id, price="15.00")
+    await InventoryService.move(
+        db, tid, var.id, wh.id, direction="in", quantity=8, reason="purchase"
+    )
+
+    # The shop default is 2, so 8 units is healthy.
+    assert (await InventoryReportingService.low_stock_alerts(db, tid, warehouse_id=wh.id)) == []
+
+    # The owner raises the shop default to 10: the same 8 units are now low.
+    await SettingsService(db, tid).set("inventory.low_stock_threshold", 10)
+    alerts = await InventoryReportingService.low_stock_alerts(db, tid, warehouse_id=wh.id)
+    assert len(alerts) == 1
+    assert alerts[0]["min_stock"] == 10
+    assert alerts[0]["reorder_level"] == 10
+    assert alerts[0]["threshold_source"] == "shop_default"
+    assert alerts[0]["deficit"] == 2
+    # No replenishment policy exists, so the suggestion is just "reach the level".
+    assert alerts[0]["reorder_quantity"] == 2
 
 
 # ═══════════════════════════════════════════════════════════════════════════

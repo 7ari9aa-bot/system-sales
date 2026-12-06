@@ -28,6 +28,9 @@ async def _closed_day_at(db, tenant_ctx, closed_at_utc: datetime, tz: str | None
     await db.execute(update(Tenant).where(Tenant.id == tenant_ctx.tenant_id).values(timezone=tz))
     shift, variant, customer = await till(db, tenant_ctx)
     register = await PosService._get_register(db, tenant_ctx.tenant_id, shift.register_id)
+    # D24, phase 6: the till takes payments by default now, so the sale carries
+    # its cash payment — and the close below counts the drawer (100.00 in, none
+    # out). The variant sells for 100.00, so the count is exact.
     await PosService.record_sale(
         db,
         tenant_ctx.tenant_id,
@@ -35,6 +38,7 @@ async def _closed_day_at(db, tenant_ctx, closed_at_utc: datetime, tz: str | None
         items=[{"variant_id": str(variant.id), "quantity": 1}],
         customer_id=customer.id,
         actor_user_id=tenant_ctx.user.id,
+        payments=[{"method": "cash", "amount": "100.00"}],
     )
     return shift, closed_at_utc
 
@@ -72,7 +76,9 @@ async def test_a_close_just_after_cairo_midnight_belongs_to_the_new_cairo_day(
             return instant
 
     monkeypatch.setattr("app.modules.pos.service.datetime", _Frozen)
-    await PosService.close_session(db, tenant_ctx.tenant_id, shift.id, closed_by=tenant_ctx.user.id)
+    await PosService.close_session(
+        db, tenant_ctx.tenant_id, shift.id, closed_by=tenant_ctx.user.id, counted_cash="100.00"
+    )
 
     assert await _event_date(db, tenant_ctx, shift.id) == "2026-11-25"
 
@@ -111,7 +117,9 @@ async def test_a_close_before_cairo_midnight_stays_on_the_same_day(
             return instant
 
     monkeypatch.setattr("app.modules.pos.service.datetime", _Frozen)
-    await PosService.close_session(db, tenant_ctx.tenant_id, shift.id, closed_by=tenant_ctx.user.id)
+    await PosService.close_session(
+        db, tenant_ctx.tenant_id, shift.id, closed_by=tenant_ctx.user.id, counted_cash="100.00"
+    )
     assert await _event_date(db, tenant_ctx, shift.id) == "2026-11-24"
 
 
@@ -127,7 +135,9 @@ async def test_a_shop_with_no_timezone_keeps_counting_in_utc(db, tenant_ctx, mon
             return instant
 
     monkeypatch.setattr("app.modules.pos.service.datetime", _Frozen)
-    await PosService.close_session(db, tenant_ctx.tenant_id, shift.id, closed_by=tenant_ctx.user.id)
+    await PosService.close_session(
+        db, tenant_ctx.tenant_id, shift.id, closed_by=tenant_ctx.user.id, counted_cash="100.00"
+    )
     assert await _event_date(db, tenant_ctx, shift.id) == "2026-11-24"
     assert (
         await db.execute(select(PosSession.status).where(PosSession.id == shift.id))
@@ -149,7 +159,9 @@ async def test_the_backfill_moves_a_misfiled_day_to_the_shop_date(
             return instant
 
     monkeypatch.setattr("app.modules.pos.service.datetime", _Frozen)
-    await PosService.close_session(db, tenant_ctx.tenant_id, shift.id, closed_by=tenant_ctx.user.id)
+    await PosService.close_session(
+        db, tenant_ctx.tenant_id, shift.id, closed_by=tenant_ctx.user.id, counted_cash="100.00"
+    )
     tid = tenant_ctx.tenant_id
 
     # What the old code left behind: the day filed under the UTC date (the 24th), not the 25th.

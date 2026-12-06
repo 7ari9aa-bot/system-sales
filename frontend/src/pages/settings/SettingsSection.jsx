@@ -31,6 +31,7 @@ import ReturnWindowPanel from "@/components/settings/ReturnWindowPanel";
 import { MetricsPanel, OverviewPanel, ReportsPanel } from "@/components/settings/AnalyticsPanels";
 import ExecutionsPanel from "@/components/settings/AutomationPanels";
 import ChannelLinkCard from "@/components/settings/NotificationPanels";
+import NotificationCenterSettings from "@/components/settings/NotificationCenterSettings";
 import { GenericListPanel, KeyValuePanel, StaticNotePanel } from "@/components/settings/DataPanels";
 import InventoryRecordsPanel from "@/components/settings/InventoryRecordsPanel";
 import WhatsAppTemplateBuilder from "@/components/settings/WhatsAppTemplateBuilder";
@@ -167,16 +168,21 @@ const PANEL_PAGES = new Set([
   "automation/workflows",
   "automation/triggers-and-events",
   "automation/execution-attempts",
-  // Section 16: recipients and templates are not this section's to edit. A person's own
-  // preferences live in section 01 and the templates in section 11, so both pages say so and
-  // link there rather than growing a second editor.
+  // Section 16: the three registry pages (channels, rules, quiet hours) render one merged
+  // panel — NotificationCenterSettings, channel first, then event, then when — instead of
+  // three tabs of the same seven keys. Recipients and templates are not this section's to
+  // edit: a person's own preferences live in section 01 and the templates in section 11,
+  // so both pages say so and link there rather than growing a second editor.
+  "notifications/notification-channels",
+  "notifications/notification-rules",
+  "notifications/alerts-and-escalation",
   "notifications/recipients",
   "notifications/message-templates",
   // Section 17: every page here reads a module that already owns the record (imports, privacy,
   // retention), or says plainly which engine does not exist yet rather than showing an editor
-  // that would write rows nothing reads. The export page was removed with the engine still
-  // unbuilt (Phase 1, D9): a typed /settings/data/export lands on the standard "no settings
-  // on this page yet" note until the export job exists.
+  // that would write rows nothing reads. Export is gone entirely (the page was removed
+  // in Phase 1, D9; the panel followed in phase 6): it promised a download no engine
+  // produces, so there is no tab and no panel for it.
   "data/import",
   "data/retention",
   "data/backups-and-restore",
@@ -622,10 +628,18 @@ export default function SettingsSection({ section }) {
         />
       )}
 
+      {/* Section 16, merged: channels, rules and quiet hours are one page (G6, phase 6).
+          The three tabs all land on it — the panel is the page, not a section of it. */}
+      {[
+        "notifications/notification-channels",
+        "notifications/notification-rules",
+        "notifications/alerts-and-escalation",
+      ].includes(`${section}/${page}`) && <NotificationCenterSettings />}
+
       {/* Section 17: data and privacy. Retention is a real setting the retention worker reads;
-          imports, consents and data requests are real records with their own lifecycle. Export
-          has no engine yet and its page was removed (Phase 1, D9) instead of offering a note
-          that promises a job that does not exist. */}
+          imports, consents and data requests are real records with their own lifecycle. Restore
+          has no engine yet and says so instead of offering a button that does nothing. Export
+          is removed entirely — see the PANEL_PAGES note above. */}
       {`${section}/${page}` === "data/import" && (
         <GenericListPanel
           endpoint="/imports/sessions"

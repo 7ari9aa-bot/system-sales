@@ -43,7 +43,7 @@ def test_a_setting_naming_no_segment_is_shown_to_every_segment() -> None:
 def test_services_do_not_see_shelf_stock_settings() -> None:
     services = {d.key for d in list_definitions(segment="services")}
     assert "inventory.fifo_enabled" not in services
-    assert "orders.allow_backorder" not in services
+    assert "inventory.stocktake_approval_required" not in services
     assert "purchasing.allow_over_receipt" not in services
     # ...but still see what any business has: identity, printing, notifications.
     assert {"business.legal_name", "print.paper_width", "notifications.order_received"} <= services
@@ -52,7 +52,7 @@ def test_services_do_not_see_shelf_stock_settings() -> None:
 @pytest.mark.parametrize("seg", ["retail", "fnb", "wholesale"])
 def test_goods_segments_see_the_shelf_stock_settings(seg: str) -> None:
     keys = {d.key for d in list_definitions(segment=seg)}
-    assert {"inventory.fifo_enabled", "orders.allow_backorder"} <= keys
+    assert {"inventory.fifo_enabled", "orders.reserve_on"} <= keys
 
 
 def test_segment_and_domain_filters_combine() -> None:

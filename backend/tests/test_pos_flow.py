@@ -170,7 +170,9 @@ async def test_sell_on_a_closed_session_is_refused(db, tenant_ctx):
     pos_session = await PosService.open_session(db, tenant_ctx.tenant_id, register.id)
     variant = await _sellable_variant(db, tenant_ctx)
     customer = await _customer(db, tenant_ctx)
-    await PosService.close_session(db, tenant_ctx.tenant_id, pos_session.id)
+    # D24, phase 6: the till takes payments by default now, so the close needs the
+    # drawer count; nothing was sold on this shift, so the count is exact.
+    await PosService.close_session(db, tenant_ctx.tenant_id, pos_session.id, counted_cash="0.00")
     with pytest.raises(ConflictError):
         await pos_sell(
             db,

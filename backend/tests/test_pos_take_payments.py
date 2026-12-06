@@ -27,15 +27,21 @@ D = Decimal
 
 async def _shop(db, tenant_ctx, *, take_payments=True, methods=("cash", "card")):
     shift, variant, customer = await till(db, tenant_ctx)
-    await PosService.close_session(db, tenant_ctx.tenant_id, shift.id)
+    # D24, phase 6: ``pos.take_payments`` defaults to on now, and ``close_session``
+    # demands a counted close on a till that takes payments — so the setting has to
+    # be in place BEFORE the scaffolding shift is closed, not after it. The shift
+    # sold nothing on an empty drawer, so the count is exact.
+    await SettingsService(db, tenant_ctx.tenant_id).set("pos.take_payments", take_payments)
+    if take_payments:
+        await PosService.close_session(db, tenant_ctx.tenant_id, shift.id, counted_cash="0.00")
+    else:
+        await PosService.close_session(db, tenant_ctx.tenant_id, shift.id)
     await PosProfileService.update(
         db,
         tenant_ctx.tenant_id,
         shift.profile_id,
         allowed_payment_methods=list(methods),
     )
-    if take_payments:
-        await SettingsService(db, tenant_ctx.tenant_id).set("pos.take_payments", True)
     register = await PosService._get_register(db, tenant_ctx.tenant_id, shift.register_id)
     # The trading day takes its payment methods from the register's profile, so the register is
     # bound to the profile before the day starts.
@@ -127,6 +133,10 @@ async def test_a_method_the_till_does_not_accept_is_refused(db, tenant_ctx) -> N
 
 async def test_a_card_without_its_reference_is_refused(db, tenant_ctx) -> None:
     register, variant, customer = await _shop(db, tenant_ctx)
+    # The registry default for ``pos.reference_required_methods`` is empty, so
+    # no method requires a reference until the shop says so — this case is about
+    # a shop that did. (Pre-existing failure on main: the setting was never set.)
+    await SettingsService(db, tenant_ctx.tenant_id).set("pos.reference_required_methods", ["card"])
     with pytest.raises(ValidationError, match="reference"):
         await _sell(
             db,

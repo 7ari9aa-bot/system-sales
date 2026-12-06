@@ -18,6 +18,17 @@ from tests._pos_sell import sell as pos_sell
 pytestmark = pytest.mark.asyncio
 
 
+@pytest.fixture(autouse=True)
+async def _record_only(db, tenant_ctx):
+    """Every sale here goes through ``record_sale`` with no payment: the drawer
+    arithmetic is the point, not the tender. D24, phase 6: ``pos.take_payments``
+    defaults to on now, so the tenant opts into record-only explicitly —
+    otherwise the sale demands a payment line and the close demands a count."""
+    from app.modules.settings.service import SettingsService
+
+    await SettingsService(db, tenant_ctx.tenant_id).set("pos.take_payments", False)
+
+
 async def _expected(db, tenant_ctx, shift) -> Decimal:
     preview = await PosService.close_preview(db, tenant_ctx.tenant_id, shift.id)
     return Decimal(preview["closing_balance"])
