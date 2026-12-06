@@ -273,3 +273,105 @@ async def test_apparel_insights_route(db, tenant_ctx):
     assert "top_selling_variants" in res
     assert "stockout_risk_variants" in res
     assert "branch_rebalance_opportunities" in res
+
+
+@pytest.mark.asyncio
+async def test_purchasing_lines_name_their_goods_even_off_the_catalog(db, tenant_ctx):
+    """A purchase-order / supplier-return line names its variant even when the variant is
+    inactive and its product archived — the screens used to resolve names from the sellable
+    catalog, so exactly those lines rendered as "—"."""
+    from datetime import date as _date
+
+    from app.modules.purchasing.models import SupplierReturn, SupplierReturnLine
+    from app.modules.purchasing.router import _po_out, _return_out
+    from app.modules.purchasing.service import PurchaseService
+
+    ctx = _ctx(db, tenant_ctx)
+    tid = tenant_ctx.tenant_id
+
+    wh = Warehouse(tenant_id=tid, name="WH-LBL", code="WHLBL", is_active=True)
+    sup = await SupplierService.create(db, tid, name="Atlas Garments")
+    prod = Product(tenant_id=tid, title="تيشيرت قطن", slug="tee-lbl", status="archived")
+    db.add_all([wh, prod])
+    await db.flush()
+
+    var = ProductVariant(
+        tenant_id=tid,
+        product_id=prod.id,
+        sku="TEE-BLK-S",
+        title="S",
+        price=Decimal("250"),
+        is_active=False,
+        option_values={"المقاس": "S", "اللون": "أسود"},
+    )
+    db.add(var)
+    await db.flush()
+
+    # A second line stored under the bare nouns ("مقاس"/"لون"): the same labels must
+    # come back, or a shopkeeper's spelling leaves the line anonymous again.
+    var_bare = ProductVariant(
+        tenant_id=tid,
+        product_id=prod.id,
+        sku="TEE-WHT-M",
+        title="M",
+        price=Decimal("250"),
+        is_active=False,
+        option_values={"مقاس": "M", "لون": "أبيض"},
+    )
+    db.add(var_bare)
+    await db.flush()
+
+    po_in = PoIn(
+        supplier_id=sup.id,
+        warehouse_id=wh.id,
+        order_date="2026-12-03",
+        lines=[
+            PoLineIn(variant_id=var.id, quantity="10", unit_cost="100.00"),
+            PoLineIn(variant_id=var_bare.id, quantity="5", unit_cost="100.00"),
+        ],
+    )
+    po = await create_purchase_order(po_in, ctx)
+    po_id = uuid.UUID(po.id)
+    assert po.lines[0].product_name == "تيشيرت قطن"
+    assert po.lines[0].color == "أسود"
+    assert po.lines[0].size == "S"
+    assert po.lines[1].product_name == "تيشيرت قطن"
+    assert po.lines[1].color == "أبيض"
+    assert po.lines[1].size == "M"
+
+    ret = SupplierReturn(
+        tenant_id=tid,
+        number="SR-2026-0001",
+        supplier_id=sup.id,
+        purchase_order_id=po_id,
+        warehouse_id=wh.id,
+        settlement="credit",
+        status="review",
+        total=Decimal("200.00"),
+        return_date=_date(2026, 12, 3),
+    )
+    db.add(ret)
+    await db.flush()
+    db.add(
+        SupplierReturnLine(
+            tenant_id=tid,
+            supplier_return_id=ret.id,
+            variant_id=var.id,
+            quantity=2,
+            unit_cost=Decimal("100.00"),
+            line_total=Decimal("200.00"),
+            position=1,
+        )
+    )
+    await db.flush()
+
+    out = await _return_out(ctx, ret)
+    assert out.lines[0].product_name == "تيشيرت قطن"
+    assert out.lines[0].color == "أسود"
+    assert out.lines[0].size == "S"
+
+    # _po_out reads the same labels from the stored lines, not the create response.
+    lines = await PurchaseService._lines_in(db, tid, po_id)
+    assert lines[0].variant_id == var.id
+    po_out = await _po_out(ctx, await PurchaseService.get(db, tid, po_id))
+    assert po_out.lines[0].product_name == "تيشيرت قطن"

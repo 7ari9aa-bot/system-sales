@@ -33,7 +33,10 @@ const asInvoice = (d) => ({
 });
 
 export default function NewReturnPage() {
-  return <WorkingSessionGate>{({ session }) => <ReturnScreen session={session} />}</WorkingSessionGate>;
+  // Reading an old invoice needs no open drawer; recording a NEW return — or confirming /
+  // rejecting a pending card reversal — moves money and stock, so those stay closed until
+  // the day starts.
+  return <WorkingSessionGate allowReadOnly>{({ session }) => <ReturnScreen session={session} />}</WorkingSessionGate>;
 }
 
 function ReturnScreen({ session }) {
@@ -41,7 +44,7 @@ function ReturnScreen({ session }) {
   const qc = useQueryClient();
   const { user } = useAuth();
   const { invoice: invoiceParam } = Object.fromEntries(useSearchParams()[0]);
-  const salesQuery = useReturnableSales(session.id);
+  const salesQuery = useReturnableSales(session?.id);
   const sales = useMemo(() => (salesQuery.data ?? []).map(asInvoice), [salesQuery.data]);
 
   const [invoice, setInvoice] = useState(null);
@@ -52,7 +55,7 @@ function ReturnScreen({ session }) {
   // applies that same default, so what is shown is what happens.
   const [restockChoice, setRestock] = useState(null);
   const [reason, setReason] = useState(null);
-  const policy = useReturnPolicy(session.id).data;
+  const policy = useReturnPolicy(session?.id).data;
   const restock = restockChoice ?? policy?.restock_default ?? true;
   const [busy, setBusy] = useState(false);
   // The card/wallet part of the refund that the terminal still has to confirm. Kept after the draft
@@ -84,7 +87,9 @@ function ReturnScreen({ session }) {
   const refund = invoice ? estimateRefund(invoice.detail, lines) : "0.00";
   const totals = { pieces: pickedLines.reduce((s, l) => s + l.returnQty, 0), value: Number(refund) };
   const hasDraft = !!invoice || pickedLines.length > 0;
-  const canComplete = !!invoice && pickedLines.length > 0 && !busy;
+  // Recording the return pays money out of the drawer and restocks the shelf, so it needs the
+  // open shift the return is booked on. Looking the invoice up does not.
+  const canComplete = !!invoice && pickedLines.length > 0 && !busy && !!session;
 
   // The key follows the EXACT body that will be sent, not a hand-picked list of fields. The list
   // used to leave out the piece condition, so a cashier who picked "damaged" after a refusal kept
@@ -142,7 +147,7 @@ function ReturnScreen({ session }) {
   const step = (k, d) => setLines((p) => setQty(p, k, Math.max(1, (p.find((l) => l.variantId === k)?.returnQty ?? 1) + d)));
 
   async function confirmReturn() {
-    if (!canComplete || busy) return;
+    if (!canComplete || busy || !session) return;
     setBusy(true);
     try {
       const req = request ?? returnRequest(invoice.detail, lines, { restock: restockChoice ?? undefined, reason });
@@ -204,6 +209,7 @@ function ReturnScreen({ session }) {
       <ReturnHeaderBar employee={user?.full_name || user?.email || ""} />
       <PendingRefundsPanel
         sessionId={session?.id ?? null}
+        readOnly={!session}
         pending={pendingRefunds}
         onConfirmed={(res) =>
           setPendingRefunds((prev) => withoutPendingRefund(prev, res.refund_id))
@@ -223,7 +229,7 @@ function ReturnScreen({ session }) {
         onPick={selectInvoice}
         onClear={resetDraft}
       />
-      {salesQuery.isError ? <p role="alert" className="text-xs font-semibold text-rose-600">تعذّر تحميل فواتير الوردية</p> : null}
+      {salesQuery.isError ? <p role="alert" className="text-xs font-semibold text-rose-600">تعذّر تحميل الفواتير</p> : null}
       <div ref={gridRef} className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-2 2xl:grid-cols-2 2xl:grid-rows-1">
         <div className="flex min-h-0 flex-col gap-1.5">
           <ReturnOriginalTable invoice={invoice} lines={tableLines} onStart={start} onQty={setLineQty} onQtyStep={step} onCancel={cancelLine} onRestock={setPieceRestock} wholeRestock={restock} totals={totals} minRows={fillRows} />
@@ -235,6 +241,13 @@ function ReturnScreen({ session }) {
         </div>
       </div>
       <div ref={actionsRef}>
+        {!session ? (
+          <p role="status" className="mb-2 text-center text-xs font-semibold text-amber-700">
+            {hasDraft
+              ? "لاعتماد هذا المرتجع افتح اليوم أولاً — الرد بيخرج من درج الوردية المفتوحة."
+              : "لإنشاء مرتجع جديد افتح اليوم أولاً — تقدر تبحث في الفواتير القديمة من غير وردية."}
+          </p>
+        ) : null}
         <ReturnActionsBar canComplete={canComplete} hasDraft={hasDraft} onComplete={() => confirmReturn()} onCancel={() => setCancelOpen(true)} />
       </div>
       <ConfirmDialog

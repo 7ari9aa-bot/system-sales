@@ -33,6 +33,16 @@ def test_both_spellings_read_the_same_size_and_colour():
         assert color_of(opts) == "أسود"
 
 
+def test_bare_arabic_nouns_and_upper_case_english_read_too():
+    # A shopkeeper types "مقاس"/"لون" and an import writes "COLOR"/"COLOUR": a variant
+    # stored under those keys used to get no PO-line labels at all.
+    assert size_of({"مقاس": "M"}) == "M"
+    assert color_of({"لون": "أسود"}) == "أسود"
+    assert color_of({"COLOR": "red"}) == "red"
+    assert color_of({"COLOUR": "blue"}) == "blue"
+    assert size_of({"SIZE": "XL"}) == "XL"
+
+
 def test_a_blank_or_missing_axis_is_none_not_an_empty_string():
     assert size_of({"size": "   ", "color": "أسود"}) is None
     assert color_of({}) is None
@@ -48,6 +58,8 @@ def test_arabic_wins_when_a_variant_carries_both_spellings():
     # The matrix's own names are authoritative if a variant ever has both.
     assert size_of({"المقاس": "L", "size": "M"}) == "L"
     assert color_of({"اللون": "أبيض", "color": "أسود"}) == "أبيض"
+    assert size_of({"المقاس": "L", "مقاس": "M"}) == "L"
+    assert color_of({"اللون": "أبيض", "لون": "أسود"}) == "أبيض"
 
 
 async def _variant_with(db, tid, opts):

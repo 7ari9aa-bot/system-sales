@@ -81,8 +81,8 @@ export function useSessionCatalog(sessionId) {
 }
 
 /** Refetched after every sale, and on demand where stock must be exact (restoring a held cart). */
-export function useCatalog() {
-  return useQuery({ queryKey: CATALOG_KEY, queryFn: fetchCatalog, staleTime: 30_000 });
+export function useCatalog({ enabled = true } = {}) {
+  return useQuery({ queryKey: CATALOG_KEY, queryFn: fetchCatalog, staleTime: 30_000, enabled });
 }
 
 const lineOf = (v) => ({
@@ -300,6 +300,37 @@ export function useShiftSales(sessionId, { cashier = "" } = {}) {
   });
 }
 
+/**
+ * Every sale receipt of every shift, newest first — the "كل الورديات" view of the sales log.
+ * Same fan-out the returns/exchanges logs already use (one receipts list per session, details
+ * in batches of six): reading past sales must not force the reader to pick shifts one by one,
+ * and must not need any shift to be open.
+ */
+export async function fetchAllShiftSales(client = posApi, sessions = null) {
+  const list = sessions ?? ((await client.listSessions()) ?? []);
+  const perSession = await Promise.all(list.map(async (s) => ((await client.receipts(s.id)) ?? []).map((r) => ({ ...r, session_id: r.session_id ?? s.id }))));
+  const flat = perSession.flat();
+  const sales = saleReceipts(flat);
+  const rows = [];
+  for (let i = 0; i < sales.length; i += 6) {
+    const chunk = sales.slice(i, i + 6);
+    const batch = await Promise.all(chunk.map((r) => client.receipt(r.id)));
+    // The batch keeps the chunk's order, so the session is matched by position, not by
+    // guessing which id field the detail carries.
+    rows.push(...batch.map((d, j) => ({ ...rowFromDetail(d, {}), sessionId: chunk[j].session_id ?? null })));
+  }
+  return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+
+export function useAllShiftSales(shifts, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: ["cashier", "all-shift-sales", (shifts ?? []).map((s) => s.id).join(",")],
+    enabled: enabled && (shifts ?? []).length > 0,
+    staleTime: 10_000,
+    queryFn: () => fetchAllShiftSales(posApi, shifts),
+  });
+}
+
 /** One sale with its returns. `sessionId` (in the link) lets us find the return receipts of the same order. */
 export function useInvoice(receiptId, sessionId, { cashier = "" } = {}) {
   return useQuery({
@@ -319,19 +350,41 @@ export function useInvoice(receiptId, sessionId, { cashier = "" } = {}) {
 /** Sales of the OPEN shift (the only ones the backend lets us return), newest first, with number + total. */
 export function useReturnableSales(sessionId) {
   return useQuery({
-    queryKey: ["cashier", "returnable", sessionId],
-    enabled: Boolean(sessionId),
+    queryKey: ["cashier", "returnable", sessionId ?? "all"],
     staleTime: 0,
-    queryFn: async () => {
-      const list = saleReceipts((await posApi.receipts(sessionId)) ?? []);
-      const rows = [];
-      for (let i = 0; i < list.length; i += 6) {
-        const batch = await Promise.all(list.slice(i, i + 6).map((r) => posApi.receipt(r.id)));
-        rows.push(...batch);
-      }
-      return rows.sort((a, b) => String(b.receipt.issued_at).localeCompare(String(a.receipt.issued_at)));
-    },
+    queryFn: () => (sessionId ? fetchSessionReturnableSales(sessionId) : fetchReturnableSales()),
   });
+}
+
+/** Every sale receipt of one shift, completed with its detail (total, pieces, payment, return state). */
+async function fetchSessionReturnableSales(sessionId) {
+  const list = saleReceipts((await posApi.receipts(sessionId)) ?? []);
+  const rows = [];
+  for (let i = 0; i < list.length; i += 6) {
+    const batch = await Promise.all(list.slice(i, i + 6).map((r) => posApi.receipt(r.id)));
+    rows.push(...batch);
+  }
+  return rows.sort((a, b) => String(b.receipt.issued_at).localeCompare(String(a.receipt.issued_at)));
+}
+
+/**
+ * Every sale receipt of every shift, newest first — the session-free quick-pick list.
+ * A return does not have to be made on the shift that sold the goods, and looking an old
+ * invoice up needs no shift to be open at all: without this the read-only screen's
+ * quick picks were empty and the reason dropdown vanished with them. Same fan-out the
+ * sales/returns/exchanges logs already use (one receipts list per session, details in
+ * batches of six).
+ */
+export async function fetchReturnableSales(client = posApi, sessions = null) {
+  const list = sessions ?? ((await client.listSessions()) ?? []);
+  const perSession = await Promise.all(list.map(async (s) => ((await client.receipts(s.id)) ?? []).map((r) => ({ ...r, session_id: r.session_id ?? s.id }))));
+  const sales = saleReceipts(perSession.flat());
+  const rows = [];
+  for (let i = 0; i < sales.length; i += 6) {
+    const batch = await Promise.all(sales.slice(i, i + 6).map((r) => client.receipt(r.id)));
+    rows.push(...batch);
+  }
+  return rows.sort((a, b) => String(b.receipt.issued_at).localeCompare(String(a.receipt.issued_at)));
 }
 
 /** Fewest characters the server accepts for a receipt search (it answers 422 below this). */
@@ -426,10 +479,11 @@ export function useShiftProfile(profileId) {
 /** What the shop's owner decided about returns for this shift's till: the screen starts from it. */
 export function useReturnPolicy(sessionId) {
   return useQuery({
-    queryKey: ["cashier", "return-policy", sessionId],
-    enabled: Boolean(sessionId),
+    queryKey: ["cashier", "return-policy", sessionId ?? "tenant"],
     staleTime: 60_000,
-    queryFn: () => posApi.returnPolicy(sessionId),
+    // No shift open: the shop-wide choices, so the reason list and the restock default are
+    // still there in read-only mode instead of vanishing with the session.
+    queryFn: () => (sessionId ? posApi.returnPolicy(sessionId) : posApi.returnPolicyTenant()),
   });
 }
 

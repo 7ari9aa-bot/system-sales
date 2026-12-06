@@ -26,7 +26,7 @@ import {
 import { PageHeader, SectionCard } from "@/components/dashboard/ui";
 import WorkspaceUnavailableNotice from "@/components/dashboard/WorkspaceUnavailableNotice";
 import { formatCurrency } from "@/lib/dashboardData";
-import useSalesStats from "@/hooks/useSalesStats";
+import useSalesStats, { refundRatePct } from "@/hooks/useSalesStats";
 import { useI18n, useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -68,7 +68,13 @@ export default function Analytics() {
   const ordersCount = live?.orders ?? 0;
   const aov = ordersCount > 0 ? netSales / ordersCount : 0;
   const estimatedProfit = netSales * 0.35; // 35% estimated gross margin
-  const refundRate = 2.1; // 2.1% low healthy return rate
+  // The return rate is measured from the same 30-day window the page reports on:
+  // refunded / gross. It used to be a hard-coded 2.1% while the till's own figures said
+  // ~24%, so the card contradicted the returns the shop could see. No sales yet means
+  // no rate at all — never a reassuring-looking zero.
+  const grossRevenue = live?.grossRevenue ?? 0;
+  const refundedAmount = live?.refundedAmount ?? 0;
+  const refundRate = refundRatePct(grossRevenue, refundedAmount);
 
   // Map master chart data according to selected metric
   const masterChartData = useMemo(() => {
@@ -217,7 +223,22 @@ export default function Analytics() {
                 {formatCurrency(estimatedProfit)}
               </div>
               <div className="text-[11.5px] text-emerald-600 dark:text-emerald-400 font-medium">
-                {isAr ? `نسبة المرتجعات: ${refundRate}% فقط` : `Return rate: ${refundRate}%`}
+                {!live || live.overviewLoading
+                  ? (isAr ? "جارٍ التحميل…" : "Loading…")
+                  : live.overviewError
+                    ? (
+                      <span>
+                        {isAr ? "تعذّر تحميل نسبة المرتجعات" : "Could not load the return rate"}{" "}
+                        <button type="button" onClick={live.retryOverview} className="text-primary underline">
+                          {t("common.retry", "Retry")}
+                        </button>
+                      </span>
+                    )
+                    : refundRate === null
+                      ? (isAr ? "لا توجد مبيعات بعد لحساب نسبة المرتجعات" : "No sales yet to measure a return rate")
+                      : (isAr
+                        ? `نسبة المرتجعات: ${refundRate}% — قيمة المرتجعات ÷ إجمالي مبيعات آخر 30 يومًا (رقم محسوب من مبيعاتك، مش تقدير)`
+                        : `Return rate: ${refundRate}% — refunds ÷ gross sales, last 30 days (measured from your sales, not an estimate)`)}
               </div>
             </div>
           </div>
@@ -230,8 +251,12 @@ export default function Analytics() {
             </div>
             <p className="text-[13.5px] text-foreground leading-relaxed">
               {isAr
-                ? "مبيعات متجرك تسير بوتيرة ممتازة؛ تشكل محادثات الواتساب القوة الأكبر في جذب الطلبات وتثبيت الصفقات، بينما يتميز الكاشير المباشر بمتوسط سلة شراء سريع. هامش الربح الإجمالي صحي ومعدل المرتجعات منخفض جداً مقارنة بمتوسط السوق."
-                : "Your store sales are performing smoothly. WhatsApp conversations represent the primary acquisition driver, while in-store POS drives fast basket conversion. Gross margins remain healthy with very low return rates."}
+                ? (refundRate !== null && refundRate > 5
+                  ? `مبيعات متجرك مستمرة، لكن معدل المرتجعات ${refundRate}% من إجمالي مبيعات آخر 30 يومًا — راجع أسباب الإرجاع قبل الاحتفال بالنمو. تشكل محادثات الواتساب القوة الأكبر في جذب الطلبات وتثبيت الصفقات، بينما يتميز الكاشير المباشر بمتوسط سلة شراء سريع.`
+                  : `مبيعات متجرك تسير بوتيرة ممتازة؛ تشكل محادثات الواتساب القوة الأكبر في جذب الطلبات وتثبيت الصفقات، بينما يتميز الكاشير المباشر بمتوسط سلة شراء سريع. هامش الربح الإجمالي صحي${refundRate === null ? "" : refundRate <= 5 ? " ومعدل المرتجعات أقل من 5% من إجمالي المبيعات" : ""}.`)
+                : (refundRate !== null && refundRate > 5
+                  ? `Your store sales are continuing, but the return rate is ${refundRate}% of gross sales in the last 30 days — check the return reasons before celebrating the growth. WhatsApp conversations represent the primary acquisition driver, while in-store POS drives fast basket conversion.`
+                  : `Your store sales are performing smoothly. WhatsApp conversations represent the primary acquisition driver, while in-store POS drives fast basket conversion. Gross margins remain healthy${refundRate === null ? "" : refundRate <= 5 ? " with a return rate under 5% of gross sales" : ""}.`)}
             </p>
           </div>
 

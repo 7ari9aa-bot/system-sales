@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { available, buildCatalog, searchCatalog, variantFromApi } from "./catalogAdapter";
+import { available, buildCatalog, optionAxis, searchCatalog, variantFromApi } from "./catalogAdapter";
 
 const products = [
   {
@@ -30,10 +30,40 @@ describe("available", () => {
   });
 });
 
+describe("optionAxis", () => {
+  it("reads the Arabic axis names the variant matrix writes", () => {
+    expect(optionAxis({ المقاس: "S", اللون: "أسود" })).toEqual({ color: "أسود", size: "S" });
+    expect(optionAxis({ لون: "أبيض", مقاس: "M" })).toEqual({ color: "أبيض", size: "M" });
+  });
+  it("reads the English keys the product form posts, and prefers the first non-empty spelling", () => {
+    expect(optionAxis({ color: "red", size: "L" })).toEqual({ color: "red", size: "L" });
+    expect(optionAxis({ colour: "blue", Size: "XL" })).toEqual({ color: "blue", size: "XL" });
+    expect(optionAxis({ color: "", colour: "green", size: " " })).toEqual({ color: "green", size: "" });
+  });
+  it("reads the Arabic axis first when a variant carries both spellings, like the backend", () => {
+    expect(optionAxis({ المقاس: "S", size: "L" })).toEqual({ color: "", size: "S" });
+    expect(optionAxis({ اللون: "أسود", color: "red" })).toEqual({ color: "أسود", size: "" });
+    expect(optionAxis({ المقاس: "S", مقاس: "M" })).toEqual({ color: "", size: "S" });
+  });
+  it("reads upper-case English keys and keys with stray whitespace from imports", () => {
+    expect(optionAxis({ COLOR: "red", SIZE: "XL" })).toEqual({ color: "red", size: "XL" });
+    expect(optionAxis({ COLOUR: "blue", size: "L" })).toEqual({ color: "blue", size: "L" });
+    expect(optionAxis({ " color ": "red", " size ": "L" })).toEqual({ color: "red", size: "L" });
+  });
+  it("never returns undefined for missing or non-object options", () => {
+    expect(optionAxis(null)).toEqual({ color: "", size: "" });
+    expect(optionAxis({})).toEqual({ color: "", size: "" });
+  });
+});
+
 describe("variantFromApi", () => {
   it("keeps price as exact money and reads color/size from option_values", () => {
     const v = variantFromApi(products[0], products[0].variants[0], balances);
     expect(v).toMatchObject({ id: "v1", sku: "SH-RED-M", productName: "قميص قطن", color: "أحمر", size: "M", stock: 7, sellPrice: 25 });
+  });
+  it("reads a matrix variant's Arabic keys instead of showing its colour as the size", () => {
+    const v = variantFromApi(products[0], { id: "v8", sku: "SH-BLK-S", title: "S", price: "25.00", is_active: true, option_values: { المقاس: "S", اللون: "أسود" } }, balances);
+    expect(v).toMatchObject({ color: "أسود", size: "S" });
   });
   it("a variant without options falls back to its title, never undefined text", () => {
     const v = variantFromApi(products[2], products[2].variants[0], []);

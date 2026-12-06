@@ -323,6 +323,9 @@ class Customer360Payments(BaseModel):
 
 class Customer360Stats(BaseModel):
     orders_shown: int
+    # Every order the customer has, not just the page `_orders` returned: the drawer
+    # labels this "Total Orders" and divides lifetime value by it.
+    orders_total: int
     conversations_shown: int
     tasks_shown: int
     open_tasks: int

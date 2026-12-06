@@ -1,7 +1,7 @@
 {
   "measured": {
-    "operations": 735,
-    "sha256": "b1e57f1e0bb6c48565aeaf815fc9bc61ec49cfeeef6f6cba3d8aff1c67aa421b",
+    "operations": 736,
+    "sha256": "f8c7d520013bbe2c8c1293eef2780d86cb2ca3300077a620669955d2c52fad7c",
     "typed_operations": 412
   },
   "spec": {
@@ -6130,6 +6130,10 @@
               "title": "Orders Shown",
               "type": "integer"
             },
+            "orders_total": {
+              "title": "Orders Total",
+              "type": "integer"
+            },
             "outstanding": {
               "description": "str(Decimal) (§47); committed-not-yet-collected.",
               "title": "Outstanding",
@@ -6146,6 +6150,7 @@
           },
           "required": [
             "orders_shown",
+            "orders_total",
             "conversations_shown",
             "tasks_shown",
             "open_tasks",
@@ -16755,6 +16760,17 @@
         },
         "PoLineOut": {
           "properties": {
+            "color": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Color"
+            },
             "id": {
               "anyOf": [
                 {
@@ -16770,9 +16786,31 @@
               "title": "Line Total",
               "type": "string"
             },
+            "product_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Name"
+            },
             "quantity": {
               "title": "Quantity",
               "type": "integer"
+            },
+            "size": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Size"
             },
             "unit_cost": {
               "title": "Unit Cost",
@@ -20108,13 +20146,46 @@
         },
         "ReturnLineOut": {
           "properties": {
+            "color": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Color"
+            },
             "line_total": {
               "title": "Line Total",
               "type": "string"
             },
+            "product_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Name"
+            },
             "quantity": {
               "title": "Quantity",
               "type": "integer"
+            },
+            "size": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Size"
             },
             "unit_cost": {
               "title": "Unit Cost",
@@ -82674,6 +82745,102 @@
             }
           },
           "summary": "Top Products Report",
+          "tags": [
+            "pos"
+          ]
+        }
+      },
+      "/api/v1/pos/return-policy": {
+        "get": {
+          "description": "The shop's return and exchange choices with no shift open.",
+          "operationId": "return_policy_for_tenant_api_v1_pos_return_policy_get",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Return Policy For Tenant",
           "tags": [
             "pos"
           ]

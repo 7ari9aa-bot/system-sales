@@ -10,6 +10,7 @@
  */
 import { materialText } from "@/cashier/lib/material";
 import { fetchAllStock } from "./sessionCatalog";
+import { COLOR_KEYS, SIZE_KEYS, optionAxis } from "./catalogAdapter";
 
 /** The page size the screen asks for. One shop first: 1000 is the server's ceiling. */
 export const STOCK_LIMIT = 1000;
@@ -24,9 +25,16 @@ function amount(text) {
 
 /** "اللون / المقاس" from the variant's options. Unknown option keys are kept, not dropped. */
 function describeOptions(options) {
+  const { color, size } = optionAxis(options);
   const o = options && typeof options === "object" ? options : {};
-  const { color = "", size = "", ...rest } = o;
-  return { color: String(color), size: String(size), extra: Object.values(rest).map(String) };
+  // Anything that is not a colour/size spelling is a further axis of its own: it stays
+  // tellable apart on screen instead of being folded into the size slot.
+  const axisKeys = new Set([...SIZE_KEYS, ...COLOR_KEYS]);
+  const extra = Object.entries(o)
+    .filter(([k]) => !axisKeys.has(k))
+    .map(([, v]) => String(v))
+    .filter(Boolean);
+  return { color, size, extra };
 }
 
 export function stockRowFromApi(raw) {

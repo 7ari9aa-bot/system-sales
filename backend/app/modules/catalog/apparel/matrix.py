@@ -24,8 +24,10 @@ COLOR_AXIS = "اللون"
 #: while the matrix was written with the Arabic axis names, so reading one spelling only made every
 #: variant the form created invisible to the reports: the same garment appeared twice with no colour
 #: or size, and the matrix grid dropped it entirely. Read every known spelling; rewrite nothing.
-SIZE_KEYS = (SIZE_AXIS, "size", "Size", "SIZE")
-COLOR_KEYS = (COLOR_AXIS, "color", "colour", "Color", "Colour")
+#: The bare nouns ("مقاس"/"لون") are spellings a shopkeeper types too, and the upper-case English
+#: forms ("COLOR"/"COLOUR") arrive from imports — both read, in the same Arabic-first order.
+SIZE_KEYS = (SIZE_AXIS, "مقاس", "size", "Size", "SIZE")
+COLOR_KEYS = (COLOR_AXIS, "لون", "color", "colour", "Color", "Colour", "COLOR", "COLOUR")
 
 
 def _axis_value(option_values: dict | None, keys: tuple[str, ...]) -> str | None:

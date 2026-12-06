@@ -193,10 +193,29 @@ describe("mapping", () => {
     expect(o.receipt).toBe("received");
     expect(o.payment).toBe("unpaid");
   });
-  it("unknown supplier / variant degrade to a dash instead of crashing", () => {
+  it("unknown supplier names the loss; an unnamed variant is a deleted item, not a dash", () => {
     const o = orderFromApi(api());
-    expect(o.supplierName).toBe("—");
-    expect(o.items[0].name).toBe("—");
+    expect(o.supplierName).toBe("مورّد محذوف");
+    expect(o.items[0].name).toBe("صنف محذوف");
+  });
+  it("a return with no known order names the loss instead of a dash", () => {
+    const r = returnFromApi(
+      { id: "r1", number: "SR-1", supplier_id: "s1", purchase_order_id: "o1", settlement: "credit", status: "review", total: "240.00", return_date: "2026-10-20", lines: [{ variant_id: V1, quantity: 3, unit_cost: "80.00", line_total: "240.00" }] },
+      {},
+    );
+    expect(r.supplierName).toBe("مورّد محذوف");
+    expect(r.poNumber).toBe("فاتورة غير معروفة");
+  });
+  it("prefers the name the server read from the catalog over the sellable-catalog lookup", () => {
+    const o = orderFromApi(api({ lines: [{ variant_id: V1, quantity: 2, unit_cost: "100.00", line_total: "200.00", product_name: "تيشيرت قطن", color: "أسود", size: "S" }] }), { variants: { [V1]: { productName: "اسم قديم", color: "أبيض", size: "L" } } });
+    expect(o.items[0]).toMatchObject({ name: "تيشيرت قطن", color: "أسود", size: "S" });
+  });
+  it("a return line the server named shows it even when the variant left the catalog", () => {
+    const r = returnFromApi(
+      { id: "r1", number: "SR-1", supplier_id: "s1", purchase_order_id: "o1", settlement: "credit", status: "review", total: "240.00", return_date: "2026-10-20", lines: [{ variant_id: V1, quantity: 3, unit_cost: "80.00", line_total: "240.00", product_name: "تيشيرت قطن", color: "أسود", size: "S" }] },
+      { suppliers: { s1: "النيل" }, orders: { o1: "PO-2026-0001" } },
+    );
+    expect(r.items[0]).toMatchObject({ name: "تيشيرت قطن", color: "أسود", size: "S" });
   });
   it("a supplier's figures come from the backend statement, as exact text", () => {
     const s = supplierFromApi({ id: "s1", name: "النيل", status: "active", statement: { total_supplied: "1000.00", orders_count: 1, last_order_date: "2026-10-20", items_count: 3, paid: "400.00", credit_returns: "0.00", balance: "600.00" } });
