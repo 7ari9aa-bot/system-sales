@@ -6,11 +6,14 @@
 import React from "react";
 import { cn } from "@/lib/utils";
 
-export default function Field({ label, hint, error, required, children, className }) {
+export default function Field({ label, hint, error, required, htmlFor, children, className }) {
   return (
     <div className={cn("min-w-0", className)}>
       {label && (
-        <label className="block text-[13px] font-medium leading-5 text-[var(--st-text)]">
+        <label
+          htmlFor={htmlFor}
+          className="block text-[13px] font-medium leading-5 text-[var(--st-text)]"
+        >
           {label}
           {required && <span className="text-[var(--st-danger)]"> *</span>}
         </label>
