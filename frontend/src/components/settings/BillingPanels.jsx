@@ -27,7 +27,6 @@ import { Loader2 } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
 import { api, publicApi } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
-import { formatDate } from "@/lib/regional";
 import { SettingCard } from "@/components/settings/SettingsShell";
 import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
 import Turnstile, { turnstileEnabled } from "@/components/Turnstile";
