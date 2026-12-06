@@ -19,9 +19,9 @@ import { Link } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
-import { formatDate } from "@/lib/regional";
 import { SettingCard } from "@/components/settings/SettingsShell";
 import { Badge } from "@/components/dashboard/ui";
+import { formatDay, formatMoney, humanizeValue } from "@/components/settings/ui/humanize";
 
 function useJson(path) {
   const [state, setState] = React.useState({ loading: true, data: null, error: "" });
@@ -106,7 +106,7 @@ export function SubscriptionPanel() {
             label={t("settings.billing.plan.price")}
             value={
               plan
-                ? `${plan.price} ${plan.currency} / ${plan.interval === "year" ? (isAr ? "سنة" : "year") : isAr ? "شهر" : "month"}`
+                ? `${formatMoney(plan.price, plan.currency)} / ${plan.interval === "year" ? (isAr ? "سنة" : "year") : isAr ? "شهر" : "month"}`
                 : "—"
             }
           />
@@ -124,7 +124,7 @@ export function SubscriptionPanel() {
                 ? t("settings.billing.plan.trialEnds")
                 : t("settings.billing.plan.renews")
             }
-            value={body.current_period_end ? formatDate(body.current_period_end) : "—"}
+            value={body.current_period_end ? formatDay(body.current_period_end, lang) : "—"}
           />
           {/* The renewal row is by status, not by cancel_at_period_end alone:
               trials never auto-renew (an expired trial locks the tenant), so
@@ -186,7 +186,10 @@ export function PlanUsagePanel() {
             return (
               <li key={row.feature} className="py-2.5">
                 <div className="flex items-center justify-between gap-3 text-[12.5px]">
-                  <span>{row.feature}</span>
+                  {/* The server sends a feature code ("ai_agents"); the person reads
+                      a name. Humanised, not translated — the key still to add is
+                      settings.billing.usage.features.<code> (UX round owns i18n). */}
+                  <span>{humanizeValue(row.feature, isAr)}</span>
                   <span className="tabular-nums text-muted-foreground">
                     {used.toLocaleString()}
                     {unlimited
@@ -217,21 +220,27 @@ export function PlanUsagePanel() {
   );
 }
 
-/** One invoice row, humanised. Kept pure so the money formatting is testable. */
-export function invoiceRow(row) {
+/** One invoice row, humanised. Kept pure so the money formatting is testable.
+ *
+ * Dates render in the UI language (formatDay): the market locale (regional.js
+ * pins en-GB for EG/SA) made an Arabic screen say "6 Dec 2026". The caller
+ * passes its own day formatter; the default is English, for the tests.
+ */
+export function invoiceRow(row, formatDayFn = (iso) => formatDay(iso, "en")) {
   if (!row || typeof row !== "object") return [];
   const pairs = [
     ["number", row.number],
-    ["status", row.status],
-    ["total", row.total == null ? null : `${row.total} ${row.currency || ""}`.trim()],
-    ["issued", row.issued_at ? formatDate(row.issued_at) : null],
-    ["period", row.period_start && row.period_end ? `${row.period_start} → ${row.period_end}` : null],
+    ["status", row.status == null ? null : humanizeValue(row.status)],
+    ["total", row.total == null ? null : formatMoney(row.total, row.currency)],
+    ["issued", row.issued_at ? formatDayFn(row.issued_at) : null],
+    ["period", row.period_start && row.period_end ? `${formatDayFn(row.period_start)} → ${formatDayFn(row.period_end)}` : null],
   ];
   return pairs.filter(([, value]) => value !== null && value !== undefined && value !== "");
 }
 
 export function InvoicesPanel() {
   const t = useT();
+  const { lang } = useI18n();
   const state = useJson("/billing/invoices");
   const rows = Array.isArray(state.data?.items) ? state.data.items : [];
 
@@ -248,7 +257,7 @@ export function InvoicesPanel() {
         <ul className="divide-y divide-border">
           {rows.map((row) => (
             <li key={row.id} className="flex flex-wrap gap-x-4 gap-y-1 py-2 text-[12px]">
-              {invoiceRow(row).map(([label, value]) => (
+              {invoiceRow(row, (iso) => formatDay(iso, lang)).map(([label, value]) => (
                 <span key={label} className="text-muted-foreground">
                   {t(`settings.billing.invoices.fields.${label}`, label)}:{" "}
                   <span className="text-foreground">{value}</span>

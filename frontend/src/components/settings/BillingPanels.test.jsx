@@ -83,8 +83,12 @@ describe("invoiceRow", () => {
     });
     const asObject = Object.fromEntries(pairs);
     expect(asObject.number).toBe("INV-1");
-    expect(asObject.status).toBe("paid");
-    expect(asObject.total).toBe("1200.00 EGP");
+    // A code reads as a word, money is grouped with a space before its
+    // currency, and dates read as days — never raw codes, raw ISO or a number
+    // stuck to its currency.
+    expect(asObject.status).toBe("Paid");
+    expect(asObject.total).toBe("1,200.00 EGP");
+    expect(asObject.issued).toBe("1 Nov 2026");
     expect(asObject.period).toBeUndefined();
   });
 
@@ -92,7 +96,7 @@ describe("invoiceRow", () => {
     const pairs = Object.fromEntries(
       invoiceRow({ number: "INV-2", period_start: "2026-10-01", period_end: "2026-10-31" }),
     );
-    expect(pairs.period).toBe("2026-10-01 → 2026-10-31");
+    expect(pairs.period).toBe("1 Oct 2026 → 31 Oct 2026");
   });
 
   test("an unusable row is empty, never a throw", () => {
