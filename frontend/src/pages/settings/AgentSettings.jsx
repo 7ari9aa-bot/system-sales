@@ -1,6 +1,10 @@
 /** Agent Settings — one page for both agents, in the order the owner thinks in:
- *  Identity → Personality → Voice → Memory → Behaviour & limits → Channels/tools,
- *  with developer diagnostics in a bottom "Advanced (developer)" collapsible.
+ *  Identity → Personality → Voice → Memory → Behaviour & limits → Channels/tools
+ *  → Analytics agent, with developer diagnostics in a bottom "Advanced (developer)" collapsible.
+ *
+ *  The analytics agent's four settings (`analytics_agent.*`) live here too, not
+ *  on the AI console: the console's address links here, so the same assistant
+ *  is never edited in two places.
  *
  *  This beats the old scatter (memory + response speed on the chat page, a
  *  read-only AI console, nine governance pages that looped back to a console with
@@ -55,6 +59,7 @@ import VoiceSection from "@/components/settings/agents/VoiceSection";
 import MemorySection from "@/components/settings/agents/MemorySection";
 import BehaviourSection from "@/components/settings/agents/BehaviourSection";
 import ChannelsSection from "@/components/settings/agents/ChannelsSection";
+import AnalyticsAgentSection from "@/components/settings/agents/AnalyticsAgentSection";
 import AdvancedSection from "@/components/settings/agents/AdvancedSection";
 
 export default function AgentSettings() {
@@ -116,6 +121,15 @@ export default function AgentSettings() {
   React.useEffect(() => {
     load();
   }, [load]);
+
+  // Deep link from the AI console (/settings/ai): #analytics-agent scrolls
+  // to the analytics section instead of landing at the top of the page.
+  // The sections render only once the agents load, so this waits for them.
+  React.useEffect(() => {
+    if (agents === null) return;
+    if (window.location.hash !== "#analytics-agent") return;
+    document.getElementById("analytics-agent")?.scrollIntoView();
+  }, [agents]);
 
   const canSave = agents !== null && supportsAgentConfig(agents);
   const agent = agentByKind(agents ?? [], AGENT_KINDS[tab]);
@@ -295,6 +309,9 @@ export default function AgentSettings() {
               <MemorySection agent={agent} canSave={canSave} onSave={saveSection} onDirtyChange={reportDirty} />
               <BehaviourSection agent={agent} canSave={canSave} onSave={saveSection} onDirtyChange={reportDirty} />
               <ChannelsSection agent={agent} canSave={canSave} onSave={saveSection} onDirtyChange={reportDirty} />
+              <div id="analytics-agent">
+                <AnalyticsAgentSection onDirtyChange={reportDirty} />
+              </div>
               <AdvancedSection />
             </>
           )}

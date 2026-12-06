@@ -2656,6 +2656,11 @@ _DOMAIN_HOME: dict[str, tuple[str, str]] = {
     "pricing": ("sales", "pricing"),
     "notifications": ("notifications", "notification-rules"),
     "customer_agent": ("ai", "customer-agent"),
+    # The four keys are EDITED on the Agent Settings page (/settings/agents,
+    # Analytics section — Settings Phase 5, G7); the Center address stays
+    # their registry home so the homes test still has one owner, but the
+    # Center page is a handover card to /settings/agents, so no second
+    # editor can grow there.
     "analytics_agent": ("ai", "analytics-agent"),
     "team": ("team", "roles"),
     "security": ("security", "security-policies"),

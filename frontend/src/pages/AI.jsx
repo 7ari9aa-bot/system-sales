@@ -472,10 +472,10 @@ export default function AI() {
       </div>
 
       <div className="mt-5">
-        {/* The analytics agent's four settings live in the Center now
-            (ai/analytics-agent) — this console only links there, so the same
-            value never has two editors. Phase 2: the partial editor card that
-            showed 3 of the 4 keys and silenced include_branches is gone. */}
+        {/* The analytics agent's four settings live on the Agent Settings page
+            (/settings/agents, the Analytics section) — this console only links
+            there, so the same value never has two editors. Settings Phase 5,
+            G7: the Center page ai/analytics-agent is a link to the same place. */}
         <SectionCard
           title={t("settings.ai.analyticsAgent.title")}
           desc={t("settings.ai.analyticsAgent.desc")}
@@ -483,7 +483,7 @@ export default function AI() {
           bodyClassName="px-0 pt-3"
           headerClassName="px-0 pt-0"
         >
-          <Link to="/settings/ai/analytics-agent" className="font-medium text-primary hover:underline">
+          <Link to="/settings/agents#analytics-agent" className="font-medium text-primary hover:underline">
             {t(
               "settings.ai.analyticsAgent.editLink",
               isAr ? "تعديل إعدادات وكيل التحليلات" : "Edit analytics agent settings",

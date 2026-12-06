@@ -66,6 +66,20 @@ const DEFS_BY_PAGE = {
   "branch-settings": [],
   "branch-staff": [],
   "operating-scopes": [],
+  // The analytics agent's keys are still homed here in the registry — but the
+  // page is a handover card to /settings/agents, not an editor (G7).
+  "analytics-agent": [
+    {
+      ...PHONE,
+      key: "analytics_agent.enabled",
+      domain: "analytics_agent",
+      type: "bool",
+      default: true,
+      page: "analytics-agent",
+      label_ar: "تفعيل وكيل التحليلات",
+      label_en: "Analytics Agent Enabled",
+    },
+  ],
 };
 
 const useSettingsMock = vi.fn(() => ({
@@ -246,6 +260,17 @@ describe("SettingsSection", () => {
   test("renders the controls the registry says this page owns", () => {
     const html = renderAt("/settings/store/contact-details");
     expect(html).toContain("Business phone");
+  });
+
+  test("the analytics-agent tab hands over to the one agent section instead of editing twice", () => {
+    // G7: the four analytics_agent keys are edited on /settings/agents. The
+    // Center tab keeps its address and links there (the store/channels
+    // precedent) — the registry editor for this page must not render, even
+    // though the keys are still homed here.
+    const html = renderAt("/settings/ai/analytics-agent");
+    expect(html).toContain('href="/settings/agents#analytics-agent"');
+    expect(html).toContain("Edit analytics agent settings");
+    expect(html).not.toContain("Analytics Agent Enabled");
   });
 
   test("the tab strip reaches every page the map lists for the section", () => {
