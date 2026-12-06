@@ -1146,6 +1146,8 @@ export default {
   "inbox.listHeading": "Chats",
   "inbox.searchMessages": "Search messages",
   "inbox.noMessageMatches": "No matching messages",
+  "inbox.noConnectedChannels": "No channel connected yet — to start receiving messages, connect a channel from the Channels settings:",
+  "inbox.connectChannel": "Connect a channel",
 
   "inbox.date.today": "Today",
 

@@ -144,7 +144,7 @@ export default function ShiftsPage() {
         emptyTitle="لا توجد ورديات مطابقة"
         emptyDescription="حاول تغيير الموظف أو حالة الوردية."
         toolbar={
-          <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
+          <div className="num flex flex-wrap items-center gap-3 text-[12px] text-[#7A766C]">
             <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-[#DED8CD]" />
             <span>
               {fmtInt(filtered.length)} يوم • المبيعات {fmtMoney(summary.salesTotal)} • المرتجعات {fmtMoney(summary.returnsTotal)}{coverageNote(summary) ? ` • ${coverageNote(summary)}` : ""}

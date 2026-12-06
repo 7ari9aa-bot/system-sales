@@ -51,7 +51,7 @@ describe("personality reflects the chosen voice's gender", () => {
 
   it("does not invent a form for a voice with no presentation at all", () => {
     const out = html({ voice: mystery });
-    expect(out).toContain("مش معروف صيغته");
+    expect(out).toContain("صيغته غير معروفة في الكتالوج");
     expect(out).not.toContain("بصيغة المؤنث");
     expect(out).not.toContain("بصيغة المذكر");
   });
@@ -63,7 +63,7 @@ describe("personality reflects the chosen voice's gender", () => {
     });
     expect(out).toContain('data-testid="personality-voice-gender"');
     expect(out).toContain("gone");
-    expect(out).toContain("مش معروف صيغته");
+    expect(out).toContain("صيغته غير معروفة في الكتالوج");
   });
 
   it("says nothing about gender while the voice list is still loading (L7)", () => {

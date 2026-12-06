@@ -60,7 +60,7 @@ describe("voice picker", () => {
   it("does not invent a form for a voice with no presentation at all", () => {
     const mystery = { id: "mystery", label: "Mystery", language: "English", region: "Neutral", presentation: null };
     const out = html({ agent: { ...agent, voice_id: "mystery" }, voices: [...VOICE_CATALOG, mystery] });
-    expect(out).toContain("مش معروفة من الكتالوج");
+    expect(out).toContain("غير معروفة في الكتالوج");
     expect(out).not.toContain("بصيغة المؤنث");
     expect(out).not.toContain("بصيغة المذكر");
   });

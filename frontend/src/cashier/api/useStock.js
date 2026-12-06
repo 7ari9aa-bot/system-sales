@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { catalogApi } from "./catalogApi";
 import { posApi } from "./posApi";
 import { fetchStockRows, materialChoices, seasonChoices, stockQuery, stockRowFromApi, stockSummaryFromApi } from "./stockAdapter";
+import { dedupeCategories } from "@/cashier/lib/categoryList";
 
 export const STOCK_KEY = ["cashier", "stock"];
 
@@ -71,11 +72,12 @@ export function useSetProductReorderLevel() {
   });
 }
 
-/** Real categories for the filter (id + name): the grid filters by id on the server. */
+/** Real categories for the filter (id + name): the grid filters by id on the server.
+ * Same-name rows collapse to one entry (see categoryList): the starter tree plants a leaf per branch. */
 export function useStockCategories() {
   return useQuery({
     queryKey: [...STOCK_KEY, "categories"],
-    queryFn: async () => (await catalogApi.categories()).map((c) => ({ id: c.id, name: c.name })),
+    queryFn: async () => dedupeCategories((await catalogApi.categories()) ?? []),
     staleTime: 5 * 60 * 1000,
   });
 }

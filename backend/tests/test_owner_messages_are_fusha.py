@@ -37,6 +37,8 @@ _COLLOQUIAL = (
     "أيوه",
     "هت",
     "بتت",
+    "بتشوف",
+    "ويتحسب",
     "زي",
     "كمان",
     "النهاردة",
@@ -61,7 +63,9 @@ _COLLOQUIAL = (
     "ملهاش",
     "محدش",
     "بيبقى",
+    "بيتكلم",
     "هيبقى",
+    "هيتكلم",
     "هتوصل",
     "بيتّها",
     "بيتها",
@@ -248,4 +252,10 @@ def test_the_guard_can_actually_see_the_messages() -> None:
     assert not _colloquial_hits("الشركة المتحدة للاتصالات")
     # ولا كلمة عامية معروفة تفوّت: الحارس بيطابق الكلمة المستقلة بس، مش جوه كلمة.
     assert _colloquial_hits("ده الرد مش جاهز")
+    assert _colloquial_hits("بتشوف 0–0 من النتائج")
+    assert _colloquial_hits("سجّل أول توريد ليدخل المخزن ويتحسب في تكلفة الأصناف")
+    assert not _colloquial_hits("سجّل أول توريد ليدخل المخزن ويُحتسب في تكلفة الأصناف")
+    assert _colloquial_hits("المساعد بيتكلم بصيغة المؤنث")
+    assert _colloquial_hits("المساعد هيتكلم بصيغة المذكر")
+    assert not _colloquial_hits("المساعد يتحدث بصيغة المؤنث")
     assert not _colloquial_hits("زيادة المخزون مطلوبة")

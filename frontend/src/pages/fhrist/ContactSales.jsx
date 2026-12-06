@@ -30,7 +30,7 @@ export default function ContactSales({ locale }) {
         title={c('اجعل الجلسة الأولى مفيدة.', 'Make the first conversation useful.')}
         body={c('اختر ما تريد مناقشته: محادثات العملاء والمنتجات، الطلبات والمخزون، أو متابعة الأداء.', 'Choose what you want to discuss: customer conversations and products, orders and inventory, or performance follow-up.')}
         icon={MessageCircle}
-        ctaLabel={c('عرض خيارات التواصل', 'View contact options')}
+        ctaLabel={c('املأ النموذج', 'Fill in the form')}
         ctaHref="#form"
       />
       <section className="section contact-section" id="form">
