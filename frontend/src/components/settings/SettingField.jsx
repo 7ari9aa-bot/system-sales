@@ -6,7 +6,7 @@
  */
 import React from "react";
 import { ShieldAlert, Lock } from "lucide-react";
-import { useT } from "@/lib/i18n";
+import { useOptionalT } from "@/lib/i18n";
 import { SettingRow } from "@/components/settings/SettingsShell";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/dashboard/ui";
@@ -80,7 +80,12 @@ export function isValidHexColor(value) {
 }
 
 export function SettingField({ defn, value, onChange, isAr, source }) {
-  const t = useT();
+  // Optional on purpose: this field is rendered standalone in SSR tests
+  // (UnifiedSettings.protected.test.jsx) with no I18nProvider around.
+  // useT() throws there; useOptionalT() falls back to the caller's own
+  // text (the enum code itself), which is the same fallback the labels
+  // use when a translation is missing.
+  const t = useOptionalT();
   const label = isAr ? defn.label_ar || defn.key : defn.label_en || defn.key;
   const desc = isAr ? defn.description_ar : defn.description_en;
   // A key the engine does not enforce is a promise nothing keeps: the row still says what it is
