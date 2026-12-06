@@ -25,12 +25,28 @@ pytestmark = pytest.mark.asyncio
 D = Decimal
 
 
+@pytest.fixture(autouse=True)
+async def _retail_core(db, tenant_ctx):
+    """The route cases post to a real router, and the POS surface is gated on the
+    subscription (``retail.core``): without this the gate answers ``not_entitled``
+    and every HTTP case fails with 403 before the handler runs."""
+    from tests._pos_helpers import entitle_retail_core
+
+    await entitle_retail_core(db, tenant_ctx.tenant_id)
+
+
 async def _shop(db, tenant_ctx, *, reason_required=None, threshold=None, payments=True):
     shift, variant, customer = await till(db, tenant_ctx)
-    await PosService.close_session(db, tenant_ctx.tenant_id, shift.id)
     svc = SettingsService(db, tenant_ctx.tenant_id)
+    # D24, phase 6: ``pos.take_payments`` defaults to on now, and ``close_session``
+    # demands a counted close on a till that takes payments — so the setting has to
+    # be in place BEFORE the scaffolding shift is closed, not after it. On the old
+    # default the close read False either way, so the order never mattered.
+    await svc.set("pos.take_payments", payments)
     if payments:
-        await svc.set("pos.take_payments", True)
+        await PosService.close_session(db, tenant_ctx.tenant_id, shift.id, counted_cash="0.00")
+    else:
+        await PosService.close_session(db, tenant_ctx.tenant_id, shift.id)
     if reason_required is not None:
         await svc.set("pos.variance_reason_required", reason_required)
     if threshold is not None:

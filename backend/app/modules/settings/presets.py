@@ -86,7 +86,6 @@ _PRESET_DEFS: dict[str, PresetDef] = {
             "inventory.reserve_ttl_minutes": 1440,
             "inventory.fifo_enabled": True,
             "orders.reserve_on": "create",
-            "orders.allow_backorder": False,
             "orders.deduct_stock_on": "confirm",
             "notifications.order_received": True,
         },
@@ -104,7 +103,6 @@ _PRESET_DEFS: dict[str, PresetDef] = {
             "inventory.reserve_ttl_minutes": 1440,
             "inventory.fifo_enabled": True,
             "orders.reserve_on": "create",
-            "orders.allow_backorder": False,
             "notifications.order_received": True,
         },
     ),
@@ -132,14 +130,14 @@ _PRESET_DEFS: dict[str, PresetDef] = {
     # apparel vertical alone never applies it, so a shop that already chose apparel keeps working
     # as it does. Everything here is a value for a switch that already exists.
     #
-    # This preset is STANDALONE on purpose: it lists only the nine keys that differ from the
+    # This preset is STANDALONE on purpose: it lists only the eight keys that differ from the
     # registry defaults. It used to extend physical_retail, which made the merged preset thirty
     # keys — but twenty-one of them pinned the platform default exactly, so they wrote rows
-    # that changed nothing and the owner was told "30 settings" for nine real changes. A fresh
-    # shop that applies these nine ends up with exactly the same effective settings as one
+    # that changed nothing and the owner was told "30 settings" for eight real changes. A fresh
+    # shop that applies these eight ends up with exactly the same effective settings as one
     # that applied the old thirty (pinned by test_apparel_ground_shop_preset.py). The last
-    # three hide the screens a one-store, walk-in-only shop does not use (transfers between
-    # warehouses, online stock allocation, units of measure); they hide only, and the owner
+    # two hide the screens a one-store, walk-in-only shop does not use (transfers between
+    # warehouses, online stock allocation); they hide only, and the owner
     # can turn any back on.
     "apparel_ground_shop": PresetDef(
         name="apparel_ground_shop",
@@ -159,7 +157,6 @@ _PRESET_DEFS: dict[str, PresetDef] = {
             # hide the screens a one-store, walk-in-only shop does not use
             "inventory.show_warehouse_transfers": False,
             "inventory.show_channel_allocation": False,
-            "inventory.show_units_of_measure": False,
             # the size×colour matrix is what makes this an apparel shop
             "capability.variant_matrix": True,
             # walk-in sales never raise an order-received notification

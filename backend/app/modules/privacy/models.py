@@ -27,7 +27,7 @@ class Consent(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixin, Base):
     customer_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("customers.id", ondelete="CASCADE")
     )
-    channel: Mapped[str] = mapped_column(String(31))  # whatsapp | email | sms | push
+    channel: Mapped[str] = mapped_column(String(31))  # whatsapp | email | push
     # allowed purposes: service_messages | marketing | ai_processing | analytics
     purpose: Mapped[str] = mapped_column(String(63))
     # allowed: granted | revoked | expired

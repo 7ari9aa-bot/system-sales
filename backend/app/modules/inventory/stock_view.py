@@ -9,9 +9,10 @@ together: putting it here would close an inventory <-> purchasing import cycle.
   in  : otherwise
 
 A variant nobody configured a level for is NOT the same as a variant set to 0: no row means "the
-shop has not decided yet" and it takes the shop default (DEFAULT_REORDER_LEVEL), while a stored 0
-is a decision to stay quiet. Both the inventory screen and the dashboard alert count read the rule
-from here, so the two cannot disagree about how many sizes need reordering.
+shop has not decided yet" and it takes the shop default — the setting
+``inventory.low_stock_threshold`` (``shop_default_level`` below, 2 when the shop never set it) —
+while a stored 0 is a decision to stay quiet. Both the inventory screen and the dashboard alert
+count read the rule from here, so the two cannot disagree about how many sizes need reordering.
 """
 
 from __future__ import annotations
@@ -36,6 +37,35 @@ DEFAULT_REORDER_LEVEL = 2
 def effective_level(stored: int | None, default: int = DEFAULT_REORDER_LEVEL) -> int:
     """The level the rule actually uses: the stored one, or the shop default when none is stored."""
     return default if stored is None else int(stored)
+
+
+async def shop_default_level(session: AsyncSession, tenant_id: UUID) -> int:
+    """The shop-wide low-stock default: the ``inventory.low_stock_threshold`` setting.
+
+    This is the ONE default every reader falls back to — the inventory screen, the analytics
+    card and the low-stock alert report (settings map D22, phase 6). A value the shop never
+    set, or one that is not a whole number in range, reads as DEFAULT_REORDER_LEVEL, so a
+    stray setting can never silence the alert or flood it.
+    """
+    from app.modules.settings.service import SettingsService
+
+    try:
+        value = await SettingsService(session, tenant_id).value("inventory.low_stock_threshold")
+    except Exception:
+        return DEFAULT_REORDER_LEVEL
+    # NUMBER settings validate to float (10 becomes 10.0), while the registry default is
+    # the int 2: both are the same level, and a non-whole number is not a level at all.
+    if isinstance(value, bool):
+        return DEFAULT_REORDER_LEVEL
+    if isinstance(value, float):
+        if not value.is_integer():
+            return DEFAULT_REORDER_LEVEL
+        value = int(value)
+    if not isinstance(value, int):
+        return DEFAULT_REORDER_LEVEL
+    if value < 0 or value > MAX_REORDER_LEVEL:
+        return DEFAULT_REORDER_LEVEL
+    return value
 
 
 def stock_status(on_hand: int, reorder_level: int) -> str:

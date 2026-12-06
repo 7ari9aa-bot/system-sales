@@ -58,7 +58,32 @@ class TaxonomyServiceMixin:
         name: str,
         parent_id: UUID | None = None,
     ) -> Category:
-        """Create a category; the parent (when given) must be in the tenant."""
+        """Create a category; the parent (when given) must be in the tenant.
+
+        One name per parent (settings map D27, phase 6): the starter tree deliberately
+        repeats "أحذية" under different parents, so the guard is (tenant, parent, name),
+        not the name alone — the same name under another parent is a different shelf.
+        The comparison trims and folds the name, so " أحذية " and "أحذية" are the same
+        category. This is an application guard, not a database unique index: existing
+        duplicate rows (the starter tree predates the guard) stay readable, and
+        re-pointing products off them is a separate migration nobody has asked for.
+        """
+        cleaned = (name or "").strip()
+        if not cleaned:
+            raise ValidationError("category name is required")
+        siblings = (
+            await session.execute(
+                select(Category).where(
+                    Category.tenant_id == tenant_id,
+                    Category.parent_id.is_(None)
+                    if parent_id is None
+                    else Category.parent_id == parent_id,
+                )
+            )
+        ).scalars()
+        for sibling in siblings:
+            if (sibling.name or "").strip().casefold() == cleaned.casefold():
+                raise ConflictError(f"category {cleaned!r} already exists here")
         if parent_id is not None:
             parent = (
                 await session.execute(
@@ -71,7 +96,7 @@ class TaxonomyServiceMixin:
             if parent is None:
                 raise NotFoundError(f"category {parent_id} not found")
 
-        category = Category(tenant_id=tenant_id, name=name, parent_id=parent_id)
+        category = Category(tenant_id=tenant_id, name=cleaned, parent_id=parent_id)
         session.add(category)
         await session.flush()
         return category

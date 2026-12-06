@@ -2169,8 +2169,12 @@ async def test_a_cashier_cannot_reject_a_refund_from_another_drawer(db, tenant_c
     from app.modules.identity.deps import AuthedUser, TenantContext
     from app.modules.identity.models import Role, TenantUser, User
     from app.modules.pos.service import PosService
-    from tests._pos_helpers import ctx_for
+    from tests._pos_helpers import ctx_for, entitle_retail_core
 
+    # The reject endpoint is a real route, gated on the subscription
+    # (``retail.core``): without this the gate answers ``not_entitled`` and the
+    # owner's call fails with 403 before the handler runs.
+    await entitle_retail_core(db, tenant_ctx.tenant_id)
     owner_ctx = await ctx_for(db, tenant_ctx, "owner")
     staff_ctx = await ctx_for(db, tenant_ctx, "staff")
     staff_role = (await db.execute(sa.select(Role).where(Role.code == "staff"))).scalar_one()

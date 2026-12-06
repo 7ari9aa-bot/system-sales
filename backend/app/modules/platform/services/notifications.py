@@ -20,7 +20,7 @@ class NotificationService:
         session: Any,
         tenant_id: uuid.UUID,
         *,
-        channel: str,  # email | sms | push | inapp
+        channel: str,  # email | push | inapp (SMS is not planned)
         body: str,
         subject: str | None = None,
         user_id: uuid.UUID | None = None,
@@ -65,7 +65,7 @@ class NotificationService:
 
 
 class NotificationDispatcher:
-    """Worker-side delivery. Email/SMS providers plug in here; without
+    """Worker-side delivery. Email providers plug in here; without
     credentials we mark sent as 'inapp' (visible in the dashboard) — never
     silently lost."""
 

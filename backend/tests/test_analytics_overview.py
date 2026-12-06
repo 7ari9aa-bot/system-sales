@@ -266,9 +266,11 @@ async def test_an_in_process_call_omitting_every_default_binds_values(
     """The red call shape, with NOTHING but the context supplied.
 
     ``days`` has to arrive as the int 30, ``until`` as the instant the request is
-    handled, ``low_stock_threshold`` as ``LOW_STOCK_THRESHOLD``. The recorders in
-    ``_stub_readers`` are the assertion: any one of them being handed a
-    declaration raises before a query can be mis-bound.
+    handled, ``low_stock_threshold`` as None — "no threshold given", which the
+    real service resolves to the owner's ``inventory.low_stock_threshold``
+    setting (settings map D22, phase 6). The recorders in ``_stub_readers`` are
+    the assertion: any one of them being handed a declaration raises before a
+    query can be mis-bound.
     """
     calls: list[tuple] = []
     _stub_readers(monkeypatch, calls)
@@ -276,8 +278,7 @@ async def test_an_in_process_call_omitting_every_default_binds_values(
     payload = await analytics_router.analytics_overview(_ctx())
 
     thresholds = [call[2] for call in calls if call[0] == "stock_health"]
-    assert thresholds == [analytics_service.LOW_STOCK_THRESHOLD]
-    assert [type(value) for value in thresholds] == [int]
+    assert thresholds == [None]
 
     windows = {(since, until) for _name, _tenant, since, until, _zone in _money_calls(calls)}
     assert len(windows) == 1, f"one call bound {len(windows)} windows: {windows}"

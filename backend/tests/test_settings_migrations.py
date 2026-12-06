@@ -1,15 +1,18 @@
-"""Settings-system Phase 3: the workspace-settings migration round-trips.
+"""Settings-system migrations round-trip: upgrade -> downgrade -> upgrade.
 
-fe2026120523 creates ``workspace_settings`` + ``workspace_settings_history``
-(the G1 workspace settings object). The test drives the real alembic CLI in a
-subprocess against a scratch database, like
-``test_migration_downgrade_roundtrip.py`` (which this phase must not edit):
+The tests drive the real alembic CLI in a subprocess against a scratch
+database, like ``test_migration_downgrade_roundtrip.py`` (which this file
+must not edit):
 
-- upgrade to fe2026120519: neither table exists;
-- upgrade to head: both tables exist, with the unique key and the history
-  indexes, and a row round-trips through them;
-- downgrade to fe2026120519: both tables are gone;
-- re-upgrade to head: both tables come back cleanly.
+- 0523 (Phase 3): ``workspace_settings`` + ``workspace_settings_history``
+  (the G1 workspace settings object). Upgrade to fe2026120519: neither
+  table exists; upgrade to head: both exist, with the unique key and the
+  history indexes, and a row round-trips through them; downgrade to
+  fe2026120519: both tables are gone; re-upgrade to head: both come back.
+- 0526 (Phase 6): the ``seasons`` and ``collections`` tables exist after
+  upgrade, are gone after downgrade to 0519, and come back cleanly on
+  re-upgrade. Both tables carry row-level security from the same migration
+  (the boot reconciler refuses a tenant table without it).
 
 Skips loudly without DATABASE_URL_ADMIN — a skipped migration test proves
 nothing.
@@ -60,7 +63,7 @@ def admin_url() -> str:
 async def scratch_db(admin_url):
     """A fresh, empty database on the local Postgres, dropped afterwards."""
     base = make_url(admin_url)
-    name = f"sales_p3_{uuid.uuid4().hex[:8]}"
+    name = f"sales_settings_{uuid.uuid4().hex[:8]}"
     root_url = str(base.set(database="postgres"))
     engine = create_async_engine(
         root_url, connect_args={"statement_cache_size": 0}, isolation_level="AUTOCOMMIT"
@@ -92,7 +95,7 @@ def _alembic(url: str, *args: str) -> subprocess.CompletedProcess:
         env=env,
         capture_output=True,
         text=True,
-        timeout=600,
+        timeout=900,
     )
 
 
@@ -118,6 +121,43 @@ async def _tables_exist(url: str, tables) -> set[str]:
                 )
             ).all()
             return {row[0] for row in rows}
+    finally:
+        await engine.dispose()
+
+
+async def _tables(url: str, *names: str) -> dict[str, bool]:
+    engine = create_async_engine(url, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.connect() as conn:
+            rows = (
+                await conn.execute(
+                    text(
+                        "SELECT table_name FROM information_schema.tables"
+                        " WHERE table_schema = 'public' AND table_name = ANY(:names)"
+                    ),
+                    {"names": list(names)},
+                )
+            ).all()
+            present = {row[0] for row in rows}
+            return {name: name in present for name in names}
+    finally:
+        await engine.dispose()
+
+
+async def _rls_on(url: str, *names: str) -> dict[str, bool]:
+    engine = create_async_engine(url, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.connect() as conn:
+            rows = (
+                await conn.execute(
+                    text(
+                        "SELECT relname, relrowsecurity FROM pg_class WHERE relname = ANY(:names)"
+                    ),
+                    {"names": list(names)},
+                )
+            ).all()
+            on = {row[0]: row[1] for row in rows}
+            return {name: on.get(name, False) for name in names}
     finally:
         await engine.dispose()
 
@@ -184,3 +224,28 @@ async def test_0523_roundtrip_workspace_settings(scratch_db) -> None:
 
     _alembic_ok(url, "upgrade", "head")
     assert await _tables_exist(url, TABLES_0523) == set(TABLES_0523)
+
+
+async def test_0526_seasons_and_collections_round_trip(scratch_db) -> None:
+    url = scratch_db
+    _alembic_ok(url, "upgrade", "fe2026120526")
+    assert await _tables(url, "seasons", "collections") == {
+        "seasons": True,
+        "collections": True,
+    }
+    assert await _rls_on(url, "seasons", "collections") == {
+        "seasons": True,
+        "collections": True,
+    }
+
+    _alembic_ok(url, "downgrade", "fe2026120519")
+    assert await _tables(url, "seasons", "collections") == {
+        "seasons": False,
+        "collections": False,
+    }
+
+    _alembic_ok(url, "upgrade", "fe2026120526")
+    assert await _tables(url, "seasons", "collections") == {
+        "seasons": True,
+        "collections": True,
+    }

@@ -158,8 +158,17 @@ export const catalogApi = {
   warehouses: () => api("/warehouses"),
   ensureDefaultWarehouse: () => post("/warehouses/ensure-default", {}),
   shopOptions: () => api("/apparel/options"),
-  saveShopColours: (colours) => put("/apparel/options/colours", { colours }),
-  // Which optional stock screens the shop shows (the owner's three switches). Open to any member of the shop.
+  /** Merge colours into the shop palette, one by one — never replace it. The product form
+   * used to PUT its whole local list here, which replaced the palette the owner built in
+   * settings with whatever this browser had (settings map D27, phase 6). Re-posting a
+   * colour that is already there is a no-op merge, so the whole local list can be sent
+   * every time a colour is added. */
+  saveShopColours: async (colours) => {
+    for (const colour of colours ?? []) {
+      await post("/apparel/options/colours/add", colour);
+    }
+  },
+  // Which optional stock screens the shop shows (the owner's two switches). Open to any member of the shop.
   stockScreens: () => api("/inventory/screens"),
   // The first-run activity setup: whether this owner is due to be asked, then the answer or a skip.
   activitySetup: () => api("/activity-setup"),

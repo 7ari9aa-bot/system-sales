@@ -115,6 +115,7 @@ variance), `pos/receipt_settings.py` (exchange window on receipts).
 | Key | Label | Default | Segments |
 |---|---|---|---|
 | `inventory.auto_reserve` | Auto Reserve for Orders | `True` | |
+| `inventory.low_stock_threshold` | Low stock threshold (shop default) | `2` | |
 | `inventory.expiry_alert_days` | Expiry alert window (days) | `30` | |
 | `inventory.dead_stock_days` | Dead stock after (days without a sale) | `60` | |
 | `inventory.reserve_ttl_minutes` | Reservation TTL (Minutes) | `15` | |
@@ -122,7 +123,6 @@ variance), `pos/receipt_settings.py` (exchange window on receipts).
 | `inventory.track_locations` | Track Warehouse Locations | `False` | retail, fnb, wholesale |
 | `inventory.show_warehouse_transfers` | Show transfers between warehouses | `True` | |
 | `inventory.show_channel_allocation` | Show online stock allocation | `True` | |
-| `inventory.show_units_of_measure` | Show units of measure | `True` | |
 | `inventory.quality_check_on_receipt` | Quality Check on Receipt | `False` | retail, fnb, wholesale |
 | `inventory.stocktake_approval_required` | Stocktake Requires Approval | `True` | retail, fnb, wholesale |
 | `inventory.safety_stock_default` | Default Safety Stock | `0` | retail, fnb, wholesale |
@@ -133,17 +133,16 @@ Consumed by: `orders/service.py` (auto_reserve, reserve_ttl), `inventory/service
 `inventory/services/replenishment.py` (safety_stock), `inventory/services/stocktakes.py`
 (approval), `purchasing/service.py` (quality_check).
 
-### `orders` — order lifecycle and stock deduction (3 keys)
+### `orders` — order lifecycle and stock deduction (2 keys)
 
 | Key | Label | Default | Segments |
 |---|---|---|---|
 | `orders.reserve_on` | Reserve Stock On | `"create"` | |
-| `orders.allow_backorder` | Allow Backorder | `False` | retail, fnb, wholesale |
 | `orders.deduct_stock_on` | Deduct Stock On (Orders) | `"confirm"` | |
 
 Consumed by: `orders/service.py` — controls when stock is reserved (creation vs
-confirmation) and when it is deducted (confirm/ship/deliver), and whether backorders
-are allowed.
+confirmation) and when it is deducted (confirm/ship/deliver). `orders.allow_backorder`
+was removed in settings phase 6: a documented no-op shown as a real setting.
 
 ### `einvoice` — Egyptian Tax Authority e-receipts (15 keys)
 
@@ -195,19 +194,26 @@ show_stock), `ai/agents/customer/tools/support.py` (handoff_enabled).
 
 Consumed by: `ai/agents/sales_intelligence/agent.py`.
 
-### `catalog` — product and variant management (5 keys)
+### `catalog` — product and variant management (6 keys)
 
 | Key | Label | Default |
 |---|---|---|
 | `catalog.sku_format` | SKU Format | `"{category}-{number}"` |
 | `catalog.barcode_auto_generate` | Auto-Generate Barcodes | `True` |
+| `catalog.size_system` | Shoe size system | `"EU"` |
 | `catalog.default_tax_rate` | Default Tax Rate % | `0` |
 | `catalog.show_out_of_stock` | Show Out-of-Stock Items | `True` |
 | `catalog.max_variants_per_product` | Max Variants Per Product | (see registry) |
 
 Consumed by: `catalog/services/products.py` (tax_rate), `catalog/services/variants.py`
-(sku_format, barcode, max_variants), `ai/agents/customer/tools/catalog.py`
+(sku_format, barcode, max_variants), `catalog/apparel/options.py` (size_system drives
+the built-in shoe sizes), `ai/agents/customer/tools/catalog.py`
 (show_out_of_stock), `catalog/routers/imports.py` (legacy_csv_endpoint).
+
+Seasons and collections are not settings keys: they are managed lists
+(`catalog/apparel/lists.py`, tables `seasons` / `collections`, migration
+`fe2026120526`), edited in the apparel options panel, and offered by the
+product form instead of a free-text season.
 
 ### `purchasing` — purchase orders and receiving (5 keys)
 
@@ -272,10 +278,11 @@ Consumed by: `pos/service.py` (notify_manager_on_variance), `purchasing/service.
 | `print.copies` | Print Copies | `1` |
 | `print.show_tax_detail` | Show Tax Detail | `True` |
 | `print.barcode_format` | Barcode Format | `"code128"` |
-| `print.invoice_prefix` | Invoice Number Prefix | `"INV"` |
+| `print.invoice_prefix` | Invoice Number Prefix | `"POS"` |
 
 Consumed by: `pos/receipt_settings.py` (paper_width, show_logo, header, footer, copies,
-tax_detail), `pos/eta_adapter.py` (invoice_prefix).
+tax_detail), `pos/service.py` (`_receipt_prefix`: the sale, return, void and exchange
+receipts are numbered from this prefix), `pos/eta_adapter.py` (invoice_prefix).
 
 ### `billing` — subscription and invoicing (2 keys)
 

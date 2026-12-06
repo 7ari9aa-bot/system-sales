@@ -49,6 +49,13 @@ async def test_pay_in_accepted(db, tenant_ctx) -> None:
 
 @pytest.mark.asyncio
 async def test_pay_out_and_cash_drop_accepted(db, tenant_ctx) -> None:
+    # D24, phase 6: the till takes payments by default now, so the drawer guard
+    # refuses a pay-out bigger than what the drawer holds — and this fresh till
+    # holds nothing. This case is about movements being accepted, not the guard,
+    # so the till records no money here (the guard cases below fund the drawer).
+    from app.modules.settings.service import SettingsService
+
+    await SettingsService(db, tenant_ctx.tenant_id).set("pos.take_payments", False)
     shift, _, _ = await till(db, tenant_ctx)
 
     payout = await PosService.add_cash_movement(
@@ -119,7 +126,9 @@ async def test_invalid_direction_or_reason_refused(db, tenant_ctx) -> None:
 @pytest.mark.asyncio
 async def test_closed_session_refused(db, tenant_ctx) -> None:
     shift, _, _ = await till(db, tenant_ctx)
-    await PosService.close_session(db, tenant_ctx.tenant_id, shift.id)
+    # D24, phase 6: the till takes payments by default now, so the close needs
+    # the drawer count; nothing was sold, so the count is exact.
+    await PosService.close_session(db, tenant_ctx.tenant_id, shift.id, counted_cash="0.00")
 
     with pytest.raises(ConflictError, match="cannot add cash movement to a closed session"):
         await PosService.add_cash_movement(
@@ -180,12 +189,15 @@ async def test_shift_handover(db, tenant_ctx) -> None:
     db.add(tu)
     await db.flush()
 
+    # D24, phase 6: the till takes payments by default now, so the hand-over
+    # needs the drawer count; nothing was sold, so the count is exact.
     updated = await PosService.handover_session(
         db,
         tenant_ctx.tenant_id,
         shift.id,
         new_cashier_id=new_user.id,
         actor_user_id=shift.cashier_user_id,
+        counted_cash="0.00",
     )
     assert updated.cashier_user_id == new_user.id
     assert updated.status == "OPEN"
@@ -282,7 +294,9 @@ async def test_the_handover_route_refuses_an_uncounted_drawer(db, tenant_ctx) ->
 @pytest.mark.asyncio
 async def test_handover_closed_session_refused(db, tenant_ctx) -> None:
     shift, _, _ = await till(db, tenant_ctx)
-    await PosService.close_session(db, tenant_ctx.tenant_id, shift.id)
+    # D24, phase 6: the till takes payments by default now, so the close needs
+    # the drawer count; nothing was sold, so the count is exact.
+    await PosService.close_session(db, tenant_ctx.tenant_id, shift.id, counted_cash="0.00")
 
     with pytest.raises(ConflictError, match="cannot hand over a closed session"):
         await PosService.handover_session(
@@ -328,7 +342,9 @@ async def test_handover_wrong_holder_refused_without_override(db, tenant_ctx) ->
             shift_override=False,
         )
 
-    # But with shift_override=True, manager passes
+    # But with shift_override=True, manager passes. D24, phase 6: the till takes
+    # payments by default now, so the hand-over needs the drawer count too;
+    # nothing was sold, so the count is exact.
     updated = await PosService.handover_session(
         db,
         tenant_ctx.tenant_id,
@@ -336,6 +352,7 @@ async def test_handover_wrong_holder_refused_without_override(db, tenant_ctx) ->
         new_cashier_id=target_user.id,
         actor_user_id=wrong_actor,
         shift_override=True,
+        counted_cash="0.00",
     )
     assert updated.cashier_user_id == target_user.id
 

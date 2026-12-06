@@ -1,7 +1,7 @@
 {
   "measured": {
-    "operations": 748,
-    "sha256": "a2a18dd509634cb3f35dfd825c14c59b356542dcf3d59fb08a33e736c8b26838",
+    "operations": 754,
+    "sha256": "31ec735f49891fcd16cc885ab143ddf342139a76f4c69a35a037a3d1582389db",
     "typed_operations": 422
   },
   "spec": {
@@ -5788,6 +5788,21 @@
             }
           },
           "title": "CreateChangeRequestInput",
+          "type": "object"
+        },
+        "CreateListRowRequest": {
+          "properties": {
+            "name": {
+              "maxLength": 63,
+              "minLength": 1,
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "title": "CreateListRowRequest",
           "type": "object"
         },
         "CreateOrderRequest": {
@@ -20197,6 +20212,21 @@
           "title": "RemediationResultOut",
           "type": "object"
         },
+        "RenameListRowRequest": {
+          "properties": {
+            "name": {
+              "maxLength": 63,
+              "minLength": 1,
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "title": "RenameListRowRequest",
+          "type": "object"
+        },
         "ReorderImagesRequest": {
           "description": "ترتيب المعرض: كل صور المنتج مرة واحدة بالترتيب المطلوب.",
           "properties": {
@@ -22883,6 +22913,19 @@
             "items"
           ],
           "title": "SetListOut",
+          "type": "object"
+        },
+        "SetListRowActiveRequest": {
+          "properties": {
+            "is_active": {
+              "title": "Is Active",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "is_active"
+          ],
+          "title": "SetListRowActiveRequest",
           "type": "object"
         },
         "SetOut": {
@@ -28290,10 +28333,6 @@
               "title": "Channel Allocation",
               "type": "boolean"
             },
-            "units_of_measure": {
-              "title": "Units Of Measure",
-              "type": "boolean"
-            },
             "warehouse_transfers": {
               "title": "Warehouse Transfers",
               "type": "boolean"
@@ -28301,8 +28340,7 @@
           },
           "required": [
             "warehouse_transfers",
-            "channel_allocation",
-            "units_of_measure"
+            "channel_allocation"
           ],
           "title": "VisibleScreensOut",
           "type": "object"
@@ -38280,17 +38318,23 @@
           "operationId": "stock_health_api_v1_analytics_inventory_stock_health_get",
           "parameters": [
             {
-              "description": "Available units at which a variant counts as low. Bound on both sides because it reaches SQL as `available <= :threshold`.",
+              "description": "Available units at which a variant counts as low. Bound on both sides because it reaches SQL as `available <= :threshold`. Omitted, the owner's inventory.low_stock_threshold setting applies.",
               "in": "query",
               "name": "low_stock_threshold",
               "required": false,
               "schema": {
-                "default": 2,
-                "description": "Available units at which a variant counts as low. Bound on both sides because it reaches SQL as `available <= :threshold`.",
-                "maximum": 10000,
-                "minimum": 0,
-                "title": "Low Stock Threshold",
-                "type": "integer"
+                "anyOf": [
+                  {
+                    "maximum": 10000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Available units at which a variant counts as low. Bound on both sides because it reaches SQL as `available <= :threshold`. Omitted, the owner's inventory.low_stock_threshold setting applies.",
+                "title": "Low Stock Threshold"
               }
             },
             {
@@ -38698,17 +38742,23 @@
               }
             },
             {
-              "description": "Available units at which a variant counts as low. The same bound the standalone stock-health route carries.",
+              "description": "Available units at which a variant counts as low. The same bound the standalone stock-health route carries. Omitted, the owner's inventory.low_stock_threshold setting applies.",
               "in": "query",
               "name": "low_stock_threshold",
               "required": false,
               "schema": {
-                "default": 2,
-                "description": "Available units at which a variant counts as low. The same bound the standalone stock-health route carries.",
-                "maximum": 10000,
-                "minimum": 0,
-                "title": "Low Stock Threshold",
-                "type": "integer"
+                "anyOf": [
+                  {
+                    "maximum": 10000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Available units at which a variant counts as low. The same bound the standalone stock-health route carries. Omitted, the owner's inventory.low_stock_threshold setting applies.",
+                "title": "Low Stock Threshold"
               }
             },
             {
@@ -39572,6 +39622,112 @@
           ]
         }
       },
+      "/api/v1/apparel/options/colours/add": {
+        "post": {
+          "description": "Merge one colour into the shop's palette; the whole palette is never replaced.\n\nThe product form calls this when the owner adds a colour while building a product\n(settings map D27, phase 6): the old call PUT the form's whole local list, which\nreplaced the palette the owner built in settings. Returns the palette as it stands.",
+          "operationId": "add_shop_colour_api_v1_apparel_options_colours_add_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ColourIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Add Shop Colour",
+          "tags": [
+            "catalog"
+          ]
+        }
+      },
       "/api/v1/apparel/options/size-sets": {
         "put": {
           "operationId": "save_shop_size_sets_api_v1_apparel_options_size_sets_put",
@@ -39672,6 +39828,578 @@
             }
           },
           "summary": "Save Shop Size Sets",
+          "tags": [
+            "catalog"
+          ]
+        }
+      },
+      "/api/v1/apparel/{kind}s": {
+        "get": {
+          "description": "The shop's seasons (or collections), in the owner's order.",
+          "operationId": "list_shop_rows_api_v1_apparel__kind_s_get",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "kind",
+              "required": true,
+              "schema": {
+                "title": "Kind",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "List Shop Rows",
+          "tags": [
+            "catalog"
+          ]
+        },
+        "post": {
+          "operationId": "create_shop_row_api_v1_apparel__kind_s_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "kind",
+              "required": true,
+              "schema": {
+                "title": "Kind",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateListRowRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Create Shop Row",
+          "tags": [
+            "catalog"
+          ]
+        }
+      },
+      "/api/v1/apparel/{kind}s/{row_id}": {
+        "delete": {
+          "operationId": "delete_shop_row_api_v1_apparel__kind_s__row_id__delete",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "kind",
+              "required": true,
+              "schema": {
+                "title": "Kind",
+                "type": "string"
+              }
+            },
+            {
+              "in": "path",
+              "name": "row_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Row Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "204": {
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Delete Shop Row",
+          "tags": [
+            "catalog"
+          ]
+        },
+        "patch": {
+          "operationId": "rename_shop_row_api_v1_apparel__kind_s__row_id__patch",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "kind",
+              "required": true,
+              "schema": {
+                "title": "Kind",
+                "type": "string"
+              }
+            },
+            {
+              "in": "path",
+              "name": "row_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Row Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenameListRowRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Rename Shop Row",
+          "tags": [
+            "catalog"
+          ]
+        }
+      },
+      "/api/v1/apparel/{kind}s/{row_id}/active": {
+        "patch": {
+          "operationId": "set_shop_row_active_api_v1_apparel__kind_s__row_id__active_patch",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "kind",
+              "required": true,
+              "schema": {
+                "title": "Kind",
+                "type": "string"
+              }
+            },
+            {
+              "in": "path",
+              "name": "row_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Row Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetListRowActiveRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Set Shop Row Active",
           "tags": [
             "catalog"
           ]

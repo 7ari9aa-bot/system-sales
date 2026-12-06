@@ -16,6 +16,7 @@ product or a price.
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from types import SimpleNamespace
@@ -1706,6 +1707,7 @@ class PosService(PosReceiptReads):
             tenant_id,
             pos_session,
             order,
+            number_prefix=await PosService._receipt_prefix(session, tenant_id, pos_session),
             tendered_amount=tender.tendered_cash if has_cash else None,
             change_amount=tender.change if has_cash else None,
             sold_by_user_id=actor_user_id,
@@ -1793,6 +1795,29 @@ class PosService(PosReceiptReads):
         )
         return created.id
 
+    #: A receipt prefix the owner typed: letters, digits, dash, underscore, at most 15.
+    _RECEIPT_PREFIX_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,14}$")
+
+    @staticmethod
+    async def _receipt_prefix(
+        session: AsyncSession, tenant_id: UUID, pos_session: PosSession, *, suffix: str = ""
+    ) -> str:
+        """The prefix this shop's receipts are numbered with (settings map D11, phase 6).
+
+        The owner sets it as ``print.invoice_prefix``; the sale, void and return receipts
+        all derive from it (``INV-2026-0001``, ``INV-VOID-2026-0001``,
+        ``INV-RET-2026-0001``), each its own gap-free series. A value that is empty or
+        cannot be part of a document number falls back to ``POS``, the value receipts
+        have always printed, so a stray setting can never produce an unreadable number.
+        """
+        from app.modules.pos.receipt_settings import receipt_settings
+
+        settings = await receipt_settings(session, tenant_id, register_id=pos_session.register_id)
+        prefix = (settings.get("invoice_prefix") or "").strip()
+        if not PosService._RECEIPT_PREFIX_RE.match(prefix):
+            prefix = "POS"
+        return f"{prefix}-{suffix}" if suffix else prefix
+
     @staticmethod
     async def _issue_receipt(
         session: AsyncSession,
@@ -1808,7 +1833,8 @@ class PosService(PosReceiptReads):
         sold_by_user_id: UUID | None = None,
     ) -> PosReceipt:
         # Receipt numbers are a fiscal sequence: consecutive, no gaps, per tenant and year
-        # (POS-2026-0001, POS-2026-0002 ...). They come from the same gap-free counter the
+        # (POS-2026-0001, POS-2026-0002 ... — or INV-2026-0001 when the owner set
+        # print.invoice_prefix). They come from the same gap-free counter the
         # purchasing and expenses documents use, taken under a row lock in THIS transaction, so a
         # sale that rolls back gives its number back and two tills can never draw the same one.
         # A random suffix (the old scheme) cannot be audited for missing receipts.
@@ -3885,7 +3911,9 @@ class PosService(PosReceiptReads):
             tenant_id,
             pos_session,
             order,
-            number_prefix="POS-RET",
+            number_prefix=await PosService._receipt_prefix(
+                session, tenant_id, pos_session, suffix="RET"
+            ),
             kind="return",
             sold_by_user_id=actor_user_id,
         )
@@ -3970,9 +3998,11 @@ class PosService(PosReceiptReads):
     ) -> None:
         """Refuse a silent record-only sale in a shop that never chose it.
 
-        ``pos.take_payments`` defaults to off, and an apparel shop that skipped its setup keeps
-        that default. Selling in that state looks completely normal and records no money at all, so
-        the shop only finds out when the drawer and the books disagree. The owner can still run
+        ``pos.take_payments`` defaults to on (D24, phase 6), so a sale with no payment
+        lines is refused before it reaches this check. This guard is for the shop that
+        opted out of taking payments and never finished its setup either: selling in
+        that state looks completely normal and records no money at all, so the shop
+        only finds out when the drawer and the books disagree. The owner can still run
         this way on purpose: ``pos.allow_record_only_sales`` is the explicit yes.
         """
         mode = await PosService.payments_mode(session, tenant_id, pos_session)
@@ -4205,7 +4235,9 @@ class PosService(PosReceiptReads):
             tenant_id,
             pos_session,
             order,
-            number_prefix="POS-VOID",
+            number_prefix=await PosService._receipt_prefix(
+                session, tenant_id, pos_session, suffix="VOID"
+            ),
             kind="void",
             sold_by_user_id=actor_user_id,
         )
@@ -5316,7 +5348,9 @@ class PosService(PosReceiptReads):
             tenant_id,
             pos_session,
             order,
-            number_prefix="POS-RET",
+            number_prefix=await PosService._receipt_prefix(
+                session, tenant_id, pos_session, suffix="RET"
+            ),
             kind="return",
             sold_by_user_id=actor_user_id,
         )
@@ -5339,6 +5373,7 @@ class PosService(PosReceiptReads):
             tenant_id,
             pos_session,
             new_order,
+            number_prefix=await PosService._receipt_prefix(session, tenant_id, pos_session),
             exchange_return_receipt_id=return_receipt.id,  # the stored pairing
             sold_by_user_id=actor_user_id,
         )

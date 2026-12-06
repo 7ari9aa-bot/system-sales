@@ -1174,9 +1174,10 @@ async def _handle_low_stock_alerts(session, tenant_id, payload: dict) -> dict:
     """§settings: notifications.low_stock_alert — check for low stock and notify owners.
 
     Gated by the setting: if disabled, this is a no-op. When enabled, finds
-    variants at or below their min_stock policy and creates one notification
-    per owner (deduped per variant+warehouse per day so a persistent shortage
-    reminds once, not every sweep).
+    variants at or below their reorder level — the one low-stock definition
+    (settings map D22, phase 6) — and creates one notification per owner
+    (deduped per variant+warehouse per day so a persistent shortage reminds
+    once, not every sweep).
     """
     from app.modules.inventory.services.reporting import InventoryReportingService
     from app.modules.notifications.service import NotificationService
