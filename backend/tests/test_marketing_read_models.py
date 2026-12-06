@@ -651,7 +651,6 @@ async def test_dashboard_counts_come_from_the_combined_query_on_real_rows(
     from app.modules.catalog.models import Product
     from app.modules.conversations.models import Conversation
     from app.modules.customers.models import Customer
-    from app.modules.identity.models import Tenant
 
     tid = tenant_ctx.tenant_id
     now = datetime.now(UTC)
@@ -723,9 +722,11 @@ async def test_dashboard_counts_come_from_the_combined_query_on_real_rows(
 
     # A second tenant's rows — an open conversation, a customer, an active
     # product and a fresh ai order — must not leak into any count.
-    other = Tenant(slug=f"other-{uuid.uuid4().hex[:10]}", name="Other Tenant")
-    db.add(other)
-    await db.flush()
+    from tests._tenant_factory import make_tenant_row
+
+    # Rebase fallout (identity merge): tenants.workspace_id is NOT NULL, so
+    # a bare Tenant(...) can no longer be flushed — go through the factory.
+    other = await make_tenant_row(db, slug=f"other-{uuid.uuid4().hex[:10]}", name="Other Tenant")
     await bind_tenant(db, other.id)
     other_customer = await _customer(other.id, "Other Buyer")
     db.add(

@@ -426,7 +426,6 @@ async def test_revenue_summary_matches_the_standalone_readers_on_real_locale(
     from app.core.db import bind_tenant
     from app.modules.analytics import service as analytics_service
     from app.modules.analytics.timekit import REPORTING_TZ_ENV
-    from app.modules.identity.models import Tenant
     from app.modules.identity.service import TenantSettingsService
 
     tid = tenant_ctx.tenant_id
@@ -465,9 +464,13 @@ async def test_revenue_summary_matches_the_standalone_readers_on_real_locale(
     # (b) a tenant with neither set: the deployment zone answers, and the
     # currency falls back to the deployment default (EGP).
     monkeypatch.setenv(REPORTING_TZ_ENV, "America/New_York")
-    plain = Tenant(slug=f"plain-{uuid.uuid4().hex[:10]}", name="No Locale Tenant")
-    db.add(plain)
-    await db.flush()
+    from tests._tenant_factory import make_tenant_row
+
+    # Rebase fallout (identity merge): tenants.workspace_id is NOT NULL, so
+    # a bare Tenant(...) can no longer be flushed — go through the factory.
+    plain = await make_tenant_row(
+        db, slug=f"plain-{uuid.uuid4().hex[:10]}", name="No Locale Tenant"
+    )
     await bind_tenant(db, plain.id)
     plain_payment = await _collected(db, plain.id, amount="70.00", paid_at=_at(30))
     await _refund(db, plain.id, plain_payment, amount="20.00", processed_at=_at(90))
