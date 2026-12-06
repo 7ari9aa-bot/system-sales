@@ -340,7 +340,8 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         "inventory.safety_stock_default",  # inventory/services/replenishment.py::set_policy
         "inventory.show_warehouse_transfers",  # inventory/services/screens.py::visible_screens
         "inventory.show_channel_allocation",  # inventory/services/screens.py::visible_screens
-        "inventory.show_units_of_measure",  # inventory/services/screens.py::visible_screens
+        # One definition, three readers: analytics card, stock screen, alert report.
+        "inventory.low_stock_threshold",  # metrics.py + stock_view.py + reporting.py
         "inventory.expiry_alert_days",  # inventory/services/expiry.py::expiry_report
         "inventory.dead_stock_days",  # core/dead_stock_report.py::DeadStockReportService.report
         "business.vertical",  # core/shop_type.py::choose_vertical
@@ -371,7 +372,6 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         "inventory.quality_check_on_receipt",  # purchasing/service.py::PurchaseService.receive
         # Phase 6–7 wiring: settings now read by the services they govern.
         "orders.reserve_on",  # orders/service.py::checkout
-        "orders.allow_backorder",  # orders/service.py::checkout
         # confirm_sale, create_shipment, set_shipment_status
         "orders.deduct_stock_on",  # orders/service.py
         "notifications.low_stock_alert",  # scheduler_worker
@@ -396,6 +396,7 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         "branch.allow_independent_purchasing",  # purchasing/service.py
         "catalog.sku_format",  # catalog/variants.py
         "catalog.barcode_auto_generate",  # catalog/variants.py
+        "catalog.size_system",  # catalog/apparel/options.py::ShopOptionsService.get
         "catalog.default_tax_rate",  # catalog/products.py
         "catalog.show_out_of_stock",  # ai/tools/catalog
         "catalog.max_variants_per_product",  # catalog/variants.py
@@ -1076,7 +1077,11 @@ _reg(
         key="pos.take_payments",
         domain="pos",
         type=SettingType.BOOL,
-        default=False,
+        # True is what a till does: a shop that skipped setup used to sell without
+        # recording any payment at all (the old False default), and only the apparel
+        # preset flipped it. A shop that wants record-only sales says so explicitly
+        # with pos.allow_record_only_sales. (Settings map D24, phase 6.)
+        default=True,
         scopes=(Scope.TENANT, Scope.BRANCH, Scope.POS_PROFILE),
         audit=True,
         branch_delegable=False,
@@ -1422,25 +1427,9 @@ _reg(
         ),
     )
 )
-_reg(
-    SettingDef(
-        key="inventory.show_units_of_measure",
-        domain="inventory",
-        type=SettingType.BOOL,
-        default=True,
-        scopes=(Scope.TENANT,),
-        label_ar="إظهار وحدات القياس",
-        label_en="Show units of measure",
-        description_ar=(
-            "يُظهر اختيار وحدة القياس وتحويلها (كرتونة، دستة). "
-            "أطفئه لمحل يبيع بالقطعة فقط. لا يحذف أي بيانات."
-        ),
-        description_en=(
-            "Shows unit-of-measure choice and conversion (carton, dozen). "
-            "Turn off for a shop that sells by the piece only. Deletes no data."
-        ),
-    )
-)
+# inventory.show_units_of_measure was REMOVED (settings map D13, phase 6): it hid a
+# screen for a units-of-measure feature that was never built. Re-add it together
+# with the feature, not before.
 _reg(
     SettingDef(
         key="inventory.quality_check_on_receipt",
@@ -1487,6 +1476,32 @@ _reg(
         label_en="Default Safety Stock",
         description_ar="مخزون الأمان المعتمد لصنف لم يُحدَّد له مخزون أمان خاص.",
         description_en="The safety buffer used for an item that states none of its own.",
+    )
+)
+_reg(
+    SettingDef(
+        key="inventory.low_stock_threshold",
+        domain="inventory",
+        type=SettingType.NUMBER,
+        # 2 is what the stock screen and the analytics card have always used as the
+        # shop default (StockViewService DEFAULT_REORDER_LEVEL, analytics
+        # LOW_STOCK_THRESHOLD). It applies to a variant with no stored reorder
+        # level; a stored level on the variant always wins, and a stored 0 means
+        # "stay quiet". One number, one definition — see D22, phase 6.
+        default=2,
+        scopes=(Scope.TENANT,),
+        min_value=0,
+        max_value=10000,
+        label_ar="حد نقص المخزون الافتراضي",
+        label_en="Default Low-Stock Threshold",
+        description_ar=(
+            "عدد القطع الذي يُعتبر عنده الصنف منخفضاً عندما لا يكون له حد إعادة طلب "
+            "خاص. حد إعادة الطلب الخاص بالصنف يغلبه دائماً، والصفر يعني بلا تنبيه."
+        ),
+        description_en=(
+            "Units at which a variant counts as low when it has no reorder level of "
+            "its own. A variant's own reorder level always wins; zero means no alert."
+        ),
     )
 )
 
@@ -1579,27 +1594,9 @@ _reg(
         description_en="When an order's stock is reserved: on creation or on confirmation.",
     )
 )
-_reg(
-    SettingDef(
-        key="orders.allow_backorder",
-        domain="orders",
-        type=SettingType.BOOL,
-        default=False,
-        scopes=(Scope.TENANT, Scope.CHANNEL),
-        branch_delegable=True,
-        segments=("retail", "fnb", "wholesale"),
-        label_ar="السماح بالطلب المسبق",
-        label_en="Allow Backorder",
-        description_ar=(
-            "قبول طلب صنف رصيده غير كافٍ على أن يُوفَّر لاحقاً — غير مفعّلة حالياً: "
-            "نقص المخزون يرفض الطلب."
-        ),
-        description_en=(
-            "Accept an order for an item without enough stock, to be fulfilled later. "
-            "Not currently enforced: short stock refuses the order."
-        ),
-    )
-)
+# orders.allow_backorder was REMOVED (settings map D12, phase 6): a documented
+# no-op shown as a real setting. Short stock refuses the order; a real backorder
+# flow (hold on restock) is a product build, not a switch. Re-add it with that flow.
 _reg(
     SettingDef(
         key="orders.deduct_stock_on",
@@ -1835,7 +1832,10 @@ _reg(
         key="print.invoice_prefix",
         domain="print",
         type=SettingType.STRING,
-        default="INV",
+        # "POS" is what receipts have always printed. The old "INV" default never
+        # matched reality: wiring the setting with it would have silently renumbered
+        # every shop's receipts. (Settings map D11, phase 6.)
+        default="POS",
         scopes=(Scope.TENANT, Scope.BRANCH),
         max_length=15,
         branch_delegable=True,
@@ -2246,16 +2246,42 @@ _reg(
         key="catalog.barcode_auto_generate",
         domain="catalog",
         type=SettingType.BOOL,
-        # OFF by default: the auto path writes a UUID-derived code that is not an
-        # EAN-13, so the label printer refuses it (ValidationError) and the barcode
-        # endpoint reports the variant as already labelled. A shop opts in only if
-        # it wants that placeholder; POST /products/{id}/barcodes is the real path.
+        # OFF by default: most shops enter manufacturer codes by hand. When it is
+        # on, variant creation assigns a proper internal EAN-13 from the shop's
+        # gap-free counter (the same path as POST /products/{id}/barcodes), so the
+        # label printer accepts it. (Settings map D14, phase 6: the old comment
+        # claiming a UUID-derived code was stale — the generator already wrote
+        # EAN-13; only the comment lied.)
         default=False,
         scopes=(Scope.TENANT,),
         label_ar="توليد الباركود تلقائياً",
         label_en="Auto-Generate Barcodes",
         description_ar="توليد باركود تلقائي للمنتجات التي لم يُدخل لها باركود يدوي.",
         description_en="Auto-generate a barcode for products without a manually entered one.",
+    )
+)
+_reg(
+    SettingDef(
+        key="catalog.size_system",
+        domain="catalog",
+        type=SettingType.ENUM,
+        # EU is what the shop's built-in shoe set has always been (39–43). The
+        # system picks the built-in shoe sizes a shop is offered before it saves
+        # its own sets; it never rewrites a set the owner already saved.
+        # (Settings map G13, phase 6.)
+        default="EU",
+        scopes=(Scope.TENANT,),
+        allowed_values=("EU", "US", "UK"),
+        label_ar="نظام المقاسات",
+        label_en="Size System",
+        description_ar=(
+            "نظام المقاسات الذي تُعرض به مقاسات الأحذية الافتراضية: أوروبي أو أمريكي "
+            "أو بريطاني. لا يغيّر مجموعات المقاسات المحفوظة."
+        ),
+        description_en=(
+            "The size system for the built-in shoe sizes: European, US or UK. "
+            "It never rewrites size sets the owner already saved."
+        ),
     )
 )
 _reg(
@@ -2649,6 +2675,7 @@ _PAGE_OVERRIDES: dict[str, str] = {
     "catalog.max_variants_per_product": "variants-and-options",
     "catalog.sku_format": "sku-and-barcode",
     "catalog.barcode_auto_generate": "sku-and-barcode",
+    "catalog.size_system": "attributes-and-specs",
     "catalog.show_out_of_stock": "product-states",
     # The till domain is fourteen keys over five pages. What a new product defaults to is not the
     # same question as who may take money, so the payment, variance and cash keys name their pages.
@@ -2684,6 +2711,7 @@ _PAGE_OVERRIDES: dict[str, str] = {
     "inventory.expiry_alert_days": "stock-states",
     "inventory.dead_stock_days": "stock-states",
     "inventory.safety_stock_default": "stock-limits",
+    "inventory.low_stock_threshold": "stock-limits",
     "inventory.stocktake_approval_required": "counts-and-adjustments",
     "inventory.show_warehouse_transfers": "transfers",
     "inventory.quality_check_on_receipt": "transfers",

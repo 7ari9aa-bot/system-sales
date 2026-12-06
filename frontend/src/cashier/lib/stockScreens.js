@@ -1,7 +1,8 @@
 /**
- * Which optional stock screens the shop shows (backend: GET /inventory/screens, the owner's three
+ * Which optional stock screens the shop shows (backend: GET /inventory/screens, the owner's two
  * `inventory.show_*` switches). They only HIDE: no screen, tab or route is removed, so switching one
- * back on brings it back as it was.
+ * back on brings it back as it was. Transfers are also hidden while the shop has a single
+ * warehouse — there is nowhere to transfer to (settings map D26, phase 6).
  *
  * Until the answer arrives, or if it cannot be read, everything is shown: that is what the shop had
  * before the switches existed, and a failed read must never take a screen away from its owner.
@@ -10,7 +11,6 @@
 export const ALL_SHOWN = Object.freeze({
   warehouse_transfers: true,
   channel_allocation: true,
-  units_of_measure: true,
 });
 
 /** The screen each stock-workspace tab belongs to. A tab not listed here is always shown. */

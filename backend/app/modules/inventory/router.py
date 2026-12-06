@@ -1250,7 +1250,6 @@ class MarkSerialsRequest(BaseModel):
 class VisibleScreensOut(BaseModel):
     warehouse_transfers: bool
     channel_allocation: bool
-    units_of_measure: bool
 
 
 @router.get("/screens", response_model=VisibleScreensOut)

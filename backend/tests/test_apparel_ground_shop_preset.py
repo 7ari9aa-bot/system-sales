@@ -71,12 +71,15 @@ def test_the_preset_keeps_the_low_stock_alert_and_the_size_colour_matrix_on() ->
     assert p["inventory.stocktake_approval_required"] is True
 
 
-def test_the_preset_hides_transfers_online_allocation_and_units_of_measure() -> None:
-    """A one-store, walk-in-only shop does not use these three screens, and each has a switch."""
+def test_the_preset_hides_transfers_and_online_allocation() -> None:
+    """A one-store, walk-in-only shop does not use these two screens, and each has a switch.
+
+    The third screen the old test named here — units of measure — was removed with its
+    setting (settings map D13, phase 6): the feature behind the switch never existed.
+    """
     for key in (
         "inventory.show_warehouse_transfers",
         "inventory.show_channel_allocation",
-        "inventory.show_units_of_measure",
     ):
         assert PRESETS[NAME][key] is False, key
 
@@ -107,7 +110,10 @@ async def test_applying_it_writes_every_value_and_an_owner_may_do_it(db, tenant_
 @pytest.mark.asyncio
 async def test_applying_it_turns_the_till_on_and_the_shop_into_apparel(db, tenant_ctx) -> None:
     svc = SettingsService(db, tenant_ctx.tenant_id)
-    assert (await svc.resolve("pos.take_payments")).value is False
+    # The platform default is now True as well (settings map D24, phase 6): the
+    # preset no longer rescues a till that takes no payments, it pins the
+    # behaviour a shop already has.
+    assert (await svc.resolve("pos.take_payments")).value is True
     await svc.apply_preset(NAME, user_id=tenant_ctx.user.id, permissions=OWNER)
     assert (await svc.resolve("pos.take_payments")).value is True
     assert (await svc.resolve("business.vertical")).value == "apparel"
@@ -131,7 +137,7 @@ async def test_applying_it_to_one_shop_leaves_another_shop_untouched(db, tenant_
         NAME, user_id=tenant_ctx.user.id, permissions=OWNER
     )
     resolved = await SettingsService(db, other).resolve("pos.take_payments")
-    assert resolved.value is False
+    assert resolved.value is True
     assert resolved.is_default
 
 
@@ -212,7 +218,6 @@ _EXPECTED = {
     "inventory.stocktake_approval_required": True,
     "inventory.show_warehouse_transfers": False,
     "inventory.show_channel_allocation": False,
-    "inventory.show_units_of_measure": False,
     "capability.serial_tracking": False,
     "capability.lot_expiry": False,
     "capability.fefo_picking": False,
