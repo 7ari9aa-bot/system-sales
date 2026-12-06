@@ -360,9 +360,7 @@ async def test_opting_in_to_the_expensive_model_reallows_it(db, tenant_ctx, monk
     # answers EVERY hostname with a non-public address, so no provider URL
     # could pass it. The guard has its own tests; patch it out so the
     # MockTransport below can answer the call the allow-list just permitted.
-    monkeypatch.setattr(
-        "app.modules.ai.providers.assert_provider_base_url", lambda url: url
-    )
+    monkeypatch.setattr("app.modules.ai.providers.assert_provider_base_url", lambda url: url)
 
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=_ok_chat_response())
