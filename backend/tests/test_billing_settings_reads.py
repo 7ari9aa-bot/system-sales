@@ -104,7 +104,10 @@ async def test_the_subscription_carries_its_plan(db: AsyncSession, tenant_ctx) -
     assert body["plan"]["name"] == "Starter"
     # Money leaves the API as a string: a float would round a Numeric column on the way out.
     assert isinstance(body["plan"]["price"], str)
-    assert body["cancel_at_period_end"] is False
+    # D17 (round 2): the dead cancel_at_period_end flag is gone from the
+    # model and the response — no route ever wrote it, there is no cancel
+    # flow; the renewal the panel renders is billing.auto_renew below.
+    assert "cancel_at_period_end" not in body
     # The renewal the plan panel renders: the tenant's billing.auto_renew
     # preference, and only an EXPLICIT choice counts. A tenant that never
     # touched the toggle has no stored row, and a trial with no stored

@@ -112,29 +112,27 @@ describe("usageFeatureLabel", () => {
 
 describe("renewalValue", () => {
   test("a trial with auto-renew ON converts — it must not say 'no auto-charge' next to an ON toggle", () => {
-    expect(
-      renewalValue({ status: "trialing", autoRenew: true, cancelAtPeriodEnd: false, t: tFor(ar) })
-    ).toBe("يتجدد تلقائياً");
-    expect(
-      renewalValue({ status: "trialing", autoRenew: true, cancelAtPeriodEnd: false, t: tFor(en) })
-    ).toBe("Auto-renews");
+    expect(renewalValue({ status: "trialing", autoRenew: true, t: tFor(ar) })).toBe(
+      "يتجدد تلقائياً"
+    );
+    expect(renewalValue({ status: "trialing", autoRenew: true, t: tFor(en) })).toBe(
+      "Auto-renews"
+    );
   });
 
   test("a trial with auto-renew OFF ends with no charge, as the toggle says", () => {
-    expect(
-      renewalValue({ status: "trialing", autoRenew: false, cancelAtPeriodEnd: false, t: tFor(en) })
-    ).toBe("Trial ends — no automatic charge");
+    expect(renewalValue({ status: "trialing", autoRenew: false, t: tFor(en) })).toBe(
+      "Trial ends — no automatic charge"
+    );
   });
 
   test("a live plan follows the toggle, and a cancelled one ends at period end", () => {
     const t = tFor(en);
-    expect(renewalValue({ status: "active", autoRenew: true, cancelAtPeriodEnd: false, t })).toBe(
-      "Auto-renews"
-    );
-    expect(renewalValue({ status: "active", autoRenew: false, cancelAtPeriodEnd: false, t })).toBe(
-      "—"
-    );
-    expect(renewalValue({ status: "active", autoRenew: true, cancelAtPeriodEnd: true, t })).toBe(
+    expect(renewalValue({ status: "active", autoRenew: true, t })).toBe("Auto-renews");
+    expect(renewalValue({ status: "active", autoRenew: false, t })).toBe("—");
+    // D17 (round 2): the dead cancel flag is gone; status "canceled" is
+    // what says a plan ends at period end now.
+    expect(renewalValue({ status: "canceled", autoRenew: true, t })).toBe(
       "Ends at period end"
     );
   });

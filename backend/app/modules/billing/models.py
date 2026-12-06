@@ -133,7 +133,6 @@ class Subscription(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):
     current_period_end: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
-    cancel_at_period_end: Mapped[bool] = mapped_column(default=False, server_default="false")
 
     __table_args__ = (Index("ix_subscriptions_tenant_status", "tenant_id", "status"),)
 
