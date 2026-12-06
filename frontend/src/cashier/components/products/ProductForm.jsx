@@ -321,6 +321,30 @@ export default function ProductForm({
 
   function patchWithThreshold(next) {
     patch(next);
+    if (next.sellPrice !== undefined) {
+      // سعر البيع اللي فوق هو الافتراضي للتركيبات: لما يتغيّر، التركيبات اللي لسه
+      // على السعر القديم بتتبعه — وإلا التركيبة اللي اتولدت وسعر الموديل كان فاضي
+      // بتفضل بسعر صفر للأبد، وزر الحفظ بيفضل معطّل من غير أي تفسير. التركيبة
+      // اللي التاجر عدّل سعرها لوحدها (سعرها مختلف عن القديم) بتفضل زي ما هي.
+      const prevPrice = Number(cur.sellPrice) || 0;
+      const nextPrice = Number(next.sellPrice) || 0;
+      if (prevPrice !== nextPrice) {
+        setModels((prev) =>
+          prev.map((m, idx) =>
+            idx === activeIdx
+              ? {
+                  ...m,
+                  rows: (m.rows ?? []).map((row) =>
+                    (Number(row.sellPrice) || 0) === prevPrice
+                      ? { ...row, sellPrice: next.sellPrice }
+                      : row
+                  ),
+                }
+              : m
+          )
+        );
+      }
+    }
     if (next.threshold === undefined) return;
     const level = String(next.threshold ?? "").trim() === "" ? "0" : String(next.threshold);
     setModels((prev) =>
@@ -410,9 +434,13 @@ export default function ProductForm({
       prev.map((m, idx) => {
         if (idx !== activeIdx) return m;
         const exists = m.colors.includes(name);
+        // إلغاء لون بيمسح تركيباته من الجدول: الجدول لازم يعكس الاختيار الحالي،
+        // مش يفضل فيه 4 تركيبات والاختيار بقى (0 لون × 0 مقاس).
+        const nextRows = exists ? (m.rows ?? []).filter((r) => r.color !== name) : (m.rows ?? []);
         return {
           ...m,
           colors: exists ? m.colors.filter((c) => c !== name) : [...m.colors, name],
+          rows: nextRows,
         };
       })
     );
@@ -423,9 +451,11 @@ export default function ProductForm({
       prev.map((m, idx) => {
         if (idx !== activeIdx) return m;
         const exists = m.sizes.includes(size);
+        const nextRows = exists ? (m.rows ?? []).filter((r) => r.size !== size) : (m.rows ?? []);
         return {
           ...m,
           sizes: exists ? m.sizes.filter((s) => s !== size) : [...m.sizes, size],
+          rows: nextRows,
         };
       })
     );
@@ -480,18 +510,26 @@ export default function ProductForm({
       cur.sizes.forEach((size, si) => {
         const existing = (cur.rows ?? []).find((r) => r.color === color && r.size === size);
         const assignedStock = existing ? existing.stock : (baseStockPerVariant + (idx < remainder ? 1 : 0));
-        next.push(
-          existing ?? {
-            id: `row-${ci}-${si}`,
-            color,
-            size,
-            sku: `${skuBase}-${String(ci + 1).padStart(2, "0")}${String(si + 1).padStart(2, "0")}`,
-            barcode: "",
-            sellPrice: cur.sellPrice || 0,
-            stock: assignedStock,
-            reorderLevel: cur.threshold || "0",
-          },
-        );
+        // التركيبة اللي اتولدت قبل ما يتكتب سعر (سعرها صفر) بتاخد سعر الموديل
+        // الحالي عند إعادة التوليد — وإلا بتفضل بلا سعر للأبد، وإعادة التوليد
+        // نفسها ما كانتش بتصلّحها لأنها كانت بتعيد استخدام الصف القديم كما هو.
+        // التركيبة اللي لها سعر صحيح بتفضل زي ما هي.
+        const nextRow = existing
+          ? {
+              ...existing,
+              sellPrice: Number(existing.sellPrice) > 0 ? existing.sellPrice : cur.sellPrice || 0,
+            }
+          : {
+              id: `row-${ci}-${si}`,
+              color,
+              size,
+              sku: `${skuBase}-${String(ci + 1).padStart(2, "0")}${String(si + 1).padStart(2, "0")}`,
+              barcode: "",
+              sellPrice: cur.sellPrice || 0,
+              stock: assignedStock,
+              reorderLevel: cur.threshold || "0",
+            };
+        next.push(nextRow);
         idx++;
       });
     });
@@ -587,6 +625,10 @@ export default function ProductForm({
   }
 
   function generateBarcodes() {
+    // التوليد نفسه بيحصل عند الحفظ (الخادم بيولّد باركود لأي تركيبة معلّمة
+    // autoBarcode وبلا باركود)، فالضغطة هنا بتعلّم الصفوف بس — ولازم تتقال
+    // للتاجر، لأنها قبل كده كانت ساكتة تماماً فبانت كأنها ما عملتش حاجة.
+    const marked = (cur.rows ?? []).filter((r) => !String(r.barcode ?? "").trim()).length;
     setModels((prev) =>
       prev.map((m, mIdx) => {
         if (mIdx !== activeIdx) return m;
@@ -596,6 +638,8 @@ export default function ProductForm({
         };
       })
     );
+    if (marked === 0) toast.info("كل التركيبات لها باركود بالفعل");
+    else toast.success(`سيتم توليد باركود تلقائياً عند الحفظ لـ ${marked} تركيبة`);
   }
 
   async function handleDeleteSaved(image) {
@@ -677,6 +721,24 @@ export default function ProductForm({
     pendingModels.every((m) => m.name.trim().length > 1 && Number(m.sellPrice) > 0);
 
   const canSave = models.length === 1 ? canSaveSingle : canSaveBatch;
+
+  // ليه زر الحفظ معطّل؟ نفس شروط canSave بس كرسائل — الزر المعطّل من غير تفسير
+  // هو اللي خلّى منتج صحيح يبان مستحيل حفظه. بتظهر بس بعد ما التاجر يبدأ يملا
+  // النموذج، عشان النموذج الفاضي ما يفتحش على «خطأ».
+  const saveBlockers =
+    models.length === 1
+      ? [
+          cur.name.trim().length <= 2 ? "اسم الموديل قصير (3 أحرف على الأقل)" : null,
+          !(Number(cur.sellPrice) > 0) ? "سعر البيع يجب أن يكون أكبر من صفر" : null,
+          effectiveRows.some((r) => !(Number(r.sellPrice) > 0))
+            ? "بعض التركيبات بلا سعر بيع — عدّل سعر الموديل أو سعر التركيبة نفسها"
+            : null,
+          allocationProblem(effectiveRows, activeWarehouses, common.warehouseId) || null,
+        ].filter(Boolean)
+      : pendingModels.flatMap((m) => [
+          m.name.trim().length <= 1 ? `الموديل «${m.name.trim() || "بدون اسم"}» ينقصه اسم` : null,
+          !(Number(m.sellPrice) > 0) ? `الموديل «${m.name.trim() || "بدون اسم"}» ينقصه سعر بيع` : null,
+        ]).filter(Boolean);
 
   // إرسال البيانات للحفظ
   function handleFormSubmit() {
@@ -1106,7 +1168,7 @@ export default function ProductForm({
               canGenerate={(cur.colors ?? []).length > 0 && (cur.sizes ?? []).length > 0}
               onGenerate={generateRows}
             />
-            <ProductSummarySection rows={effectiveRows} />
+            <ProductSummarySection rows={effectiveRows} variantCount={curRows.length} />
           </fieldset>
         </div>
 
@@ -1181,6 +1243,13 @@ export default function ProductForm({
             />
           </fieldset>
         </div>
+
+        {/* ليه زر الحفظ معطّل؟ بيظهر بس بعد ما التاجر يبدأ يملا النموذج. */}
+        {!canSave && canWrite && !isSaving && saveBlockers.length > 0 && isFormDirty(common, models) && (
+          <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 animate-up">
+            لا يمكن الحفظ بعد: {saveBlockers.join("؛ ")}.
+          </p>
+        )}
 
         {/* شريط الحفظ المريح والتنقل الذكي مع دعم الاستكمال من حيث توقف */}
         <div className={`${CARD} p-5 flex flex-wrap items-center justify-between gap-4 border border-[#e6e1da] bg-white sticky bottom-4 z-10 shadow-lg`}>

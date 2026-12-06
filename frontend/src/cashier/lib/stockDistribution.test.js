@@ -59,6 +59,14 @@ describe("refusing a distribution that does not add up", () => {
   it("asks for a warehouse before talking about distribution", () => {
     expect(allocationProblem([row()], shops, "")).toContain("اختر المخزن");
   });
+
+  it("does not demand a warehouse when the shop has none yet", () => {
+    // UX bug 1: a brand-new shop has no warehouse, the form renders no picker,
+    // and the save path creates the default warehouse itself — demanding a choice
+    // here locked the save button forever with no way to fix it.
+    expect(allocationProblem([row()], [], "")).toBe("");
+    expect(allocationProblem([row()], [{ id: "w-old", name: "مخزن مقفول", is_active: false }], "")).toBe("");
+  });
 });
 
 describe("changing the receiving warehouse", () => {
