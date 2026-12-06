@@ -173,9 +173,10 @@ const PANEL_PAGES = new Set([
   "notifications/message-templates",
   // Section 17: every page here reads a module that already owns the record (imports, privacy,
   // retention), or says plainly which engine does not exist yet rather than showing an editor
-  // that would write rows nothing reads.
+  // that would write rows nothing reads. The export page was removed with the engine still
+  // unbuilt (Phase 1, D9): a typed /settings/data/export lands on the standard "no settings
+  // on this page yet" note until the export job exists.
   "data/import",
-  "data/export",
   "data/retention",
   "data/backups-and-restore",
   "data/data-privacy",
@@ -588,7 +589,7 @@ export default function SettingsSection({ section }) {
         <ChannelLinkCard
           titleKey="settings.notifications.recipients.title"
           descKey="settings.notifications.recipients.desc"
-          to="/settings/my-account/notifications"
+          to="/settings/notifications"
           linkKey="settings.notifications.recipients.link"
         />
       )}
@@ -602,8 +603,9 @@ export default function SettingsSection({ section }) {
       )}
 
       {/* Section 17: data and privacy. Retention is a real setting the retention worker reads;
-          imports, consents and data requests are real records with their own lifecycle. Export and
-          restore have no engine yet and say so instead of offering a button that does nothing. */}
+          imports, consents and data requests are real records with their own lifecycle. Export
+          has no engine yet and its page was removed (Phase 1, D9) instead of offering a note
+          that promises a job that does not exist. */}
       {`${section}/${page}` === "data/import" && (
         <GenericListPanel
           endpoint="/imports/sessions"
@@ -611,14 +613,6 @@ export default function SettingsSection({ section }) {
           descKey="settings.data.import.desc"
           footerKey="settings.data.import.whereToEdit"
           emptyKey="settings.data.import.empty"
-        />
-      )}
-
-      {`${section}/${page}` === "data/export" && (
-        <StaticNotePanel
-          titleKey="settings.data.export.title"
-          descKey="settings.data.export.desc"
-          bodyKey="settings.data.export.body"
         />
       )}
 
