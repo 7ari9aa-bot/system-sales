@@ -38,6 +38,9 @@ import WhatsAppTemplateBuilder from "@/components/settings/WhatsAppTemplateBuild
 import DevicesSection from "@/pages/settings/pos/DevicesSection";
 import PriceListsPanel from "@/components/settings/PriceListsPanel";
 import DiscountRulesPanel from "@/components/settings/DiscountRulesPanel";
+import EtaConnectionPanel from "@/components/settings/EtaConnectionPanel";
+import EtaIdentityPanel from "@/components/settings/EtaIdentityPanel";
+import EtaReceiptsPanel from "@/components/settings/EtaReceiptsPanel";
 import {
   EscalationSection,
   SupportHoursLink,
@@ -147,6 +150,11 @@ const PANEL_PAGES = new Set([
   "customers/escalation-to-human",
   "sales/price-lists",
   "sales/discounts-and-offers",
+  // Section 21 (ETA): the identity page edits the business_profiles row, not registry
+  // keys, and the receipts page reads the merchant receipt endpoints — neither holds
+  // registry keys of its own, so neither may show "this page has no settings yet".
+  "einvoice/identity",
+  "einvoice/receipts",
   // Section 13: every page here reads the AI module's own rows (agents, knowledge, provider
   // policies, evaluations) rather than inventing a switch the runtime does not read.
   "ai/agent-management",
@@ -511,6 +519,16 @@ export default function SettingsSection({ section }) {
       {`${section}/${page}` === "sales/price-lists" && <PriceListsPanel />}
 
       {`${section}/${page}` === "sales/discounts-and-offers" && <DiscountRulesPanel />}
+
+      {/* Section 21 (ETA): the connection page carries the tills and the live status
+          beside the two registry switches; the identity page edits the business_profiles
+          row; the receipts page reads the merchant receipt endpoints. The invoice-defaults
+          page is registry keys only, rendered generically above. */}
+      {`${section}/${page}` === "einvoice/connection" && <EtaConnectionPanel />}
+
+      {`${section}/${page}` === "einvoice/identity" && <EtaIdentityPanel />}
+
+      {`${section}/${page}` === "einvoice/receipts" && <EtaReceiptsPanel />}
 
       {/* Section 11: the customer relationship. These are records the customers, segments and
           conversations modules already own, so each page shows the real rows and says where they

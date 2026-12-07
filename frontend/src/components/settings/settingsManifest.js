@@ -6,6 +6,7 @@ import {
   Building2,
   Code2,
   Database,
+  Landmark,
   MapPin,
   MessageSquare,
   Package,
@@ -43,7 +44,7 @@ import { DEVELOPER_ROLES } from "@/lib/developerAccess";
  *
  * Neither may grow the other's job. A page's settings come from the registry; the entry that
  * leads to it comes from here. `settingsManifest.test.js` pins the parts a human forgets:
- * five groups, twenty sections, unique routes, every route registered in `App.jsx`, and every
+ * five groups, twenty-one sections, unique routes, every route registered in `App.jsx`, and every
  * label present in both languages.
  *
  * Group and section numbering follows `docs/settings/center-map.md`. When the map and this
@@ -60,7 +61,7 @@ export const SETTINGS_GROUP_KEYS = [
 ];
 
 /**
- * The twenty sections, in map order.
+ * The twenty-one sections, in map order.
  *
  * `scope` is the map's §4.1 grouping, one of "personal" | "workspace" | "store":
  * the scope badge in the settings header reads it, so every section says which
@@ -176,6 +177,19 @@ export const SETTINGS_SECTIONS = [
       "taxes-and-fees",
       "exchange-and-returns",
     ],
+  },
+  {
+    // The ETA section (HAMED, 2026-12-06): e-invoicing is its own section, not a
+    // subsection buried under Taxes & Fees. It sits next to sales in the commerce
+    // group because it is the store's sales/tax area, and it carries the number 21:
+    // the map's sections 01–20 keep their numbers, so nothing else renumbers.
+    id: "21",
+    slug: "einvoice",
+    scope: "store",
+    labelKey: "settings.nav.einvoice",
+    to: "/settings/einvoice/connection",
+    icon: Landmark,
+    pages: ["connection", "identity", "invoice-defaults", "receipts"],
   },
   {
     id: "08",
@@ -424,7 +438,7 @@ export const SETTINGS_SECTIONS = [
  * Section 01 is the signed-in person, so its pages are navigation targets of their own:
  * a cashier looks for "my password" without knowing that "My account" is a section. Every
  * other section is one entry that lands on its first real page, and the section's own tabs
- * carry the rest — that is how the Center stays twenty sections instead of thirty siblings.
+ * carry the rest — that is how the Center stays twenty-one sections instead of thirty siblings.
  * (Phase 2: /settings/login used to be a sibling here; it is a section of the security
  * page now, so the entry is gone and the security entry is where "my password" lands.)
  */
@@ -443,11 +457,11 @@ export const SETTINGS_NAV_GROUPS = [
   { key: "settings.group.business", items: [byId("04"), byId("05")] },
   {
     key: "settings.group.commerce",
-    items: [byId("06"), byId("07"), byId("08"), byId("09"), byId("10"), byId("11")],
+    items: [byId("06"), byId("07"), byId("21"), byId("08"), byId("09"), byId("10"), byId("11")],
   },
   {
     key: "settings.group.intelligence",
-    // Agent Settings is one page for both agents, not a twenty-first section: it sits right
+    // Agent Settings is one page for both agents, not a twenty-second section: it sits right
     // after the AI section as a plain sidebar item (Phase 1, D8), so the owner can reach it
     // without knowing the address. The settings-system session absorbs it into the Center
     // map proper; until then this item is the entry, and the AI console still links it too.
@@ -482,12 +496,12 @@ export const SETTINGS_LEGACY_REDIRECTS = [
 
 /**
  * Screens that stay reachable by address but are NOT a section, with the reason — so the next
- * person does not "fix" their absence from the sidebar by adding a twenty-first entry.
+ * person does not "fix" their absence from the sidebar by adding a twenty-second entry.
  */
 export const SETTINGS_UNLISTED_SCREENS = [
   {
     to: "/settings/all",
-    why: "The unified editor that lists every key at once. It is a working screen, not a place in the map: the map's twenty sections are how a person is meant to arrive.",
+    why: "The unified editor that lists every key at once. It is a working screen, not a place in the map: the map's twenty-one sections are how a person is meant to arrive.",
   },
 ];
 
