@@ -29,6 +29,12 @@ class GenerateMatrixRequest(BaseModel):
     sku_prefix: str = Field(min_length=1, max_length=30)
     # optional short code per colour, for names that would otherwise clash (two "Navy ...")
     color_codes: dict[str, str] | None = None
+    # A third axis (G12, round 2): the merchant names it (length, fit, pack)
+    # and lists its values. Both or neither; without them the garment builds
+    # exactly as before.
+    third_axis: str | None = Field(default=None, min_length=1, max_length=63)
+    third_values: list[str] | None = Field(default=None, min_length=1, max_length=40)
+    third_codes: dict[str, str] | None = None
 
 
 class MatrixCreatedOut(BaseModel):
@@ -50,6 +56,9 @@ async def generate_matrix(product_id: UUID, body: GenerateMatrixRequest, ctx: Wr
         price=body.price,
         sku_prefix=body.sku_prefix,
         color_codes=body.color_codes,
+        third_axis=body.third_axis,
+        third_values=list(body.third_values) if body.third_values is not None else None,
+        third_codes=body.third_codes,
     )
     return MatrixCreatedOut(
         created=len(result.created),

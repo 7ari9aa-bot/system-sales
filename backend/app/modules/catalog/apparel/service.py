@@ -19,8 +19,10 @@ from app.modules.catalog.apparel.matrix import (
     Cell,
     build_matrix,
     color_of,
+    extra_axes,
     size_of,
     size_sort_key,
+    third_of,
 )
 from app.modules.catalog.models import ProductVariant
 from app.modules.catalog.services._common import _positive_decimal
@@ -45,12 +47,17 @@ class ApparelMatrixService:
         price: object,
         sku_prefix: str,
         color_codes: dict[str, str] | None = None,
+        third_axis: str | None = None,
+        third_values: list[object] | None = None,
+        third_codes: dict[str, str] | None = None,
     ) -> MatrixResult:
         """Add every missing size x colour variant of ``product_id``.
 
-        A combination that already exists on this product (same size and colour) is skipped and
-        reported, not duplicated and not edited. A SKU that belongs to ANOTHER product is a
-        conflict and nothing at all is written.
+        A combination that already exists on this product (same size, colour
+        and third-axis value) is skipped and reported, not duplicated and not
+        edited. A SKU that belongs to ANOTHER product is a conflict and
+        nothing at all is written. A third axis (length, fit, pack) is
+        opt-in: without it the garment builds exactly as before.
         """
         from app.modules.catalog.services import CatalogService
 
@@ -63,13 +70,22 @@ class ApparelMatrixService:
         except ValueError as exc:
             raise ValidationError(str(exc)) from exc
         cells = build_matrix(
-            sizes=sizes, colors=colors, sku_prefix=sku_prefix, color_codes=color_codes
+            sizes=sizes,
+            colors=colors,
+            sku_prefix=sku_prefix,
+            color_codes=color_codes,
+            third_axis=third_axis,
+            third_values=third_values,
+            third_codes=third_codes,
         )
 
         existing = await ApparelMatrixService._existing(session, tenant_id, product_id)
-        have = {(size_of(v.option_values), color_of(v.option_values)) for v in existing}
-        todo = [c for c in cells if (c.size, c.color) not in have]
-        skipped = [c.sku for c in cells if (c.size, c.color) in have]
+        have = {
+            (size_of(v.option_values), color_of(v.option_values), third_of(v.option_values))
+            for v in existing
+        }
+        todo = [c for c in cells if (c.size, c.color, c.third) not in have]
+        skipped = [c.sku for c in cells if (c.size, c.color, c.third) in have]
 
         if todo:
             taken = (
@@ -93,13 +109,16 @@ class ApparelMatrixService:
 
         created: list[ProductVariant] = []
         for cell in todo:
+            title = f"{cell.color} / {cell.size}"
+            if cell.third is not None:
+                title = f"{title} / {cell.third}"
             created.append(
                 await CatalogService.add_variant(
                     session,
                     tenant_id,
                     product_id,
                     sku=cell.sku,
-                    title=f"{cell.color} / {cell.size}",
+                    title=title,
                     option_values=dict(cell.option_values),
                     price=price,
                 )
@@ -131,6 +150,13 @@ class ApparelMatrixService:
         oversold variant shows its negative figure, not a reassuring 0. A size and colour that was
         never created is absent from its row (a gap in the grid), which is different from one
         created with nothing in stock (0).
+
+        A garment WITH a third axis (length, fit, pack) still reads as one
+        grid: each row is a colour, or a colour with its third-axis value
+        (``أسود / 32``), so two variants that share a size and colour but
+        differ in length never collapse into one cell. ``third_axis`` names
+        the axis and ``third_values`` lists its values; both are None/empty
+        on a two-axis garment, whose answer is byte-for-byte the old shape.
         """
         from app.modules.catalog.services import CatalogService
         from app.modules.inventory.service import InventoryService
@@ -142,17 +168,29 @@ class ApparelMatrixService:
 
         sizes: set[str] = set()
         colors: list[str] = []
+        third_axis: str | None = None
+        third_values: list[str] = []
         grid: dict[str, dict[str, dict]] = {}
         for v in sorted(variants, key=lambda v: v.created_at):
             size = size_of(v.option_values)
             color = color_of(v.option_values)
             if size is None or color is None:
                 continue  # a variant outside the matrix (a plain one-size item) is not on the grid
+            extras = extra_axes(v.option_values)
+            third = third_of(v.option_values)
+            if extras:
+                third_axis = next(iter(extras))
+                if third is not None and third not in third_values:
+                    third_values.append(third)
+            # A row is a colour, or a colour with its third-axis value: the
+            # grid stays two-dimensional and no combination is ever lost.
+            row_key = f"{color} / {third}" if third is not None else color
             sizes.add(size)
-            if color not in grid:
-                colors.append(color)
-                grid[color] = {}
-            grid[color][size] = {
+            if row_key not in grid:
+                if color not in colors:
+                    colors.append(color)
+                grid[row_key] = {}
+            grid[row_key][size] = {
                 "variant_id": str(v.id),
                 "sku": v.sku,
                 "price": str(Decimal(str(v.price))),
@@ -164,6 +202,8 @@ class ApparelMatrixService:
             "sizes": ordered,
             "colors": colors,
             "cells": grid,
+            "third_axis": third_axis,
+            "third_values": third_values,
             "total_available": sum(c["available"] for row in grid.values() for c in row.values()),
         }
 

@@ -474,3 +474,30 @@ class PosDailySales(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, B
         ),
         Index("ix_pos_daily_tenant_date", "tenant_id", "business_date"),
     )
+
+
+class ManagerPin(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):
+    """A manager's till PIN, so they can approve one action at the cashier's till (D15).
+
+    Created by migration fe2026102104; the flow was never built until round 2.
+    One row per (tenant, manager): only the bcrypt hash is stored, never the
+    digits, and no attempt counter — failures live in Redis (see
+    ``pos.manager_pins``), so they survive a restart without a write per bad
+    guess. ``set_at`` is when this PIN was last (re)set; a PIN the manager
+    rotates does not keep the old hash around.
+    """
+
+    __tablename__ = "manager_pins"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE")
+    )
+    pin_hash: Mapped[str] = mapped_column(String(255))
+    set_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", name="uq_manager_pins_user"),
+        Index("ix_manager_pins_tenant_id", "tenant_id"),
+        Index("ix_manager_pins_workspace_id", "workspace_id"),
+        Index("ix_manager_pins_location_id", "location_id"),
+    )

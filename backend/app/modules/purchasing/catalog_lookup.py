@@ -42,7 +42,7 @@ async def variant_labels(
     line is never anonymous. Colour/size use the matrix's own key list (Arabic axis names
     included), the same one the reports already read.
     """
-    from app.modules.catalog.apparel.matrix import color_of, size_of
+    from app.modules.catalog.apparel.matrix import color_of, extra_axes, size_of
     from app.modules.catalog.models import Product, ProductVariant
 
     wanted = set(variant_ids)
@@ -64,6 +64,9 @@ async def variant_labels(
             "product_name": title,
             "color": color_of(variant.option_values),
             "size": size_of(variant.option_values),
+            # A third axis (length, fit, pack) rides along, so a purchase
+            # order can say which length was ordered, not just size/colour.
+            "extra": extra_axes(variant.option_values),
         }
         for variant, title in rows
     }
