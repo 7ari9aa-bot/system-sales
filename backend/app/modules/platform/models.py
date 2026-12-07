@@ -374,7 +374,7 @@ class Notification(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):
     dedup_key: Mapped[str | None] = mapped_column(String(127), nullable=True)
 
 
-class NotificationPreference(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):
+class NotificationPreference(TenantMixin, TimestampMixin, Base):
     """§166: the person's own notification channels and quiet hours.
 
     ONE row per (tenant, user) — not one per channel. That is the shape the table
@@ -391,6 +391,17 @@ class NotificationPreference(TenantMixin, TimestampMixin, WorkspaceScopeMixin, B
     person's own (``users.timezone``), falling back to the workspace's. Two stored
     zones would eventually disagree, and a quiet hour read in the wrong zone is a
     notification at 03:00.
+
+    There is deliberately NO ``WorkspaceScopeMixin`` here either (live defect,
+    2026-12-07): the mixin declares ``workspace_id`` / ``location_id``, columns
+    the table never had on production — migration bb22cc33dd44 was supposed to
+    add them, is recorded as applied, and its sibling adds ARE present, but the
+    notification_preferences adds are missing — so every ORM read of a preference
+    row raised UndefinedColumn and GET /users/me/notification-preferences 500d
+    for every user. The row is one-per-(tenant, user) by unique index, so
+    workspace/location scoping is meaningless for it anyway: a second workspace
+    could never have its own row. A fresh DB built from the migrations HAS the
+    columns; SQLAlchemy simply ignores unmapped columns there.
 
     ``in_app_enabled`` is modelled but deliberately not switchable: the bell row is
     always written (the unread count is the record of what happened), and only the
