@@ -155,6 +155,13 @@ async def _two_schema_layout():
     try:
         async with engine.connect() as conn:
             await conn.execute(text("CREATE SCHEMA IF NOT EXISTS apparel"))
+            # Production layout includes the privilege, not just the
+            # tables: the app resolves apparel tables as sales_app, which
+            # needs USAGE on the schema for bare (and qualified) names
+            # to resolve at all. Without it every apparel reference
+            # fails with UndefinedTableError — the scratch layout
+            # without this grant is not the production layout.
+            await conn.execute(text("GRANT USAGE ON SCHEMA apparel TO sales_app"))
             rows = (
                 await conn.execute(
                     text(
