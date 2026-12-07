@@ -10,6 +10,7 @@ import ChannelDiagnostics from "@/pages/settings/ChannelDiagnostics";
 import FacebookRelinkNotice, { facebookNeedsRelink } from "@/pages/settings/FacebookRelinkNotice";
 import MetaPageChoiceDialog from "@/pages/settings/MetaPageChoiceDialog";
 import SettingsShell, { SettingCard } from "@/components/settings/SettingsShell";
+import { SettingsButton, SettingsNotice, SettingsTextInput, Field } from "@/components/settings/ui";
 import ChannelIcon from "@/components/dashboard/ChannelIcon";
 import WhatsAppSyncCard from "@/components/settings/WhatsAppSyncCard";
 import { Badge } from "@/components/dashboard/ui";
@@ -65,7 +66,6 @@ export default function ChannelsView({ s }) {
       {pageChoice ? (
         <MetaPageChoiceDialog
           choice={pageChoice}
-          isAr={isAr}
           busy={pageChoiceBusy}
           error={pageChoiceError}
           onChoose={choosePage}
@@ -78,27 +78,27 @@ export default function ChannelsView({ s }) {
             to="/settings/channels"
             className="mb-3 inline-flex items-center gap-1 text-[12px] font-medium text-primary hover:underline"
           >
-            {isAr ? "→ كل القنوات" : "→ All channels"}
+            {t("channels.all")}
           </Link>
         )}
         {unknownChannel && (
-          <div role="alert" className="mb-3 rounded-lg bg-destructive/10 px-3 py-2 text-[12px] text-destructive">
-            {isAr ? "لا توجد قناة بهذا الاسم. ارجع إلى كل القنوات." : "No channel with that name. Go back to all channels."}
-          </div>
+          <SettingsNotice tone="error" className="mb-3">
+            {t("channels.unknown")}
+          </SettingsNotice>
         )}
-        {error && <div role="alert" className="mb-3 rounded-lg bg-destructive/10 px-3 py-2 text-[12px] text-destructive">{error}</div>}
-        {formError && !editingId && <div role="alert" className="mb-3 rounded-lg bg-destructive/10 px-3 py-2 text-[12px] text-destructive">{formError}</div>}
-        {notice && <div role="status" className="mb-3 text-[12px] text-primary">{notice}</div>}
-        {metaConnecting && <div role="status" aria-live="polite" className="mb-3 flex items-start gap-2 text-[12px] leading-relaxed text-primary">
-          <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin" />
-          <span>{isAr
-            ? `جارٍ فتح نافذة ربط ${t(`channel.${metaConnecting}`)}. أكمل خطوات تسجيل الدخول فيها بعد ظهورها؛ ستظهر هنا نتيجة الربط.`
-            : `Opening the ${t(`channel.${metaConnecting}`)} connect window. Complete sign-in there when it appears; the result will show here.`}
-            {connectingHint(connectingMs, metaConnecting, isAr) && <span className="mt-1 block text-amber-700" data-testid="connecting-hint">{connectingHint(connectingMs, metaConnecting, isAr)}</span>}</span>
-        </div>}
+        {error && <SettingsNotice tone="error" className="mb-3">{error}</SettingsNotice>}
+        {formError && !editingId && <SettingsNotice tone="error" className="mb-3">{formError}</SettingsNotice>}
+        {notice && <SettingsNotice tone="success" className="mb-3">{notice}</SettingsNotice>}
+        {metaConnecting && <SettingsNotice tone="info" className="mb-3">
+          <span className="flex items-start gap-2">
+            <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin" />
+            <span>{t("channels.metaConnecting", { channel: t(`channel.${metaConnecting}`) })}
+              {connectingHint(connectingMs, metaConnecting, isAr) && <span className="mt-1 block text-[var(--st-warning)]" data-testid="connecting-hint">{connectingHint(connectingMs, metaConnecting, isAr)}</span>}</span>
+          </span>
+        </SettingsNotice>}
 
         {loading && channels.length === 0 ? (
-          <div className="py-8 text-center text-[13px] text-muted-foreground">{isAr ? "جارٍ تحميل القنوات…" : "Loading channels…"}</div>
+          <div className="py-8 text-center text-[13px] text-muted-foreground">{t("channels.loading")}</div>
         ) : (
           <div className="divide-y divide-border">
             {channels.map((channel) => {
@@ -138,7 +138,7 @@ export default function ChannelsView({ s }) {
                       {(channel.tokenState === "expiring_soon" || channel.tokenState === "expired") && (
                         <div
                           data-testid={`token-expiry-${channel.id}`}
-                          className={`mt-1 text-[11px] font-medium ${channel.tokenState === "expired" ? "text-destructive" : "text-amber-700"}`}
+                          className={`mt-1 text-[11px] font-medium ${channel.tokenState === "expired" ? "text-destructive" : "text-[var(--st-warning)]"}`}
                         >
                           {channel.tokenState === "expired"
                             ? t("channels.tokenExpired")
@@ -146,7 +146,7 @@ export default function ChannelsView({ s }) {
                           {channel.tokenExpiresAt && ` · ${tokenExpiryRelative(channel.tokenExpiresAt, isAr)} (${new Intl.DateTimeFormat(isAr ? "ar-EG" : "en", { dateStyle: "medium" }).format(new Date(channel.tokenExpiresAt))})`}
                         </div>
                       )}
-                      <FacebookRelinkNotice channel={channel} isAr={isAr} />
+                      <FacebookRelinkNotice channel={channel} />
                       <ChannelDiagnostics channel={channel} isAr={isAr} />
                       {channel.integrationId && (
                         <div className="mt-1 text-[11px] text-muted-foreground">
@@ -156,56 +156,59 @@ export default function ChannelsView({ s }) {
                       )}
                     </div>
 
-                    <Badge tone={needsRelink ? "warning" : isConnected ? "success" : needsAttention || needsVerification ? "warning" : "muted"}>{needsRelink ? (isAr ? "يحتاج صلاحيات" : "Needs permissions") : status}</Badge>
+                    <Badge tone={needsRelink ? "warning" : isConnected ? "success" : needsAttention || needsVerification ? "warning" : "muted"}>{needsRelink ? t("channels.needsPermissions") : status}</Badge>
 
                     {/* Action buttons */}
                     {terminal ? (
                       <span className="text-[11px] text-muted-foreground">
-                        {isAr ? "لا يتيح الـAPI الحالي إعادة تفعيل اتصال معطّل نهائيًا." : "The current API cannot reactivate a permanently disabled connection."}
+                        {t("channels.terminal")}
                       </span>
                     ) : (
                       <div className="flex flex-wrap items-center gap-2">
                         {/* Verify button — only when connected */}
                         {channel.integrationId && (
-                          <button
+                          <SettingsButton
                             type="button"
+                            variant="secondary"
+                            size="sm"
                             onClick={() => verifyConnection(channel)}
                             disabled={saving || Boolean(verifyingId)}
-                            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 text-[12.5px] font-semibold text-foreground shadow-sm transition-colors hover:bg-surface hover:border-foreground/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             {verifyingId === channel.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
-                            {isAr ? "اختبار" : "Verify"}
-                          </button>
+                            {t("channels.verify")}
+                          </SettingsButton>
                         )}
 
                         {/* Copy webhook/widget key */}
                         {(channel.publicKey || channel.webhookUrl) && (
-                          <button
+                          <SettingsButton
                             type="button"
+                            variant="secondary"
+                            size="sm"
                             onClick={() => copyValue(channel.webhookUrl || channel.publicKey, channel.id)}
-                            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 text-[12.5px] font-semibold text-foreground shadow-sm transition-colors hover:bg-surface hover:border-foreground/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             <Copy className="h-3.5 w-3.5" />
                             {copiedTarget === channel.id
-                              ? (isAr ? "تم النسخ" : "Copied")
+                              ? t("channels.copied")
                               : channel.webhookUrl
-                                ? (isAr ? "نسخ رابط Webhook" : "Copy webhook URL")
-                                : (isAr ? "نسخ مفتاح الودجت" : "Copy widget key")}
-                          </button>
+                                ? t("channels.copyWebhook")
+                                : t("channels.copyWidgetKey")}
+                          </SettingsButton>
                         )}
 
                         {/* Disconnect button */}
                         {channel.integrationId && channel.status !== "disconnected" && (
-                          <button
+                          <SettingsButton
                             type="button"
+                            variant="danger"
+                            size="sm"
                             onClick={() => disconnectConnection(channel)}
                             disabled={saving}
-                            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-destructive/40 bg-card px-3 text-[12.5px] font-semibold text-destructive shadow-sm transition-colors hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive disabled:cursor-not-allowed disabled:opacity-50"
-                            title={isAr ? "فك الارتباط" : "Disconnect"}
+                            title={t("channels.disconnect")}
                           >
                             <Unplug className="h-3.5 w-3.5" />
-                            {isAr ? "فك الارتباط" : "Disconnect"}
-                          </button>
+                            {t("channels.disconnect")}
+                          </SettingsButton>
                         )}
 
                         {/* Not a choice: the journey IS the merchant's existing WhatsApp Business
@@ -213,12 +216,10 @@ export default function ChannelsView({ s }) {
                             warns about is what Meta does to the devices around that number. */}
                         {channel.id === "whatsapp" && !isConnected && (
                           <p
-                            className="max-w-md text-[11px] leading-5 text-slate-600"
+                            className="max-w-md text-[11px] leading-5 text-[var(--st-text-muted)]"
                             data-testid="whatsapp-coexistence-note"
                           >
-                            {isAr
-                              ? "اربط الرقم نفسه العامل على تطبيق WhatsApp Business — سيبقى التطبيق عاملاً على الهاتف وستظهر المحادثات هنا أيضاً. الأجهزة المرتبطة (WhatsApp Web / Desktop) ستُفصل أثناء الربط ويمكنك إعادة توصيلها، لكن WhatsApp for Windows و WearOS غير مدعومين في هذا المسار. المجموعات والمكالمات والكتالوج لا تصل إلى فهرست — وهذه حدود واجهة Meta نفسها لا نقص في الربط."
-                              : "Connect the same number that runs the WhatsApp Business app. The app keeps working on the phone and the conversations appear here too. Companion devices (WhatsApp Web / Desktop) are unlinked during the link and can be re-linked afterwards, but WhatsApp for Windows and WearOS are not supported on this path. Groups, calls and the catalog do not reach FIHRIST: that is Meta's API, not a gap in the link."}
+                            {t("channels.whatsapp.coexistence")}
                           </p>
                         )}
 
@@ -233,11 +234,11 @@ export default function ChannelsView({ s }) {
                             one works, so it is an explicit choice rather than a silent default. */}
                         {channel.id === "instagram" && !isConnected && (
                           <fieldset
-                            className="flex flex-col gap-1 text-[11px] text-slate-600"
+                            className="flex flex-col gap-1 text-[11px] text-[var(--st-text-muted)]"
                             data-testid="instagram-method"
                           >
                             <legend className="sr-only">
-                              {isAr ? "طريقة ربط إنستجرام" : "How to connect Instagram"}
+                              {t("channels.instagram.method")}
                             </legend>
                             <label className="flex items-center gap-1.5">
                               <input
@@ -247,9 +248,7 @@ export default function ChannelsView({ s }) {
                                 checked={instagramMethod === "login"}
                                 onChange={() => setInstagramMethod("login")}
                               />
-                              {isAr
-                                ? "تسجيل الدخول عبر إنستجرام (بدون صفحة فيسبوك)"
-                                : "Instagram Login (no Facebook Page needed)"}
+                              {t("channels.instagram.login")}
                             </label>
                             <label className="flex items-center gap-1.5">
                               <input
@@ -259,48 +258,48 @@ export default function ChannelsView({ s }) {
                                 checked={instagramMethod === "facebook"}
                                 onChange={() => setInstagramMethod("facebook")}
                               />
-                              {isAr
-                                ? "عبر فيسبوك (الحساب مرتبط بصفحة فيسبوك)"
-                                : "Facebook Login (account linked to a Facebook Page)"}
+                              {t("channels.instagram.facebook")}
                             </label>
                           </fieldset>
                         )}
 
-                        {/* ═══ Single green "ربط" / "Connect" button ═══ */}
+                        {/* ═══ Single "ربط" / "Connect" button ═══ */}
                         {hasOneClickConnect(channel) ? (
                           /* Meta OAuth / WhatsApp Embedded Signup — popup flow */
-                          <button
+                          <SettingsButton
                             type="button"
+                            variant="primary"
+                            size="sm"
                             onClick={() => handleConnect(channel)}
                             disabled={saving || Boolean(metaConnecting) || (channel.id === "whatsapp" && whatsappSdkLoading)}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 text-[12px] font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60 transition-colors"
                           >
                             {isConnecting || (channel.id === "whatsapp" && whatsappSdkLoading)
                               ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
                               : <LinkIcon className="h-3.5 w-3.5" />}
                             {isConnecting
-                              ? (isAr ? "جارٍ الربط…" : "Connecting…")
+                              ? t("channels.connecting")
                               : channel.id === "whatsapp" && whatsappSdkLoading
-                              ? (isAr ? "جارٍ تجهيز واتساب…" : "Preparing WhatsApp…")
+                              ? t("channels.preparingWhatsapp")
                               : channel.connected || needsAttention || needsVerification || needsRelink
-                              ? (isAr ? "إعادة ربط" : "Reconnect")
-                              : (isAr ? "ربط" : "Connect")}
-                          </button>
+                              ? t("channels.reconnect")
+                              : t("channels.connect")}
+                          </SettingsButton>
                         ) : (
                           /* Manual credential channels (Telegram, Webchat) — opens form */
-                          <button
+                          <SettingsButton
                             type="button"
+                            variant="primary"
+                            size="sm"
                             onClick={() => editingId === channel.id ? closeConnection() : openConnection(channel)}
                             disabled={saving || !fields}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 text-[12px] font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60 transition-colors"
                           >
                             {editingId === channel.id ? <Unplug className="h-3.5 w-3.5" /> : <LinkIcon className="h-3.5 w-3.5" />}
                             {editingId === channel.id
-                              ? (isAr ? "إلغاء" : "Cancel")
+                              ? t("ls.cancel")
                               : channel.connected || needsAttention || needsVerification
-                                ? (isAr ? "إعادة ربط" : "Reconnect")
-                                : (isAr ? "ربط" : "Connect")}
-                          </button>
+                                ? t("channels.reconnect")
+                                : t("channels.connect")}
+                          </SettingsButton>
                         )}
                       </div>
                     )}
@@ -308,63 +307,61 @@ export default function ChannelsView({ s }) {
 
                   {/* Manual credential form (Telegram, Webchat) */}
                   {editingId === channel.id && fields && (
-                    <form onSubmit={saveConnection} className="mt-3 grid gap-3 border-t border-border pt-3 sm:grid-cols-2" style={{ direction: isAr ? "rtl" : "ltr" }}>
+                    <form onSubmit={saveConnection} className="mt-3 grid gap-3 border-t border-[var(--st-border)] pt-3 sm:grid-cols-2" style={{ direction: isAr ? "rtl" : "ltr" }}>
                       {channel.id === "webchat" ? (
                         <div className="sm:col-span-2">
-                          <label htmlFor="webchat-public-key" className="mb-1.5 block text-[12px] font-medium text-foreground">
-                            {isAr ? "مفتاح ويدجت شات الموقع" : "Website chat widget key"}
-                          </label>
-                          <div className="flex gap-2">
-                            <input
-                              id="webchat-public-key"
-                              value={values.public_key || editing.publicKey || ""}
-                              readOnly
-                              dir="ltr"
-                              className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-3 font-mono text-[12px]"
-                            />
-                            <button type="button" onClick={() => copyValue(values.public_key || editing.publicKey, "webchat-form")} disabled={!values.public_key && !editing.publicKey} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 text-[12.5px] font-semibold text-foreground shadow-sm transition-colors hover:bg-surface hover:border-foreground/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50">
-                              <Copy className="h-3.5 w-3.5" />{copiedTarget === "webchat-form" ? (isAr ? "تم النسخ" : "Copied") : (isAr ? "نسخ" : "Copy")}
-                            </button>
-                          </div>
-                          <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
-                            {isAr ? "المفتاح العام لا يُعد سرًا. عند أول حفظ ينشئه الخادم، وبعدها انسخه من صف القناة." : "The public key is not a secret. The server creates it on first save; copy it from the channel row afterward."}
+                          <Field label={t("channels.webchatKey")} htmlFor="webchat-public-key">
+                            <div className="flex gap-2">
+                              <SettingsTextInput
+                                id="webchat-public-key"
+                                value={values.public_key || editing.publicKey || ""}
+                                readOnly
+                                dir="ltr"
+                                className="min-w-0 flex-1 font-mono text-[12px]"
+                              />
+                              <SettingsButton type="button" variant="secondary" size="sm" onClick={() => copyValue(values.public_key || editing.publicKey, "webchat-form")} disabled={!values.public_key && !editing.publicKey}>
+                                <Copy className="h-3.5 w-3.5" />{copiedTarget === "webchat-form" ? t("channels.copied") : t("channels.copy")}
+                              </SettingsButton>
+                            </div>
+                          </Field>
+                          <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--st-text-muted)]">
+                            {t("channels.webchatKey.desc")}
                           </p>
                         </div>
                       ) : fields.map((field) => (
-                        <label key={field.name} className="grid gap-1.5 text-[12px] font-medium text-foreground">
-                          {isAr ? field.label[0] : field.label[1]}
-                          <input
+                        <Field key={field.name} label={isAr ? field.label[0] : field.label[1]} htmlFor={field.name}>
+                          <SettingsTextInput
+                            id={field.name}
                             name={field.name}
                             type={field.type}
                             required
                             autoComplete="new-password"
                             value={values[field.name] || ""}
                             onChange={(event) => setValues((current) => ({ ...current, [field.name]: event.target.value }))}
-                            className="h-9 rounded-md border border-input bg-background px-3 text-[13px]"
                             dir="ltr"
                           />
-                        </label>
+                        </Field>
                       ))}
 
-                      <div className="flex items-start gap-2 text-[11px] leading-relaxed text-muted-foreground sm:col-span-2">
-                        <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                      <div className="flex items-start gap-2 text-[11px] leading-relaxed text-[var(--st-text-muted)] sm:col-span-2">
+                        <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--st-accent)]" />
                         <span>
                           {channel.id === "webchat"
                             ? (isAr ? "المفتاح العام فقط هو الذي يعود للمتصفح؛ أسرار مزودي القنوات لا تُقرأ من الـAPI." : "Only the public widget key is returned to the browser; provider secrets are not readable through the API.")
-                            : (isAr ? "لن تُعرض بيانات الاعتماد المحفوظة مرة أخرى. أدخل المجموعة كاملة عند إعادة الربط؛ الـBackend يخزّنها مشفّرة." : "Saved credentials are never returned to the browser. Re-enter the full set when reconnecting; the backend encrypts them at rest.")}
+                            : t("channels.credentialsNote")}
                         </span>
                       </div>
 
-                      {formError && <p role="alert" className="text-[12px] text-destructive sm:col-span-2">{formError}</p>}
+                      {formError && <SettingsNotice tone="error" className="sm:col-span-2">{formError}</SettingsNotice>}
 
                       <div className="flex justify-end gap-2 sm:col-span-2">
-                        <button type="button" onClick={closeConnection} disabled={saving} className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 text-[12.5px] font-semibold text-foreground shadow-sm transition-colors hover:bg-surface hover:border-foreground/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50">
-                          {isAr ? "إلغاء" : "Cancel"}
-                        </button>
-                        <button type="submit" disabled={saving} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-[12px] font-medium text-primary-foreground disabled:opacity-60">
+                        <SettingsButton type="button" variant="secondary" size="sm" onClick={closeConnection} disabled={saving}>
+                          {t("ls.cancel")}
+                        </SettingsButton>
+                        <SettingsButton type="submit" variant="primary" size="sm" disabled={saving}>
                           {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                          {saving ? (isAr ? "جارٍ الحفظ…" : "Saving…") : (isAr ? "حفظ وربط" : "Save and connect")}
-                        </button>
+                          {saving ? t("channels.saving") : t("channels.saveConnect")}
+                        </SettingsButton>
                       </div>
                     </form>
                   )}
@@ -374,10 +371,8 @@ export default function ChannelsView({ s }) {
           </div>
         )}
 
-        <p className="mt-3 border-t border-border pt-3 text-[11.5px] leading-relaxed text-muted-foreground">
-          {isAr
-            ? "يختبر الخادم بيانات الاعتماد قبل تفعيل القناة ويخزنها مشفّرة. يسجل Webhook تيليجرام تلقائيًا؛ أما واتساب وإنستجرام وماسنجر فتحتاج إعداد رابط الاستدعاء (Callback) وسرّ التطبيق (App Secret) ورمز التحقق (Verify Token) في Meta Developer Console والخادم. استقبال الرسائل حالة مستقلة ويعرض آخر Webhook موثّق وصل فعلًا."
-            : "The server verifies credentials before activation and encrypts them at rest. Telegram webhooks are registered automatically. WhatsApp, Instagram, and Messenger require a callback URL plus an app secret and verify token configured in Meta Developer Console and the backend. Reception is tracked separately and shows the last authenticated event."}
+        <p className="mt-3 border-t border-[var(--st-border)] pt-3 text-[11.5px] leading-relaxed text-[var(--st-text-muted)]">
+          {t("channels.footer")}
         </p>
       </SettingCard>
     </SettingsShell>

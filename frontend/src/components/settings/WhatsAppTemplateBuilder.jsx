@@ -13,6 +13,7 @@ import React, { useMemo, useState } from "react";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { SettingCard } from "@/components/settings/SettingsShell";
+import { Field, SettingsButton, SettingsNotice, SettingsTextInput, SettingsTextarea } from "@/components/settings/ui";
 import {
   BUTTON_TYPES,
   CATEGORIES,
@@ -90,21 +91,10 @@ const TEXT = {
 
 const label = (pair, lang) => (lang === "ar" ? pair[0] : pair[1]);
 
-const input =
-  "w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-[13px] outline-none focus:border-primary";
 const small = "text-[11.5px] text-muted-foreground";
 const err = "mt-0.5 text-[11.5px] text-destructive";
-
-function Field({ title, hint, error, children }) {
-  return (
-    <label className="block">
-      <span className="text-[12.5px] font-medium">{title}</span>
-      {children}
-      {hint && !error && <span className={`block ${small}`}>{hint}</span>}
-      {error && <span className={err}>{error}</span>}
-    </label>
-  );
-}
+const selectCls =
+  "w-full rounded-lg border border-[var(--st-border-strong)] bg-[var(--st-surface)] px-2.5 py-1.5 text-[13px] outline-none focus:border-[var(--st-accent)]";
 
 /** One set of buttons: the template's own, or a carousel card's. */
 function ButtonsEditor({ buttons, onChange, errors, prefix, lang, max }) {
@@ -143,9 +133,8 @@ function ButtonsEditor({ buttons, onChange, errors, prefix, lang, max }) {
             </div>
 
             {button.type !== "COPY_CODE" && (
-              <Field title={label(TEXT.buttonText, lang)} error={e(`${index}.text`)}>
-                <input
-                  className={input}
+              <Field label={label(TEXT.buttonText, lang)} error={e(`${index}.text`)}>
+                <SettingsTextInput width="full"
                   aria-label={label(TEXT.buttonText, lang)}
                   maxLength={LIMITS.buttonText + 1}
                   value={button.text}
@@ -156,18 +145,16 @@ function ButtonsEditor({ buttons, onChange, errors, prefix, lang, max }) {
 
             {button.type === "URL" && (
               <>
-                <Field title={label(TEXT.buttonUrl, lang)} error={e(`${index}.url`)}>
-                  <input
-                    className={input}
+                <Field label={label(TEXT.buttonUrl, lang)} error={e(`${index}.url`)}>
+                  <SettingsTextInput width="full"
                     aria-label={label(TEXT.buttonUrl, lang)}
                     value={button.url}
                     onChange={(ev) => set(index, { url: ev.target.value })}
                   />
                 </Field>
                 {variablesIn(button.url).length > 0 && (
-                  <Field title={label(TEXT.buttonExample, lang)} error={e(`${index}.example`)}>
-                    <input
-                      className={input}
+                  <Field label={label(TEXT.buttonExample, lang)} error={e(`${index}.example`)}>
+                    <SettingsTextInput width="full"
                       aria-label={label(TEXT.buttonExample, lang)}
                       value={button.example}
                       onChange={(ev) => set(index, { example: ev.target.value })}
@@ -178,9 +165,8 @@ function ButtonsEditor({ buttons, onChange, errors, prefix, lang, max }) {
             )}
 
             {button.type === "PHONE_NUMBER" && (
-              <Field title={label(TEXT.buttonPhone, lang)} error={e(`${index}.phone_number`)}>
-                <input
-                  className={input}
+              <Field label={label(TEXT.buttonPhone, lang)} error={e(`${index}.phone_number`)}>
+                <SettingsTextInput width="full"
                   aria-label={label(TEXT.buttonPhone, lang)}
                   value={button.phone_number}
                   onChange={(ev) => set(index, { phone_number: ev.target.value })}
@@ -189,9 +175,8 @@ function ButtonsEditor({ buttons, onChange, errors, prefix, lang, max }) {
             )}
 
             {button.type === "COPY_CODE" && (
-              <Field title={label(TEXT.buttonCode, lang)} error={e(`${index}.example`)}>
-                <input
-                  className={input}
+              <Field label={label(TEXT.buttonCode, lang)} error={e(`${index}.example`)}>
+                <SettingsTextInput width="full"
                   aria-label={label(TEXT.buttonCode, lang)}
                   maxLength={LIMITS.copyCodeExample}
                   value={button.example}
@@ -202,33 +187,30 @@ function ButtonsEditor({ buttons, onChange, errors, prefix, lang, max }) {
 
             {button.type === "FLOW" && (
               <div className="grid gap-1.5 sm:grid-cols-2">
-                <Field title={label(TEXT.flowId, lang)}>
-                  <input
-                    className={input}
+                <Field label={label(TEXT.flowId, lang)}>
+                  <SettingsTextInput width="full"
                     aria-label={label(TEXT.flowId, lang)}
                     value={button.flow_id}
                     onChange={(ev) => set(index, { flow_id: ev.target.value })}
                   />
                 </Field>
-                <Field title={label(TEXT.flowName, lang)}>
-                  <input
-                    className={input}
+                <Field label={label(TEXT.flowName, lang)}>
+                  <SettingsTextInput width="full"
                     aria-label={label(TEXT.flowName, lang)}
                     value={button.flow_name}
                     onChange={(ev) => set(index, { flow_name: ev.target.value })}
                   />
                 </Field>
-                <Field title={label(TEXT.flowJson, lang)} error={e(`${index}.flow`)}>
-                  <textarea
-                    className={`${input} h-16 font-mono`}
+                <Field label={label(TEXT.flowJson, lang)} error={e(`${index}.flow`)}>
+                  <SettingsTextarea className="h-16 font-mono"
                     aria-label={label(TEXT.flowJson, lang)}
                     value={button.flow_json}
                     onChange={(ev) => set(index, { flow_json: ev.target.value })}
                   />
                 </Field>
-                <Field title={label(TEXT.flowAction, lang)}>
+                <Field label={label(TEXT.flowAction, lang)}>
                   <select
-                    className={input}
+                    className={selectCls}
                     aria-label={label(TEXT.flowAction, lang)}
                     value={button.flow_action}
                     onChange={(ev) => set(index, { flow_action: ev.target.value })}
@@ -241,9 +223,8 @@ function ButtonsEditor({ buttons, onChange, errors, prefix, lang, max }) {
                   </select>
                 </Field>
                 {button.flow_action !== "data_exchange" && (
-                  <Field title={label(TEXT.flowScreen, lang)} error={e(`${index}.screen`)}>
-                    <input
-                      className={input}
+                  <Field label={label(TEXT.flowScreen, lang)} error={e(`${index}.screen`)}>
+                    <SettingsTextInput width="full"
                       aria-label={label(TEXT.flowScreen, lang)}
                       value={button.navigate_screen}
                       onChange={(ev) => set(index, { navigate_screen: ev.target.value })}
@@ -260,13 +241,14 @@ function ButtonsEditor({ buttons, onChange, errors, prefix, lang, max }) {
         );
       })}
       {buttons.length < max && (
-        <button
+        <SettingsButton
           type="button"
-          className="flex items-center gap-1 text-[12px] text-primary"
+          variant="ghost"
+          size="sm"
           onClick={() => onChange([...buttons, newButton()])}
         >
           <Plus className="h-3.5 w-3.5" /> {label(TEXT.addButton, lang)}
-        </button>
+        </SettingsButton>
       )}
     </div>
   );
@@ -360,17 +342,16 @@ export default function WhatsAppTemplateBuilder({ onCreate, onSubmit, lang: lang
             hint={label(TEXT.nameHint, lang)}
             error={errors.name}
           >
-            <input
-              className={input}
+            <SettingsTextInput width="full"
               aria-label={label(TEXT.name, lang)}
               value={draft.name}
               onChange={(e) => patch({ name: e.target.value })}
             />
           </Field>
           <div className="grid grid-cols-2 gap-2">
-            <Field title={label(TEXT.category, lang)} error={errors.category}>
+            <Field label={label(TEXT.category, lang)} error={errors.category}>
               <select
-                className={input}
+                className={selectCls}
                 aria-label={label(TEXT.category, lang)}
                 value={draft.category}
                 onChange={(e) => patch({ category: e.target.value })}
@@ -382,9 +363,8 @@ export default function WhatsAppTemplateBuilder({ onCreate, onSubmit, lang: lang
                 ))}
               </select>
             </Field>
-            <Field title={label(TEXT.language, lang)}>
-              <input
-                className={input}
+            <Field label={label(TEXT.language, lang)}>
+              <SettingsTextInput width="full"
                 aria-label={label(TEXT.language, lang)}
                 value={draft.language}
                 onChange={(e) => patch({ language: e.target.value })}
@@ -395,9 +375,8 @@ export default function WhatsAppTemplateBuilder({ onCreate, onSubmit, lang: lang
 
         {owns.has("headerText") && (
           <div className="grid gap-2 sm:grid-cols-2">
-            <Field title={label(TEXT.headerText, lang)} error={errors["header.text"]}>
-              <input
-                className={input}
+            <Field label={label(TEXT.headerText, lang)} error={errors["header.text"]}>
+              <SettingsTextInput width="full"
                 aria-label={label(TEXT.headerText, lang)}
                 maxLength={LIMITS.header + 1}
                 value={draft.headerText}
@@ -405,9 +384,8 @@ export default function WhatsAppTemplateBuilder({ onCreate, onSubmit, lang: lang
               />
             </Field>
             {headerVars > 0 && (
-              <Field title={label(TEXT.headerExample, lang)} error={errors["header.example"]}>
-                <input
-                  className={input}
+              <Field label={label(TEXT.headerExample, lang)} error={errors["header.example"]}>
+                <SettingsTextInput width="full"
                   aria-label={label(TEXT.headerExample, lang)}
                   value={draft.headerExample}
                   onChange={(e) => patch({ headerExample: e.target.value })}
@@ -419,9 +397,9 @@ export default function WhatsAppTemplateBuilder({ onCreate, onSubmit, lang: lang
 
         {owns.has("headerMedia") && (
           <div className="grid gap-2 sm:grid-cols-2">
-            <Field title={label(TEXT.headerFormat, lang)}>
+            <Field label={label(TEXT.headerFormat, lang)}>
               <select
-                className={input}
+                className={selectCls}
                 aria-label={label(TEXT.headerFormat, lang)}
                 value={draft.headerMedia.format}
                 onChange={(e) =>
@@ -440,8 +418,7 @@ export default function WhatsAppTemplateBuilder({ onCreate, onSubmit, lang: lang
               hint={label(TEXT.handleHint, lang)}
               error={errors["header.media"]}
             >
-              <input
-                className={input}
+              <SettingsTextInput width="full"
                 aria-label={label(TEXT.headerHandle, lang)}
                 value={draft.headerMedia.handle}
                 onChange={(e) =>
@@ -459,8 +436,7 @@ export default function WhatsAppTemplateBuilder({ onCreate, onSubmit, lang: lang
               hint={label(TEXT.bodyHint, lang)}
               error={errors.body}
             >
-              <textarea
-                className={`${input} h-24`}
+              <SettingsTextarea className="h-24"
                 aria-label={label(TEXT.body, lang)}
                 value={draft.body}
                 onChange={(e) => patch({ body: e.target.value })}
@@ -470,9 +446,10 @@ export default function WhatsAppTemplateBuilder({ onCreate, onSubmit, lang: lang
               <div>
                 <span className="text-[12.5px] font-medium">{label(TEXT.examples, lang)}</span>
                 {Array.from({ length: bodyVars }, (_, i) => (
-                  <input
+                  <SettingsTextInput
+                    width="full"
                     key={i}
-                    className={`${input} mt-1`}
+                    className="mt-1"
                     aria-label={`${label(TEXT.examples, lang)} ${i + 1}`}
                     placeholder={`{{${i + 1}}}`}
                     value={draft.bodyExamples[i] || ""}
@@ -490,9 +467,8 @@ export default function WhatsAppTemplateBuilder({ onCreate, onSubmit, lang: lang
         )}
 
         {owns.has("footer") && (
-          <Field title={label(TEXT.footer, lang)} error={errors.footer}>
-            <input
-              className={input}
+          <Field label={label(TEXT.footer, lang)} error={errors.footer}>
+            <SettingsTextInput width="full"
               aria-label={label(TEXT.footer, lang)}
               maxLength={LIMITS.footer + 1}
               value={draft.footer}
@@ -503,9 +479,8 @@ export default function WhatsAppTemplateBuilder({ onCreate, onSubmit, lang: lang
 
         {owns.has("offer") && (
           <div className="grid gap-2 sm:grid-cols-2">
-            <Field title={label(TEXT.offerText, lang)} error={errors["offer.text"]}>
-              <input
-                className={input}
+            <Field label={label(TEXT.offerText, lang)} error={errors["offer.text"]}>
+              <SettingsTextInput width="full"
                 aria-label={label(TEXT.offerText, lang)}
                 value={draft.offer.text}
                 onChange={(e) => patch({ offer: { ...draft.offer, text: e.target.value } })}
@@ -527,9 +502,9 @@ export default function WhatsAppTemplateBuilder({ onCreate, onSubmit, lang: lang
 
         {owns.has("otp") && (
           <div className="grid gap-2 sm:grid-cols-3">
-            <Field title={label(TEXT.otpType, lang)}>
+            <Field label={label(TEXT.otpType, lang)}>
               <select
-                className={input}
+                className={selectCls}
                 aria-label={label(TEXT.otpType, lang)}
                 value={draft.otp.otpType}
                 onChange={(e) => patch({ otp: { ...draft.otp, otpType: e.target.value } })}
@@ -541,9 +516,8 @@ export default function WhatsAppTemplateBuilder({ onCreate, onSubmit, lang: lang
                 ))}
               </select>
             </Field>
-            <Field title={label(TEXT.otpMinutes, lang)} error={errors["otp.minutes"]}>
-              <input
-                className={input}
+            <Field label={label(TEXT.otpMinutes, lang)} error={errors["otp.minutes"]}>
+              <SettingsTextInput width="full"
                 aria-label={label(TEXT.otpMinutes, lang)}
                 inputMode="numeric"
                 value={draft.otp.codeExpirationMinutes}
@@ -602,7 +576,7 @@ export default function WhatsAppTemplateBuilder({ onCreate, onSubmit, lang: lang
                 </div>
                 <div className="grid gap-1.5 sm:grid-cols-2">
                   <select
-                    className={input}
+                    className={selectCls}
                     aria-label={`${label(TEXT.headerFormat, lang)} #${index + 1}`}
                     value={card.headerMedia.format}
                     onChange={(e) =>
@@ -618,8 +592,7 @@ export default function WhatsAppTemplateBuilder({ onCreate, onSubmit, lang: lang
                     ))}
                   </select>
                   <div>
-                    <input
-                      className={input}
+                    <SettingsTextInput width="full"
                       aria-label={`${label(TEXT.headerHandle, lang)} #${index + 1}`}
                       value={card.headerMedia.handle}
                       onChange={(e) =>
@@ -633,8 +606,7 @@ export default function WhatsAppTemplateBuilder({ onCreate, onSubmit, lang: lang
                     )}
                   </div>
                 </div>
-                <textarea
-                  className={`${input} h-14`}
+                <SettingsTextarea className="h-14"
                   aria-label={`${label(TEXT.cardBody, lang)} #${index + 1}`}
                   value={card.body}
                   onChange={(e) => setCard(index, { body: e.target.value })}
@@ -653,13 +625,14 @@ export default function WhatsAppTemplateBuilder({ onCreate, onSubmit, lang: lang
               </div>
             ))}
             {draft.carousel.length < LIMITS.carouselMax && (
-              <button
+              <SettingsButton
                 type="button"
-                className="flex items-center gap-1 text-[12px] text-primary"
+                variant="ghost"
+                size="sm"
                 onClick={() => patch({ carousel: [...draft.carousel, newCard()] })}
               >
                 <Plus className="h-3.5 w-3.5" /> {label(TEXT.addCard, lang)}
-              </button>
+              </SettingsButton>
             )}
           </div>
         )}
@@ -689,26 +662,24 @@ export default function WhatsAppTemplateBuilder({ onCreate, onSubmit, lang: lang
           </pre>
         </div>
 
-        {failure && (
-          <p role="alert" className="text-[12.5px] text-destructive">
-            {failure}
-          </p>
-        )}
-        {notice && <p className="text-[12.5px] text-emerald-600">{notice}</p>}
+        {failure && <SettingsNotice tone="error">{failure}</SettingsNotice>}
+        {notice && <SettingsNotice tone="success">{notice}</SettingsNotice>}
 
         <div className="flex flex-wrap gap-2">
-          <button
+          <SettingsButton
             type="button"
+            variant="secondary"
+            size="sm"
             disabled={Boolean(busy)}
-            className="rounded-lg border border-border px-3 py-1.5 text-[12.5px] disabled:opacity-50"
             onClick={() => save(false)}
           >
             {busy === "draft" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : label(TEXT.saveDraft, lang)}
-          </button>
-          <button
+          </SettingsButton>
+          <SettingsButton
             type="button"
+            variant="primary"
+            size="sm"
             disabled={Boolean(busy)}
-            className="rounded-lg bg-primary px-3 py-1.5 text-[12.5px] text-primary-foreground disabled:opacity-50"
             onClick={() => save(true)}
           >
             {busy === "submit" ? (
@@ -716,7 +687,7 @@ export default function WhatsAppTemplateBuilder({ onCreate, onSubmit, lang: lang
             ) : (
               label(TEXT.saveSubmit, lang)
             )}
-          </button>
+          </SettingsButton>
         </div>
       </div>
     </SettingCard>

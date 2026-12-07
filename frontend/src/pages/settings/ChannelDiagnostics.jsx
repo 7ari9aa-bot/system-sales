@@ -6,8 +6,8 @@ import { capabilityLabel, sortCapabilities, stateLabel } from "@/lib/capabilityS
 const META_CHANNELS = new Set(["messenger", "facebook", "instagram", "whatsapp"]);
 
 const TONE = {
-  ok: "text-emerald-700",
-  warning: "text-amber-700",
+  ok: "text-[var(--st-success)]",
+  warning: "text-[var(--st-warning)]",
   error: "text-destructive",
   unknown: "text-muted-foreground",
 };
@@ -121,7 +121,7 @@ export function CapabilityList({ capabilities, isAr }) {
       <ul className="space-y-1.5">
         {list.map((capability) => (
           <li key={capability.key} data-capability={capability.key} data-state={capability.state} className="text-[12px]">
-            <div className={capability.state === "available" ? "text-emerald-700" : capability.state === "not_implemented" ? "text-muted-foreground" : "text-amber-700"}>
+            <div className={capability.state === "available" ? "text-[var(--st-success)]" : capability.state === "not_implemented" ? "text-muted-foreground" : "text-[var(--st-warning)]"}>
               <span aria-hidden="true" className="w-3 shrink-0 text-center font-semibold">{capability.state === "available" ? "✓" : "!"}</span>
               <span className="font-medium">{capabilityLabel(capability.key, isAr)}</span>
               <span className="text-foreground"> — {stateLabel(capability.state, isAr)}</span>
