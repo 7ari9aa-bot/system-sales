@@ -2092,7 +2092,6 @@ export default {
   "settings.channels.pages.telegram.title": "تيليجرام",
   "settings.channels.pages.webchat.title": "دردشة الموقع",
   "settings.channels.subtitle": "كل قناة واتصالها وحالته، ومزامنة البيانات التي تأتي منها.",
-  "settings.notifications.subtitle": "قنوات الإشعارات وقواعدها وساعات الهدوء — ما الذي يصلك، وأين يصل، ومتى.",
   "settings.access.checking": "جارٍ التحقق من صلاحيتك…",
   "settings.access.denied.title": "غير مسموح لك بهذا القسم",
   "settings.access.denied.body": "دورك في هذه المساحة لا يتضمن صلاحية إعدادات. وإن كنت تحتاج رؤيته، اطلبه من مالك الحساب أو المدير.",

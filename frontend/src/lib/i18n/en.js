@@ -2092,7 +2092,6 @@ export default {
   "settings.channels.pages.telegram.title": "Telegram",
   "settings.channels.pages.webchat.title": "Website chat",
   "settings.channels.subtitle": "Every channel, its connection and state, and the data that arrives from it.",
-  "settings.notifications.subtitle": "Notification channels, rules and quiet hours — what reaches you, where it arrives, and when.",
   "settings.access.checking": "Checking your access…",
   "settings.access.denied.title": "You do not have this section",
   "settings.access.denied.body": "Your role in this workspace has no settings permission. If you need it, ask the account owner or a manager.",
