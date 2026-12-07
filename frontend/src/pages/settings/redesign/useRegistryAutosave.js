@@ -1,0 +1,115 @@
+/**
+ * The redesign's registry autosave.
+ *
+ * Every toggle/select on the new pages writes its key the moment it moves
+ * (autosave, quiet "✓ تم الحفظ") through the existing POST /settings/bulk —
+ * the same endpoint the registry pages already save through. No approval-
+ * gated keys live here (billing.auto_renew and friends need a change
+ * request, so they are not on the new pages at all), and no dead keys
+ * (brand_color / default_language / fiscal_year_start_month have no reader).
+ */
+import React from "react";
+import { api } from "@/lib/api";
+
+/** The registry keys the redesign pages write. Kept in one place so a new
+ * control cannot silently add a key without a backend reader. */
+export const REDESIGN_REGISTRY_KEYS = Object.freeze([
+  "notifications.low_stock_alert",
+  "notifications.order_received",
+  "notifications.digest_mode",
+  "notifications.email_enabled",
+  "notifications.push_enabled",
+  "inventory.low_stock_threshold",
+  "team.session_timeout_minutes",
+  "print.barcode_format",
+  "catalog.barcode_auto_generate",
+  "einvoice.eta_enabled",
+  "einvoice.prices_include_vat",
+  "einvoice.vat_category",
+  "einvoice.default_payment_method",
+  "einvoice.split_payment_rule",
+  "einvoice.unit_code",
+  "einvoice.delivery_mode",
+  "einvoice.warn_hours_before_deadline",
+]);
+
+/** Flatten a /settings/effective answer ({key: {value}}) to plain values. */
+export function effectiveValues(eff) {
+  const out = {};
+  for (const [key, resolved] of Object.entries(eff || {})) {
+    out[key] = resolved?.value;
+  }
+  return out;
+}
+
+/** Write one key now. The caller reports the outcome; a failure is thrown,
+ * never swallowed into a fake "saved". */
+export async function saveRegistryKey(apiFn, key, value) {
+  await apiFn("/settings/bulk", {
+    method: "POST",
+    body: { scope: "tenant", settings: { [key]: value } },
+  });
+}
+
+/**
+ * Load the effective values for `keys` and save one key at a time.
+ * Returns { values, loading, error, savedKey, saveKey, setLocal }.
+ * `saveKey` writes through the bulk endpoint and only then updates the
+ * local value, so the screen never shows a value the server refused.
+ */
+export function useRegistryAutosave(keys) {
+  // Memoize on the joined string: callers pass inline array literals, and
+  // re-loading the effective values on every render would loop forever.
+  const keyString = (keys || []).join(",");
+  const keyList = React.useMemo(
+    () => [...new Set(keyString.split(",").filter(Boolean))],
+    [keyString]
+  );
+  const [values, setValues] = React.useState({});
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState("");
+  const [savedKey, setSavedKey] = React.useState("");
+  const [savingKey, setSavingKey] = React.useState("");
+
+  React.useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    api(`/settings/effective?keys=${keyList.join(",")}`)
+      .then((eff) => {
+        if (alive) {
+          setValues(effectiveValues(eff));
+          setLoading(false);
+        }
+      })
+      .catch((err) => {
+        if (alive) {
+          setError(err?.message || "");
+          setLoading(false);
+        }
+      });
+    return () => {
+      alive = false;
+    };
+  }, [keyList]);
+
+  const saveKey = React.useCallback(async (key, value) => {
+    setSavingKey(key);
+    setError("");
+    try {
+      await saveRegistryKey(api, key, value);
+      setValues((prev) => ({ ...prev, [key]: value }));
+      setSavedKey(key);
+    } catch (err) {
+      setError(err?.message || "");
+      throw err;
+    } finally {
+      setSavingKey("");
+    }
+  }, []);
+
+  const setLocal = React.useCallback((key, value) => {
+    setValues((prev) => ({ ...prev, [key]: value }));
+  }, []);
+
+  return { values, loading, error, savedKey, savingKey, saveKey, setLocal };
+}
