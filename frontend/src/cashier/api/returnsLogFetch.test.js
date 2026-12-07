@@ -22,6 +22,6 @@ describe("fetchReturnsLog (real posApi)", () => {
     const rows = await fetchReturnsLog();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ number: "POS-RET-1", invoiceNumber: "POS-1", saleReceiptId: "s1", sessionId: "A", amount: 50, qty: 1 });
-    expect(api).toHaveBeenCalledWith("/pos/sessions");
+    expect(api).toHaveBeenCalledWith("/pos/sessions", { headers: {} });
   });
 });
