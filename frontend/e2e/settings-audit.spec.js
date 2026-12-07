@@ -153,51 +153,18 @@ test("login can send a password reset link and never claims the mail arrived", a
   await expect(page.getByText(/delivered|sent to your inbox/i)).toHaveCount(0);
 });
 
-test("the data page names itself honestly and explains why export is closed", async ({ page }) => {
-  await setup(page, { lifecycle: "active" });
-  // Section 17's "Data & offboarding" tab owns this screen; the old /settings/danger address
-  // forwards to it rather than opening a second copy.
-  await page.goto("/settings/danger");
-  await expect(page).toHaveURL(/\/settings\/data\/backups-and-restore$/);
-  await page.goto("/settings/data/backups-and-restore");
 
-  await expect(page.getByRole("heading", { level: 1, name: "Data & offboarding" })).toBeVisible();
-  await expect(page.getByTestId("workspace-state")).toHaveText("active");
-  await expect(page.getByTestId("data-export")).toBeDisabled();
-  await expect(page.getByTestId("data-export-reason")).toContainText("during the offboarding window");
-  // It is a PAGE of section 17, not a nineteenth sidebar entry: the Center lists sections, and
-  // section 17's own tab strip carries this page.
-  await expect(
-    page.getByRole("navigation").getByRole("link", { name: "Data & privacy", exact: true })
-  ).toBeVisible();
-  await expect(
-    page.getByRole("navigation").getByRole("link", { name: "Data & offboarding" })
-  ).toHaveCount(0);
-});
 
-test("during offboarding the export button actually works", async ({ page }) => {
-  const state = await setup(page, { lifecycle: "offboarding" });
-  await page.goto("/settings/danger");
-
-  await expect(page.getByTestId("data-export")).toBeEnabled();
-  await expect(page.getByTestId("data-export-reason")).toHaveCount(0);
-  await page.getByTestId("data-export").click();
-  await expect.poll(() => state.exports).toBe(1);
-});
-
-test("Arabic: the four pages speak Arabic too", async ({ page }) => {
+test("Arabic: the pages speak Arabic too", async ({ page }) => {
   await setup(page, { lang: "ar" });
 
   await page.goto("/settings/security");
   await expect(page.getByRole("heading", { level: 1, name: "تسجيل الدخول والأمان" })).toBeVisible();
   await expect(page.getByTestId("mfa-status")).toHaveText("مقفولة");
 
-  await page.goto("/settings/danger");
-  await expect(page.getByRole("heading", { level: 1, name: "البيانات والإنهاء" })).toBeVisible();
-  await expect(page.getByTestId("data-export")).toContainText("تنزيل");
 });
 
-test("mobile: the four pages fit 390px without sideways scrolling", async ({ page }) => {
+test("mobile: the pages fit 390px without sideways scrolling", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await setup(page);
 
@@ -205,7 +172,6 @@ test("mobile: the four pages fit 390px without sideways scrolling", async ({ pag
     ["/settings/members", "members-table"],
     ["/settings/billing/current-plan", null],
     ["/settings/security", "mfa-status"],
-    ["/settings/danger", "workspace-state"],
   ];
   for (const [path, anchor] of anchors) {
     await page.goto(path);

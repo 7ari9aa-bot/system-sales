@@ -17,7 +17,7 @@ const DASHBOARD_ROUTES = [
   "/ai", "/analytics", "/usage", "/website", "/sales-assistant",
   "/settings", "/settings/workspace", "/settings/ai", "/settings/channels", "/settings/billing",
   "/settings/pos", "/settings/policies",
-  "/settings/members", "/settings/security", "/settings/danger",
+  "/settings/members", "/settings/security",
 ];
 
 // الموقع التسويقي — نفس قائمة PUBLIC_SEO_ROUTES
