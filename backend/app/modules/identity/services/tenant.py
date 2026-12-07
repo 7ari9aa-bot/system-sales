@@ -594,4 +594,33 @@ class TenantService:
             )
         invitation.status = "accepted"
         invitation.accepted_at = _now()
+        # Gap 11: the member joined — the owners' bell records it, in plain
+        # Arabic, with the person's name. The notification is written here,
+        # in the same transaction as the membership, so the join and the bell
+        # commit (or roll back) together. Boundary note: this adds an
+        # identity -> notifications edge, inside the already-merged
+        # commerce component (measured on this base) — it creates no new
+        # cycle and no new component.
+        from app.modules.notifications.service import NotificationService
+
+        await NotificationService.notify_roles(
+            session,
+            tenant_id=invitation.tenant_id,
+            roles=("owner",),
+            kind="member_joined",
+            title=f"New member joined: {full_name}",
+            title_ar=f"انضم عضو جديد: {full_name}",
+            body=f"{full_name} accepted the invitation and joined the team.",
+            body_ar=(
+                f"انضم {full_name} إلى الفريق بعد قبول الدعوة. "
+                "تأكد من أن لديه الصلاحيات التي يحتاجها."
+            ),
+            payload={
+                "user_id": str(user.id),
+                "full_name": full_name,
+                "email": user.email,
+                "invitation_id": str(invitation.id),
+            },
+            dedup_key=f"member_joined:{invitation.id}",
+        )
         return user, invitation

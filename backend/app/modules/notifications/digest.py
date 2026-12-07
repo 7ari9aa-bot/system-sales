@@ -125,16 +125,19 @@ class NotificationAggregator:
         # existed, so any preference row made this raise AttributeError. Whether a
         # non-critical notification is digested stays a WORKSPACE rule
         # (``notifications.digest_mode``) — the person controls the channels and the
-        # quiet hours, the workspace controls the batching.
+        # quiet hours, the workspace controls the batching. The mode is read for
+        # EVERY caller, not only when no preference row exists: a person who has
+        # opened the settings screen once must not silently lose the workspace's
+        # digest mode (that was the old bug — the check below used to sit
+        # behind ``if pref is None``).
 
-        # Tenant-level digest mode fallback (notifications.digest_mode).
+        # Tenant-level digest mode (notifications.digest_mode).
         # Read via app.core.settings_read (no import cycle with settings).
-        if pref is None:
-            from app.core.settings_read import resolve_setting
+        from app.core.settings_read import resolve_setting
 
-            mode = await resolve_setting(session, tenant_id, "notifications.digest_mode")
-            if mode and mode != "realtime":
-                return False
+        mode = await resolve_setting(session, tenant_id, "notifications.digest_mode")
+        if mode and mode != "realtime":
+            return False
 
         return True
 

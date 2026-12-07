@@ -6,18 +6,26 @@ Notification infrastructure: per-user notifications and digest aggregation (spec
 
 - `digest.py`
 - `models.py`
+- `push_tokens.py`
+- `providers.py`
 - `router.py`
 - `schemas.py`
 - `service.py`
 
 ## HTTP
 
-7 endpoints. Route prefixes: `/notifications`. Registered in `app/main.py`.
+9 endpoints. Route prefixes: `/notifications`. Registered in `app/main.py`.
+
+Push device tokens: `POST /notifications/push-tokens` and
+`DELETE /notifications/push-tokens` — the `push_device_tokens` table does
+not exist yet, so registration answers 503 until its migration lands (see
+`push_tokens.PUSH_TOKENS_MIGRATION_SPEC`).
 
 ## Tables
 
 - `notification_digests`
 - `notification_preferences`
+- `push_device_tokens` (planned — migration not written yet; see `push_tokens.py`)
 
 ## Depends on
 

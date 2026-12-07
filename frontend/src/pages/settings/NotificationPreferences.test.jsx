@@ -44,6 +44,7 @@ function baseStoreState(values) {
     sources: {},
     setValue: vi.fn(),
     save: vi.fn(),
+    reload: vi.fn(),
     saving: false,
     dirty: true,
     loading: false,

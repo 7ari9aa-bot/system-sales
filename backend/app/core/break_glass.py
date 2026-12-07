@@ -213,9 +213,15 @@ async def break_glass(
                 admin_id,
                 kind="break_glass",
                 title="Break-glass access invoked",
+                title_ar="تم استخدام وصول الطوارئ (break-glass)",
                 body=(
                     f"User {user_id} invoked break-glass for {action} "
                     f"on {resource_type}/{resource_id}. Reason: {reason}"
+                ),
+                body_ar=(
+                    f"استخدم المستخدم {user_id} وصول الطوارئ لتنفيذ {action} "
+                    f"على {resource_type}/{resource_id}. السبب: {reason} "
+                    "راجع سجل التدقيق فوراً."
                 ),
                 action_url=None,
                 payload={

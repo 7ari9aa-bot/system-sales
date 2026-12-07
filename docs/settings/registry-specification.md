@@ -1,6 +1,6 @@
 # Settings Registry Specification
 
-> Source of truth: `backend/app/modules/settings/registry.py` — 135 settings.
+> Source of truth: `backend/app/modules/settings/registry.py` — 140 settings.
 > This document is **generated** from the code by `backend/scripts/dev/gen_registry_spec.py`.
 > If the code and this table disagree, the code wins; run the script to regenerate.
 
@@ -42,14 +42,14 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 | `business.setup_state` | enum | `done` | TENANT | normal | validated | — | — | ✅ | done, not_started, skipped | all |
 | `reports.managers_see_profit` | bool | true | TENANT | normal | validated | — | — | ✅ | — | all |
 | `business.terms_accepted_at` | string | `""` | TENANT | normal | validated | — | — | ✅ | — | all |
-| `capability.variant_matrix` | bool | false | TENANT, WORKSPACE | normal | validated | — | — | — | — | all |
-| `capability.lot_expiry` | bool | false | TENANT, WORKSPACE | normal | validated | — | — | — | — | all |
-| `capability.fefo_picking` | bool | false | TENANT, WORKSPACE | normal | validated | — | — | — | — | all |
-| `capability.prescription_required` | bool | false | TENANT, WORKSPACE | normal | validated | — | — | — | — | all |
-| `capability.modifiers` | bool | false | TENANT, WORKSPACE | normal | validated | — | — | — | — | all |
-| `capability.recipe_bom` | bool | false | TENANT, WORKSPACE | normal | validated | — | — | — | — | all |
-| `capability.serial_tracking` | bool | false | TENANT, WORKSPACE | normal | validated | — | — | — | — | all |
-| `capability.weight_scale` | bool | false | TENANT, WORKSPACE | normal | validated | — | — | — | — | all |
+| `capability.variant_matrix` | bool | false | TENANT, WORKSPACE | normal | validated | — | — | ✅ | — | all |
+| `capability.lot_expiry` | bool | false | TENANT, WORKSPACE | normal | validated | — | — | ✅ | — | all |
+| `capability.fefo_picking` | bool | false | TENANT, WORKSPACE | normal | validated | — | — | ✅ | — | all |
+| `capability.prescription_required` | bool | false | TENANT, WORKSPACE | normal | validated | — | — | ✅ | — | all |
+| `capability.modifiers` | bool | false | TENANT, WORKSPACE | normal | validated | — | — | ✅ | — | all |
+| `capability.recipe_bom` | bool | false | TENANT, WORKSPACE | normal | validated | — | — | ✅ | — | all |
+| `capability.serial_tracking` | bool | false | TENANT, WORKSPACE | normal | validated | — | — | ✅ | — | all |
+| `capability.weight_scale` | bool | false | TENANT, WORKSPACE | normal | validated | — | — | ✅ | — | all |
 
 ## POS / Cashier (17 settings)
 
@@ -64,7 +64,7 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 | `pos.return_restock_default` | bool | true | TENANT, BRANCH | normal | validated | — | — | ✅ | — | all |
 | `pos.refund_cash_only` | bool | false | TENANT, BRANCH | normal | validated | — | — | ✅ | — | all |
 | `pos.return_reasons` | list | `[size, defect, changed_mind, wrong_item]` | TENANT | normal | validated | — | — | ✅ | — | all |
-| `pos.take_payments` | bool | false | TENANT, BRANCH, POS_PROFILE | normal | validated | — | — | ✅ | — | retail |
+| `pos.take_payments` | bool | true | TENANT, BRANCH, POS_PROFILE | normal | validated | — | — | ✅ | — | retail |
 | `pos.allow_record_only_sales` | bool | false | TENANT, BRANCH, POS_PROFILE | normal | validated | — | — | ✅ | — | retail |
 | `pos.payment_methods` | list | `[]` | TENANT, BRANCH, POS_PROFILE | normal | validated | — | — | ✅ | — | retail |
 | `pos.settle_payment_methods` | bool | false | TENANT, BRANCH, POS_PROFILE | normal | validated | — | — | ✅ | — | retail |
@@ -111,10 +111,10 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 | `inventory.track_locations` | bool | false | TENANT, WAREHOUSE | normal | validated | — | — | ✅ | — | retail, fnb, wholesale |
 | `inventory.show_warehouse_transfers` | bool | true | TENANT | normal | validated | — | — | ✅ | — | all |
 | `inventory.show_channel_allocation` | bool | true | TENANT | normal | validated | — | — | ✅ | — | all |
-| `inventory.show_units_of_measure` | bool | true | TENANT | normal | validated | — | — | ✅ | — | all |
 | `inventory.quality_check_on_receipt` | bool | false | TENANT, WAREHOUSE | normal | validated | — | — | ✅ | — | retail, fnb, wholesale |
 | `inventory.stocktake_approval_required` | bool | true | TENANT, WAREHOUSE | normal | validated | — | — | ✅ | — | retail, fnb, wholesale |
 | `inventory.safety_stock_default` | number | 0 | TENANT, WAREHOUSE | normal | validated | 0 | 1000000 | ✅ | — | retail, fnb, wholesale |
+| `inventory.low_stock_threshold` | number | 2 | TENANT | normal | validated | 0 | 10000 | ✅ | — | all |
 
 ## Purchasing (5 settings)
 
@@ -126,12 +126,11 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 | `purchasing.allow_over_receipt` | bool | false | TENANT | normal | validated | — | — | ✅ | — | retail, fnb, wholesale |
 | `purchasing.centralized` | bool | false | TENANT | normal | validated | — | — | ✅ | — | all |
 
-## Orders (3 settings)
+## Orders (2 settings)
 
 | Key | Type | Default | Scopes | Sens. | Apply | Min | Max | Enforced | Allowed | Segments |
 |---|---|---|---|---|---|---|---|---|---|---|
 | `orders.reserve_on` | enum | `create` | TENANT | normal | validated | — | — | ✅ | create, confirm | all |
-| `orders.allow_backorder` | bool | false | TENANT, CHANNEL | normal | validated | — | — | ✅ | — | retail, fnb, wholesale |
 | `orders.deduct_stock_on` | enum | `confirm` | TENANT | normal | validated | — | — | ✅ | confirm, ship, deliver | all |
 
 ## Pricing (7 settings)
@@ -157,9 +156,9 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 | `print.copies` | number | 1 | TENANT, REGISTER | normal | validated | 1 | 5 | ✅ | — | all |
 | `print.show_tax_detail` | bool | true | TENANT | normal | validated | — | — | ✅ | — | all |
 | `print.barcode_format` | enum | `code128` | TENANT | normal | validated | — | — | ✅ | code128, ean13, upc_a, qr | all |
-| `print.invoice_prefix` | string | `INV` | TENANT, BRANCH | normal | validated | — | — | ✅ | — | all |
+| `print.invoice_prefix` | string | `POS` | TENANT, BRANCH | normal | validated | — | — | ✅ | — | all |
 
-## Notifications (7 settings)
+## Notifications (12 settings)
 
 | Key | Type | Default | Scopes | Sens. | Apply | Min | Max | Enforced | Allowed | Segments |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -170,8 +169,13 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 | `notifications.digest_mode` | enum | `realtime` | TENANT | normal | validated | — | — | ✅ | realtime, hourly, daily | all |
 | `notifications.email_enabled` | bool | false | TENANT | normal | validated | — | — | ✅ | — | all |
 | `notifications.push_enabled` | bool | true | TENANT | normal | validated | — | — | ✅ | — | all |
+| `notifications.sound.whatsapp` | string | `whatsapp-bubble` | TENANT, USER | normal | validated | — | — | — | — | all |
+| `notifications.sound.messenger` | string | `messenger-ding` | TENANT, USER | normal | validated | — | — | — | — | all |
+| `notifications.sound.instagram` | string | `instagram-ping` | TENANT, USER | normal | validated | — | — | — | — | all |
+| `notifications.sound.enabled` | bool | true | TENANT, USER | normal | validated | — | — | — | — | all |
+| `notifications.sound.repeat_urgent` | bool | false | TENANT, USER | normal | validated | — | — | — | — | all |
 
-## Customer AI Agent (8 settings)
+## Customer AI Agent (7 settings)
 
 | Key | Type | Default | Scopes | Sens. | Apply | Min | Max | Enforced | Allowed | Segments |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -192,15 +196,22 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 | `analytics_agent.include_branches` | list | `[]` | TENANT | normal | validated | — | — | ✅ | — | all |
 | `analytics_agent.min_confidence` | number | 0.7 | TENANT | normal | validated | 0.0 | 1.0 | ✅ | — | all |
 
+## Voice (2 settings)
+
+| Key | Type | Default | Scopes | Sens. | Apply | Min | Max | Enforced | Allowed | Segments |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `voice.recording_mode` | enum | `off` | TENANT | normal | validated | — | — | ✅ | off, with_notice, with_consent | all |
+| `voice.transcript_retention_days` | number | 30 | TENANT | normal | validated | 0 | 365 | ✅ | — | all |
+
 ## Organization (5 settings)
 
 | Key | Type | Default | Scopes | Sens. | Apply | Min | Max | Enforced | Allowed | Segments |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `organization.fiscal_year_start_month` | number | 1 | TENANT | normal | validated | 1 | 12 | ✅ | — | all |
+| `organization.fiscal_year_start_month` | number | 1 | TENANT, WORKSPACE | normal | validated | 1 | 12 | ✅ | — | all |
 | `organization.multi_branch` | bool | false | TENANT | normal | validated | — | — | ✅ | — | all |
 | `organization.max_branches` | number | 0 | TENANT | normal | validated | 0 | 1000 | ✅ | — | all |
-| `organization.default_language` | enum | `ar` | TENANT | normal | validated | — | — | ✅ | ar, en | all |
-| `organization.brand_color` | string | `""` | TENANT | normal | validated | — | — | ✅ | — | all |
+| `organization.default_language` | enum | `ar` | TENANT, WORKSPACE | normal | validated | — | — | ✅ | ar, en | all |
+| `organization.brand_color` | string | `""` | TENANT, WORKSPACE | normal | validated | — | — | ✅ | — | all |
 
 ## Branch (4 settings)
 
@@ -211,12 +222,13 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 | `branch.notify_manager_on_variance` | bool | true | TENANT, BRANCH | normal | validated | — | — | ✅ | — | all |
 | `branch.allow_independent_purchasing` | bool | false | TENANT, BRANCH | normal | validated | — | — | ✅ | — | all |
 
-## Catalog (5 settings)
+## Catalog (6 settings)
 
 | Key | Type | Default | Scopes | Sens. | Apply | Min | Max | Enforced | Allowed | Segments |
 |---|---|---|---|---|---|---|---|---|---|---|
 | `catalog.sku_format` | string | `{category}-{number}` | TENANT | normal | validated | — | — | ✅ | — | all |
 | `catalog.barcode_auto_generate` | bool | false | TENANT | normal | validated | — | — | ✅ | — | all |
+| `catalog.size_system` | enum | `EU` | TENANT | normal | validated | — | — | ✅ | EU, US, UK | all |
 | `catalog.default_tax_rate` | number | 0 | TENANT | normal | validated | 0 | 100 | ✅ | — | all |
 | `catalog.show_out_of_stock` | bool | true | TENANT | normal | validated | — | — | ✅ | — | all |
 | `catalog.max_variants_per_product` | number | 100 | TENANT | normal | validated | 1 | 10000 | ✅ | — | all |
@@ -225,7 +237,7 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 
 | Key | Type | Default | Scopes | Sens. | Apply | Min | Max | Enforced | Allowed | Segments |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `team.default_role` | enum | `cashier` | TENANT | normal | validated | — | — | ✅ | cashier, manager, admin | all |
+| `team.default_role` | enum | `cashier` | TENANT | normal | validated | — | — | ✅ | cashier, staff, manager | all |
 | `team.require_2fa` | bool | false | TENANT | sensitive | validated | — | — | ✅ | — | all |
 | `team.session_timeout_minutes` | number | 0 | TENANT | normal | validated | 0 | 10080 | ✅ | — | all |
 | `team.allow_member_invites` | bool | true | TENANT | normal | validated | — | — | ✅ | — | all |
@@ -245,11 +257,6 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 |---|---|---|---|---|---|---|---|---|---|---|
 | `billing.auto_renew` | bool | false | TENANT | sensitive | approval_required | — | — | ✅ | — | all |
 | `billing.notify_before_renewal_days` | number | 7 | TENANT | sensitive | approval_required | 0 | 30 | ✅ | — | all |
-
-> Phase 2 removed `billing.currency` (and `customer_agent.dialect` above): both were
-> second copies of a value another store already owns — `tenants.currency` for money,
-> `tenants.dialect` for speech — and the copies drifted. The trial-expiry service reads
-> the currency from the tenant column now.
 
 ---
 

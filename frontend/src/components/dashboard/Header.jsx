@@ -1,12 +1,18 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { Search, Bell, CircleHelp, Menu, BookOpen, LifeBuoy, Keyboard, Settings2 } from "lucide-react";
-import { api, apiCached } from "@/lib/api";
+import { api } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
 import { useI18n, useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import TokenIndicator from "@/components/dashboard/TokenIndicator";
 import GlobalSearch from "@/components/dashboard/GlobalSearch";
+import { useToast } from "@/components/ui/use-toast";
+import { openNotificationStream } from "@/lib/notificationStream";
+import { startNotificationPush } from "@/lib/realtimeNotifications";
+import { startQuietRefresh, browserWorld } from "@/lib/quietRefresh";
+import { useNotificationSounds } from "@/hooks/useNotificationSounds";
+import { URGENT_KINDS, diffNewNotifications } from "@/lib/notificationSounds";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -34,22 +40,80 @@ export default function Header({ onMenu }) {
   const { lang } = useI18n();
   const isAr = lang === "ar";
   const { user } = useAuth();
+  const { toast } = useToast();
+  const sounds = useNotificationSounds();
   const [searchOpen, setSearchOpen] = useState(false);
 
-  // إشعارات حقيقية من /notifications
+  // إشعارات حقيقية من /notifications — live, not load-once.
+  //
+  // The bell used to load once on mount: a notification that landed while the
+  // dashboard was open stayed invisible until a refresh. Now the dashboard
+  // subscribes to the `notification.events` stream (the same SSE the realtime
+  // router already publishes; the only consumer until now was Facebook
+  // comments) and a quiet look every 60s stays as the backstop, so a dropped
+  // stream costs a little delay and never a missing notification. A frame is
+  // only a trigger — the bell re-reads its own rows, so it never trusts a
+  // frame's content. The live reload reads fresh (plain `api`, not the 15s
+  // cache) or the arrival would sit behind a stale cache entry.
   const [notifications, setNotifications] = useState(null);
   const [unreadCount, setUnreadCount] = useState(null);
   const [notificationError, setNotificationError] = useState("");
   const [updatingNotifications, setUpdatingNotifications] = useState(false);
-  const loadNotifications = useCallback(async () => {
-    setNotificationError("");
-    const [listResult, countResult] = await Promise.allSettled([
-      apiCached("/notifications?limit=50", { ttlMs: 15_000 }),
-      apiCached("/notifications/unread-count", { ttlMs: 15_000 }),
+  const [summary, setSummary] = useState(null);
+  const [digest, setDigest] = useState(null);
+  const [kindFilter, setKindFilter] = useState("all");
+  // Rows the bell has already announced. The first load announces nothing —
+  // old rows must not toast — and a row is announced once, even if the SSE
+  // reload and the quiet look both see it.
+  const prevRef = useRef(null);
+  const announceRef = useRef(() => {});
+
+  // What one arrival does: toast it, play its channel's sound, and — for an
+  // urgent kind with repeat on — replay the sound until it is read. The sound
+  // itself decides about the master switch and quiet hours; the toast is
+  // visual and always shows, the row having arrived either way.
+  const announce = (notification) => {
+    const title = (isAr && notification.title_ar) || notification.title || notification.kind;
+    const description = (isAr && notification.body_ar) || notification.body || "";
+    toast({
+      title,
+      ...(description ? { description } : {}),
+      ...(notification.action_url
+        ? {
+            action: (
+              <button
+                type="button"
+                onClick={() => navigate(notification.action_url)}
+                className="rounded-md border border-border px-2 py-1 text-[12px] font-medium hover:bg-surface"
+              >
+                {t("notifications.view", "View")}
+              </button>
+            ),
+          }
+        : {}),
+    });
+    sounds.playFor(notification);
+    if (URGENT_KINDS.includes(notification.kind)) sounds.repeatFor(notification);
+  };
+  useEffect(() => {
+    announceRef.current = announce;
+  });
+
+  const loadNotifications = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) setNotificationError("");
+    const [listResult, countResult, summaryResult, digestResult] = await Promise.allSettled([
+      api("/notifications?limit=50"),
+      api("/notifications/unread-count"),
+      api("/notifications/summary"),
+      api("/notifications/digest"),
     ]);
     const errors = [];
     if (listResult.status === "fulfilled") {
-      setNotifications(Array.isArray(listResult.value) ? listResult.value : []);
+      const rows = Array.isArray(listResult.value) ? listResult.value : [];
+      const fresh = diffNewNotifications(prevRef.current, rows);
+      prevRef.current = rows;
+      setNotifications(rows);
+      fresh.forEach((n) => announceRef.current(n));
     } else {
       errors.push(listResult.reason?.message || "Could not load notifications");
     }
@@ -58,11 +122,30 @@ export default function Header({ onMenu }) {
     } else {
       errors.push(countResult.reason?.message || "Could not load unread count");
     }
+    // The summary and the digest label the tabs and the collapsed view; a
+    // failure there must not break the bell, so they fail silent.
+    if (summaryResult.status === "fulfilled") setSummary(summaryResult.value);
+    if (digestResult.status === "fulfilled") setDigest(digestResult.value);
     setNotificationError(errors.join(" · "));
   }, []);
 
   useEffect(() => {
     void loadNotifications();
+  }, [loadNotifications]);
+
+  // Live subscription. No EventSource (an old browser, a test without one):
+  // the quiet look alone keeps the bell fresh, just slower.
+  useEffect(() => {
+    const look = () => loadNotifications({ quiet: true });
+    if (typeof EventSource === "undefined") {
+      return startQuietRefresh({ look, everyMs: 60_000, ...browserWorld() });
+    }
+    const stopPush = startNotificationPush({ onEvent: look, open: openNotificationStream, ...browserWorld() });
+    const stopQuiet = startQuietRefresh({ look, everyMs: 60_000, ...browserWorld() });
+    return () => {
+      stopPush();
+      stopQuiet();
+    };
   }, [loadNotifications]);
 
   async function markAllNotificationsRead() {
@@ -74,6 +157,7 @@ export default function Header({ onMenu }) {
       const readAt = new Date().toISOString();
       setNotifications((rows) => (rows || []).map((item) => ({ ...item, read_at: item.read_at || readAt })));
       setUnreadCount(0);
+      sounds.stopAllRepeats();
     } catch (error) {
       setNotificationError(error?.message || "Unable to update notifications");
     } finally {
@@ -87,12 +171,18 @@ export default function Header({ onMenu }) {
         const updated = await api(`/notifications/${notification.id}/read`, { method: "PATCH" });
         setNotifications((rows) => (rows || []).map((item) => item.id === notification.id ? updated : item));
         setUnreadCount((count) => count == null ? count : Math.max(0, count - 1));
+        sounds.stopRepeat(notification.id);
       } catch (error) {
         setNotificationError(error?.message || "Unable to update notification");
       }
     }
     if (notification.action_url) navigate(notification.action_url);
   }
+
+  const kindLabel = (kind) => t(`notifications.kind.${kind}`, kind);
+  const visibleNotifications = (notifications || []).filter(
+    (n) => kindFilter === "all" || n.kind === kindFilter,
+  );
 
   const displayName = user?.full_name || user?.email?.split("@")[0]?.replace(/[._-]+/g, " ").trim() || "";
 
@@ -160,17 +250,61 @@ export default function Header({ onMenu }) {
                   </button>
                 </div>
               )}
+              {/* The collapsed digest view (GET /notifications/digest): "5 new
+                  orders, 2 low-stock alerts" — the shape the endpoint was built for. */}
+              {digest && digest.total_unread > 0 && (digest.groups || []).length > 0 && (
+                <div className="mx-2.5 mb-1 flex flex-wrap gap-1.5">
+                  {(digest.groups || []).map((group) => (
+                    <span
+                      key={group.kind}
+                      data-testid={`notif-digest-${group.kind}`}
+                      className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary"
+                    >
+                      {group.count} × {kindLabel(group.kind)}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {/* Filter tabs (GET /notifications/summary): one tab per kind, labelled
+                  with its unread count. */}
+              {summary && (summary.by_kind || []).length > 0 && (
+                <div className="mx-2.5 mb-1 flex flex-wrap gap-1" role="tablist" aria-label={t("notifications.title")}>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={kindFilter === "all"}
+                    data-testid="notif-tab-all"
+                    onClick={() => setKindFilter("all")}
+                    className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", kindFilter === "all" ? "bg-primary text-primary-foreground" : "bg-surface text-muted-foreground hover:bg-surface/70")}
+                  >
+                    {t("notifications.tabs.all")} ({summary.unread})
+                  </button>
+                  {(summary.by_kind || []).map((entry) => (
+                    <button
+                      key={entry.kind}
+                      type="button"
+                      role="tab"
+                      aria-selected={kindFilter === entry.kind}
+                      data-testid={`notif-tab-${entry.kind}`}
+                      onClick={() => setKindFilter(entry.kind)}
+                      className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", kindFilter === entry.kind ? "bg-primary text-primary-foreground" : "bg-surface text-muted-foreground hover:bg-surface/70")}
+                    >
+                      {kindLabel(entry.kind)} ({entry.unread})
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="max-h-80 overflow-y-auto scrollbar-thin">
                 {notifications == null ? (
                   <div className="px-2.5 py-3 text-[12.5px] text-muted-foreground">
                     {notificationError ? t("notifications.loadError", "Could not load notifications.") : t("common.loading", "Loading…")}
                   </div>
-                ) : notifications.length === 0 ? (
+                ) : visibleNotifications.length === 0 ? (
                   <div className="px-2.5 py-3 text-[12.5px] text-muted-foreground">
                     {t("notifications.empty")}
                   </div>
                 ) : (
-                  (notifications || []).map((n) => (
+                  visibleNotifications.map((n) => (
                     <button
                       key={n.id}
                       type="button"

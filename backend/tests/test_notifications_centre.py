@@ -41,6 +41,7 @@ def test_all_notification_routes_are_mounted() -> None:
         "/api/v1/notifications/summary",
         "/api/v1/notifications/mark-read",
         "/api/v1/notifications/mark-all-read",
+        "/api/v1/notifications/push-tokens",
         "/api/v1/notifications/{notification_id}/read",
     }
     assert expected <= paths

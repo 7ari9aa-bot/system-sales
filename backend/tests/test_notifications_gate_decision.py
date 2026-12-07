@@ -34,6 +34,12 @@ EXPECTED_SURFACE: frozenset[tuple[str, str]] = frozenset(
         ("PATCH", "/notifications/{notification_id}/read"),
         ("POST", "/notifications/mark-read"),
         ("POST", "/notifications/mark-all-read"),
+        # Notifications-layer round (2026-12-07): push device-token
+        # registration. The table does not exist yet, so registering
+        # answers 503 until the push_device_tokens migration lands — the
+        # route is the decision, the storage is the follow-up.
+        ("POST", "/notifications/push-tokens"),
+        ("DELETE", "/notifications/push-tokens"),
         ("GET", "/users/me/notification-preferences"),
         ("PUT", "/users/me/notification-preferences"),
     }

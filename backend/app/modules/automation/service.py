@@ -279,6 +279,61 @@ class WorkflowService:
         return execution
 
     @staticmethod
+    async def _notify_step(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        *,
+        execution_id: uuid.UUID,
+        step_index: int,
+        message: str,
+        subject: str | None,
+        user_id: str | uuid.UUID | None,
+    ) -> list:
+        """Deliver one automation ``notify`` step to a real recipient.
+
+        A step naming ``user_id`` notifies that person; otherwise the
+        workspace owners. The dedup key carries the execution + step, so a
+        re-run of the same execution never rings the bell twice.
+        """
+        from app.modules.notifications.service import NotificationService
+
+        title = subject or "تنبيه من سير العمل"
+        if user_id is not None:
+            try:
+                recipient = uuid.UUID(str(user_id))
+            except (ValueError, TypeError):
+                recipient = None
+            if recipient is not None:
+                return [
+                    await NotificationService.create(
+                        session,
+                        tenant_id,
+                        recipient,
+                        kind="automation_notify",
+                        title=title,
+                        body=message,
+                        payload={
+                            "execution_id": str(execution_id),
+                            "step_index": step_index,
+                        },
+                        dedup_key=f"automation_notify:{execution_id}:{step_index}",
+                    )
+                ]
+        return await NotificationService.notify_roles(
+            session,
+            tenant_id,
+            roles=("owner",),
+            kind="automation_notify",
+            title=title,
+            body=message,
+            payload={
+                "execution_id": str(execution_id),
+                "step_index": step_index,
+            },
+            dedup_key=f"automation_notify:{execution_id}:{step_index}",
+        )
+
+    @staticmethod
     async def _run_internal(
         session: AsyncSession,
         tenant_id: uuid.UUID,
@@ -291,17 +346,24 @@ class WorkflowService:
             raise ValidationError("invalid or oversized steps")
         context = dict(execution.context or {})
         outputs: list[dict] = []
-        for step in steps[:_MAX_STEPS]:
+        for step_index, step in enumerate(steps[:_MAX_STEPS]):
             action = step.get("action")
             if action == "notify":
-                from app.modules.platform.service import NotificationService
-
-                await NotificationService.queue(
+                # Gap 17: the old code queued through platform
+                # NotificationService.queue() with NO user_id — the row's
+                # user_id was NULL, the bell lists by user, so the row was
+                # written, marked "sent", and seen by nobody. The step now
+                # notifies the step's own recipient when it names one, else
+                # the workspace owners, through the notifications module —
+                # a visible bell row per recipient.
+                await WorkflowService._notify_step(
                     session,
                     tenant_id,
-                    channel="inapp",
-                    body=str(step.get("message", "workflow step")),
+                    execution_id=execution.id,
+                    step_index=step_index,
+                    message=str(step.get("message", "workflow step")),
                     subject=step.get("subject"),
+                    user_id=step.get("user_id"),
                 )
                 outputs.append({"action": "notify", "ok": True})
             elif action == "webhook":

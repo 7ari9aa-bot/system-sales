@@ -45,12 +45,29 @@ logger = logging.getLogger(__name__)
 #: session so it sees uncommitted data.
 SettingsChecker = Callable[[uuid.UUID, str], Awaitable[bool]]
 
+#: Type of the injectable device-token lookup: (tenant_id, user_id) -> tokens.
+#: In production the default reads ``push_device_tokens`` (see
+#: ``app.modules.notifications.push_tokens``); tests pass a closure over
+#: canned tokens. While the table does not exist the default returns ``[]``
+#: and the push send is skipped — the same behaviour as the old hardcoded
+#: ``token = None``, but now with a real lookup behind it.
+TokenResolver = Callable[[uuid.UUID, uuid.UUID], Awaitable[list[str]]]
+
 
 async def _default_email_enabled(tenant_id: uuid.UUID, key: str) -> bool:
     async with SessionLocal() as session:
         async with session.begin():
             await bind_tenant(session, tenant_id)
             return await setting_bool(session, tenant_id, key)
+
+
+async def _default_token_resolver(tenant_id: uuid.UUID, user_id: uuid.UUID) -> list[str]:
+    from app.modules.notifications.push_tokens import resolve_push_tokens
+
+    async with SessionLocal() as session:
+        async with session.begin():
+            await bind_tenant(session, tenant_id)
+            return await resolve_push_tokens(session, tenant_id, user_id)
 
 
 class NotificationDeliveryWorker(StreamWorker):
@@ -67,11 +84,13 @@ class NotificationDeliveryWorker(StreamWorker):
         email_provider: EmailProvider | None = None,
         push_provider: PushProvider | None = None,
         settings_checker: SettingsChecker | None = None,
+        token_resolver: TokenResolver | None = None,
     ) -> None:
         super().__init__(bus)
         self._email_provider = email_provider or ResendEmailProvider()
         self._push_provider = push_provider or FCMPushProvider()
         self._settings_checker = settings_checker or _default_email_enabled
+        self._token_resolver = token_resolver or _default_token_resolver
 
     async def handle(self, event: Event) -> None:
         try:
@@ -111,6 +130,7 @@ class NotificationDeliveryWorker(StreamWorker):
         payload = envelope.payload
         title = payload.get("title", "")
         body = payload.get("body", "")
+        sound = payload.get("sound")
         user_id = payload.get("user_id")
         if not user_id:
             logger.warning("notification.push missing 'user_id' — skipping")
@@ -132,12 +152,21 @@ class NotificationDeliveryWorker(StreamWorker):
             )
             return
 
-        # Push tokens are a future feature (device-token table).  When a
-        # provider IS configured the caller is expected to also provide the
-        # token lookup; for now the push path is ready but tokenless.
-        token = payload.get("token")
-        if not token:
-            logger.debug("notification.push no token for user %s — skipping", user_id)
+        # Device tokens live in push_device_tokens (see
+        # app.modules.notifications.push_tokens). Until that table's
+        # migration lands the resolver returns [] and the send is skipped —
+        # the push path is ready, the storage is the blocker.
+        tokens = await self._token_resolver(envelope.tenant_id, uuid.UUID(str(user_id)))
+        if not tokens and payload.get("token"):
+            # Backwards compatibility: an event staged with its token inline.
+            tokens = [payload["token"]]
+        if not tokens:
+            logger.debug(
+                "notification.push no device token for user %s — skipping "
+                "(push_device_tokens is not provisioned yet)",
+                user_id,
+            )
             return
 
-        await self._push_provider.send(token=token, title=title, body=body)
+        for token in tokens:
+            await self._push_provider.send(token=token, title=title, body=body, sound=sound)

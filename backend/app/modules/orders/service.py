@@ -66,6 +66,10 @@ TRANSITIONS: dict[str, set[str]] = {
 }
 
 _CANCELLABLE_STATUSES = {"pending", "confirmed"}
+#: Milestones that ring the owner's bell (gap 9). There is no ``ready``
+#: status in this machine: ``processing`` is the milestone the brief calls
+#: "ready" — the order is being prepared — and the Arabic copy says so.
+_ORDER_NOTIFY_STATUSES = frozenset({"confirmed", "processing", "shipped", "delivered"})
 #: An order's shipping details are correctable until the parcel leaves; after
 #: `shipped` the address on the row is history, and the next leg is a shipment.
 _SHIPPING_EDITABLE_STATUSES = {"pending", "confirmed", "processing"}
@@ -834,33 +838,34 @@ class OrderService:
             "notifications.order_received"
         )
         if notify_order:
-            from app.modules.notifications.service import NotificationService
-
-            owner_ids = (
-                (
-                    await session.execute(
-                        text(
-                            "SELECT tu.user_id FROM tenant_users tu "
-                            "JOIN roles r ON r.id = tu.role_id "
-                            "WHERE tu.tenant_id = :tid AND r.code = 'owner'"
-                        ),
-                        {"tid": str(tenant_id)},
-                    )
-                )
-                .scalars()
-                .all()
+            from app.modules.notifications.service import (
+                NotificationService,
+                format_money_ar,
             )
-            for uid in owner_ids:
-                await NotificationService.create(
-                    session,
-                    tenant_id,
-                    uid,
-                    kind="order_received",
-                    title=f"New order {order.number}",
-                    body=f"Order {order.number} has been received.",
-                    payload={"order_id": str(order.id), "number": order.number},
-                    dedup_key=f"order_received:{order.id}",
+
+            customer_name = (
+                await session.execute(
+                    text("SELECT name FROM customers WHERE id = :cid"),
+                    {"cid": str(customer_id)},
                 )
+            ).scalar_one_or_none()
+            total_ar = format_money_ar(order.grand_total, order.currency)
+            await NotificationService.notify_roles(
+                session,
+                tenant_id,
+                roles=("owner",),
+                kind="order_received",
+                title=f"New order {order.number}",
+                title_ar=f"طلب جديد {order.number}",
+                body=f"Order {order.number} has been received.",
+                body_ar=(
+                    f"وصل طلب جديد {order.number}"
+                    + (f" من {customer_name}" if customer_name else "")
+                    + f" بقيمة {total_ar}. افتح الطلب لمراجعته وتأكيده."
+                ),
+                payload={"order_id": str(order.id), "number": order.number},
+                dedup_key=f"order_received:{order.id}",
+            )
 
         return order
 
@@ -1069,6 +1074,150 @@ class OrderService:
             # §153: post-mutation row version (bumped by apply_versioned_update
             # when If-Match was supplied; otherwise the row's current version).
             aggregate_version=order.version,
+        )
+
+        # Gap 9: the bell hears the milestones — confirmed / being prepared
+        # ("ready") / shipped / delivered. Anything else (cancelled, refunded,
+        # returned) has its own notification or none at all.
+        if to_status in _ORDER_NOTIFY_STATUSES:
+            await OrderService._notify_status_change(
+                session, tenant_id, order, from_status, to_status
+            )
+        if to_status == "returned":
+            # Gap 7, order-return path: the saga restocked first and only
+            # then closed the order — the goods are back, so the return is
+            # recorded. (The till's return_sale notifies its own kind; this
+            # branch only fires for the saga, which is the only writer of
+            # "returned".)
+            from app.modules.notifications.service import (
+                NotificationService,
+                format_money_ar,
+            )
+
+            await NotificationService.notify_roles(
+                session,
+                tenant_id,
+                roles=("owner", "manager"),
+                kind="return_requested",
+                title=f"Return recorded for order {order.number}",
+                title_ar=f"تم تسجيل مرتجع للطلب {order.number}",
+                body=(
+                    f"Order {order.number} was returned "
+                    f"({format_money_ar(order.grand_total, order.currency)})."
+                ),
+                body_ar=(
+                    f"تم إرجاع الطلب {order.number} "
+                    f"(قيمة الطلب {format_money_ar(order.grand_total, order.currency)})."
+                    " تمت إعادة القطع إلى المخزون. راجع المرتجع."
+                ),
+                payload={
+                    "order_id": str(order.id),
+                    "number": order.number,
+                    "from_status": from_status,
+                    "to_status": to_status,
+                },
+                dedup_key=f"return_requested:order:{order.id}",
+            )
+
+    @staticmethod
+    async def _notify_status_change(
+        session: AsyncSession,
+        tenant_id: UUID,
+        order: Order,
+        from_status: str | None,
+        to_status: str,
+    ) -> None:
+        """Bell row for one order milestone, in plain shop Arabic."""
+        from app.modules.notifications.service import (
+            ORDER_STATUS_AR,
+            NotificationService,
+            format_money_ar,
+        )
+
+        assert to_status in _ORDER_NOTIFY_STATUSES
+        label_ar = ORDER_STATUS_AR[to_status]
+        label_en = {
+            "confirmed": "confirmed",
+            "processing": "being prepared",
+            "shipped": "shipped",
+            "delivered": "delivered",
+        }[to_status]
+        next_step_ar = {
+            "confirmed": "أكّد الدفع وابدأ التجهيز.",
+            "processing": "الطلب قيد التجهيز الآن.",
+            "shipped": "الطلب في الطريق إلى العميل.",
+            "delivered": "تم تسليم الطلب إلى العميل.",
+        }[to_status]
+        customer_name = (
+            await session.execute(
+                text("SELECT name FROM customers WHERE id = :cid"),
+                {"cid": str(order.customer_id)},
+            )
+        ).scalar_one_or_none()
+        total_ar = format_money_ar(order.grand_total, order.currency)
+        await NotificationService.notify_roles(
+            session,
+            tenant_id,
+            roles=("owner",),
+            kind="order_status_changed",
+            title=f"Order {order.number} {label_en}",
+            title_ar=f"{label_ar} — طلب {order.number}",
+            body=f"Order {order.number} is now {label_en}.",
+            body_ar=(
+                f"{label_ar}: الطلب {order.number}"
+                + (f" للعميل {customer_name}" if customer_name else "")
+                + f" بقيمة {total_ar}. {next_step_ar}"
+            ),
+            payload={
+                "order_id": str(order.id),
+                "number": order.number,
+                "from_status": from_status,
+                "to_status": to_status,
+            },
+            dedup_key=f"order_status:{order.id}:{to_status}",
+        )
+
+    @staticmethod
+    async def _notify_refund_issued(
+        session: AsyncSession,
+        tenant_id: UUID,
+        order: Order,
+        refund: Refund,
+    ) -> None:
+        """Bell row for a refund (gap 8): owners + managers, plain Arabic."""
+        from app.modules.notifications.service import (
+            NotificationService,
+            format_money_ar,
+        )
+
+        customer_name = (
+            await session.execute(
+                text("SELECT name FROM customers WHERE id = :cid"),
+                {"cid": str(order.customer_id)},
+            )
+        ).scalar_one_or_none()
+        amount_ar = format_money_ar(refund.amount, order.currency)
+        await NotificationService.notify_roles(
+            session,
+            tenant_id,
+            roles=("owner", "manager"),
+            kind="refund_issued",
+            title=f"Refund issued for order {order.number}",
+            title_ar=f"تم رد مبلغ لطلب {order.number}",
+            body=f"Refund of {amount_ar} issued for order {order.number}.",
+            body_ar=(
+                f"تم رد {amount_ar} للطلب {order.number}"
+                + (f" للعميل {customer_name}" if customer_name else "")
+                + ". لا حاجة لإجراء — المبلغ عاد إلى العميل."
+            ),
+            payload={
+                "order_id": str(order.id),
+                "number": order.number,
+                "refund_id": str(refund.id),
+                "amount": str(refund.amount),
+                "currency": order.currency,
+            },
+            dedup_key=f"refund_issued:{refund.id}",
         )
 
     @staticmethod
@@ -1531,6 +1680,9 @@ class OrderService:
             # §153: the order row's real version, post-mutation — not a literal.
             aggregate_version=order.version,
         )
+        # Gap 8: a refund is money leaving the shop — owners and managers hear
+        # about it in the bell, in plain Arabic, with the amount.
+        await OrderService._notify_refund_issued(session, tenant_id, order, refund)
         return refund
 
     # ------------------------------------------------------------ shipments ----

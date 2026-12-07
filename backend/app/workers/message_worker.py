@@ -1010,10 +1010,16 @@ class MessageWorker(StreamWorker):
                     owner_id,
                     kind="delivery_failed",
                     title="Message delivery failed",
+                    title_ar="تعذّر إرسال رسالة إلى عميل",
                     body=(
                         f"An outbound message to a customer could not be delivered "
                         f"(outcome: {status}). The customer is still waiting for a "
                         f"reply — the message needs manual reconciliation."
+                    ),
+                    body_ar=(
+                        "تعذّر إرسال رسالة إلى عميل"
+                        f" (النتيجة: {status}). العميل ما زال بانتظار الرد — "
+                        "افتح المحادثة وأعد إرسال الرسالة يدوياً."
                     ),
                     payload={
                         "message_id": str(message.id),

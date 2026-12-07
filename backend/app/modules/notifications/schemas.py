@@ -194,3 +194,34 @@ class NotificationPreferencesUpdate(BaseModel):
         ):
             raise ValueError("nothing to update")
         return self
+
+
+class PushTokenRegister(BaseModel):
+    """One device to send push notifications to.
+
+    ``token`` is the FCM registration token (Android/iOS) or the WebPush
+    subscription endpoint (browser). ``platform`` is which of those it is.
+    """
+
+    token: str = Field(min_length=1, max_length=4096)
+    platform: str = Field(default="web", max_length=16)
+
+
+class PushTokenDelete(BaseModel):
+    """Stop sending push notifications to one device."""
+
+    token: str = Field(min_length=1, max_length=4096)
+
+
+class PushTokenRegistered(BaseModel):
+    """The device as registered — the row the worker will send to."""
+
+    id: uuid.UUID
+    token: str
+    platform: str
+
+
+class PushTokenRemoved(BaseModel):
+    """How many device rows the delete actually removed — 0 is a valid answer."""
+
+    removed: int

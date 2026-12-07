@@ -24,6 +24,11 @@ import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
  *
  * In-app is shown but not switchable. The bell row is the record of what happened;
  * turning it off would not stop the event, only the person's knowledge of it.
+ *
+ * Sounds live on the redesign page now (`/settings/notifications`): the
+ * per-channel picker there reads the same `notifications.sound.*` keys
+ * through `useNotificationSounds`, so this page holds no sound UI any more.
+ * Only `channelSwitchDisabled` below is still imported by that page.
  */
 const CHANNEL_ICON = { in_app: BellOff, email: Mail, push: Smartphone };
 

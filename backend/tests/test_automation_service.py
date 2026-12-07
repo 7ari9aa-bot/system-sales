@@ -532,11 +532,17 @@ async def test_the_engine_delegates_side_effects_and_bounds_the_steps(
 ) -> None:
     """§134-style execution bound, and no inline I/O: the notify/webhook steps go
     through the owning module's queueing service (which stages outbox rows), so
-    the engine never publishes anything itself."""
-    from app.modules.platform.service import NotificationService, WebhookService
+    the engine never publishes anything itself.
+
+    The notify step routes through the notifications module with a real
+    recipient (gap 17): the old platform ``queue()`` call wrote rows with
+    ``user_id`` NULL, so the row was invisible in every bell.
+    """
+    from app.modules.notifications.service import NotificationService
+    from app.modules.platform.service import WebhookService
 
     notify, webhook = _Recorder(), _Recorder()
-    monkeypatch.setattr(NotificationService, "queue", staticmethod(notify))
+    monkeypatch.setattr(NotificationService, "notify_roles", staticmethod(notify))
     monkeypatch.setattr(WebhookService, "enqueue", staticmethod(webhook))
 
     workflow = _workflow(status="active")
@@ -553,6 +559,7 @@ async def test_the_engine_delegates_side_effects_and_bounds_the_steps(
     assert result["context"] == {"a": 1, "b": 2}
     assert len(notify.calls) == 1 and len(webhook.calls) == 1
     assert notify.calls[0][0][1] == TENANT, "the step ran for a tenant other than the row's"
+    assert notify.calls[0][1]["kind"] == "automation_notify"
 
 
 async def test_an_unknown_step_action_fails_the_run_and_is_recorded(monkeypatch) -> None:

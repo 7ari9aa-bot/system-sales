@@ -5,7 +5,7 @@ from app.modules.platform.services.jobs import JobService
 from app.modules.platform.services.notifications import (
     NOTIFICATION_STREAM,
     NotificationDispatcher,
-    NotificationService,
+    NotificationQueue,
 )
 from app.modules.platform.services.secrets import (
     IntegrationCredentialsService,
@@ -23,7 +23,7 @@ __all__ = [
     "JobService",
     "NOTIFICATION_STREAM",
     "NotificationDispatcher",
-    "NotificationService",
+    "NotificationQueue",
     "SecretService",
     "WEBHOOK_STREAM",
     "WebhookDispatcher",

@@ -545,6 +545,36 @@ class CustomerService:
         if locale:
             customer.locale = locale
             await session.flush()
+        # Gap 10: a newly registered customer rings the owners' bell, in
+        # plain Arabic. This door is the manual registration (POST
+        # /customers) — the till and the import flows have their own doors
+        # (find_or_create_by_phone / create_from_import) and do not notify
+        # per row. There is no loyalty module to enrol into yet: a loyalty
+        # enrolment has no code path, so it cannot notify either.
+        from app.modules.notifications.service import NotificationService
+
+        contact = customer.phone or customer.email or ""
+        await NotificationService.notify_roles(
+            session,
+            tenant_id,
+            roles=("owner",),
+            kind="new_customer",
+            title=f"New customer: {clean_name}",
+            title_ar=f"عميل جديد: {clean_name}",
+            body=f"New customer {clean_name} was registered.",
+            body_ar=(
+                f"تم تسجيل عميل جديد: {clean_name}"
+                + (f" ({contact})" if contact else "")
+                + ". رحّب به في زيارته القادمة."
+            ),
+            payload={
+                "customer_id": str(customer.id),
+                "name": clean_name,
+                "phone": customer.phone,
+                "email": customer.email,
+            },
+            dedup_key=f"new_customer:{customer.id}",
+        )
         return customer
 
     @staticmethod
