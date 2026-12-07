@@ -5,7 +5,6 @@
  * that file uses the REAL I18nProvider, this one mocks @/lib/i18n, and the
  * two mock strategies cannot share one module. (Same split as
  * InventoryRecordsPanel.empty.test.jsx from sweep A.)
- */
  *
  * Live 2026-12-07: a Starter shop saw a pink banner with the raw code
  * "not_entitled". The gate itself is CORRECT — segments are the targeting half
