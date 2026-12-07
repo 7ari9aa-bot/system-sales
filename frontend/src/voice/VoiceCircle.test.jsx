@@ -30,4 +30,15 @@ describe("VoiceCircle — the shared floating circle", () => {
     // fallback the full-screen stage uses, driven by the same meter.
     expect(out).toContain('data-testid="voice-orb-fallback"');
   });
+
+  it("renders the orb's reactive halo ring — the same rings the 3D scene draws (HAMED 2026-12-07)", () => {
+    const out = renderToStaticMarkup(<VoiceCircle state="live" />);
+    expect(out).toContain('data-testid="voice-orb-halo-ring"');
+  });
+
+  it("fills the circle with the orb itself, not a dot inside a disc (HAMED 2026-12-07)", () => {
+    const out = renderToStaticMarkup(<VoiceCircle state="idle" />);
+    expect(out).toContain("h-[76%]");
+    expect(out).not.toContain("h-[62%]");
+  });
 });

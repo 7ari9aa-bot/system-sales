@@ -18,7 +18,9 @@
  *      the full-screen VoiceScreen is the EXPANDED view, not a takeover. The
  *      circle is visible even when idle, so voice can start from any
  *      dashboard page — tapping it starts the call, tapping it live opens
- *      the compact panel.
+ *      the compact panel. The idle circle is dismissible (HAMED 2026-12-07):
+ *      its × hides it for this browser session; starting a call from
+ *      anywhere, or signing in again, brings it back.
  *
  *  Honest limits, stated where they bite: on mobile web, background audio is
  *  best-effort — iOS Safari suspends AudioContext and background tabs, so a call
@@ -160,6 +162,37 @@ export function clearInterruptedCall(storage = globalThis.sessionStorage) {
   }
 }
 
+/** The owner's dismissal of the idle circle (HAMED 2026-12-07): hide it for
+ *  this browser session. sessionStorage, not localStorage: a reload in this
+ *  tab keeps it hidden, a new sign-in (fresh tab/session) shows it again.
+ *  Starting a call clears it too, so the "تحدّث معي" entry re-shows the
+ *  circle. Same shape as the interrupted-call marker above. */
+export const CIRCLE_DISMISSED_KEY = "fihrist:voice-circle-dismissed";
+
+export function readCircleDismissed(storage = globalThis.sessionStorage) {
+  try {
+    return storage?.getItem?.(CIRCLE_DISMISSED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function writeCircleDismissed(storage = globalThis.sessionStorage) {
+  try {
+    storage?.setItem?.(CIRCLE_DISMISSED_KEY, "1");
+  } catch {
+    /* the circle still hides for this render; only the persistence is lost */
+  }
+}
+
+export function clearCircleDismissed(storage = globalThis.sessionStorage) {
+  try {
+    storage?.removeItem?.(CIRCLE_DISMISSED_KEY);
+  } catch {
+    /* a stale flag is ignored once the call starts anyway */
+  }
+}
+
 /** The pathname when a Router is around, null when there is none (tests that
  *  render the provider standalone). `useLocation` throws outside a Router,
  *  but its `useContext` already ran before the invariant throws, so catching
@@ -198,6 +231,9 @@ export default function VoiceProvider({ children }) {
   const [elapsedSeconds, setElapsedSeconds] = React.useState(0);
   const [interruptedCall, setInterruptedCall] = React.useState(() => readInterruptedCall());
   const [callThreadId, setCallThreadId] = React.useState(null);
+  // The idle circle is dismissible (HAMED 2026-12-07): hidden for this
+  // browser session once the owner taps its ×.
+  const [circleDismissed, setCircleDismissed] = React.useState(() => readCircleDismissed());
 
   const threadIdRef = React.useRef(undefined);
   const hooksRef = React.useRef({ onCallEnd: null, onThread: null });
@@ -391,6 +427,10 @@ export default function VoiceProvider({ children }) {
       promptedAtRef.current = null;
       setInactivePrompt(false);
       setInterrupted((current) => afterInterrupt(current, INTERRUPT_EVENTS.CALL_START));
+      // Starting a call restores a dismissed circle: the "تحدّث معي" entry
+      // (or any other start) re-shows it, and it stays visible afterwards.
+      clearCircleDismissed();
+      setCircleDismissed(false);
       controllerRef.current?.toggle();
     },
     [micPrompt, expanded],
@@ -419,6 +459,11 @@ export default function VoiceProvider({ children }) {
   const dismissCallFailure = React.useCallback(() => {
     setCallError(null);
     setMicError("");
+  }, []);
+
+  const dismissCircle = React.useCallback(() => {
+    writeCircleDismissed();
+    setCircleDismissed(true);
   }, []);
 
   const interrupt = React.useCallback(() => {
@@ -462,6 +507,8 @@ export default function VoiceProvider({ children }) {
       reconnectCall,
       dismissInterruptedCall,
       callThreadId,
+      circleDismissed,
+      dismissCircle,
       micPrompt,
       micError,
       meter: meterRef.current,
@@ -489,6 +536,8 @@ export default function VoiceProvider({ children }) {
       reconnectCall,
       dismissInterruptedCall,
       dismissCallFailure,
+      circleDismissed,
+      dismissCircle,
       callThreadId,
       micPrompt,
       micError,

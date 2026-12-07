@@ -83,4 +83,15 @@ describe("VoiceOrb", () => {
   it("renders without a meter, because the call may not have started yet", () => {
     expect(html(<VoiceOrb state="idle" forceFallback />)).toContain('data-mode="idle"');
   });
+
+  it("renders the reactive halo ring around the core (HAMED 2026-12-07: same rings as the big orb)", () => {
+    const markup = html(<VoiceOrb state="live" forceFallback />);
+    expect(markup).toContain('data-testid="voice-orb-halo-ring"');
+  });
+
+  it("fills the host with the orb itself, not a small dot (HAMED 2026-12-07)", () => {
+    const markup = html(<VoiceOrb state="idle" forceFallback />);
+    expect(markup).toContain("h-[76%]");
+    expect(markup).not.toContain("h-[62%]");
+  });
 });

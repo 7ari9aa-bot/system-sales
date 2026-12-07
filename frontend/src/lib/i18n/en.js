@@ -2769,6 +2769,7 @@ export default {
   "voice.floating.expand": "Expand the call",
   "voice.floating.pillLabel": "Ongoing voice call — use the arrow keys to move the circle",
   "voice.floating.dismiss": "Dismiss",
+  "voice.floating.hideCircle": "Hide the voice circle",
   "voice.floating.minimize": "Minimize call",
   "voice.floating.reconnect": "Reconnect",
   "voice.floating.retry": "Try again",
