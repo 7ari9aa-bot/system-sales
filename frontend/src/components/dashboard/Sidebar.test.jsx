@@ -77,10 +77,14 @@ describe("Sidebar account pill", () => {
 
   test("the avatar circle carries the brand initial, not the person's", () => {
     const html = renderSidebar();
-    // The brand initial "م" is the avatar's own letter; the person's "ل"
-    // (from "لونا اختبار") must not be the avatar letter. The brand name
-    // itself contains "م" too, so check the avatar span specifically.
-    expect(html).toMatch(/<span[^>]*>م<\/span>/);
-    expect(html).not.toMatch(/<span[^>]*>ل[^<]*<\/span>/);
+    // The avatar's own letter: the span inside the rounded-full circle.
+    // Scoped to that element — the old whole-page
+    // `not.toMatch(/<span[^>]*>ل[^<]*<\/span>/)` would also trip on any
+    // unrelated sidebar span starting with "ل" (a nav label, a badge).
+    // Brand initial "م"; before the fix the avatar fell back to the
+    // person's initials.
+    const avatar = html.match(/<div[^>]*rounded-full[^>]*><span[^>]*>([^<]*)<\/span>/);
+    expect(avatar).not.toBeNull();
+    expect(avatar[1]).toBe("م");
   });
 });

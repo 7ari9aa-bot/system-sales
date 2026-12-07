@@ -49,8 +49,23 @@ describe("SettingsLayout account pill", () => {
         </MemoryRouter>
       </I18nProvider>,
     );
-    expect(html).toContain("متجر اختبار لونا");
-    expect(html).not.toContain("لونا اختبار");
+    // The pill's own label element (the primary line of the account button)
+    // must carry the brand name as its full text. Scope the check to that
+    // element: the person's name must not appear as a standalone label
+    // (">لونا اختبار<"). A whole-HTML not.toContain would also trip on any
+    // other place the name legitimately appears, and says nothing about
+    // which element shows it. (For the record: "لونا اختبار" is NOT a
+    // substring of the brand "متجر اختبار لونا" — the shared substring is
+    // "اختبار لونا" — so the old whole-HTML form already passed on the
+    // branch; this scoping is a precision fix, not a rescue. The dir
+    // alternation lets the same assertion read the pill's actual text on
+    // the unfixed code too (it used dir="ltr"), so a failure there shows
+    // the wrong label instead of a missing element.)
+    const pillLabel = html.match(
+      /<div class="text-\[12\.5px\] font-medium text-foreground whitespace-nowrap truncate" dir="(?:auto|ltr)">([^<]*)<\/div>/,
+    );
+    expect(pillLabel?.[1]).toBe("متجر اختبار لونا");
+    expect(html).not.toContain(">لونا اختبار<");
     expect(html).not.toContain("luna.fihrist.test.20261206@example.com");
     expect(html).not.toContain("luna.fihrist.test.20261206");
   });
