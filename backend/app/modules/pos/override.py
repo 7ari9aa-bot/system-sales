@@ -67,7 +67,18 @@ async def resolve_override(ctx: TenantCtxDep, request: Request | None = None) ->
     )
 
 
-OverrideDep = Annotated[OverrideGrant, Depends(resolve_override)]
+async def _override_dependency(ctx: TenantCtxDep, request: Request) -> OverrideGrant:
+    """The FastAPI dependency behind ``OverrideDep``.
+
+    It exists because ``resolve_override`` takes ``Request | None`` (direct
+    callers pass no request), and FastAPI cannot build a request field out
+    of a ``Request | None`` parameter — the app fails to import. A bare
+    ``Request`` here is injected by FastAPI, never validated as a field.
+    """
+    return await resolve_override(ctx, request)
+
+
+OverrideDep = Annotated[OverrideGrant, Depends(_override_dependency)]
 
 __all__ = [
     "OVERRIDE_PERMISSION",

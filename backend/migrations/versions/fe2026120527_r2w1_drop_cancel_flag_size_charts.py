@@ -11,6 +11,12 @@ to create one this round:
   wrote it — there is no cancel-plan flow at all — and the subscription
   read only echoed it back. The renewal the plan panel renders comes from
   the tenant's explicit ``billing.auto_renew`` preference instead.
+- D15: ``manager_pins`` is (re)created. The table was born in fe2026102104
+  and dropped the next day by fe2026102201 ("the first release has no
+  approval flow"), so at this base's head it does not exist — the brief's
+  "the table exists" is wrong, and the PIN flow HAMED approved needs it
+  back. Structure and RLS are copied from fe2026102104; the grant adds
+  DELETE, which 2104 lacked and ``ManagerPinService.delete_pin`` needs.
 - G13: ``size_charts`` — a shop's size charts, managed like its seasons
   and collections (migration fe2026120526). A chart names the size system
   its sizes are numbered in (EU/US/UK), links to one of the shop's size
@@ -58,6 +64,43 @@ def _rls(table: str) -> None:
 
 def upgrade() -> None:
     op.drop_column("subscriptions", "cancel_at_period_end")
+    # D15 — see the module docstring: fe2026102201 dropped this table, the
+    # approved PIN flow needs it back. Copied from fe2026102104.
+    op.create_table(
+        "manager_pins",
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column(
+            "tenant_id", sa.Uuid(), sa.ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+        ),
+        sa.Column(
+            "workspace_id",
+            sa.Uuid(),
+            sa.ForeignKey("workspaces.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+        sa.Column(
+            "location_id",
+            sa.Uuid(),
+            sa.ForeignKey("locations.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column("user_id", sa.Uuid(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("pin_hash", sa.String(255), nullable=False),
+        sa.Column(
+            "set_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.UniqueConstraint("tenant_id", "user_id", name="uq_manager_pins_user"),
+    )
+    op.create_index("ix_manager_pins_tenant_id", "manager_pins", ["tenant_id"])
+    op.create_index("ix_manager_pins_workspace_id", "manager_pins", ["workspace_id"])
+    op.create_index("ix_manager_pins_location_id", "manager_pins", ["location_id"])
+    _rls("manager_pins")
     op.create_table(
         "size_charts",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
@@ -96,6 +139,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute("DROP POLICY IF EXISTS tenant_isolation ON manager_pins")
+    op.drop_table("manager_pins")
     op.execute("DROP POLICY IF EXISTS tenant_isolation ON size_charts")
     op.drop_table("size_charts")
     op.add_column(
