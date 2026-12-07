@@ -60,6 +60,7 @@ import MemorySection from "@/components/settings/agents/MemorySection";
 import BehaviourSection from "@/components/settings/agents/BehaviourSection";
 import ChannelsSection from "@/components/settings/agents/ChannelsSection";
 import AnalyticsAgentSection from "@/components/settings/agents/AnalyticsAgentSection";
+import CostCapsSection from "@/components/settings/agents/CostCapsSection";
 import AdvancedSection from "@/components/settings/agents/AdvancedSection";
 
 export default function AgentSettings() {
@@ -312,6 +313,7 @@ export default function AgentSettings() {
               <div id="analytics-agent">
                 <AnalyticsAgentSection onDirtyChange={reportDirty} />
               </div>
+              <CostCapsSection agent={agent} onDirtyChange={reportDirty} />
               <AdvancedSection />
             </>
           )}

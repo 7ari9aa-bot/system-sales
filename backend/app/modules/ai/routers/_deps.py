@@ -13,6 +13,12 @@ from app.modules.identity.deps import TenantContext, TenantCtxDep, require_permi
 
 SettingsCtx = Annotated[TenantContext, Depends(require_permission("settings:write"))]
 SettingsReadCtx = Annotated[TenantContext, Depends(require_permission("settings:read"))]
+# The money gates (G8): the billing section belongs to owner + billing_manager
+# (provision.py ROLE_MATRIX — only those two hold billing:read/write), so the
+# AI cost surface reads and writes through the same two codes, not through
+# settings:read/write (which admin/manager also hold).
+BillingReadCtx = Annotated[TenantContext, Depends(require_permission("billing:read"))]
+BillingWriteCtx = Annotated[TenantContext, Depends(require_permission("billing:write"))]
 AnalyticsCtx = Annotated[TenantContext, Depends(require_permission("analytics:read"))]
 # The handover queue is conversation work, so it is gated by the conversation
 # permissions rather than by bare tenant membership (`TenantCtxDep`): reading

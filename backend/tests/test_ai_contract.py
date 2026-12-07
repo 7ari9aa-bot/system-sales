@@ -206,7 +206,7 @@ def test_the_openapi_document_publishes_no_open_object_for_ai() -> None:
     )
 
 
-def test_the_ai_surface_has_59_routes_to_cover() -> None:
+def test_the_ai_surface_has_63_routes_to_cover() -> None:
     """Keeps the gate honest: a walk over an empty route list passes anything.
 
     45 before the owner-memory screen; it added six (list, add, switch, edit, delete one, delete
@@ -216,10 +216,12 @@ def test_the_ai_surface_has_59_routes_to_cover() -> None:
     (POST /ai/evaluations/{evaluation_id}/canary-measure) and the owner-memory auto-save
     switch (PUT /ai/owner-memory/auto-save). The UX pass adds one more: the
     single-agent detail route (GET /ai/agents/{agent_id}) the settings page
-    re-reads after a PATCH to verify the save. They are covered by the typed-body and
+    re-reads after a PATCH to verify the save. The settings Phase 5 budget
+    surface (G8) adds four: GET/PUT /ai/budget/policy and GET/PUT
+    /ai/budget/models. They are covered by the typed-body and
     no-open-object checks above, not exempted.
     """
-    assert len(_routes()) == 59, f"expected 59 AI routes, found {len(_routes())}"
+    assert len(_routes()) == 63, f"expected 63 AI routes, found {len(_routes())}"
 
 
 def test_persisted_sales_analysis_publishes_its_evidence_and_findings() -> None:
