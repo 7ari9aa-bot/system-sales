@@ -636,22 +636,36 @@ export default function ProductForm({
     );
   }
 
-  function addRow({ color, size }) {
+  // A hand-added combination carries the third value too (G12, W4 phase 2):
+  // the matrix offers the third input exactly when the product has a named
+  // axis, and the row keeps it — otherwise a custom row on a three-axis
+  // product silently lost the axis. The SKU fragment mirrors generateRows:
+  // the third value's 1-based index among the axis values.
+  function addRow({ color, size, third: thirdValue }) {
     if (!color || !size) return;
-    const exists = (cur.rows ?? []).some((r) => r.color === color && r.size === size);
+    const third = String(thirdValue ?? "").trim();
+    const axisName = String(cur.thirdAxis ?? "").trim();
+    if (axisName && !third) return;
+    const exists = (cur.rows ?? []).some(
+      (r) => r.color === color && r.size === size && (r.third ?? "") === third
+    );
     if (exists) {
-      toast.error(`التركيبة (${color} × ${size}) موجودة بالفعل في الجدول`);
+      toast.error(`التركيبة (${color} × ${size}${third ? ` × ${third}` : ""}) موجودة بالفعل في الجدول`);
       return;
     }
     const rawSkuBase = resolveSkuBase({ product, serverBase: serverSkuBase, existingSkus });
     const skuBase = models.length > 1 ? `${rawSkuBase}-M${String(cur.modelNumber ?? (activeIdx + 1)).padStart(2, "0")}` : rawSkuBase;
     const ci = cur.colors.indexOf(color) >= 0 ? cur.colors.indexOf(color) : cur.colors.length + 1;
     const si = cur.sizes.indexOf(size) >= 0 ? cur.sizes.indexOf(size) : cur.sizes.length + 1;
+    const thirds = cur.thirds ?? [];
+    const ti = third ? (thirds.indexOf(third) >= 0 ? thirds.indexOf(third) + 1 : thirds.length + 1) : null;
     const newRow = {
       id: `row-custom-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       color,
       size,
-      sku: `${skuBase}-${String(ci).padStart(2, "0")}${String(si).padStart(2, "0")}`,
+      third,
+      thirdAxis: third ? axisName : "",
+      sku: `${skuBase}-${String(ci).padStart(2, "0")}${String(si).padStart(2, "0")}${ti == null ? "" : String(ti).padStart(2, "0")}`,
       barcode: "",
       sellPrice: cur.sellPrice || 0,
       reorderLevel: cur.threshold || "0",
@@ -662,10 +676,12 @@ export default function ProductForm({
         if (mIdx !== activeIdx) return m;
         const nextColors = m.colors.includes(color) ? m.colors : [...m.colors, color];
         const nextSizes = m.sizes.includes(size) ? m.sizes : [...m.sizes, size];
-        return { ...m, rows: [...(m.rows ?? []), newRow], colors: nextColors, sizes: nextSizes };
+        const nextThirds =
+          third && !(m.thirds ?? []).includes(third) ? [...(m.thirds ?? []), third] : (m.thirds ?? []);
+        return { ...m, rows: [...(m.rows ?? []), newRow], colors: nextColors, sizes: nextSizes, thirds: nextThirds };
       })
     );
-    toast.success(`تمت إضافة تركيبة (${color} × ${size})`);
+    toast.success(`تمت إضافة تركيبة (${color} × ${size}${third ? ` × ${third}` : ""})`);
   }
 
   function generateBarcodes() {
@@ -1268,6 +1284,7 @@ export default function ProductForm({
               onGenerate={generateRows}
               onGenerateBarcodes={generateBarcodes}
               defaultSell={cur.sellPrice}
+              thirdAxis={cur.thirdAxis ?? ""}
             />
             <StockDistribution
               rows={effectiveRows}
