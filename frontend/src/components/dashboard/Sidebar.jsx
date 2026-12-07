@@ -21,6 +21,7 @@ import { useI18n, useT } from "@/lib/i18n";
 import { useTheme } from "@/lib/themeContext";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/AuthContext";
+import { accountPrimaryName } from "@/lib/accountDisplay";
 import { useNavigate } from "react-router-dom";
 import Logo from "@/components/dashboard/Logo";
 import AccountAvatar from "@/components/dashboard/AccountAvatar";
@@ -66,7 +67,10 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
     ? null
     : live.lowStock + live.outOfStock;
 
-  const displayName = user?.full_name?.trim() || user?.email || "—";
+  // The pill shows the STORE/brand name, never the email: the account menu
+  // is the store's, and the email only appears as the secondary line inside
+  // the opened menu. Fallback: person's name, then the email local part.
+  const displayName = accountPrimaryName(user) || "—";
   const userEmail = user?.email || "—";
 
   async function handleLogout() {
@@ -234,7 +238,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                title={collapsed ? userEmail : undefined}
+                title={collapsed ? displayName : undefined}
                 aria-label={t("account.menu")}
                 className={cn(
                   "flex w-full items-center rounded-xl transition-all cursor-pointer select-none",
@@ -245,7 +249,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
                 {!collapsed && (
                   <>
                     <div className="flex-1 min-w-0 text-left">
-                      <div className="text-[12.5px] font-semibold text-foreground truncate" dir="ltr">{userEmail}</div>
+                      <div className="text-[12.5px] font-semibold text-foreground truncate" dir="auto">{displayName}</div>
                     </div>
                     <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                   </>

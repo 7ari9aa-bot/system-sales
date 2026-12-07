@@ -31,7 +31,16 @@ export function avatarColor(seed) {
   return PALETTE[hashSeed(normalized) % PALETTE.length];
 }
 
-export function initialsOf(user) {
+/** The avatar's letters: the STORE's initial first, then the person's.
+ *
+ * The avatar belongs to the store, so its letter comes from the brand name:
+ * one letter, the brand's own first character ("م" for "متجر اختبار لونا").
+ * Only when there is no brand name does the avatar fall back to the
+ * person's own name, then the email local part — the person's display name,
+ * never a store label. */
+export function initialsOf(user, brandName) {
+  const brand = String(brandName || "").trim();
+  if (brand) return brand[0].toUpperCase();
   const localPart = String(user?.email || "").split("@")[0] || "";
   const source = String(user?.full_name || "").trim() || localPart;
   const parts = source.split(/[\s@._-]+/).filter(Boolean);

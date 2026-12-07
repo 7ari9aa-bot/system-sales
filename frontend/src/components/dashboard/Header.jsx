@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Search, Bell, CircleHelp, Menu, BookOpen, LifeBuoy, Keyboard, Settings2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
+import { accountPrimaryName } from "@/lib/accountDisplay";
 import { useI18n, useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import TokenIndicator from "@/components/dashboard/TokenIndicator";
@@ -184,7 +185,9 @@ export default function Header({ onMenu }) {
     (n) => kindFilter === "all" || n.kind === kindFilter,
   );
 
-  const displayName = user?.full_name || user?.email?.split("@")[0]?.replace(/[._-]+/g, " ").trim() || "";
+  // The greeting greets the STORE's dashboard: the brand name, never the
+  // email local part the old fallback produced ("luna fihrist test ...").
+  const displayName = accountPrimaryName(user);
 
   return (
     <header className="sticky top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border">

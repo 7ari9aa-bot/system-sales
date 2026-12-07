@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { avatarColor, initialsOf } from "@/lib/accountAvatar";
+import { brandNameOf } from "@/lib/accountDisplay";
 import { cn } from "@/lib/utils";
 
 const SIZES = { sm: "h-8 w-8 text-[12px]", md: "h-9 w-9 text-[12.5px]", lg: "h-14 w-14 text-[18px]" };
@@ -25,7 +26,7 @@ export default function AccountAvatar({ user, size = "sm", className }) {
       )}
       style={{ background: avatarColor(user?.id || user?.email || "") }}
     >
-      <span className={cn(imageUrl && !imageFailed && "invisible")}>{initialsOf(user)}</span>
+      <span className={cn(imageUrl && !imageFailed && "invisible")}>{initialsOf(user, brandNameOf(user))}</span>
       {imageUrl && !imageFailed && (
         <img
           src={imageUrl}

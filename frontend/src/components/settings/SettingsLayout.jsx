@@ -5,6 +5,7 @@ import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/AuthContext";
+import { accountPrimaryName } from "@/lib/accountDisplay";
 import { SETTINGS_NAV_GROUPS, sectionByPath } from "@/components/settings/settingsManifest";
 import { ScopeBadge, scopeForPath } from "@/components/settings/ui/ScopeBadge";
 import "@/components/settings/ui/tokens.css";
@@ -81,7 +82,10 @@ function SettingsLayoutBody() {
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
-  const displayName = user?.full_name || user?.email?.split("@")[0] || "—";
+  // The pill shows the STORE/brand name, never the email: the same rule as
+  // the dashboard sidebar. The email only appears as the secondary line
+  // inside the opened menu. Fallback: person's name, then the email local part.
+  const displayName = accountPrimaryName(user) || "—";
   // What the person may SEE comes from their grant in the active workspace, read once by
   // `SettingsAccessProvider` from /roles/me. The role code is still what the tenant switcher
   // shows; it no longer decides the navigation.
@@ -206,7 +210,7 @@ function SettingsLayoutBody() {
               <button type="button" aria-label={t("settings.layout.accountMenu")} className="mt-2 flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <AccountAvatar user={user} />
                 <div className="leading-tight flex-1 min-w-0">
-                  <div className="text-[12.5px] font-medium text-foreground whitespace-nowrap truncate" dir="ltr">{displayName}</div>
+                  <div className="text-[12.5px] font-medium text-foreground whitespace-nowrap truncate" dir="auto">{displayName}</div>
                   <div className="text-[11px] text-muted-foreground whitespace-nowrap truncate">{accountLine}</div>
                 </div>
                 <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -214,7 +218,7 @@ function SettingsLayoutBody() {
             </DropdownMenuTrigger>
             <DropdownMenuContent side="right" align="end" sideOffset={8} className="w-64 rounded-xl border border-border bg-popover p-1.5 shadow-lg">
               <DropdownMenuLabel className="px-2 py-2 font-normal">
-                <div className="text-[13px] font-medium text-foreground truncate" dir="ltr">{displayName}</div>
+                <div className="text-[13px] font-medium text-foreground truncate" dir="auto">{displayName}</div>
                 {user?.email && <div className="mt-0.5 text-[11px] text-muted-foreground truncate" dir="ltr">{user.email}</div>}
               </DropdownMenuLabel>
               <DropdownMenuSeparator />

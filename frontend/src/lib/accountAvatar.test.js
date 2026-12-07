@@ -22,6 +22,29 @@ describe("initialsOf", () => {
   });
 });
 
+describe("initialsOf with a brand name", () => {
+  it("derives the initial from the brand name, not the email or the person's name", () => {
+    // The avatar belongs to the STORE: "متجر اختبار لونا" starts with "م",
+    // where the old derivation from the person ("لونا اختبار") or the email
+    // local part gave "ل"/"لا"/"LF" instead.
+    expect(
+      initialsOf(
+        { full_name: "لونا اختبار", email: "luna.fihrist.test.20261206@example.com" },
+        "متجر اختبار لونا",
+      ),
+    ).toBe("م");
+    expect(initialsOf({ full_name: "Hamed Adel", email: "h@example.com" }, "Funny Baby")).toBe(
+      "F",
+    );
+  });
+
+  it("falls back to the person's name, then the email, when there is no brand name", () => {
+    expect(initialsOf({ full_name: "Hamed Adel", email: "h@example.com" })).toBe("HA");
+    expect(initialsOf({ email: "sally.m@x.com" })).toBe("SM");
+    expect(initialsOf({})).toBe("؟");
+  });
+});
+
 describe("avatarColor", () => {
   it("is stable for the same seed", () => {
     expect(avatarColor("h@example.com")).toBe(avatarColor("h@example.com"));
