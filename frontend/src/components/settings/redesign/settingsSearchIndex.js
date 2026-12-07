@@ -118,7 +118,7 @@ export function closestSettingsEntries(entries, query, count = 3) {
 }
 
 /**
- * Shell-level entries: the 6 items, account, the 5 Advanced items, and the sizes
+ * Shell-level entries: the 6 items, account, the 4 Advanced items, and the sizes
  * pointer (sizes/colours are product data, not a setting — the result says so and
  * deep-links to the product screen, per research §4.5).
  */

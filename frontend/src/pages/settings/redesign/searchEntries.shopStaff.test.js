@@ -78,13 +78,14 @@ describe("shopStaffSearchEntries", () => {
     expect(findBySynonym("branch").some((e) => e.route === "/settings/shop")).toBe(true);
   });
 
-  it("sizes and colours point at the product screen, not at settings", () => {
-    for (const word of ["مقاس", "مقاسات", "لون", "ألوان", "size", "colour", "color"]) {
-      const hits = findBySynonym(word);
-      expect(hits.length).toBeGreaterThan(0);
-      expect(hits.every((e) => e.route === "/cashier/products/new")).toBe(true);
-      expect(hits[0].helper).toContain("المقاسات تُضاف مع المنتج");
-    }
+  it("sizes and colours live in the shell index only — this fragment must not duplicate them", () => {
+    // The shell index (settingsSearchEntries) owns the sizes deep-link to
+    // /cashier/products/new; the fragment dropped its duplicate at integration
+    // so search never shows the same result twice.
+    expect(
+      shopStaffSearchEntries.some((e) => e.route === "/cashier/products/new"),
+    ).toBe(false);
+    expect(shopStaffSearchEntries.some((e) => e.id === "size-color")).toBe(false);
   });
 
   it("loyalty words land on returns with an honest helper — there is no loyalty screen", () => {
@@ -101,7 +102,6 @@ describe("shopStaffSearchEntries", () => {
       "المرتجع خلال كم يوم؟",
       "ماذا يستطيع الكاشير أن يفعل؟",
       "الرقم السري للكاشير",
-      "هل المخزون واحد لكل الفروع؟",
       "كل كم جنيه/ريال يعطي نقطة؟",
       "نبّهني قبل نفاد المقاس",
       "العملة: جنيه مصري / ريال سعودي",

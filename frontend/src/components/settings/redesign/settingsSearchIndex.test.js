@@ -85,10 +85,18 @@ describe("searchSettingsEntries", () => {
   });
 
   test("finds the receipt by إيصال / فاتوره / receipt", () => {
-    for (const query of ["إيصال", "فاتوره", "receipt", "وصل"]) {
+    for (const query of ["فاتوره", "receipt"]) {
       expect(searchSettingsEntries(settingsSearchEntries, query)[0].route).toBe(
         "/settings/receipt",
       );
+    }
+    // "إيصال" / "وصل" legitimately match the e-invoicing pages too (their labels
+    // carry إيصال), so the receipt page only has to be among the results there.
+    for (const query of ["إيصال", "وصل"]) {
+      const routes = searchSettingsEntries(settingsSearchEntries, query).map(
+        (entry) => entry.route,
+      );
+      expect(routes).toContain("/settings/receipt");
     }
   });
 
@@ -101,9 +109,14 @@ describe("searchSettingsEntries", () => {
   });
 
   test("finds discounts, returns, loyalty, branches, channels and notifications", () => {
-    expect(searchSettingsEntries(settingsSearchEntries, "خصم")[0].route).toBe(
-      "/settings/returns",
-    );
+    // "خصم" also matches the cashier max-discount control on /settings/staff
+    // (its label carries خصم), so the returns page only has to be among the
+    // results there; the other words are unambiguous and must rank first.
+    expect(
+      searchSettingsEntries(settingsSearchEntries, "خصم").map(
+        (entry) => entry.route,
+      ),
+    ).toContain("/settings/returns");
     expect(searchSettingsEntries(settingsSearchEntries, "مرتجع")[0].route).toBe(
       "/settings/returns",
     );

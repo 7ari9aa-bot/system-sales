@@ -4,7 +4,7 @@
  * The prototype's sidebar, exactly: profile button on top (owner name + "مالك المحل —
  * حسابي"), 6 nav items (المحل والفروع / الكاشير والموظفون / الفاتورة والضريبة /
  * المرتجعات والخصومات والولاء / القنوات والرسائل / التنبيهات), collapsed Advanced labelled
- * "إعدادات متقدمة: الخطة والفوترة، الفوترة الإلكترونية، الباركود، الربط البرمجي".
+ * "إعدادات متقدمة: الخطة والفوترة، الفوترة الإلكترونية، الباركود".
  * Sidebar physically LEFT in RTL (prototype + old layout both do this). Advanced is
  * owner-only: hidden entirely for non-owners, never a disabled item.
  */
@@ -114,7 +114,7 @@ describe("SettingsRedesignSidebar", () => {
 
   test("Advanced toggle is present for the owner, collapsed by default", () => {
     const html = renderSidebar();
-    expect(html).toContain("إعدادات متقدمة: الخطة والفوترة، الفوترة الإلكترونية، الباركود، الربط البرمجي");
+    expect(html).toContain("إعدادات متقدمة: الخطة والفوترة، الفوترة الإلكترونية، الباركود");
     expect(html).toContain('aria-expanded="false"');
     // Collapsed: the Advanced items are not in the markup at all.
     expect(html).not.toContain("الربط البرمجي (للمطوّر)");
@@ -128,7 +128,9 @@ describe("SettingsRedesignSidebar", () => {
     expect(html).toContain("الفوترة الإلكترونية");
     expect(html).toContain("الباركود والطابعة");
     expect(html).toContain("النشاط");
-    expect(html).toContain("الربط البرمجي (للمطوّر)");
+    // No API item: there is no key-issuance backend, so the page was removed
+    // from the product surface entirely (never a placeholder dead end).
+    expect(html).not.toContain("الربط البرمجي");
   });
 
   test("Advanced is hidden ENTIRELY for a manager — no toggle, no items, no disabled row", () => {

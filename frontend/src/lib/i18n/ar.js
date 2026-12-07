@@ -491,7 +491,7 @@ export default {
   "settings.redesign.nav.notifications": "التنبيهات",
   "settings.redesign.nav.account": "حسابي",
   "settings.redesign.nav.accountRole": "مالك المحل — حسابي",
-  "settings.redesign.nav.advanced": "إعدادات متقدمة: الخطة والفوترة، الفوترة الإلكترونية، الباركود، الربط البرمجي",
+  "settings.redesign.nav.advanced": "إعدادات متقدمة: الخطة والفوترة، الفوترة الإلكترونية، الباركود",
   "settings.redesign.nav.advancedBilling": "الخطة والفوترة",
   "settings.redesign.nav.advancedEinvoice": "الفوترة الإلكترونية",
   "settings.redesign.nav.advancedBarcode": "الباركود والطابعة",

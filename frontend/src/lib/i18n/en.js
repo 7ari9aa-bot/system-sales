@@ -491,7 +491,7 @@ export default {
   "settings.redesign.nav.notifications": "Notifications",
   "settings.redesign.nav.account": "My account",
   "settings.redesign.nav.accountRole": "Shop owner — My account",
-  "settings.redesign.nav.advanced": "Advanced settings: plan & billing, e-invoicing, barcode, developer API",
+  "settings.redesign.nav.advanced": "Advanced settings: plan & billing, e-invoicing, barcode",
   "settings.redesign.nav.advancedBilling": "Plan & billing",
   "settings.redesign.nav.advancedEinvoice": "E-invoicing",
   "settings.redesign.nav.advancedBarcode": "Barcode & printer",
