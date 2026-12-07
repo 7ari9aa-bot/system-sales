@@ -16,6 +16,9 @@ vi.mock("@/cashier/api/useStocktake", () => ({
 }));
 vi.mock("@/cashier/lib/exportCsv", () => ({ exportCsv: vi.fn() }));
 vi.mock("@/cashier/api/useShopOptions", () => ({
+  SHOP_SEASONS_KEY: ["shop-seasons"],
+  useShopSeasons: () => ({ seasons: ["صيفي", "شتوي", "ربيعي", "خريفي", "طوال العام"] }),
+
   useShopOptions: () => ({ options: { colours: [], sizes: [] } }),
 }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
