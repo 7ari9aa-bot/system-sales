@@ -238,3 +238,18 @@ describe("handover wire", () => {
     expect(calls[0].body).toEqual({ new_cashier_id: "u2" });
   });
 });
+
+describe("manager-PIN grant header (D15)", () => {
+  it("a live grant rides on POS calls and vanishes once cleared", async () => {
+    const { setManagerPinGrant, clearManagerPinGrant } = await import("./managerPinGrant");
+    calls.length = 0;
+    await posApi.listProfiles();
+    expect(calls[0].headers).not.toHaveProperty("X-Manager-PIN-Grant");
+    setManagerPinGrant("g-live", 600);
+    await posApi.listProfiles();
+    expect(calls[1].headers).toEqual({ "X-Manager-PIN-Grant": "g-live" });
+    clearManagerPinGrant();
+    await posApi.listProfiles();
+    expect(calls[2].headers).not.toHaveProperty("X-Manager-PIN-Grant");
+  });
+});

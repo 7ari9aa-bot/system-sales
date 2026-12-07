@@ -98,13 +98,16 @@ const STATUS_TONE = {
  * auto-charge". The old row said the latter for every trial, next to an ON
  * toggle, which is the contradiction the UX pass found.
  */
-export function renewalValue({ status, autoRenew, cancelAtPeriodEnd, t }) {
+export function renewalValue({ status, autoRenew, t }) {
   if (status === "trialing") {
     return autoRenew
       ? t("settings.billing.plan.autoRenews")
       : t("settings.billing.plan.trialNoCharge");
   }
-  if (cancelAtPeriodEnd) return t("settings.billing.plan.endsAtPeriodEnd");
+  // D17 (round 2): the dead cancel_at_period_end flag is gone — no route
+  // ever wrote it, there is no cancel flow. A subscription whose status IS
+  // canceled ends at period end; a live one follows the auto-renew toggle.
+  if (status === "canceled") return t("settings.billing.plan.endsAtPeriodEnd");
   if (status === "active" && autoRenew) return t("settings.billing.plan.autoRenews");
   return "—";
 }
@@ -222,19 +225,19 @@ export function SubscriptionPanel() {
             }
             value={body.current_period_end ? formatDay(body.current_period_end, lang) : "—"}
           />
-          {/* The renewal row is by status, not by cancel_at_period_end alone:
-              trials never auto-renew (an expired trial locks the tenant), so
+          {/* The renewal row is by status, not by a cancel flag: trials
+              never auto-renew (an expired trial locks the tenant), so
               a trial says so plainly; a live plan auto-renews only when the
               tenant explicitly opted into billing.auto_renew — no stored
               choice reads as off, which is the same rule the trial-expiry
               sweep enforces, so the toggle below and this row can never
-              disagree about whether renewal is on. */}
+              disagree about whether renewal is on. A canceled plan ends at
+              period end (D17: the dead cancel_at_period_end flag is gone). */}
           <Row
             label={t("settings.billing.plan.renewal")}
             value={renewalValue({
               status: body.status,
               autoRenew: body.auto_renew,
-              cancelAtPeriodEnd: body.cancel_at_period_end,
               t,
             })}
             last

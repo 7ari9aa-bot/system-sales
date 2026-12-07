@@ -48,7 +48,7 @@ export default function CategoriesSettings() {
             <div className="flex flex-wrap gap-1.5">
               {categories.map((c) => (
                 <span key={c.id} className="inline-flex items-center rounded-full border border-border bg-muted/50 px-2.5 py-1 text-xs">
-                  {c.name}
+                  {c.label ?? c.name}
                 </span>
               ))}
             </div>

@@ -27,13 +27,14 @@ A write that changes nothing (same value) records nothing.
 
 from __future__ import annotations
 
+import re
 import uuid
 from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -77,6 +78,34 @@ class ResolvedSetting:
 
 def _s(value: uuid.UUID | None) -> str | None:
     return None if value is None else str(value)
+
+
+# ---------------------------------------------------------------------------
+# Business identity mirror (decision #5, settings round 2)
+# ---------------------------------------------------------------------------
+# ``business_profiles`` is the single source of truth for the shop's
+# identity — the name and tax number on receipts, e-invoices and tax
+# filings. The registry ``business.*`` keys below MIRROR it, they are not a
+# second copy: at TENANT scope a profile row wins over any ``tenant_settings``
+# override, and a settings write goes to the profile first (in the same
+# transaction) and then writes the same value into the override row, so the
+# settings history, audit and outbox keep working off a real row. A direct
+# profile write (ETA onboarding, taxation) can therefore never be shadowed
+# by a stale override. Branch-scope writes stay registry-only: a branch
+# phone or address overrides the tenant identity, it is not the identity.
+# No profile row at all means the old registry value (or the default)
+# still applies — shops created before profiles existed keep reading.
+_BUSINESS_MIRROR: dict[str, str] = {
+    "business.legal_name": "legal_name",
+    "business.trade_name": "trade_name",
+    "business.tax_id": "tax_registration_number",
+    "business.commercial_register": "commercial_register",
+    "business.phone": "phone",
+    "business.address.line1": "street",
+    "business.address.city": "city",
+    "business.address.postal_code": "postal_code",
+}
+_TAX_ID_RE = re.compile(r"^[0-9]{9}$")
 
 
 def _scope(scope: Scope | str) -> Scope:
@@ -158,6 +187,25 @@ class SettingsService:
         out: dict[str, ResolvedSetting] = {}
         for key, defn in defs.items():
             out[key] = self._pick(key, defn, chain, rows)
+
+        # Business identity mirror: a profile row wins over the override
+        # (see _BUSINESS_MIRROR). One query for the whole batch, not one
+        # per key. A NULL column reads as "" — explicitly empty, not missing.
+        if scope_enum == Scope.TENANT and any(k in _BUSINESS_MIRROR for k in defs):
+            profile = await self._business_profile()
+            if profile is not None:
+                for key, column in _BUSINESS_MIRROR.items():
+                    if key not in out:
+                        continue
+                    out[key] = ResolvedSetting(
+                        key=key,
+                        value=profile.get(column) or "",
+                        scope="tenant",
+                        scope_id=None,
+                        is_inherited=False,
+                        is_default=False,
+                        definition=defs[key],
+                    )
 
         # Batch-load the latest history ids for optimistic-concurrency (§81).
         history_ids = (
@@ -311,6 +359,12 @@ class SettingsService:
         validated = _validate(defn, value)
         new_value = {"v": validated}
 
+        # Business identity mirror: the profile is written first, in this
+        # same transaction; the override row below then carries the same
+        # value. Branch-scope writes stay registry-only.
+        if scope_enum == Scope.TENANT:
+            await self._mirror_business_profile(key, validated)
+
         # Lock the existing row (if any) so two concurrent writers serialise and the
         # history's "old value" is the value this write really replaced.
         existing = await self._find_override(key, scope_enum.value, scope_id, for_update=True)
@@ -434,9 +488,16 @@ class SettingsService:
         if not trusted_apply:
             self._authorize(defn, scope_enum, scope_id, user_id, permissions)
 
+        # Business identity mirror: clearing the setting clears the profile
+        # column too, so a reset never leaves a profile value the UI says
+        # was removed. The override row below is deleted as usual.
+        profile_cleared = False
+        if scope_enum == Scope.TENANT:
+            profile_cleared = await self._clear_business_profile(key)
+
         existing = await self._find_override(key, scope_enum.value, scope_id, for_update=True)
         if existing is None:
-            return False
+            return profile_cleared
 
         old_value = existing.value
         # History first, while the setting id is still valid; the FK is SET NULL
@@ -1693,6 +1754,115 @@ class SettingsService:
             # The contract, stated in the payload: a snapshot restore is tenant-wide only.
             "scope": Scope.TENANT.value,
         }
+
+    # ------------------------------------------------------------------
+    # Business identity mirror (decision #5) — direct SQL on purpose:
+    # importing the taxation models would add a settings -> taxation edge
+    # to the module-boundary ratchet, and the profile is one row read by
+    # key. Same precedent as the AI hooks reading the tenant dialect.
+    # ------------------------------------------------------------------
+
+    async def _business_profile(self) -> dict[str, Any] | None:
+        """The tenant's business_profiles row, or None when there is none."""
+        columns = ", ".join(sorted(set(_BUSINESS_MIRROR.values()) | {"vat_status"}))
+        row = (
+            (
+                await self._session.execute(
+                    text(f"SELECT {columns} FROM business_profiles WHERE tenant_id = :tid"),
+                    {"tid": self._tenant_id},
+                )
+            )
+            .mappings()
+            .first()
+        )
+        return dict(row) if row is not None else None
+
+    async def _mirror_business_profile(self, key: str, validated: Any) -> None:
+        """Write a mirrored business.* value into business_profiles.
+
+        No-op for any other key. The profile row is created on first write
+        (legal_name starts "" — the registry default — until the owner sets
+        it). A tax number that is not exactly 9 digits, and an empty legal
+        name, are refused here in Python: the database CHECK would refuse
+        them too, but as a 500 instead of a 422. Clearing the tax number of
+        a VAT-registered business is refused for the same reason.
+        """
+        column = _BUSINESS_MIRROR.get(key)
+        if column is None:
+            return
+        value = "" if validated is None else str(validated)
+        if key == "business.tax_id" and value != "" and not _TAX_ID_RE.match(value):
+            raise ValidationError("business.tax_id must be exactly 9 digits")
+        if key == "business.legal_name" and value.strip() == "":
+            raise ValidationError(
+                "business.legal_name cannot be empty: the shop must have a legal name"
+            )
+        profile = await self._business_profile()
+        if (
+            key == "business.tax_id"
+            and value == ""
+            and profile is not None
+            and profile.get("vat_status") == "registered"
+        ):
+            raise ValidationError(
+                "business.tax_id cannot be cleared while the business is VAT-registered"
+            )
+        stored = None if value == "" and column != "legal_name" else value
+        if profile is None:
+            await self._session.execute(
+                text(
+                    "INSERT INTO business_profiles (id, tenant_id, legal_name) "
+                    "VALUES (:id, :tid, '')"
+                ),
+                {"id": uuid.uuid4(), "tid": self._tenant_id},
+            )
+        # The column name comes from _BUSINESS_MIRROR, never from the caller.
+        await self._session.execute(
+            text(
+                f"UPDATE business_profiles SET {column} = :value, "
+                "updated_at = now() WHERE tenant_id = :tid"
+            ),
+            {"value": stored, "tid": self._tenant_id},
+        )
+        await self._session.flush()
+
+    async def _clear_business_profile(self, key: str) -> bool:
+        """Clear one mirrored column in business_profiles.
+
+        Returns True when a value was actually cleared. ``legal_name`` is
+        NOT NULL, so it clears to "" rather than NULL. A VAT-registered
+        business keeps its tax number: the database CHECK refuses a
+        registered business without one.
+        """
+        column = _BUSINESS_MIRROR.get(key)
+        if column is None:
+            return False
+        if key == "business.tax_id":
+            profile = await self._business_profile()
+            if profile is not None and profile.get("vat_status") == "registered":
+                raise ValidationError(
+                    "business.tax_id cannot be cleared while the business is VAT-registered"
+                )
+        if column == "legal_name":
+            result = await self._session.execute(
+                text(
+                    "UPDATE business_profiles SET legal_name = '', updated_at = now() "
+                    "WHERE tenant_id = :tid AND legal_name <> ''"
+                ),
+                {"tid": self._tenant_id},
+            )
+        else:
+            # The column name comes from _BUSINESS_MIRROR, never from the caller.
+            result = await self._session.execute(
+                text(
+                    f"UPDATE business_profiles SET {column} = NULL, "
+                    "updated_at = now() WHERE tenant_id = :tid AND "
+                    f"{column} IS NOT NULL"
+                ),
+                {"tid": self._tenant_id},
+            )
+        await self._session.flush()
+        return result.rowcount > 0
 
     async def _find_override(
         self, key: str, scope: str, scope_id: uuid.UUID | None, *, for_update: bool = False

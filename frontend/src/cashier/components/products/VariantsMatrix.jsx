@@ -72,6 +72,11 @@ export function VariantsMatrixBody({
   setCustomSize,
 }) {
   const sizeSummary = computeSizeSummary(rows);
+  // The third axis (G12): the column appears only when a row carries a
+  // third value; its header is the merchant's axis name (length, fit...).
+  const hasThird = rows.some((r) => String(r.third ?? "").trim());
+  const thirdAxisName =
+    rows.find((r) => String(r.thirdAxis ?? "").trim())?.thirdAxis ?? "المحور الثالث";
 
   if (rows.length === 0) {
     return (
@@ -88,6 +93,13 @@ export function VariantsMatrixBody({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-1">
           <p className="num text-xs font-semibold text-foreground">{rows.length} تركيبة متوفرة للموديل</p>
+          {/* D22: one number drives the low-stock alert — this per-variant level,
+              or the shop-wide default when it is 0. The replenishment suggestion
+              sizes itself from the same number; there is no second threshold. */}
+          <p className="text-[11px] text-muted-foreground">
+            حد التنبيه هو الرقم الوحيد لنقص المخزون: عند وصول رصيد التركيبة إليه يظهر التنبيه، والصفر يعني
+            استخدام الحد العام للمحل.
+          </p>
           {sizeSummary.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
               <span>توزيع المقاسات:</span>
@@ -176,6 +188,9 @@ export function VariantsMatrixBody({
               <div className="flex items-center gap-2">
                 <ColorSwatch color={row.color} hex={colorHex(row.color)} />
                 <span className="num rounded-md bg-muted px-2 py-0.5 text-sm font-bold">{row.size}</span>
+                {row.third ? (
+                  <span className="num rounded-md bg-muted px-2 py-0.5 text-sm font-bold" title={row.thirdAxis || ""}>{row.third}</span>
+                ) : null}
               </div>
               {onRemoveRow && (
                 <button
@@ -234,6 +249,7 @@ export function VariantsMatrixBody({
             <tr className="bg-muted/50 text-xs text-muted-foreground">
               <th className="px-3 py-2 text-start font-semibold">اللون</th>
               <th className="px-3 py-2 text-center font-semibold">المقاس</th>
+              {hasThird && <th className="px-3 py-2 text-center font-semibold">{thirdAxisName}</th>}
               <th className="px-3 py-2 text-start font-semibold">SKU</th>
               <th className="px-3 py-2 text-start font-semibold">الباركود</th>
               <th className="px-3 py-2 text-start font-semibold">سعر البيع</th>
@@ -249,6 +265,7 @@ export function VariantsMatrixBody({
                   <ColorSwatch color={row.color} hex={colorHex(row.color)} />
                 </td>
                 <td className="px-3 py-2 text-center font-semibold">{row.size}</td>
+                {hasThird && <td className="px-3 py-2 text-center font-semibold">{row.third || "—"}</td>}
                 <td className="px-3 py-2">
                   <Input value={row.sku} onChange={(e) => onChange(row.id, { sku: e.target.value })} className="num h-8 w-[170px] text-xs" />
                 </td>
@@ -288,7 +305,7 @@ export function VariantsMatrixBody({
                     value={row.reorderLevel ?? 0}
                     onChange={(e) => onChange(row.id, { reorderLevel: e.target.value })}
                     className="num mx-auto h-8 w-20 text-center"
-                    title="عند وصول الرصيد إلى هذا الرقم يظهر تنبيه نقص؛ والقيمة صفر تعني عدم إظهار تنبيه"
+                    title="عند وصول الرصيد إلى هذا الرقم يظهر تنبيه نقص؛ والقيمة صفر تعني استخدام الحد العام للمحل. هذا هو الرقم الوحيد الذي يقرأه تنبيه نقص المخزون."
                   />
                 </td>
                 {onRemoveRow && (

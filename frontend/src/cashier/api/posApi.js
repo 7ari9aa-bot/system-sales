@@ -11,9 +11,19 @@
  *  3. SHAPE: obviously-wrong input (empty cart, qty <= 0)
  *     is rejected locally with a clear message.
  */
-import { api } from "@/lib/api";
+import { api as apiBase } from "@/lib/api";
 import { validReceiptEmail } from "./receiptEmail";
 import { toWire } from "./money";
+import { managerPinGrantHeaders } from "./managerPinGrant";
+
+/**
+ * Every POS call goes through this wrapper so a live manager-PIN grant
+ * (D15) rides along: the grant elevates the override-gated endpoints
+ * (void, discount ceiling, variance approval, working another's shift)
+ * for ten minutes after a manager approves with their PIN. With no grant
+ * live the header is simply absent and the calls are unchanged.
+ */
+const api = (path, opts) => apiBase(path, { ...opts, headers: managerPinGrantHeaders(opts?.headers) });
 
 export const MAX_REORDER_LEVEL = 1_000_000;
 

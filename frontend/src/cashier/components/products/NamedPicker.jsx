@@ -20,7 +20,10 @@ export default function NamedPicker({ items, value, onChange, onCreate, loading,
   async function submit() {
     const clean = name.trim();
     if (!clean) return;
-    if (items.some((i) => i.name.trim().toLowerCase() === clean.toLowerCase())) {
+    // A name that already exists at the TOP level is a duplicate — but the
+    // same name under a parent is a different shelf (D27), and a top-level
+    // create never lands under a parent, so it is not one.
+    if (items.some((i) => i.name.trim().toLowerCase() === clean.toLowerCase() && (i.parent_id ?? null) === null)) {
       setError("هذا الاسم موجود بالفعل في القائمة");
       return;
     }
@@ -61,7 +64,7 @@ export default function NamedPicker({ items, value, onChange, onCreate, loading,
         <SelectContent>
           <SelectItem value={NONE}>{noneLabel}</SelectItem>
           {items.map((i) => (
-            <SelectItem key={i.id} value={i.id}>{i.name}</SelectItem>
+            <SelectItem key={i.id} value={i.id}>{i.label ?? i.name}</SelectItem>
           ))}
         </SelectContent>
       </Select>

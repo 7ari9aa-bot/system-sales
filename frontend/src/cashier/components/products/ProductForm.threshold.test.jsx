@@ -10,7 +10,11 @@ vi.mock("@/cashier/api/useStock", () => ({
   useStockSeasons: () => ({ data: [] }),
   useStockMaterials: () => ({ data: [] }),
 }));
-vi.mock("@/cashier/api/useShopOptions", () => ({ useShopOptions: () => ({ options: [] }) }));
+vi.mock("@/cashier/api/useShopOptions", () => ({
+  SHOP_SEASONS_KEY: ["shop-seasons"],
+  useShopSeasons: () => ({ seasons: ["صيفي", "شتوي", "ربيعي", "خريفي", "طوال العام"] }),
+  useShopOptions: () => ({ options: [] }),
+}));
 vi.mock("@/cashier/api/useCatalogList", () => ({
   useNextSkuBase: () => ({ data: null }),
   useExistingSkus: () => ({ data: [] }),
