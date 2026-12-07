@@ -581,18 +581,33 @@ describe("SettingsSection", () => {
   });
 
   test("suppliers reads the real supplier list, not a setting", () => {
+    // The purchasing router has no "/purchasing" prefix: the list lives at
+    // GET /suppliers (the cashier's own call). The settings page used to ask
+    // for /purchasing/suppliers, which the backend never mounted, so the
+    // page showed a red "Not Found" banner over an empty list.
     renderAt("/settings/purchasing/suppliers");
     expect(inventoryRecordsMock).toHaveBeenCalled();
-    expect(inventoryRecordsMock.mock.calls.at(-1)[0].endpoint).toBe("/purchasing/suppliers");
+    expect(inventoryRecordsMock.mock.calls.at(-1)[0].endpoint).toBe("/suppliers");
   });
 
   test("orders and returns read their own documents", () => {
     renderAt("/settings/purchasing/purchase-orders");
-    expect(inventoryRecordsMock.mock.calls.at(-1)[0].endpoint).toBe("/purchasing/purchase-orders");
+    expect(inventoryRecordsMock.mock.calls.at(-1)[0].endpoint).toBe("/purchase-orders");
     inventoryRecordsMock.mockClear();
     renderAt("/settings/purchasing/supplier-returns");
-    expect(inventoryRecordsMock.mock.calls.at(-1)[0].endpoint).toBe("/purchasing/supplier-returns");
+    expect(inventoryRecordsMock.mock.calls.at(-1)[0].endpoint).toBe("/supplier-returns");
   });
+
+  test.each([["workflows"], ["rules"], ["triggers-and-events"]])(
+    "automation/%s reads the workflow list, not a missing /automation route",
+    (page) => {
+      // The automation router is mounted at /workflows; GET /automation never
+      // existed, so all three pages showed a red "Not Found" banner.
+      renderAt(`/settings/automation/${page}`);
+      expect(inventoryRecordsMock).toHaveBeenCalled();
+      expect(inventoryRecordsMock.mock.calls.at(-1)[0].endpoint).toBe("/workflows");
+    },
+  );
 
   test("a page with keys does not also pull a document list", () => {
     renderAt("/settings/purchasing/approval-limits");

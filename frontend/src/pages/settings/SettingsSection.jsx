@@ -967,7 +967,7 @@ export default function SettingsSection({ section }) {
 
       {`${section}/${page}` === "automation/rules" && (
         <InventoryRecordsPanel
-          endpoint="/automation"
+          endpoint="/workflows"
           titleKey="settings.automation.rules.title"
           descKey="settings.automation.rules.desc"
           emptyKey="settings.automation.rules.empty"
@@ -984,7 +984,7 @@ export default function SettingsSection({ section }) {
 
       {`${section}/${page}` === "automation/workflows" && (
         <InventoryRecordsPanel
-          endpoint="/automation"
+          endpoint="/workflows"
           titleKey="settings.automation.workflows.title"
           descKey="settings.automation.workflows.desc"
           emptyKey="settings.automation.workflows.empty"
@@ -1001,7 +1001,7 @@ export default function SettingsSection({ section }) {
 
       {`${section}/${page}` === "automation/triggers-and-events" && (
         <InventoryRecordsPanel
-          endpoint="/automation"
+          endpoint="/workflows"
           titleKey="settings.automation.triggers.title"
           descKey="settings.automation.triggers.desc"
           emptyKey="settings.automation.triggers.empty"
@@ -1034,7 +1034,7 @@ export default function SettingsSection({ section }) {
           purchasing module already reports and leaves the rules to the registry. */}
       {`${section}/${page}` === "purchasing/suppliers" && (
         <InventoryRecordsPanel
-          endpoint="/purchasing/suppliers"
+          endpoint="/suppliers"
           titleKey="settings.purchasing.suppliers.title"
           descKey="settings.purchasing.suppliers.desc"
           emptyKey="settings.purchasing.suppliers.empty"
@@ -1052,7 +1052,7 @@ export default function SettingsSection({ section }) {
 
       {`${section}/${page}` === "purchasing/purchase-orders" && (
         <InventoryRecordsPanel
-          endpoint="/purchasing/purchase-orders"
+          endpoint="/purchase-orders"
           titleKey="settings.purchasing.orders.title"
           descKey="settings.purchasing.orders.desc"
           emptyKey="settings.purchasing.orders.empty"
@@ -1071,7 +1071,7 @@ export default function SettingsSection({ section }) {
 
       {`${section}/${page}` === "purchasing/supplier-returns" && (
         <InventoryRecordsPanel
-          endpoint="/purchasing/supplier-returns"
+          endpoint="/supplier-returns"
           titleKey="settings.purchasing.returns.title"
           descKey="settings.purchasing.returns.desc"
           emptyKey="settings.purchasing.returns.empty"

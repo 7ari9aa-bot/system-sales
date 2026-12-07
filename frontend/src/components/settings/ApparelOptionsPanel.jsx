@@ -2,14 +2,14 @@
  *
  * A shop that sells clothing does not want a hundred free-text attributes: it wants "Shirts:
  * S–XXL" and "Colours: white, navy, olive" defined once, and thousands of products pointing at
- * them. That is exactly what `GET/PUT /catalog/apparel/options` already stores, so this page
+ * them. That is exactly what `GET/PUT /apparel/options` already stores, so this page
  * edits it rather than inventing a parallel attribute model.
  *
  * Saving replaces the whole list; resetting goes back to the built-in defaults the shop started
- * with (`DELETE /catalog/apparel/options`), which is why the button says so before it acts.
+ * with (`DELETE /apparel/options`), which is why the button says so before it acts.
  *
  * Seasons and collections (G13, phase 6) are managed lists of their own
- * (`/catalog/apparel/seasons`, `/catalog/apparel/collections`): one spelling each,
+ * (`/apparel/seasons`, `/apparel/collections`): one spelling each,
  * renamed or retired per row. Retiring keeps old products' labels; deleting is
  * only for a row nothing points at.
  */
@@ -41,7 +41,7 @@ function ManagedListCard({ kind, title, desc, emptyText, rows, setRows }) {
     setBusy(true);
     setError("");
     try {
-      const created = await api(`/catalog/apparel/${kind}s`, {
+      const created = await api(`/apparel/${kind}s`, {
         method: "POST",
         body: { name },
       });
@@ -61,7 +61,7 @@ function ManagedListCard({ kind, title, desc, emptyText, rows, setRows }) {
       return;
     }
     try {
-      const updated = await api(`/catalog/apparel/${kind}s/${row.id}`, {
+      const updated = await api(`/apparel/${kind}s/${row.id}`, {
         method: "PATCH",
         body: { name: clean },
       });
@@ -74,7 +74,7 @@ function ManagedListCard({ kind, title, desc, emptyText, rows, setRows }) {
 
   const toggleActive = async (row) => {
     try {
-      const updated = await api(`/catalog/apparel/${kind}s/${row.id}/active`, {
+      const updated = await api(`/apparel/${kind}s/${row.id}/active`, {
         method: "PATCH",
         body: { is_active: !row.is_active },
       });
@@ -86,7 +86,7 @@ function ManagedListCard({ kind, title, desc, emptyText, rows, setRows }) {
 
   const remove = async (row) => {
     try {
-      await api(`/catalog/apparel/${kind}s/${row.id}`, { method: "DELETE" });
+      await api(`/apparel/${kind}s/${row.id}`, { method: "DELETE" });
       setRows((cur) => cur.filter((r) => r.id !== row.id));
     } catch (e) {
       setError(e?.message || "");
@@ -182,9 +182,9 @@ export default function ApparelOptionsPanel() {
 
   const load = React.useCallback(async () => {
     const [res, seasonsRes, collectionsRes] = await Promise.all([
-      api("/catalog/apparel/options"),
-      api("/catalog/apparel/seasons"),
-      api("/catalog/apparel/collections"),
+      api("/apparel/options"),
+      api("/apparel/seasons"),
+      api("/apparel/collections"),
     ]);
     setCustomised(Boolean(res?.customised));
     const sizeSets = res?.size_sets || {};
@@ -246,7 +246,7 @@ export default function ApparelOptionsPanel() {
     }
     return run(
       () =>
-        api("/catalog/apparel/options/size-sets", {
+        api("/apparel/options/size-sets", {
           method: "PUT",
           body: { size_sets: payload },
         }),
@@ -257,7 +257,7 @@ export default function ApparelOptionsPanel() {
   const saveColours = () =>
     run(
       () =>
-        api("/catalog/apparel/options/colours", {
+        api("/apparel/options/colours", {
           method: "PUT",
           body: {
             colours: colours
@@ -269,7 +269,7 @@ export default function ApparelOptionsPanel() {
     );
 
   const resetAll = () =>
-    run(() => api("/catalog/apparel/options", { method: "DELETE" }), t("settings.catalog.options.reset"));
+    run(() => api("/apparel/options", { method: "DELETE" }), t("settings.catalog.options.reset"));
 
   if (loading) {
     return (

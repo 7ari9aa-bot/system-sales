@@ -26,19 +26,39 @@ export default function TeamAccessSection() {
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
 
+  // Locations live under their workspace: GET /hierarchy/workspaces, then each
+  // workspace's /locations (the BranchesPanel pattern). There is no
+  // GET /hierarchy/locations — the page used to call it, 404'd, and then
+  // claimed "no branches defined yet" even though branches existed.
   React.useEffect(() => {
     let alive = true;
-    Promise.all([api("/hierarchy/locations"), api("/users")])
-      .then(([list, people]) => {
+    (async () => {
+      try {
+        const [workspacesRes, people] = await Promise.all([
+          api("/hierarchy/workspaces"),
+          api("/users"),
+        ]);
+        const workspaces = Array.isArray(workspacesRes?.items) ? workspacesRes.items : [];
+        const withLocations = await Promise.all(
+          workspaces.map(async (w) => {
+            try {
+              const locs = await api(`/hierarchy/workspaces/${w.id}/locations`);
+              return Array.isArray(locs?.items) ? locs.items : [];
+            } catch {
+              // A workspace we cannot read still counts as a branch the shop has.
+              return [];
+            }
+          }),
+        );
         if (!alive) return;
-        setLocations(list?.items || []);
+        setLocations(withLocations.flat());
         setRoster(Array.isArray(people) ? people : []);
-      })
-      .catch((failure) => {
+      } catch (failure) {
         if (!alive) return;
         setLocations([]);
         setError(failure?.message || t("team.loadFailed"));
-      });
+      }
+    })();
     return () => {
       alive = false;
     };
