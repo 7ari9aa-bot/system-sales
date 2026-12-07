@@ -60,9 +60,15 @@ DECISIONS: dict[str, dict[str, str]] = {
             "protects against. The decision function is kept and tested so the protective answer "
             "is the one any future caller gets for free."
         ),
+        # G9 (settings Phase 5): the first blocker is gone — the shop's recording policy now
+        # exists in settings (``voice.recording_mode``, default off, edited on /settings/agents)
+        # and the inbound handler follows it when a resolver is wired. What is still missing
+        # is a consent capture path on the call (so WITH_CONSENT records nothing today) and
+        # a storage/retention decision per supported country for the audio itself.
         "blocked_by": (
-            "the shop's recording policy in settings, a consent capture path on the call, and a "
-            "storage/retention decision per supported country"
+            "a consent capture path on the call, and a storage/retention decision per "
+            "supported country for the audio itself (the settings policy and the transcript "
+            "purge already exist since settings Phase 5, G9)"
         ),
         "revisit": "2027-01-15",
     },

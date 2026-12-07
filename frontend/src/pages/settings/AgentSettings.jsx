@@ -1,10 +1,14 @@
 /** Agent Settings — one page for both agents, in the order the owner thinks in:
  *  Identity → Personality → Voice → Memory → Behaviour & limits → Channels/tools
- *  → Analytics agent, with developer diagnostics in a bottom "Advanced (developer)" collapsible.
+ *  → Analytics agent → Cost caps → Recording & retention, with developer diagnostics in a bottom "Advanced (developer)" collapsible.
  *
  *  The analytics agent's four settings (`analytics_agent.*`) live here too, not
  *  on the AI console: the console's address links here, so the same assistant
  *  is never edited in two places.
+ *
+ *  Recording mode and transcript retention (`voice.recording_mode`,
+ *  `voice.transcript_retention_days`) live here too: tenant-level policy, saved
+ *  through the settings API, not the agent PATCH.
  *
  *  This beats the old scatter (memory + response speed on the chat page, a
  *  read-only AI console, nine governance pages that looped back to a console with
@@ -61,6 +65,7 @@ import BehaviourSection from "@/components/settings/agents/BehaviourSection";
 import ChannelsSection from "@/components/settings/agents/ChannelsSection";
 import AnalyticsAgentSection from "@/components/settings/agents/AnalyticsAgentSection";
 import CostCapsSection from "@/components/settings/agents/CostCapsSection";
+import RecordingSection from "@/components/settings/agents/RecordingSection";
 import AdvancedSection from "@/components/settings/agents/AdvancedSection";
 
 export default function AgentSettings() {
@@ -310,6 +315,10 @@ export default function AgentSettings() {
               <MemorySection agent={agent} canSave={canSave} onSave={saveSection} onDirtyChange={reportDirty} />
               <BehaviourSection agent={agent} canSave={canSave} onSave={saveSection} onDirtyChange={reportDirty} />
               <ChannelsSection agent={agent} canSave={canSave} onSave={saveSection} onDirtyChange={reportDirty} />
+              {/* G9: tenant-level, not per-agent — the same block on both tabs. It
+                  saves through the settings API, not the agent PATCH, so it is not
+                  gated by canSave. */}
+              <RecordingSection onDirtyChange={reportDirty} />
               <div id="analytics-agent">
                 <AnalyticsAgentSection onDirtyChange={reportDirty} />
               </div>
