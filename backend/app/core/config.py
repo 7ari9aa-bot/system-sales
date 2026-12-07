@@ -278,9 +278,14 @@ class Settings(BaseSettings):
         endpoint (``llm.wavespeed.ai``) that serves no ``/audio/speech`` at
         all — so every preview failed before any voice was considered, on
         top of the missing CSRF token in the browser. Voice uses the VOICE
-        provider: the Vercel AI Gateway the live calls already speak to,
-        whose OpenAI-compatible API serves ``/audio/speech``. An operator
-        who set either explicit ``AI_TTS_*`` field keeps their own vendor.
+        provider: the Vercel AI Gateway the live calls already speak to.
+        (fix/voice-previews-3, 2026-12-07: the gateway itself never served
+        ``/audio/speech`` either — probed live, every ``/v1/audio/*`` path
+        404s — so voice previews now call the gateway's v4 ``speech-model``
+        endpoint directly with the gateway key and no longer use this
+        fallback; the general TTS client in conversations/voice.py still
+        does, and needs the same v4 migration as a separate change.)
+        An operator who set either explicit ``AI_TTS_*`` field keeps their own vendor.
         """
         return not self.ai_tts_base_url and not self.ai_tts_api_key and bool(self.gpt_live_api_key)
 
