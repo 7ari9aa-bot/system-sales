@@ -722,6 +722,23 @@ class AuthService:
             plan_code=plan_code,
             offer_activity_setup=True,
         )
+        # The new app starts from the clean vertical pack (design §5): the
+        # preset, the seed data and the capability defaults of its vertical.
+        # "general" has no pack file — it is the plain shop, and its defaults
+        # already landed in _create_tenant_for_user. A pack that cannot be
+        # applied fails the creation loudly (the atomic transaction rolls the
+        # app back), never a half-built app. Deliberately NO scope rebind
+        # here: _create_tenant_for_user already planted the tree through
+        # choose_vertical under this request's ambient scope, and
+        # _has_categories is workspace-scoped while the category uniqueness
+        # guard is tenant-wide — binding the NEW workspace here would make
+        # apply_pack miss the tree that was just planted and re-plant it
+        # into a ConflictError. The seed's other steps (size sets, colours,
+        # charts, products) are tenant-scoped and do not read the scope.
+        if normalized != "general":
+            from app.core.vertical_packs import apply_pack
+
+            await apply_pack(session, tenant.id, normalized, user_id=user.id)
         plan = await AuthService._plan_summary_for_tenant(session, tenant.id)
         await AuthService._audit(
             session, user.id, "auth.app_created", "tenant", str(tenant.id), tenant_id=tenant.id

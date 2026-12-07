@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 773,
-    "sha256": "a27c2eefec8f42028e3b78ffd1c36cfe635de32d8eef998f61c11e1d20e30c47",
-    "typed_operations": 427
+    "operations": 778,
+    "sha256": "aaa0f752cd86d27056fdd0806e814f40f0eddadc9e8cf5be6f742c529ec193cc",
+    "typed_operations": 431
   },
   "spec": {
     "components": {
@@ -2094,6 +2094,92 @@
             "seasonality_checked"
           ],
           "title": "AnomalyResult",
+          "type": "object"
+        },
+        "AppCreatedOut": {
+          "description": "The new app, with the plan/price the creation screen must show.\n\nA new app is a new tenant + a new subscription (starter trial per the\nexisting logic) — never a surprise bill, and never a copy of the first\napp's data. The trial price is what the owner pays now; ``price`` is the\nmonthly price after the trial, in ``currency``.",
+          "properties": {
+            "app_id": {
+              "format": "uuid",
+              "title": "App Id",
+              "type": "string"
+            },
+            "currency": {
+              "title": "Currency",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "plan_code": {
+              "title": "Plan Code",
+              "type": "string"
+            },
+            "plan_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Plan Name"
+            },
+            "price": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "title": "Price",
+              "type": "string"
+            },
+            "slug": {
+              "title": "Slug",
+              "type": "string"
+            },
+            "tenant_id": {
+              "format": "uuid",
+              "title": "Tenant Id",
+              "type": "string"
+            },
+            "trial_days": {
+              "title": "Trial Days",
+              "type": "integer"
+            },
+            "trial_ends_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Trial Ends At"
+            },
+            "vertical": {
+              "title": "Vertical",
+              "type": "string"
+            },
+            "workspace_id": {
+              "format": "uuid",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "app_id",
+            "workspace_id",
+            "tenant_id",
+            "name",
+            "slug",
+            "vertical",
+            "plan_code",
+            "price",
+            "currency",
+            "trial_days"
+          ],
+          "title": "AppCreatedOut",
           "type": "object"
         },
         "ApprovalDecisionOut": {
@@ -5806,6 +5892,154 @@
           "title": "CostOut",
           "type": "object"
         },
+        "CreateAppRequest": {
+          "description": "Body for POST /api/v1/apps — \"+ new app\" re-runs signup steps 2–3 only.\n\nThe account already exists, so there is no email, no password, no new\nperson: just the app choice (the card) and the shop data. The plan is\nNOT chosen here — a new app always starts on the starter trial, and the\nprice rides in the response (and in GET /api/v1/apps/plan-preview, which\nthe creation screen reads before confirming).\n\nThe frontend sends ``vertical`` AND ``sector`` together (``apps.js``\n``createApp``): registration speaks ``sector`` today, the pack system\nspeaks ``vertical``; the server reads both and they must agree — an\nexplicit ``vertical`` wins, a ``sector`` alone maps the same way it\ndoes at signup. The optional shop-data fields (``city``, ``branches``,\n``tables``, ``service_model``, ``licence_number``) are the vertical's\nsetup questions, stored as ``business.*`` settings on the new tenant.",
+          "properties": {
+            "branches": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branches"
+            },
+            "city": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "City"
+            },
+            "country_code": {
+              "anyOf": [
+                {
+                  "maxLength": 2,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Country Code"
+            },
+            "licence_number": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Licence Number"
+            },
+            "phone": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Phone"
+            },
+            "plan_code": {
+              "anyOf": [
+                {
+                  "maxLength": 31,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Plan Code"
+            },
+            "sector": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sector"
+            },
+            "service_model": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Service Model"
+            },
+            "shop_name": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Shop Name"
+            },
+            "tables": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tables"
+            },
+            "tenant_name": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tenant Name"
+            },
+            "vertical": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Vertical",
+              "type": "string"
+            }
+          },
+          "required": [
+            "vertical"
+          ],
+          "title": "CreateAppRequest",
+          "type": "object"
+        },
         "CreateBrandRequest": {
           "properties": {
             "name": {
@@ -6445,6 +6679,14 @@
         },
         "CurrentUser": {
           "properties": {
+            "apps": {
+              "default": [],
+              "items": {
+                "$ref": "#/components/schemas/UserAppOut"
+              },
+              "title": "Apps",
+              "type": "array"
+            },
             "avatar_url": {
               "anyOf": [
                 {
@@ -6488,6 +6730,18 @@
                 }
               ],
               "title": "Job Title"
+            },
+            "last_used_app_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last Used App Id"
             },
             "mfa_enabled": {
               "default": false,
@@ -9648,16 +9902,30 @@
           "type": "object"
         },
         "EmailChangeConfirm": {
+          "description": "Confirm one side of an address change with the code that inbox got.\n\n``email`` is the inbox the code arrived in — the current address for the\n\"old\" side, the new address for the \"new\" side — and is sent when the\npage knows it, so the server can tell the two sides apart. It is\nOPTIONAL (frontend ``emailVerification.js``): the code alone suffices,\nbecause each side's code is its own row and the side is read off the\nmatching row. A code alone cannot name the account (a million values\nshared by every change in flight) — the row it matches names it.",
           "properties": {
-            "token": {
-              "maxLength": 128,
-              "minLength": 8,
-              "title": "Token",
+            "code": {
+              "maxLength": 6,
+              "minLength": 6,
+              "pattern": "^\\d{6}$",
+              "title": "Code",
               "type": "string"
+            },
+            "email": {
+              "anyOf": [
+                {
+                  "format": "email",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Email"
             }
           },
           "required": [
-            "token"
+            "code"
           ],
           "title": "EmailChangeConfirm",
           "type": "object"
@@ -9682,6 +9950,21 @@
             "password"
           ],
           "title": "EmailChangeRequest",
+          "type": "object"
+        },
+        "EmailChangeResendRequest": {
+          "description": "Body for POST /auth/email-change/resend — a fresh code for the\npending new address.\n\n``email`` is the pending new address the code goes to (the frontend\nsends the address the change is moving to). The endpoint is\nauthenticated and neutral: an unknown address, or no pending change at\nall, answers the same 202 as a real resend.",
+          "properties": {
+            "email": {
+              "format": "email",
+              "title": "Email",
+              "type": "string"
+            }
+          },
+          "required": [
+            "email"
+          ],
+          "title": "EmailChangeResendRequest",
           "type": "object"
         },
         "EntryCreate": {
@@ -17760,6 +18043,47 @@
           "title": "PermissionMatrixOut",
           "type": "object"
         },
+        "PlanPreviewOut": {
+          "description": "What a new app costs, read BEFORE confirming its creation.\n\nThe second-app creation screen shows this price before the owner\nconfirms — a new app is a new subscription, and billing per app must\nnever be a surprise.",
+          "properties": {
+            "currency": {
+              "title": "Currency",
+              "type": "string"
+            },
+            "plan_code": {
+              "title": "Plan Code",
+              "type": "string"
+            },
+            "plan_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Plan Name"
+            },
+            "price": {
+              "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+              "title": "Price",
+              "type": "string"
+            },
+            "trial_days": {
+              "title": "Trial Days",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "plan_code",
+            "price",
+            "currency",
+            "trial_days"
+          ],
+          "title": "PlanPreviewOut",
+          "type": "object"
+        },
         "PlanPriceOut": {
           "properties": {
             "currency": {
@@ -20624,6 +20948,18 @@
                 }
               ],
               "title": "Terms Accepted"
+            },
+            "vertical": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vertical"
             },
             "visitor_id": {
               "anyOf": [
@@ -26883,9 +27219,35 @@
               "title": "Access Token",
               "type": "string"
             },
+            "apps": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/UserAppOut"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apps"
+            },
             "expires_in": {
               "title": "Expires In",
               "type": "integer"
+            },
+            "last_used_app_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last Used App Id"
             },
             "refresh_token": {
               "title": "Refresh Token",
@@ -28937,6 +29299,105 @@
           "title": "UsageTotalsOut",
           "type": "object"
         },
+        "UserAppOut": {
+          "description": "One app (workspace) the person belongs to, as the switcher lists it.\n\nThe app IS the workspace's vertical: ``id`` is the workspace id, and the\ntenant is the store that app was born with. The switcher sends this id\nto ``POST /api/v1/apps/{app_id}/switch``.",
+          "properties": {
+            "id": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            },
+            "is_default": {
+              "default": false,
+              "title": "Is Default",
+              "type": "boolean"
+            },
+            "last_used_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last Used At"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "role_code": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Role Code"
+            },
+            "slug": {
+              "title": "Slug",
+              "type": "string"
+            },
+            "tenant_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tenant Id"
+            },
+            "tenant_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tenant Name"
+            },
+            "vertical": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vertical"
+            },
+            "workspace_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Workspace Id"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "slug"
+          ],
+          "title": "UserAppOut",
+          "type": "object"
+        },
         "UserPreferences": {
           "description": "What the person's own screen reads: their choices, and what applies now.\n\nA NULL field means \"follow the default\", which is why the response also carries\nthe resolved values. Without them the screen would have to guess what a NULL\ntimezone means, and a guess in a clock is a wrong time, not a blank one.",
           "properties": {
@@ -29058,17 +29519,24 @@
           "type": "object"
         },
         "VerifyEmailRequest": {
-          "description": "Body for POST /auth/verify-email — the token from the confirmation link.",
+          "description": "Body for POST /auth/verify-email — the 6-digit code from the email.\n\nThe link system is cancelled: the address identifies the account (a code\nalone is not unique across accounts — a million values shared by every\nsignup), and the code proves inbox control. A 32-char link token is not\na code and is refused by the shape itself.",
           "properties": {
-            "token": {
-              "maxLength": 128,
-              "minLength": 16,
-              "title": "Token",
+            "code": {
+              "maxLength": 6,
+              "minLength": 6,
+              "pattern": "^\\d{6}$",
+              "title": "Code",
+              "type": "string"
+            },
+            "email": {
+              "format": "email",
+              "title": "Email",
               "type": "string"
             }
           },
           "required": [
-            "token"
+            "email",
+            "code"
           ],
           "title": "VerifyEmailRequest",
           "type": "object"
@@ -29092,6 +29560,50 @@
             "pin"
           ],
           "title": "VerifyPinRequest",
+          "type": "object"
+        },
+        "VerticalCardOut": {
+          "description": "One vertical on the signup choice cards.",
+          "properties": {
+            "available": {
+              "title": "Available",
+              "type": "boolean"
+            },
+            "colour_primary": {
+              "title": "Colour Primary",
+              "type": "string"
+            },
+            "coming_soon": {
+              "title": "Coming Soon",
+              "type": "boolean"
+            },
+            "icon": {
+              "title": "Icon",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "name_ar": {
+              "title": "Name Ar",
+              "type": "string"
+            },
+            "tagline_ar": {
+              "title": "Tagline Ar",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name_ar",
+            "tagline_ar",
+            "icon",
+            "colour_primary",
+            "available",
+            "coming_soon"
+          ],
+          "title": "VerticalCardOut",
           "type": "object"
         },
         "VisibleScreensOut": {
@@ -42509,9 +43021,225 @@
           ]
         }
       },
+      "/api/v1/apps": {
+        "post": {
+          "description": "Create a new app for the same account (\"+ new app\").\n\nSteps 2–3 of signup only: the app choice and the shop data. No new\nperson, no new password, no new email verification — and never a copy\nof the first app's data: the new app starts from the clean vertical\npack. A new app is a new tenant + a new subscription (starter trial\nper the existing logic); there is no checkout here.",
+          "operationId": "create_app_api_v1_apps_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateAppRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/AppCreatedOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Create App",
+          "tags": [
+            "apps"
+          ]
+        }
+      },
+      "/api/v1/apps/plan-preview": {
+        "get": {
+          "description": "What a new app on ``plan_code`` costs — read BEFORE confirming.\n\nOnly self-serve plans can be previewed; an unknown code is a client\nbug, not a fallback, and is refused. The price prefers the\ncountry-specific monthly row when a country is given.",
+          "operationId": "plan_preview_api_v1_apps_plan_preview_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "plan_code",
+              "required": false,
+              "schema": {
+                "default": "starter",
+                "title": "Plan Code",
+                "type": "string"
+              }
+            },
+            {
+              "in": "query",
+              "name": "country_code",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Country Code"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/PlanPreviewOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Plan Preview",
+          "tags": [
+            "apps"
+          ]
+        }
+      },
+      "/api/v1/apps/verticals": {
+        "get": {
+          "description": "The verticals a new shop can choose from, available ones first.",
+          "operationId": "list_verticals_api_v1_apps_verticals_get",
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "items": {
+                      "$ref": "#/components/schemas/VerticalCardOut"
+                    },
+                    "title": "Response List Verticals Api V1 Apps Verticals Get",
+                    "type": "array"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            }
+          },
+          "summary": "List Verticals",
+          "tags": [
+            "apps"
+          ]
+        }
+      },
+      "/api/v1/apps/{app_id}/switch": {
+        "post": {
+          "description": "Move the session to another of the person's apps, without a logout.\n\n``app_id`` is the workspace id the switcher lists. The workspace's\nborn-in tenant is the tenant the session switches to; an app the\nperson does not belong to answers 404 (not 403 — the switcher only\never lists the person's own apps, so anything else is not an app of\ntheirs at all).",
+          "operationId": "switch_app_api_v1_apps__app_id__switch_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "app_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "App Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/TokenPair"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Switch App",
+          "tags": [
+            "apps"
+          ]
+        }
+      },
       "/api/v1/auth/email-change/confirm": {
         "post": {
-          "description": "Confirm one side; the swap runs when the other side is already confirmed.",
+          "description": "Confirm one side with the code that inbox received; the swap runs when\nthe other side is already confirmed. ``email`` is optional — the code\nalone suffices, because each side's code is its own row.",
           "operationId": "confirm_email_change_api_v1_auth_email_change_confirm_post",
           "requestBody": {
             "content": {
@@ -42551,7 +43279,7 @@
       },
       "/api/v1/auth/email-change/request": {
         "post": {
-          "description": "Send one link to the current address and one to the new address.\n\nThe change applies only when both are confirmed. The current password is\nrequired because a change moves the account's identity, and the swap signs\nevery other device out.",
+          "description": "Send one code to the current address and one to the new address.\n\nThe change applies only when both are confirmed. The current password is\nrequired because a change moves the account's identity, and the swap signs\nevery other device out.",
           "operationId": "request_email_change_api_v1_auth_email_change_request_post",
           "parameters": [
             {
@@ -42607,6 +43335,64 @@
           ]
         }
       },
+      "/api/v1/auth/email-change/resend": {
+        "post": {
+          "description": "Re-issue fresh codes for the pending address change.\n\nFrontend ``emailVerification.js`` ``resendEmailChangeCode``: the code\nnever arrived (or expired) while the owner is on the change-confirm\nscreen. Authenticated and neutral — no pending change, a wrong\naddress, or the 60-second cooldown all answer the same 202 as a real\nresend. The delivery worker picks the fresh rows up like any other\ncode email.",
+          "operationId": "resend_email_change_api_v1_auth_email_change_resend_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailChangeResendRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "202": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Resend Email Change",
+          "tags": [
+            "auth"
+          ]
+        }
+      },
       "/api/v1/auth/google/authorize": {
         "get": {
           "description": "Redirect the browser to Google's consent screen.",
@@ -42639,6 +43425,36 @@
               "schema": {
                 "default": "",
                 "title": "Shop Name",
+                "type": "string"
+              }
+            },
+            {
+              "in": "query",
+              "name": "vertical",
+              "required": false,
+              "schema": {
+                "default": "",
+                "title": "Vertical",
+                "type": "string"
+              }
+            },
+            {
+              "in": "query",
+              "name": "plan_code",
+              "required": false,
+              "schema": {
+                "default": "",
+                "title": "Plan Code",
+                "type": "string"
+              }
+            },
+            {
+              "in": "query",
+              "name": "country_code",
+              "required": false,
+              "schema": {
+                "default": "",
+                "title": "Country Code",
                 "type": "string"
               }
             }
@@ -43279,7 +44095,7 @@
       },
       "/api/v1/auth/resend-verification": {
         "post": {
-          "description": "Re-queue the verification email — neutral, like password-reset/request.\n\nThe same 202 is returned for known, unknown, inactive, verified and\nrecently-throttled addresses, so the endpoint discloses nothing about\naccount existence or verification state. Throttling (60s) lives in the\nservice; the delivery worker picks the row up like any other token email.",
+          "description": "Re-queue the verification email — neutral, like password-reset/request.\n\nThe same 202 is returned for known, unknown, inactive, verified and\nrecently-throttled addresses, so the endpoint discloses nothing about\naccount existence or verification state. Throttling (60s) lives in the\nservice; the delivery worker picks the row up like any other code email.",
           "operationId": "resend_verification_api_v1_auth_resend_verification_post",
           "requestBody": {
             "content": {
@@ -43585,7 +44401,7 @@
       },
       "/api/v1/auth/verify-email": {
         "post": {
-          "description": "Consume a verification link and mark the account's email proven.\n\nVerification is what accept_invitation requires of an existing account\nbefore it will bind a membership to it — the fact that closes the\naccount pre-hijack attack.",
+          "description": "Consume a verification code and mark the account's email proven.\n\nVerification is what accept_invitation requires of an existing account\nbefore it will bind a membership to it — the fact that closes the\naccount pre-hijack attack. The code is 6 digits, single-use, valid\n10 minutes; 5 wrong tries lock the account's guess budget for 15.",
           "operationId": "verify_email_api_v1_auth_verify_email_post",
           "requestBody": {
             "content": {

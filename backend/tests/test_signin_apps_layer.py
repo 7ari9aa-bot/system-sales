@@ -25,7 +25,7 @@ import sqlalchemy as sa
 from sqlalchemy import select
 
 from app.core.verticals import (
-    COMING_SOON_VERTICALS,
+    coming_soon_verticals,
     live_verticals,
 )
 from app.modules.catalog.models import Category
@@ -87,6 +87,15 @@ async def _cats(db, tenant_id) -> int:
     return len((await db.execute(select(Category).where(Category.tenant_id == tenant_id))).all())
 
 
+async def _products(db, tenant_id) -> list:
+    """The tenant's products (same bind-first rule as _cats)."""
+    from app.core.db import bind_tenant
+    from app.modules.catalog.models import Product
+
+    await bind_tenant(db, tenant_id)
+    return list((await db.execute(select(Product).where(Product.tenant_id == tenant_id))).scalars())
+
+
 async def _settings(db, tenant_id) -> dict:
     """The tenant's business.* settings as plain rows (same bind-first
     rule as _cats). Reads rows directly because the settings service
@@ -111,9 +120,31 @@ async def _settings(db, tenant_id) -> dict:
 
 def test_live_verticals_come_from_one_function() -> None:
     assert live_verticals() == ("general", "apparel")
-    assert "shoes" in COMING_SOON_VERTICALS
-    assert "restaurant" in COMING_SOON_VERTICALS
-    assert "pharmacy" in COMING_SOON_VERTICALS
+    assert set(coming_soon_verticals()) == {"shoes", "restaurant", "pharmacy"}
+
+
+def test_live_verticals_come_from_the_pack_registry(tmp_path, monkeypatch) -> None:
+    """The pack registry — not a hardcoded tuple — is the source of the list.
+
+    Flip the restaurant pack live in a copied packs directory and the launch
+    gate moves with it, with no code change. (Fails on the old hardcoded
+    list, which would still answer ("general", "apparel").)
+    """
+    import json
+    import shutil
+    from pathlib import Path
+
+    import app.modules.settings.packs.loader as loader
+
+    copied = tmp_path / "packs"
+    shutil.copytree(Path(loader.PACKS_DIR), copied)
+    restaurant = copied / "restaurant.json"
+    data = json.loads(restaurant.read_text(encoding="utf-8"))
+    data["live"] = True
+    restaurant.write_text(json.dumps(data), encoding="utf-8")
+    monkeypatch.setattr(loader, "PACKS_DIR", copied)
+    assert live_verticals() == ("general", "apparel", "restaurant")
+    assert set(coming_soon_verticals()) == {"shoes", "pharmacy"}
 
 
 def test_the_register_schema_refuses_a_vertical_that_is_not_live() -> None:
@@ -252,6 +283,36 @@ async def test_create_app_with_apparel_plants_the_tree_only_in_the_new_app(db) -
         db, user=user, shop_name="Clothing Two", vertical="apparel"
     )
     assert await _cats(db, tenant.id) > 0
+    assert await _cats(db, first.id) == 0
+
+
+async def test_create_app_with_apparel_applies_the_clean_pack(db) -> None:
+    """The second app starts from the pack, not just the tree: the preset's
+    size sets + colours, and the pack's demo products with stock — while the
+    first app keeps exactly what it had."""
+    from app.core.db import bind_tenant
+    from app.modules.catalog.apparel.options import ShopOptionsService
+
+    user, first = await _register(db, vertical="general")
+    first_products = await _products(db, first.id)
+    tenant, _workspace, _plan = await AuthService.create_app(
+        db, user=user, shop_name="Clothing Two", vertical="apparel"
+    )
+    assert await _vertical(db, tenant.id) == "apparel"
+    await bind_tenant(db, tenant.id)
+    options = await ShopOptionsService.get(db, tenant.id)
+    assert options["size_sets"]["clothing"] == ["S", "M", "L", "XL", "XXL"]
+    assert len(options["colours"]) == 18
+    products = await _products(db, tenant.id)
+    assert {p.slug for p in products} == {
+        "cotton-tshirt",
+        "linen-shirt",
+        "jeans-trousers",
+        "summer-dress",
+        "winter-jacket",
+    }
+    # The first app is untouched: no pack leaked across.
+    assert await _products(db, first.id) == first_products
     assert await _cats(db, first.id) == 0
 
 

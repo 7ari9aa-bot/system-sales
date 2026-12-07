@@ -15,9 +15,16 @@ Two lists that look alike are deliberately NOT the same:
   (pharmacy/restaurant exist there as data), and ``defaults_for`` falls back
   to ``general`` for anything it does not know.
 
-The packs worker owns the data-driven pack registry; at integration its
-registry replaces this module's list as the source — which is why the list
-is read only through ``live_verticals()`` and never by importing the tuple.
+The source of the list is the data-driven pack registry
+(``app/modules/settings/packs/*.json``): a pack is live when it says so
+(``live: true``) or when every item of its six-item launch checklist passes
+(``loader.is_available``). The plain shop (``general``) has no pack file — it
+is the default vertical, always live — so it is prepended here. Nothing in
+this module hardcodes a vertical id: adding a pack file (or flipping one
+live) changes what ``live_verticals()`` answers, with no code change. The
+loader is pure (JSON only), so importing it here cannot form a cycle, and
+the list is read at CALL time — a pack that lands mid-process is live
+without a restart.
 
 ``SECTOR_TO_VERTICAL`` maps the signup form's older ``sector`` word onto the
 vertical: ``apparel`` is a vertical, ``retail`` is a plain general shop.
@@ -25,17 +32,7 @@ vertical: ``apparel`` is a vertical, ``retail`` is a plain general shop.
 
 from __future__ import annotations
 
-# A new app can be created with one of these today. "general" is the plain
-# shop (what sector=retail always meant); "apparel" is the clothing app.
-LIVE_VERTICALS: tuple[str, ...] = ("general", "apparel")
-
-# Cards the signup page may show as "coming soon" (design §6.8): visible,
-# never selectable, never a dead end. Shoes ship as "coming soon" until the
-# model is verified with a real shoe-shop owner (design §4 warning).
-COMING_SOON_VERTICALS: tuple[str, ...] = ("shoes", "restaurant", "pharmacy")
-
-# Every vertical the product knows by name, live or not.
-KNOWN_VERTICALS: tuple[str, ...] = LIVE_VERTICALS + COMING_SOON_VERTICALS
+from app.modules.settings.packs.loader import is_available, list_packs
 
 DEFAULT_VERTICAL = "general"
 
@@ -47,26 +44,29 @@ SECTOR_TO_VERTICAL: dict[str, str] = {"apparel": "apparel", "retail": "general"}
 def live_verticals() -> tuple[str, ...]:
     """The verticals a new app can be created with today.
 
-    The single function the packs worker's registry replaces at integration:
-    read the list through this, never through the tuple, and never by
-    hardcoding a vertical id anywhere else.
+    Read at call time from the pack registry (plus the pack-less ``general``),
+    never from a hardcoded tuple: launching a vertical is a pack-file change.
     """
-    return LIVE_VERTICALS
+    available = sorted(pack["id"] for pack in list_packs() if is_available(pack))
+    return (DEFAULT_VERTICAL, *available)
 
 
 def coming_soon_verticals() -> tuple[str, ...]:
     """Verticals shown as "coming soon" cards — visible, not selectable."""
-    return COMING_SOON_VERTICALS
+    return tuple(sorted(pack["id"] for pack in list_packs() if not is_available(pack)))
 
 
 def is_live_vertical(value: str | None) -> bool:
     """Whether ``value`` names a vertical a new app can be created with."""
-    return isinstance(value, str) and value.strip().lower() in LIVE_VERTICALS
+    return isinstance(value, str) and value.strip().lower() in live_verticals()
 
 
 def is_known_vertical(value: str | None) -> bool:
     """Whether ``value`` names any vertical the product knows, live or not."""
-    return isinstance(value, str) and value.strip().lower() in KNOWN_VERTICALS
+    if not isinstance(value, str):
+        return False
+    cleaned = value.strip().lower()
+    return cleaned in live_verticals() or cleaned in coming_soon_verticals()
 
 
 def vertical_for_sector(sector: str | None) -> str | None:
@@ -88,6 +88,6 @@ def normalize_vertical(value: str | None) -> str | None:
     if not isinstance(value, str):
         return None
     cleaned = value.strip().lower()
-    if cleaned in LIVE_VERTICALS:
+    if cleaned in live_verticals():
         return cleaned
     return vertical_for_sector(cleaned)
