@@ -165,27 +165,45 @@ def test_tts_model_is_not_prefixed_twice() -> None:
 
 
 # --------------------------------------- 2. the TTS synthesis call ----
+#
+# (fix/voice-previews-3: the gateway has NO /v1/audio/speech — the v4
+# speech-model endpoint is the real one. The fake below answers like it:
+# JSON with the audio base64-encoded, not raw audio bytes.)
 
 
 class _CapturedPost:
     def __init__(self) -> None:
-        self.url: str | None = None
+        self.urls: list[str] = []
+        self.posts: list[dict | None] = []
         self.headers: dict[str, str] = {}
         self.json_payload: dict | None = None
         self.status_code = 200
-        self.content = b"mp3-bytes"
-        self.content_type = "audio/mpeg"
+        self.response_json: dict | None = None
+        self.response_text = ""
+        #: Scripted replies, consumed in order: (status, json body, text).
+        #: When empty, every post gets ``status_code`` / ``response_json``.
+        self.responses: list[tuple[int, dict, str]] = []
+
+    @property
+    def url(self) -> str | None:
+        return self.urls[-1] if self.urls else None
 
 
 def _patch_httpx(monkeypatch, captured: _CapturedPost) -> None:
     import httpx
 
-    # The router reads response.status_code / .content / .headers directly.
     class _Response:
-        def __init__(self) -> None:
-            self.status_code = captured.status_code
-            self.content = captured.content
-            self.headers = {"content-type": captured.content_type}
+        def __init__(self, status: int, body: dict, text: str) -> None:
+            self.status_code = status
+            self.headers = {"content-type": "application/json"}
+            self.text = text
+            import json as _json
+
+            self.content = _json.dumps(body).encode()
+            self._body = body
+
+        def json(self) -> dict:
+            return dict(self._body)
 
     class _Client:
         def __init__(self, *args: object, **kwargs: object) -> None:
@@ -198,28 +216,41 @@ def _patch_httpx(monkeypatch, captured: _CapturedPost) -> None:
             return None
 
         async def post(self, url: str, **kwargs: object) -> _Response:  # noqa: D102
-            captured.url = url
+            captured.urls.append(url)
             captured.headers = dict(kwargs.get("headers") or {})  # type: ignore[arg-type]
             captured.json_payload = kwargs.get("json")  # type: ignore[assignment]
-            return _Response()
+            captured.posts.append(captured.json_payload)
+            if captured.responses:
+                status, body, text = captured.responses.pop(0)
+            else:
+                status, body, text = (
+                    captured.status_code,
+                    captured.response_json or {},
+                    captured.response_text,
+                )
+            return _Response(status, body, text)
 
     monkeypatch.setattr(httpx, "AsyncClient", _Client)
 
 
-async def test_synthesize_preview_posts_tts_to_the_gateway(monkeypatch) -> None:
-    """A TTS-backed voice (alloy) is synthesised through the gateway with the
-    gateway's model id — not through the chat provider with a bare name."""
+async def test_synthesize_preview_posts_tts_to_the_gateway_speech_model(
+    monkeypatch,
+) -> None:
+    """A TTS-backed voice (alloy) is synthesised through the gateway's REAL
+    speech endpoint — POST /v4/ai/speech-model with the model in a header
+    and the audio base64 in the JSON reply — not the /v1/audio/speech path
+    round 2 posted to, which the gateway never served (404, probed live)."""
+    import base64 as _b64
+
     from app.modules.voice.routers import sessions as sessions_router
 
+    pcm = _sine_pcm(1.0)
     monkeypatch.setattr(
         "app.core.config.get_settings",
-        lambda: _settings(
-            ai_api_key_primary="primary-key",
-            ai_base_url_primary="https://llm.example/v1",
-            gpt_live_api_key="gw-key",
-        ),
+        lambda: _settings(gpt_live_api_key="gw-key"),
     )
     captured = _CapturedPost()
+    captured.response_json = {"audio": _b64.b64encode(pcm).decode()}
     _patch_httpx(monkeypatch, captured)
     # The SSRF guard resolves the gateway host through DNS; this sandbox's
     # resolver answers CGNAT for it, so the guard (covered by its own tests)
@@ -227,12 +258,51 @@ async def test_synthesize_preview_posts_tts_to_the_gateway(monkeypatch) -> None:
     # lazily, so the source module is patched.
     monkeypatch.setattr("app.core.net_guard.assert_public_url", lambda url: url)
     audio, media_type = await sessions_router._synthesize_preview("alloy")
-    assert audio == b"mp3-bytes"
-    assert media_type == "audio/mpeg"
-    assert captured.url == f"{GATEWAY_HTTP_BASE}/audio/speech"
+    assert media_type == "audio/wav"
+    assert audio[:4] == b"RIFF" and audio[8:12] == b"WAVE"
+    assert audio[44:] == pcm
+    assert captured.url == "https://ai-gateway.vercel.sh/v4/ai/speech-model"
     assert captured.headers["Authorization"] == f"Bearer {_FAKE_GATEWAY_KEY}"
-    assert captured.json_payload["model"] == "openai/tts-1"
+    assert captured.headers["ai-gateway-protocol-version"] == "0.0.1"
+    assert captured.headers["ai-model-id"] == "openai/tts-1"
+    assert captured.headers["ai-speech-model-specification-version"] == "4"
+    assert captured.json_payload["text"] == sessions_router._preview_text("alloy")
     assert captured.json_payload["voice"] == "alloy"
+    assert captured.json_payload["outputFormat"] == "pcm"
+
+
+async def test_gateway_speech_model_falls_back_to_wav_when_pcm_is_refused(
+    monkeypatch,
+) -> None:
+    """If the gateway refuses outputFormat pcm, the preview retries once as
+    WAV and strips the container — the voice still gets a sample."""
+    import base64 as _b64
+
+    from app.modules.voice.routers import sessions as sessions_router
+
+    pcm = _sine_pcm(0.5)
+    wav = sessions_router._pcm16_to_wav(pcm)
+    monkeypatch.setattr(
+        "app.core.config.get_settings",
+        lambda: _settings(gpt_live_api_key="gw-key"),
+    )
+    captured = _CapturedPost()
+    captured.responses = [
+        (
+            400,
+            {"error": {"message": "outputFormat pcm not supported"}},
+            "outputFormat pcm not supported",
+        ),
+        (200, {"audio": _b64.b64encode(wav).decode()}, ""),
+    ]
+    _patch_httpx(monkeypatch, captured)
+    monkeypatch.setattr("app.core.net_guard.assert_public_url", lambda url: url)
+    audio, media_type = await sessions_router._synthesize_preview("alloy")
+    assert media_type == "audio/wav"
+    assert audio[44:] == pcm
+    assert len(captured.urls) == 2
+    assert captured.posts[0]["outputFormat"] == "pcm"
+    assert captured.posts[1]["outputFormat"] == "wav"
 
 
 # --------------------------------------- 3. the Realtime preview ----
@@ -533,3 +603,189 @@ async def test_realtime_preview_turn_end_without_audio_fails_fast(monkeypatch) -
     with pytest.raises(StorageUnavailableError):
         await sessions_router._synthesize_preview_realtime("pearl")
     assert time.monotonic() - started < 1.0
+
+
+# ----------------- fix/voice-previews-3 — 2026-12-07 -----------------
+#
+# The round-2 fix was PROVEN NOT TO WORK live (0 of 38 audible, 2026-12-07
+# 10:02–10:40 EET). Two root causes, both invisible to the round-2 tests
+# because their fake gateway never behaved like the real one:
+#
+# A. The gateway has NO REST /v1/audio/speech (probed live: 404 in 0.72s;
+#    every /v1/audio/* path 404s). Its real speech API is the AI SDK v4
+#    endpoint POST /v4/ai/speech-model (model in the ai-model-id header,
+#    body {"text","voice","outputFormat"}, JSON {"audio": base64}).
+#    Round 2 fixed the model slug but kept posting OpenAI-shaped JSON to
+#    the nonexistent path. Production's ~25s TTS error is the wavespeed
+#    slow-404 on the bare /audio/speech path (27.85s probed). (Section 2
+#    above now pins the v4 endpoint.)
+# B. A live session never speaks without input audio. GPT-Live speaks in
+#    response to caller audio ("Wait for session.started, then stream
+#    session.input_audio.append"); the preview streamed ZERO input frames,
+#    so the model waited out the whole 20s budget in silence. The fix
+#    streams a short Arabic prompt (synthesised through the same v4
+#    endpoint) as input audio, after a response.create nudge — and the
+#    instructions now use the live greeting's imperative form instead of a
+#    passive description.
+
+
+async def test_preview_prompt_is_best_effort_without_a_gateway_key(monkeypatch) -> None:
+    """No gateway key means no prompt — the preview proceeds without one
+    instead of failing before the session even opens."""
+    from app.modules.voice.routers import sessions as sessions_router
+
+    monkeypatch.setattr("app.core.config.get_settings", lambda: _settings())
+    assert await sessions_router._synthesize_preview_prompt("pearl") is None
+
+
+def test_wav_pcm_strips_the_riff_container() -> None:
+    from app.modules.voice.routers.sessions import _pcm16_to_wav, _wav_pcm
+
+    pcm = _sine_pcm(0.5)
+    assert _wav_pcm(_pcm16_to_wav(pcm)) == pcm
+
+
+async def test_realtime_preview_streams_a_spoken_prompt_when_the_model_is_silent(
+    monkeypatch,
+) -> None:
+    """The model never speaks without input audio: the preview streams a
+    spoken prompt as session.input_audio.append (after a response.create
+    nudge), and the instructions use the live greeting's imperative form.
+    A model that still says nothing fails at the first-audio deadline —
+    it must not wait out the whole budget (the ~55s the live check saw)."""
+    import time
+
+    from app.core.errors import StorageUnavailableError
+    from app.modules.voice.routers import sessions as sessions_router
+
+    prompt = _sine_pcm(0.2)
+
+    async def _prompt(_voice_id: str) -> bytes:
+        return prompt
+
+    monkeypatch.setattr(sessions_router, "_synthesize_preview_prompt", _prompt)
+    monkeypatch.setattr(sessions_router, "_PREVIEW_REALTIME_FIRST_AUDIO_SECONDS", 0.5)
+    monkeypatch.setattr(sessions_router, "_PREVIEW_REALTIME_AUDIO_TIMEOUT_SECONDS", 5.0)
+    # Shorten the trailing silence so the test is not timing-sensitive on a
+    # loaded box; the silence is still streamed (asserted below).
+    monkeypatch.setattr(sessions_router, "_PREVIEW_PROMPT_TRAILING_SILENCE_SECONDS", 0.2)
+    _provider, transport, _calls = _patch_preview_provider(monkeypatch, [STARTED])
+    started = time.monotonic()
+    with pytest.raises(StorageUnavailableError):
+        await sessions_router._synthesize_preview_realtime("pearl")
+    assert time.monotonic() - started < 3.0
+    sent_types = [frame.get("type") for frame in transport.sent]
+    assert "response.create" in sent_types
+    assert "session.input_audio.append" in sent_types
+    streamed = b"".join(
+        base64.b64decode(frame["audio"])
+        for frame in transport.sent
+        if frame.get("type") == "session.input_audio.append"
+    )
+    assert streamed[: len(prompt)] == prompt
+    # The prompt is followed by trailing silence (turn-end for the gateway).
+    assert len(streamed) > len(prompt)
+    assert set(streamed[len(prompt) :]) == {0}
+    start = transport.sent[0]
+    assert start["type"] == "session.start"
+    assert "أول ما الجلسة تفتح" in start["session"]["instructions"]
+    assert "أهلاً بيك في متجرك" in start["session"]["instructions"]
+    assert transport.closed is True
+
+
+async def test_realtime_preview_speaks_after_the_response_create_nudge(
+    monkeypatch,
+) -> None:
+    """A model that answers the response.create nudge speaks without any
+    prompt audio — the nudge alone can start the turn."""
+    import asyncio
+
+    from app.modules.voice.routers import sessions as sessions_router
+    from app.modules.voice.runtime.gpt_live import GptLiveConfig, GptLiveProvider
+
+    pcm = _sine_pcm(2.0)
+
+    class _NudgeSpeakingTransport(_FakeTransport):
+        """Speaks the turn as soon as the preview sends response.create."""
+
+        def __init__(self) -> None:
+            super().__init__([STARTED])
+            self._queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+            self._queue.put_nowait(STARTED)
+            self._nudged = False
+
+        async def send_json(self, payload: dict[str, Any]) -> None:
+            await super().send_json(payload)
+            if payload.get("type") == "response.create" and not self._nudged:
+                self._nudged = True
+                for event in _speaking_turn_events(pcm, interleave_transcript=True)[1:]:
+                    self._queue.put_nowait(event)
+
+        async def recv_event(self) -> dict[str, Any]:
+            return await self._queue.get()
+
+    async def _no_prompt(_voice_id: str) -> None:
+        return None
+
+    transport = _NudgeSpeakingTransport()
+    config = GptLiveConfig(api_key=_FAKE_KEY, model="openai/gpt-live-1.1", voice="pearl")
+    provider = GptLiveProvider(config, lambda _config: transport)
+    monkeypatch.setattr(sessions_router, "_preview_provider", lambda: provider)
+    monkeypatch.setattr(sessions_router, "_synthesize_preview_prompt", _no_prompt)
+    monkeypatch.setattr(sessions_router, "_PREVIEW_REALTIME_AUDIO_TIMEOUT_SECONDS", 5.0)
+    audio, media_type = await sessions_router._synthesize_preview_realtime("pearl")
+    assert media_type == "audio/wav"
+    assert _wav_stats(audio)["duration_s"] == pytest.approx(2.0, abs=0.05)
+    assert any(frame.get("type") == "response.create" for frame in transport.sent)
+    assert transport.closed is True
+
+
+async def test_realtime_preview_tolerates_a_rejected_response_create(
+    monkeypatch,
+) -> None:
+    """If the gateway refuses response.create, the error must not kill the
+    preview — the prompt path still runs and the model still speaks."""
+    import asyncio
+
+    from app.modules.voice.routers import sessions as sessions_router
+    from app.modules.voice.runtime.gpt_live import GptLiveConfig, GptLiveProvider
+
+    pcm = _sine_pcm(2.0)
+    prompt = _sine_pcm(0.2)
+
+    class _RejectingTransport(_FakeTransport):
+        """Refuses response.create, then speaks once prompt audio arrives."""
+
+        def __init__(self) -> None:
+            super().__init__([STARTED])
+            self._queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+            self._queue.put_nowait(STARTED)
+            self._spoken = False
+
+        async def send_json(self, payload: dict[str, Any]) -> None:
+            await super().send_json(payload)
+            if payload.get("type") == "response.create":
+                self._queue.put_nowait(
+                    {"type": "error", "error": {"message": "response.create not supported"}}
+                )
+            elif payload.get("type") == "session.input_audio.append" and not self._spoken:
+                self._spoken = True
+                for event in _speaking_turn_events(pcm, interleave_transcript=False)[1:]:
+                    self._queue.put_nowait(event)
+
+        async def recv_event(self) -> dict[str, Any]:
+            return await self._queue.get()
+
+    async def _prompt(_voice_id: str) -> bytes:
+        return prompt
+
+    transport = _RejectingTransport()
+    config = GptLiveConfig(api_key=_FAKE_KEY, model="openai/gpt-live-1.1", voice="pearl")
+    provider = GptLiveProvider(config, lambda _config: transport)
+    monkeypatch.setattr(sessions_router, "_preview_provider", lambda: provider)
+    monkeypatch.setattr(sessions_router, "_synthesize_preview_prompt", _prompt)
+    monkeypatch.setattr(sessions_router, "_PREVIEW_REALTIME_AUDIO_TIMEOUT_SECONDS", 5.0)
+    audio, media_type = await sessions_router._synthesize_preview_realtime("pearl")
+    assert media_type == "audio/wav"
+    assert _wav_stats(audio)["duration_s"] == pytest.approx(2.0, abs=0.05)
+    assert transport.closed is True

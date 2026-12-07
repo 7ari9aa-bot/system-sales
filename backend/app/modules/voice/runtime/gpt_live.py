@@ -214,6 +214,24 @@ class GptLiveProvider:
                 break
         return bytes(session.spoken)
 
+    async def request_response(self, session_id: str) -> str:
+        """Ask the model to generate a response now.
+
+        GPT-Live's documented resume event: after a tool result the server
+        sends ``response.create`` and the voice speaks the answer. Here it
+        is a speculative nudge for a session with no conversation yet — the
+        model should answer per its instructions (the preview sentence).
+        The gateway may refuse it; callers must tolerate the refusal (an
+        "error" event) and fall through to the prompt path. The event is
+        real protocol, not an invention: it is a ClientEvent in OpenAI's
+        GPT-Live SDK types, and the gateway forwards client events.
+        """
+        event_id = f"response-create-{uuid.uuid4().hex[:12]}"
+        await self._transport(session_id).send_json(
+            {"type": "response.create", "event_id": event_id}
+        )
+        return event_id
+
     async def interrupt(self, session_id: str) -> None:
         """Note the barge-in locally. Nothing is sent: the protocol has no cancel frame.
 

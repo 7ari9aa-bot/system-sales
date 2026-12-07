@@ -356,13 +356,15 @@ async def open_stream_ticket(ctx: VoiceCtx, session_id: uuid.UUID) -> StreamTick
 # ChatGPT-app names. A preview is one short sample per voice, cached in-process,
 # so a voice costs at most one provider call no matter how many owners tap it.
 # The synthesis splits in two, because the providers do:
-#   * the 6 catalog voices the gateway's ``/audio/speech`` model
-#     (``openai/tts-1``) speaks are synthesised over HTTP through the voice
-#     gateway (see ``tts_*`` in app/core/config.py — the chat provider is
-#     an LLM-only endpoint and serves no ``/audio/speech`` at all);
-#   * the other 32 GPT-Live-only voices have no ``/audio/speech`` model, so
-#     their preview opens a live gateway session in that voice, has it say
-#     the fixed sentence once, and collects the PCM it speaks.
+#   * the 6 catalog voices the gateway's speech model (``openai/tts-1``)
+#     speaks are synthesised over HTTP through the gateway's v4
+#     ``speech-model`` endpoint (see ``_gateway_speech_pcm`` — the gateway
+#     has NO REST ``/audio/speech`` at all, and the chat provider is an
+#     LLM-only endpoint);
+#   * the other 32 GPT-Live-only voices have no HTTP speech model, so
+#     their preview opens a live gateway session in that voice, speaks a
+#     short prompt to it as caller audio (a live session never speaks
+#     without input audio), and collects the PCM it speaks.
 
 #: The fixed sentence every preview speaks: short, Arabic, and the same for every
 #: voice, so the picker compares voices instead of sentences.
@@ -381,7 +383,7 @@ def _preview_text(voice_id: str) -> str:
     return _PREVIEW_TEXT
 
 
-#: The catalog voices the gateway's ``/audio/speech`` model speaks.
+#: The catalog voices the gateway's speech model (``openai/tts-1``) speaks.
 #: The gateway carries ``openai/tts-1`` (type ``speech``) and no
 #: ``gpt-4o-mini-tts`` — the 2026-12-07 live check proved the old
 #: 13-voice set wrong: every TTS-backed preview 400d. ``tts-1`` speaks 9
@@ -400,6 +402,21 @@ _TTS_VOICES: frozenset[str] = frozenset(
     }
 )
 
+#: The gateway's REAL speech API (fix/voice-previews-3, 2026-12-07). The
+#: gateway has NO REST ``/v1/audio/speech`` — probed live, every
+#: ``/v1/audio/*`` path 404s — so the round-2 fix, which posted
+#: OpenAI-shaped JSON to that path, could never speak. The speech API is
+#: the AI SDK v4 endpoint: the model travels in the ``ai-model-id``
+#: header, the body carries ``text`` (not ``input``), and the audio comes
+#: back base64-encoded in a JSON ``{"audio": ...}`` field. Probed live
+#: with a dummy key: 401 "Authentication failed" (route exists, protocol
+#: version accepted) — without the ``ai-gateway-protocol-version`` header
+#: it 400s "Unsupported gateway protocol version".
+_GATEWAY_SPEECH_MODEL_URL = "https://ai-gateway.vercel.sh/v4/ai/speech-model"
+_GATEWAY_SPEECH_MODEL = "openai/tts-1"
+_GATEWAY_PROTOCOL_VERSION = "0.0.1"
+_SPEECH_MODEL_SPEC_VERSION = "4"
+
 #: How long a Realtime preview may take to open its session and to speak.
 #: Both bound the request the way the TTS client's 30s timeout bounds the
 #: HTTP path; a cold preview is a one-time cost per voice (cached 24h).
@@ -416,6 +433,32 @@ _PREVIEW_REALTIME_QUIET_SECONDS = 1.5
 #: The PCM the gateway streams: 16-bit mono at 24 kHz (``PCM_RATE`` in the
 #: live adapter). The WAV header below must name exactly this rate.
 _PREVIEW_PCM_RATE = 24000
+#: How long a Realtime preview may wait for the FIRST audio after the prompt
+#: ends. A model that stays silent past this has nothing to say to the
+#: prompt — waiting out the whole 20s budget is the slowness the 2026-12-07
+#: live check saw (Realtime voices ~55s). Once audio starts, the quiet
+#: rule below (not this deadline) ends the turn.
+_PREVIEW_REALTIME_FIRST_AUDIO_SECONDS = 12.0
+#: How long after the ``response.create`` nudge an "error" event is treated
+#: as the gateway refusing the nudge, not as the session failing. The nudge
+#: is speculative — the gateway only documents ``response.create`` for
+#: resuming after tool results — so its refusal must not kill a preview
+#: the prompt path can still save. The window covers the prompt stream
+#: (~7s) plus the first seconds of collection; a real session error after
+#: it still fails the preview as before.
+_PREVIEW_REALTIME_NUDGE_ERROR_WINDOW_SECONDS = 15.0
+#: The TTS voice that speaks the prompt the live model hears. Alloy is a
+#: neutral catalog voice; the prompt is input, not the sample — the sample
+#: is always the preview voice's own speech.
+_PREVIEW_PROMPT_VOICE = "alloy"
+#: The input frame the prompt streams in: 20ms of PCM16 mono at 24kHz, the
+#: same frame the live loop streams mic audio in. Prompt audio is paced at
+#: real-time rate so the gateway's turn detection sees natural speech.
+_PREVIEW_PROMPT_FRAME_BYTES = 960
+_PREVIEW_PROMPT_FRAME_SECONDS = 0.02
+#: Silence after the prompt so the gateway's turn detection sees the turn
+#: end and the model answers instead of waiting for more input.
+_PREVIEW_PROMPT_TRAILING_SILENCE_SECONDS = 0.8
 
 
 #: In-process preview cache, keyed by voice id. The audio is the same for every tenant
@@ -510,41 +553,121 @@ async def _synthesize_preview(voice_id: str) -> tuple[bytes, str]:
     return await _synthesize_preview_realtime(voice_id)
 
 
-async def _synthesize_preview_tts(voice_id: str) -> tuple[bytes, str]:
-    """One short TTS sample for ``voice_id`` through the configured TTS endpoint.
+def _wav_pcm(wav: bytes) -> bytes:
+    """The raw PCM inside a WAV container (the gateway's ``wav`` fallback).
 
-    The endpoint is the voice gateway's OpenAI-compatible ``/audio/speech``
-    (see ``tts_*`` in app/core/config.py): the chat provider is an LLM-only
-    endpoint and serves no ``/audio/speech``, so falling back to it was
-    exactly the production failure — every preview refused before any voice
-    was considered.
+    Walks the RIFF chunks and returns the ``data`` chunk's bytes, so a WAV
+    reply becomes the same PCM16 the ``pcm`` reply already is.
+    """
+    if wav[:4] != b"RIFF" or wav[8:12] != b"WAVE":
+        raise StorageUnavailableError("voice preview failed")
+    offset = 12
+    while offset + 8 <= len(wav):
+        chunk_id = wav[offset : offset + 4]
+        chunk_size = int.from_bytes(wav[offset + 4 : offset + 8], "little")
+        body_start = offset + 8
+        if chunk_id == b"data":
+            return wav[body_start : body_start + chunk_size]
+        offset = body_start + chunk_size + (chunk_size % 2)
+    raise StorageUnavailableError("voice preview failed")
+
+
+async def _gateway_speech_pcm(text: str, voice: str) -> bytes:
+    """PCM16 mono 24kHz speech for ``text`` in ``voice`` via the gateway.
+
+    The call goes to the gateway's v4 ``speech-model`` endpoint with the
+    gateway key (``gpt_live_api_key``) — NOT the wavespeed TTS config in
+    ``tts_*``: production's TTS config points at wavespeed, whose bare
+    ``/audio/speech`` 404s after ~28s, and the gateway itself never served
+    ``/v1/audio/speech`` at all. The endpoint answers JSON with the audio
+    base64-encoded; ``outputFormat`` ``pcm`` is requested first (raw PCM,
+    exactly what the preview pipeline wants) and retried once as ``wav``
+    when the gateway refuses the format.
     """
     from app.core.config import get_settings
     from app.core.net_guard import assert_public_url
 
     settings = get_settings()
-    base_url = settings.tts_base_url
-    api_key = settings.tts_api_key
-    if not base_url or not api_key:
+    api_key = (getattr(settings, "gpt_live_api_key", "") or "").strip()
+    if not api_key:
         raise StorageUnavailableError("voice previews are not configured")
-    url = f"{assert_public_url(base_url).rstrip('/')}/audio/speech"
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "ai-gateway-protocol-version": _GATEWAY_PROTOCOL_VERSION,
+        "ai-model-id": _GATEWAY_SPEECH_MODEL,
+        "ai-speech-model-specification-version": _SPEECH_MODEL_SPEC_VERSION,
+    }
+    url = assert_public_url(_GATEWAY_SPEECH_MODEL_URL)
+    for output_format in ("pcm", "wav"):
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                response = await client.post(
+                    url,
+                    json={"text": text, "voice": voice, "outputFormat": output_format},
+                    headers=headers,
+                )
+        except httpx.HTTPError as exc:
+            raise StorageUnavailableError("voice preview failed") from exc
+        if response.status_code == 400 and output_format == "pcm":
+            body = (getattr(response, "text", "") or "").lower()
+            if "format" in body:
+                logger.warning("voice.preview_pcm_refused voice=%s", voice)
+                continue
+        if response.status_code >= 400:
+            logger.warning("voice.preview_failed voice=%s status=%s", voice, response.status_code)
+            raise StorageUnavailableError(f"voice preview is not available for {voice}")
+        try:
+            audio_b64 = response.json()["audio"]
+            audio = base64.b64decode(audio_b64)
+        except (ValueError, KeyError, TypeError) as exc:
+            raise StorageUnavailableError("voice preview failed") from exc
+        if audio[:4] == b"RIFF":
+            return _wav_pcm(audio)
+        return audio
+    raise StorageUnavailableError(f"voice preview is not available for {voice}")
+
+
+async def _synthesize_preview_tts(voice_id: str) -> tuple[bytes, str]:
+    """One short TTS sample for ``voice_id`` through the gateway's speech model.
+
+    The 6 catalog voices ``openai/tts-1`` speaks are synthesised over HTTP
+    through the voice gateway — the v4 ``speech-model`` endpoint (see
+    ``_gateway_speech_pcm``), which is the gateway's real speech API. The
+    old ``/audio/speech`` POST is deleted: the gateway never served it.
+    """
+    pcm = await _gateway_speech_pcm(_preview_text(voice_id), voice_id)
+    return _pcm16_to_wav(pcm), "audio/wav"
+
+
+def _preview_prompt_text(voice_id: str) -> str:
+    """The spoken request the Realtime preview feeds the model.
+
+    A natural Egyptian-Arabic request to say the preview sentence once —
+    the same sentence the instructions name, in the voice's own gender
+    agreement, so the model hears a request it can answer instead of a
+    description it waits on.
+    """
+    from app.modules.voice.application.voice_profile import VOICES_BY_ID, Presentation
+
+    voice = VOICES_BY_ID.get(voice_id)
+    feminine = voice is not None and voice.presentation is Presentation.FEMININE
+    verb = "تقولي" if feminine else "تقول"
+    return f"ممكن {verb} الجملة دي مرة واحدة بصوتك: «{_preview_text(voice_id)}»"
+
+
+async def _synthesize_preview_prompt(voice_id: str) -> bytes | None:
+    """The spoken prompt the Realtime preview feeds the model, or None.
+
+    Best-effort by design: a prompt that cannot be synthesised must not
+    fail a preview the model might still speak to (via the response.create
+    nudge or the instructions alone). Any failure — no gateway key, a
+    refused endpoint, a timeout — returns None and is logged.
+    """
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            response = await client.post(
-                url,
-                json={
-                    "model": settings.tts_model,
-                    "voice": voice_id,
-                    "input": _preview_text(voice_id),
-                },
-                headers={"Authorization": f"Bearer {api_key}"},
-            )
-    except httpx.HTTPError as exc:
-        raise StorageUnavailableError("voice preview failed") from exc
-    if response.status_code >= 400:
-        logger.warning("voice.preview_failed voice=%s status=%s", voice_id, response.status_code)
-        raise StorageUnavailableError(f"voice preview is not available for {voice_id}")
-    return response.content, response.headers.get("content-type", "audio/mpeg")
+        return await _gateway_speech_pcm(_preview_prompt_text(voice_id), _PREVIEW_PROMPT_VOICE)
+    except Exception:  # noqa: BLE001 — best-effort; the preview proceeds without a prompt
+        logger.warning("voice.preview_prompt_failed voice=%s", voice_id, exc_info=True)
+        return None
 
 
 def _preview_provider():
@@ -606,7 +729,13 @@ _TURN_END_EVENTS = frozenset(
 )
 
 
-async def _collect_preview_audio(provider, session_id: str, text: str) -> bytes:
+async def _collect_preview_audio(
+    provider,
+    session_id: str,
+    text: str,
+    *,
+    tolerate_errors_until: float | None = None,
+) -> bytes:
     """Read the spoken preview off a live session until the model stops.
 
     Audio deltas accumulate for the WHOLE turn. Collection ends only when
@@ -620,22 +749,40 @@ async def _collect_preview_audio(provider, session_id: str, text: str) -> bytes:
 
     A session that never speaks within the budget is a failed preview, not
     an empty file — and a turn of all-zero PCM is silence, not a sample:
-    neither may be cached as the voice's preview.
+    neither may be cached as the voice's preview. A session that never
+    speaks at all fails at the FIRST-AUDIO deadline: the prompt was already
+    spoken to it, so a model with nothing to say has had its chance — it
+    must not wait out the whole budget.
+
+    ``tolerate_errors_until`` is a monotonic deadline inside which an
+    "error" event is treated as the gateway refusing the speculative
+    ``response.create`` nudge, not as the session failing — the nudge is
+    only documented for resuming after tool results, so its refusal must
+    not kill a preview the prompt path can still save. After the
+    deadline, an error fails the preview as before.
     """
     from app.modules.voice.application.client_delegation import parse_delegation
     from app.modules.voice.runtime.gpt_live import GptLiveProtocolError
 
     spoken = bytearray()
-    deadline = time.monotonic() + _PREVIEW_REALTIME_AUDIO_TIMEOUT_SECONDS
+    started_at = time.monotonic()
+    deadline = started_at + _PREVIEW_REALTIME_AUDIO_TIMEOUT_SECONDS
+    first_audio_deadline = started_at + min(
+        _PREVIEW_REALTIME_FIRST_AUDIO_SECONDS, _PREVIEW_REALTIME_AUDIO_TIMEOUT_SECONDS
+    )
     last_audio_at: float | None = None
     while True:
         now = time.monotonic()
         if now >= deadline:
             break
+        if last_audio_at is None and now >= first_audio_deadline:
+            break
         if last_audio_at is not None and now - last_audio_at >= _PREVIEW_REALTIME_QUIET_SECONDS:
             break
         wait = deadline - now
-        if last_audio_at is not None:
+        if last_audio_at is None:
+            wait = min(wait, first_audio_deadline - now)
+        else:
             wait = min(wait, _PREVIEW_REALTIME_QUIET_SECONDS - (now - last_audio_at))
         try:
             event = await asyncio.wait_for(provider.next_event(session_id), timeout=wait)
@@ -649,6 +796,13 @@ async def _collect_preview_audio(provider, session_id: str, text: str) -> bytes:
                 last_audio_at = time.monotonic()
             continue
         if kind == "error":
+            if tolerate_errors_until is not None and time.monotonic() < tolerate_errors_until:
+                logger.warning(
+                    "voice.preview_nudge_refused session=%s error=%s",
+                    session_id,
+                    event.get("error"),
+                )
+                continue
             raise GptLiveProtocolError(str(event.get("error", "preview failed")))
         if kind == "session.delegation.created":
             request = parse_delegation(event)
@@ -671,25 +825,67 @@ async def _collect_preview_audio(provider, session_id: str, text: str) -> bytes:
     return bytes(spoken)
 
 
+def _preview_instructions(voice_id: str) -> str:
+    """The instructions a Realtime preview session opens with.
+
+    The live greeting's imperative form ("أول ما المكالمة تفتح سلّم...") —
+    the form the working live call uses — not the passive description the
+    old preview used ("الجملة التالية تُقال..."), which reads as context
+    the model waits on instead of a direction to speak now. The imperative
+    follows the voice's presentation, the same as the greeting does.
+    """
+    from app.modules.voice.application.voice_profile import VOICES_BY_ID, Presentation
+
+    voice = VOICES_BY_ID.get(voice_id)
+    feminine = voice is not None and voice.presentation is Presentation.FEMININE
+    verb = "قولي" if feminine else "قول"
+    return (
+        f"أول ما الجلسة تفتح، {verb} الجملة دي مرة واحدة بصوتك وبعدين اسكت: "
+        f"«{_preview_text(voice_id)}»"
+    )
+
+
+async def _stream_prompt_audio(provider, session_id: str, pcm: bytes) -> None:
+    """Stream the prompt as caller audio, paced like a live microphone.
+
+    The prompt is real speech the model hears, so it is streamed in 20ms
+    frames at real-time rate (not blasted at once), then followed by
+    trailing silence so the gateway's turn detection sees the turn end and
+    the model answers instead of waiting for more input.
+    """
+    for offset in range(0, len(pcm), _PREVIEW_PROMPT_FRAME_BYTES):
+        await provider.stream_audio(session_id, pcm[offset : offset + _PREVIEW_PROMPT_FRAME_BYTES])
+        await asyncio.sleep(_PREVIEW_PROMPT_FRAME_SECONDS)
+    silence = b"\x00" * _PREVIEW_PROMPT_FRAME_BYTES
+    frames = int(_PREVIEW_PROMPT_TRAILING_SILENCE_SECONDS / _PREVIEW_PROMPT_FRAME_SECONDS)
+    for _ in range(frames):
+        await provider.stream_audio(session_id, silence)
+        await asyncio.sleep(_PREVIEW_PROMPT_FRAME_SECONDS)
+
+
 async def _synthesize_preview_realtime(voice_id: str) -> tuple[bytes, str]:
     """One short sample of a GPT-Live-only voice, spoken by the live gateway.
 
     ``openai/tts-1`` speaks 6 catalog voices; the other 32 catalog voices
-    exist only on the Realtime side, so no ``/audio/speech`` model can say
-    them. The preview opens a live session in the voice and asks it — in
-    the same Arabic the live greeting uses, and in a passive form so no
-    gendered imperative is aimed at the wrong voice — to say the fixed
-    sentence once, then collects the PCM it speaks. The session is closed
-    either way: a preview must never leave a paid session open.
+    exist only on the Realtime side, so no HTTP speech model can say them.
+    The preview opens a live session in the voice and makes it speak — the
+    old preview only ASKED in the instructions and streamed zero input
+    audio, and GPT-Live speaks in response to caller audio, so the model
+    waited out the whole budget in silence (the 2026-12-07 live check:
+    0 of 38 audible). This preview therefore (1) synthesises a short
+    spoken prompt through the v4 speech model BEFORE the session opens
+    (no paid session is held while the TTS call runs), (2) nudges the
+    model with ``response.create`` once the session starts, and (3) streams
+    the prompt as caller audio. The session is closed either way: a preview
+    must never leave a paid session open.
     """
     from app.modules.voice.runtime.gpt_live import GptLiveProtocolError, GptLiveUnavailable
 
     provider = _preview_provider()
     if provider is None:
         raise StorageUnavailableError("voice previews are not configured")
-    instructions = (
-        f"الجملة التالية تُقال مرة واحدة فقط بصوتك ثم يتوقف الكلام: «{_preview_text(voice_id)}»"
-    )
+    prompt_pcm = await _synthesize_preview_prompt(voice_id)
+    instructions = _preview_instructions(voice_id)
     try:
         session_id = await asyncio.wait_for(
             provider.create_session({"voice": voice_id, "instructions": instructions}),
@@ -698,7 +894,23 @@ async def _synthesize_preview_realtime(voice_id: str) -> tuple[bytes, str]:
     except (GptLiveProtocolError, GptLiveUnavailable, TimeoutError) as exc:
         raise StorageUnavailableError(f"voice preview is not available for {voice_id}") from exc
     try:
-        pcm = await _collect_preview_audio(provider, session_id, _preview_text(voice_id))
+        # Nudge first: a response.create asks the model to speak now. The
+        # gateway may refuse it (it is only documented for resuming after
+        # tool results) — a refusal arrives as an "error" event, which the
+        # collector tolerates inside the nudge window below. The nudge is
+        # best-effort: a transport failure here must not fail the preview
+        # before the prompt path has run.
+        nudge_at = time.monotonic()
+        with contextlib.suppress(Exception):
+            await provider.request_response(session_id)
+        if prompt_pcm:
+            await _stream_prompt_audio(provider, session_id, prompt_pcm)
+        pcm = await _collect_preview_audio(
+            provider,
+            session_id,
+            _preview_text(voice_id),
+            tolerate_errors_until=nudge_at + _PREVIEW_REALTIME_NUDGE_ERROR_WINDOW_SECONDS,
+        )
     except (GptLiveProtocolError, GptLiveUnavailable, TimeoutError, OSError, RuntimeError) as exc:
         raise StorageUnavailableError(f"voice preview is not available for {voice_id}") from exc
     finally:
