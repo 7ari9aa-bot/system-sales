@@ -25,6 +25,14 @@
  *  The orb's own glow is the edge now, blooming outside the circle, with the
  *  reactive halo ring from the shared fallback (see `orb/VoiceOrb.jsx`).
  *
+ *  Layering (sweep item d, 2026-12-07): the widget's stacking follows its
+ *  call state — idle it sits below the modal floor, live it stays above
+ *  every modal (see IDLE_Z / LIVE_Z below). Before this, the circle was
+ *  always z-[70], above every modal (z-50), so a click meant for the
+ *  customer drawer — its close X, which the circle covered — landed on the
+ *  idle circle and started a live mic call. There is no auto-start in the
+ *  code; the defect was layering.
+ *
  *  Behaviour (ChatGPT voice / Gemini Live pattern: one small reactive circle,
  *  a compact panel on tap, full-screen as the expanded view):
  *    - idle: the circle is visible on dashboard pages (the provider only
@@ -64,6 +72,22 @@ import { useT } from "@/lib/i18n";
 
 const POSITION_KEY = "fihrist:voice-pill-pos";
 export const CIRCLE_SIZE = 44;
+
+/** Layering rule (sweep item d): the widget's stacking follows its call state.
+ *  Idle it sits at z-40 — below the modal floor (every modal/drawer/dialog
+ *  in the app is z-50+: Radix dialog/sheet/drawer/alert-dialog, the customer
+ *  drawer, the Add Customer form, the hand-rolled post/composer dialogs) but
+ *  above page chrome (the mobile sidebar/backdrop overlays are z-30) — so a
+ *  click meant for a modal can never land on the idle circle and start a mic
+ *  call by accident. Live it stays at z-[70], above every modal, so mute /
+ *  expand / end stay reachable mid-call (a click on the circle while live
+ *  only toggles the panel; it cannot start a call). Idle is ALWAYS below
+ *  modal level, not only when a modal is open: no modal-open detection, no
+ *  per-modal wiring, so any current or future modal is automatically safe.
+ *  Raising the drawer instead was ruled out — it would hide live-call
+ *  controls behind the drawer. */
+const IDLE_Z = "z-40";
+const LIVE_Z = "z-[70]";
 const DRAG_TAP_SLOP = 6;
 const MARGIN = 8;
 
@@ -233,7 +257,7 @@ export default function FloatingVoiceCall() {
       // the default bottom/end classes too would over-constrain the fixed box
       // (left AND inline-end), stretch the wrapper, and pin the circle to the
       // wrapper's end edge — so a horizontal drag would visibly do nothing.
-      className={`fixed z-[70] flex touch-none select-none flex-col items-end gap-2 ${
+      className={`fixed ${voice.calling ? LIVE_Z : IDLE_Z} flex touch-none select-none flex-col items-end gap-2 ${
         pos ? "" : "bottom-5 end-5"
       }`}
     >
