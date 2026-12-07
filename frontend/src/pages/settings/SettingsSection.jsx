@@ -34,6 +34,7 @@ import ChannelLinkCard from "@/components/settings/NotificationPanels";
 import NotificationCenterSettings from "@/components/settings/NotificationCenterSettings";
 import { GenericListPanel, KeyValuePanel, StaticNotePanel } from "@/components/settings/DataPanels";
 import InventoryRecordsPanel from "@/components/settings/InventoryRecordsPanel";
+import WarehousesSettings from "@/components/settings/WarehousesSettings";
 import WhatsAppTemplateBuilder from "@/components/settings/WhatsAppTemplateBuilder";
 import DevicesSection from "@/pages/settings/pos/DevicesSection";
 import PriceListsPanel from "@/components/settings/PriceListsPanel";
@@ -998,22 +999,7 @@ export default function SettingsSection({ section }) {
 
       {`${section}/${page}` === "automation/execution-attempts" && <ExecutionsPanel />}
 
-      {`${section}/${page}` === "inventory/warehouses" && (
-        <InventoryRecordsPanel
-          endpoint="/inventory/warehouses"
-          titleKey="settings.inventory.warehouses.title"
-          descKey="settings.inventory.warehouses.desc"
-          emptyKey="settings.inventory.warehouses.empty"
-          loadingKey="settings.inventory.warehouses.loading"
-          loadErrorKey="settings.inventory.warehouses.loadError"
-          footerKey="settings.inventory.warehouses.whereToEdit"
-          columns={[
-            { key: "name" },
-            { key: "code", kind: "num" },
-            { key: "address" },
-          ]}
-        />
-      )}
+      {`${section}/${page}` === "inventory/warehouses" && <WarehousesSettings />}
 
       {`${section}/${page}` === "inventory/transfers" && <ModuleRecordsNote to="/cashier/inventory/movements" isAr={isAr} />}
 

@@ -145,3 +145,22 @@ async def test_a_warehouse_holding_stock_cannot_be_deactivated(
     )
     refused = await call("PATCH", f"{url}/{second['id']}", perms=write, body={"is_active": False})
     assert refused.status_code == 409, refused.text
+
+
+async def test_the_list_hides_retired_rows_unless_settings_asks_for_them(db, tenant_ctx) -> None:
+    """The settings page needs retired rows (to reactivate one); every other
+    caller must never be offered a retired warehouse as a place for stock.
+    """
+    call = _TestClient(db, tenant_ctx)
+    read = {"inventory:read"}
+    write = {"inventory:read", "settings:write"}
+    url = "/api/v1/inventory/warehouses"
+    first = (await call("POST", url, perms=write, body={"name": "الأول"})).json()
+    second = (await call("POST", url, perms=write, body={"name": "الثاني"})).json()
+    assert (
+        await call("PATCH", f"{url}/{second['id']}", perms=write, body={"is_active": False})
+    ).status_code == 200
+    assert [w["id"] for w in (await call("GET", url, perms=read)).json()] == [first["id"]]
+    listed = (await call("GET", f"{url}?include_inactive=true", perms=read)).json()
+    assert [w["id"] for w in listed] == [first["id"], second["id"]]
+    assert listed[1]["is_active"] is False
