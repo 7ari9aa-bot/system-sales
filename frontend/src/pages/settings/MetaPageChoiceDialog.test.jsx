@@ -1,6 +1,7 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { I18nProvider } from "@/lib/i18n";
 import MetaPageChoiceDialog from "@/pages/settings/MetaPageChoiceDialog";
 
 const choice = {
@@ -12,7 +13,11 @@ const choice = {
   ],
 };
 const html = (props = {}, isAr = false) =>
-  renderToStaticMarkup(<MetaPageChoiceDialog choice={choice} isAr={isAr} onChoose={() => {}} onCancel={() => {}} {...props} />);
+  renderToStaticMarkup(
+    <I18nProvider forceLang={isAr ? "ar" : "en"}>
+      <MetaPageChoiceDialog choice={choice} onChoose={() => {}} onCancel={() => {}} {...props} />
+    </I18nProvider>
+  );
 const tag = (out, re) => (out.match(re) || [""])[0];
 
 describe("the Page choice dialog", () => {

@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 
-const src = readFileSync(new URL("./ChannelsView.jsx", import.meta.url), "utf8");
+const src = readFileSync(new URL("../../../lib/i18n/ar.js", import.meta.url), "utf8");
 
 describe("channel setup note glosses the English terms in Arabic", () => {
   it("does not drop bare English terms into the Arabic sentence", () => {

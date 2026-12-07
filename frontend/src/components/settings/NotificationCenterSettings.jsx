@@ -1,7 +1,7 @@
 import React, { useMemo } from "react";
 import { Save } from "lucide-react";
-import { useI18n } from "@/lib/i18n";
-import { Button } from "@/components/ui/button";
+import { useI18n, useT } from "@/lib/i18n";
+import { SettingsButton } from "@/components/settings/ui";
 import { SettingCard } from "@/components/settings/SettingsShell";
 import { SettingField } from "@/components/settings/SettingField";
 import { useSettings } from "@/components/settings/useSettings";
@@ -34,6 +34,7 @@ const TIMING_KEYS = [
 ];
 
 export default function NotificationCenterSettings() {
+  const t = useT();
   const { lang } = useI18n();
   const isAr = lang === "ar";
   const s = useSettings({ domain: "notifications" });
@@ -51,7 +52,7 @@ export default function NotificationCenterSettings() {
   if (s.loading) {
     return (
       <div className="py-8 text-center text-[13px] text-muted-foreground">
-        {isAr ? "جارٍ التحميل…" : "Loading…"}
+        {t("notifications.center.loading")}
       </div>
     );
   }
@@ -78,17 +79,13 @@ export default function NotificationCenterSettings() {
 
   return (
     <>
-      <SettingCard title={isAr ? "القنوات" : "Channels"}>
+      <SettingCard title={t("notifications.center.channels")}>
         {CHANNEL_KEYS.map(field)}
       </SettingCard>
 
       <SettingCard
-        title={isAr ? "قواعد الأحداث" : "Event rules"}
-        desc={
-          isAr
-            ? "القاعدة تقرر هل يصل إشعار عند الحدث أصلًا؛ والقنوات أعلاه تقرر أين يصل. لا توجد قاعدة لكل قناة على حدة بعد."
-            : "A rule decides whether an event notifies at all; the channels above decide where it arrives. There is no per-channel rule yet."
-        }
+        title={t("notifications.center.eventRules")}
+        desc={t("notifications.center.eventRules.desc")}
       >
         {/* No channel, no delivery: the rules below are inert until a channel is on.
             A plain fieldset (no display:contents — that breaks the disabled inheritance in
@@ -99,14 +96,12 @@ export default function NotificationCenterSettings() {
         </fieldset>
         {!anyChannel && (
           <p className="pt-2 text-[12.5px] text-muted-foreground">
-            {isAr
-              ? "لا توجد قناة مفعّلة، فلا يمكن لأي حدث أن يصل لأحد. فعّل البريد أو الـ Push أعلاه أولًا."
-              : "No channel is on, so no event can reach anyone. Turn email or push on above first."}
+            {t("notifications.center.noChannel")}
           </p>
         )}
       </SettingCard>
 
-      <SettingCard title={isAr ? "متى تصل" : "When they arrive"}>
+      <SettingCard title={t("notifications.center.when")}>
         {TIMING_KEYS.map(field)}
       </SettingCard>
 
@@ -121,21 +116,20 @@ export default function NotificationCenterSettings() {
       />
 
       <div className="flex items-center gap-2 pt-2">
-        <Button
+        <SettingsButton
+          variant="primary"
           size="sm"
           onClick={s.save}
           disabled={!s.dirty || s.saving}
           data-testid="notification-center-save"
         >
           <Save className="h-3.5 w-3.5" />
-          {s.saving ? "…" : isAr ? "حفظ" : "Save"}
-        </Button>
+          {s.saving ? "…" : t("notifications.center.save")}
+        </SettingsButton>
         {s.notice && (
           <span className="text-[12.5px] text-muted-foreground">
             {s.notice === "saved"
-              ? isAr
-                ? "تم الحفظ"
-                : "Saved"
+              ? t("notifications.center.saved")
               : s.notice}
           </span>
         )}

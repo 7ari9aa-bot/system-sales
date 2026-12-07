@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { AlertTriangle, Gauge, RefreshCw } from "lucide-react";
 import { api } from "@/lib/api";
 import { useCoexistenceStatus } from "@/hooks/useCoexistenceStatus";
+import { SettingsButton } from "@/components/settings/ui";
 
 /**
  * The live half of the WhatsApp channel card.
@@ -72,27 +73,27 @@ function Bar({ label, run, w }) {
   const percent = Math.max(0, Math.min(100, Number(run.progress) || 0));
   return (
     <div className="flex flex-col gap-1" data-testid={`sync-run-${run.sync_type}`}>
-      <div className="flex items-center justify-between text-[11.5px] text-slate-600">
+      <div className="flex items-center justify-between text-[11.5px] text-[var(--st-text-muted)]">
         <span>{label}</span>
         <span className="tabular-nums">
           {percent}% · {Number(run.messages_stored) || 0} {w.saved}
         </span>
       </div>
       <div
-        className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200"
+        className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--st-border-strong)]"
         role="progressbar"
         aria-valuenow={percent}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-label={label}
       >
-        <div className="h-full rounded-full bg-emerald-500" style={{ width: `${percent}%` }} />
+        <div className="h-full rounded-full bg-[var(--st-success)]" style={{ width: `${percent}%` }} />
       </div>
       {run.settled_by === "deadline" && (
-        <p className="text-[10.5px] leading-4 text-slate-500">{w.settledByDeadline}</p>
+        <p className="text-[10.5px] leading-4 text-[var(--st-text-muted)]">{w.settledByDeadline}</p>
       )}
       {run.snapshot_received_at && run.state !== "completed" && (
-        <p className="text-[10.5px] leading-4 text-slate-500">{w.snapshotReceived}</p>
+        <p className="text-[10.5px] leading-4 text-[var(--st-text-muted)]">{w.snapshotReceived}</p>
       )}
     </div>
   );
@@ -103,12 +104,12 @@ function Throughput({ throughput, w }) {
   const current = throughput.current;
   const state = throughput.state || "unknown";
   const tone =
-    state === "at_cap" ? "text-destructive" : state === "busy" ? "text-amber-700" : "text-slate-600";
+    state === "at_cap" ? "text-destructive" : state === "busy" ? "text-[var(--st-warning)]" : "text-[var(--st-text-muted)]";
   const sentence =
     state === "at_cap" ? w.rateAtCap : state === "busy" ? w.rateBusy : state === "ok" ? w.rateOk : null;
   return (
     <div className="flex flex-col gap-1" data-testid="whatsapp-throughput">
-      <div className="flex items-center justify-between text-[11.5px] text-slate-600">
+      <div className="flex items-center justify-between text-[11.5px] text-[var(--st-text-muted)]">
         <span className="inline-flex items-center gap-1">
           <Gauge className="h-3.5 w-3.5" />
           {w.throughput}
@@ -120,9 +121,9 @@ function Throughput({ throughput, w }) {
         </span>
       </div>
       {current !== null && current !== undefined && (
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--st-border-strong)]">
           <div
-            className={`h-full rounded-full ${state === "at_cap" ? "bg-destructive" : state === "busy" ? "bg-amber-500" : "bg-emerald-500"}`}
+            className={`h-full rounded-full ${state === "at_cap" ? "bg-destructive" : state === "busy" ? "bg-[var(--st-warning)]" : "bg-[var(--st-success)]"}`}
             style={{
               width: `${Math.min(100, (Number(current) / (Number(throughput.limit_per_second) || 20)) * 100)}%`,
             }}
@@ -130,7 +131,7 @@ function Throughput({ throughput, w }) {
         </div>
       )}
       {sentence && <p className={`text-[10.5px] leading-4 ${tone}`}>{sentence}</p>}
-      <p className="text-[10.5px] leading-4 text-slate-500" data-testid="throughput-explainer">
+      <p className="text-[10.5px] leading-4 text-[var(--st-text-muted)]" data-testid="throughput-explainer">
         {w.rate130429}
       </p>
     </div>
@@ -167,13 +168,13 @@ export default function WhatsAppSyncCard({ lang = "ar", status: provided, pollMs
 
   return (
     <div
-      className="flex w-full max-w-md flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3"
+      className="flex w-full max-w-md flex-col gap-3 rounded-xl border border-[var(--st-border)] bg-[var(--st-surface-muted)] p-3"
       data-testid="whatsapp-sync-card"
       data-state={effective.sync_state}
     >
-      <div className="flex items-center justify-between text-[12.5px] font-semibold text-slate-800">
+      <div className="flex items-center justify-between text-[12.5px] font-semibold text-[var(--st-text)]">
         <span>{w.title}</span>
-        <span className="rounded-full bg-white px-2 py-0.5 text-[10.5px] font-medium text-slate-600">
+        <span className="rounded-full bg-[var(--st-surface)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--st-text-muted)]">
           {(effective.sync_label && (effective.sync_label[lang] || effective.sync_label.en)) || ""}
         </span>
       </div>
@@ -182,34 +183,36 @@ export default function WhatsAppSyncCard({ lang = "ar", status: provided, pollMs
       <Bar label={w.history} run={effective.history} w={w} />
 
       {effective.history && effective.history.state === "not_shared" && (
-        <p className="text-[10.5px] leading-4 text-slate-500">{w.declined}</p>
+        <p className="text-[10.5px] leading-4 text-[var(--st-text-muted)]">{w.declined}</p>
       )}
 
       {attention && (
         <div
-          className="flex flex-col gap-1 rounded-lg border border-amber-300 bg-amber-50 p-2"
+          className="flex flex-col gap-1 rounded-lg border border-[var(--st-warning)] bg-[var(--st-surface-muted)] p-2"
           data-testid="sync-attention"
         >
-          <p className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-amber-900">
+          <p className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[var(--st-warning)]">
             <AlertTriangle className="h-3.5 w-3.5" />
             {w.needsAttention}
             {attention.age_seconds ? ` · ${w.age} ${Math.round(attention.age_seconds / 60)} ${w.minutes}` : ""}
           </p>
-          <p className="text-[10.5px] leading-4 text-amber-900/90">{attention.reason}</p>
+          <p className="text-[10.5px] leading-4 text-[var(--st-text)]">{attention.reason}</p>
           {attention.request_id && (
-            <p className="font-mono text-[10px] text-amber-900/80" dir="ltr">
+            <p className="font-mono text-[10px] text-[var(--st-text-muted)]" dir="ltr">
               {w.requestId}: {attention.request_id}
             </p>
           )}
-          <button
+          <SettingsButton
             type="button"
+            variant="secondary"
+            size="sm"
             onClick={reconcile}
             disabled={busy}
-            className="inline-flex h-7 w-fit items-center gap-1 rounded-md border border-amber-400 bg-white px-2 text-[11px] font-semibold text-amber-900 disabled:opacity-50"
+            className="w-fit"
           >
             <RefreshCw className={`h-3 w-3 ${busy ? "animate-spin" : ""}`} />
             {busy ? w.reconciling : w.reconcile}
-          </button>
+          </SettingsButton>
         </div>
       )}
 

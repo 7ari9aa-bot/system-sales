@@ -3,7 +3,7 @@ import { Laptop, LogOut, Loader2, ShieldAlert, Smartphone } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
 import { SettingCard, SettingRow } from "@/components/settings/SettingsShell";
 import { Badge } from "@/components/dashboard/ui";
-import { Button } from "@/components/ui/button";
+import { SettingsButton, SettingsNotice } from "@/components/settings/ui";
 
 /** Which devices are signed in to this account, and how to close them.
 
@@ -49,14 +49,10 @@ export default function SignedInDevicesCard({
   return (
     <SettingCard title={t("security.devices.title")} desc={t("security.devices.desc")}>
       {error && (
-        <div role="alert" className="mt-3 rounded-lg bg-destructive/10 px-3 py-2 text-[12px] text-destructive">
-          {error}
-        </div>
+        <SettingsNotice tone="error" className="mt-3">{error}</SettingsNotice>
       )}
       {notice && (
-        <div role="status" className="mt-3 rounded-lg bg-success/10 px-3 py-2 text-[12px] text-foreground">
-          {notice}
-        </div>
+        <SettingsNotice tone="success" className="mt-3">{notice}</SettingsNotice>
       )}
 
       {list == null ? (
@@ -92,18 +88,17 @@ export default function SignedInDevicesCard({
               last={index === list.length - 1}
             >
               {!device.current && (
-                <Button
+                <SettingsButton
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   disabled={busy}
                   onClick={() => onRevoke?.(device)}
                   data-testid={`device-revoke-${device.id}`}
-                  className="gap-1.5"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   {t("security.devices.revoke")}
-                </Button>
+                </SettingsButton>
               )}
             </SettingRow>
           ))}
@@ -111,9 +106,9 @@ export default function SignedInDevicesCard({
       )}
 
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-        <Button
+        <SettingsButton
           type="button"
-          variant="outline"
+          variant="secondary"
           size="sm"
           disabled={busy || !others}
           onClick={() => onRevokeOthers?.()}
@@ -121,19 +116,18 @@ export default function SignedInDevicesCard({
         >
           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
           {t("security.devices.revokeOthers")}
-        </Button>
-        <Button
+        </SettingsButton>
+        <SettingsButton
           type="button"
-          variant="destructive"
+          variant="danger"
           size="sm"
           disabled={busy || !list || list.length === 0}
           onClick={() => onRevokeAll?.()}
           data-testid="devices-revoke-all"
-          className="gap-1.5"
         >
           <ShieldAlert className="h-3.5 w-3.5" />
           {t("security.devices.revokeAll")}
-        </Button>
+        </SettingsButton>
         <span className="text-[11.5px] text-muted-foreground">{t("security.devices.revokeAll.hint")}</span>
       </div>
     </SettingCard>

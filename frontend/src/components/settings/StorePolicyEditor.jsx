@@ -11,8 +11,7 @@ import { Check, Loader2, Save } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { SettingCard } from "@/components/settings/SettingsShell";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
+import { SettingsButton, SettingsNotice, SettingsTextarea } from "@/components/settings/ui";
 
 export default function StorePolicyEditor({ keys }) {
   const t = useT();
@@ -82,11 +81,7 @@ export default function StorePolicyEditor({ keys }) {
   }
 
   if (error) {
-    return (
-      <div role="alert" className="text-[13px] text-destructive">
-        {error}
-      </div>
-    );
+    return <SettingsNotice tone="error">{error}</SettingsNotice>;
   }
 
   return (
@@ -101,7 +96,7 @@ export default function StorePolicyEditor({ keys }) {
             title={t(`policies.title.${row.key}`, row.title)}
             desc={row.published ? t("policies.published") : t("policies.unpublished")}
           >
-            <Textarea
+            <SettingsTextarea
               dir="auto"
               rows={5}
               value={row.draft}
@@ -117,17 +112,14 @@ export default function StorePolicyEditor({ keys }) {
               </span>
               <div className="flex items-center gap-3">
                 {row.notice && (
-                  <span className="flex items-center gap-1 text-[12.5px] text-emerald-600">
+                  <span className="flex items-center gap-1 text-[12.5px] text-[var(--st-success)]">
                     <Check className="h-3.5 w-3.5" /> {row.notice}
                   </span>
                 )}
-                {row.error && (
-                  <span role="alert" className="text-[12.5px] text-destructive">
-                    {row.error}
-                  </span>
-                )}
-                <Button
+                {row.error && <SettingsNotice tone="error">{row.error}</SettingsNotice>}
+                <SettingsButton
                   type="button"
+                  variant="primary"
                   size="sm"
                   disabled={row.saving || over || !dirty}
                   onClick={() => save(row)}
@@ -140,7 +132,7 @@ export default function StorePolicyEditor({ keys }) {
                   <span className="ms-1.5">
                     {!trimmed && row.published ? t("policies.remove") : t("policies.save")}
                   </span>
-                </Button>
+                </SettingsButton>
               </div>
             </div>
           </SettingCard>

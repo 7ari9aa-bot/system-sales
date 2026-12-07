@@ -3,6 +3,7 @@ import { Lock, Loader2 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { SettingCard, SettingRow } from "@/components/settings/SettingsShell";
+import { SettingsNotice } from "@/components/settings/ui";
 
 /** «التطبيقات في هذا النشاط»: اللي اشتراكه شغال، واللي البوابة قافلاه وليه.
  *
@@ -42,7 +43,7 @@ export function ApplicationList({ applications, lang, t }) {
       last={index === applications.length - 1}
     >
       {application.allowed ? (
-        <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-emerald-700">
+        <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--st-success)]">
           {t("workspace.apps.allowed")}
         </span>
       ) : (
@@ -78,9 +79,9 @@ export default function WorkspaceApplicationsCard() {
   return (
     <SettingCard title={t("workspace.apps.title")} desc={t("workspace.apps.desc")}>
       {error && (
-        <div role="alert" className="mb-2 rounded-lg bg-destructive/10 px-3 py-2 text-[12px] text-destructive">
+        <SettingsNotice tone="error" className="mb-2">
           {t("workspace.apps.failed")}
-        </div>
+        </SettingsNotice>
       )}
       {applications === null && !error && (
         <p className="inline-flex items-center gap-2 py-2 text-[12.5px] text-muted-foreground">

@@ -4,13 +4,11 @@
  *
  * Pattern: Notion's "My …" vs workspace grouping and Slack's three surfaces
  * (personal preferences / workspace settings / org admin), with GitHub's rule
- * that the scope is stated, not implied. The labels are inline bilingual
- * literals on purpose: this round may not edit ar.js/en.js (UX round owns
- * them). The keys still to add are listed in the design-system report:
- * `settings.scope.personal`, `settings.scope.workspace`, `settings.scope.store`.
+ * that the scope is stated, not implied. Labels come from `settings.scope.*`
+ * in the dictionaries.
  */
 import React from "react";
-import { useI18n } from "@/lib/i18n";
+import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { sectionByPath, sectionBySlug } from "@/components/settings/settingsManifest";
 
@@ -47,37 +45,15 @@ export function scopeForPath(pathname) {
   return section.scope || (section.personal ? "personal" : null);
 }
 
-const SCOPE_LABELS = {
-  personal: { ar: "حسابي", en: "Personal" },
-  workspace: { ar: "مساحة العمل", en: "Workspace" },
-  store: { ar: "المتجر", en: "Store" },
-};
-
-const SCOPE_TITLES = {
-  personal: {
-    ar: "إعداداتك أنت فقط — لا تغيّر المتجر",
-    en: "Your settings only — they don't change the store",
-  },
-  workspace: {
-    ar: "إعدادات مساحة العمل — تسري على كل المتاجر",
-    en: "Workspace settings — they apply to every store",
-  },
-  store: {
-    ar: "إعدادات هذا المتجر",
-    en: "This store's settings",
-  },
-};
-
 /** One pill, three tones, no rainbow: neutral for personal/store, the single accent for workspace. */
 export function ScopeBadge({ scope, className }) {
-  const { lang } = useI18n();
-  const isAr = lang === "ar";
-  if (!scope || !SCOPE_LABELS[scope]) return null;
+  const t = useT();
+  if (!scope || !["personal", "workspace", "store"].includes(scope)) return null;
   return (
     <span
       data-testid="settings-scope-badge"
       data-scope={scope}
-      title={SCOPE_TITLES[scope][isAr ? "ar" : "en"]}
+      title={t(`settings.scope.${scope}.title`, scope)}
       className={cn(
         "inline-flex shrink-0 items-center gap-1.5 rounded-[var(--st-radius-pill,999px)] border px-2.5 py-0.5 text-[11.5px] font-medium whitespace-nowrap",
         scope === "workspace"
@@ -86,7 +62,7 @@ export function ScopeBadge({ scope, className }) {
         className
       )}
     >
-      {SCOPE_LABELS[scope][isAr ? "ar" : "en"]}
+      {t(`settings.scope.${scope}`, scope)}
     </span>
   );
 }

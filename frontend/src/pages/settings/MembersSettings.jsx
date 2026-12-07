@@ -1,12 +1,11 @@
 import React from "react";
 import { UserPlus, Copy, X } from "lucide-react";
-import { useT, useI18n } from "@/lib/i18n";
+import { useT } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
 import { api } from "@/lib/api";
 import { activeTenantId } from "@/lib/activeTenant";
 import SettingsShell, { SettingCard } from "@/components/settings/SettingsShell";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SettingsButton, SettingsNotice, SettingsTextInput, Field } from "@/components/settings/ui";
 import { Badge } from "@/components/dashboard/ui";
 
 const ROLE_TONE = { owner: "primary", manager: "warning", staff: "muted", cashier: "muted" };
@@ -22,9 +21,7 @@ const initials = (member) =>
 
 export default function MembersSettings({ view = "all" }) {
   const t = useT();
-  const { lang } = useI18n();
   const { user } = useAuth();
-  const isAr = lang === "ar";
   const tenantId = activeTenantId(user);
   // Two entry points, one implementation: the Team section shows the roster on its
   // "members" page and the invite form on its "invitations" page, and /settings/members
@@ -65,21 +62,19 @@ export default function MembersSettings({ view = "all" }) {
     }
     const failure = [rosterRes, invitesRes].find((res) => res.status === "rejected");
     if (failure) {
-      setError(
-        failure.reason?.message || (isAr ? "تعذر تحميل الأعضاء" : "Could not load members")
-      );
+      setError(failure.reason?.message || t("members.loadFailed"));
     } else {
       setError("");
     }
     setLoading(false);
-  }, [isAr]);
+  }, [t]);
 
   React.useEffect(() => { void load(); }, [load]);
 
   async function invite(event) {
     event.preventDefault();
     if (!tenantId) {
-      setError(isAr ? "تعذر تحديد مساحة العمل الحالية." : "Could not determine the active workspace.");
+      setError(t("members.noWorkspace"));
       return;
     }
     setSaving(true);
@@ -109,7 +104,7 @@ export default function MembersSettings({ view = "all" }) {
       setFormOpen(false);
       await load();
     } catch (err) {
-      setError(err?.message || (isAr ? "تعذر إرسال الدعوة" : "Could not create the invitation"));
+      setError(err?.message || t("members.inviteFailed"));
     } finally {
       setSaving(false);
     }
@@ -126,7 +121,7 @@ export default function MembersSettings({ view = "all" }) {
       });
       await load();
     } catch (err) {
-      setError(err?.message || (isAr ? "تعذر تغيير الصلاحية" : "Could not change the role"));
+      setError(err?.message || t("members.roleFailed"));
     } finally {
       setBusyMember("");
     }
@@ -135,9 +130,7 @@ export default function MembersSettings({ view = "all" }) {
   async function removeMember(member) {
     if (!tenantId || busyMember) return;
     const confirmed = window.confirm(
-      isAr
-        ? `إزالة ${member.full_name || member.email} من مساحة العمل؟ سيفقد الوصول فورًا.`
-        : `Remove ${member.full_name || member.email} from the workspace? They lose access immediately.`,
+      t("members.removeConfirm", { name: member.full_name || member.email }),
     );
     if (!confirmed) return;
     setBusyMember(member.id);
@@ -146,16 +139,14 @@ export default function MembersSettings({ view = "all" }) {
       await api(`/tenants/${tenantId}/members/${member.id}`, { method: "DELETE" });
       await load();
     } catch (err) {
-      setError(err?.message || (isAr ? "تعذر إزالة العضو" : "Could not remove the member"));
+      setError(err?.message || t("members.removeFailed"));
     } finally {
       setBusyMember("");
     }
   }
 
   async function revoke(invitation) {
-    const confirmed = window.confirm(isAr
-      ? `هل تريد إلغاء الدعوة المرسلة إلى ${invitation.email}؟`
-      : `Revoke the invitation sent to ${invitation.email}?`);
+    const confirmed = window.confirm(t("members.revokeConfirm", { email: invitation.email }));
     if (!confirmed) return;
     setRevoking(invitation.id);
     setError("");
@@ -163,7 +154,7 @@ export default function MembersSettings({ view = "all" }) {
       await api(`/invitations/${invitation.id}`, { method: "DELETE" });
       await load();
     } catch (err) {
-      setError(err?.message || (isAr ? "تعذر إلغاء الدعوة" : "Could not revoke the invitation"));
+      setError(err?.message || t("members.revokeFailed"));
     } finally {
       setRevoking("");
     }
@@ -173,7 +164,7 @@ export default function MembersSettings({ view = "all" }) {
     try {
       await navigator.clipboard.writeText(createdInvite.inviteUrl);
     } catch {
-      setError(isAr ? "تعذر النسخ تلقائيًا؛ انسخ الرابط يدويًا." : "Could not copy automatically; copy the link manually.");
+      setError(t("members.copyFailed"));
     }
   }
 
@@ -186,44 +177,42 @@ export default function MembersSettings({ view = "all" }) {
       subtitle={t("settings.members.desc")}
       actions={
         showInvitations ? (
-          <Button type="button" onClick={() => { setCreatedInvite(null); setFormOpen((open) => !open); }} className="gap-1.5" data-testid="members-invite">
+          <SettingsButton type="button" size="sm" onClick={() => { setCreatedInvite(null); setFormOpen((open) => !open); }} data-testid="members-invite">
             <UserPlus className="h-4 w-4" /> {t("members.invite")}
-          </Button>
+          </SettingsButton>
         ) : null
       }
     >
-      {error && <div role="alert" className="mb-3 text-[12px] text-destructive">{error}</div>}
+      {error && <SettingsNotice tone="error" className="mb-3">{error}</SettingsNotice>}
 
       {showInvitations && createdInvite && (
         <div className="mb-4 border-b border-border pb-4">
-          <div className="text-[13px] font-semibold">{isAr ? `تم إنشاء دعوة لـ ${createdInvite.email}` : `Invitation created for ${createdInvite.email}`}</div>
-          <p className="mt-1 text-[12px] text-muted-foreground">{isAr ? "انسخ رابط الدعوة وأرسله للعضو. سيظهر التوكن الكامل مرة واحدة فقط." : "Copy and send this invite link. The full invitation token is shown only once."}</p>
+          <div className="text-[13px] font-semibold">{t("members.inviteCreated", { email: createdInvite.email })}</div>
+          <p className="mt-1 text-[12px] text-muted-foreground">{t("members.inviteCreated.desc")}</p>
           <div className="mt-3 flex flex-col sm:flex-row gap-2">
-            <Input aria-label={isAr ? "رابط الدعوة" : "Invitation link"} readOnly value={createdInvite.inviteUrl} className="text-xs" />
-            <Button type="button" variant="outline" onClick={copyInvite} className="shrink-0"><Copy className="me-1.5 h-4 w-4" />{isAr ? "نسخ الرابط" : "Copy link"}</Button>
-            <Button type="button" variant="ghost" aria-label={isAr ? "إخفاء الرابط" : "Dismiss invite link"} onClick={() => setCreatedInvite(null)}><X className="h-4 w-4" /></Button>
+            <SettingsTextInput aria-label={t("members.inviteLink")} readOnly value={createdInvite.inviteUrl} width="full" className="min-w-0 flex-1" />
+            <SettingsButton type="button" variant="secondary" size="sm" onClick={copyInvite} className="shrink-0"><Copy className="me-1.5 h-4 w-4" />{t("members.copyLink")}</SettingsButton>
+            <SettingsButton type="button" variant="ghost" size="sm" aria-label={t("members.dismissLink")} onClick={() => setCreatedInvite(null)}><X className="h-4 w-4" /></SettingsButton>
           </div>
         </div>
       )}
 
       {showInvitations && formOpen && (
-        <SettingCard title={isAr ? "دعوة عضو" : "Invite a member"} className="mb-4">
+        <SettingCard title={t("members.inviteTitle")} className="mb-4">
           <form onSubmit={invite} className="grid gap-3 py-2 sm:grid-cols-[1fr_180px_auto] sm:items-end">
-            <label className="grid gap-1.5 text-[12px] text-muted-foreground">
-              {isAr ? "البريد الإلكتروني" : "Email address"}
-              <Input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" />
-            </label>
-            <label className="grid gap-1.5 text-[12px] text-muted-foreground">
-              {isAr ? "الصلاحية" : "Role"}
-              <select value={roleCode} onChange={(event) => setRoleCode(event.target.value)} className="h-9 rounded-md border border-input bg-background px-3 text-[13px] text-foreground">
+            <Field label={t("members.emailAddress")}>
+              <SettingsTextInput type="email" required value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" width="full" />
+            </Field>
+            <Field label={t("members.role")}>
+              <select value={roleCode} onChange={(event) => setRoleCode(event.target.value)} className="h-9 rounded-[var(--st-radius-control,8px)] border border-[var(--st-border-strong)] bg-[var(--st-surface)] px-3 text-[13px] text-[var(--st-text)]">
                 <option value="cashier">{t("members.role.cashier")}</option>
                 <option value="staff">{t("members.role.staff")}</option>
                 <option value="manager">{t("members.role.manager")}</option>
               </select>
-            </label>
-            <Button type="submit" disabled={saving || !tenantId}>{saving ? "…" : t("members.invite")}</Button>
+            </Field>
+            <SettingsButton type="submit" size="sm" disabled={saving || !tenantId}>{saving ? "…" : t("members.invite")}</SettingsButton>
           </form>
-          {!tenantId && <p className="text-[11.5px] text-destructive">{isAr ? "تأكد من اختيار مساحة عمل واحدة قبل إرسال الدعوات." : "Select one active workspace before sending invitations."}</p>}
+          {!tenantId && <p className="text-[11.5px] text-destructive">{t("members.noWorkspaceInvite")}</p>}
         </SettingCard>
       )}
 
@@ -241,11 +230,11 @@ export default function MembersSettings({ view = "all" }) {
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan="4" className="py-6 text-center text-[12.5px] text-muted-foreground">{isAr ? "جارٍ تحميل الأعضاء…" : "Loading members…"}</td></tr>
+                <tr><td colSpan="4" className="py-6 text-center text-[12.5px] text-muted-foreground">{t("members.loading")}</td></tr>
               ) : members == null ? (
                 <tr><td colSpan="4" className="py-6 text-center text-[12.5px] text-muted-foreground">
-                  <span>{isAr ? "تعذر تحميل الأعضاء." : "Members could not be loaded."}</span>
-                  <Button type="button" variant="outline" onClick={() => void load()} className="ml-3">{t("common.retry", "Retry")}</Button>
+                  <span>{t("members.loadErrorLine")}</span>
+                  <SettingsButton type="button" variant="secondary" size="sm" onClick={() => void load()} className="ml-3">{t("common.retry", "Retry")}</SettingsButton>
                 </td></tr>
               ) : (
                 <>
@@ -270,11 +259,11 @@ export default function MembersSettings({ view = "all" }) {
                             <Badge tone={ROLE_TONE[member.role_code] || "muted"}>{member.role_code ? t(`members.role.${member.role_code}`) : "—"}</Badge>
                           ) : (
                             <select
-                              aria-label={isAr ? `صلاحية ${member.full_name || member.email}` : `Role for ${member.full_name || member.email}`}
+                              aria-label={t("members.roleFor", { name: member.full_name || member.email })}
                               value={member.role_code || "staff"}
                               disabled={busyMember === member.id}
                               onChange={(event) => changeRole(member, event.target.value)}
-                              className="h-8 rounded-md border border-input bg-background px-2 text-[12.5px] text-foreground disabled:opacity-50"
+                              className="h-8 rounded-[var(--st-radius-control,8px)] border border-[var(--st-border-strong)] bg-[var(--st-surface)] px-2 text-[12.5px] text-[var(--st-text)] disabled:opacity-50"
                               data-testid="member-role"
                             >
                               <option value="manager">{t("members.role.manager")}</option>
@@ -288,10 +277,10 @@ export default function MembersSettings({ view = "all" }) {
                           {member.role_code !== "owner" && !isMe && (
                             <button
                               type="button"
-                              aria-label={isAr ? `إزالة ${member.full_name || member.email}` : `Remove ${member.full_name || member.email}`}
+                              aria-label={t("members.removeLabel", { name: member.full_name || member.email })}
                               disabled={busyMember === member.id}
                               onClick={() => removeMember(member)}
-                              className="h-7 w-7 grid place-items-center rounded-lg hover:bg-surface text-muted-foreground disabled:opacity-50"
+                              className="h-7 w-7 grid place-items-center rounded-lg hover:bg-[var(--st-surface-muted)] text-[var(--st-text-muted)] disabled:opacity-50"
                               data-testid="member-remove"
                             >
                               <X className="h-4 w-4" />
@@ -310,14 +299,14 @@ export default function MembersSettings({ view = "all" }) {
                       <td className="py-3 hidden sm:table-cell"><Badge tone={ROLE_TONE[invitation.role_code] || "muted"}>{invitation.role_code ? t(`members.role.${invitation.role_code}`) : "—"}</Badge></td>
                       <td className="py-3"><Badge tone="warning">{t("members.pending")}</Badge></td>
                       <td className="py-3 text-end">
-                        <button type="button" aria-label={isAr ? `إلغاء دعوة ${invitation.email}` : `Revoke invitation for ${invitation.email}`} disabled={revoking === invitation.id} onClick={() => revoke(invitation)} className="h-7 w-7 grid place-items-center rounded-lg hover:bg-surface text-muted-foreground disabled:opacity-50">
+                        <button type="button" aria-label={t("members.revokeLabel", { email: invitation.email })} disabled={revoking === invitation.id} onClick={() => revoke(invitation)} className="h-7 w-7 grid place-items-center rounded-lg hover:bg-[var(--st-surface-muted)] text-[var(--st-text-muted)] disabled:opacity-50">
                           <X className="h-4 w-4" />
                         </button>
                       </td>
                     </tr>
                   ))}
                   {rows.length === 0 && pendingInvitations.length === 0 && (
-                    <tr><td colSpan="4" className="py-6 text-center text-[12.5px] text-muted-foreground">{isAr ? "لا يوجد أعضاء ولا دعوات معلّقة." : "No members and no pending invitations."}</td></tr>
+                    <tr><td colSpan="4" className="py-6 text-center text-[12.5px] text-muted-foreground">{t("members.empty")}</td></tr>
                   )}
                 </>
               )}
@@ -352,7 +341,7 @@ export default function MembersSettings({ view = "all" }) {
                       <td className="py-3"><Badge tone={invitation.status === "pending" ? "warning" : "muted"}>{t(`team.invitation.status.${invitation.status}`)}</Badge></td>
                       <td className="py-3 text-end">
                         {invitation.status === "pending" && (
-                          <button type="button" aria-label={isAr ? `إلغاء دعوة ${invitation.email}` : `Revoke invitation for ${invitation.email}`} disabled={revoking === invitation.id} onClick={() => revoke(invitation)} className="h-7 w-7 grid place-items-center rounded-lg hover:bg-surface text-muted-foreground disabled:opacity-50">
+                          <button type="button" aria-label={t("members.revokeLabel", { email: invitation.email })} disabled={revoking === invitation.id} onClick={() => revoke(invitation)} className="h-7 w-7 grid place-items-center rounded-lg hover:bg-[var(--st-surface-muted)] text-[var(--st-text-muted)] disabled:opacity-50">
                             <X className="h-4 w-4" />
                           </button>
                         )}

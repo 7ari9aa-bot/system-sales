@@ -17,7 +17,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { Loader2 } from "lucide-react";
-import { useI18n, useT } from "@/lib/i18n";
+import { useT } from "@/lib/i18n";
 import { api, apiUrl } from "@/lib/api";
 import { SettingCard } from "@/components/settings/SettingsShell";
 import { Badge } from "@/components/dashboard/ui";
@@ -64,8 +64,6 @@ const DELIVERY_TONE = {
 
 export function WebhooksPanel() {
   const t = useT();
-  const { lang } = useI18n();
-  const isAr = lang === "ar";
   const endpoints = useJson("/webhook-endpoints");
   const deliveries = useJson("/webhook-endpoints/deliveries");
   const endpointRows = Array.isArray(endpoints.data) ? endpoints.data : [];
@@ -91,7 +89,7 @@ export function WebhooksPanel() {
                   {row.url}
                 </code>
                 <span className="text-[11.5px] text-muted-foreground">
-                  {(row.events || []).join(", ") || (isAr ? "كل الأحداث" : "all events")}
+                  {(row.events || []).join(", ") || t("settings.developers.webhooks.allEvents")}
                 </span>
                 <Badge tone={row.active ? "success" : "muted"}>
                   {row.active ? t("settings.developers.webhooks.active") : t("settings.developers.webhooks.inactive")}
@@ -147,8 +145,6 @@ export function WebhooksPanel() {
 
 export function RateLimitsPanel() {
   const t = useT();
-  const { lang } = useI18n();
-  const isAr = lang === "ar";
   const state = useJson("/platform/rate-limits");
   const body = state.data || {};
   const buckets = Array.isArray(body.buckets) ? body.buckets : [];
@@ -168,7 +164,7 @@ export function RateLimitsPanel() {
             : t("settings.developers.rateLimits.off")}
         </Badge>
         <span className="text-muted-foreground">
-          {t("settings.developers.rateLimits.window")}: {body.window_seconds} {isAr ? "ثانية" : "s"}
+          {t("settings.developers.rateLimits.window")}: {body.window_seconds} {t("settings.developers.rateLimits.seconds")}
         </span>
       </div>
       <ul className="divide-y divide-border">
@@ -176,7 +172,8 @@ export function RateLimitsPanel() {
           <li key={row.bucket} className="flex items-center justify-between gap-3 py-2 text-[12.5px]">
             <code dir="ltr">{row.bucket}</code>
             <span className="tabular-nums text-muted-foreground">
-              {row.limit} / {body.window_seconds}s
+              {row.limit} / {body.window_seconds}
+              {t("settings.developers.rateLimits.seconds")}
             </span>
           </li>
         ))}

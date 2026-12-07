@@ -6,7 +6,7 @@ import SettingsShell, { SettingCard, SettingRow } from "@/components/settings/Se
 import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
 import { useSettings } from "@/components/settings/useSettings";
 import { SettingField } from "@/components/settings/SettingField";
-import { Button } from "@/components/ui/button";
+import { SettingsButton, SettingsNotice } from "@/components/settings/ui";
 
 /** The roles that exist, and the permissions each one actually carries.
  *
@@ -54,9 +54,7 @@ export default function TeamRolesSection() {
   return (
     <SettingsShell title={t("team.roles.title")} desc={t("team.roles.desc")}>
       {error && (
-        <div role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-[12px] text-destructive">
-          {t("team.loadFailed")}
-        </div>
+        <SettingsNotice tone="error">{t("team.loadFailed")}</SettingsNotice>
       )}
       {!matrix && !error && (
         <p className="inline-flex items-center gap-2 text-[12.5px] text-muted-foreground">
@@ -82,20 +80,17 @@ export default function TeamRolesSection() {
           ))}
         </SettingCard>
       )}
-      <div className="mt-4 flex items-start gap-2 rounded-lg bg-muted px-3 py-2 text-[11.5px] leading-relaxed">
-        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-        <span>{t("team.roles.readOnly")}</span>
-      </div>
+      <SettingsNotice tone="info" className="mt-4">
+        <span className="flex items-start gap-2">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{t("team.roles.readOnly")}</span>
+        </span>
+      </SettingsNotice>
 
       {policyDefs.length > 0 && (
         <SettingCard
-          title={t("team.policies.title", isAr ? "سياسات الفريق" : "Team policies")}
-          desc={t(
-            "team.policies.desc",
-            isAr
-              ? "الدور الافتراضي للعضو الجديد، وإلزام المصادقة الثنائية، ومدة الجلسة، والسماح بالدعوات."
-              : "Default role for a new member, required 2FA, session length, and whether invites are allowed.",
-          )}
+          title={t("team.policies.title")}
+          desc={t("team.policies.desc")}
         >
           {policyDefs.map((def) => (
             <SettingField
@@ -108,24 +103,20 @@ export default function TeamRolesSection() {
             />
           ))}
           {policies.error && (
-            <div role="alert" className="mt-3 rounded-lg bg-destructive/10 px-3 py-2 text-[12px] text-destructive">
-              {policies.error}
-            </div>
+            <SettingsNotice tone="error" className="mt-3">{policies.error}</SettingsNotice>
           )}
           {policies.notice && (
-            <div role="status" className="mt-3 rounded-lg bg-success/10 px-3 py-2 text-[12px] text-foreground">
-              {isAr ? "تم الحفظ" : "Saved"}
-            </div>
+            <SettingsNotice tone="success" className="mt-3">{t("team.policies.saved")}</SettingsNotice>
           )}
           {mayWrite && policies.dirty && (
             <div className="mt-4 flex justify-end gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={policies.reset} disabled={policies.saving}>
-                {isAr ? "تراجع" : "Reset"}
-              </Button>
-              <Button type="button" size="sm" onClick={policies.save} disabled={policies.saving} data-testid="team-policies-save">
+              <SettingsButton type="button" variant="secondary" size="sm" onClick={policies.reset} disabled={policies.saving}>
+                {t("settings.saveBar.reset")}
+              </SettingsButton>
+              <SettingsButton type="button" size="sm" onClick={policies.save} disabled={policies.saving} data-testid="team-policies-save">
                 <Save className="h-3.5 w-3.5" />
-                {policies.saving ? "…" : isAr ? "حفظ" : "Save"}
-              </Button>
+                {policies.saving ? "…" : t("settings.saveBar.save")}
+              </SettingsButton>
             </div>
           )}
         </SettingCard>
