@@ -1,13 +1,18 @@
-/** The branches themselves, read from the hierarchy the rest of the system already uses.
+/** The branches page: everything about branches in one organized page.
  *
  * A branch is a `locations` row inside a `workspace` — not a settings key and not a warehouse.
  * This panel lists what exists so the page can talk about the real structure: the settings beside
  * it decide how many branches the shop may have, and this is the answer to "how many do I have".
+ *
+ * One page, four functions (2026-12-07): the branches list below, then the data panel, the
+ * hours panel and the staff panel — the separate branch-data / branch-hours / branch-staff
+ * pages are gone, the panels render here as sections of this page.
  */
 import React from "react";
 import { Loader2, Store } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
+import { BranchDataPanel, BranchHoursPanel, BranchStaffPanel } from "./BranchPanels";
 import { SettingCard } from "@/components/settings/SettingsShell";
 import { SettingsNotice } from "@/components/settings/ui";
 import { Badge } from "@/components/dashboard/ui";
@@ -63,10 +68,11 @@ export default function BranchesPanel() {
   const total = groups.reduce((n, g) => n + g.locations.length, 0);
 
   return (
-    <SettingCard
-      title={t("settings.locations.branches.title")}
-      desc={t("settings.locations.branches.desc")}
-    >
+    <>
+      <SettingCard
+        title={t("settings.locations.branches.title")}
+        desc={t("settings.locations.branches.desc")}
+      >
       <div className="flex items-center gap-2 py-2">
         <Badge tone="muted">
           {total} {total === 1 ? t("settings.locations.branchOne") : t("settings.locations.branchMany")}
@@ -111,6 +117,10 @@ export default function BranchesPanel() {
           )}
         </div>
       ))}
-    </SettingCard>
+      </SettingCard>
+      <BranchDataPanel />
+      <BranchHoursPanel />
+      <BranchStaffPanel />
+    </>
   );
 }
