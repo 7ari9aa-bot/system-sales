@@ -22,7 +22,7 @@ export default function CategoriesPanel() {
   const [rows, setRows] = React.useState([]);
 
   const load = React.useCallback(async () => {
-    const res = await api("/catalog/categories");
+    const res = await api("/categories");
     setRows(Array.isArray(res) ? res : []);
   }, []);
 
@@ -44,7 +44,7 @@ export default function CategoriesPanel() {
     setError("");
     setNotice("");
     try {
-      await api("/catalog/categories", { method: "POST", body: { name: trimmed } });
+      await api("/categories", { method: "POST", body: { name: trimmed } });
       setName("");
       await load();
       setNotice(t("settings.catalog.categories.added"));

@@ -45,6 +45,21 @@ function formatValue(value) {
   return JSON.stringify(value);
 }
 
+/** The trailing window the reports panel asks the revenue summary for, as ISO
+ * instants — the same 30 days the overview defaults to. Memoised by the
+ * caller: a fresh `new Date()` per render would give useJson a new path on
+ * every render and re-fetch forever. */
+export const REPORTS_WINDOW_DAYS = 30;
+
+export function revenueSummaryPath(now = new Date()) {
+  const until = new Date(now.getTime());
+  const since = new Date(until.getTime() - REPORTS_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+  const params = new URLSearchParams();
+  params.set("since", since.toISOString());
+  params.set("until", until.toISOString());
+  return `/analytics/revenue/summary?${params.toString()}`;
+}
+
 /** Every scalar the read model returned, as label/value pairs. Arrays and objects are counted. */
 export function scalarPairs(data) {
   if (!data || typeof data !== "object") return [];
@@ -142,10 +157,16 @@ export function MetricsPanel() {
   );
 }
 
-/** Reports: the revenue summary the module reports from the real order and invoice rows. */
+/** Reports: the revenue summary the module reports from the real order and invoice rows.
+ *
+ * The route binds an EXPLICIT window: `since` is a required query param
+ * (FastAPI answers 422 without it, which is exactly the "تعذّر تحميل الأرقام."
+ * a shop saw on this page). The panel therefore asks for the same trailing
+ * 30 days the overview defaults to (useSalesStats), as ISO instants. */
 export function ReportsPanel() {
   const t = useT();
-  const state = useJson("/analytics/revenue/summary");
+  const path = React.useMemo(() => revenueSummaryPath(), []);
+  const state = useJson(path);
   const pairs = scalarPairs(state.data);
   return (
     <Frame

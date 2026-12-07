@@ -3,7 +3,7 @@ import { Lock, Loader2 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { SettingCard, SettingRow } from "@/components/settings/SettingsShell";
-import { SettingsNotice } from "@/components/settings/ui";
+import { SettingsNotice, gateReasonLabel, splitReason } from "@/components/settings/ui";
 
 /** «التطبيقات في هذا النشاط»: اللي اشتراكه شغال، واللي البوابة قافلاه وليه.
  *
@@ -13,21 +13,11 @@ import { SettingsNotice } from "@/components/settings/ui";
  * بكودها بدل ما تألّف وصف من عندها — سبب مخترع بيضلّل اللي بيدفع.
  */
 
-/** سبب البوابة كما يكتبه الخادم: ``code`` أو ``code:detail``. */
-export function splitReason(reason) {
-  const [code, ...rest] = String(reason || "").split(":");
-  return { code: code.trim(), detail: rest.join(":").trim() };
-}
-
-/** نص السبب بلغة الواجهة، أو الكود نفسه لو السبب مش معروف. */
+/** The shared gate-reason helpers, kept as this file's exports so existing
+ * callers (and their tests) keep importing them from here. */
+export { splitReason };
 export function reasonLabel(reason, t) {
-  const { code, detail } = splitReason(reason);
-  if (!code) return "";
-  const key = `workspace.apps.reason.${code}`;
-  // t(key, "") بيرجّع "" لو المفتاح مش موجود — علامة إن السبب جديد علينا.
-  const translated = t(key, "");
-  if (!translated) return detail ? `${code} (${detail})` : code;
-  return detail ? t(key, { detail }) : translated;
+  return gateReasonLabel(reason, t);
 }
 
 /** الصفوف من غير أي جلب: بتتاخد من الـpayload زي ما الخادم رجّعه. */

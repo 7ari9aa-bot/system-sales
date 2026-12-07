@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import SettingsShell, { SettingCard, SettingRow } from "@/components/settings/SettingsShell";
-import useWorkspace from "./useWorkspace";
+import useWorkspace, { workspaceDefaultText } from "./useWorkspace";
 import { SettingsNotice } from "@/components/settings/ui";
 
 /** What this workspace hands down to everything inside it.
@@ -48,7 +48,7 @@ const INHERITED = [
 
 export default function WorkspaceDefaultsSection() {
   const t = useT();
-  const { data, error } = useWorkspace();
+  const { data, error, loading } = useWorkspace();
 
   return (
     <SettingsShell title={t("workspace.defaults.title")} subtitle={t("workspace.defaults.desc")}>
@@ -57,7 +57,6 @@ export default function WorkspaceDefaultsSection() {
       )}
       <SettingCard title={t("workspace.defaults.inherited")} desc={t("workspace.defaults.inherited.desc")}>
         {INHERITED.map((item, index) => {
-          const value = data ? data[item.key] : null;
           return (
             <SettingRow
               key={item.key}
@@ -67,7 +66,7 @@ export default function WorkspaceDefaultsSection() {
             >
               <div className="flex items-center gap-3">
                 <span className="text-[13px] font-medium bdi" dir="ltr" data-testid={`workspace-default-${item.key}`}>
-                  {value || t("workspace.defaults.unset")}
+                  {workspaceDefaultText({ data, loading, field: item.key, t })}
                 </span>
                 <Link
                   to={item.owner}

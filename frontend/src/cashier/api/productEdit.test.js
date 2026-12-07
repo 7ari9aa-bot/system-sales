@@ -10,6 +10,42 @@ const backend = {
 };
 const before = productToForm(backend, { v1: "2990000000011" });
 
+describe("productToForm default sell price (sweep-D, edit page)", () => {
+  // Live 2026-12-07: /cashier/products/<id>/edit opened with an EMPTY default
+  // sell price while all 4 variants carried 450 EGP, and Save stayed disabled
+  // with "سعر البيع يجب أن يكون أكبر من صفر". The backend product has no
+  // top-level price — the variants carry it — and productToForm never exposed
+  // one, so the form initialised its model price from product.sellPrice ("")
+  // and canSaveSingle (Number(cur.sellPrice) > 0) could never pass.
+  const fourAt450 = {
+    id: "p1", title: "تيشيرت اختبار لونا",
+    variants: [
+      { id: "v1", sku: "SKU-1", price: "450.00", option_values: { color: "أسود", size: "M" }, is_active: true },
+      { id: "v2", sku: "SKU-2", price: "450.00", option_values: { color: "أسود", size: "L" }, is_active: true },
+      { id: "v3", sku: "SKU-3", price: "450.00", option_values: { color: "أبيض", size: "M" }, is_active: true },
+      { id: "v4", sku: "SKU-4", price: "450.00", option_values: { color: "أبيض", size: "L" }, is_active: true },
+    ],
+  };
+  it("hydrates the model price from the variants, so the edit form opens priced", () => {
+    expect(productToForm(fourAt450).sellPrice).toBe("450.00");
+  });
+  it("is empty when no variant carries a price, never a made-up zero", () => {
+    expect(productToForm({ ...fourAt450, variants: [{ id: "v1", sku: "SKU-1", price: null, option_values: { color: "أسود", size: "M" }, is_active: true }] }).sellPrice).toBe("");
+    expect(productToForm({ ...fourAt450, variants: [] }).sellPrice).toBe("");
+  });
+  it("takes the first priced variant when the first row has none", () => {
+    const mixed = { ...fourAt450, variants: [
+      { id: "v1", sku: "SKU-1", price: "", option_values: { color: "أسود", size: "M" }, is_active: true },
+      { id: "v2", sku: "SKU-2", price: "500.00", option_values: { color: "أسود", size: "L" }, is_active: true },
+    ] };
+    expect(productToForm(mixed).sellPrice).toBe("500.00");
+  });
+  it("an untouched edit still plans no calls: the hydrated price is display-only", () => {
+    const f = productToForm(fourAt450);
+    expect(planProductEdit(f, structuredClone(f)).empty).toBe(true);
+  });
+});
+
 describe("productToForm images", () => {
   it("carries the product's stored photos to the form", () => {
     const f = productToForm({ ...backend, images: [{ id: "i1", url: "https://x/1.png", position: 0 }] });

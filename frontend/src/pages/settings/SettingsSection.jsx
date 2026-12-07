@@ -32,7 +32,7 @@ import { MetricsPanel, OverviewPanel, ReportsPanel } from "@/components/settings
 import ExecutionsPanel from "@/components/settings/AutomationPanels";
 import ChannelLinkCard from "@/components/settings/NotificationPanels";
 import NotificationCenterSettings from "@/components/settings/NotificationCenterSettings";
-import { GenericListPanel, KeyValuePanel, StaticNotePanel } from "@/components/settings/DataPanels";
+import { GenericListPanel, RetentionPanel, StaticNotePanel } from "@/components/settings/DataPanels";
 import InventoryRecordsPanel from "@/components/settings/InventoryRecordsPanel";
 import WarehousesSettings from "@/components/settings/WarehousesSettings";
 import ManagerPinCard from "@/components/settings/ManagerPinCard";
@@ -281,6 +281,18 @@ export default function SettingsSection({ section }) {
   // section (/settings/agents) — this Center tab is a handover card, not a
   // second editor, so the registry editor and its count stay off this page.
   const isAnalyticsAgentHandover = `${section}/${page}` === "ai/analytics-agent";
+  // Section 16, merged (G6, phase 6): channels, rules and quiet hours are one
+  // panel — NotificationCenterSettings below, channel first, then event, then
+  // when. The generic registry editor above it rendered the same keys a second
+  // time (each tab's own 2–3 keys in a "Notifications" card beside the panel's
+  // own cards), so the editor, its count badge and its scope picker stay off
+  // these three tabs. The panel reads tenant scope only, so the picker — driven
+  // by the suppressed editor's defs — would offer a scope nothing obeys.
+  const isNotificationCenterPage = [
+    "notifications/notification-channels",
+    "notifications/notification-rules",
+    "notifications/alerts-and-escalation",
+  ].includes(`${section}/${page}`);
   const { lang } = useI18n();
   const t = useT();
   const isAr = lang === "ar";
@@ -398,7 +410,7 @@ export default function SettingsSection({ section }) {
         </nav>
       )}
 
-      {scoped && (
+      {scoped && !isNotificationCenterPage && (
         <div className="flex flex-wrap items-center gap-3">
           <ScopeSelector
             scope={scope}
@@ -476,6 +488,7 @@ export default function SettingsSection({ section }) {
       )}
 
       {!isAnalyticsAgentHandover &&
+        !isNotificationCenterPage &&
         domains.map((domain) => (
           <SettingCard key={domain} title={domainLabels[domain] || domain}>
             {s.grouped[domain].map((defn) => (
@@ -685,8 +698,7 @@ export default function SettingsSection({ section }) {
       )}
 
       {`${section}/${page}` === "data/retention" && (
-        <KeyValuePanel
-          endpoint="/analytics/retention"
+        <RetentionPanel
           titleKey="settings.data.retention.title"
           descKey="settings.data.retention.desc"
           footerKey="settings.data.retention.whereToEdit"
@@ -954,7 +966,7 @@ export default function SettingsSection({ section }) {
 
       {`${section}/${page}` === "automation/rules" && (
         <InventoryRecordsPanel
-          endpoint="/automation"
+          endpoint="/workflows"
           titleKey="settings.automation.rules.title"
           descKey="settings.automation.rules.desc"
           emptyKey="settings.automation.rules.empty"
@@ -971,7 +983,7 @@ export default function SettingsSection({ section }) {
 
       {`${section}/${page}` === "automation/workflows" && (
         <InventoryRecordsPanel
-          endpoint="/automation"
+          endpoint="/workflows"
           titleKey="settings.automation.workflows.title"
           descKey="settings.automation.workflows.desc"
           emptyKey="settings.automation.workflows.empty"
@@ -988,7 +1000,7 @@ export default function SettingsSection({ section }) {
 
       {`${section}/${page}` === "automation/triggers-and-events" && (
         <InventoryRecordsPanel
-          endpoint="/automation"
+          endpoint="/workflows"
           titleKey="settings.automation.triggers.title"
           descKey="settings.automation.triggers.desc"
           emptyKey="settings.automation.triggers.empty"
@@ -1021,7 +1033,7 @@ export default function SettingsSection({ section }) {
           purchasing module already reports and leaves the rules to the registry. */}
       {`${section}/${page}` === "purchasing/suppliers" && (
         <InventoryRecordsPanel
-          endpoint="/purchasing/suppliers"
+          endpoint="/suppliers"
           titleKey="settings.purchasing.suppliers.title"
           descKey="settings.purchasing.suppliers.desc"
           emptyKey="settings.purchasing.suppliers.empty"
@@ -1039,7 +1051,7 @@ export default function SettingsSection({ section }) {
 
       {`${section}/${page}` === "purchasing/purchase-orders" && (
         <InventoryRecordsPanel
-          endpoint="/purchasing/purchase-orders"
+          endpoint="/purchase-orders"
           titleKey="settings.purchasing.orders.title"
           descKey="settings.purchasing.orders.desc"
           emptyKey="settings.purchasing.orders.empty"
@@ -1058,7 +1070,7 @@ export default function SettingsSection({ section }) {
 
       {`${section}/${page}` === "purchasing/supplier-returns" && (
         <InventoryRecordsPanel
-          endpoint="/purchasing/supplier-returns"
+          endpoint="/supplier-returns"
           titleKey="settings.purchasing.returns.title"
           descKey="settings.purchasing.returns.desc"
           emptyKey="settings.purchasing.returns.empty"
@@ -1094,7 +1106,7 @@ export default function SettingsSection({ section }) {
 
       {`${section}/${page}` === "store/business-policies" && <DepositPolicySettings />}
 
-      {s.defs && s.defs.length > 0 && !isAnalyticsAgentHandover && (
+      {s.defs && s.defs.length > 0 && !isAnalyticsAgentHandover && !isNotificationCenterPage && (
         <div className="flex items-center gap-2 pt-2">
           <Badge tone="muted">
             {s.defs.length === 1

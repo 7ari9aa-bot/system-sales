@@ -59,6 +59,14 @@ export function productToForm(
   const uniq = (xs) => [...new Set(xs.filter(Boolean))];
   const firstCost = variants.find((v) => v.unitCost !== "")?.unitCost;
   const cost = firstCost ?? (product.unit_cost != null ? String(product.unit_cost) : (product.unitCost ?? ""));
+  // The backend product carries no top-level price — the variants do. The edit
+  // form's model price (ProductForm initialises it from product.sellPrice, and
+  // canSaveSingle needs it > 0) is the first priced variant: the default the
+  // combinations were generated from. Without this the edit page opened with
+  // an empty price field and a disabled Save on a correctly priced product
+  // (sweep-D b), even though every row carried 450.
+  const firstPrice = variants.find((v) => v.sellPrice !== "")?.sellPrice;
+  const sellPrice = firstPrice ?? "";
   // The third axis (G12) is one name for the whole product; its values are
   // the distinct thirds of its variants.
   const thirdAxis = variants.find((v) => v.thirdAxis)?.thirdAxis ?? "";
@@ -72,6 +80,7 @@ export function productToForm(
     material: materialText(product.material),
     targetGender: product.attributes?.gender ?? product.targetGender ?? product.gender ?? "",
     unitCost: cost,
+    sellPrice,
     attributes: product.attributes || {},
     sku: variants[0]?.sku ?? "",
     colors: uniq(variants.map((v) => v.color)),

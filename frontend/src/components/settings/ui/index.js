@@ -14,3 +14,4 @@ export { default as SettingsNotice } from "./SettingsNotice";
 export { default as SaveBar } from "./SettingsSaveBar";
 export { ScopeBadge, scopeForSection, scopeForPath } from "./ScopeBadge";
 export { humanizeValue, formatMoney, formatDay } from "./humanize";
+export { splitReason, gateReasonLabel, isKnownGateReason } from "./gateReason";
