@@ -68,7 +68,7 @@ async def test_only_eu_us_uk_are_size_systems(db, tenant_ctx) -> None:
     bad = await call(
         "POST", "/api/v1/apparel/size-charts", perms=write, body={"name": "x", "size_system": "JP"}
     )
-    assert bad.status_code == 422, bad.text
+    assert bad.status_code == 400, bad.text
 
 
 async def test_chart_rows_are_validated(db, tenant_ctx) -> None:
@@ -82,7 +82,7 @@ async def test_chart_rows_are_validated(db, tenant_ctx) -> None:
         perms=write,
         body={"name": "x", "rows": [{"size": "M"}, {"size": "m"}]},
     )
-    assert dup.status_code == 422, dup.text
+    assert dup.status_code == 400, dup.text
     # A measure is a number or short text, never a nested object.
     nested = await call(
         "POST",
@@ -90,7 +90,7 @@ async def test_chart_rows_are_validated(db, tenant_ctx) -> None:
         perms=write,
         body={"name": "x", "rows": [{"size": "M", "measures": {"chest": {"cm": 104}}}]},
     )
-    assert nested.status_code == 422, nested.text
+    assert nested.status_code == 400, nested.text
 
 
 async def test_a_chart_links_to_a_size_set_and_unlinks_when_it_is_deleted(db, tenant_ctx) -> None:
