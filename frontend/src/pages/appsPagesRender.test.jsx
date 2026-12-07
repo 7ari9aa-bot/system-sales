@@ -1,0 +1,354 @@
+// @vitest-environment jsdom
+// jsdom renders of the wizard are slow on the shared-CPU sandbox; the
+// default 5s test timeout flakes under parallel load.
+import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
+
+vi.setConfig({ testTimeout: 20000 });
+import { MemoryRouter, Routes, Route } from "react-router-dom";
+import fs from "node:fs";
+import path from "node:path";
+
+vi.mock("@/lib/api", () => ({
+  api: vi.fn(),
+  publicApi: vi.fn(),
+  apiUrl: (p) => `https://api.test${p}`,
+  getTokens: () => null,
+  setTokens: vi.fn(),
+  clearStoredScope: vi.fn(),
+  prefetchDashboard: vi.fn(),
+  ApiError: class ApiError extends Error {
+    constructor(message, opts = {}) {
+      super(message);
+      this.status = opts.status;
+      this.code = opts.code;
+    }
+  },
+}));
+
+// The art panel draws on a canvas: jsdom has no 2D context, so its effect
+// throws on mount. It is decorative; the auth shell renders without it.
+vi.mock("@/components/AuthArtPanel", () => ({ default: () => null }));
+
+const { api, publicApi } = await import("@/lib/api");
+const { AuthProvider } = await import("@/lib/AuthContext");
+const { LanguageProvider } = await import("@/lib/marketing-i18n");
+const { I18nProvider } = await import("@/lib/i18n");
+const { default: Register } = await import("./Register");
+const { default: VerifyEmail } = await import("./VerifyEmail");
+const { default: ConfirmEmailChange } = await import("./ConfirmEmailChange");
+const { default: SetupChecklist } = await import("./SetupChecklist");
+
+afterEach(() => cleanup());
+beforeEach(() => {
+  vi.clearAllMocks();
+  window.localStorage.clear();
+});
+
+const VERTICALS = [
+  { id: "apparel", name_ar: "ملابس", tagline_ar: "بيع ملابس بمقاسات وألوان", icon: "shirt", colour_primary: "#7c5cbf", available: true, coming_soon: false },
+  { id: "retail", name_ar: "تجارة عامة", tagline_ar: "بيع منتجات متنوعة", icon: "shopping-bag", colour_primary: "#0e7490", available: true, coming_soon: false },
+  { id: "shoes", name_ar: "أحذية", tagline_ar: "بيع أحذية بمقاسات", icon: "footprints", colour_primary: "#b45309", available: false, coming_soon: true },
+  { id: "restaurant", name_ar: "مطعم", tagline_ar: "قوائم وطاولات", icon: "utensils", colour_primary: "#c2410c", available: false, coming_soon: true },
+];
+
+describe("Register — the 5-step signup", () => {
+  const renderRegister = (entry = "/register?country=SA&plan=pro") =>
+    render(
+      <MemoryRouter initialEntries={[entry]}>
+        <LanguageProvider>
+          <AuthProvider>
+            <Routes>
+              <Route path="/register" element={<Register />} />
+              <Route path="/verify-email" element={<div>verify page</div>} />
+            </Routes>
+          </AuthProvider>
+        </LanguageProvider>
+      </MemoryRouter>,
+    );
+
+  beforeEach(() => {
+    publicApi.mockResolvedValue(VERTICALS);
+    api.mockResolvedValue({});
+  });
+
+  it("is a stepped flow: identity first, not one long form", async () => {
+    renderRegister();
+    expect(await screen.findByLabelText(/البريد الإلكتروني/)).toBeTruthy();
+    // step 2's cards and step 3's shop name are NOT on the first screen
+    expect(screen.queryByText("بيع ملابس بمقاسات وألوان")).toBeNull();
+    expect(screen.queryByLabelText(/اسم المحل/)).toBeNull();
+  });
+
+  it("refuses a short password on step 1 — the server wants 12", async () => {
+    renderRegister();
+    fireEvent.change(await screen.findByLabelText(/البريد الإلكتروني/), { target: { value: "a@b.c" } });
+    fireEvent.change(screen.getByLabelText("كلمة المرور"), { target: { value: "short" } });
+    fireEvent.change(screen.getByLabelText(/تأكيد كلمة المرور/), { target: { value: "short" } });
+    fireEvent.click(screen.getByText("التالي"));
+    expect(await screen.findByText(/كلمة المرور 12 حرفاً على الأقل — اختر كلمة أطول/)).toBeTruthy();
+    expect(api).not.toHaveBeenCalled();
+  });
+
+  it("step 2 shows visual cards with no default, the irreversibility rule on selection, and no dead-end for coming-soon cards", async () => {
+    renderRegister();
+    fireEvent.change(await screen.findByLabelText(/البريد الإلكتروني/), { target: { value: "a@b.c" } });
+    fireEvent.change(screen.getByLabelText("كلمة المرور"), { target: { value: "123456789012" } });
+    fireEvent.change(screen.getByLabelText(/تأكيد كلمة المرور/), { target: { value: "123456789012" } });
+    fireEvent.click(screen.getByText("التالي"));
+
+    expect(await screen.findByText("بيع ملابس بمقاسات وألوان")).toBeTruthy();
+    // nothing pre-selected: the irreversibility rule is not shown yet
+    expect(screen.queryByText(/سيبقى تطبيق/)).toBeNull();
+    // a coming-soon card is a card, not a dead-end link: no contact-sales link anywhere
+    expect(screen.queryByText(/تواصل مع المبيعات/)).toBeNull();
+    fireEvent.click(screen.getByText("أحذية"));
+    expect(await screen.findByText(/تطبيق أحذية قريباً/)).toBeTruthy();
+    expect(screen.queryByText(/سيبقى تطبيق/)).toBeNull();
+    expect(screen.getByText("التالي").disabled).toBe(true);
+    // picking a live card states the rule BEFORE confirming
+    fireEvent.click(screen.getByText("ملابس"));
+    expect(await screen.findByText(/سيبقى تطبيق ملابس/)).toBeTruthy();
+    expect(screen.getByText("التالي").disabled).toBe(false);
+  }, 20000);
+
+  it("honours ?country= from pricing and ?plan=, and ?sector= preselects the card", async () => {
+    renderRegister("/register?country=SA&plan=pro&sector=retail");
+    fireEvent.change(await screen.findByLabelText(/البريد الإلكتروني/), { target: { value: "a@b.c" } });
+    fireEvent.change(screen.getByLabelText("كلمة المرور"), { target: { value: "123456789012" } });
+    fireEvent.change(screen.getByLabelText(/تأكيد كلمة المرور/), { target: { value: "123456789012" } });
+    fireEvent.click(screen.getByText("التالي"));
+    await screen.findByText("بيع ملابس بمقاسات وألوان");
+    // the retail card arrived pre-selected from the URL
+    expect(screen.getByText(/سيبقى تطبيق تجارة عامة/)).toBeTruthy();
+    fireEvent.click(screen.getByText("التالي"));
+    const country = await screen.findByLabelText(/الدولة والعملة/);
+    expect(country.value).toBe("SA");
+    fireEvent.change(screen.getByLabelText(/اسم المحل/), { target: { value: "متجري" } });
+    fireEvent.change(screen.getByLabelText(/رقم الهاتف/), { target: { value: "01012345678" } });
+    fireEvent.click(screen.getByText("التالي"));
+    // step 4: the plan from the URL is the selected plan
+    const pro = await screen.findByRole("radio", { name: /Pro/ });
+    expect(pro.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("an unknown ?country= falls back to EG instead of breaking", async () => {
+    renderRegister("/register?country=XX");
+    fireEvent.change(await screen.findByLabelText(/البريد الإلكتروني/), { target: { value: "a@b.c" } });
+    fireEvent.change(screen.getByLabelText("كلمة المرور"), { target: { value: "123456789012" } });
+    fireEvent.change(screen.getByLabelText(/تأكيد كلمة المرور/), { target: { value: "123456789012" } });
+    fireEvent.click(screen.getByText("التالي"));
+    fireEvent.click(await screen.findByText("ملابس"));
+    fireEvent.click(screen.getByText("التالي"));
+    expect((await screen.findByLabelText(/الدولة والعملة/)).value).toBe("EG");
+  });
+
+  it("enforces the terms checkbox client-side, then registers and goes to the code screen", async () => {
+    renderRegister();
+    fireEvent.change(await screen.findByLabelText(/البريد الإلكتروني/), { target: { value: "a@b.c" } });
+    fireEvent.change(screen.getByLabelText("كلمة المرور"), { target: { value: "123456789012" } });
+    fireEvent.change(screen.getByLabelText(/تأكيد كلمة المرور/), { target: { value: "123456789012" } });
+    fireEvent.click(screen.getByText("التالي"));
+    fireEvent.click(await screen.findByText("ملابس"));
+    fireEvent.click(screen.getByText("التالي"));
+    fireEvent.change(await screen.findByLabelText(/اسم المحل/), { target: { value: "متجري" } });
+    fireEvent.change(screen.getByLabelText(/رقم الهاتف/), { target: { value: "01012345678" } });
+    fireEvent.click(screen.getByText("التالي"));
+    await screen.findByText("Starter");
+    fireEvent.click(screen.getByText("إنشاء الحساب وبدء التشغيل"));
+    expect(await screen.findByText(/وافق على شروط الاستخدام وسياسة الخصوصية أولاً/)).toBeTruthy();
+    expect(api).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText(/أوافق على شروط الاستخدام/));
+    fireEvent.click(screen.getByText("إنشاء الحساب وبدء التشغيل"));
+    await waitFor(() => expect(api).toHaveBeenCalledWith("/auth/register", expect.objectContaining({
+      method: "POST",
+      body: expect.objectContaining({ email: "a@b.c", sector: "apparel", country_code: "SA", plan_code: "pro", terms_accepted: true }),
+    })));
+    expect(await screen.findByText("verify page")).toBeTruthy();
+  }, 20000);
+
+  it("the Google button carries the chosen app, plan and country", async () => {
+    renderRegister();
+    fireEvent.change(await screen.findByLabelText(/البريد الإلكتروني/), { target: { value: "a@b.c" } });
+    fireEvent.change(screen.getByLabelText("كلمة المرور"), { target: { value: "123456789012" } });
+    fireEvent.change(screen.getByLabelText(/تأكيد كلمة المرور/), { target: { value: "123456789012" } });
+    fireEvent.click(screen.getByText("التالي"));
+    fireEvent.click(await screen.findByText("ملابس"));
+    fireEvent.click(screen.getByText("التالي"));
+    fireEvent.change(await screen.findByLabelText(/اسم المحل/), { target: { value: "متجري" } });
+    fireEvent.change(screen.getByLabelText(/رقم الهاتف/), { target: { value: "01012345678" } });
+    fireEvent.click(screen.getByText("التالي"));
+    // Google signs up on the last step, once the shop name it must carry exists
+    await screen.findByText("Starter");
+    const google = screen.getByText(/التسجيل السريع بجوجل/).closest("a");
+    expect(google.getAttribute("href")).toContain("sector=apparel");
+    expect(google.getAttribute("href")).toContain("plan=pro");
+    expect(google.getAttribute("href")).toContain("country=SA");
+    expect(google.getAttribute("href")).toContain(encodeURIComponent("متجري"));
+  });
+});
+
+describe("VerifyEmail — code entry, not a link", () => {
+  const renderVerify = (entry = "/verify-email?email=a%40b.c") =>
+    render(
+      <MemoryRouter initialEntries={[entry]}>
+        <LanguageProvider>
+          <VerifyEmail />
+        </LanguageProvider>
+      </MemoryRouter>,
+    );
+
+  beforeEach(() => {
+    publicApi.mockImplementation(async (path) => {
+      if (path === "/auth/resend-verification") return null;
+      if (path === "/auth/verify-email") return {};
+      return null;
+    });
+  });
+
+  it("shows a code entry, sends a code on first arrival, and never auto-confirms from a link", async () => {
+    renderVerify();
+    expect(await screen.findByLabelText(/كود التأكيد/)).toBeTruthy();
+    await waitFor(() => expect(publicApi).toHaveBeenCalledWith("/auth/resend-verification", expect.anything()));
+    // nothing was ever verified on mount: no link, no fragment, no token
+    expect(publicApi.mock.calls.filter(([p]) => p === "/auth/verify-email")).toHaveLength(0);
+  });
+
+  it("a correct code verifies", async () => {
+    publicApi.mockImplementation(async (path, { body } = {}) => {
+      if (path === "/auth/verify-email") {
+        if (body?.code === "123456") return {};
+        throw Object.assign(new Error("bad"), { code: "verification_code_invalid" });
+      }
+      return null;
+    });
+    renderVerify();
+    fireEvent.change(await screen.findByLabelText(/كود التأكيد/), { target: { value: "123456" } });
+    fireEvent.click(screen.getByText("تأكيد الكود"));
+    expect(await screen.findByText(/تم تأكيد بريدك/)).toBeTruthy();
+    expect(publicApi).toHaveBeenCalledWith("/auth/verify-email", { body: { email: "a@b.c", code: "123456" } });
+  });
+
+  it("a wrong code shows a plain-Arabic error and stays on the form", async () => {
+    publicApi.mockImplementation(async (path) => {
+      if (path === "/auth/verify-email") throw Object.assign(new Error("bad"), { code: "verification_code_invalid" });
+      return null;
+    });
+    renderVerify();
+    fireEvent.change(await screen.findByLabelText(/كود التأكيد/), { target: { value: "111111" } });
+    fireEvent.click(screen.getByText("تأكيد الكود"));
+    expect(await screen.findByText(/كود التأكيد غير صحيح/)).toBeTruthy();
+    expect(screen.getByLabelText(/كود التأكيد/)).toBeTruthy();
+  });
+
+  it("an expired code shows the expired state with a resend path", async () => {
+    publicApi.mockImplementation(async (path) => {
+      if (path === "/auth/verify-email") throw Object.assign(new Error("gone"), { code: "verification_code_expired" });
+      return null;
+    });
+    renderVerify();
+    fireEvent.change(await screen.findByLabelText(/كود التأكيد/), { target: { value: "111111" } });
+    fireEvent.click(screen.getByText("تأكيد الكود"));
+    expect(await screen.findByText(/انتهت صلاحية كود التأكيد/)).toBeTruthy();
+    expect(screen.getByText(/أرسل كوداً جديداً/)).toBeTruthy();
+  });
+
+  it("resend is disabled during the cooldown with a visible countdown", async () => {
+    renderVerify();
+    const resend = await screen.findByText(/أرسل كوداً جديداً/);
+    expect(resend.closest("button").disabled).toBe(true);
+    expect(resend.textContent).toMatch(/بعد \d+ ثانية/);
+  });
+
+  it("the old link auto-confirm path is gone from the source", () => {
+    const raw = fs.readFileSync(path.resolve(__dirname, "./VerifyEmail.jsx"), "utf8");
+    // Comments may explain the removal; the CODE must not carry a token.
+    const source = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+    expect(source).not.toMatch(/location\.hash/);
+    expect(source).not.toMatch(/#token/);
+    expect(source).not.toMatch(/tokenFromHash|fragment/);
+    expect(source).not.toContain("جارٍ التحقق من الرابط");
+  });
+});
+
+describe("ConfirmEmailChange — code entry too", () => {
+  const renderConfirm = (entry = "/confirm-email-change?email=new%40example.com") =>
+    render(
+      <MemoryRouter initialEntries={[entry]}>
+        <LanguageProvider>
+          <ConfirmEmailChange />
+        </LanguageProvider>
+      </MemoryRouter>,
+    );
+
+  beforeEach(() => {
+    publicApi.mockImplementation(async (path, { body } = {}) => {
+      if (path === "/auth/email-change/confirm") {
+        if (body?.code === "123456") return { status: "applied" };
+        throw Object.assign(new Error("bad"), { code: "verification_code_invalid" });
+      }
+      return null;
+    });
+  });
+
+  it("shows the new address and a code entry — no link, no fragment", async () => {
+    renderConfirm();
+    expect(await screen.findByText(/new@example\.com/)).toBeTruthy();
+    expect(screen.getByLabelText(/كود التأكيد/)).toBeTruthy();
+    expect(publicApi).not.toHaveBeenCalled();
+  });
+
+  it("a correct code applies the change", async () => {
+    renderConfirm();
+    fireEvent.change(await screen.findByLabelText(/كود التأكيد/), { target: { value: "123456" } });
+    fireEvent.click(screen.getByText("تأكيد الكود"));
+    expect(await screen.findByText(/تم تغيير بريد الحساب/)).toBeTruthy();
+    expect(publicApi).toHaveBeenCalledWith("/auth/email-change/confirm", {
+      body: { code: "123456", email: "new@example.com" },
+    });
+  });
+
+  it("a wrong code shows a plain-Arabic error", async () => {
+    renderConfirm();
+    fireEvent.change(await screen.findByLabelText(/كود التأكيد/), { target: { value: "111111" } });
+    fireEvent.click(screen.getByText("تأكيد الكود"));
+    expect(await screen.findByText(/كود التأكيد غير صحيح/)).toBeTruthy();
+  });
+
+  it("the old link auto-confirm path is gone from the source", () => {
+    const raw = fs.readFileSync(path.resolve(__dirname, "./ConfirmEmailChange.jsx"), "utf8");
+    // Comments may explain the removal; the CODE must not carry a token.
+    const source = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+    expect(source).not.toMatch(/location\.hash/);
+    expect(source).not.toMatch(/#token/);
+    expect(source).not.toMatch(/tokenFromHash/);
+    expect(source).not.toContain("الرابط غير صالح");
+  });
+});
+
+describe("SetupChecklist — step 5, after login", () => {
+  it("shows cards with a time estimate per step, real destinations, and a skip", async () => {
+    render(
+      <MemoryRouter initialEntries={["/setup"]}>
+        <I18nProvider>
+          <Routes>
+            <Route path="/setup" element={<SetupChecklist />} />
+            <Route path="/dashboard" element={<div>dashboard page</div>} />
+          </Routes>
+        </I18nProvider>
+      </MemoryRouter>,
+    );
+    for (const title of ["أضف أول 5 منتجات", "هوية المحل", "اربط واتساب", "رقم الكاشير السري", "جرّب فاتورة"]) {
+      expect(await screen.findByText(title)).toBeTruthy();
+    }
+    // every step names how long it takes
+    expect(screen.getAllByText(/دقائق|دقيقة/).length).toBeGreaterThanOrEqual(5);
+    expect(screen.getByText("أضف أول 5 منتجات").closest("a").getAttribute("href")).toBe("/cashier/products/new");
+    expect(screen.getByText("هوية المحل").closest("a").getAttribute("href")).toBe("/settings/store/brand-identity");
+    expect(screen.getByText("اربط واتساب").closest("a").getAttribute("href")).toBe("/settings/channels/whatsapp");
+    expect(screen.getByText("رقم الكاشير السري").closest("a").getAttribute("href")).toBe("/settings/pos/pos-settings");
+    expect(screen.getByText("جرّب فاتورة").closest("a").getAttribute("href")).toBe("/cashier/pos");
+    fireEvent.click(screen.getByText(/تخطَّ|تخطي/));
+    expect(await screen.findByText("dashboard page")).toBeTruthy();
+  });
+});

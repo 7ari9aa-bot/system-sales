@@ -8,13 +8,19 @@ import { currentVisitorId } from "@/lib/visitorId";
  *  the person typed on the sign-up page: it travels in the signed OAuth state
  *  so the callback can name the new account's store after it — Shopify and
  *  Slack both require the store/workspace name at signup instead of deriving
- *  one from the email, and a Google sign-up with no store name is refused. */
-export function googleAuthorizeUrl(returnTo = "/dashboard", visitorId = currentVisitorId(), shopName = "") {
+ *  one from the email, and a Google sign-up with no store name is refused.
+ *  `extra` carries the signup choices made before the round-trip (the app
+ *  card, the plan, the country) so the callback creates the right app
+ *  instead of dropping them — the old code lost the sector here. */
+export function googleAuthorizeUrl(returnTo = "/dashboard", visitorId = currentVisitorId(), shopName = "", extra = {}) {
   const params = new URLSearchParams();
   if (returnTo && returnTo !== "/dashboard" && returnTo !== "/") params.set("returnTo", returnTo);
   if (visitorId) params.set("visitor_id", visitorId);
   const name = typeof shopName === "string" ? shopName.trim() : "";
   if (name) params.set("shop_name", name.slice(0, 255));
+  for (const [key, value] of [["sector", extra?.sector], ["plan", extra?.plan], ["country", extra?.country]]) {
+    if (typeof value === "string" && value.trim()) params.set(key, value.trim());
+  }
   const qs = params.toString();
   return `/api/v1/auth/google/authorize${qs ? `?${qs}` : ""}`;
 }

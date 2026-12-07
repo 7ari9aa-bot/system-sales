@@ -25,6 +25,10 @@ export function registerPayload({
   sector,
   branches,
   plan,
+  city,
+  tables,
+  serviceModel,
+  licenceNumber,
 }) {
   const body = { email, password };
   if (captchaToken) body.captcha_token = captchaToken;
@@ -36,6 +40,14 @@ export function registerPayload({
   if (typeof branches === "string" && branches.trim()) body.branches = branches.trim();
   if (typeof country === "string" && COUNTRIES.some((c) => c.code === country)) body.country_code = country;
   if (terms === true) body.terms_accepted = true;
+  // Signup step 3 collects a little per-app shop data (city everywhere;
+  // tables + service model for a restaurant, licence number for a
+  // pharmacy). Sent only when the step collected them; the server ignores
+  // what its vertical does not need.
+  if (typeof city === "string" && city.trim()) body.city = city.trim();
+  if (typeof tables === "string" && tables.trim()) body.tables = tables.trim();
+  if (typeof serviceModel === "string" && serviceModel.trim()) body.service_model = serviceModel.trim();
+  if (typeof licenceNumber === "string" && licenceNumber.trim()) body.licence_number = licenceNumber.trim();
   // F16: the pricing plan the visitor picked (?plan=<code>). Sent only when it
   // looks like a plan code; the server drops anything malformed and falls
   // back to starter for an unknown code, so a stale link never breaks signup.

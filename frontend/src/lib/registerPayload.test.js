@@ -52,4 +52,16 @@ describe("the new fields", () => {
       branches: "2-3",
     });
   });
+  it("sends the per-app shop-data fields the wizard collects, only when present", () => {
+    expect(registerPayload({ ...base, city: "  القاهرة ", tables: "12", serviceModel: "dine-in", licenceNumber: "  LIC-9 " })).toEqual({
+      ...base,
+      city: "القاهرة",
+      tables: "12",
+      service_model: "dine-in",
+      licence_number: "LIC-9",
+    });
+    const bare = registerPayload({ ...base, city: "   ", tables: "", serviceModel: undefined, licenceNumber: null });
+    expect(bare).toEqual(base);
+    expect("city" in bare).toBe(false);
+  });
 });

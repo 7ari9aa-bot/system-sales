@@ -8,6 +8,7 @@ import { LogIn, Mail, Lock, Loader2, ShieldCheck } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
 import Turnstile, { turnstileEnabled } from "@/components/Turnstile";
 import { safeReturnTo } from "@/lib/authReturnTo";
+import { postLoginDestination } from "@/lib/apps";
 import { googleAuthorizeUrl, googleErrorMessage } from "@/lib/googleAuth";
 import { authErrorText } from "@/lib/errorMessages";
 
@@ -36,8 +37,9 @@ export default function Login() {
     setError("");
     setLoading(true);
     try {
+      let me;
       if (challengeId) {
-        await verifyMfa(challengeId, mfaCode.trim());
+        me = await verifyMfa(challengeId, mfaCode.trim());
       } else {
         const result = await login(email, password, captchaToken);
         if (result?.requiresMfa) {
@@ -45,8 +47,12 @@ export default function Login() {
           setMfaCode("");
           return;
         }
+        me = result;
       }
-      window.location.href = returnTo;
+      // Straight to the last app — no question, no cards. Only a new
+      // device with several apps and no last app sees the one-click
+      // choice screen, and the deep link survives it (lib/apps.js).
+      window.location.href = postLoginDestination(me, returnTo);
     } catch (err) {
       if (err?.code === "captcha_required") {
         setNeedsCaptcha(true);

@@ -55,6 +55,9 @@ import { redesignLazyPages } from '@/components/settings/redesign/settingsRedesi
 import VoiceProvider from '@/voice/VoiceProvider';
 const ChannelsSettings = lazy(() => import('@/pages/settings/ChannelsSettings'));
 const ConfirmEmailChange = lazy(() => import('@/pages/ConfirmEmailChange'));
+const ChooseApp = lazy(() => import('@/pages/ChooseApp'));
+const NewApp = lazy(() => import('@/pages/NewApp'));
+const SetupChecklist = lazy(() => import('@/pages/SetupChecklist'));
 const SettingsSection = lazy(() => import('@/pages/settings/SettingsSection'));
 const AgentSettings = lazy(() => import('@/pages/settings/AgentSettings'));
 const UnifiedSettings = lazy(() => import('@/pages/settings/UnifiedSettings'));
@@ -130,6 +133,8 @@ const DashboardRoutes = () => (
         {/* الكاشير داخل نفس الداشبورد والسايدبار الرئيسي. */}
         {!CASHIER_PREVIEW && <Route path="/cashier/*" element={<CashierApp />} />}
         <Route path="/dashboard" element={<Home />} />
+        {/* The post-signup setup checklist (step 5) is a dashboard page. */}
+        <Route path="/setup" element={<SetupChecklist />} />
         <Route path="/inbox" element={<Inbox />} />
         {/* Instagram: one real page per section, so links, back and refresh keep your place. */}
         <Route path="/instagram" element={<InstagramLayout />}>
@@ -186,6 +191,13 @@ const DashboardRoutes = () => (
         <Route path="/owner" element={<OwnerConsole />} />
         <Route path="/usage" element={<Navigate to="/settings/usage" replace />} />
         <Route path="/website" element={<Websites />} />
+      </Route>
+      <Route element={<ProtectedRoute />}>
+        {/* Sign-in/apps layer, outside the dashboard shell: the one-click
+            choice screen (new device, several apps, no last app) and + new
+            app (steps 2–3 only) are auth-shell pages, not dashboard pages. */}
+        <Route path="/choose-app" element={<ChooseApp />} />
+        <Route path="/apps/new" element={<NewApp />} />
       </Route>
       <Route element={<ProtectedRoute />}>
         <Route element={<SettingsRedesignLayout />}>
@@ -321,7 +333,8 @@ function PathRouter() {
   const path = location.pathname;
   const under = (base) => path === base || path.startsWith(`${base}/`);
   if (['/dashboard', '/inbox', '/instagram', '/facebook', '/customers', '/products', '/inventory', '/pos', '/cashier',
-    '/sales-assistant', '/marketing', '/analytics', '/owner', '/usage', '/website', '/settings'].some(under)) {
+    '/sales-assistant', '/marketing', '/analytics', '/owner', '/usage', '/website', '/settings',
+    '/choose-app', '/apps/new', '/setup'].some(under)) {
     return <DashboardRoutes />;
   }
   // retired paths fall through to DashboardRoutes on purpose, so the

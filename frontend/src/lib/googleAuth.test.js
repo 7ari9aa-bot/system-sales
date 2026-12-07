@@ -23,6 +23,20 @@ describe("googleAuthorizeUrl", () => {
   it("never sends a blank store name", () => {
     expect(googleAuthorizeUrl("/dashboard", null, "   ")).not.toContain("shop_name");
   });
+  it("carries the chosen app, plan and country through the Google round-trip", () => {
+    const url = googleAuthorizeUrl("/dashboard", null, "براند كوتون", { sector: "restaurant", plan: "pro", country: "SA" });
+    const q = new URLSearchParams(url.split("?")[1]);
+    expect(q.get("shop_name")).toBe("براند كوتون");
+    expect(q.get("sector")).toBe("restaurant");
+    expect(q.get("plan")).toBe("pro");
+    expect(q.get("country")).toBe("SA");
+  });
+  it("omits blank app/plan/country values instead of sending empty params", () => {
+    const url = googleAuthorizeUrl("/dashboard", null, "براند كوتون", { sector: "", plan: undefined, country: "  " });
+    expect(url).not.toContain("sector=");
+    expect(url).not.toContain("plan=");
+    expect(url).not.toContain("country=");
+  });
 });
 
 describe("googleErrorMessage", () => {
@@ -129,7 +143,11 @@ describe("Google sign-in clears the stored workspace scope only after it is prov
     const anchor = source.match(/<a\s[^>]*href=\{googleAuthorizeUrl\(.*?\)\}[^>]*>/);
     expect(anchor, "no Google authorize anchor found").not.toBeNull();
     expect(anchor[0]).toContain("onClick={handleGoogleSignup}");
-    expect(source).toContain("googleAuthorizeUrl(safeReturnTo(), undefined, shopName)");
+    // The wizard signs up with Google on the LAST step, once the shop name
+    // exists, and the chosen app + plan + country travel in the OAuth state
+    // (the old step-1 call carried only the name and lost the sector).
+    expect(source).toContain("googleAuthorizeUrl(setupDestination, undefined, shopData.shopName");
+    expect(source).toContain("sector: vertical, plan, country: shopData.country");
     const handler = source.match(/const handleGoogleSignup = \(e\) => \{.*?\};/);
     expect(handler, "no handleGoogleSignup found").not.toBeNull();
     expect(handler[0]).toContain("shopName.trim()");

@@ -13,9 +13,9 @@ import { useActiveSector } from "@/hooks/useActiveSector";
  * التطبيق المعتمد حالياً هو تطبيق الملابس: فتكون الداشبورد بالكامل مخصصة لقطاع الملابس ومكوناتها التخصصية.
  */
 export default function Home() {
-  const { isApparel, sector } = useActiveSector();
+  const { sector } = useActiveSector();
   const live = useSalesStats();
-  const isFallback = !isApparel && Boolean(sector) && sector !== "apparel" && sector !== "general";
+  const isFallback = Boolean(sector) && sector !== "apparel" && sector !== "general";
 
   // Same single picker state as ApparelDashboard, for the non-apparel
   // fallback below (its cards read the same hook and would each repeat the
@@ -24,8 +24,12 @@ export default function Home() {
     return <WorkspaceUnavailableNotice onRetry={live.retryDashboard} />;
   }
 
-  // تطبيق قطاع الملابس هو التطبيق المعتمد والنشط حالياً
-  if (isApparel || sector === "apparel" || !sector || sector === "general") {
+  // The active app's vertical decides the dashboard (useActiveSector reads
+  // the app entity, never tenants[0]). Apparel is the one vertical
+  // dashboard built so far; "general" is the pre-vertical default, which
+  // the apparel pack serves. Every other vertical lands on the generic
+  // fallback until its own dashboard is built — never on apparel.
+  if (sector === "apparel" || sector === "general") {
     return <ApparelDashboard />;
   }
 

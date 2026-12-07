@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '@/lib/AuthContext';
+import { needsAppChoice } from '@/lib/apps';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 import { useT } from '@/lib/i18n';
 
@@ -11,7 +12,7 @@ const DefaultFallback = () => (
 );
 
 export default function ProtectedRoute({ fallback = <DefaultFallback />, unauthenticatedElement }) {
-  const { isAuthenticated, isLoadingAuth, authChecked, authError, checkUserAuth } = useAuth();
+  const { user, isAuthenticated, isLoadingAuth, authChecked, authError, checkUserAuth } = useAuth();
   const location = useLocation();
   const t = useT();
   const returnTo = `${location.pathname}${location.search}${location.hash}`;
@@ -53,6 +54,19 @@ export default function ProtectedRoute({ fallback = <DefaultFallback />, unauthe
 
   if (!isAuthenticated) {
     return unauthenticatedElement ?? <Navigate to={`/login?returnTo=${encodeURIComponent(returnTo)}`} replace />;
+  }
+
+  // Sign-in never asks about the app — except on a new device with several
+  // apps and no last app. Then the one-click choice screen answers it,
+  // and the deep link that brought the user here survives the picker.
+  // The picker itself and the new-app flow are exempt, or the gate would
+  // loop on its own answers.
+  if (
+    needsAppChoice(user) &&
+    location.pathname !== "/choose-app" &&
+    location.pathname !== "/apps/new"
+  ) {
+    return <Navigate to={`/choose-app?returnTo=${encodeURIComponent(returnTo)}`} replace />;
   }
 
   return <Outlet />;

@@ -1,34 +1,22 @@
-import React, { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/lib/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { UserPlus, Mail, Lock, Loader2, Store, User, Phone, Shirt, CheckCircle2, Building2 } from "lucide-react";
+import { UserPlus, Mail, Lock, Loader2, User, CheckCircle2, ArrowRight } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
 import Turnstile, { turnstileEnabled } from "@/components/Turnstile";
+import VerticalCardGrid from "@/components/auth/VerticalCardGrid";
+import ShopDataForm from "@/components/auth/ShopDataForm";
 import { safeReturnTo } from "@/lib/authReturnTo";
 import { googleAuthorizeUrl, googleErrorMessage } from "@/lib/googleAuth";
 import { COUNTRIES, registerPayload } from "@/lib/registerPayload";
+import { fetchVerticals, isVerticalAvailable, normaliseVerticalId } from "@/lib/apps";
 import { authErrorText } from "@/lib/errorMessages";
 
 const c = (ar, en) => ({ ar, en });
 const tx = (copy, locale) => copy[locale];
-
-const SECTORS = [
-  { id: "apparel", labelAr: "قطاع الملابس والأزياء والأحذية", labelEn: "Apparel, Fashion & Footwear", live: true },
-  { id: "retail", labelAr: "تجارة وتجزئة عامة", labelEn: "General Retail", live: true },
-  { id: "restaurants", labelAr: "مطاعم وكافيهات (قريباً)", labelEn: "Restaurants & Cafes (Soon)", live: false },
-  { id: "pharmacies", labelAr: "صيدليات ومستلزمات طبية (قريباً)", labelEn: "Pharmacies & Healthcare (Soon)", live: false },
-];
-
-const BRANCH_OPTIONS = [
-  { id: "1", labelAr: "فرع واحد فقط", labelEn: "1 Single Branch" },
-  { id: "2-3", labelAr: "2 إلى 3 فروع", labelEn: "2 - 3 Branches" },
-  { id: "4-10", labelAr: "4 إلى 10 فروع", labelEn: "4 - 10 Branches" },
-  { id: "10+", labelAr: "سلسلة محلات (أكثر من 10 فروع)", labelEn: "Chain (10+ Branches)" },
-  { id: "online", labelAr: "متجر أونلاين فقط بدون محل", labelEn: "Online store only" },
-];
 
 // The plan names the pricing page links with (/register?plan=<code>) — the
 // same catalogue the seed carries (provision.py PLANS) and the pricing page
@@ -42,25 +30,70 @@ const PLAN_NAMES = {
   enterprise: "Enterprise",
 };
 
+const PLAN_DESCRIPTIONS = {
+  starter: { ar: "ابدأ مجاناً — جرّب كل الأساسيات", en: "Start free — try all the basics" },
+  basic: { ar: "للمحل الواحد الذي بدأ يكبر", en: "For the single shop starting to grow" },
+  pro: { ar: "الأكثر اختياراً — مبيعات ومخزون أقوى", en: "Most popular — stronger sales and stock" },
+  business: { ar: "لسلاسل المحلات والفرق", en: "For chains and teams" },
+  enterprise: { ar: "باقة Enterprise تتم عبر المبيعات — ستبدأ على Starter", en: "Enterprise goes through Sales — you'll start on Starter" },
+};
+
+const STEP_TITLES = [
+  { ar: "من أنت؟", en: "Who are you?" },
+  { ar: "اختر تطبيقك", en: "Choose your app" },
+  { ar: "بيانات المحل", en: "Your shop" },
+  { ar: "اختر الباقة", en: "Choose your plan" },
+];
+
 export default function Register() {
   const [searchParams] = useSearchParams();
-  const sectorFromUrl = searchParams.get("sector") || searchParams.get("app") || "apparel";
-  // F16: the pricing plan the visitor picked (?plan=<code>). Carried through
-  // registerPayload to the tenant's trial; the server resolves it.
+  const navigate = useNavigate();
+  const sectorFromUrl = searchParams.get("sector") || searchParams.get("app") || "";
   const planFromUrl = searchParams.get("plan") || "";
+  const countryFromUrl = searchParams.get("country") || "";
 
   const locale = (() => { try { return window.localStorage.getItem("fh_locale") === "en" ? "en" : "ar" } catch { return "ar" } })();
+  const [step, setStep] = useState(1);
+
+  // Step 1 — who are you (email + password; Google is on the last step,
+  // once the shop name it must carry already exists).
   const [fullName, setFullName] = useState("");
-  const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [shopName, setShopName] = useState("");
-  const [sector, setSector] = useState(sectorFromUrl);
-  const [branches, setBranches] = useState("1");
-  const [country, setCountry] = useState("EG");
+
+  // Step 2 — the app card. NO default: nothing is pre-selected, the
+  // customer must click the card themselves (design §2, §6.4).
+  const [verticals, setVerticals] = useState([]);
+  const [vertical, setVertical] = useState("");
+  useEffect(() => {
+    let alive = true;
+    fetchVerticals().then((list) => {
+      if (!alive) return;
+      setVerticals(list);
+      const fromUrl = normaliseVerticalId(sectorFromUrl);
+      const match = list.find((v) => v.id === fromUrl && isVerticalAvailable(v));
+      if (match) setVertical(match.id);
+    });
+    return () => { alive = false; };
+  }, [sectorFromUrl]);
+
+  // Step 3 — shop data, varying by the chosen app.
+  const [shopData, setShopData] = useState({
+    shopName: "",
+    country: COUNTRIES.some((k) => k.code === countryFromUrl) ? countryFromUrl : "EG",
+    city: "",
+    phone: "",
+    branches: "1",
+    tables: "",
+    serviceModel: "dine-in",
+    licenceNumber: "",
+  });
+
+  // Step 4 — plan (shown AFTER the customer sees what they get, not before).
+  const [plan, setPlan] = useState(PLAN_NAMES[planFromUrl] ? planFromUrl : "starter");
   const [terms, setTerms] = useState(false);
-  const { register, login } = useAuth();
+  const { register } = useAuth();
   const [loading, setLoading] = useState(false);
   // Round 5, UX-M3: a Google sign-up refused for want of a store name
   // lands back HERE (?error=google_store_name_required) with the
@@ -70,15 +103,23 @@ export default function Register() {
   const [captchaToken, setCaptchaToken] = useState(null);
   const [captchaReset, setCaptchaReset] = useState(0);
 
+  const selectedVertical = verticals.find((v) => v.id === vertical) || null;
+  // After the code is verified the owner lands on the setup checklist
+  // (step 5); a deep link they came with survives through it.
+  const setupDestination = (() => {
+    const back = safeReturnTo();
+    return back === "/dashboard" ? "/setup" : `/setup?returnTo=${encodeURIComponent(back)}`;
+  })();
+
   const handleGoogleSignup = (e) => {
     e.preventDefault();
     // The store name travels with the Google round trip (signed OAuth state)
     // so the new account's store is named after it. A Google sign-up with no
     // store name is refused server-side rather than named after the email,
-    // so the name is asked for here, on this page, before leaving for Google.
-    if (!shopName.trim()) {
+    // so the name is asked for on step 3 before leaving for Google.
+    if (!shopData.shopName.trim()) {
       setError(tx(c("أدخل اسم المحل / البراند التجاري أولاً قبل التسجيل بجوجل", "Enter your shop / brand name first to sign up with Google"), locale));
-      document.getElementById("shop-name")?.focus();
+      setStep(3);
       return;
     }
     // No scope clearing here: the click proves nothing — the sign-in may
@@ -86,41 +127,71 @@ export default function Register() {
     // remembered workspace on a mere cancelled attempt. The backend's
     // callback redirect carries google_signed_in=1 on success, and
     // AuthContext clears the scope once, after that session is confirmed.
-    window.location.href = googleAuthorizeUrl(safeReturnTo(), undefined, shopName);
+    window.location.href = googleAuthorizeUrl(setupDestination, undefined, shopData.shopName, {
+      sector: vertical,
+      plan,
+      country: shopData.country,
+    });
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const nextFromIdentity = () => {
     setError("");
-    // Round 5, UX-L3: check the shop name here, with the specific
-    // message, instead of relying on the HTML `required` bubble (which
-    // says nothing useful) or the server's generic 422 wording.
-    if (!shopName.trim()) {
-      setError(tx(c("أدخل اسم المحل / البراند التجاري", "Enter your shop / brand name"), locale));
-      document.getElementById("shop-name")?.focus();
+    if (!email.trim() || !email.includes("@")) {
+      setError(tx(c("أدخل بريداً إلكترونياً صحيحاً", "Enter a valid email address"), locale));
+      return;
+    }
+    // The server requires 12 characters (password_too_weak): the client
+    // says so BEFORE the round trip instead of letting the server refuse.
+    if (password.length < 12) {
+      setError(tx(c("كلمة المرور 12 حرفاً على الأقل — اختر كلمة أطول", "Your password must be at least 12 characters"), locale));
       return;
     }
     if (password !== confirmPassword) {
       setError(tx(c("كلمتا المرور غير متطابقتين", "Passwords do not match"), locale));
       return;
     }
-    if (!phone.trim()) {
+    setStep(2);
+  };
+
+  const nextFromShopData = () => {
+    setError("");
+    if (!shopData.shopName.trim()) {
+      setError(tx(c("أدخل اسم المحل / البراند التجاري", "Enter your shop / brand name"), locale));
+      document.getElementById("shop-name")?.focus();
+      return;
+    }
+    if (!shopData.phone.trim()) {
       setError(tx(c("يرجى إدخال رقم الهاتف / الواتساب للتواصل وتفعيل الحساب", "Please enter your phone/WhatsApp number"), locale));
       return;
     }
-    // F18: a not-yet-live sector cannot be picked in the list, but the URL
-    // can still carry one (?sector=restaurants) — refuse it here with the
-    // waitlist pointer instead of registering into an apparel-only dashboard.
-    if (!SECTORS.some((s) => s.id === sector && s.live)) {
-      setError(tx(c("هذا القطاع قريباً — سجّل بريدك في قائمة الانتظار من صفحة تواصل مع المبيعات.", "This sector is coming soon — leave your email on the waitlist from the contact sales page."), locale));
+    setStep(4);
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError("");
+    // The terms are enforced HERE, client-side: an unticked signup never
+    // reaches the server (the old form sent terms_accepted only when
+    // ticked and never checked the box at all).
+    if (!terms) {
+      setError(tx(c("وافق على شروط الاستخدام وسياسة الخصوصية أولاً", "Please agree to the terms of use and privacy policy first"), locale));
       return;
     }
     setLoading(true);
     try {
-      localStorage.setItem("fihrist_active_sector", sector);
-      await register(registerPayload({ email, password, captchaToken, shopName, country, terms, fullName, phone, sector, branches, plan: planFromUrl }));
-      await login(email, password);
-      window.location.href = safeReturnTo();
+      localStorage.setItem("fihrist_active_sector", vertical);
+      await register(registerPayload({
+        email, password, captchaToken,
+        shopName: shopData.shopName, country: shopData.country, terms,
+        fullName, phone: shopData.phone, sector: vertical, branches: shopData.branches,
+        plan, city: shopData.city, tables: shopData.tables,
+        serviceModel: shopData.serviceModel, licenceNumber: shopData.licenceNumber,
+      }));
+      // Step 1 ends with a verification CODE on the email (design §11):
+      // the account is created, the code is sent, and the owner types it
+      // on the next screen instead of auto-landing on the dashboard
+      // unverified. `sent=1` tells that screen the code is already on its way.
+      navigate(`/verify-email?email=${encodeURIComponent(email.trim())}&sent=1&returnTo=${encodeURIComponent(setupDestination)}`);
     } catch (err) {
       setError(authErrorText(err, c("فشل التسجيل", "Registration failed"), locale));
       setCaptchaToken(null);
@@ -142,168 +213,173 @@ export default function Register() {
         </>
       }
     >
-      {/* Selected Application Banner */}
-      {sector === "apparel" && (
-        <div className="mb-4 p-3.5 rounded-xl border border-blue-500/20 bg-blue-500/10 flex items-center justify-between text-xs">
-          <div className="flex items-center gap-2 font-semibold text-blue-600 dark:text-blue-400">
-            <Shirt className="w-4 h-4 shrink-0" />
-            <span>{tx(c("التطبيق المحدد: قطاع الملابس والأزياء 👔", "Selected App: Apparel & Fashion 👔"), locale)}</span>
+      {/* Progress: 4 steps, under 5 minutes. Step 5 (setup checklist) runs after login. */}
+      <div className="mb-4 flex items-center gap-1.5" aria-label={tx(c(`الخطوة ${step} من 4`, `Step ${step} of 4`), locale)}>
+        {STEP_TITLES.map((title, i) => (
+          <div key={i} className="flex-1">
+            <div className={`h-1.5 rounded-full ${i + 1 <= step ? "bg-primary" : "bg-border"}`} />
+            <div className={`mt-1.5 text-[10.5px] leading-tight ${i + 1 === step ? "font-bold text-foreground" : "text-muted-foreground"}`} dir="auto">
+              {tx(title, locale)}
+            </div>
           </div>
-          <span className="text-[11px] text-blue-600/80 bg-blue-500/15 px-2 py-0.5 rounded-full font-medium">
-            {tx(c("جاهز للتشغيل", "Ready to Run"), locale)}
-          </span>
-        </div>
-      )}
+        ))}
+      </div>
 
       {error && <div className="auth-error mb-4" dir="auto">{error}</div>}
 
-      {/* MEDIUM-2: the plan the pricing page sent (?plan=<code>), named so the
-          visitor knows what the free trial will be on. Enterprise is
-          contact-sales, so it says so and names the starter it starts on. */}
-      {PLAN_NAMES[planFromUrl] && (
-        <div className="mb-4 p-3.5 rounded-xl border border-emerald-500/20 bg-emerald-500/10 flex items-center justify-between gap-2 text-xs">
-          <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-            {planFromUrl === "enterprise"
-              ? tx(c("باقة Enterprise تتم عبر المبيعات — ستبدأ على Starter", "The Enterprise plan goes through Sales — you'll start on Starter"), locale)
-              : tx(c(`ستبدأ بالباقة ${PLAN_NAMES[planFromUrl]} — تجربة مجانية`, `You'll start on the ${PLAN_NAMES[planFromUrl]} plan — free trial`), locale)}
-          </span>
-          <Link to="/pricing" className="shrink-0 text-[11px] text-emerald-600/80 bg-emerald-500/15 px-2 py-0.5 rounded-full font-medium">
-            {tx(c("تغيير الباقة", "Change plan"), locale)}
-          </Link>
+      {step === 1 && (
+        <form onSubmit={(e) => { e.preventDefault(); nextFromIdentity(); }} className="space-y-3.5">
+          <div className="space-y-1.5">
+            <Label htmlFor="full-name" dir="auto" className="text-xs font-semibold">{tx(c("اسم العميل / صاحب النشاط", "Full Name"), locale)}</Label>
+            <div className="relative">
+              <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
+              <Input id="full-name" type="text" autoComplete="name" autoFocus placeholder={tx(c("مثال: أحمد محمود", "e.g. Ahmed Mahmoud"), locale)} value={fullName} onChange={(e) => setFullName(e.target.value)} className="auth-input pl-9 text-xs sm:text-sm h-10" />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="email" dir="auto" className="text-xs font-semibold">{tx(c("البريد الإلكتروني", "Email"), locale)}</Label>
+            <div className="relative">
+              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
+              <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className="auth-input pl-9 text-xs sm:text-sm h-10" required />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="password" dir="auto" className="text-xs font-semibold">{tx(c("كلمة المرور", "Password"), locale)}</Label>
+              <div className="relative">
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
+                <Input id="password" type="password" autoComplete="new-password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="auth-input pl-9 text-xs sm:text-sm h-10" required minLength={12} />
+              </div>
+              <p className="text-[11px] text-muted-foreground">{tx(c("12 حرفاً على الأقل", "At least 12 characters"), locale)}</p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="confirm" dir="auto" className="text-xs font-semibold">{tx(c("تأكيد كلمة المرور", "Confirm Password"), locale)}</Label>
+              <div className="relative">
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
+                <Input id="confirm" type="password" autoComplete="new-password" placeholder="••••••••" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="auth-input pl-9 text-xs sm:text-sm h-10" required minLength={12} />
+              </div>
+            </div>
+          </div>
+          <Button type="submit" className="auth-btn-primary w-full h-11 text-sm font-bold mt-2">
+            {tx(c("التالي", "Continue"), locale)}
+          </Button>
+        </form>
+      )}
+
+      {step === 2 && (
+        <div className="space-y-3.5">
+          <VerticalCardGrid verticals={verticals} selectedId={vertical} onSelect={setVertical} locale={locale} />
+          {/* §1 rule 1, before confirming: one vertical per app, forever.
+              A second app is always possible — this one never changes. */}
+          {selectedVertical && (
+            <p className="rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-[12.5px] leading-relaxed text-amber-700 dark:text-amber-300" role="note" dir="auto">
+              {tx(
+                c(`يمكنك إضافة تطبيق آخر لاحقًا، لكن هذا التطبيق سيبقى تطبيق ${selectedVertical.name_ar}.`, `You can add another app later, but this app will always stay a ${selectedVertical.name_ar} app.`),
+                locale,
+              )}
+            </p>
+          )}
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" className="h-11" onClick={() => setStep(1)}>
+              <ArrowRight className="w-4 h-4 ml-1 rtl:rotate-180" aria-hidden="true" />
+              {tx(c("رجوع", "Back"), locale)}
+            </Button>
+            <Button type="button" className="auth-btn-primary flex-1 h-11 text-sm font-bold" disabled={!vertical} onClick={() => setStep(3)}>
+              {tx(c("التالي", "Continue"), locale)}
+            </Button>
+          </div>
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-3.5">
-        {/* Full Name */}
-        <div className="space-y-1.5">
-          <Label htmlFor="full-name" dir="auto" className="text-xs font-semibold">{tx(c("اسم العميل / صاحب النشاط", "Full Name"), locale)}</Label>
-          <div className="relative">
-            <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
-            <Input id="full-name" type="text" autoComplete="name" autoFocus placeholder={tx(c("مثال: أحمد محمود", "e.g. Ahmed Mahmoud"), locale)} value={fullName} onChange={(e) => setFullName(e.target.value)} className="auth-input pl-9 text-xs sm:text-sm h-10" required />
+      {step === 3 && (
+        <form onSubmit={(e) => { e.preventDefault(); nextFromShopData(); }} className="space-y-3.5">
+          <ShopDataForm vertical={vertical} values={shopData} onChange={setShopData} locale={locale} />
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" className="h-11" onClick={() => setStep(2)}>
+              <ArrowRight className="w-4 h-4 ml-1 rtl:rotate-180" aria-hidden="true" />
+              {tx(c("رجوع", "Back"), locale)}
+            </Button>
+            <Button type="submit" className="auth-btn-primary flex-1 h-11 text-sm font-bold">
+              {tx(c("التالي", "Continue"), locale)}
+            </Button>
           </div>
-        </div>
+        </form>
+      )}
 
-        {/* Phone / WhatsApp */}
-        <div className="space-y-1.5">
-          <Label htmlFor="phone" dir="auto" className="text-xs font-semibold">{tx(c("رقم الهاتف / الواتساب", "Phone / WhatsApp"), locale)}</Label>
-          <div className="relative">
-            <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
-            <Input id="phone" type="tel" autoComplete="tel" placeholder={tx(c("مثال: 01012345678", "e.g. +20 1012345678"), locale)} value={phone} onChange={(e) => setPhone(e.target.value)} className="auth-input pl-9 text-xs sm:text-sm h-10" required />
-          </div>
-        </div>
-
-        {/* Email */}
-        <div className="space-y-1.5">
-          <Label htmlFor="email" dir="auto" className="text-xs font-semibold">{tx(c("البريد الإلكتروني", "Email"), locale)}</Label>
-          <div className="relative">
-            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
-            <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className="auth-input pl-9 text-xs sm:text-sm h-10" required />
-          </div>
-        </div>
-
-        {/* Shop Name */}
-        <div className="space-y-1.5">
-          <Label htmlFor="shop-name" dir="auto" className="text-xs font-semibold">{tx(c("اسم المحل / البراند التجاري", "Shop / Brand Name"), locale)}</Label>
-          <div className="relative">
-            <Store className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
-            <Input id="shop-name" type="text" autoComplete="organization" maxLength={255} placeholder={tx(c("مثال: براند كوتون أو محل الأناقة", "e.g. Cotton Brand"), locale)} value={shopName} onChange={(e) => setShopName(e.target.value)} className="auth-input pl-9 text-xs sm:text-sm h-10" required />
-          </div>
-        </div>
-
-        {/* Sector / Application Selector */}
-        <div className="space-y-1.5">
-          <Label htmlFor="sector" dir="auto" className="text-xs font-semibold">{tx(c("القطاع / التطبيق المختار", "Business Sector / App"), locale)}</Label>
-          <select id="sector" value={sector} onChange={(e) => setSector(e.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-xs sm:text-sm">
-            {SECTORS.map((s) => (
-              <option key={s.id} value={s.id} disabled={!s.live}>
-                {locale === "en" ? s.labelEn : s.labelAr}
-              </option>
+      {step === 4 && (
+        <form onSubmit={handleSubmit} className="space-y-3.5">
+          <div className="grid grid-cols-1 gap-2" role="radiogroup" aria-label={tx(c("اختر الباقة", "Choose your plan"), locale)}>
+            {Object.keys(PLAN_NAMES).map((code) => (
+              <button
+                key={code}
+                type="button"
+                role="radio"
+                aria-checked={plan === code}
+                onClick={() => setPlan(code)}
+                className={
+                  "flex items-center justify-between gap-2 rounded-xl border-2 px-3.5 py-3 text-start transition-colors " +
+                  (plan === code ? "border-primary bg-primary/5" : "border-border bg-background hover:border-muted-foreground/50")
+                }
+              >
+                <span>
+                  <span className="block text-sm font-bold" dir="auto">{PLAN_NAMES[code]}</span>
+                  <span className="block text-[11.5px] text-muted-foreground" dir="auto">{tx(PLAN_DESCRIPTIONS[code], locale)}</span>
+                </span>
+                {plan === code && <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />}
+              </button>
             ))}
-          </select>
-          <p className="text-[11px] text-muted-foreground">
-            {tx(c("قطاعك غير متاح بعد؟ تواصل معنا من صفحة المبيعات وسنخبرك عند الإطلاق.", "Your sector isn't live yet? Reach us from the sales page and we'll tell you at launch."), locale)}{" "}
-            <Link to="/contact-sales?topic=waitlist" className="auth-link">{tx(c("تواصل مع المبيعات", "Contact sales"), locale)}</Link>
+          </div>
+          <p className="text-[11.5px] leading-relaxed text-muted-foreground" dir="auto">
+            {tx(c("ستبدأ بتجربة مجانية على الباقة المختارة — ويمكنك تغييرها لاحقاً من الإعدادات.", "You'll start with a free trial on the chosen plan — you can change it later from Settings."), locale)}
           </p>
-        </div>
 
-        {/* Number of branches */}
-        <div className="space-y-1.5">
-          <Label htmlFor="branches" dir="auto" className="text-xs font-semibold flex items-center gap-1.5">
-            <Building2 className="w-3.5 h-3.5" />
-            <span>{tx(c("عدد الفروع / نقاط البيع", "Number of Branches"), locale)}</span>
-          </Label>
-          <select id="branches" value={branches} onChange={(e) => setBranches(e.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-xs sm:text-sm">
-            {BRANCH_OPTIONS.map((b) => (
-              <option key={b.id} value={b.id}>
-                {locale === "en" ? b.labelEn : b.labelAr}
-              </option>
-            ))}
-          </select>
-        </div>
+          <label className="flex items-start gap-2 text-xs pt-1" htmlFor="terms">
+            <input id="terms" type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} className="mt-0.5" />
+            <span dir="auto">{tx(c("أوافق على شروط الاستخدام وسياسة الخصوصية", "I agree to the terms of use and privacy policy"), locale)}</span>
+          </label>
 
-        {/* Country */}
-        <div className="space-y-1.5">
-          <Label htmlFor="country" dir="auto" className="text-xs font-semibold">{tx(c("الدولة والعملة", "Country & Currency"), locale)}</Label>
-          <select id="country" value={country} onChange={(e) => setCountry(e.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-xs sm:text-sm">
-            {COUNTRIES.map((k) => (<option key={k.code} value={k.code}>{locale === "en" ? k.en : k.ar}</option>))}
-          </select>
-        </div>
+          <Turnstile onToken={setCaptchaToken} resetKey={captchaReset} action="register" />
 
-        {/* Password */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="password" dir="auto" className="text-xs font-semibold">{tx(c("كلمة المرور", "Password"), locale)}</Label>
-            <div className="relative">
-              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
-              <Input id="password" type="password" autoComplete="new-password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="auth-input pl-9 text-xs sm:text-sm h-10" required />
-            </div>
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" className="h-11" onClick={() => setStep(3)}>
+              <ArrowRight className="w-4 h-4 ml-1 rtl:rotate-180" aria-hidden="true" />
+              {tx(c("رجوع", "Back"), locale)}
+            </Button>
+            <Button type="submit" className="auth-btn-primary flex-1 h-11 text-sm font-bold" disabled={loading || (turnstileEnabled() && !captchaToken)}>
+              {loading ? (
+                <><Loader2 className="w-4 h-4 mr-2 animate-spin" />{tx(c("جارٍ إنشاء الحساب وتفعيل النظام...", "Creating account & activating app..."), locale)}</>
+              ) : (
+                <span className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>{tx(c("إنشاء الحساب وبدء التشغيل", "Create Account & Start"), locale)}</span>
+                </span>
+              )}
+            </Button>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="confirm" dir="auto" className="text-xs font-semibold">{tx(c("تأكيد كلمة المرور", "Confirm Password"), locale)}</Label>
-            <div className="relative">
-              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
-              <Input id="confirm" type="password" autoComplete="new-password" placeholder="••••••••" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="auth-input pl-9 text-xs sm:text-sm h-10" required />
-            </div>
+
+          <div className="relative my-3">
+            <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-border" /></div>
+            <div className="relative flex justify-center text-xs"><span className="bg-card px-2 text-muted-foreground">{tx(c("أو", "or"), locale)}</span></div>
           </div>
-        </div>
 
-        <label className="flex items-start gap-2 text-xs pt-1" htmlFor="terms">
-          <input id="terms" type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} className="mt-0.5" />
-          <span dir="auto">{tx(c("أوافق على شروط الاستخدام وسياسة الخصوصية", "I agree to the terms of use and privacy policy"), locale)}</span>
-        </label>
-
-        <Turnstile onToken={setCaptchaToken} resetKey={captchaReset} action="register" />
-
-        <Button type="submit" className="auth-btn-primary w-full h-11 text-sm font-bold mt-2" disabled={loading || (turnstileEnabled() && !captchaToken)}>
-          {loading ? (
-            <><Loader2 className="w-4 h-4 mr-2 animate-spin" />{tx(c("جارٍ إنشاء الحساب وتفعيل النظام...", "Creating account & activating app..."), locale)}</>
-          ) : (
-            <span className="flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4" />
-              <span>{tx(c("إنشاء الحساب وبدء التشغيل", "Create Account & Start"), locale)}</span>
-            </span>
-          )}
-        </Button>
-
-        <div className="relative my-3">
-          <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-border" /></div>
-          <div className="relative flex justify-center text-xs"><span className="bg-card px-2 text-muted-foreground">{tx(c("أو", "or"), locale)}</span></div>
-        </div>
-
-        <a
-          href={googleAuthorizeUrl(safeReturnTo(), undefined, shopName)}
-          onClick={handleGoogleSignup}
-          className="flex items-center justify-center gap-2 w-full rounded-md border border-border bg-background px-4 py-2.5 text-xs sm:text-sm font-medium transition-colors hover:bg-accent"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" className="shrink-0">
-            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
-            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
-          </svg>
-          {tx(c("التسجيل السريع بجوجل", "Sign up with Google"), locale)}
-        </a>
-      </form>
+          <a
+            href={googleAuthorizeUrl(setupDestination, undefined, shopData.shopName, { sector: vertical, plan, country: shopData.country })}
+            onClick={handleGoogleSignup}
+            className="flex items-center justify-center gap-2 w-full rounded-md border border-border bg-background px-4 py-2.5 text-xs sm:text-sm font-medium transition-colors hover:bg-accent"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" className="shrink-0">
+              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+            </svg>
+            {tx(c("التسجيل السريع بجوجل", "Sign up with Google"), locale)}
+          </a>
+          <p className="text-[11px] text-center text-muted-foreground" dir="auto">
+            {tx(c("التسجيل بجوجل ينشئ حسابك بنفس التطبيق والباقة المختارين أعلاه.", "Signing up with Google creates your account with the app and plan chosen above."), locale)}
+          </p>
+        </form>
+      )}
     </AuthLayout>
   );
 }

@@ -1,0 +1,96 @@
+import { publicApi } from "@/lib/api";
+
+/**
+ * Email verification by CODE (HAMED, 2026-12-07, design §11): the magic
+ * LINK is cancelled entirely. A short numeric code is sent to the email and
+ * typed into the app. Covers signup verification AND the change-email step.
+ *
+ * CONTRACT (this file is the ONE place that names the endpoints — the
+ * backend worker owns the code endpoints and documents any shape change
+ * here, so the UI never hard-codes a second copy):
+ *   POST /auth/verify-email        {email, code}        (was: {token})
+ *   POST /auth/resend-verification  {email, captcha_token?}
+ *   POST /auth/email-change/confirm {code, email?}      (was: {token})
+ *   POST /auth/email-change/resend  {email}
+ * The code is single-use, time-limited and rate-limited server-side (resend
+ * cooldown + max attempts → lockout); the raw code is never logged or
+ * stored in plaintext. Code length / cooldown follow the big-platform
+ * pattern: 6 digits (Google, GitHub, Stripe, WhatsApp), 60s resend
+ * cooldown. No fragment, no token, no link anywhere in this module.
+ */
+
+export const VERIFICATION_CODE_LENGTH = 6;
+export const VERIFICATION_CODE_PATTERN = /^[0-9]{6}$/;
+export const RESEND_COOLDOWN_SECONDS = 60;
+
+/** True only for a submittable code: exactly 6 digits. */
+export function isCompleteCode(value) {
+  return typeof value === "string" && VERIFICATION_CODE_PATTERN.test(value);
+}
+
+/** What typing produces: digits only, capped at 6 (same sanitising the
+ *  login MFA input already does for its 6-digit code). */
+export function sanitiseCode(value) {
+  if (typeof value !== "string") return "";
+  return value.replace(/\D/g, "").slice(0, VERIFICATION_CODE_LENGTH);
+}
+
+/** Seconds left before the resend button unlocks. Never negative. */
+export function cooldownRemainingSeconds(lastSentAtMs, nowMs = Date.now()) {
+  if (!lastSentAtMs) return 0;
+  const elapsed = Math.floor((nowMs - lastSentAtMs) / 1000);
+  return Math.max(0, RESEND_COOLDOWN_SECONDS - elapsed);
+}
+
+/** Submit the code the user typed. Never sends a token. */
+export async function verifyEmailCode({ email, code }) {
+  if (!isCompleteCode(code)) {
+    throw new Error("A verification code is 6 digits.");
+  }
+  const address = typeof email === "string" ? email.trim() : "";
+  return publicApi("/auth/verify-email", { body: { email: address, code } });
+}
+
+/** Ask for a fresh code. Deliberately neutral server-side (202 always);
+ *  the UI still runs its own 60s cooldown so the button cannot be hammered. */
+export async function resendVerificationCode({ email, captchaToken }) {
+  const address = typeof email === "string" ? email.trim() : "";
+  const body = { email: address };
+  if (captchaToken) body.captcha_token = captchaToken;
+  return publicApi("/auth/resend-verification", { body });
+}
+
+/** Submit the code sent to the NEW address for an email change. The
+ *  address is sent when the page knows it so the server can tell the two
+ *  sides of the change apart; the code alone suffices otherwise. */
+export async function confirmEmailChangeCode({ code, email }) {
+  if (!isCompleteCode(code)) {
+    throw new Error("A verification code is 6 digits.");
+  }
+  const body = { code };
+  const address = typeof email === "string" ? email.trim() : "";
+  if (address) body.email = address;
+  return publicApi("/auth/email-change/confirm", { body });
+}
+
+/** Ask for a fresh code for the pending new address. */
+export async function resendEmailChangeCode({ email }) {
+  const address = typeof email === "string" ? email.trim() : "";
+  return publicApi("/auth/email-change/resend", { body: { email: address } });
+}
+
+const WRONG_CODES = new Set(["verification_code_invalid", "invalid_verification_code", "verification_code_mismatch"]);
+const EXPIRED_CODES = new Set(["verification_code_expired", "code_expired", "verification_token_invalid"]);
+const LOCKED_CODES = new Set(["verification_code_locked", "too_many_attempts", "verification_attempts_exceeded"]);
+
+/** Which plain-Arabic state a failed verify/resend is: "wrong" (try again),
+ *  "expired" (ask for a fresh code), "locked" (too many attempts — ask
+ *  later), or "other". The old link code reads as expired, never as a link. */
+export function classifyVerificationError(error) {
+  const code = error && typeof error === "object" ? error.code : null;
+  if (WRONG_CODES.has(code)) return "wrong";
+  if (EXPIRED_CODES.has(code)) return "expired";
+  if (LOCKED_CODES.has(code)) return "locked";
+  if (code === "validation_error" && error?.status === 400) return "wrong";
+  return "other";
+}
