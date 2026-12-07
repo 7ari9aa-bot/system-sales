@@ -192,6 +192,15 @@ describe("Field", () => {
     expect(err).toContain('role="alert"');
     expect(err).not.toContain("Shown to customers");
   });
+
+  test("htmlFor links the label to its control", () => {
+    const html = render(
+      <Field label="Email" htmlFor="email">
+        <input id="email" />
+      </Field>
+    );
+    expect(html).toContain('for="email"');
+  });
 });
 
 describe("SettingsToggle", () => {

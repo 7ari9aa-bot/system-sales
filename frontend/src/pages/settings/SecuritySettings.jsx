@@ -9,7 +9,7 @@ import {
   ShieldCheck,
   ShieldQuestion,
 } from "lucide-react";
-import { useT, useI18n } from "@/lib/i18n";
+import { useT } from "@/lib/i18n";
 import { useI18n as useMarketingI18n } from "@/lib/marketing-i18n";
 import { useAuth } from "@/lib/AuthContext";
 import { api } from "@/lib/api";
@@ -17,9 +17,7 @@ import { authErrorText } from "@/lib/errorMessages";
 import SettingsShell, { SettingCard, SettingRow } from "@/components/settings/SettingsShell";
 import SignedInDevicesCard from "@/components/settings/SignedInDevicesCard";
 import { Badge } from "@/components/dashboard/ui";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { SettingsButton, SettingsTextInput, SettingsNotice, Field } from "@/components/settings/ui";
 
 // Security & sign-in, one page (Phase 2, map §4.1 section 4): the password,
 // the address it belongs to, two-step verification, and the devices already
@@ -33,11 +31,9 @@ const tx = (copy, locale) => copy[locale];
 
 export default function SecuritySettings() {
   const t = useT();
-  const { lang } = useI18n();
   const { locale } = useMarketingI18n();
   const { user, refreshUser, logout } = useAuth();
   const navigate = useNavigate();
-  const isAr = lang === "ar";
   const [mfaOn, setMfaOn] = React.useState(Boolean(user?.mfa_enabled));
   const [mode, setMode] = React.useState("");
   const [password, setPassword] = React.useState("");
@@ -108,7 +104,7 @@ export default function SecuritySettings() {
       setCode("");
       setMode("confirm");
     } catch (err) {
-      setError(err?.message || (isAr ? "تعذّر بدء إعداد المصادقة الثنائية" : "Could not start two-step setup"));
+      setError(err?.message || t("security.twoStep.startFailed"));
     } finally {
       setBusy(false);
     }
@@ -124,10 +120,10 @@ export default function SecuritySettings() {
       setMode("enabled");
       setCode("");
       setMfaOn(true);
-      setNotice(isAr ? "تم تفعيل المصادقة الثنائية. احتفظ برموز الاسترداد؛ لن تظهر مرة أخرى." : "Two-step verification is enabled. Save these recovery codes; they will not be shown again.");
+      setNotice(t("security.twoStep.enabledNotice"));
       await refreshUser();
     } catch (err) {
-      setError(err?.message || (isAr ? "رمز التحقق غير صحيح" : "The verification code was not accepted"));
+      setError(err?.message || t("security.twoStep.codeRejected"));
     } finally {
       setBusy(false);
     }
@@ -148,10 +144,10 @@ export default function SecuritySettings() {
       setSecret(null);
       setBackupCodes([]);
       setMfaOn(false);
-      setNotice(isAr ? "تم إيقاف المصادقة الثنائية." : "Two-step verification has been disabled.");
+      setNotice(t("security.twoStep.disabledNotice"));
       await refreshUser();
     } catch (err) {
-      setError(err?.message || (isAr ? "تعذّر إيقاف المصادقة الثنائية" : "Could not disable two-step verification"));
+      setError(err?.message || t("security.twoStep.disableFailed"));
     } finally {
       setBusy(false);
     }
@@ -275,20 +271,19 @@ export default function SecuritySettings() {
       <div className="grid grid-cols-1 items-start gap-x-10 gap-y-6 xl:grid-cols-2">
         <SettingCard title={t("login.password.title")} desc={t("login.password.desc")}>
           <form onSubmit={changePassword} className="space-y-3 pt-2" data-testid="password-change-form">
-            <label className="grid gap-1.5 text-[12.5px] text-muted-foreground">
-              {t("login.password.current")}
-              <Input
+            <Field label={t("login.password.current")}>
+              <SettingsTextInput
                 type="password"
                 autoComplete="current-password"
                 required
                 value={current}
                 onChange={(event) => setCurrent(event.target.value)}
                 data-testid="password-current"
+                width="full"
               />
-            </label>
-            <label className="grid gap-1.5 text-[12.5px] text-muted-foreground">
-              {t("login.password.new")}
-              <Input
+            </Field>
+            <Field label={t("login.password.new")}>
+              <SettingsTextInput
                 type="password"
                 autoComplete="new-password"
                 required
@@ -296,44 +291,41 @@ export default function SecuritySettings() {
                 value={next}
                 onChange={(event) => setNext(event.target.value)}
                 data-testid="password-new"
+                width="full"
               />
-              <span className={`text-[11.5px] ${pwTooShort ? "text-destructive" : "text-muted-foreground"}`}>
+              <span className={`mt-1.5 block text-[11.5px] ${pwTooShort ? "text-destructive" : "text-muted-foreground"}`}>
                 {t("login.password.rule")}
               </span>
-            </label>
-            <label className="grid gap-1.5 text-[12.5px] text-muted-foreground">
-              {t("login.password.confirm")}
-              <Input
+            </Field>
+            <Field label={t("login.password.confirm")}>
+              <SettingsTextInput
                 type="password"
                 autoComplete="new-password"
                 required
                 value={confirm}
                 onChange={(event) => setConfirm(event.target.value)}
                 data-testid="password-confirm"
+                width="full"
               />
               {pwMismatch && (
-                <span className="text-[11.5px] text-destructive" data-testid="password-mismatch">
+                <span className="mt-1.5 block text-[11.5px] text-destructive" data-testid="password-mismatch">
                   {t("login.password.mismatch")}
                 </span>
               )}
-            </label>
+            </Field>
 
-            {pwError && (
-              <div role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-[12px] text-destructive">
-                {pwError}
-              </div>
-            )}
+            {pwError && <SettingsNotice tone="error">{pwError}</SettingsNotice>}
             {pwNotice && (
-              <div role="status" className="rounded-lg bg-success/10 px-3 py-2 text-[12px] text-foreground" data-testid="password-changed">
+              <SettingsNotice tone="success" testId="password-changed">
                 {pwNotice}
-              </div>
+              </SettingsNotice>
             )}
 
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="submit" disabled={!pwCanSubmit} data-testid="password-submit">
+              <SettingsButton type="submit" size="sm" disabled={!pwCanSubmit} data-testid="password-submit">
                 {pwBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
                 {t("login.password.submit")}
-              </Button>
+              </SettingsButton>
               <span className="text-[11.5px] text-muted-foreground">{t("login.password.signsOut")}</span>
             </div>
           </form>
@@ -346,38 +338,36 @@ export default function SecuritySettings() {
             </span>
           </SettingRow>
 
-          {error && <div role="alert" className="mt-3 rounded-lg bg-destructive/10 px-3 py-2 text-[12px] text-destructive">{error}</div>}
-          {notice && <div role="status" className="mt-3 rounded-lg bg-success/10 px-3 py-2 text-[12px] text-foreground">{notice}</div>}
+          {error && <SettingsNotice tone="error" className="mt-3">{error}</SettingsNotice>}
+          {notice && <SettingsNotice tone="success" className="mt-3">{notice}</SettingsNotice>}
 
           {!mfaOn && mode === "" && (
             <form onSubmit={startEnrollment} className="mt-4 space-y-3 border-t border-border pt-4">
               <div className="flex items-start gap-3">
-                <span className="h-10 w-10 shrink-0 rounded-lg bg-primary/10 text-primary grid place-items-center"><ShieldCheck className="h-5 w-5" /></span>
+                <span className="h-10 w-10 shrink-0 rounded-lg bg-[var(--st-accent-soft)] text-[var(--st-accent)] grid place-items-center"><ShieldCheck className="h-5 w-5" /></span>
                 <p className="text-[12px] leading-relaxed text-muted-foreground">{t("security.twoStep.how")}</p>
               </div>
-              <label className="grid gap-1.5 text-[12px] text-muted-foreground">
-                {isAr ? "كلمة مرور الحساب لبدء الإعداد" : "Account password to start setup"}
-                <Input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
-              </label>
-              <Button type="submit" disabled={busy}>{busy ? "…" : t("security.twoStep.enable")}</Button>
+              <Field label={t("security.twoStep.startPassword")}>
+                <SettingsTextInput type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} width="full" />
+              </Field>
+              <SettingsButton type="submit" size="sm" disabled={busy}>{busy ? "…" : t("security.twoStep.enable")}</SettingsButton>
             </form>
           )}
 
           {mode === "confirm" && secret && (
             <div className="mt-4 space-y-3 border-t border-border pt-4">
               <div className="text-[12px]">
-                <div className="font-medium">{isAr ? "أضف المفتاح إلى تطبيق المصادقة" : "Add this key to your authenticator app"}</div>
+                <div className="font-medium">{t("security.twoStep.addKey")}</div>
                 <div className="mt-2 break-all font-mono text-[12px]" dir="ltr">{secret.secret}</div>
-                <a className="mt-2 inline-block break-all text-primary underline" href={secret.otpauth_url}>{isAr ? "فتح رابط إعداد تطبيق المصادقة" : "Open authenticator setup link"}</a>
+                <a className="mt-2 inline-block break-all text-primary underline" href={secret.otpauth_url}>{t("security.twoStep.openLink")}</a>
               </div>
               <form onSubmit={confirmEnrollment} className="space-y-3">
-                <label className="grid gap-1.5 text-[12px] text-muted-foreground">
-                  {isAr ? "رمز التحقق المكوّن من 6 أرقام" : "6-digit verification code"}
-                  <Input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} />
-                </label>
+                <Field label={t("security.twoStep.code")}>
+                  <SettingsTextInput inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} width="full" />
+                </Field>
                 <div className="flex gap-2">
-                  <Button type="submit" disabled={busy || code.length !== 6}>{busy ? "…" : (isAr ? "تأكيد وتفعيل" : "Confirm and enable")}</Button>
-                  <Button type="button" variant="outline" onClick={() => { setMode(""); setSecret(null); setPassword(""); setCode(""); }}>{t("ls.cancel")}</Button>
+                  <SettingsButton type="submit" size="sm" disabled={busy || code.length !== 6}>{busy ? "…" : t("security.twoStep.confirmEnable")}</SettingsButton>
+                  <SettingsButton type="button" variant="secondary" size="sm" onClick={() => { setMode(""); setSecret(null); setPassword(""); setCode(""); }}>{t("ls.cancel")}</SettingsButton>
                 </div>
               </form>
             </div>
@@ -387,37 +377,40 @@ export default function SecuritySettings() {
             <div className="mt-4 border-t border-border pt-4">
               {backupCodes.length > 0 ? (
                 <>
-                  <div className="mb-2 text-[12px] font-medium">{isAr ? "رموز الاسترداد" : "Recovery codes"}</div>
+                  <div className="mb-2 text-[12px] font-medium">{t("security.twoStep.recoveryCodes")}</div>
                   <div className="grid grid-cols-2 gap-2 font-mono text-[12px]" dir="ltr">
                     {backupCodes.map((backupCode) => <span key={backupCode}>{backupCode}</span>)}
                   </div>
                 </>
-              ) : <p className="text-[12px] text-muted-foreground">{isAr ? "تم التفعيل، لكن لم تُرجع الخوادم رموز استرداد لعرضها." : "Enabled, but the server did not return recovery codes to display."}</p>}
-              <Button type="button" variant="outline" onClick={() => { setMode("disable"); setUseBackupCode(false); setError(""); }} className="mt-3">
+              ) : <p className="text-[12px] text-muted-foreground">{t("security.twoStep.noRecoveryCodes")}</p>}
+              <SettingsButton type="button" variant="secondary" size="sm" onClick={() => { setMode("disable"); setUseBackupCode(false); setError(""); }} className="mt-3">
                 {t("security.twoStep.disable")}
-              </Button>
+              </SettingsButton>
             </div>
           )}
 
           {mfaOn && mode === "" && (
             <div className="mt-4 flex items-start gap-3 border-t border-border pt-4">
-              <span className="h-10 w-10 shrink-0 rounded-lg bg-success/10 text-success grid place-items-center"><CheckCircle2 className="h-5 w-5" /></span>
+              <span className="h-10 w-10 shrink-0 rounded-lg bg-[var(--st-success-soft)] text-[var(--st-success)] grid place-items-center"><CheckCircle2 className="h-5 w-5" /></span>
               <div className="min-w-0 flex-1">
                 <p className="text-[12px] leading-relaxed text-muted-foreground">{t("security.twoStep.on.desc")}</p>
-                <Button type="button" variant="outline" className="mt-2" onClick={() => { setMode("disable"); setUseBackupCode(false); setError(""); }}>
+                <SettingsButton type="button" variant="secondary" size="sm" className="mt-2" onClick={() => { setMode("disable"); setUseBackupCode(false); setError(""); }}>
                   {t("security.twoStep.disable")}
-                </Button>
+                </SettingsButton>
               </div>
             </div>
           )}
 
           {mode === "disable" && (
             <form onSubmit={disableMfa} className="mt-4 space-y-3 border-t border-border pt-4">
-              <label className="grid gap-1.5 text-[12px] text-muted-foreground">
-                {useBackupCode
-                  ? (isAr ? "رمز الاسترداد" : "Recovery code")
-                  : (isAr ? "رمز تطبيق المصادقة الحالي" : "Current authenticator code")}
-                <Input
+              <Field
+                label={
+                  useBackupCode
+                    ? t("security.twoStep.recoveryCode")
+                    : t("security.twoStep.currentCode")
+                }
+              >
+                <SettingsTextInput
                   inputMode={useBackupCode ? "text" : "numeric"}
                   autoComplete={useBackupCode ? "off" : "one-time-code"}
                   pattern={useBackupCode ? "[a-fA-F0-9]{16}" : "[0-9]{6}"}
@@ -425,12 +418,13 @@ export default function SecuritySettings() {
                   required
                   value={code}
                   onChange={(event) => setCode(useBackupCode ? event.target.value.replace(/[^a-fA-F0-9]/g, "").slice(0, 16) : event.target.value.replace(/\D/g, ""))}
+                  width="full"
                 />
-              </label>
+              </Field>
               <div className="flex flex-wrap gap-2">
-                <Button type="submit" variant="destructive" disabled={busy || code.length !== (useBackupCode ? 16 : 6)}>{busy ? "…" : (isAr ? "تأكيد الإيقاف" : "Confirm disable")}</Button>
-                <Button type="button" variant="ghost" onClick={() => { setUseBackupCode((value) => !value); setCode(""); }}>{useBackupCode ? (isAr ? "استخدام رمز المصادقة" : "Use authenticator code") : (isAr ? "استخدام رمز استرداد" : "Use recovery code")}</Button>
-                <Button type="button" variant="outline" onClick={() => { setMode(""); setCode(""); }}>{t("ls.cancel")}</Button>
+                <SettingsButton type="submit" variant="danger" size="sm" disabled={busy || code.length !== (useBackupCode ? 16 : 6)}>{busy ? "…" : t("security.twoStep.confirmDisable")}</SettingsButton>
+                <SettingsButton type="button" variant="ghost" size="sm" onClick={() => { setUseBackupCode((value) => !value); setCode(""); }}>{useBackupCode ? t("security.twoStep.useCode") : t("security.twoStep.useRecoveryCode")}</SettingsButton>
+                <SettingsButton type="button" variant="secondary" size="sm" onClick={() => { setMode(""); setCode(""); }}>{t("ls.cancel")}</SettingsButton>
               </div>
             </form>
           )}
@@ -447,7 +441,7 @@ export default function SecuritySettings() {
           )}
         >
           {emailSentTo ? (
-            <div className="rounded-lg border bg-muted/40 p-4 text-sm leading-7">
+            <div className="rounded-lg border border-[var(--st-border)] bg-[var(--st-surface-muted)] p-4 text-[13px] leading-7">
               {tx(
                 c(
                   `أرسلنا رابطين: إلى بريدك الحالي وإلى ${emailSentTo}. افتح الرسالتين وأكّد العنوانين ليُطبَّق التغيير.`,
@@ -458,9 +452,8 @@ export default function SecuritySettings() {
             </div>
           ) : (
             <form onSubmit={submitEmailChange} className="space-y-4 pt-2">
-              <div className="space-y-2">
-                <Label htmlFor="new-email">{tx(c("البريد الإلكتروني الجديد", "New email address"), locale)}</Label>
-                <Input
+              <Field label={tx(c("البريد الإلكتروني الجديد", "New email address"), locale)} htmlFor="new-email">
+                <SettingsTextInput
                   id="new-email"
                   type="email"
                   autoComplete="email"
@@ -468,39 +461,37 @@ export default function SecuritySettings() {
                   value={newEmail}
                   onChange={(e) => setNewEmail(e.target.value)}
                   placeholder="name@example.com"
+                  width="full"
                 />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="current-password">
-                  {tx(c("كلمة المرور الحالية", "Current password"), locale)}
-                </Label>
-                <Input
+              </Field>
+              <Field
+                label={tx(c("كلمة المرور الحالية", "Current password"), locale)}
+                htmlFor="current-password"
+                hint={tx(
+                  c(
+                    "نطلب كلمة المرور لأن تغيير البريد يغيّر هوية الحساب.",
+                    "We ask for the password because the address is the account's identity.",
+                  ),
+                  locale,
+                )}
+              >
+                <SettingsTextInput
                   id="current-password"
                   type="password"
                   autoComplete="current-password"
                   required
                   value={emailPassword}
                   onChange={(e) => setEmailPassword(e.target.value)}
+                  width="full"
                 />
-                <p className="text-xs text-muted-foreground">
-                  {tx(
-                    c(
-                      "نطلب كلمة المرور لأن تغيير البريد يغيّر هوية الحساب.",
-                      "We ask for the password because the address is the account's identity.",
-                    ),
-                    locale,
-                  )}
-                </p>
-              </div>
+              </Field>
               {emailError && (
-                <p role="alert" className="text-sm text-destructive">
-                  {emailError}
-                </p>
+                <SettingsNotice tone="error">{emailError}</SettingsNotice>
               )}
-              <Button type="submit" disabled={emailLoading} className="w-full">
+              <SettingsButton type="submit" disabled={emailLoading} className="w-full">
                 {emailLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
                 <span className="ms-2">{tx(c("أرسل رابطي التأكيد", "Send both links"), locale)}</span>
-              </Button>
+              </SettingsButton>
             </form>
           )}
         </SettingCard>
@@ -534,28 +525,25 @@ export default function SecuritySettings() {
 
           <SettingCard title={t("login.recovery.title")} desc={t("login.recovery.desc")}>
             <SettingRow label={t("login.recovery.link")} desc={user?.email || ""} last>
-              <Button
+              <SettingsButton
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 onClick={sendResetLink}
                 disabled={!user?.email || resetBusy}
                 data-testid="login-reset-link"
-                className="gap-1.5"
               >
                 <Mail className="h-3.5 w-3.5" />
                 {resetBusy ? "…" : t("login.recovery.send")}
-              </Button>
+              </SettingsButton>
             </SettingRow>
             {resetError && (
-              <div role="alert" className="mt-3 rounded-lg bg-destructive/10 px-3 py-2 text-[12px] text-destructive">
-                {resetError}
-              </div>
+              <SettingsNotice tone="error" className="mt-3">{resetError}</SettingsNotice>
             )}
             {resetNotice && (
-              <div role="status" className="mt-3 rounded-lg bg-success/10 px-3 py-2 text-[12px] leading-relaxed text-foreground" data-testid="login-reset-notice">
+              <SettingsNotice tone="success" testId="login-reset-notice" className="mt-3">
                 {resetNotice}
-              </div>
+              </SettingsNotice>
             )}
           </SettingCard>
         </div>
