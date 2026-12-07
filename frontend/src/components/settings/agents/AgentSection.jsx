@@ -55,6 +55,7 @@ export default function AgentSection({
   saveDisabled = false,
   saveLabel,
   testId,
+  saveTestId,
   dirty = false,
 }) {
   const t = useT();
@@ -96,6 +97,7 @@ export default function AgentSection({
       <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-border pt-4">
         <button
           type="button"
+          data-testid={saveTestId}
           onClick={save}
           disabled={saveDisabled || status.kind === "saving"}
           className="rounded-lg bg-primary px-4 py-2 text-[13px] font-medium text-primary-foreground disabled:opacity-50"

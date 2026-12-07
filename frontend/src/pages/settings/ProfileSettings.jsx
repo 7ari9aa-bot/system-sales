@@ -1,6 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { BadgeCheck, Camera, Loader2, Save, ShieldCheck, ShieldQuestion, SlidersHorizontal, Trash2 } from "lucide-react";
+import { BadgeCheck, Camera, Loader2, Save, ShieldCheck, ShieldQuestion, Trash2 } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
 import { api } from "@/lib/api";
@@ -307,15 +307,6 @@ export default function ProfileSettings() {
             {fieldError || fieldNotice}
           </SettingsNotice>
         )}
-        <SettingRow label={t("settings.preferences")} desc={t("profile.link.preferences.desc")}>
-          <Link
-            to="/settings/preferences"
-            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-primary hover:underline"
-          >
-            <SlidersHorizontal className="h-4 w-4" />
-            {t("profile.link.preferences")}
-          </Link>
-        </SettingRow>
         <SettingRow label={t("workspace.role")} desc={tenant?.name || undefined}>
           <span className="text-[13px] font-medium">{roleLabel}</span>
         </SettingRow>
