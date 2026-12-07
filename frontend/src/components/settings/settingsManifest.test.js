@@ -24,10 +24,15 @@ import ar from "@/lib/i18n/ar";
  * place a drift can be caught cheaply. Each assertion below corresponds to a way the Center
  * has ALREADY drifted once:
  *
- *   - a section in the router that the sidebar never showed (team, customers, analytics,
- *     automation, workspace notifications, data) — caught by the route/label checks;
+ *   - a section in the router that the sidebar never showed (team, workspace notifications)
+ *     — caught by the route/label checks;
  *   - two addresses editing the same rows (`/settings/members` vs `/settings/team/*`);
  *   - a label added in one language only, which renders as a raw key in the other.
+ *
+ * The 2026-12-07 deletion removed eleven sections outright (catalog, sales, inventory,
+ * purchasing, customers, analytics, automation, notifications, data, security governance,
+ * developers) and the AI governance section: the map now holds nine sections, and the
+ * assertions below pin that shape so a deleted page cannot drift back in unnoticed.
  */
 const APP_SOURCE = fs.readFileSync(path.resolve(__dirname, "../../App.jsx"), "utf8");
 
@@ -58,16 +63,22 @@ function isServed(to) {
 }
 
 describe("settings manifest", () => {
-  it("holds the map's five groups and twenty-one sections", () => {
+  it("holds the map's five groups and nine sections", () => {
     expect(SETTINGS_GROUP_KEYS).toHaveLength(5);
     expect(SETTINGS_NAV_GROUPS).toHaveLength(5);
-    expect(SETTINGS_SECTIONS).toHaveLength(21);
-    // The ETA section keeps the number 21 and sits next to sales in the order, so the
-    // map's sections 01–20 never renumber: the ids are 01–07, 21, 08–20.
+    expect(SETTINGS_SECTIONS).toHaveLength(9);
+    // The ETA section keeps the number 21 and sits next to the till in the order, so the
+    // map's sections never renumber: the ids are 01–05, 21, 08, 12, 19.
     expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual([
-      ...Array.from({ length: 7 }, (_, index) => String(index + 1).padStart(2, "0")),
+      "01",
+      "02",
+      "03",
+      "04",
+      "05",
       "21",
-      ...Array.from({ length: 13 }, (_, index) => String(index + 8).padStart(2, "0")),
+      "08",
+      "12",
+      "19",
     ]);
   });
 
@@ -81,10 +92,11 @@ describe("settings manifest", () => {
     expect(unserved).toEqual([]);
   });
 
-  it("points the team section at the six real pages, not the old combined screen", () => {
+  it("points the team section at the one merged page, not the old six tabs", () => {
     const team = SETTINGS_SECTIONS.find((section) => section.id === "03");
     expect(team.to).toBe("/settings/team/members");
-    expect(team.pages).toHaveLength(6);
+    expect(team.pages).toHaveLength(1);
+    expect(team.pages).toEqual(["members"]);
     expect(SETTINGS_NAV_ROUTES).not.toContain("/settings/members");
   });
 
@@ -103,9 +115,9 @@ describe("settings manifest", () => {
     }
   });
 
-  it("hides exactly two sections by role: developers and billing", () => {
+  it("hides exactly one section by role: billing", () => {
     const gated = SETTINGS_SECTIONS.filter((section) => section.roles);
-    expect(gated.map((section) => section.id)).toEqual(["19", "20"]);
+    expect(gated.map((section) => section.id)).toEqual(["19"]);
   });
 
   it("gives every entry a label in both languages", () => {
@@ -193,18 +205,22 @@ describe("settings manifest pages", () => {
     }
   });
 
-  it("names the team matrix by the slug its route uses", () => {
+  it("has no team matrix, roles, groups or access-scope pages: the roles are data, not pages", () => {
     const team = sectionBySlug("team");
-    expect(team.pages).toContain("matrix");
-    expect(team.pages).not.toContain("permissions");
+    expect(team.pages).toEqual(["members"]);
+    expect(SETTINGS_SECTIONS.map((section) => section.slug)).not.toContain("roles");
   });
 
-  it("declares the AI section's nine real pages, not the four endpoint names", () => {
-    const ai = sectionBySlug("ai");
-    expect(ai.pages).toHaveLength(9);
-    expect(ai.pages).toContain("agent-management");
-    expect(ai.pages).toContain("versions-and-publishing");
-    expect(ai.pages).not.toContain("agents");
+  it("has no AI governance section: the AI pages and agent management are one screen", () => {
+    expect(sectionBySlug("ai")).toBeUndefined();
+    expect(SETTINGS_SECTIONS.map((section) => section.id)).not.toContain("13");
+    // The merged screen is a sidebar item, not a section, under one title.
+    const intelligence = SETTINGS_NAV_GROUPS.find(
+      (group) => group.key === "settings.group.intelligence"
+    );
+    const agents = intelligence.items.find((item) => item.to === "/settings/agents");
+    expect(agents).toBeDefined();
+    expect(agents.labelKey).toBe("settings.nav.aiAgents");
   });
 
   it("gives the channel section the three pages that had routes but no entry", () => {
@@ -214,22 +230,19 @@ describe("settings manifest pages", () => {
     expect(channels.pages).toContain("connection-health");
   });
 
-  it("keeps channels under the workspace (admin group), with a link in the store section", () => {
+  it("keeps channels under the workspace (admin group), with no handover page in the store section", () => {
     const admin = SETTINGS_NAV_GROUPS.find((group) => group.key === "settings.group.admin");
     expect(admin.items.map((item) => item.id)).toContain("12");
     const intelligence = SETTINGS_NAV_GROUPS.find(
       (group) => group.key === "settings.group.intelligence"
     );
     expect(intelligence.items.map((item) => item.id)).not.toContain("12");
+    // The store section's channels handover tab was deleted with the store
+    // business pages (2026-12-07): the channel editors live in section 12.
     const store = sectionBySlug("store");
-    expect(store.pages).toContain("channels");
-    // The handover is a card the Center renders, not a `links` entry: that map is
-    // for module record screens, and a link staying inside the Center would render
-    // the "records, not settings" card for a settings page.
-    expect(pageLink(store, "channels")).toBeNull();
-    expect(TAB_SOURCES.SettingsSection).toContain('"store/channels"');
-    expect(TAB_SOURCES.SettingsSection).toContain('to="/settings/channels"');
-    expect(SETTINGS_PAGE_ROUTES).toContain("/settings/store/channels");
+    expect(store.pages).not.toContain("channels");
+    expect(TAB_SOURCES.SettingsSection).not.toContain('"store/channels"');
+    expect(SETTINGS_PAGE_ROUTES).not.toContain("/settings/store/channels");
   });
 
   it("gates billing to the owner and the billing manager", () => {
@@ -237,22 +250,14 @@ describe("settings manifest pages", () => {
     expect(billing.roles).toEqual(["owner", "billing_manager"]);
   });
 
-  it("declares the ETA e-invoicing section next to sales, not under taxes-and-fees", () => {
+  it("declares the ETA e-invoicing section next to the till, not under taxes-and-fees", () => {
     const eta = sectionBySlug("einvoice");
     expect(eta.id).toBe("21");
     expect(eta.scope).toBe("store");
     expect(eta.to).toBe("/settings/einvoice/connection");
     expect(eta.pages).toEqual(["connection", "identity", "invoice-defaults", "receipts"]);
     const commerce = SETTINGS_NAV_GROUPS.find((group) => group.key === "settings.group.commerce");
-    expect(commerce.items.map((item) => item.slug)).toEqual([
-      "catalog",
-      "sales",
-      "einvoice",
-      "pos",
-      "inventory",
-      "purchasing",
-      "customers",
-    ]);
+    expect(commerce.items.map((item) => item.slug)).toEqual(["einvoice", "pos"]);
   });
 
   it("gives a pending page no tab, so no tab opens an empty screen", () => {

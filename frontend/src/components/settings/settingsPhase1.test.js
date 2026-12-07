@@ -24,16 +24,15 @@ describe("settings phase 1 — dead links and unreachable routes (D8)", () => {
     expect(layout).not.toContain('to="/settings/profile"');
   });
 
-  it("the recipients card links to the real personal page /settings/notifications", () => {
-    const section = SRC("../../pages/settings/SettingsSection.jsx");
-    expect(section).toContain('to="/settings/notifications"');
-    expect(section).not.toContain("/settings/my-account/notifications");
-    // The same card renders on the merged notifications page too
-    // (NotificationCenterSettings) — the dead address lived there after the
-    // SettingsSection copy was fixed, so guard both copies (map D8).
-    const center = SRC("./NotificationCenterSettings.jsx");
-    expect(center).toContain('to="/settings/notifications"');
-    expect(center).not.toContain("/settings/my-account/notifications");
+  it("the recipients card is gone with the notification pages; the unified page is /settings/notifications", () => {
+    // The five section-16 notification pages are deleted (2026-12-07), so the
+    // recipients card that linked to the personal page is gone with them — and
+    // the dead /settings/my-account/notifications address must not survive in
+    // either place. The one notifications page lives at /settings/notifications.
+    expect(fs.existsSync(path.resolve(__dirname, "./NotificationCenterSettings.jsx"))).toBe(false);
+    const app = SRC("../../App.jsx");
+    expect(app).toContain('<Route path="/settings/notifications"');
+    expect(app).not.toContain("/settings/my-account/notifications");
   });
 
   it("the orphan pages/Settings.jsx is gone — nothing imported it", () => {

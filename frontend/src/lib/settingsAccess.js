@@ -2,7 +2,7 @@
  * What the signed-in member may do in the Settings Center, and where that answer comes from.
  *
  * The Center used to answer with the ROLE NAME alone (`visibleGroupsFor(roleCode)` in the
- * layout, `canSeeDevelopers` for section 20). A role name is not a grant: the seeded matrix
+ * layout). A role name is not a grant: the seeded matrix
  * gives `staff` no `settings:*` code at all and `manager` no `settings:write`, so the
  * navigation offered twenty sections to an account the API answers 403 to, and a manager could
  * type a value into a field the save would refuse.

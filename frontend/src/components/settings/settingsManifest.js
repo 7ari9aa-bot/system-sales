@@ -252,7 +252,7 @@ export const SETTINGS_LEGACY_REDIRECTS = [
 export const SETTINGS_UNLISTED_SCREENS = [
   {
     to: "/settings/all",
-    why: "The unified editor that lists every key at once. It is a working screen, not a place in the map: the map's ten sections are how a person is meant to arrive.",
+    why: "The unified editor that lists every key at once. It is a working screen, not a place in the map: the map's nine sections are how a person is meant to arrive.",
   },
 ];
 

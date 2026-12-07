@@ -14,12 +14,10 @@ import { sectionByPath, sectionBySlug } from "@/components/settings/settingsMani
 
 /**
  * The scope of a manifest section, from the map's §4.1 grouping:
- *   A. personal — section 01 (my account: profile, preferences, my notifications,
- *      my security);
+ *   A. personal — section 01 (my account: profile, my security, my notifications);
  *   B. workspace — sections 02 (workspace), 03 (team), 12 (channels — the map moves
- *      integrations to the workspace), 18 (security & governance), 19 (billing),
- *      20 (developers);
- *   C. store — everything operational: 04–11, 13–17.
+ *      integrations to the workspace), 19 (billing);
+ *   C. store — everything operational: 04 (store), 05 (locations), 21 (einvoice), 08 (pos).
  * The scope lives on the manifest section itself (`scope`), so this is a lookup,
  * not a second list to drift.
  */

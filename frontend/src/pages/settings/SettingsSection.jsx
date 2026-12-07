@@ -110,7 +110,7 @@ const PANEL_PAGES = new Set([
   "einvoice/identity",
   "einvoice/receipts",
   // Section 19: the plan, its metering and its invoices are rows the billing module owns,
-  // and billing-details points at the legal identity that already lives in section 04.
+  // and billing-details points at the legal identity edited on the einvoice identity page.
   "billing/current-plan",
   "billing/usage",
   "billing/invoices",
