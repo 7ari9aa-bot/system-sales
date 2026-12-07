@@ -10,8 +10,8 @@ by a cycle, and only then deletes the tenant row.
 
 Seven tables refuse DELETE outright and are handled by the SECURITY DEFINER
 function ``public.offboarding_delete_guarded_rows`` (migration
-fe2026120314): ``public.customer_ledger`` (append-only trigger) and
-``public.agent_versions`` (published-version immutability) — plus the five
+fe2026120314): ``customer_ledger`` (append-only trigger) and
+``agent_versions`` (published-version immutability) — plus the five
 tables ``provision.py`` revokes DELETE on from the app role
 (``inventory_movements``, ``financial_entries``, ``effect_ledger``,
 ``security_events``, ``setting_migration_log``). A direct DELETE on any of
@@ -20,6 +20,18 @@ first), so the generic passes skip them entirely. The function is the ONLY
 place the triggers are ever disabled, it re-enables them even on failure,
 and normal operations never call it — the triggers stay fully enforced for
 every other write.
+
+Two schemas: on production the commerce tables live in ``apparel`` and the
+identity/platform tables in ``public`` (the app's search_path is
+``apparel, platform, public``); on a fresh database every table is in
+``public``. The manifest below lists each table with the schema it was
+reviewed in, but that schema is only the FALLBACK: at delete time every
+entry resolves to its LIVE schema from the tenant census
+(``tenant_scoped_tables``), so the generic passes DELETE FROM the schema
+the table actually lives in. Guardedness, skipping and self-reference are
+properties of the TABLE NAME, not its schema, so those sets are keyed by
+name. On a fresh single-schema database the resolved manifest is
+identical to the written one.
 
 Deliberate exceptions to "delete everything":
 
@@ -68,22 +80,25 @@ from sqlalchemy.ext.asyncio import AsyncSession
 #: Tables the generic topological delete must not touch directly: their rows
 #: are removed by the guarded function (trigger override / DELETE revoked
 #: from the app role), and the audit table is anonymised rather than deleted.
-_GUARDED_TABLES: frozenset[tuple[str, str]] = frozenset(
+#: Keyed by TABLE NAME, not (schema, table): guardedness is a property of
+#: the table, and the same table lives in ``apparel`` on production and in
+#: ``public`` on a fresh database (see the two-schema note above).
+_GUARDED_TABLES: frozenset[str] = frozenset(
     {
-        ("public", "customer_ledger"),
-        ("public", "agent_versions"),
-        ("public", "inventory_movements"),
-        ("public", "financial_entries"),
-        ("public", "effect_ledger"),
-        ("public", "security_events"),
-        ("public", "setting_migration_log"),
+        "customer_ledger",
+        "agent_versions",
+        "inventory_movements",
+        "financial_entries",
+        "effect_ledger",
+        "security_events",
+        "setting_migration_log",
     }
 )
-_SKIPPED_TABLES: frozenset[tuple[str, str]] = frozenset(
+_SKIPPED_TABLES: frozenset[str] = frozenset(
     {
-        ("public", "audit_logs"),  # anonymised by the guarded function, not deleted
-        ("public", "workspaces"),  # shared-workspace rule below; deleted separately
-        ("public", "refresh_tokens"),  # revoked-then-deleted up front (see below)
+        "audit_logs",  # anonymised by the guarded function, not deleted
+        "workspaces",  # shared-workspace rule below; deleted separately
+        "refresh_tokens",  # revoked-then-deleted up front (see below)
     }
 )
 
@@ -95,11 +110,12 @@ _SKIPPED_TABLES: frozenset[tuple[str, str]] = frozenset(
 #: RI checks run at statement end, but the code must not lean on that
 #: firing order: leaf-first is correct by construction on any version.)
 #: customer_ledger is guarded, so its leaf loop lives inside the SECURITY
-#: DEFINER function instead (migration fe2026120314).
-_SELF_REF_COLUMNS: dict[tuple[str, str], str] = {
-    ("public", "customer_ledger"): "reverses_entry_id",
-    ("public", "pos_receipts"): "exchange_return_receipt_id",
-    ("public", "supplier_payments"): "reverses_payment_id",
+#: DEFINER function instead (migration fe2026120314). Keyed by table name,
+#: like _GUARDED_TABLES above.
+_SELF_REF_COLUMNS: dict[str, str] = {
+    "customer_ledger": "reverses_entry_id",
+    "pos_receipts": "exchange_return_receipt_id",
+    "supplier_payments": "reverses_payment_id",
 }
 
 #: Explicit deletion manifest (platform-validation §6) — the delete
@@ -269,6 +285,8 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.shipments", "delete"),
     ("public.shop_colours", "delete"),
     ("public.shop_size_sets", "delete"),
+    ("public.collections", "delete"),
+    ("public.seasons", "delete"),
     ("public.sku_counters", "delete"),
     ("public.sla_events", "delete"),
     ("public.social_comments", "delete"),
@@ -385,7 +403,12 @@ def _qualified(schema: str, table: str) -> str:
 
 
 async def tenant_scoped_tables(session: AsyncSession) -> list[tuple[str, str]]:
-    """Every base table in ``public`` with a ``tenant_id`` column.
+    """Every base table in ``apparel`` or ``public`` with a ``tenant_id`` column.
+
+    Both schemas: on production the commerce tables live in ``apparel`` and
+    the identity/platform tables in ``public``; on a fresh database every
+    table is in ``public``. ``platform`` is deliberately NOT enumerated —
+    it holds owner-console/admin objects, not tenant data.
 
     This is the orphan census too: a table with a ``tenant_id`` column but no
     FK to ``tenants`` (``agent_versions``, ``chart_of_accounts``,
@@ -398,7 +421,7 @@ async def tenant_scoped_tables(session: AsyncSession) -> list[tuple[str, str]]:
                 """
                 SELECT table_schema, table_name
                 FROM information_schema.tables
-                WHERE table_schema = 'public'
+                WHERE table_schema IN ('apparel', 'public')
                   AND table_type = 'BASE TABLE'
                   AND EXISTS (
                       SELECT 1 FROM information_schema.columns c
@@ -413,11 +436,46 @@ async def tenant_scoped_tables(session: AsyncSession) -> list[tuple[str, str]]:
     return [(row[0], row[1]) for row in rows]
 
 
+async def resolved_manifest(
+    session: AsyncSession,
+) -> list[tuple[str, str, str]]:
+    """DELETION_MANIFEST with each entry resolved to its LIVE schema.
+
+    Returns ``(schema, table, handling)`` in the manifest's reviewed order.
+    The schema comes from the tenant census at delete time — a table that
+    lives in ``apparel`` on production resolves to ``apparel``, the same
+    table on a fresh database resolves to ``public`` — and falls back to
+    the schema the manifest states for the entries the census cannot see:
+    ``outbox_events`` and ``tenants`` have no ``tenant_id`` column.
+
+    Fails closed if a table name exists in both schemas: the manifest
+    matches by name, so an ambiguous name has no single live schema to
+    resolve to (the production census of 2026-12-06 found no such name).
+    """
+    census = await tenant_scoped_tables(session)
+    live_schema: dict[str, str] = {}
+    for schema, table in census:
+        if table in live_schema and live_schema[table] != schema:
+            raise RuntimeError(
+                "offboarding delete refused: table "
+                f"{table} exists in both {live_schema[table]} and {schema} "
+                "— resolve the duplicate before deleting"
+            )
+        live_schema[table] = schema
+    resolved: list[tuple[str, str, str]] = []
+    for qualified, handling in DELETION_MANIFEST:
+        declared_schema, table = qualified.split(".", 1)
+        resolved.append((live_schema.get(table, declared_schema), table, handling))
+    return resolved
+
+
 async def delete_order(session: AsyncSession) -> list[tuple[str, str]]:
     """Tenant-scoped tables, children before parents (Kahn on the FK graph).
 
-    An edge child → parent exists for every FK between two scoped tables;
-    self-loops are ignored here because the delete passes handle them
+    An edge child → parent exists for every FK between two scoped tables,
+    in either schema — a cross-schema edge (an ``apparel`` child pointing
+    at a ``public`` parent) is an edge like any other, or the topological
+    order is wrong on production; self-loops are ignored here because the delete passes handle them
     leaf-first (``_SELF_REF_COLUMNS``) — a single-statement delete of a
     self-referencing chain is not something the ordering can express — and
     cycles are appended at the end in catalog order — the delete passes
@@ -437,8 +495,8 @@ async def delete_order(session: AsyncSession) -> list[tuple[str, str]]:
                 JOIN pg_class rc ON rc.oid = k.confrelid
                 JOIN pg_namespace rn ON rn.oid = rc.relnamespace
                 WHERE k.contype = 'f'
-                  AND n.nspname = 'public'
-                  AND rn.nspname = 'public'
+                  AND n.nspname IN ('apparel', 'public')
+                  AND rn.nspname IN ('apparel', 'public')
                 """
             )
         )
@@ -520,14 +578,22 @@ async def _assert_manifest_covers_tenant_tables(session: AsyncSession) -> None:
     silently skipped by the delete (its rows would survive, orphaned, or
     refuse the tenant-row delete via RESTRICT). The coverage test pins
     this too, but the check at delete time is the production backstop.
+
+    The comparison is by TABLE NAME: the manifest states each table with
+    the schema it was reviewed in, but the table may live in the other
+    schema on this database — the schema comes from the live census, not
+    the manifest text.
     """
-    census = {f"{schema}.{table}" for schema, table in await tenant_scoped_tables(session)}
-    manifest = {qualified for qualified, _handling in DELETION_MANIFEST}
-    missing = sorted(census - manifest)
+    census = await tenant_scoped_tables(session)
+    census_names = {table for _schema, table in census}
+    manifest_names = {qualified.split(".", 1)[1] for qualified, _ in DELETION_MANIFEST}
+    missing = sorted(census_names - manifest_names)
     if missing:
+        missing_set = set(missing)
+        qualified = sorted(f"{schema}.{table}" for schema, table in census if table in missing_set)
         raise RuntimeError(
             "offboarding delete refused: DELETION_MANIFEST does not cover "
-            + ", ".join(missing)
+            + ", ".join(qualified)
             + " — add the table to the manifest first"
         )
 
@@ -578,9 +644,9 @@ async def _delete_self_ref_leaf_first(
 async def _delete_where_tenant(
     session: AsyncSession, schema: str, table: str, tenant_id: uuid.UUID
 ) -> int:
-    if (schema, table) in _SELF_REF_COLUMNS:
+    if table in _SELF_REF_COLUMNS:
         return await _delete_self_ref_leaf_first(
-            session, schema, table, _SELF_REF_COLUMNS[(schema, table)], tenant_id
+            session, schema, table, _SELF_REF_COLUMNS[table], tenant_id
         )
     result = await session.execute(
         sa.text(f"DELETE FROM {_qualified(schema, table)} WHERE tenant_id = :tid"),
@@ -623,10 +689,13 @@ async def delete_tenant(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
     # graph: delete_order() is the manifest's generator (kept for
     # regeneration and for the coverage test), and the manifest is what
     # code review signs off. "delete" is the only handling that reaches
-    # the generic passes; guarded/skipped rows are handled below.
+    # the generic passes; guarded/skipped rows are handled below. Each
+    # entry resolves to its LIVE schema (resolved_manifest): on production
+    # the commerce tables resolve to apparel, on a fresh database to
+    # public — the generic passes DELETE FROM the resolved schema.
     order = [
-        (qualified.split(".", 1)[0], qualified.split(".", 1)[1])
-        for qualified, handling in DELETION_MANIFEST
+        (schema, table)
+        for schema, table, handling in await resolved_manifest(session)
         if handling == "delete"
     ]
 
@@ -814,7 +883,7 @@ async def verify_no_orphans(session: AsyncSession, tenant_id: uuid.UUID) -> dict
     """
     remaining: dict[str, int] = {}
     for schema, table in await tenant_scoped_tables(session):
-        if (schema, table) == ("public", "audit_logs"):
+        if table == "audit_logs":
             continue
         count = (
             await session.execute(
@@ -853,6 +922,7 @@ __all__ = [
     "delete_order",
     "delete_tenant",
     "record_data_export",
+    "resolved_manifest",
     "tenant_scoped_tables",
     "verify_no_orphans",
 ]

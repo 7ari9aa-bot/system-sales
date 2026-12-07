@@ -12,19 +12,248 @@ DB-backed: they skip silently without DATABASE_URL_APP_ADMIN.
 from __future__ import annotations
 
 import uuid
+from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
 import sqlalchemy as sa
 from sqlalchemy import select, text
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from app.core.config import get_settings
 from app.core.db import bind_tenant
 from app.core.errors import SessionRevokedError
 from app.modules.identity.models import Location, Tenant, TenantUser, Workspace, WorkspaceMembership
 from app.modules.identity.service import AuthService, TenantLifecycleService
+from app.modules.identity.services import offboarding
 from app.modules.identity.services._common import _hash_token
 from app.modules.identity.services.offboarding import delete_tenant, verify_no_orphans
+
+#: Tables that live in the ``apparel`` schema on production (read-only
+#: Supabase census, 2026-12-06): the commerce tables. Every other manifest
+#: table lives in ``public``. The two-schema fixture below moves exactly
+#: these; on a fresh database they all start in ``public``.
+APPAREL_TABLES: tuple[str, ...] = (
+    "addresses",
+    "brands",
+    "categories",
+    "customer_accounts",
+    "customer_events",
+    "customer_identities",
+    "customer_ledger",
+    "customers",
+    "deposit_policies",
+    "goods_receipt_lines",
+    "goods_receipts",
+    "identity_merge_candidates",
+    "identity_merge_events",
+    "inventory_balances",
+    "inventory_channel_allocations",
+    "inventory_cost_layers",
+    "inventory_inspection_results",
+    "inventory_landed_cost_lines",
+    "inventory_landed_costs",
+    "inventory_location_balances",
+    "inventory_location_movements",
+    "inventory_lots",
+    "inventory_movements",
+    "inventory_policies",
+    "inventory_quality_inspections",
+    "inventory_reconciliation_findings",
+    "inventory_reservations",
+    "inventory_serials",
+    "inventory_transfer_lines",
+    "inventory_transfer_receipt_lines",
+    "inventory_transfer_receipts",
+    "inventory_transfer_shipment_lines",
+    "inventory_transfer_shipments",
+    "inventory_transfers",
+    "notes",
+    "order_items",
+    "order_payments",
+    "order_status_history",
+    "orders",
+    "pos_cash_movements",
+    "pos_daily_sales",
+    "pos_held_carts",
+    "pos_profile_users",
+    "pos_profiles",
+    "pos_receipts",
+    "pos_registers",
+    "pos_return_lines",
+    "pos_session_floats",
+    "pos_session_handovers",
+    "pos_session_reconciliations",
+    "pos_sessions",
+    "product_bundle_lines",
+    "product_bundles",
+    "product_identifiers",
+    "product_images",
+    "product_option_values",
+    "product_options",
+    "product_prices",
+    "product_variant_option_values",
+    "product_variants",
+    "products",
+    "purchase_order_lines",
+    "purchase_orders",
+    "refunds",
+    "reorder_suggestions",
+    "segments",
+    "shipments",
+    "shop_colours",
+    "shop_size_sets",
+    "sku_counters",
+    "source_of_truth_policies",
+    "stocktake_assignments",
+    "stocktake_lines",
+    "stocktakes",
+    "supplier_payments",
+    "supplier_return_lines",
+    "supplier_returns",
+    "suppliers",
+    "tags",
+    "variant_cost_history",
+    "variant_costs",
+    "variant_stock_settings",
+    "variant_tracking_policies",
+    "warehouse_locations",
+    "warehouses",
+)
+
+#: Dedicated scratch database for the two-schema tests (same cluster as the
+#: suite's database). The layout fixture below owns its schema; the
+#: per-test session only ever writes rows, rolled back like conftest's db.
+_TWO_SCHEMA_DB = "sales_twoschema_offboard"
+
+
+def _two_schema_url(base_url: str) -> str:
+    """The same server/role as ``base_url``, pointed at the two-schema DB."""
+    return str(make_url(base_url).set(database=_TWO_SCHEMA_DB))
+
+
+@pytest.fixture
+async def _two_schema_layout():
+    """Build the production layout on the dedicated scratch DB (as admin).
+
+    Moves the commerce tables to ``apparel`` and points the guarded
+    function at them — the function patch stands in for migration 0529,
+    which owns the function; it is a no-op once 0529 lands. Idempotent:
+    tables already in apparel are left alone, and an already-patched
+    function is left alone. Runs as the admin role because the app role
+    owns neither the tables nor the function and cannot move or replace
+    them; the test sessions themselves still run as sales_app (RLS on).
+    """
+    settings = get_settings()
+    admin_url = settings.database_url_admin
+    if not admin_url:
+        pytest.skip("no admin database URL configured (DATABASE_URL_ADMIN)")
+    engine = create_async_engine(
+        _two_schema_url(admin_url), connect_args={"statement_cache_size": 0}
+    )
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(text("CREATE SCHEMA IF NOT EXISTS apparel"))
+            # Production layout includes the privilege, not just the
+            # tables: the app resolves apparel tables as sales_app, which
+            # needs USAGE on the schema for bare (and qualified) names
+            # to resolve at all. Without it every apparel reference
+            # fails with UndefinedTableError — the scratch layout
+            # without this grant is not the production layout.
+            await conn.execute(text("GRANT USAGE ON SCHEMA apparel TO sales_app"))
+            rows = (
+                await conn.execute(
+                    text(
+                        "SELECT table_name FROM information_schema.tables "
+                        "WHERE table_schema = 'public' "
+                        "AND table_name = ANY(:names)"
+                    ),
+                    {"names": list(APPAREL_TABLES)},
+                )
+            ).all()
+            for (table,) in rows:
+                await conn.execute(text(f"ALTER TABLE public.{table} SET SCHEMA apparel"))
+            # 0529 stand-in: the 0317 function body names
+            # public.customer_ledger / public.inventory_movements, which no
+            # longer exist once the tables move. Rewrite those two
+            # references to apparel.* (and only those two).
+            await conn.execute(
+                text(
+                    """
+                    DO $$
+                    DECLARE def text;
+                    BEGIN
+                      SELECT pg_get_functiondef(
+                          'public.offboarding_delete_guarded_rows(uuid)'::regprocedure)
+                        INTO def;
+                      IF def LIKE '%public.customer_ledger%' THEN
+                        def := replace(def, 'public.customer_ledger',
+                                       'apparel.customer_ledger');
+                        def := replace(def, 'public.inventory_movements',
+                                       'apparel.inventory_movements');
+                        EXECUTE def;
+                      END IF;
+                    END
+                    $$;
+                    """
+                )
+            )
+            await conn.commit()
+        # Self-check: every census table is in apparel now.
+        async with engine.connect() as conn:
+            moved = (
+                await conn.execute(
+                    text(
+                        "SELECT count(*) FROM information_schema.tables "
+                        "WHERE table_schema = 'apparel' "
+                        "AND table_name = ANY(:names)"
+                    ),
+                    {"names": list(APPAREL_TABLES)},
+                )
+            ).scalar_one()
+            assert moved == len(APPAREL_TABLES), (
+                f"two-schema layout incomplete: {moved}/{len(APPAREL_TABLES)} tables in apparel"
+            )
+    except (sa.exc.DBAPIError, OSError) as exc:
+        pytest.skip(f"two-schema scratch DB not available: {exc}")
+    finally:
+        await engine.dispose()
+    yield
+
+
+@pytest.fixture
+async def two_schema_db(_two_schema_layout) -> AsyncIterator[AsyncSession]:
+    """sales_app session on the two-schema scratch DB, per-test rollback.
+
+    Same shape as conftest's ``db`` (transaction rolled back at the end),
+    but against sales_twoschema_offboard, with the app's production
+    search_path (``apparel, platform, public``) so bare names resolve the
+    way they do on production.
+    """
+    settings = get_settings()
+    app_url = settings.database_url_app_admin or settings.database_url_app
+    if not app_url:
+        pytest.skip("no app database URL configured (DATABASE_URL_APP_ADMIN)")
+    engine = create_async_engine(
+        _two_schema_url(app_url),
+        pool_pre_ping=True,
+        connect_args={
+            "statement_cache_size": 0,
+            "server_settings": {"search_path": "apparel, platform, public"},
+        },
+    )
+    try:
+        async with engine.connect() as conn:
+            trans = await conn.begin()
+            factory = async_sessionmaker(
+                bind=conn, expire_on_commit=False, join_transaction_mode="create_savepoint"
+            )
+            async with factory() as session:
+                yield session
+            await trans.rollback()
+    finally:
+        await engine.dispose()
 
 
 async def _register(db: AsyncSession, slug_prefix: str = "offboard"):
@@ -681,3 +910,103 @@ async def test_guarded_function_refuses_an_active_tenant_directly(db: AsyncSessi
                 text("SELECT public.offboarding_delete_guarded_rows(:tid)"),
                 {"tid": tenant.id},
             )
+
+
+async def test_two_schema_census_resolves_manifest_and_orders_fk_graph(
+    two_schema_db: AsyncSession,
+) -> None:
+    """On the two-schema DB the census sees both schemas, the manifest
+    resolves each table to its live schema, and the FK graph orders
+    children before parents across the schema boundary."""
+    db = two_schema_db
+    census = await offboarding.tenant_scoped_tables(db)
+    assert ("apparel", "orders") in census
+    assert ("apparel", "customer_ledger") in census
+    assert ("apparel", "inventory_movements") in census
+    assert ("public", "chart_of_accounts") in census
+    assert ("public", "orders") not in census
+    resolved = {table: schema for schema, table, _ in await offboarding.resolved_manifest(db)}
+    assert resolved["orders"] == "apparel"
+    assert resolved["customer_ledger"] == "apparel"
+    assert resolved["chart_of_accounts"] == "public"
+    # No tenant_id column: the manifest's stated schema is the fallback.
+    assert resolved["outbox_events"] == "public"
+    assert resolved["tenants"] == "public"
+    order = await offboarding.delete_order(db)
+    position = {table: idx for idx, (_schema, table) in enumerate(order)}
+    assert position["product_variants"] < position["products"]
+    assert position["order_items"] < position["orders"]
+    assert position["orders"] < position["customers"]
+    assert position["inventory_movements"] < position["product_variants"]
+
+
+async def test_offboarding_delete_removes_rows_in_both_schemas(
+    two_schema_db: AsyncSession,
+) -> None:
+    """Two-schema production layout: commerce in apparel, identity in public.
+
+    The delete must resolve every manifest table to its live schema: the
+    generic passes DELETE FROM apparel.orders (public.orders does not
+    exist here), the guarded function removes the apparel ledger and
+    movements, and verify_no_orphans finds nothing in either schema. A
+    second tenant's rows in both schemas survive.
+    """
+    db = two_schema_db
+    _user, tenant = await _register(db)
+    _user_b, tenant_b = await _register(db, "offboard-b")
+    await bind_tenant(db, tenant.id)
+    await _seed_commerce(db, tenant.id)
+    await bind_tenant(db, tenant_b.id)
+    await _seed_commerce(db, tenant_b.id)
+
+    await bind_tenant(db, tenant.id)
+    # Sec-M3 (round 5): the guarded delete refuses an active tenant —
+    # move it to offboarding first, the way the lifecycle transition does.
+    await TenantLifecycleService.transition(db, tenant.id, "offboarding", reason="test offboarding")
+    summary = await delete_tenant(db, tenant.id)
+
+    # Generic passes: resolved (apparel) schemas in the summary keys.
+    assert summary["deleted"]["apparel.orders"] == 1
+    assert summary["deleted"]["apparel.customers"] == 1
+    assert summary["deleted"]["apparel.products"] == 1
+    assert summary["deleted"]["apparel.product_variants"] == 1
+    assert summary["deleted"]["apparel.pos_receipts"] == 2
+    assert summary["deleted"]["apparel.supplier_payments"] == 2
+    assert summary["deleted"]["public.chart_of_accounts"] == 1
+    assert summary["deleted"]["public.financial_transactions"] == 1
+    # Guarded tables are not counted in the summary (the function returns
+    # no counts) — verify them by direct row counts below instead.
+
+    await bind_tenant(db, tenant.id)
+    assert await verify_no_orphans(db, tenant.id) == {}
+    for table in (
+        "orders",
+        "products",
+        "customers",
+        "customer_ledger",
+        "inventory_movements",
+        "pos_receipts",
+        "supplier_payments",
+    ):
+        count = (
+            await db.execute(
+                text(f"SELECT count(*) FROM apparel.{table} WHERE tenant_id = :tid"),
+                {"tid": tenant.id},
+            )
+        ).scalar_one()
+        assert count == 0, f"apparel.{table} still holds {count} rows for the deleted tenant"
+    # The surviving tenant keeps its rows in both schemas.
+    await bind_tenant(db, tenant_b.id)
+    for schema, table in (
+        ("apparel", "orders"),
+        ("apparel", "customer_ledger"),
+        ("apparel", "inventory_movements"),
+        ("public", "financial_entries"),
+    ):
+        count = (
+            await db.execute(
+                text(f"SELECT count(*) FROM {schema}.{table} WHERE tenant_id = :tid"),
+                {"tid": tenant_b.id},
+            )
+        ).scalar_one()
+        assert count > 0, f"{schema}.{table} lost the surviving tenant's rows"

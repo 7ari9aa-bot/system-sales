@@ -31,6 +31,14 @@ a skipped migration test proves nothing, and the report must say so.
   (order_payments, pos_receipts, refunds) instead of crashing the
   deploy — no index is created for a missing table, and the downgrade
   must tolerate the missing indexes too.
+- 0529: with the six production tables moved to schema ``apparel``
+  (the three 0316 FK tables + the three 0515 index tables), the
+  upgrade to head lands all 30 FKs + all 3 indexes, re-qualifies the
+  guarded function to ``apparel.customer_ledger`` /
+  ``apparel.inventory_movements`` (still refusing an active tenant,
+  still deleting an offboarding tenant's rows), and the downgrade to
+  0526 drops exactly the apparel FKs/indexes and restores the 0317
+  function body; re-upgrade brings it all back.
 - 0519: every ``public_leads`` row moves into ``contact_leads`` as
   ``kind='contact_sales'`` (country_code -> country, the rest mapped
   column-for-column) and the table is dropped; downgrade recreates the
@@ -103,6 +111,20 @@ PERF_INDEXES_0515: tuple[tuple[str, str], ...] = (
     ("ix_order_payments_tenant_status_paid", "order_payments"),
     ("ix_pos_receipts_tenant_kind_issued", "pos_receipts"),
     ("ix_refunds_tenant_status_processed", "refunds"),
+)
+
+#: The six tables production keeps in schema ``apparel`` (read-only
+#: census of Supabase ``sales``, 2026-12-06): the three 0316 FK tables
+#: whose FKs never landed, and the three 0515 index tables whose
+#: indexes never landed. fe2026120529 reconciles all six, and fixes the
+#: guarded function that references two of them as ``public.``.
+APPAREL_TABLES_0529: tuple[str, ...] = (
+    "customer_accounts",
+    "customer_ledger",
+    "source_of_truth_policies",
+    "order_payments",
+    "pos_receipts",
+    "refunds",
 )
 
 
@@ -374,6 +396,24 @@ async def _indexes_exist(url: str, names) -> set[str]:
         await engine.dispose()
 
 
+async def _indexes_exist_any_schema(url: str, names) -> set[str]:
+    """Like _indexes_exist, but across schemas: after the 0529
+    simulation moves the index tables to ``apparel``, their indexes
+    live there too, and the public-only check would miss them."""
+    engine = create_async_engine(url, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.connect() as conn:
+            rows = (
+                await conn.execute(
+                    text("SELECT indexname FROM pg_indexes WHERE indexname = ANY(:names)"),
+                    {"names": list(names)},
+                )
+            ).all()
+            return {row[0] for row in rows}
+    finally:
+        await engine.dispose()
+
+
 async def _function_exists(url: str, name: str) -> bool:
     engine = create_async_engine(url, connect_args={"statement_cache_size": 0})
     try:
@@ -389,6 +429,28 @@ async def _function_exists(url: str, name: str) -> bool:
                     )
                 ).scalar_one_or_none()
             )
+    finally:
+        await engine.dispose()
+
+
+async def _function_definition(url: str, name: str) -> str:
+    """The live CREATE OR REPLACE text of a public function, as
+    pg_get_functiondef renders it — body plus proconfig (the SET
+    search_path line), so the test can pin both the qualifiers the
+    body uses and the path it runs under."""
+    engine = create_async_engine(url, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.connect() as conn:
+            definition = await conn.scalar(
+                text(
+                    "SELECT pg_get_functiondef(p.oid) FROM pg_proc p "
+                    "JOIN pg_namespace n ON n.oid = p.pronamespace "
+                    "WHERE n.nspname = 'public' AND p.proname = :name"
+                ),
+                {"name": name},
+            )
+            assert definition is not None, f"function public.{name} does not exist"
+            return definition
     finally:
         await engine.dispose()
 
@@ -633,6 +695,129 @@ async def test_0515_upgrade_skips_tables_missing_on_production(scratch_db) -> No
     assert await _indexes_exist(scratch_db, [n for n, _ in PERF_INDEXES_0515]) == set()
     _alembic_ok(scratch_db, "upgrade", "head")
     assert await _indexes_exist(scratch_db, [n for n, _ in PERF_INDEXES_0515]) == set()
+
+
+@pytest.mark.timeout(900)
+async def test_0529_reconciles_two_schema_production(scratch_db) -> None:
+    """Two-schema reconciliation: production keeps seven tables in schema
+    ``apparel`` (census 2026-12-06) — the three 0316 FK tables, the three
+    0515 index tables, and ``inventory_movements``, which the guarded
+    function references — so the public-only guards of 0316 / 0515
+    skipped their FKs / indexes and the 0317 guarded function references
+    two of them as ``public.``. fe2026120529 must land all 30 FKs + all
+    3 indexes, re-qualify the function to the apparel tables (still
+    refusing an active tenant), and downgrade to exactly the pre-0529
+    state."""
+    _alembic_ok(scratch_db, "upgrade", "fe2026120526")
+    # The simulation premise: a fresh database at 0526 HAS all seven
+    # tables in public — their creating migrations are ancestors.
+    # inventory_movements is not one of the six reconciliation targets,
+    # but production keeps it in apparel too (census 2026-12-06), and
+    # the guarded function references it — so it moves as well.
+    assert await _tables_exist(scratch_db, (*APPAREL_TABLES_0529, "inventory_movements")) == {
+        *APPAREL_TABLES_0529,
+        "inventory_movements",
+    }, "fresh DB at 0526 lacks a table the simulation needs to move"
+
+    # Simulate production: move the seven tables to a new apparel schema.
+    # Constraints and indexes move with their tables, so — unlike
+    # production, where 0316 / 0515 never created them — the FKs and
+    # indexes on the moved tables pre-exist the move here. The FK /
+    # index assertions below therefore pin the end state (and the
+    # downgrade / re-upgrade cycle), while the function-body assertions
+    # and the offboarding call are the parts that genuinely fail
+    # without 0529: the 0317 body references public.customer_ledger,
+    # which no longer exists.
+    engine = create_async_engine(scratch_db, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(text("CREATE SCHEMA apparel"))
+            for table in (*APPAREL_TABLES_0529, "inventory_movements"):
+                await conn.execute(text(f"ALTER TABLE public.{table} SET SCHEMA apparel"))
+    finally:
+        await engine.dispose()
+    assert await _tables_exist(scratch_db, APPAREL_TABLES_0529) == set()
+
+    # The deploy step: upgrade head must land everything 0316 / 0515
+    # skipped, and fix the guarded function.
+    _alembic_ok(scratch_db, "upgrade", "head")
+    assert await _fk_count(scratch_db) == len(FK_TABLES) == 30
+    assert await _indexes_exist_any_schema(scratch_db, [n for n, _ in PERF_INDEXES_0515]) == {
+        n for n, _ in PERF_INDEXES_0515
+    }
+    body = await _function_definition(scratch_db, "offboarding_delete_guarded_rows")
+    assert "apparel.customer_ledger" in body, (
+        f"function still references public.customer_ledger:\n{body}"
+    )
+    assert "apparel.inventory_movements" in body, (
+        f"function still references public.inventory_movements:\n{body}"
+    )
+    assert "public.customer_ledger" not in body
+    assert "public.inventory_movements" not in body
+    # pg_get_functiondef renders the proconfig with each schema quoted
+    # separately: SET search_path TO 'apparel', 'platform', 'public',
+    # 'pg_temp' — not the bare list the CREATE statement wrote.
+    assert "SET search_path TO 'apparel', 'platform', 'public', 'pg_temp'" in body, (
+        f"function search_path was not reconciled:\n{body}"
+    )
+
+    # The guard still refuses an active tenant (mirror the 0317 test),
+    # and — the proof the re-qualified body actually runs — an
+    # offboarding tenant's call now succeeds against the apparel
+    # tables instead of dying on public.customer_ledger.
+    engine = create_async_engine(scratch_db, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.begin() as conn:
+            tenant_id = uuid.uuid4()
+            workspace_id = uuid.uuid4()
+            await conn.execute(
+                text("INSERT INTO workspaces (id, name, slug) VALUES (:id, 'G', :slug)"),
+                {"id": workspace_id, "slug": f"g-{uuid.uuid4().hex[:8]}"},
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO tenants (id, slug, name, workspace_id)"
+                    " VALUES (:id, :slug, :slug, :wid)"
+                ),
+                {"id": tenant_id, "slug": f"g-{uuid.uuid4().hex[:8]}", "wid": workspace_id},
+            )
+            with pytest.raises(Exception, match="not offboarding or deleted"):
+                async with conn.begin_nested():
+                    await conn.execute(
+                        text("SELECT public.offboarding_delete_guarded_rows(:tid)"),
+                        {"tid": tenant_id},
+                    )
+            await conn.execute(
+                text("UPDATE tenants SET lifecycle_state = 'offboarding' WHERE id = :tid"),
+                {"tid": tenant_id},
+            )
+            await conn.execute(
+                text("SELECT public.offboarding_delete_guarded_rows(:tid)"),
+                {"tid": tenant_id},
+            )
+    finally:
+        await engine.dispose()
+
+    # Downgrade to 0526 drops exactly what 0529 added — the apparel
+    # FKs and indexes — and restores the 0317 function body verbatim.
+    _alembic_ok(scratch_db, "downgrade", "fe2026120526")
+    assert await _fk_count(scratch_db) == len(FK_TABLES) - 3 == 27
+    assert await _indexes_exist_any_schema(scratch_db, [n for n, _ in PERF_INDEXES_0515]) == set()
+    body = await _function_definition(scratch_db, "offboarding_delete_guarded_rows")
+    assert "public.customer_ledger" in body
+    assert "public.inventory_movements" in body
+    assert "apparel.customer_ledger" not in body
+    assert "apparel.inventory_movements" not in body
+
+    # Re-upgrade brings it all back.
+    _alembic_ok(scratch_db, "upgrade", "head")
+    assert await _fk_count(scratch_db) == len(FK_TABLES) == 30
+    assert await _indexes_exist_any_schema(scratch_db, [n for n, _ in PERF_INDEXES_0515]) == {
+        n for n, _ in PERF_INDEXES_0515
+    }
+    body = await _function_definition(scratch_db, "offboarding_delete_guarded_rows")
+    assert "apparel.customer_ledger" in body
+    assert "apparel.inventory_movements" in body
 
 
 @pytest.mark.timeout(900)
