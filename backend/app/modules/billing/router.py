@@ -225,7 +225,6 @@ async def get_subscription(ctx: TenantCtxDep):
         "current_period_end": (
             subscription.current_period_end.isoformat() if subscription.current_period_end else None
         ),
-        "cancel_at_period_end": bool(subscription.cancel_at_period_end),
         # The renewal mechanism the plan panel renders: the tenant's
         # billing.auto_renew preference — an explicit stored choice only;
         # no stored row reads as False (BillingService.auto_renew_enabled).

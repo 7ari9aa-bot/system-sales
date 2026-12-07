@@ -30,7 +30,7 @@ class PosReceiptReads:
         Read-only and assembled from the owning modules' tables through this
         one parameter-bound read model (§137) — the till never writes them.
         """
-        from app.modules.catalog.apparel.matrix import color_of, size_of
+        from app.modules.catalog.apparel.matrix import color_of, extra_axes, size_of
         from app.modules.catalog.models import ProductVariant
         from app.modules.customers.models import Customer
         from app.modules.orders.models import Order, OrderItem, OrderPayment
@@ -181,6 +181,9 @@ class PosReceiptReads:
             options = variant.option_values if variant is not None else None
             row["size"] = size_of(options)
             row["color"] = color_of(options)
+            # A third axis (length, fit, pack) rides along, so the receipt
+            # line can say which length was sold, not just its size/colour.
+            row["extra"] = extra_axes(options)
         customer_name = None
         if order is not None and order.customer_id is not None:
             customer = (

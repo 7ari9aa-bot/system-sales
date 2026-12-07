@@ -132,7 +132,7 @@ class BillingService:
         grow the cyclic SCC (the same reason trial_expiry reads it this way).
         The settings page lets the owner toggle it; the subscription read
         carries it so the plan panel can say honestly whether the plan
-        renews, instead of inferring it from ``cancel_at_period_end``.
+        renews, instead of inferring it from a cancel flag no route writes.
 
         A tenant that never touched the toggle has no stored row, and that
         reads as False: the trial-expiry sweep locks exactly that tenant, so

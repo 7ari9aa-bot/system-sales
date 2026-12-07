@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { catalogApi } from "./catalogApi";
-import { BUILT_IN_OPTIONS, normaliseOptions } from "@/cashier/lib/shopOptions";
+import { BUILT_IN_OPTIONS, DEFAULT_SEASONS, normaliseOptions } from "@/cashier/lib/shopOptions";
 import { ALL_SHOWN, normaliseScreens } from "@/cashier/lib/stockScreens";
 
 export const SHOP_OPTIONS_KEY = ["shop-options"];
+export const SHOP_SEASONS_KEY = ["shop-seasons"];
 
 /** The shop's own size sets and colours. Never empty: until the answer arrives, or if it fails, the built-in lists. */
 export function useShopOptions() {
@@ -14,6 +15,21 @@ export function useShopOptions() {
     queryFn: async () => normaliseOptions(await catalogApi.shopOptions()),
   });
   return { options: q.data ?? BUILT_IN_OPTIONS, isLoading: q.isLoading };
+}
+
+/** The shop's managed seasons (G13). Never empty: a shop with no managed seasons sees the four seasons plus all-year, and a failed read falls back to the same list instead of an empty picker. Retired rows are filtered out — an old product keeps its label, but the form offers only live seasons. */
+export function useShopSeasons() {
+  const q = useQuery({
+    queryKey: SHOP_SEASONS_KEY,
+    staleTime: 5 * 60 * 1000,
+    retry: 1,
+    queryFn: async () =>
+      (await catalogApi.shopSeasons())
+        .filter((r) => r?.is_active !== false && typeof r?.name === "string" && r.name.trim())
+        .map((r) => r.name),
+  });
+  const seasons = q.data?.length ? q.data : DEFAULT_SEASONS;
+  return { seasons, isLoading: q.isLoading };
 }
 
 export const STOCK_SCREENS_KEY = ["stock-screens"];

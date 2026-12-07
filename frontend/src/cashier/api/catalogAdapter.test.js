@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { available, buildCatalog, optionAxis, searchCatalog, variantFromApi } from "./catalogAdapter";
+import { available, buildCatalog, optionAxis, optionAxis3, searchCatalog, variantFromApi } from "./catalogAdapter";
 
 const products = [
   {
@@ -98,5 +98,40 @@ describe("searchCatalog", () => {
   });
   it("a word that is not in the catalogue still finds nothing", () => {
     expect(searchCatalog(cat, "اخضر")).toEqual([]);
+  });
+});
+
+describe("optionAxis3 (G12 third axis)", () => {
+  it("reads the merchant-named axis that is neither size nor colour", () => {
+    expect(optionAxis3({ المقاس: "M", اللون: "أسود", الطول: "32" })).toEqual({
+      color: "أسود",
+      size: "M",
+      third: "32",
+      thirdAxis: "الطول",
+    });
+    expect(optionAxis3({ color: "red", size: "L", fit: "slim" })).toEqual({
+      color: "red",
+      size: "L",
+      third: "slim",
+      thirdAxis: "fit",
+    });
+  });
+  it("is empty on a two-axis variant", () => {
+    expect(optionAxis3({ المقاس: "M", اللون: "أسود" })).toEqual({
+      color: "أسود",
+      size: "M",
+      third: "",
+      thirdAxis: "",
+    });
+    expect(optionAxis3({})).toEqual({ color: "", size: "", third: "", thirdAxis: "" });
+  });
+  it("carries the third axis into the POS variant shape", () => {
+    const v = variantFromApi(
+      { id: "p1", title: "بنطلون", images: [] },
+      { id: "v1", sku: "PN-1", option_values: { المقاس: "M", اللون: "أسود", الطول: "32" }, price: "300.00", is_active: true },
+      []
+    );
+    expect(v.third).toBe("32");
+    expect(v.thirdAxis).toBe("الطول");
   });
 });
