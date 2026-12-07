@@ -158,6 +158,10 @@ export const catalogApi = {
   warehouses: () => api("/warehouses"),
   ensureDefaultWarehouse: () => post("/warehouses/ensure-default", {}),
   shopOptions: () => api("/apparel/options"),
+  /** The shop's managed seasons (GET /apparel/seasons). Retired rows stay listed; the picker filters them. */
+  shopSeasons: () => api("/apparel/seasons"),
+  /** Add one season to the managed list. A duplicate is a 409 the caller surfaces; re-adding is a no-op merge. */
+  addShopSeason: (name) => post("/apparel/seasons", { name }),
   /** Merge colours into the shop palette, one by one — never replace it. The product form
    * used to PUT its whole local list here, which replaced the palette the owner built in
    * settings with whatever this browser had (settings map D27, phase 6). Re-posting a
