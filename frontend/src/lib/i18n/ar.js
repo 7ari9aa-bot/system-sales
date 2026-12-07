@@ -2472,6 +2472,7 @@ export default {
   "rd.notif.masters.push": "تنبيهات المتصفح",
   "rd.notif.masters.push.desc": "تنبيهات فورية في المتصفح.",
   "rd.notif.sounds.title": "صوت التنبيهات",
+  "rd.notif.sounds.note": "الأصوات نغمات أصلية من فيهرست، والافتراضي لكل قناة هو افتراضي القناة نفسها.",
   "rd.notif.quiet.title": "ساعات الهدوء",
   "rd.notif.test.wa": "جرّب صوت واتساب",
   "rd.notif.test.ms": "جرّب صوت ماسنجر",

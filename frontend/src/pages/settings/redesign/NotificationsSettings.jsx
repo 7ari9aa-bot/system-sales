@@ -14,7 +14,8 @@
  *   PUT /users/me/notification-preferences
  * - store channel masters: notifications.email_enabled / push_enabled
  * - per-channel sounds: NotificationSoundPicker (own component; the
- *   notifications team's integration seam lives there)
+ *   choices are the person's `notifications.sound.*` keys, user scope,
+ *   read through `useNotificationSounds` and saved one key at a time)
  * - test buttons that show a real notification (in-page banner + the
  *   channel's tone; the system Notification API when permitted)
  *
@@ -32,12 +33,9 @@ import { Switch } from "@/components/ui/switch";
 import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
 import { channelSwitchDisabled } from "@/pages/settings/NotificationPreferences";
 import { useRegistryAutosave } from "./useRegistryAutosave";
-import NotificationSoundPicker, {
-  SOUND_DEFAULTS,
-  loadSoundChoices,
-  playTone,
-  testNotificationContent,
-} from "./NotificationSoundPicker";
+import { useNotificationSounds } from "@/hooks/useNotificationSounds";
+import { SOUND_KEYS } from "@/lib/notificationSounds";
+import NotificationSoundPicker, { testNotificationContent } from "./NotificationSoundPicker";
 
 const CHANNEL_ICON = { in_app: BellOff, email: Mail, push: Smartphone };
 
@@ -74,10 +72,10 @@ export function NotificationsSettings() {
   const store = useRegistryAutosave(STORE_KEYS);
   const { canWrite } = useSettingsAccess();
   const mayWrite = canWrite !== false;
-
-  const [soundChoices, setSoundChoices] = React.useState(() =>
-    loadSoundChoices(typeof window !== "undefined" ? window.localStorage : null)
-  );
+  // The person's sound choices: the `notifications.sound.*` keys, user
+  // scope — the same hook the live bell uses, so the page and the bell can
+  // never disagree about which tone a channel plays.
+  const sounds = useNotificationSounds();
 
   React.useEffect(() => {
     let alive = true;
@@ -119,9 +117,20 @@ export function NotificationsSettings() {
     }
   }
 
+  /** One sound key, saved at once — the personal pattern, not the store Save button. */
+  async function saveSoundChoice(key, value) {
+    setError("");
+    const ok = await sounds.saveSound(key, value);
+    if (ok) setNotice(t("notif.saved"));
+    else setError(t("notif.sound.saveFailed"));
+  }
+
   function fireTestNotification(channel) {
     const content = testNotificationContent(channel);
-    playTone(soundChoices[channel === "ms" ? "ms" : "wa"] || SOUND_DEFAULTS.wa);
+    // The test plays the channel's CURRENT tone — the saved server choice,
+    // not a device-local one.
+    const source = channel === "ms" ? "messenger" : "whatsapp";
+    sounds.preview(sounds.prefs[source]);
     setDemo({ channel, ...content });
     try {
       if (
@@ -333,11 +342,8 @@ export function NotificationsSettings() {
       <div className="mb-2 mt-6 text-[13px] font-semibold">{t("rd.notif.sounds.title")}</div>
       <div data-testid="rd-sound-picker">
         <NotificationSoundPicker
-          choices={soundChoices}
-          onChoiceChange={(group, toneId) => {
-            setSoundChoices((prev) => ({ ...prev, [group]: toneId }));
-            setNotice(t("notif.saved"));
-          }}
+          choices={sounds.prefs}
+          onChoiceChange={(channel, toneId) => void saveSoundChoice(SOUND_KEYS[channel], toneId)}
         />
       </div>
 

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Failing-first: the redesign notifications page (التنبيهات).
  *
@@ -11,17 +12,52 @@
  *   toggle: none of those has a backend key, and a client-only toggle would
  *   be a dead control.
  * - Quiet hours from–to via PUT /users/me/notification-preferences.
- * - The per-channel sound picker (its own component) + test buttons that
- *   show a real notification.
+ * - The per-channel sound picker (its own component, the REAL one — not a
+ *   stub) + test buttons that show a real notification.
+ * - The sound picker is server-backed: the saved `notifications.sound.*`
+ *   choice loads from the server per channel, and picking a tone saves it
+ *   with a single-key PUT (user scope) — no localStorage anywhere.
  */
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, test, vi, beforeEach } from "vitest";
+import { describe, expect, test, vi, beforeEach, afterEach } from "vitest";
+import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { I18nProvider } from "@/lib/i18n";
 import NotificationsSettings, { saveNotificationPref } from "./NotificationsSettings";
 
+const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }));
+vi.mock("@/lib/api", () => ({ api: apiMock }));
+vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ user: { id: "u-1" } }) }));
+vi.mock("./useRegistryAutosave", () => ({
+  useRegistryAutosave: () => registryState,
+}));
+vi.mock("@/components/settings/SettingsAccessContext", () => ({
+  useSettingsAccess: () => ({ canWrite }),
+}));
+
 let registryState;
+let settingsState;
 let canWrite = true;
+vi.mock("@/components/settings/useSettings", () => ({
+  useSettings: () => settingsState,
+}));
+
+const FAKE_TONES = [
+  { id: "whatsapp-bubble", channel: "whatsapp", name_ar: "فقاعة", name_en: "Bubble", default: true, file: "whatsapp-bubble.mp3", duration_s: 0.5, licence: "", source: "" },
+  { id: "whatsapp-note", channel: "whatsapp", name_ar: "نغمة", name_en: "Note", default: false, file: "whatsapp-note.mp3", duration_s: 0.7, licence: "", source: "" },
+  { id: "messenger-ding", channel: "messenger", name_ar: "رنة", name_en: "Ding", default: true, file: "messenger-ding.mp3", duration_s: 0.6, licence: "", source: "" },
+  { id: "messenger-soft-ding", channel: "messenger", name_ar: "رنة هادئة", name_en: "Soft ding", default: false, file: "messenger-soft-ding.mp3", duration_s: 0.4, licence: "", source: "" },
+  { id: "instagram-ping", channel: "instagram", name_ar: "رنين", name_en: "Ping", default: true, file: "instagram-ping.mp3", duration_s: 0.5, licence: "", source: "" },
+  { id: "instagram-soft-pop", channel: "instagram", name_ar: "نقرة هادئة", name_en: "Soft pop", default: false, file: "instagram-soft-pop.mp3", duration_s: 0.4, licence: "", source: "" },
+  { id: "shared-quiet-chime", channel: "shared", name_ar: "رنين هادئ", name_en: "Quiet chime", default: false, file: "shared-quiet-chime.mp3", duration_s: 0.8, licence: "", source: "" },
+];
+vi.mock("@/lib/soundAssets", () => ({
+  loadSoundLibrary: () => ({
+    tones: FAKE_TONES,
+    urlForTone: (tone) => `https://cdn.test/${tone.id}.mp3`,
+  }),
+}));
+
 let prefState = {
   channels: [
     { channel: "in_app", enabled: true, locked: true },
@@ -32,26 +68,6 @@ let prefState = {
   workspace: {},
   timezone: "Africa/Cairo",
 };
-
-vi.mock("@/lib/api", () => ({
-  api: vi.fn((path) => {
-    if (path === "/users/me/notification-preferences") return Promise.resolve(prefState);
-    return Promise.resolve(null);
-  }),
-}));
-vi.mock("./useRegistryAutosave", () => ({
-  useRegistryAutosave: () => registryState,
-}));
-vi.mock("@/components/settings/SettingsAccessContext", () => ({
-  useSettingsAccess: () => ({ canWrite }),
-}));
-vi.mock("./NotificationSoundPicker", async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    default: (_props) => <div data-testid="rd-sound-picker">sound picker</div>,
-  };
-});
 
 function baseRegistryState(values) {
   return {
@@ -65,8 +81,47 @@ function baseRegistryState(values) {
   };
 }
 
+function soundValues(over = {}) {
+  return {
+    "notifications.sound.whatsapp": "whatsapp-bubble",
+    "notifications.sound.messenger": "messenger-ding",
+    "notifications.sound.instagram": "instagram-ping",
+    "notifications.sound.enabled": true,
+    "notifications.sound.repeat_urgent": false,
+    ...over,
+  };
+}
+
+function baseSettingsState(values) {
+  return {
+    defs: [],
+    values,
+    sources: {},
+    setValue: vi.fn(),
+    save: vi.fn(),
+    reload: vi.fn(),
+    saving: false,
+    loading: false,
+    error: "",
+    notice: "",
+  };
+}
+
+let audioMade;
+class FakeAudio {
+  constructor(src) { this.src = src; audioMade.push(this); }
+  play() { this.played = true; return Promise.resolve(); }
+}
+
 beforeEach(() => {
+  audioMade = [];
+  globalThis.Audio = FakeAudio;
   canWrite = true;
+  apiMock.mockReset();
+  apiMock.mockImplementation(async (path) => {
+    if (path === "/users/me/notification-preferences") return prefState;
+    return null;
+  });
   registryState = baseRegistryState({
     "notifications.email_enabled": true,
     "notifications.push_enabled": true,
@@ -75,10 +130,23 @@ beforeEach(() => {
     "notifications.digest_mode": "realtime",
     "inventory.low_stock_threshold": 3,
   });
+  settingsState = baseSettingsState(soundValues());
 });
 
-const render = () =>
+afterEach(() => {
+  delete globalThis.Audio;
+  cleanup();
+});
+
+const renderHtml = () =>
   renderToStaticMarkup(
+    <I18nProvider>
+      <NotificationsSettings />
+    </I18nProvider>
+  );
+
+const renderPage = () =>
+  render(
     <I18nProvider>
       <NotificationsSettings />
     </I18nProvider>
@@ -86,38 +154,89 @@ const render = () =>
 
 describe("NotificationsSettings (redesign)", () => {
   test("renders the real event toggles: new WhatsApp order + low-stock", () => {
-    const html = render();
+    const html = renderHtml();
     expect(html).toContain('data-testid="rd-notif-order_received"');
     expect(html).toContain('data-testid="rd-notif-low_stock"');
     expect(html).toContain('data-testid="rd-low-stock-threshold"');
   });
 
   test("renders digest mode and quiet hours from–to", () => {
-    const html = render();
+    const html = renderHtml();
     expect(html).toContain('data-testid="rd-notif-digest"');
     expect(html).toContain('data-testid="rd-quiet-start"');
     expect(html).toContain('data-testid="rd-quiet-end"');
   });
 
   test("renders the personal channels with in-app locked, and the sound picker", () => {
-    const html = render();
+    const html = renderHtml();
     expect(html).toContain('data-testid="rd-notif-email"');
     expect(html).toContain('data-testid="rd-notif-push"');
     expect(html).toContain('data-testid="rd-sound-picker"');
   });
 
   test("renders the test-notification buttons", () => {
-    const html = render();
+    const html = renderHtml();
     expect(html).toContain('data-testid="rd-test-notif-wa"');
     expect(html).toContain('data-testid="rd-test-notif-ms"');
   });
 
   test("NO pause-all and NO invented event toggles (no backend for them)", () => {
-    const html = render();
+    const html = renderHtml();
     expect(html).not.toContain('data-testid="rd-pause-all"');
     expect(html).not.toContain('data-testid="rd-notif-new_message"');
     expect(html).not.toContain('data-testid="rd-notif-big_return"');
     expect(html).not.toContain('data-testid="rd-notif-eod_summary"');
+  });
+});
+
+describe("the sound picker on the page (server-backed)", () => {
+  test("(a) the saved server choice loads per channel", async () => {
+    settingsState = baseSettingsState(
+      soundValues({ "notifications.sound.whatsapp": "whatsapp-note" })
+    );
+    renderPage();
+    await waitFor(() =>
+      expect(screen.getByTestId("sound-choice-whatsapp-whatsapp-note").checked).toBe(true)
+    );
+    expect(screen.getByTestId("sound-choice-whatsapp-whatsapp-bubble").checked).toBe(false);
+    expect(screen.getByTestId("sound-choice-messenger-messenger-ding").checked).toBe(true);
+    expect(screen.getByTestId("sound-choice-instagram-instagram-ping").checked).toBe(true);
+  });
+
+  test("(d) each channel's default is pre-selected when nothing is saved", async () => {
+    settingsState = baseSettingsState({});
+    renderPage();
+    await waitFor(() =>
+      expect(screen.getByTestId("sound-choice-whatsapp-whatsapp-bubble").checked).toBe(true)
+    );
+    expect(screen.getByTestId("sound-choice-messenger-messenger-ding").checked).toBe(true);
+    expect(screen.getByTestId("sound-choice-instagram-instagram-ping").checked).toBe(true);
+  });
+
+  test("(b) picking a tone saves it to the server with a single-key PUT, user scope", async () => {
+    renderPage();
+    fireEvent.click(screen.getByTestId("sound-choice-messenger-messenger-soft-ding"));
+    await waitFor(() =>
+      expect(apiMock).toHaveBeenCalledWith("/settings/notifications.sound.messenger", {
+        method: "PUT",
+        body: { value: "messenger-soft-ding", scope: "user", scope_id: "u-1" },
+      })
+    );
+    // …and the tap previews the real tone file in place.
+    expect(audioMade).toHaveLength(1);
+    expect(audioMade[0].src).toBe("https://cdn.test/messenger-soft-ding.mp3");
+  });
+
+  test("the choice is never written to localStorage", async () => {
+    renderPage();
+    fireEvent.click(screen.getByTestId("sound-choice-whatsapp-whatsapp-note"));
+    await waitFor(() =>
+      expect(apiMock).toHaveBeenCalledWith(
+        "/settings/notifications.sound.whatsapp",
+        expect.objectContaining({ method: "PUT" })
+      )
+    );
+    expect(window.localStorage.getItem("fihrist:notif-sounds")).toBeNull();
   });
 });
 

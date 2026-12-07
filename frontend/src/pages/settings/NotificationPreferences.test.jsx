@@ -36,9 +36,6 @@ vi.mock("@/components/settings/useSettings", () => ({
 vi.mock("@/components/settings/SettingsAccessContext", () => ({
   useSettingsAccess: () => ({ canWrite }),
 }));
-// The sound section reads the person's own sound choices through the sound
-// hook, which needs the signed-in user for the user-scoped settings read.
-vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ user: { id: "u-1" } }) }));
 
 function baseStoreState(values) {
   return {

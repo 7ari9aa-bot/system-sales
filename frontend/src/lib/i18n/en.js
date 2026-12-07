@@ -2472,6 +2472,7 @@ export default {
   "rd.notif.masters.push": "Browser notifications",
   "rd.notif.masters.push.desc": "Instant notifications in the browser.",
   "rd.notif.sounds.title": "Notification sounds",
+  "rd.notif.sounds.note": "These are FIHRIST's own tones, and each channel's default is that channel's own default.",
   "rd.notif.quiet.title": "Quiet hours",
   "rd.notif.test.wa": "Test WhatsApp sound",
   "rd.notif.test.ms": "Test Messenger sound",
