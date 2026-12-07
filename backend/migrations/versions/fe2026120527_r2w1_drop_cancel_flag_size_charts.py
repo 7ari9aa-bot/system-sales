@@ -1,7 +1,7 @@
 """Round 2 (W1): drop the dead subscription flag; size charts become managed rows.
 
 Revision ID: fe2026120527
-Revises: fe2026120526
+Revises: fe2026120529
 Create Date: 2026-12-06
 
 Two unrelated changes in one migration because W1 is the only worker allowed
@@ -35,7 +35,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "fe2026120527"
-down_revision: str | None = "fe2026120526"
+down_revision: str | None = "fe2026120529"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
