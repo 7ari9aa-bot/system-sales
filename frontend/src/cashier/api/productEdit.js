@@ -3,24 +3,37 @@
 
 import { toWire } from "./money";
 import { materialText } from "@/cashier/lib/material";
-import { optionAxis } from "./catalogAdapter";
+import { optionAxis3 } from "./catalogAdapter";
 
 const text = (v) => String(v ?? "").trim();
 
 /**
- * The `option_values` a row now carries, or null when neither colour nor size changed.
- * Only the changed key is written, and the untouched one is kept, so changing a size never wipes the colour.
+ * The `option_values` a row now carries, or null when nothing changed.
+ * Only the changed key is written, and the untouched ones are kept, so
+ * changing a size never wipes the colour — and changing the third axis
+ * (G12) never wipes either. The third axis rides under the merchant's own
+ * key (e.g. "الطول"); when the axis itself is renamed, the old key is
+ * dropped by writing the new one — the backend reads whatever is neither
+ * size nor colour as the third axis.
  */
 function optionPatch(row, old) {
   const nextColor = text(row.color);
   const nextSize = text(row.size);
+  const nextThird = text(row.third);
+  const nextAxis = text(row.thirdAxis);
+  const oldThird = text(old.third);
+  const oldAxis = text(old.thirdAxis);
   const colorChanged = nextColor !== text(old.color);
   const sizeChanged = nextSize !== text(old.size);
-  if (!colorChanged && !sizeChanged) return null;
-  return {
+  const thirdChanged = nextThird !== oldThird || nextAxis !== oldAxis;
+  if (!colorChanged && !sizeChanged && !thirdChanged) return null;
+  const patch = {
     ...(colorChanged ? { color: nextColor } : { color: text(old.color) }),
     ...(sizeChanged ? { size: nextSize } : { size: text(old.size) }),
   };
+  if (nextAxis && nextThird) patch[nextAxis] = nextThird;
+  else if (oldAxis && oldThird) patch[oldAxis] = oldThird;
+  return patch;
 }
 
 /** A backend product (with its variants and barcodes) as the editor form's `product`. */
@@ -33,7 +46,7 @@ export function productToForm(
   const variants = (product.variants ?? []).map((v) => ({
     id: v.id,
     sku: v.sku ?? "",
-    ...optionAxis(v.option_values),
+    ...optionAxis3(v.option_values),
     sellPrice: v.price == null ? "" : String(v.price),
     barcode: identifiersByVariant[v.id] ?? "",
     // The stored code's own id, so correcting it can replace that row instead of piling a second one on.
@@ -46,6 +59,9 @@ export function productToForm(
   const uniq = (xs) => [...new Set(xs.filter(Boolean))];
   const firstCost = variants.find((v) => v.unitCost !== "")?.unitCost;
   const cost = firstCost ?? (product.unit_cost != null ? String(product.unit_cost) : (product.unitCost ?? ""));
+  // The third axis (G12) is one name for the whole product; its values are
+  // the distinct thirds of its variants.
+  const thirdAxis = variants.find((v) => v.thirdAxis)?.thirdAxis ?? "";
   return {
     id: product.id,
     name: product.title ?? "",
@@ -60,6 +76,8 @@ export function productToForm(
     sku: variants[0]?.sku ?? "",
     colors: uniq(variants.map((v) => v.color)),
     sizes: uniq(variants.map((v) => v.size)),
+    thirdAxis,
+    thirds: uniq(variants.map((v) => v.third)),
     variants,
     images: product.images ?? [],
   };

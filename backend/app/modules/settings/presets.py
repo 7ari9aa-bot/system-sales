@@ -130,14 +130,14 @@ _PRESET_DEFS: dict[str, PresetDef] = {
     # apparel vertical alone never applies it, so a shop that already chose apparel keeps working
     # as it does. Everything here is a value for a switch that already exists.
     #
-    # This preset is STANDALONE on purpose: it lists only the nine keys that differ from the
+    # This preset is STANDALONE on purpose: it lists only the eight keys that differ from the
     # registry defaults. It used to extend physical_retail, which made the merged preset thirty
     # keys — but twenty-one of them pinned the platform default exactly, so they wrote rows
     # that changed nothing and the owner was told "30 settings" for nine real changes. A fresh
-    # shop that applies these nine ends up with exactly the same effective settings as one
+    # shop that applies these eight ends up with exactly the same effective settings as one
     # that applied the old thirty (pinned by test_apparel_ground_shop_preset.py). The last
-    # three hide the screens a one-store, walk-in-only shop does not use (transfers between
-    # warehouses, online stock allocation, units of measure); they hide only, and the owner
+    # two hide the screens a one-store, walk-in-only shop does not use (transfers between
+    # warehouses, online stock allocation); they hide only, and the owner
     # can turn any back on.
     "apparel_ground_shop": PresetDef(
         name="apparel_ground_shop",

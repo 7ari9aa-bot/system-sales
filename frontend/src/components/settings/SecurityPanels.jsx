@@ -20,7 +20,7 @@ import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { SettingCard } from "@/components/settings/SettingsShell";
 import { Badge } from "@/components/dashboard/ui";
-import { Button } from "@/components/ui/button";
+import { Field, SettingsButton, SettingsNotice, SettingsTextInput } from "@/components/settings/ui";
 
 function useJson(path) {
   const [state, setState] = React.useState({ loading: true, data: null, error: "" });
@@ -81,8 +81,6 @@ export function humaniseSeconds(seconds) {
 
 export function SecurityPosturePanel() {
   const t = useT();
-  const { lang } = useI18n();
-  const isAr = lang === "ar";
   const state = useJson("/settings/security-posture");
   const body = state.data || {};
 
@@ -97,12 +95,8 @@ export function SecurityPosturePanel() {
         label={t("settings.security.posture.strongPasswords")}
         value={
           body?.password_policy?.require_strong_passwords
-            ? isAr
-              ? "مفعّل"
-              : "On"
-            : isAr
-              ? "متوقف"
-              : "Off"
+            ? t("settings.security.posture.on")
+            : t("settings.security.posture.off")
         }
       />
       <Row
@@ -117,32 +111,24 @@ export function SecurityPosturePanel() {
         label={t("settings.security.posture.allowlist")}
         value={
           body?.ip_allowlist?.configured
-            ? isAr
-              ? `${body.ip_allowlist.entries} عنوان`
-              : `${body.ip_allowlist.entries} entries`
-            : isAr
-              ? "مفتوح للجميع"
-              : "Open to all"
+            ? t("settings.security.posture.entries", { count: body.ip_allowlist.entries })
+            : t("settings.security.posture.openToAll")
         }
       />
       <Row
         label={t("settings.security.posture.auditRetention")}
         value={
           Number(body?.audit?.retention_days) === 0
-            ? isAr
-              ? "بدون حذف"
-              : "Kept forever"
-            : `${body?.audit?.retention_days ?? "—"} ${isAr ? "يوم" : "days"}`
+            ? t("settings.security.posture.forever")
+            : t("settings.security.posture.days", { count: body?.audit?.retention_days ?? "—" })
         }
       />
       <Row
         label={t("settings.security.posture.keyRotation")}
         value={
           Number(body?.api_keys?.rotation_days) === 0
-            ? isAr
-              ? "بدون تدوير إلزامي"
-              : "No forced rotation"
-            : `${body?.api_keys?.rotation_days ?? "—"} ${isAr ? "يوم" : "days"}`
+            ? t("settings.security.posture.noRotation")
+            : t("settings.security.posture.days", { count: body?.api_keys?.rotation_days ?? "—" })
         }
         last
       />
@@ -206,8 +192,6 @@ export function SensitiveSettingsPanel() {
 /** Tenant-wide snapshot restore. It already exists; the page only makes it reachable. */
 export function SettingsRestorePanel() {
   const t = useT();
-  const { lang } = useI18n();
-  const isAr = lang === "ar";
   const [when, setWhen] = React.useState("");
   const [reason, setReason] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -222,7 +206,7 @@ export function SettingsRestorePanel() {
       const body = { snapshot_before: new Date(when).toISOString(), reason: reason || null };
       setResult(await api("/settings/restore", { method: "POST", body }));
     } catch (e) {
-      setError(e?.message || (isAr ? "تعذر تنفيذ الاسترجاع" : "Could not run the restore"));
+      setError(e?.message || t("settings.security.restore.failed"));
     } finally {
       setBusy(false);
     }
@@ -234,42 +218,34 @@ export function SettingsRestorePanel() {
       desc={t("settings.security.restore.desc")}
     >
       <div className="space-y-3">
-        <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-[12px]">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
-          <span>{t("settings.security.restore.warning")}</span>
-        </div>
-        <label className="block text-[12.5px]">
-          <span className="mb-1 block text-muted-foreground">
-            {t("settings.security.restore.when")}
+        <SettingsNotice tone="warning">
+          <span className="flex items-start gap-2">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{t("settings.security.restore.warning")}</span>
           </span>
-          <input
+        </SettingsNotice>
+        <Field label={t("settings.security.restore.when")}>
+          <SettingsTextInput
+            width="full"
             type="datetime-local"
             value={when}
             onChange={(e) => setWhen(e.target.value)}
-            className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-[13px]"
           />
-        </label>
-        <label className="block text-[12.5px]">
-          <span className="mb-1 block text-muted-foreground">
-            {t("settings.security.restore.reason")}
-          </span>
-          <input
+        </Field>
+        <Field label={t("settings.security.restore.reason")}>
+          <SettingsTextInput
+            width="full"
             type="text"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             maxLength={200}
-            className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-[13px]"
           />
-        </label>
-        <Button size="sm" onClick={submit} disabled={!when || busy}>
+        </Field>
+        <SettingsButton variant="primary" size="sm" onClick={submit} disabled={!when || busy}>
           <RotateCcw className="h-3.5 w-3.5" />
           {busy ? "…" : t("settings.security.restore.action")}
-        </Button>
-        {error && (
-          <p role="alert" className="text-[12.5px] text-destructive">
-            {error}
-          </p>
-        )}
+        </SettingsButton>
+        {error && <SettingsNotice tone="error">{error}</SettingsNotice>}
         {result && (
           <p className="text-[12.5px] text-muted-foreground">
             {t("settings.security.restore.done")}{" "}

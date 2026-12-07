@@ -14,19 +14,23 @@
  * only for a row nothing points at.
  */
 import React from "react";
-import { Check, Loader2, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
-import { useI18n, useT } from "@/lib/i18n";
+import { Loader2, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
+import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { SettingCard } from "@/components/settings/SettingsShell";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import {
+  SettingsButton,
+  SettingsNotice,
+  SettingsTextInput,
+} from "@/components/settings/ui";
 import { Badge } from "@/components/dashboard/ui";
 
 const EMPTY_SET = { name: "", sizes: "" };
 
 /** One managed list — seasons or collections — edited a row at a time (G13, phase 6).
  * Each row is its own API call, so a rename never rewrites the other rows. */
-function ManagedListCard({ kind, title, desc, emptyText, rows, setRows, isAr }) {
+function ManagedListCard({ kind, title, desc, emptyText, rows, setRows }) {
+  const t = useT();
   const [newName, setNewName] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
@@ -92,15 +96,15 @@ function ManagedListCard({ kind, title, desc, emptyText, rows, setRows, isAr }) 
   return (
     <SettingCard title={title} desc={desc}>
       {rows.length === 0 && (
-        <p className="py-2 text-[13px] text-muted-foreground">{emptyText}</p>
+        <p className="py-2 text-[13px] text-[var(--st-text-muted)]">{emptyText}</p>
       )}
       <div className="space-y-2">
         {rows.map((row) => (
           <div key={row.id} className="flex flex-wrap items-center gap-2">
-            <Input
-              className="w-40"
+            <SettingsTextInput
+              width="sm"
               value={row.name}
-              aria-label={isAr ? "الاسم" : "Name"}
+              aria-label={t("settings.catalog.options.managed.nameLabel")}
               onChange={(e) =>
                 setRows((cur) =>
                   cur.map((r) => (r.id === row.id ? { ...r, name: e.target.value } : r)),
@@ -111,53 +115,51 @@ function ManagedListCard({ kind, title, desc, emptyText, rows, setRows, isAr }) 
                 if (e.key === "Enter") e.target.blur();
               }}
             />
-            <Button
+            <SettingsButton
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={() => toggleActive(row)}
             >
               {row.is_active
-                ? isAr
-                  ? "إيقاف"
-                  : "Retire"
-                : isAr
-                  ? "إعادة"
-                  : "Restore"}
-            </Button>
-            <Button
+                ? t("settings.catalog.options.managed.retire")
+                : t("settings.catalog.options.managed.restore")}
+            </SettingsButton>
+            <SettingsButton
               type="button"
               variant="ghost"
               size="sm"
-              aria-label={isAr ? "حذف" : "Delete"}
+              aria-label={t("settings.catalog.options.managed.delete")}
               onClick={() => remove(row)}
             >
               <Trash2 className="h-4 w-4" />
-            </Button>
-            {!row.is_active && <Badge tone="muted">{isAr ? "متوقف" : "Retired"}</Badge>}
+            </SettingsButton>
+            {!row.is_active && (
+              <Badge tone="muted">{t("settings.catalog.options.managed.retired")}</Badge>
+            )}
           </div>
         ))}
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Input
-          className="w-40"
+        <SettingsTextInput
+          width="sm"
           value={newName}
-          aria-label={isAr ? "اسم جديد" : "New name"}
-          placeholder={isAr ? "اسم جديد" : "New name"}
+          aria-label={t("settings.catalog.options.managed.newName")}
+          placeholder={t("settings.catalog.options.managed.newName")}
           onChange={(e) => setNewName(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") add();
           }}
         />
-        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={add}>
+        <SettingsButton type="button" variant="secondary" size="sm" disabled={busy} onClick={add}>
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-          <span className="ms-1.5">{isAr ? "إضافة" : "Add"}</span>
-        </Button>
+          <span className="ms-1.5">{t("settings.catalog.options.managed.add")}</span>
+        </SettingsButton>
       </div>
       {error && (
-        <p role="alert" className="mt-2 text-[12.5px] text-destructive">
+        <SettingsNotice tone="error" className="mt-2">
           {error}
-        </p>
+        </SettingsNotice>
       )}
     </SettingCard>
   );
@@ -165,8 +167,6 @@ function ManagedListCard({ kind, title, desc, emptyText, rows, setRows, isAr }) 
 
 export default function ApparelOptionsPanel() {
   const t = useT();
-  const { lang } = useI18n();
-  const isAr = lang === "ar";
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState("");
   const [notice, setNotice] = React.useState("");
@@ -273,7 +273,7 @@ export default function ApparelOptionsPanel() {
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 py-6 text-[13px] text-muted-foreground">
+      <div className="flex items-center gap-2 py-6 text-[13px] text-[var(--st-text-muted)]">
         <Loader2 className="h-4 w-4 animate-spin" /> {t("settings.catalog.options.loading")}
       </div>
     );
@@ -281,16 +281,14 @@ export default function ApparelOptionsPanel() {
 
   return (
     <>
-      {/* G12, phase 6: a variant has exactly two axes — size × colour. A third axis
-          (fit, length, …) is not built, and the product form cannot invent one: the
-          matrix, the SKU and the stock counts all assume two. This note states the
-          limit where the owner edits the axes, instead of letting them discover it
-          in the product form. */}
-      <SettingCard title={isAr ? "محورا التركيبة" : "Variant axes"}>
-        <p className="py-1 text-[13px] text-muted-foreground">
-          {isAr
-            ? "كل تركيبة (variant) لها محوران فقط: المقاس × اللون. لا يوجد محور ثالث — لو منتجك يحتاج تمييزًا إضافيًا (مثل القَصّة)، سجّله كمنتج منفصل أو ضمن اسم المقاس."
-            : "Every variant has exactly two axes: size × colour. There is no third axis — if a product needs a further distinction (such as fit), record it as a separate product or inside the size name."}
+      {/* G12, round 2: a variant has three axes — size × colour × a third the
+          merchant names (length, fit, pack) — capped at 500 combinations per
+          product by the intake endpoint. The note states the limit where the
+          owner edits the axes, instead of letting them discover it in the
+          product form. */}
+      <SettingCard title={t("settings.catalog.options.axes.title")}>
+        <p className="py-1 text-[13px] text-[var(--st-text-muted)]">
+          {t("settings.catalog.options.axes.desc")}
         </p>
       </SettingCard>
 
@@ -299,21 +297,22 @@ export default function ApparelOptionsPanel() {
         desc={t("settings.catalog.options.sizes.desc")}
       >
         {sets.length === 0 && (
-          <p className="py-2 text-[13px] text-muted-foreground">
+          <p className="py-2 text-[13px] text-[var(--st-text-muted)]">
             {t("settings.catalog.options.sizes.empty")}
           </p>
         )}
         <div className="space-y-2">
           {sets.map((s, i) => (
             <div key={i} className="flex flex-wrap items-center gap-2">
-              <Input
-                className="w-40"
+              <SettingsTextInput
+                width="sm"
                 value={s.name}
                 aria-label={t("settings.catalog.options.setName")}
                 placeholder={t("settings.catalog.options.setName")}
                 onChange={(e) => patchSet(i, { name: e.target.value })}
               />
-              <Input
+              <SettingsTextInput
+                width="full"
                 className="min-w-48 flex-1"
                 dir="ltr"
                 value={s.sizes}
@@ -321,7 +320,7 @@ export default function ApparelOptionsPanel() {
                 placeholder="S, M, L, XL"
                 onChange={(e) => patchSet(i, { sizes: e.target.value })}
               />
-              <Button
+              <SettingsButton
                 type="button"
                 variant="ghost"
                 size="sm"
@@ -329,24 +328,24 @@ export default function ApparelOptionsPanel() {
                 onClick={() => setSets((cur) => cur.filter((_, idx) => idx !== i))}
               >
                 <Trash2 className="h-4 w-4" />
-              </Button>
+              </SettingsButton>
             </div>
           ))}
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <Button
+          <SettingsButton
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
             onClick={() => setSets((cur) => [...cur, { ...EMPTY_SET }])}
           >
             <Plus className="h-4 w-4" />
             <span className="ms-1.5">{t("settings.catalog.options.addSet")}</span>
-          </Button>
-          <Button type="button" size="sm" disabled={saving} onClick={saveSizeSets}>
+          </SettingsButton>
+          <SettingsButton type="button" size="sm" disabled={saving} onClick={saveSizeSets}>
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
             <span className="ms-1.5">{t("policies.save")}</span>
-          </Button>
+          </SettingsButton>
         </div>
       </SettingCard>
 
@@ -355,29 +354,29 @@ export default function ApparelOptionsPanel() {
         desc={t("settings.catalog.options.colours.desc")}
       >
         {colours.length === 0 && (
-          <p className="py-2 text-[13px] text-muted-foreground">
+          <p className="py-2 text-[13px] text-[var(--st-text-muted)]">
             {t("settings.catalog.options.colours.empty")}
           </p>
         )}
         <div className="space-y-2">
           {colours.map((c, i) => (
             <div key={i} className="flex flex-wrap items-center gap-2">
-              <Input
-                className="w-40"
+              <SettingsTextInput
+                width="sm"
                 value={c.name}
                 aria-label={t("settings.catalog.options.colourName")}
                 placeholder={t("settings.catalog.options.colourName")}
                 onChange={(e) => patchColour(i, { name: e.target.value })}
               />
-              <Input
-                className="w-28"
+              <SettingsTextInput
+                width="sm"
                 dir="ltr"
                 value={c.hex}
                 aria-label={t("settings.catalog.options.colourHex")}
                 placeholder="#ffffff"
                 onChange={(e) => patchColour(i, { hex: e.target.value })}
               />
-              <Button
+              <SettingsButton
                 type="button"
                 variant="ghost"
                 size="sm"
@@ -385,72 +384,60 @@ export default function ApparelOptionsPanel() {
                 onClick={() => setColours((cur) => cur.filter((_, idx) => idx !== i))}
               >
                 <Trash2 className="h-4 w-4" />
-              </Button>
+              </SettingsButton>
             </div>
           ))}
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <Button
+          <SettingsButton
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
             onClick={() => setColours((cur) => [...cur, { name: "", hex: "" }])}
           >
             <Plus className="h-4 w-4" />
             <span className="ms-1.5">{t("settings.catalog.options.addColour")}</span>
-          </Button>
-          <Button type="button" size="sm" disabled={saving} onClick={saveColours}>
+          </SettingsButton>
+          <SettingsButton type="button" size="sm" disabled={saving} onClick={saveColours}>
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
             <span className="ms-1.5">{t("policies.save")}</span>
-          </Button>
+          </SettingsButton>
           {customised && (
-            <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={resetAll}>
+            <SettingsButton type="button" variant="ghost" size="sm" disabled={saving} onClick={resetAll}>
               <RotateCcw className="h-4 w-4" />
               <span className="ms-1.5">{t("settings.catalog.options.resetAction")}</span>
-            </Button>
+            </SettingsButton>
           )}
           {!customised && <Badge tone="muted">{t("settings.catalog.options.builtIn")}</Badge>}
         </div>
         {notice && (
-          <p className="mt-2 flex items-center gap-1 text-[12.5px] text-emerald-600">
-            <Check className="h-3.5 w-3.5" /> {notice}
-          </p>
+          <SettingsNotice tone="success" className="mt-2">
+            {notice}
+          </SettingsNotice>
         )}
         {error && (
-          <p role="alert" className="mt-2 text-[12.5px] text-destructive">
+          <SettingsNotice tone="error" className="mt-2">
             {error}
-          </p>
+          </SettingsNotice>
         )}
       </SettingCard>
 
       <ManagedListCard
         kind="season"
-        title={isAr ? "المواسم" : "Seasons"}
-        desc={
-          isAr
-            ? "قائمة واحدة لكل موسم (مثل SS26) يختار منها نموذج المنتج بدل كتابة نص حر — فلا يظهر نفس الموسم بثلاث طرق كتابة مختلفة."
-            : "One entry per season (such as SS26) that the product form offers instead of free text — so the same season never appears spelled three ways."
-        }
-        emptyText={isAr ? "لا مواسم بعد — أضف أول موسم." : "No seasons yet — add the first one."}
+        title={t("settings.catalog.options.seasons.title")}
+        desc={t("settings.catalog.options.seasons.desc")}
+        emptyText={t("settings.catalog.options.seasons.empty")}
         rows={seasons}
         setRows={setSeasons}
-        isAr={isAr}
       />
 
       <ManagedListCard
         kind="collection"
-        title={isAr ? "المجموعات" : "Collections"}
-        desc={
-          isAr
-            ? "قائمة واحدة لكل مجموعة (مثل رمضان) يختار منها نموذج المنتج بدل كتابة نص حر."
-            : "One entry per collection (such as Ramadan) that the product form offers instead of free text."
-        }
-        emptyText={
-          isAr ? "لا مجموعات بعد — أضف أول مجموعة." : "No collections yet — add the first one."
-        }
+        title={t("settings.catalog.options.collections.title")}
+        desc={t("settings.catalog.options.collections.desc")}
+        emptyText={t("settings.catalog.options.collections.empty")}
         rows={collections}
         setRows={setCollections}
-        isAr={isAr}
       />
     </>
   );

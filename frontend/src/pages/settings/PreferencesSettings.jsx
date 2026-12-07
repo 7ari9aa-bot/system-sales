@@ -4,6 +4,7 @@ import { useT, useI18n } from "@/lib/i18n";
 import { useTheme } from "@/lib/themeContext";
 import { api } from "@/lib/api";
 import SettingsShell, { SettingCard, SettingRow } from "@/components/settings/SettingsShell";
+import { SettingsNotice } from "@/components/settings/ui";
 
 /** How the product looks and reads to this person, wherever they sign in.
 
@@ -66,7 +67,7 @@ function Choice({ options, value, onChange, label, testid, disabled }) {
     <div
       role="radiogroup"
       aria-label={label}
-      className="inline-flex rounded-md border border-border p-0.5"
+      className="inline-flex rounded-[var(--st-radius-control,8px)] border border-[var(--st-border)] bg-[var(--st-surface)] p-0.5"
       data-testid={testid}
     >
       {options.map((option) => (
@@ -79,8 +80,8 @@ function Choice({ options, value, onChange, label, testid, disabled }) {
           onClick={() => onChange(option.value)}
           className={`h-8 rounded px-3 text-[13px] font-medium transition-colors disabled:opacity-50 ${
             value === option.value
-              ? "bg-primary text-primary-foreground"
-              : "text-muted-foreground hover:text-foreground"
+              ? "bg-[var(--st-accent)] text-[var(--st-accent-contrast)]"
+              : "text-[var(--st-text-muted)] hover:text-[var(--st-text)]"
           }`}
         >
           {option.label}
@@ -176,7 +177,7 @@ export default function PreferencesSettings() {
                 data-testid="prefs-timezone"
                 aria-label={t("prefs.timezone")}
                 dir="ltr"
-                className="h-9 max-w-[16rem] rounded-md border border-border bg-card px-2 text-[12.5px]"
+                className="h-9 max-w-[16rem] rounded-[var(--st-radius-control,8px)] border border-[var(--st-border-strong)] bg-[var(--st-surface)] px-2 text-[12.5px] text-[var(--st-text)]"
               >
                 {zones.map((name) => (
                   <option key={name} value={name}>
@@ -209,7 +210,7 @@ export default function PreferencesSettings() {
               onChange={(event) => save("default_page", event.target.value)}
               data-testid="prefs-default-page"
               aria-label={t("prefs.defaultPage")}
-              className="h-9 rounded-md border border-border bg-card px-2 text-[12.5px]"
+              className="h-9 rounded-[var(--st-radius-control,8px)] border border-[var(--st-border-strong)] bg-[var(--st-surface)] px-2 text-[12.5px] text-[var(--st-text)]"
             >
               {PAGES.map((page) => (
                 <option key={page.value} value={page.value}>
@@ -229,19 +230,15 @@ export default function PreferencesSettings() {
           </p>
         )}
         {error && (
-          <div role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-[12px] text-destructive">
-            {error}
-          </div>
+          <SettingsNotice tone="error">{error}</SettingsNotice>
         )}
         {notice && !error && (
-          <div
-            role="status"
-            className="inline-flex items-center gap-2 rounded-lg bg-success/10 px-3 py-2 text-[12px] text-foreground"
-            data-testid="prefs-notice"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            {notice}
-          </div>
+          <SettingsNotice tone="success" testId="prefs-notice">
+            <span className="inline-flex items-center gap-2">
+              <Sparkles className="h-3.5 w-3.5" />
+              {notice}
+            </span>
+          </SettingsNotice>
         )}
         <p className="flex items-start gap-2 text-[11.5px] leading-relaxed text-muted-foreground">
           <MonitorSmartphone className="mt-0.5 h-3.5 w-3.5 shrink-0" />

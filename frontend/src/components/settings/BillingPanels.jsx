@@ -32,6 +32,7 @@ import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
 import Turnstile, { turnstileEnabled } from "@/components/Turnstile";
 import { Badge } from "@/components/dashboard/ui";
 import { formatDay, formatMoney, humanizeValue } from "@/components/settings/ui/humanize";
+import { Field, SettingsButton, SettingsNotice, SettingsTextInput, SettingsTextarea } from "@/components/settings/ui";
 
 function useJson(path) {
   const [state, setState] = React.useState({ loading: true, data: null, error: "" });
@@ -97,13 +98,16 @@ const STATUS_TONE = {
  * auto-charge". The old row said the latter for every trial, next to an ON
  * toggle, which is the contradiction the UX pass found.
  */
-export function renewalValue({ status, autoRenew, cancelAtPeriodEnd, t }) {
+export function renewalValue({ status, autoRenew, t }) {
   if (status === "trialing") {
     return autoRenew
       ? t("settings.billing.plan.autoRenews")
       : t("settings.billing.plan.trialNoCharge");
   }
-  if (cancelAtPeriodEnd) return t("settings.billing.plan.endsAtPeriodEnd");
+  // D17 (round 2): the dead cancel_at_period_end flag is gone — no route
+  // ever wrote it, there is no cancel flow. A subscription whose status IS
+  // canceled ends at period end; a live one follows the auto-renew toggle.
+  if (status === "canceled") return t("settings.billing.plan.endsAtPeriodEnd");
   if (status === "active" && autoRenew) return t("settings.billing.plan.autoRenews");
   return "—";
 }
@@ -177,7 +181,6 @@ export function buildPlanChangeLead({
 export function SubscriptionPanel() {
   const t = useT();
   const { lang } = useI18n();
-  const isAr = lang === "ar";
   const { user } = useAuth();
   const state = useJson("/billing/subscription");
   const body = state.data || {};
@@ -202,7 +205,7 @@ export function SubscriptionPanel() {
             label={t("settings.billing.plan.price")}
             value={
               plan
-                ? `${formatMoney(plan.price, plan.currency)} / ${plan.interval === "year" ? (isAr ? "سنة" : "year") : isAr ? "شهر" : "month"}`
+                ? `${formatMoney(plan.price, plan.currency)} / ${plan.interval === "year" ? t("settings.billing.plan.year") : t("settings.billing.plan.month")}`
                 : "—"
             }
           />
@@ -222,19 +225,19 @@ export function SubscriptionPanel() {
             }
             value={body.current_period_end ? formatDay(body.current_period_end, lang) : "—"}
           />
-          {/* The renewal row is by status, not by cancel_at_period_end alone:
-              trials never auto-renew (an expired trial locks the tenant), so
+          {/* The renewal row is by status, not by a cancel flag: trials
+              never auto-renew (an expired trial locks the tenant), so
               a trial says so plainly; a live plan auto-renews only when the
               tenant explicitly opted into billing.auto_renew — no stored
               choice reads as off, which is the same rule the trial-expiry
               sweep enforces, so the toggle below and this row can never
-              disagree about whether renewal is on. */}
+              disagree about whether renewal is on. A canceled plan ends at
+              period end (D17: the dead cancel_at_period_end flag is gone). */}
           <Row
             label={t("settings.billing.plan.renewal")}
             value={renewalValue({
               status: body.status,
               autoRenew: body.auto_renew,
-              cancelAtPeriodEnd: body.cancel_at_period_end,
               t,
             })}
             last
@@ -265,8 +268,8 @@ export function SubscriptionPanel() {
  * gate is the owner role alone, and anyone else sees why, not a dead button.
  */
 function PlanChangeRequest({ planName, user }) {
+  const t = useT();
   const { lang } = useI18n();
-  const isAr = lang === "ar";
   const { access } = useSettingsAccess();
   const [requestType, setRequestType] = React.useState("change_plan");
   const [requestedPlan, setRequestedPlan] = React.useState("");
@@ -284,9 +287,7 @@ function PlanChangeRequest({ planName, user }) {
   if (access.roleCode !== "owner") {
     return (
       <p className="mt-3 border-t border-border pt-3 text-[11.5px] leading-relaxed text-muted-foreground">
-        {isAr
-          ? "طلبات تغيير الخطة أو إلغائها للمالك فقط — دور مدير الفوترة لم يُنشأ بعد."
-          : "Plan change and cancellation requests are for the store owner only — the billing-manager role does not exist yet."}
+        {t("settings.billing.planChange.ownerOnly")}
       </p>
     );
   }
@@ -295,11 +296,11 @@ function PlanChangeRequest({ planName, user }) {
     event.preventDefault();
     setError("");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError(isAr ? "أدخل بريدًا صحيحًا." : "Enter a valid email.");
+      setError(t("settings.billing.planChange.invalidEmail"));
       return;
     }
     if (turnstileEnabled() && !captchaToken) {
-      setError(isAr ? "أكمل التحقق الأمني أولاً." : "Complete the security check first.");
+      setError(t("settings.billing.planChange.captchaRequired"));
       return;
     }
     setSending(true);
@@ -323,98 +324,77 @@ function PlanChangeRequest({ planName, user }) {
       setSent(true);
     } catch {
       setCaptchaReset((n) => n + 1);
-      setError(
-        isAr ? "تعذّر إرسال الطلب. حاول مرة أخرى." : "Could not send the request. Try again."
-      );
+      setError(t("settings.billing.planChange.sendFailed"));
     } finally {
       setSending(false);
     }
   }
 
   const inputClass =
-    "mt-1 h-9 w-full rounded-lg border border-border bg-background px-3 text-[13px] text-foreground";
-  const labelClass = "block text-[12.5px] font-medium text-foreground";
+    "mt-1 h-9 w-full rounded-lg border border-[var(--st-border-strong)] bg-[var(--st-surface)] px-3 text-[13px] text-[var(--st-text)]";
 
   return (
     <div className="mt-3 border-t border-border pt-3">
       <p className="text-[13px] font-medium text-foreground">
-        {isAr ? "طلب تغيير الخطة" : "Request a plan change"}
+        {t("settings.billing.planChange.title")}
       </p>
       <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">
-        {isAr
-          ? "لا يوجد مسار دفع مضبوط في النظام بعد — تغيير الخطة أو إلغاؤها أو إضافة طريقة دفع تتم عبر فريق المبيعات. أرسل طلباً وسيردّون عليك بالبريد."
-          : "No payment path is configured yet — changing or cancelling the plan, or adding a payment method, is handled by the sales team. Send a request and they will reply by email."}
+        {t("settings.billing.planChange.desc")}
       </p>
       {sent ? (
-        <p className="mt-3 text-[13px] text-foreground">
-          {isAr
-            ? "وصل طلبك — سيتواصل معك فريق المبيعات على بريدك."
-            : "Request received — the sales team will reach out by email."}
-        </p>
+        <SettingsNotice tone="success" className="mt-3">{t("settings.billing.planChange.sent")}</SettingsNotice>
       ) : (
         <form onSubmit={handleSubmit} className="mt-3 space-y-3">
-          <label className={labelClass}>
-            {isAr ? "نوع الطلب" : "Request type"}
+          <Field label={t("settings.billing.planChange.type")}>
             <select
               className={inputClass}
               value={requestType}
               onChange={(e) => setRequestType(e.target.value)}
             >
-              <option value="change_plan">{isAr ? "تغيير الخطة" : "Change plan"}</option>
-              <option value="cancel">{isAr ? "إلغاء الخطة" : "Cancel plan"}</option>
+              <option value="change_plan">{t("settings.billing.planChange.type.change")}</option>
+              <option value="cancel">{t("settings.billing.planChange.type.cancel")}</option>
               <option value="add_payment_method">
-                {isAr ? "إضافة طريقة دفع" : "Add a payment method"}
+                {t("settings.billing.planChange.type.payment")}
               </option>
             </select>
-          </label>
+          </Field>
           {requestType === "change_plan" && (
-            <label className={labelClass}>
-              {isAr ? "الخطة المطلوبة" : "Requested plan"}
+            <Field label={t("settings.billing.planChange.requestedPlan")}>
               <select
                 className={inputClass}
                 value={requestedPlan}
                 onChange={(e) => setRequestedPlan(e.target.value)}
               >
-                <option value="">{isAr ? "اختر خطة…" : "Choose a plan…"}</option>
+                <option value="">{t("settings.billing.planChange.choosePlan")}</option>
                 {PLAN_CHANGE_PLANS.map((name) => (
                   <option key={name} value={name}>
                     {name}
                   </option>
                 ))}
               </select>
-            </label>
+            </Field>
           )}
-          <label className={labelClass}>
-            {isAr ? "البريد" : "Email"}
-            <input
-              className={inputClass}
+          <Field label={t("settings.billing.planChange.email")}>
+            <SettingsTextInput
+              width="full"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               dir="ltr"
             />
-          </label>
-          <label className={labelClass}>
-            {isAr ? "ملاحظة (اختياري)" : "Note (optional)"}
-            <textarea
-              className="mt-1 min-h-16 w-full rounded-lg border border-border bg-background px-3 py-2 text-[13px] text-foreground"
+          </Field>
+          <Field label={t("settings.billing.planChange.note")}>
+            <SettingsTextarea
+              className="min-h-16"
               value={message}
               onChange={(e) => setMessage(e.target.value)}
             />
-          </label>
+          </Field>
           <Turnstile onToken={setCaptchaToken} resetKey={captchaReset} action="plan-change-request" />
-          {error && (
-            <p role="alert" className="text-[13px] text-destructive">
-              {error}
-            </p>
-          )}
-          <button
-            type="submit"
-            disabled={sending}
-            className="h-9 rounded-lg bg-primary px-4 text-[13px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
-          >
-            {sending ? (isAr ? "جارٍ الإرسال…" : "Sending…") : isAr ? "إرسال الطلب" : "Send request"}
-          </button>
+          {error && <SettingsNotice tone="error">{error}</SettingsNotice>}
+          <SettingsButton type="submit" variant="primary" disabled={sending}>
+            {sending ? t("settings.billing.planChange.sending") : t("settings.billing.planChange.send")}
+          </SettingsButton>
         </form>
       )}
     </div>
@@ -438,8 +418,6 @@ export function usageFeatureLabel(feature, t) {
 
 export function PlanUsagePanel() {
   const t = useT();
-  const { lang } = useI18n();
-  const isAr = lang === "ar";
   const state = useJson("/billing/usage/summary");
   const rows = Array.isArray(state.data?.items) ? state.data.items : [];
 
@@ -470,22 +448,18 @@ export function PlanUsagePanel() {
                         className={
                           tone === "at"
                             ? "rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive"
-                            : "rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400"
+                            : "rounded-full bg-[var(--st-warning)]/10 px-2 py-0.5 text-[11px] font-medium text-[var(--st-warning)]"
                         }
                       >
                         {tone === "at"
-                          ? isAr
-                            ? "بلغ الحد"
-                            : "At limit"
-                          : isAr
-                            ? "قارب الحد"
-                            : "Near limit"}
+                          ? t("settings.billing.usage.atLimit")
+                          : t("settings.billing.usage.nearLimit")}
                       </span>
                     )}
                     <span className="tabular-nums text-muted-foreground">
                       {used.toLocaleString()}
                       {unlimited
-                        ? ` / ${isAr ? "بلا حد" : "unlimited"}`
+                        ? ` / ${t("settings.billing.usage.unlimited")}`
                         : ` / ${limit.toLocaleString()}`}
                     </span>
                   </span>

@@ -9,8 +9,7 @@ import useAvatarUpload from "@/hooks/useAvatarUpload";
 import SettingsShell, { SettingRow } from "@/components/settings/SettingsShell";
 import AccountClosureCard from "@/components/settings/AccountClosureCard";
 import AccountAvatar from "@/components/dashboard/AccountAvatar";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SettingsButton, SettingsTextInput, SettingsNotice } from "@/components/settings/ui";
 
 /** The person: their picture, their name, their address, and the way out to their account.
  *
@@ -146,27 +145,28 @@ export default function ProfileSettings() {
             <div className="truncate text-[13px] text-muted-foreground">{tenant?.name || "—"}</div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button
+            <SettingsButton
               type="button"
-              variant="outline"
-              className="gap-1.5"
+              variant="secondary"
+              size="sm"
               disabled={avatar.busy}
               onClick={avatar.pick}
             >
               {avatar.busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
               {t(user?.avatar_url ? "account.avatar.change" : "account.avatar.add")}
-            </Button>
+            </SettingsButton>
             {user?.avatar_url && (
-              <Button
+              <SettingsButton
                 type="button"
                 variant="ghost"
-                className="gap-1.5 text-destructive hover:text-destructive"
+                size="sm"
+                className="text-destructive hover:text-destructive"
                 disabled={avatar.busy}
                 onClick={() => void avatar.remove()}
               >
                 <Trash2 className="h-4 w-4" />
                 {t("account.avatar.remove")}
-              </Button>
+              </SettingsButton>
             )}
             <input
               ref={avatar.inputRef}
@@ -179,45 +179,42 @@ export default function ProfileSettings() {
           </div>
         </div>
         {(avatar.error || avatar.notice) && (
-          <p
-            role={avatar.error ? "alert" : "status"}
-            className={`-mt-2 mb-3 text-[12px] ${avatar.error ? "text-destructive" : "text-muted-foreground"}`}
-          >
+          <SettingsNotice tone={avatar.error ? "error" : "success"} className="mb-3">
             {avatar.error || avatar.notice}
-          </p>
+          </SettingsNotice>
         )}
 
         <form onSubmit={saveName} className="border-t border-border">
           <SettingRow label={t("profile.fullName")} stretch>
             <div className="flex w-full items-center gap-2 sm:w-auto">
-              <Input
+              <SettingsTextInput
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 maxLength={255}
                 autoComplete="name"
                 aria-label={t("profile.fullName")}
-                className="min-w-0 flex-1 sm:w-80 sm:flex-none"
+                className="min-w-0 flex-1 sm:flex-none"
                 data-testid="profile-name"
               />
-              <Button
+              <SettingsButton
                 type="submit"
+                size="sm"
                 disabled={!nameChanged || savingName}
-                className="gap-1.5"
                 data-testid="profile-name-save"
               >
                 {savingName ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                 {savingName ? "" : t("businessProfile.save")}
-              </Button>
+              </SettingsButton>
             </div>
           </SettingRow>
           {(nameError || nameNotice) && (
-            <div
-              role={nameError ? "alert" : "status"}
-              data-testid="profile-name-message"
-              className={`border-b border-border py-2 text-[12.5px] ${nameError ? "text-destructive" : "text-success"}`}
+            <SettingsNotice
+              tone={nameError ? "error" : "success"}
+              testId="profile-name-message"
+              className="my-2"
             >
               {nameError || nameNotice}
-            </div>
+            </SettingsNotice>
           )}
         </form>
         <SettingRow label={t("profile.email")} desc={t("profile.email.locked")}>
@@ -248,7 +245,7 @@ export default function ProfileSettings() {
         </SettingRow>
         <SettingRow label={t("profile.phone")} desc={t("profile.phone.desc")} stretch>
           <div className="flex w-full items-center gap-2 sm:w-auto">
-            <Input
+            <SettingsTextInput
               value={phone}
               onChange={(event) => setPhone(event.target.value)}
               maxLength={32}
@@ -257,12 +254,14 @@ export default function ProfileSettings() {
               dir="ltr"
               aria-label={t("profile.phone")}
               placeholder="+20 100 123 4567"
-              className="min-w-0 flex-1 sm:w-56 sm:flex-none"
+              width="sm"
+              className="min-w-0 flex-1 sm:flex-none"
               data-testid="profile-phone"
             />
-            <Button
+            <SettingsButton
               type="button"
-              variant="outline"
+              variant="secondary"
+              size="sm"
               disabled={savingField === "phone" || phone === (user?.phone || "")}
               onClick={() => void saveContact("phone")}
               aria-label={t("profile.phone.save")}
@@ -270,23 +269,25 @@ export default function ProfileSettings() {
               data-testid="profile-phone-save"
             >
               {savingField === "phone" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            </Button>
+            </SettingsButton>
           </div>
         </SettingRow>
         <SettingRow label={t("profile.jobTitle")} desc={t("profile.jobTitle.desc")} stretch>
           <div className="flex w-full items-center gap-2 sm:w-auto">
-            <Input
+            <SettingsTextInput
               value={jobTitle}
               onChange={(event) => setJobTitle(event.target.value)}
               maxLength={120}
               autoComplete="organization-title"
               aria-label={t("profile.jobTitle")}
-              className="min-w-0 flex-1 sm:w-56 sm:flex-none"
+              width="sm"
+              className="min-w-0 flex-1 sm:flex-none"
               data-testid="profile-job-title"
             />
-            <Button
+            <SettingsButton
               type="button"
-              variant="outline"
+              variant="secondary"
+              size="sm"
               disabled={savingField === "job_title" || jobTitle === (user?.job_title || "")}
               onClick={() => void saveContact("job_title")}
               aria-label={t("profile.jobTitle.save")}
@@ -294,17 +295,17 @@ export default function ProfileSettings() {
               data-testid="profile-job-title-save"
             >
               {savingField === "job_title" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            </Button>
+            </SettingsButton>
           </div>
         </SettingRow>
         {(fieldError || fieldNotice) && (
-          <div
-            role={fieldError ? "alert" : "status"}
-            data-testid="profile-contact-message"
-            className={`border-b border-border py-2 text-[12.5px] ${fieldError ? "text-destructive" : "text-success"}`}
+          <SettingsNotice
+            tone={fieldError ? "error" : "success"}
+            testId="profile-contact-message"
+            className="my-2"
           >
             {fieldError || fieldNotice}
-          </div>
+          </SettingsNotice>
         )}
         <SettingRow label={t("settings.preferences")} desc={t("profile.link.preferences.desc")}>
           <Link

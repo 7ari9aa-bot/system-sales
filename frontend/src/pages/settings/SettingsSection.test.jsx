@@ -143,6 +143,21 @@ vi.mock("@/components/settings/ApparelOptionsPanel", () => ({
 
 const returnWindowMock = vi.fn(() => null);
 const inventoryRecordsMock = vi.fn(() => null);
+const warehousesMock = vi.fn(() => null);
+const managerPinCardMock = vi.fn(() => null);
+const sizeChartsMock = vi.fn(() => null);
+
+vi.mock("@/components/settings/SizeChartsPanel", () => ({
+  default: (props) => sizeChartsMock(props),
+}));
+
+vi.mock("@/components/settings/ManagerPinCard", () => ({
+  default: (props) => managerPinCardMock(props),
+}));
+
+vi.mock("@/components/settings/WarehousesSettings", () => ({
+  default: (props) => warehousesMock(props),
+}));
 
 vi.mock("@/components/settings/InventoryRecordsPanel", () => ({
   default: (props) => inventoryRecordsMock(props),
@@ -314,6 +329,24 @@ describe("SettingsSection", () => {
     expect(html).toContain("Published promises");
   });
 
+  test("panel pages with no registry keys show the panel, not an empty notice", () => {
+    // W4 phase 2: registers-and-devices, warehouses and categories are
+    // panels over real records (the devices screen, the W1 warehouse
+    // editor, the category list) — no registry key homes to them, so the
+    // generic "no settings on this page yet" notice used to sit above the
+    // real controls. The panel is the page; the notice must not appear.
+    for (const path of [
+      "/settings/pos/registers-and-devices",
+      "/settings/inventory/warehouses",
+      "/settings/catalog/categories",
+    ]) {
+      expect(renderAt(path)).not.toContain("No settings on this page yet");
+    }
+    expect(devicesSectionMock).toHaveBeenCalled();
+    expect(warehousesMock).toHaveBeenCalled();
+    expect(categoriesPanelMock).toHaveBeenCalled();
+  });
+
   test("a different page of the same section asks for that page instead", () => {
     renderAt("/settings/store/legal-data");
     const opts = useSettingsMock.mock.calls.at(-1)[0];
@@ -414,10 +447,20 @@ describe("SettingsSection", () => {
     expect(opts.page).toBe("stock-limits");
   });
 
-  test("the warehouses page shows the rows it governs", () => {
+  test("the warehouses page is the warehouses editor, not the read-only records panel", () => {
     renderAt("/settings/inventory/warehouses");
-    const props = inventoryRecordsMock.mock.calls.at(-1)[0];
-    expect(props.endpoint).toBe("/inventory/warehouses");
+    expect(warehousesMock).toHaveBeenCalled();
+    expect(inventoryRecordsMock).not.toHaveBeenCalled();
+  });
+
+  test("the POS settings page carries the manager-PIN card", () => {
+    renderAt("/settings/pos/pos-settings");
+    expect(managerPinCardMock).toHaveBeenCalled();
+  });
+
+  test("the attributes page carries the size-charts panel", () => {
+    renderAt("/settings/catalog/attributes-and-specs");
+    expect(sizeChartsMock).toHaveBeenCalled();
   });
 
   test.each([
@@ -490,13 +533,11 @@ describe("SettingsSection", () => {
   });
 
   test("a page the map still marks pending gets no tab", () => {
-    // Images and media and offline mode have nothing to edit yet, so the strip must not offer a
-    // link that lands on an empty screen.
+    // Images and media has nothing to edit yet, so the strip must not offer a
+    // link that lands on an empty screen. (Offline mode used to be named here too;
+    // it was removed from the map outright, so there is no tab left to guard.)
     expect(renderAt("/settings/catalog/product-states")).not.toContain(
       'href="/settings/catalog/images-and-media"',
-    );
-    expect(renderAt("/settings/pos/pos-settings")).not.toContain(
-      'href="/settings/pos/offline-mode"',
     );
   });
 

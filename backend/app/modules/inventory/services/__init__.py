@@ -30,6 +30,7 @@ from .stocktakes import StocktakeService
 from .traceability import TraceabilityService
 from .transfers import TransferServiceMixin
 from .valuation import ValuationService
+from .warehouses import WarehouseService
 
 
 class InventoryService(BalanceServiceMixin, MovementServiceMixin, TransferServiceMixin):
@@ -48,6 +49,7 @@ __all__ = [
     "TraceabilityService",
     "InventoryReportingService",
     "ChannelAllocationService",
+    "WarehouseService",
     "ConflictError",
     "NotFoundError",
     "ValidationError",

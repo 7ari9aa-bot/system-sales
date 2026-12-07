@@ -1,10 +1,16 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { I18nProvider } from "@/lib/i18n";
 import FacebookRelinkNotice, { facebookNeedsRelink } from "@/pages/settings/FacebookRelinkNotice";
 
 const fb = (over = {}) => ({ id: "facebook", connected: true, missingScopes: ["pages_manage_posts", "read_insights"], ...over });
-const html = (channel, isAr = false) => renderToStaticMarkup(<FacebookRelinkNotice channel={channel} isAr={isAr} />);
+const html = (channel, isAr = false) =>
+  renderToStaticMarkup(
+    <I18nProvider forceLang={isAr ? "ar" : "en"}>
+      <FacebookRelinkNotice channel={channel} />
+    </I18nProvider>
+  );
 
 describe("the Facebook re-link notice", () => {
   it("names the missing permissions and says what to press", () => {

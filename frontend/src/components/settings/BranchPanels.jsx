@@ -14,8 +14,7 @@ import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { SettingCard } from "@/components/settings/SettingsShell";
 import { Badge } from "@/components/dashboard/ui";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SettingsButton, SettingsNotice, SettingsTextInput } from "@/components/settings/ui";
 
 const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
@@ -113,17 +112,13 @@ function Loading() {
 }
 
 function Failed({ message }) {
-  return (
-    <div role="alert" className="text-[13px] text-destructive">
-      {message}
-    </div>
-  );
+  return <SettingsNotice tone="error">{message}</SettingsNotice>;
 }
 
 function Notice({ children }) {
   if (!children) return null;
   return (
-    <span className="flex items-center gap-1 text-[12.5px] text-emerald-600">
+    <span className="flex items-center gap-1 text-[12.5px] text-[var(--st-success)]">
       <Check className="h-3.5 w-3.5" /> {children}
     </span>
   );
@@ -191,7 +186,8 @@ export function BranchDataPanel() {
         <div className="space-y-2.5 border-t border-border pt-2.5">
           <label className="block text-[13px]">
             <span className="text-muted-foreground">{t("settings.locations.data.name")}</span>
-            <Input
+            <SettingsTextInput
+              width="full"
               className="mt-1"
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -199,7 +195,8 @@ export function BranchDataPanel() {
           </label>
           <label className="block text-[13px]">
             <span className="text-muted-foreground">{t("settings.locations.data.code")}</span>
-            <Input
+            <SettingsTextInput
+              width="full"
               className="mt-1 max-w-[12rem]"
               value={form.code}
               onChange={(e) => setForm({ ...form, code: e.target.value })}
@@ -217,12 +214,12 @@ export function BranchDataPanel() {
             {t("settings.locations.data.active")}
           </label>
           <div className="flex items-center gap-3 pt-1">
-            <Button size="sm" onClick={save} disabled={saving}>
+            <SettingsButton variant="primary" size="sm" onClick={save} disabled={saving}>
               {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
               {t("settings.locations.save")}
-            </Button>
+            </SettingsButton>
             <Notice>{notice}</Notice>
-            {saveError && <span className="text-[12.5px] text-destructive">{saveError}</span>}
+            {saveError && <SettingsNotice tone="error">{saveError}</SettingsNotice>}
           </div>
         </div>
       )}
@@ -337,17 +334,17 @@ export function BranchHoursPanel() {
           </div>
         )}
         <div className="flex flex-wrap items-center gap-3 pt-3">
-          <Button size="sm" onClick={save} disabled={saving}>
+          <SettingsButton variant="primary" size="sm" onClick={save} disabled={saving}>
             {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
             {t("settings.locations.save")}
-          </Button>
+          </SettingsButton>
           {branch.hours && (
-            <Button size="sm" variant="outline" onClick={() => write({})} disabled={saving}>
+            <SettingsButton variant="secondary" size="sm" onClick={() => write({})} disabled={saving}>
               {t("settings.locations.hours.clear")}
-            </Button>
+            </SettingsButton>
           )}
           <Notice>{notice}</Notice>
-          {saveError && <span className="text-[12.5px] text-destructive">{saveError}</span>}
+          {saveError && <SettingsNotice tone="error">{saveError}</SettingsNotice>}
         </div>
         <p className="pt-2 text-[12px] text-muted-foreground">
           {t("settings.locations.hours.note")}
@@ -469,7 +466,7 @@ export function BranchStaffPanel() {
                     <div className="text-[12px] text-muted-foreground">{g.role_override}</div>
                   )}
                 </div>
-                <Button
+                <SettingsButton
                   size="sm"
                   variant="ghost"
                   onClick={() => revoke(g.user_id)}
@@ -477,7 +474,7 @@ export function BranchStaffPanel() {
                   aria-label={t("settings.locations.staff.revoke")}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                </Button>
+                </SettingsButton>
               </li>
             ))}
           </ul>
@@ -506,23 +503,24 @@ export function BranchStaffPanel() {
               <span className="block text-[12px] text-muted-foreground">
                 {t("settings.locations.staff.roleOverride")}
               </span>
-              <Input
+              <SettingsTextInput
+                width="full"
                 className="mt-1 max-w-[10rem]"
                 value={roleOverride}
                 onChange={(e) => setRoleOverride(e.target.value)}
                 placeholder="cashier"
               />
             </label>
-            <Button size="sm" onClick={grant} disabled={busy || !pick}>
+            <SettingsButton variant="primary" size="sm" onClick={grant} disabled={busy || !pick}>
               <Plus className="h-3.5 w-3.5" />
               {t("settings.locations.staff.grant")}
-            </Button>
+            </SettingsButton>
           </div>
         )}
 
         <div className="flex items-center gap-3 pt-2">
           <Notice>{notice}</Notice>
-          {grantError && <span className="text-[12.5px] text-destructive">{grantError}</span>}
+          {grantError && <SettingsNotice tone="error">{grantError}</SettingsNotice>}
         </div>
       </div>
     </SettingCard>

@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -6,18 +7,24 @@ vi.mock("@/cashier/api/useCatalogWrite", () => {
   const mut = () => ({ mutateAsync: async () => ({}) });
   return { useBrands: list, useCategories: list, useCreateBrand: mut, useCreateCategory: mut };
 });
-vi.mock("@/cashier/api/useShopOptions", () => ({ useShopOptions: () => ({ options: { sizeSets: [] } }) }));
+vi.mock("@/cashier/api/useShopOptions", () => ({
+  SHOP_SEASONS_KEY: ["shop-seasons"],
+  useShopSeasons: () => ({ seasons: ["صيفي", "شتوي", "ربيعي", "خريفي", "طوال العام"] }),
+  useShopOptions: () => ({ options: { sizeSets: [] } }),
+}));
 
 import ProductBasicsSection from "./ProductBasicsSection";
 
 const draw = (form) =>
   renderToStaticMarkup(
-    <ProductBasicsSection
-      form={form}
-      onPatch={() => {}}
-      sizePreset="clothing"
-      onSizePresetChange={() => {}}
-    />
+    <QueryClientProvider client={new QueryClient()}>
+      <ProductBasicsSection
+        form={form}
+        onPatch={() => {}}
+        sizePreset="clothing"
+        onSizePresetChange={() => {}}
+      />
+    </QueryClientProvider>
   );
 
 const base = { name: "فستان", categoryId: "", brandId: "", season: "", targetGender: "" };

@@ -9,6 +9,7 @@ import { Loader2, Store } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { SettingCard } from "@/components/settings/SettingsShell";
+import { SettingsNotice } from "@/components/settings/ui";
 import { Badge } from "@/components/dashboard/ui";
 
 export default function BranchesPanel() {
@@ -56,11 +57,7 @@ export default function BranchesPanel() {
   }
 
   if (error) {
-    return (
-      <div role="alert" className="text-[13px] text-destructive">
-        {error}
-      </div>
-    );
+    return <SettingsNotice tone="error">{error}</SettingsNotice>;
   }
 
   const total = groups.reduce((n, g) => n + g.locations.length, 0);

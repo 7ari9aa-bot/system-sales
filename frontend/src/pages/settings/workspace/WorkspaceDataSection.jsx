@@ -7,9 +7,7 @@ import { activeTenant, activeTenantId } from "@/lib/activeTenant";
 import { useRegional, formatCurrency, formatDate } from "@/lib/regional";
 import SettingsShell, { SettingCard, SettingRow } from "@/components/settings/SettingsShell";
 import WorkspaceGeneralCard from "./WorkspaceGeneralCard";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SettingsButton, SettingsNotice, SettingsSelect, SettingsTextInput, Field } from "@/components/settings/ui";
 
 /** The workspace's own data: what it is called, how it is addressed, where it trades.
  *
@@ -59,16 +57,13 @@ export default function WorkspaceDataSection() {
       })
       .catch((failure) => {
         if (alive) {
-          setRegionError(
-            failure?.message ||
-              (lang === "ar" ? "تعذر تحميل الإعدادات الإقليمية" : "Could not load regional settings"),
-          );
+          setRegionError(failure?.message || t("workspace.regional.loadFailed"));
         }
       });
     return () => {
       alive = false;
     };
-  }, [tenantId, countries, setCountryCode, lang]);
+  }, [tenantId, countries, setCountryCode, t]);
 
   const nameChanged = name.trim() !== "" && name.trim() !== storedName.trim();
 
@@ -99,16 +94,9 @@ export default function WorkspaceDataSection() {
     try {
       await api(`/tenants/${tenantId}/currency`, { method: "PUT", body: { currency: country.currency } });
       await api(`/tenants/${tenantId}/timezone`, { method: "PUT", body: { timezone: country.timezone } });
-      setRegionNotice(
-        lang === "ar"
-          ? "تم حفظ العملة والمنطقة الزمنية لمساحة العمل."
-          : "Workspace currency and time zone were saved.",
-      );
+      setRegionNotice(t("workspace.regional.saved"));
     } catch (failure) {
-      setRegionError(
-        failure?.message ||
-          (lang === "ar" ? "تعذر حفظ الإعدادات الإقليمية" : "Could not save regional settings"),
-      );
+      setRegionError(failure?.message || t("workspace.regional.saveFailed"));
     } finally {
       setSavingRegion(false);
     }
@@ -119,37 +107,33 @@ export default function WorkspaceDataSection() {
       <div className="grid grid-cols-1 items-start gap-x-10 gap-y-6 xl:grid-cols-2">
         <SettingCard title={t("workspace.data.identity")} desc={t("workspace.name.desc")}>
           <form className="pt-2" onSubmit={saveName}>
-            <label className="block">
-              <span className="text-[11.5px] text-muted-foreground">{t("workspace.name")}</span>
+            <Field label={t("workspace.name")}>
               <div className="mt-1 flex flex-col gap-2 sm:flex-row">
-                <Input
+                <SettingsTextInput
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   maxLength={255}
                   autoComplete="organization"
                   disabled={!tenantId}
                   data-testid="workspace-name"
+                  width="full"
                 />
-                <Button
+                <SettingsButton
                   type="submit"
+                  size="sm"
                   disabled={!tenantId || !nameChanged || savingName}
-                  className="gap-1.5 shrink-0"
                   data-testid="workspace-name-save"
                 >
                   {savingName ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                   {savingName ? "…" : t("businessProfile.save")}
-                </Button>
+                </SettingsButton>
               </div>
-            </label>
+            </Field>
           </form>
           {(nameError || nameNotice) && (
-            <div
-              role={nameError ? "alert" : "status"}
-              data-testid="workspace-name-message"
-              className={`mt-3 rounded-lg px-3 py-2 text-[12px] ${nameError ? "bg-destructive/10 text-destructive" : "bg-success/10 text-foreground"}`}
-            >
+            <SettingsNotice tone={nameError ? "error" : "success"} testId="workspace-name-message" className="mt-3">
               {nameError || nameNotice}
-            </div>
+            </SettingsNotice>
           )}
           <div className="mt-2">
             <SettingRow label={t("workspace.slug")} desc={t("workspace.slug.desc")}>
@@ -169,18 +153,15 @@ export default function WorkspaceDataSection() {
           <SettingCard title={t("settings.regional")} desc={t("settings.regional.desc")}>
           <div className="pt-2">
             <SettingRow label={t("regional.country")}>
-              <Select value={countryCode} onValueChange={setCountryCode}>
-                <SelectTrigger className="w-[220px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.values(countries).map((item) => (
-                    <SelectItem key={item.code} value={item.code}>
-                      {lang === "ar" ? item.nameAr : item.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <SettingsSelect
+                value={countryCode}
+                onValueChange={setCountryCode}
+                options={Object.values(countries).map((item) => ({
+                  value: item.code,
+                  label: lang === "ar" ? item.nameAr : item.name,
+                }))}
+                ariaLabel={t("regional.country")}
+              />
             </SettingRow>
             <SettingRow
               label={t("regional.currency")}
@@ -207,28 +188,30 @@ export default function WorkspaceDataSection() {
             <p className="text-[11.5px] leading-relaxed text-muted-foreground">{t("regional.note")}</p>
           </div>
           {(regionError || regionNotice) && (
-            <div
-              role={regionError ? "alert" : "status"}
-              className={`mt-3 rounded-lg px-3 py-2 text-[12px] ${regionError ? "bg-destructive/10 text-destructive" : "bg-success/10 text-foreground"}`}
-            >
+            <SettingsNotice tone={regionError ? "error" : "success"} className="mt-3">
               {regionError || regionNotice}
-            </div>
+            </SettingsNotice>
           )}
           <div className="mt-4 flex justify-end">
-            <Button
+            <SettingsButton
               type="button"
+              size="sm"
               onClick={saveRegionalSettings}
               disabled={!tenantId || savingRegion}
-              className="gap-1.5"
             >
               <Save className="h-4 w-4" />
               {savingRegion ? "…" : t("businessProfile.save")}
-            </Button>
+            </SettingsButton>
           </div>
         </SettingCard>
         </div>
 
-        <WorkspaceGeneralCard />
+        {/* The general card is wide (four rows of controls); it spans the
+            full grid so the second column below the regional card is not
+            left empty. */}
+        <div className="xl:col-span-2">
+          <WorkspaceGeneralCard />
+        </div>
       </div>
       <p className="mt-6 text-[11.5px] leading-relaxed text-muted-foreground">{t("workspace.data.logoNote")}</p>
     </SettingsShell>

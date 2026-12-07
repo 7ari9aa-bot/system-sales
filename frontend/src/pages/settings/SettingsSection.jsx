@@ -34,10 +34,16 @@ import ChannelLinkCard from "@/components/settings/NotificationPanels";
 import NotificationCenterSettings from "@/components/settings/NotificationCenterSettings";
 import { GenericListPanel, KeyValuePanel, StaticNotePanel } from "@/components/settings/DataPanels";
 import InventoryRecordsPanel from "@/components/settings/InventoryRecordsPanel";
+import WarehousesSettings from "@/components/settings/WarehousesSettings";
+import ManagerPinCard from "@/components/settings/ManagerPinCard";
+import SizeChartsPanel from "@/components/settings/SizeChartsPanel";
 import WhatsAppTemplateBuilder from "@/components/settings/WhatsAppTemplateBuilder";
 import DevicesSection from "@/pages/settings/pos/DevicesSection";
 import PriceListsPanel from "@/components/settings/PriceListsPanel";
 import DiscountRulesPanel from "@/components/settings/DiscountRulesPanel";
+import EtaConnectionPanel from "@/components/settings/EtaConnectionPanel";
+import EtaIdentityPanel from "@/components/settings/EtaIdentityPanel";
+import EtaReceiptsPanel from "@/components/settings/EtaReceiptsPanel";
 import {
   EscalationSection,
   SupportHoursLink,
@@ -73,6 +79,7 @@ import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
 import ScopeSelector from "@/components/settings/ScopeSelector";
 import PreviewPanel from "@/components/settings/PreviewPanel";
 import { Badge } from "@/components/dashboard/ui";
+import { SettingsNotice } from "@/components/settings/ui";
 
 /** Human names for the registry domains a page may group its keys by. */
 const DOMAIN_LABELS_AR = {
@@ -147,6 +154,11 @@ const PANEL_PAGES = new Set([
   "customers/escalation-to-human",
   "sales/price-lists",
   "sales/discounts-and-offers",
+  // Section 21 (ETA): the identity page edits the business_profiles row, not registry
+  // keys, and the receipts page reads the merchant receipt endpoints — neither holds
+  // registry keys of its own, so neither may show "this page has no settings yet".
+  "einvoice/identity",
+  "einvoice/receipts",
   // Section 13: every page here reads the AI module's own rows (agents, knowledge, provider
   // policies, evaluations) rather than inventing a switch the runtime does not read.
   "ai/agent-management",
@@ -185,7 +197,6 @@ const PANEL_PAGES = new Set([
   // produces, so there is no tab and no panel for it.
   "data/import",
   "data/retention",
-  "data/backups-and-restore",
   "data/data-privacy",
   "data/data-deletion",
   // Section 18: every page here reads a trail or a posture the backend already keeps
@@ -210,6 +221,12 @@ const PANEL_PAGES = new Set([
   "developers/rate-limits",
   "developers/api-logs",
   "developers/developer-environment",
+  // W4 phase 2: panel pages with no registry keys of their own. The devices
+  // screen, the warehouse editor and the category list are the page — the
+  // generic "no settings on this page yet" notice must not sit above them.
+  "pos/registers-and-devices",
+  "inventory/warehouses",
+  "catalog/categories",
 ]);
 
 /**
@@ -297,22 +314,9 @@ export default function SettingsSection({ section }) {
   const title = currentPage
     ? t(currentPage.labelKey)
     : t(`settings.${section}.pages.${page}.title`, t(`settings.${section}.title`));
-  // Brand identity promises a logo ("الشعار واللون والاسم التجاري") that has no
-  // field: no tenant logo upload endpoint exists anywhere (the avatar hook only
-  // does PUT /users/me/avatar), while the workspace page's own note sends the
-  // logo here. Until a logo upload lands, the heading must not promise one, so
-  // the copy is overridden here instead of in ar.js/en.js (the UX round owns
-  // those files). i18n key to fix after UX merges:
-  // settings.store.pages.brand-identity.desc — restore the logo wording when
-  // the upload exists.
-  const BRAND_IDENTITY_DESC = {
-    ar: "اللون والاسم التجاري كما يظهر أمام العميل.",
-    en: "Colour and trade name as the customer meets them.",
-  };
-  const desc =
-    `${section}/${page}` === "store/brand-identity"
-      ? BRAND_IDENTITY_DESC[isAr ? "ar" : "en"]
-      : t(`settings.${section}.pages.${page}.desc`, t(`settings.${section}.subtitle`));
+  // Brand identity used to promise a logo no endpoint can upload; the dictionary
+  // desc was corrected to colour + trade name only, so no override is needed here.
+  const desc = t(`settings.${section}.pages.${page}.desc`, t(`settings.${section}.subtitle`));
 
   const hasApprovalChanges = s.approvalRequiredKeys.length > 0;
   const hasDirectChanges = s.changedEntries.some((e) => !e.needsApproval);
@@ -344,7 +348,7 @@ export default function SettingsSection({ section }) {
   if (moduleHref) {
     return (
       <SettingsShell title={title} subtitle={desc}>
-        <ModuleLinkPage to={moduleHref} title={title} isAr={isAr} />
+        <ModuleLinkPage to={moduleHref} title={title} />
       </SettingsShell>
     );
   }
@@ -353,7 +357,7 @@ export default function SettingsSection({ section }) {
     return (
       <SettingsShell title={title} subtitle={desc}>
         <div className="py-8 text-center text-[13px] text-muted-foreground">
-          {s.error || (isAr ? "جارٍ التحميل…" : "Loading…")}
+          {s.error || t("settings.all.loading")}
         </div>
       </SettingsShell>
     );
@@ -442,21 +446,10 @@ export default function SettingsSection({ section }) {
       {/* A refusal from the server is the one message the owner must not miss: without it a
           rejected save looks like a save that did nothing. The server's own wording is shown,
           because "which permission is missing" is the useful part. */}
-      {s.error && (
-        <div
-          role="alert"
-          className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-[12.5px] text-destructive"
-        >
-          {s.error}
-        </div>
-      )}
+      {s.error && <SettingsNotice tone="error">{s.error}</SettingsNotice>}
 
       {s.conflict && (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-[12.5px]">
-          {isAr
-            ? "عدّل شخص آخر الإعداد نفسه. راجع القيم وحدّث الصفحة قبل الحفظ."
-            : "Someone else changed these settings. Review the values and reload before saving."}
-        </div>
+        <SettingsNotice tone="warning">{t("settings.section.conflict")}</SettingsNotice>
       )}
 
       {showPreview && (
@@ -504,6 +497,8 @@ export default function SettingsSection({ section }) {
 
       {`${section}/${page}` === "catalog/attributes-and-specs" && <ApparelOptionsPanel />}
 
+      {`${section}/${page}` === "catalog/attributes-and-specs" && <SizeChartsPanel />}
+
       {`${section}/${page}` === "sales/exchange-and-returns" && <ReturnWindowPanel />}
 
       {/* A price list and an offer are documents, not switches: the panel lists and edits the
@@ -511,6 +506,16 @@ export default function SettingsSection({ section }) {
       {`${section}/${page}` === "sales/price-lists" && <PriceListsPanel />}
 
       {`${section}/${page}` === "sales/discounts-and-offers" && <DiscountRulesPanel />}
+
+      {/* Section 21 (ETA): the connection page carries the tills and the live status
+          beside the two registry switches; the identity page edits the business_profiles
+          row; the receipts page reads the merchant receipt endpoints. The invoice-defaults
+          page is registry keys only, rendered generically above. */}
+      {`${section}/${page}` === "einvoice/connection" && <EtaConnectionPanel />}
+
+      {`${section}/${page}` === "einvoice/identity" && <EtaIdentityPanel />}
+
+      {`${section}/${page}` === "einvoice/receipts" && <EtaReceiptsPanel />}
 
       {/* Section 11: the customer relationship. These are records the customers, segments and
           conversations modules already own, so each page shows the real rows and says where they
@@ -690,7 +695,8 @@ export default function SettingsSection({ section }) {
       )}
 
       {/* data/backups-and-restore is served by its own route (`DataSettings`, the offboarding
-          screen): the tab leads there, so this section never renders it. */}
+          screen) and has no tab in this section: merchant backup/restore does not exist, so
+          no tab may promise it. /settings/danger forwards to the route. */}
 
       {`${section}/${page}` === "data/data-privacy" && (
         <GenericListPanel
@@ -774,8 +780,9 @@ export default function SettingsSection({ section }) {
       )}
 
       {/* Section 20: developers and API. Every panel reads a row or a constant the platform
-          already keeps; the two pages with nothing behind them (API keys) get no tab and are
-          named in the map with the reason. */}
+          already keeps. API keys was removed from the map outright (HAMED, 2026-12-06): no key
+          store exists, so there is no tab and no page for it — a real key system is a separate
+          slice later. The rotation policy lives in section 18, not here. */}
       {`${section}/${page}` === "developers/webhooks" && <WebhooksPanel />}
       {`${section}/${page}` === "developers/connected-apps" && <ConnectedAppsPanel />}
       {`${section}/${page}` === "developers/rate-limits" && <RateLimitsPanel />}
@@ -998,26 +1005,13 @@ export default function SettingsSection({ section }) {
 
       {`${section}/${page}` === "automation/execution-attempts" && <ExecutionsPanel />}
 
-      {`${section}/${page}` === "inventory/warehouses" && (
-        <InventoryRecordsPanel
-          endpoint="/inventory/warehouses"
-          titleKey="settings.inventory.warehouses.title"
-          descKey="settings.inventory.warehouses.desc"
-          emptyKey="settings.inventory.warehouses.empty"
-          loadingKey="settings.inventory.warehouses.loading"
-          loadErrorKey="settings.inventory.warehouses.loadError"
-          footerKey="settings.inventory.warehouses.whereToEdit"
-          columns={[
-            { key: "name" },
-            { key: "code", kind: "num" },
-            { key: "address" },
-          ]}
-        />
-      )}
+      {`${section}/${page}` === "inventory/warehouses" && <WarehousesSettings />}
 
-      {`${section}/${page}` === "inventory/transfers" && <ModuleRecordsNote to="/cashier/inventory/movements" isAr={isAr} />}
+      {`${section}/${page}` === "pos/pos-settings" && <ManagerPinCard />}
 
-      {`${section}/${page}` === "inventory/counts-and-adjustments" && <ModuleRecordsNote to="/cashier/inventory/stocktake" isAr={isAr} />}
+      {`${section}/${page}` === "inventory/transfers" && <ModuleRecordsNote to="/cashier/inventory/movements" />}
+
+      {`${section}/${page}` === "inventory/counts-and-adjustments" && <ModuleRecordsNote to="/cashier/inventory/stocktake" />}
 
       {/* The till's devices screen is the real implementation; this page reuses it rather than
           growing a second register editor beside it. */}
@@ -1103,9 +1097,9 @@ export default function SettingsSection({ section }) {
       {s.defs && s.defs.length > 0 && !isAnalyticsAgentHandover && (
         <div className="flex items-center gap-2 pt-2">
           <Badge tone="muted">
-            {isAr
-              ? `${s.defs.length} إعدادًا في هذه الصفحة`
-              : `${s.defs.length} ${s.defs.length === 1 ? "setting" : "settings"} on this page`}
+            {s.defs.length === 1
+              ? t("settings.section.countOne")
+              : t("settings.section.count", { count: s.defs.length })}
           </Badge>
         </div>
       )}
@@ -1118,7 +1112,6 @@ export default function SettingsSection({ section }) {
         hasApprovalChanges={hasApprovalChanges}
         hasDirectChanges={hasDirectChanges}
         mayWrite={mayWrite}
-        isAr={isAr}
         onReset={s.reset}
         onPreview={() => s.runPreview()}
         onRequestChange={() => s.submitChangeRequest()}

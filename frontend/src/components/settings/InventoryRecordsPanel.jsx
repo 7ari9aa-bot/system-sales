@@ -11,7 +11,7 @@ import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { SettingCard } from "@/components/settings/SettingsShell";
 import { Badge } from "@/components/dashboard/ui";
-import { EmptyState } from "@/components/settings/ui";
+import { EmptyState, SettingsNotice } from "@/components/settings/ui";
 import { humanizeValue } from "@/components/settings/ui/humanize";
 
 export default function InventoryRecordsPanel({
@@ -60,9 +60,7 @@ export default function InventoryRecordsPanel({
   return (
     <SettingCard title={t(titleKey)} desc={t(descKey)}>
       {error ? (
-        <p role="alert" className="text-[13px] text-destructive">
-          {error}
-        </p>
+        <SettingsNotice tone="error">{error}</SettingsNotice>
       ) : rows.length === 0 ? (
         <EmptyState title={t(emptyKey)} />
       ) : (

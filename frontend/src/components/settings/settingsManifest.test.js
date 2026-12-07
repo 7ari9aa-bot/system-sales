@@ -58,13 +58,17 @@ function isServed(to) {
 }
 
 describe("settings manifest", () => {
-  it("holds the map's five groups and twenty sections", () => {
+  it("holds the map's five groups and twenty-one sections", () => {
     expect(SETTINGS_GROUP_KEYS).toHaveLength(5);
     expect(SETTINGS_NAV_GROUPS).toHaveLength(5);
-    expect(SETTINGS_SECTIONS).toHaveLength(20);
-    expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual(
-      Array.from({ length: 20 }, (_, index) => String(index + 1).padStart(2, "0"))
-    );
+    expect(SETTINGS_SECTIONS).toHaveLength(21);
+    // The ETA section keeps the number 21 and sits next to sales in the order, so the
+    // map's sections 01–20 never renumber: the ids are 01–07, 21, 08–20.
+    expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual([
+      ...Array.from({ length: 7 }, (_, index) => String(index + 1).padStart(2, "0")),
+      "21",
+      ...Array.from({ length: 13 }, (_, index) => String(index + 8).padStart(2, "0")),
+    ]);
   });
 
   it("never links two sections to the same address", () => {
@@ -233,8 +237,26 @@ describe("settings manifest pages", () => {
     expect(billing.roles).toEqual(["owner", "billing_manager"]);
   });
 
+  it("declares the ETA e-invoicing section next to sales, not under taxes-and-fees", () => {
+    const eta = sectionBySlug("einvoice");
+    expect(eta.id).toBe("21");
+    expect(eta.scope).toBe("store");
+    expect(eta.to).toBe("/settings/einvoice/connection");
+    expect(eta.pages).toEqual(["connection", "identity", "invoice-defaults", "receipts"]);
+    const commerce = SETTINGS_NAV_GROUPS.find((group) => group.key === "settings.group.commerce");
+    expect(commerce.items.map((item) => item.slug)).toEqual([
+      "catalog",
+      "sales",
+      "einvoice",
+      "pos",
+      "inventory",
+      "purchasing",
+      "customers",
+    ]);
+  });
+
   it("gives a pending page no tab, so no tab opens an empty screen", () => {
-    const pending = ["export", "payment-methods", "renewal-and-upgrade", "api-keys"];
+    const pending = ["export", "payment-methods", "renewal-and-upgrade"];
     for (const page of pending) {
       expect(SETTINGS_PAGE_ROUTES).not.toContain(`/settings/data/${page}`);
       expect(SETTINGS_PAGE_ROUTES).not.toContain(`/settings/billing/${page}`);

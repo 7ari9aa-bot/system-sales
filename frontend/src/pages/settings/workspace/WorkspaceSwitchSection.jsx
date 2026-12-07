@@ -7,7 +7,7 @@ import { api, getWorkspaceScope, invalidateCache, setWorkspaceScope } from "@/li
 import { activeTenantId } from "@/lib/activeTenant";
 import SettingsShell, { SettingCard, SettingRow } from "@/components/settings/SettingsShell";
 import WorkspaceApplicationsCard from "./WorkspaceApplicationsCard";
-import { Button } from "@/components/ui/button";
+import { SettingsButton, SettingsNotice } from "@/components/settings/ui";
 
 /** Every workspace this person belongs to, and the way into another one.
  *
@@ -43,7 +43,7 @@ export default function WorkspaceSwitchSection() {
         if (alive) setRows(data || []);
       })
       .catch((failure) => {
-        if (alive) setError(failure?.message || "failed");
+        if (alive) setError(failure?.message || t("workspace.loadFailed"));
       });
     return () => {
       alive = false;
@@ -71,9 +71,7 @@ export default function WorkspaceSwitchSection() {
     <SettingsShell title={t("workspace.switch.title")} subtitle={t("workspace.switch.desc")}>
       <SettingCard title={t("workspace.switch.list")} desc={t("workspace.switch.list.desc")}>
         {error && (
-          <div role="alert" className="mb-2 rounded-lg bg-destructive/10 px-3 py-2 text-[12px] text-destructive">
-            {error}
-          </div>
+          <SettingsNotice tone="error" className="mb-2">{error}</SettingsNotice>
         )}
         {rows === null && !error && (
           <p className="inline-flex items-center gap-2 py-2 text-[12.5px] text-muted-foreground">
@@ -103,9 +101,9 @@ export default function WorkspaceSwitchSection() {
                   {t("workspace.switch.current")}
                 </span>
               ) : (
-                <Button
+                <SettingsButton
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   disabled={!enterable || Boolean(switching)}
                   onClick={() => enter(workspace)}
@@ -117,7 +115,7 @@ export default function WorkspaceSwitchSection() {
                   ) : (
                     t("workspace.switch.enter")
                   )}
-                </Button>
+                </SettingsButton>
               )}
             </SettingRow>
           );

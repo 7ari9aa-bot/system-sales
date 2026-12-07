@@ -2,7 +2,15 @@ import React from "react";
 import { Loader2, Plus, ScanLine, Trash2 } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
-import SettingsShell, { SettingCard } from "@/components/settings/SettingsShell";
+import { SettingCard } from "@/components/settings/SettingsShell";
+import {
+  Field,
+  SettingsButton,
+  SettingsNotice,
+  SettingsSelect,
+  SettingsTextInput,
+  SettingsToggle,
+} from "@/components/settings/ui";
 import { createProfileBody, updateProfileBody } from "../posProfileBody";
 
 /** أجهزة الكاشير والبروفايلات — قسم مستقل بمساره تحت /settings/pos/devices.
@@ -184,19 +192,18 @@ export default function DevicesSection() {
 
   const whName = (id) => warehouses.find((w) => w.id === id)?.name || "—";
   const custName = (id) => customers.find((c) => c.id === id)?.name || "—";
+  const patchProfile = (id, changes) =>
+    setProfiles((prev) => prev.map((row) => (row.id === id ? { ...row, ...changes } : row)));
+  const warehouseOptions = warehouses.map((w) => ({ value: w.id, label: w.name }));
+  const customerOptions = [
+    { value: "", label: t("posSettings.noWalkIn", "No walk-in customer") },
+    ...customers.map((c) => ({ value: c.id, label: c.name })),
+  ];
 
   return (
-    <SettingsShell>
-      {error && (
-        <div role="alert" className="mb-3 text-[13px] text-destructive">
-          {error}
-        </div>
-      )}
-      {notice && (
-        <div role="status" className="mb-3 text-[13px] text-success">
-          {notice}
-        </div>
-      )}
+    <>
+      {error && <SettingsNotice tone="error">{error}</SettingsNotice>}
+      {notice && <SettingsNotice tone="success">{notice}</SettingsNotice>}
 
       {/* البروفايلات */}
       <SettingCard
@@ -209,95 +216,71 @@ export default function DevicesSection() {
           <>
             <div className="space-y-3">
               {profiles.length === 0 && (
-                <p className="text-[13px] text-muted-foreground">
+                <p className="text-[13px] text-[var(--st-text-muted)]">
                   {t("posSettings.noProfiles", "No profiles yet — create one below.")}
                 </p>
               )}
               {profiles.map((p) => {
                 const isEditing = editing === p.id;
                 return (
-                  <div key={p.id} className="space-y-2 border-b border-border py-3">
+                  <div key={p.id} className="space-y-2 border-b border-[var(--st-border)] py-3">
                     {isEditing ? (
                       <div className="space-y-2">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          <input
-                            value={p.name}
-                            onChange={(e) =>
-                              setProfiles((prev) => prev.map((row) => (row.id === p.id ? { ...row, name: e.target.value } : row)))
-                            }
-                            className="h-9 rounded-xl border border-border bg-surface px-3 text-[13px]"
-                          />
-                          <select
-                            value={p.warehouse_id}
-                            onChange={(e) =>
-                              setProfiles((prev) => prev.map((row) => (row.id === p.id ? { ...row, warehouse_id: e.target.value } : row)))
-                            }
-                            className="h-9 rounded-xl border border-border bg-surface px-3 text-[13px]"
-                          >
-                            {warehouses.map((w) => (
-                              <option key={w.id} value={w.id}>
-                                {w.name}
-                              </option>
-                            ))}
-                          </select>
-                          <select
-                            value={p.default_customer_id || ""}
-                            onChange={(e) =>
-                              setProfiles((prev) => prev.map((row) => (row.id === p.id ? { ...row, default_customer_id: e.target.value } : row)))
-                            }
-                            className="h-9 rounded-xl border border-border bg-surface px-3 text-[13px]"
-                          >
-                            <option value="">{t("posSettings.noWalkIn", "No walk-in customer")}</option>
-                            {customers.map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {c.name}
-                              </option>
-                            ))}
-                          </select>
-                          <label className="flex flex-col gap-1 text-[12px] text-muted-foreground sm:col-span-2">
-                            {t("posSettings.maxDiscount", "Highest discount a cashier may give (%)")}
-                            <input
+                          <Field label={t("posSettings.name", "Name")}>
+                            <SettingsTextInput
+                              width="full"
+                              value={p.name}
+                              onChange={(e) => patchProfile(p.id, { name: e.target.value })}
+                            />
+                          </Field>
+                          <Field label={t("posSettings.warehouse", "Warehouse")}>
+                            <SettingsSelect
+                              width="full"
+                              value={p.warehouse_id}
+                              onValueChange={(v) => patchProfile(p.id, { warehouse_id: v })}
+                              options={warehouseOptions}
+                              ariaLabel={t("posSettings.warehouse", "Warehouse")}
+                            />
+                          </Field>
+                          <Field label={t("posSettings.walkIn", "Walk-in")}>
+                            <SettingsSelect
+                              width="full"
+                              value={p.default_customer_id || ""}
+                              onValueChange={(v) => patchProfile(p.id, { default_customer_id: v })}
+                              options={customerOptions}
+                              ariaLabel={t("posSettings.walkIn", "Walk-in")}
+                            />
+                          </Field>
+                          <Field label={t("posSettings.maxDiscount", "Highest discount a cashier may give (%)")}>
+                            <SettingsTextInput
                               type="number"
                               min="0"
                               max="100"
                               step="0.01"
                               inputMode="decimal"
                               dir="ltr"
+                              width="full"
                               value={p.max_discount_pct ?? ""}
                               placeholder={t("posSettings.maxDiscountNone", "Empty = no limit")}
-                              onChange={(e) =>
-                                setProfiles((prev) => prev.map((row) => (row.id === p.id ? { ...row, max_discount_pct: e.target.value } : row)))
-                              }
-                              className="h-9 rounded-xl border border-border bg-surface px-3 text-[13px] text-foreground"
+                              onChange={(e) => patchProfile(p.id, { max_discount_pct: e.target.value })}
                             />
-                          </label>
-                          <label className="flex items-center gap-2 text-[13px] sm:col-span-2">
-                            <input
-                              type="checkbox"
+                          </Field>
+                          <div className="sm:col-span-2">
+                            <SettingsToggle
+                              label={t("posSettings.requireCustomer", "A sale needs a customer")}
                               checked={!!p.require_customer}
-                              onChange={(e) =>
-                                setProfiles((prev) => prev.map((row) => (row.id === p.id ? { ...row, require_customer: e.target.checked } : row)))
-                              }
-                              className="h-4 w-4 accent-primary"
+                              onCheckedChange={(checked) => patchProfile(p.id, { require_customer: checked })}
                             />
-                            {t("posSettings.requireCustomer", "A sale needs a customer")}
-                          </label>
+                          </div>
                         </div>
                         <div className="flex gap-2">
-                          <button
-                            type="button"
-                            onClick={() => void saveProfile(p)}
-                            className="h-9 px-4 rounded-xl bg-primary text-primary-foreground text-[13px] font-medium"
-                          >
+                          <SettingsButton size="sm" type="button" onClick={() => void saveProfile(p)}>
                             {t("posSettings.save", "Save")}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditing(null)}
-                            className="h-9 px-4 rounded-xl border border-border text-[13px]"
-                          >
+                          </SettingsButton>
+                          <SettingsButton size="sm" variant="secondary" type="button" onClick={() => setEditing(null)}>
                             {t("posSettings.cancel", "Cancel")}
-                          </button>
+                          </SettingsButton>
                         </div>
                       </div>
                     ) : (
@@ -319,13 +302,14 @@ export default function DevicesSection() {
                             {!p.is_active && (
                               <span className="text-[11.5px] text-muted-foreground">{t("posSettings.inactive", "inactive")}</span>
                             )}
-                            <button
+                            <SettingsButton
+                              size="sm"
+                              variant="secondary"
                               type="button"
                               onClick={() => setEditing(isEditing ? null : p.id)}
-                              className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 text-[12.5px] font-semibold text-foreground shadow-sm transition-colors hover:bg-surface hover:border-foreground/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               {isEditing ? t("posSettings.cancel", "Cancel") : t("posSettings.edit", "Edit")}
-                            </button>
+                            </SettingsButton>
                           </div>
                         </div>
                         {/* الكاشيرين المسموحين */}
@@ -353,29 +337,33 @@ export default function DevicesSection() {
                           ))}
                         </ul>
                         <div className="flex gap-2">
-                          <select
-                            value={grantUser[p.id] || ""}
-                            onChange={(e) => setGrantUser((prev) => ({ ...prev, [p.id]: e.target.value }))}
-                            className="h-9 flex-1 rounded-xl border border-border bg-surface px-3 text-[13px]"
-                          >
-                            <option value="">{t("posSettings.pickMember", "Pick a team member…")}</option>
-                            {members
-                              .filter((m) => !(p._grantees || []).some((g) => g.user_id === m.id))
-                              .map((m) => (
-                                <option key={m.id} value={m.id}>
-                                  {m.full_name || m.email} — {t(`posSettings.role.${m.role_code}`, m.role_code)}
-                                </option>
-                              ))}
-                          </select>
-                          <button
+                          <div className="min-w-0 flex-1">
+                            <SettingsSelect
+                              width="full"
+                              value={grantUser[p.id] || ""}
+                              onValueChange={(v) => setGrantUser((prev) => ({ ...prev, [p.id]: v }))}
+                              options={[
+                                { value: "", label: t("posSettings.pickMember", "Pick a team member…") },
+                                ...members
+                                  .filter((m) => !(p._grantees || []).some((g) => g.user_id === m.id))
+                                  .map((m) => ({
+                                    value: m.id,
+                                    label: `${m.full_name || m.email} — ${t(`posSettings.role.${m.role_code}`, m.role_code)}`,
+                                  })),
+                              ]}
+                              ariaLabel={t("posSettings.pickMember", "Pick a team member…")}
+                            />
+                          </div>
+                          <SettingsButton
+                            size="sm"
+                            variant="secondary"
                             type="button"
                             onClick={() => void grant(p)}
                             disabled={!grantUser[p.id]}
-                            className="h-9 px-3 rounded-xl border border-border text-[12.5px] font-medium disabled:opacity-50 inline-flex items-center gap-1.5"
                           >
                             <Plus className="h-3.5 w-3.5" />
                             {t("posSettings.grant", "Grant")}
-                          </button>
+                          </SettingsButton>
                         </div>
                       </>
                     )}
@@ -385,87 +373,85 @@ export default function DevicesSection() {
             </div>
 
             {!showProfileForm ? (
-              <button
+              <SettingsButton
+                variant="secondary"
                 type="button"
                 onClick={() => setShowProfileForm(true)}
-                className="mt-3 h-9 px-4 rounded-xl border border-border text-[13px] font-medium inline-flex items-center gap-1.5"
+                className="mt-3"
               >
                 <Plus className="h-4 w-4" />
                 {t("posSettings.newProfile", "New profile")}
-              </button>
+              </SettingsButton>
             ) : (
-              <div className="mt-3 space-y-2 border-t border-border pt-3">
+              <div className="mt-3 space-y-2 border-t border-[var(--st-border)] pt-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <input
-                    value={profileForm.name}
-                    onChange={(e) => setProfileForm((prev) => ({ ...prev, name: e.target.value }))}
-                    placeholder={t("posSettings.name", "Name")}
-                    className="h-9 rounded-xl border border-border bg-surface px-3 text-[13px]"
-                  />
-                  <input
-                    value={profileForm.code}
-                    onChange={(e) => setProfileForm((prev) => ({ ...prev, code: e.target.value }))}
-                    placeholder={t("posSettings.code", "Code (e.g. MAIN)")}
-                    dir="ltr"
-                    className="h-9 rounded-xl border border-border bg-surface px-3 text-[13px]"
-                  />
-                  <select
-                    value={profileForm.warehouse_id}
-                    onChange={(e) => setProfileForm((prev) => ({ ...prev, warehouse_id: e.target.value }))}
-                    className="h-9 rounded-xl border border-border bg-surface px-3 text-[13px]"
-                  >
-                    <option value="">{t("posSettings.pickWarehouse", "Pick a warehouse…")}</option>
-                    {warehouses.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.name}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    value={profileForm.default_customer_id}
-                    onChange={(e) => setProfileForm((prev) => ({ ...prev, default_customer_id: e.target.value }))}
-                    className="h-9 rounded-xl border border-border bg-surface px-3 text-[13px]"
-                  >
-                    <option value="">{t("posSettings.noWalkIn", "No walk-in customer")}</option>
-                    {customers.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                  <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
-                    {t("posSettings.maxDiscount", "Highest discount a cashier may give (%)")}
-                    <input
+                  <Field label={t("posSettings.name", "Name")}>
+                    <SettingsTextInput
+                      width="full"
+                      value={profileForm.name}
+                      onChange={(e) => setProfileForm((prev) => ({ ...prev, name: e.target.value }))}
+                      placeholder={t("posSettings.name", "Name")}
+                    />
+                  </Field>
+                  <Field label={t("posSettings.code", "Code (e.g. MAIN)")}>
+                    <SettingsTextInput
+                      width="full"
+                      value={profileForm.code}
+                      onChange={(e) => setProfileForm((prev) => ({ ...prev, code: e.target.value }))}
+                      placeholder={t("posSettings.code", "Code (e.g. MAIN)")}
+                      dir="ltr"
+                    />
+                  </Field>
+                  <Field label={t("posSettings.warehouse", "Warehouse")}>
+                    <SettingsSelect
+                      width="full"
+                      value={profileForm.warehouse_id}
+                      onValueChange={(v) => setProfileForm((prev) => ({ ...prev, warehouse_id: v }))}
+                      options={[
+                        { value: "", label: t("posSettings.pickWarehouse", "Pick a warehouse…") },
+                        ...warehouseOptions,
+                      ]}
+                      ariaLabel={t("posSettings.warehouse", "Warehouse")}
+                    />
+                  </Field>
+                  <Field label={t("posSettings.walkIn", "Walk-in")}>
+                    <SettingsSelect
+                      width="full"
+                      value={profileForm.default_customer_id}
+                      onValueChange={(v) => setProfileForm((prev) => ({ ...prev, default_customer_id: v }))}
+                      options={customerOptions}
+                      ariaLabel={t("posSettings.walkIn", "Walk-in")}
+                    />
+                  </Field>
+                  <Field label={t("posSettings.maxDiscount", "Highest discount a cashier may give (%)")}>
+                    <SettingsTextInput
                       type="number"
                       min="0"
                       max="100"
                       step="0.01"
                       inputMode="decimal"
                       dir="ltr"
+                      width="full"
                       value={profileForm.max_discount_pct}
                       placeholder={t("posSettings.maxDiscountNone", "Empty = no limit")}
                       onChange={(e) => setProfileForm((prev) => ({ ...prev, max_discount_pct: e.target.value }))}
-                      className="h-9 rounded-xl border border-border bg-surface px-3 text-[13px] text-foreground"
                     />
-                  </label>
-                  <label className="flex items-center gap-2 text-[13px]">
-                    <input
-                      type="checkbox"
+                  </Field>
+                  <div className="flex items-end pb-1">
+                    <SettingsToggle
+                      label={t("posSettings.requireCustomer", "A sale needs a customer")}
                       checked={profileForm.require_customer}
-                      onChange={(e) => setProfileForm((prev) => ({ ...prev, require_customer: e.target.checked }))}
-                      className="h-4 w-4 accent-primary"
+                      onCheckedChange={(checked) => setProfileForm((prev) => ({ ...prev, require_customer: checked }))}
                     />
-                    {t("posSettings.requireCustomer", "A sale needs a customer")}
-                  </label>
+                  </div>
                 </div>
-                <button
+                <SettingsButton
                   type="button"
                   onClick={() => void createProfile()}
                   disabled={!profileForm.name || !profileForm.code || !profileForm.warehouse_id}
-                  className="h-9 px-4 rounded-xl bg-primary text-primary-foreground text-[13px] font-medium disabled:opacity-50"
                 >
                   {t("posSettings.create", "Create profile")}
-                </button>
+                </SettingsButton>
               </div>
             )}
           </>
@@ -484,7 +470,7 @@ export default function DevicesSection() {
             </li>
           )}
           {registers.map((r) => (
-            <li key={r.id} className="flex items-center justify-between border-b border-border py-2 text-[13px]">
+            <li key={r.id} className="flex items-center justify-between border-b border-[var(--st-border)] py-2 text-[13px]">
               <span>
                 {r.name} <span className="text-muted-foreground" dir="ltr">({r.code})</span>
               </span>
@@ -496,55 +482,59 @@ export default function DevicesSection() {
           ))}
         </ul>
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-          <input
-            value={registerForm.name}
-            onChange={(e) => setRegisterForm((prev) => ({ ...prev, name: e.target.value }))}
-            placeholder={t("posSettings.name", "Name")}
-            className="h-9 rounded-xl border border-border bg-surface px-3 text-[13px]"
-          />
-          <input
-            value={registerForm.code}
-            onChange={(e) => setRegisterForm((prev) => ({ ...prev, code: e.target.value }))}
-            placeholder={t("posSettings.code", "Code (e.g. T1)")}
-            dir="ltr"
-            className="h-9 rounded-xl border border-border bg-surface px-3 text-[13px]"
-          />
-          <select
-            value={registerForm.warehouse_id}
-            onChange={(e) => setRegisterForm((prev) => ({ ...prev, warehouse_id: e.target.value }))}
-            className="h-9 rounded-xl border border-border bg-surface px-3 text-[13px]"
-          >
-            <option value="">{t("posSettings.pickWarehouse", "Pick a warehouse…")}</option>
-            {warehouses.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name}
-              </option>
-            ))}
-          </select>
-          <select
-            value={registerForm.profile_id}
-            onChange={(e) => setRegisterForm((prev) => ({ ...prev, profile_id: e.target.value }))}
-            className="h-9 rounded-xl border border-border bg-surface px-3 text-[13px]"
-          >
-            <option value="">{t("posSettings.pickProfile", "No profile")}</option>
-            {profiles.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+          <Field label={t("posSettings.name", "Name")}>
+            <SettingsTextInput
+              width="full"
+              value={registerForm.name}
+              onChange={(e) => setRegisterForm((prev) => ({ ...prev, name: e.target.value }))}
+              placeholder={t("posSettings.name", "Name")}
+            />
+          </Field>
+          <Field label={t("posSettings.code", "Code (e.g. T1)")}>
+            <SettingsTextInput
+              width="full"
+              value={registerForm.code}
+              onChange={(e) => setRegisterForm((prev) => ({ ...prev, code: e.target.value }))}
+              placeholder={t("posSettings.code", "Code (e.g. T1)")}
+              dir="ltr"
+            />
+          </Field>
+          <Field label={t("posSettings.warehouse", "Warehouse")}>
+            <SettingsSelect
+              width="full"
+              value={registerForm.warehouse_id}
+              onValueChange={(v) => setRegisterForm((prev) => ({ ...prev, warehouse_id: v }))}
+              options={[
+                { value: "", label: t("posSettings.pickWarehouse", "Pick a warehouse…") },
+                ...warehouseOptions,
+              ]}
+              ariaLabel={t("posSettings.warehouse", "Warehouse")}
+            />
+          </Field>
+          <Field label={t("posSettings.pickProfile", "No profile")}>
+            <SettingsSelect
+              width="full"
+              value={registerForm.profile_id}
+              onValueChange={(v) => setRegisterForm((prev) => ({ ...prev, profile_id: v }))}
+              options={[
+                { value: "", label: t("posSettings.pickProfile", "No profile") },
+                ...profiles.map((p) => ({ value: p.id, label: p.name })),
+              ]}
+              ariaLabel={t("posSettings.pickProfile", "No profile")}
+            />
+          </Field>
         </div>
-        <button
+        <SettingsButton
           type="button"
           onClick={() => void createRegister()}
           disabled={!registerForm.name || !registerForm.code || !registerForm.warehouse_id}
-          className="mt-2 h-9 px-4 rounded-xl bg-primary text-primary-foreground text-[13px] font-medium disabled:opacity-50 inline-flex items-center gap-1.5"
+          className="mt-2"
         >
           <ScanLine className="h-4 w-4" />
           {t("posSettings.createRegister", "Create register")}
-        </button>
+        </SettingsButton>
       </SettingCard>
-    </SettingsShell>
+    </>
   );
 }
 

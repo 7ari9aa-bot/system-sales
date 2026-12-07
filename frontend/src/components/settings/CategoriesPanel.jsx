@@ -6,12 +6,11 @@
  * switch could not do.
  */
 import React from "react";
-import { Check, Loader2, Plus } from "lucide-react";
+import { Loader2, Plus } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { SettingCard } from "@/components/settings/SettingsShell";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SettingsButton, SettingsNotice, SettingsTextInput } from "@/components/settings/ui";
 
 export default function CategoriesPanel() {
   const t = useT();
@@ -89,28 +88,24 @@ export default function CategoriesPanel() {
           )}
 
           <form className="mt-3 flex flex-wrap items-center gap-2" onSubmit={add}>
-            <Input
-              className="min-w-48 flex-1"
+            <SettingsTextInput
+              width="full"
               value={name}
               aria-label={t("settings.catalog.categories.newName")}
               placeholder={t("settings.catalog.categories.newName")}
               onChange={(e) => setName(e.target.value)}
             />
-            <Button type="submit" size="sm" disabled={saving || !name.trim()}>
+            <SettingsButton type="submit" size="sm" disabled={saving || !name.trim()}>
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
               <span className="ms-1.5">{t("settings.catalog.categories.add")}</span>
-            </Button>
+            </SettingsButton>
           </form>
 
-          {notice && (
-            <p className="mt-2 flex items-center gap-1 text-[12.5px] text-emerald-600">
-              <Check className="h-3.5 w-3.5" /> {notice}
-            </p>
-          )}
+          {notice && <SettingsNotice tone="success" className="mt-2">{notice}</SettingsNotice>}
           {error && (
-            <p role="alert" className="mt-2 text-[12.5px] text-destructive">
+            <SettingsNotice tone="error" className="mt-2">
               {error}
-            </p>
+            </SettingsNotice>
           )}
           <p className="mt-3 text-[12px] text-muted-foreground">
             {t("settings.catalog.categories.whereNote")}

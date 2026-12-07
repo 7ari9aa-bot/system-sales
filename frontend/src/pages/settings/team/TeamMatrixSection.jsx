@@ -3,6 +3,7 @@ import { Check, Loader2 } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import SettingsShell, { SettingCard } from "@/components/settings/SettingsShell";
+import { SettingsNotice } from "@/components/settings/ui";
 
 /** The matrix: every permission the server enforces, against every role that holds it.
  *
@@ -64,9 +65,7 @@ export default function TeamMatrixSection() {
   return (
     <SettingsShell title={t("team.matrix.title")} desc={t("team.matrix.desc")}>
       {error && (
-        <div role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-[12px] text-destructive">
-          {t("team.loadFailed")}
-        </div>
+        <SettingsNotice tone="error">{t("team.loadFailed")}</SettingsNotice>
       )}
       {!matrix && !error && (
         <p className="inline-flex items-center gap-2 text-[12.5px] text-muted-foreground">
@@ -91,7 +90,7 @@ export default function TeamMatrixSection() {
               <tbody>
                 {rows.map((group) => (
                   <React.Fragment key={group.resource}>
-                    <tr className="bg-muted/40">
+                    <tr className="bg-[var(--st-surface-muted)]">
                       <td colSpan={matrix.roles.length + 1} className="py-1.5 text-[11.5px] font-semibold">
                         {t(`team.resource.${group.resource}`, group.resource)}
                       </td>

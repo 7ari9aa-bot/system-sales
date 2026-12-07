@@ -224,7 +224,7 @@ const DashboardRoutes = () => (
           <Route path="/settings/pos" element={<Navigate to="/settings/pos/pos-settings" replace />} />
           <Route path="/settings/pos/shop" element={<Navigate to="/settings/store/business-profile" replace />} />
           <Route path="/settings/pos/policy" element={<Navigate to="/settings/store/business-policies" replace />} />
-          <Route path="/settings/pos/einvoice" element={<Navigate to="/settings/sales/taxes-and-fees" replace />} />
+          <Route path="/settings/pos/einvoice" element={<Navigate to="/settings/einvoice/connection" replace />} />
           <Route path="/settings/pos/print" element={<Navigate to="/settings/pos/invoices-and-receipts" replace />} />
           <Route path="/settings/pos/lists" element={<Navigate to="/settings/catalog/categories" replace />} />
           <Route path="/settings/pos/devices" element={<Navigate to="/settings/pos/registers-and-devices" replace />} />
@@ -274,10 +274,11 @@ const DashboardRoutes = () => (
           <Route path="/settings/preferences" element={<PreferencesSettings />} />
           <Route path="/settings/notifications" element={<NotificationPreferences />} />
           <Route path="/settings/notifications/:page" element={<SettingsSection section="notifications" />} />
-          {/* Section 17's "Backups and restore" IS the offboarding screen: what the backup
-              actually is here (a file the server serves only during the offboarding window) and
-              where the workspace stands. It is declared BEFORE :page so the real screen wins the
-              match instead of the static apology the section would otherwise render. */}
+          {/* The offboarding screen: what the export actually is here (a file the server serves
+              only during the offboarding window) and where the workspace stands. It is not a
+              tab of section 17 — merchant backup/restore does not exist, so no tab promises it.
+              It is declared BEFORE :page so the real screen wins the match instead of the static
+              apology the section would otherwise render. */}
           <Route path="/settings/data/backups-and-restore" element={<DataSettings />} />
           <Route path="/settings/data/:page" element={<SettingsSection section="data" />} />
           {/* The old address stays a way in, never a second screen. */}
@@ -292,6 +293,10 @@ const DashboardRoutes = () => (
           <Route path="/settings/catalog/:page" element={<SettingsSection section="catalog" />} />
           <Route path="/settings/sales" element={<Navigate to="/settings/sales/sales-settings" replace />} />
           <Route path="/settings/sales/:page" element={<SettingsSection section="sales" />} />
+          {/* Section 21 owns /settings/einvoice: the ETA e-invoicing section (HAMED,
+              2026-12-06). It sits next to sales, not buried under Taxes & Fees. */}
+          <Route path="/settings/einvoice" element={<Navigate to="/settings/einvoice/connection" replace />} />
+          <Route path="/settings/einvoice/:page" element={<SettingsSection section="einvoice" />} />
           <Route path="/settings/inventory" element={<Navigate to="/settings/inventory/inventory-settings" replace />} />
           <Route path="/settings/inventory/:page" element={<SettingsSection section="inventory" />} />
         </Route>

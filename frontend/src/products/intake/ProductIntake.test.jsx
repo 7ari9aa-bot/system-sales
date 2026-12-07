@@ -13,6 +13,9 @@ vi.mock("@/cashier/api/useCatalogWrite", () => ({
 }));
 
 vi.mock("@/cashier/api/useShopOptions", () => ({
+  SHOP_SEASONS_KEY: ["shop-seasons"],
+  useShopSeasons: () => ({ seasons: ["صيفي", "شتوي", "ربيعي", "خريفي", "طوال العام"] }),
+
   useShopOptions: () => ({
     options: { colours: [{ name: "أسود", hex: "#111" }], sizeSets: { clothing: ["S", "M"] } },
   }),

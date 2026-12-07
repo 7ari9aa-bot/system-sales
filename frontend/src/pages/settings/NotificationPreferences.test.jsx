@@ -25,8 +25,12 @@ describe("NotificationPreferences", () => {
     expect(html).toContain('data-testid="notif-in_app"');
     expect(html).toContain('data-testid="notif-email"');
     expect(html).toContain('data-testid="notif-push"');
-    // in-app is the record of what happened: switchable would be a lie
-    expect(html).toMatch(/data-testid="notif-in_app"[^>]*disabled/);
+    // in-app is the record of what happened: switchable would be a lie.
+    // The shared switch renders `disabled` before the testid, so the order
+    // is not pinned — only that the in-app button carries disabled.
+    const inAppButton = html.match(/<button[^>]*data-testid="notif-in_app"[^>]*>/);
+    expect(inAppButton).not.toBeNull();
+    expect(inAppButton[0]).toContain("disabled");
   });
 
   test("the quiet window is two real times, not a free-text field", () => {

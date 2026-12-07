@@ -3,8 +3,7 @@ import { Loader2, Plus, Trash2, UserMinus, UserPlus } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import SettingsShell, { SettingCard, SettingRow } from "@/components/settings/SettingsShell";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SettingsButton, SettingsNotice, SettingsTextInput } from "@/components/settings/ui";
 
 /** Teams and departments: groupings of people, and nothing more.
  *
@@ -117,25 +116,25 @@ export default function TeamGroupsSection() {
   return (
     <SettingsShell title={t("team.groups.title")} desc={t("team.groups.desc")}>
       {error && (
-        <div role="alert" className="mb-3 rounded-lg bg-destructive/10 px-3 py-2 text-[12px] text-destructive">
-          {error}
-        </div>
+        <SettingsNotice tone="error" className="mb-3">{error}</SettingsNotice>
       )}
 
       <SettingCard title={t("team.groups.new")} desc={t("team.groups.new.desc")}>
         <form onSubmit={create} className="flex flex-col gap-2 py-2 sm:flex-row">
-          <Input
+          <SettingsTextInput
             value={name}
             onChange={(event) => setName(event.target.value)}
             maxLength={120}
             placeholder={t("team.groups.namePlaceholder")}
             aria-label={t("team.groups.name")}
             data-testid="team-name"
+            width="full"
+            className="min-w-0 flex-1"
           />
-          <Button type="submit" disabled={busy || !name.trim()} className="shrink-0 gap-1.5">
+          <SettingsButton type="submit" size="sm" disabled={busy || !name.trim()} className="shrink-0">
             <Plus className="h-4 w-4" />
             {t("team.groups.create")}
-          </Button>
+          </SettingsButton>
         </form>
       </SettingCard>
 
@@ -158,16 +157,16 @@ export default function TeamGroupsSection() {
                 last
               >
                 <div className="flex items-center gap-2">
-                  <Button
+                  <SettingsButton
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                     size="sm"
                     onClick={() => loadMembers(team.id)}
                     data-testid={`team-open-${team.id}`}
                   >
                     {t("team.groups.manage")}
-                  </Button>
-                  <Button
+                  </SettingsButton>
+                  <SettingsButton
                     type="button"
                     variant="ghost"
                     size="sm"
@@ -176,7 +175,7 @@ export default function TeamGroupsSection() {
                     onClick={() => removeTeam(team)}
                   >
                     <Trash2 className="h-4 w-4" />
-                  </Button>
+                  </SettingsButton>
                 </div>
               </SettingRow>
               {openTeam === team.id && (
@@ -195,7 +194,7 @@ export default function TeamGroupsSection() {
                         aria-label={t("team.groups.removeMember", { name: person.full_name })}
                         disabled={busy}
                         onClick={() => dropMember(team, person)}
-                        className="h-7 w-7 grid place-items-center rounded-lg text-muted-foreground hover:bg-surface disabled:opacity-50"
+                        className="h-7 w-7 grid place-items-center rounded-lg text-[var(--st-text-muted)] hover:bg-[var(--st-surface-muted)] disabled:opacity-50"
                       >
                         <UserMinus className="h-4 w-4" />
                       </button>
@@ -209,7 +208,7 @@ export default function TeamGroupsSection() {
                       value={pick}
                       onChange={(event) => setPick(event.target.value)}
                       aria-label={t("team.groups.pickPerson")}
-                      className="h-9 rounded-md border border-input bg-background px-2 text-[12.5px]"
+                      className="h-9 rounded-[var(--st-radius-control,8px)] border border-[var(--st-border-strong)] bg-[var(--st-surface)] px-2 text-[12.5px] text-[var(--st-text)]"
                     >
                       <option value="">{t("team.groups.pickPerson")}</option>
                       {roster
@@ -220,16 +219,15 @@ export default function TeamGroupsSection() {
                           </option>
                         ))}
                     </select>
-                    <Button
+                    <SettingsButton
                       type="button"
                       size="sm"
                       disabled={!pick || busy}
                       onClick={() => addMember(team)}
-                      className="gap-1.5"
                     >
                       <UserPlus className="h-4 w-4" />
                       {t("team.groups.addMember")}
-                    </Button>
+                    </SettingsButton>
                   </div>
                 </div>
               )}

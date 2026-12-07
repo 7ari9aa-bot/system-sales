@@ -414,3 +414,35 @@ class Collection(TenantMixin, TimestampMixin, IdMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, server_default="true")
 
     __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_collections_tenant_name"),)
+
+
+class SizeChart(TenantMixin, TimestampMixin, IdMixin, Base):
+    """One size chart the shop measures in (G13, round 2).
+
+    A chart names the size system its sizes are numbered in (EU/US/UK — the
+    same systems ``catalog.size_system`` picks between), links to one of the
+    shop's size sets, and carries its measurements as rows: one row per
+    size, each with the measures the shop records (chest, waist, length).
+    Measure names are free-form on purpose — a shoe shop measures
+    differently from a shirt shop — so the rows are JSONB, not a fixed
+    column per measure. Same managed-list shape as a season: one spelling,
+    in the owner's order, retired rather than deleted.
+    """
+
+    __tablename__ = "size_charts"
+
+    name: Mapped[str] = mapped_column(String(63))
+    # EU/US/UK: the system the chart's sizes are numbered in. NULL = the
+    # shop never said; the chart is still usable, its rows carry the sizes.
+    size_system: Mapped[str | None] = mapped_column(String(7), nullable=True)
+    # The shop's size set this chart measures. A deleted set unlinks the
+    # chart instead of deleting it: the measurements still exist.
+    size_set_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("shop_size_sets.id", ondelete="SET NULL"), nullable=True
+    )
+    # One row per size: {"size": "M", "measures": {"chest_cm": 104}}.
+    rows: Mapped[list] = mapped_column(JSONB, server_default="[]")
+    position: Mapped[int] = mapped_column(Integer, server_default="0")
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default="true")
+
+    __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_size_charts_tenant_name"),)

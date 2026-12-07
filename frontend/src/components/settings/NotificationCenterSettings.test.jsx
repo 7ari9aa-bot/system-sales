@@ -98,7 +98,10 @@ describe("NotificationCenterSettings", () => {
 
   test("links to the personal preferences instead of duplicating their editor", () => {
     const html = render();
-    expect(html).toContain("/settings/my-account/notifications");
+    // The real personal page is /settings/notifications (App.jsx:275); the old
+    // /settings/my-account/notifications address never existed and 404'd (map D8).
+    expect(html).toContain('href="/settings/notifications"');
+    expect(html).not.toContain("/settings/my-account/notifications");
   });
 
   test("the save button is disabled until something changes", () => {

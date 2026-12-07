@@ -42,6 +42,29 @@ export function optionAxis(optionValues) {
   return { color: axisValue(optionValues, COLOR_KEYS), size: axisValue(optionValues, SIZE_KEYS) };
 }
 
+/**
+ * The third axis (G12): whatever `option_values` carries that is neither a
+ * size nor a colour spelling — the merchant-named axis (length, fit, pack).
+ * `third` is its value, `thirdAxis` its name; both "" on a two-axis variant.
+ */
+export function thirdAxisOf(optionValues) {
+  const o = optionValues && typeof optionValues === "object" ? optionValues : {};
+  const sizeKeys = new Set(SIZE_KEYS.map((k) => k.toLowerCase()));
+  const colorKeys = new Set(COLOR_KEYS.map((k) => k.toLowerCase()));
+  for (const [rawKey, value] of Object.entries(o)) {
+    const key = String(rawKey).trim();
+    if (!key || sizeKeys.has(key.toLowerCase()) || colorKeys.has(key.toLowerCase())) continue;
+    const text = String(value ?? "").trim();
+    if (text) return { third: text, thirdAxis: key };
+  }
+  return { third: "", thirdAxis: "" };
+}
+
+/** { color, size, third, thirdAxis } of a variant, whichever spelling its `option_values` use. */
+export function optionAxis3(optionValues) {
+  return { ...optionAxis(optionValues), ...thirdAxisOf(optionValues) };
+}
+
 export function available(balances, variantId) {
   const total = (balances ?? [])
     .filter((b) => b.variant_id === variantId)
@@ -50,7 +73,7 @@ export function available(balances, variantId) {
 }
 
 export function variantFromApi(product, variant, balances) {
-  const { color, size } = optionAxis(variant.option_values);
+  const { color, size, third, thirdAxis } = optionAxis3(variant.option_values);
   return {
     id: variant.id,
     productId: product.id,
@@ -59,6 +82,8 @@ export function variantFromApi(product, variant, balances) {
     barcode: variant.barcode ?? "",
     color,
     size: size || variant.title || "",
+    third,
+    thirdAxis,
     brand: "",
     image: product.images?.[0]?.url ?? null,
     stock: available(balances, variant.id),

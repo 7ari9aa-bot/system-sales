@@ -1,6 +1,7 @@
 import React from "react";
 import { Check, X, Clock } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useT } from "@/lib/i18n";
+import { SettingsButton } from "@/components/settings/ui";
 import { Badge } from "@/components/dashboard/ui";
 
 /**
@@ -30,12 +31,13 @@ export default function ChangeRequestList({
   onReject,
   isAr,
 }) {
+  const t = useT();
   if (changeRequests.length === 0) return null;
 
   return (
     <div className="rounded-lg border border-border bg-card p-3 space-y-2">
       <div className="text-[13px] font-semibold">
-        {isAr ? "طلبات التغيير" : "Change Requests"}
+        {t("settings.changeRequests.title")}
         <span className="ml-2 text-[11px] font-normal text-muted-foreground">
           ({changeRequests.length})
         </span>
@@ -72,24 +74,24 @@ export default function ChangeRequestList({
             </div>
             {isPending && (
               <div className="flex items-center gap-2 pt-1">
-                <Button
+                <SettingsButton
                   size="sm"
-                  variant="outline"
+                  variant="secondary"
                   className="h-7 text-[11.5px]"
                   onClick={() => onApprove(req.id)}
                 >
                   <Check className="h-3 w-3" />
-                  {isAr ? "موافقة" : "Approve"}
-                </Button>
-                <Button
+                  {t("settings.changeRequests.approve")}
+                </SettingsButton>
+                <SettingsButton
                   size="sm"
-                  variant="outline"
+                  variant="secondary"
                   className="h-7 text-[11.5px]"
                   onClick={() => onReject(req.id)}
                 >
                   <X className="h-3 w-3" />
-                  {isAr ? "رفض" : "Reject"}
-                </Button>
+                  {t("settings.changeRequests.reject")}
+                </SettingsButton>
               </div>
             )}
           </div>

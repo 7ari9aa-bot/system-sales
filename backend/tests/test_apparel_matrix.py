@@ -115,3 +115,67 @@ def test_an_absurd_matrix_is_a_typo_not_a_range() -> None:
 def test_arabic_colour_names_make_a_usable_code() -> None:
     cells = build_matrix(sizes=["M"], colors=["أسود"], sku_prefix="SH")
     assert cells[0].sku == "SH-أسو-M"
+
+
+# ------------------------------------------------------- G12: third axis ---
+
+
+def test_a_third_axis_builds_every_combination_with_its_own_sku_fragment() -> None:
+    cells = build_matrix(
+        sizes=["S", "M"],
+        colors=["أسود"],
+        sku_prefix="SH24",
+        third_axis="الطول",
+        third_values=["30", "32"],
+    )
+    assert len(cells) == 4
+    assert {(c.size, c.color, c.third) for c in cells} == {
+        (s, "أسود", t) for s in ("S", "M") for t in ("30", "32")
+    }
+    assert {c.sku for c in cells} == {
+        "SH24-أسو-S-30",
+        "SH24-أسو-S-32",
+        "SH24-أسو-M-30",
+        "SH24-أسو-M-32",
+    }
+    assert all(c.option_values["الطول"] in ("30", "32") for c in cells)
+    assert all(c.third_axis == "الطول" for c in cells)
+
+
+def test_without_a_third_axis_nothing_changes() -> None:
+    cells = build_matrix(sizes=["S"], colors=["أسود"], sku_prefix="SH24")
+    assert len(cells) == 1
+    assert cells[0].third is None and cells[0].third_axis is None
+    assert cells[0].sku == "SH24-أسو-S"
+    assert set(cells[0].option_values) == {SIZE_AXIS, COLOR_AXIS}
+
+
+def test_a_third_axis_needs_both_a_name_and_values() -> None:
+    with pytest.raises(ValidationError):
+        build_matrix(sizes=["S"], colors=["x"], sku_prefix="P", third_axis="الطول")
+    with pytest.raises(ValidationError):
+        build_matrix(sizes=["S"], colors=["x"], sku_prefix="P", third_values=["30"])
+    with pytest.raises(ValidationError):
+        build_matrix(
+            sizes=["S"], colors=["x"], sku_prefix="P", third_axis="size", third_values=["30"]
+        )
+
+
+def test_third_values_that_would_share_a_code_are_refused() -> None:
+    with pytest.raises(ValidationError, match="share the code"):
+        build_matrix(
+            sizes=["S"],
+            colors=["x"],
+            sku_prefix="P",
+            third_axis="الطول",
+            third_values=["301", "301X"],
+        )
+
+
+def test_extra_axes_reads_whatever_is_neither_size_nor_colour() -> None:
+    from app.modules.catalog.apparel.matrix import extra_axes, third_of
+
+    assert extra_axes({"المقاس": "M", "اللون": "أسود"}) == {}
+    assert third_of({"المقاس": "M", "اللون": "أسود"}) is None
+    assert extra_axes({"المقاس": "M", "اللون": "أسود", "الطول": "32"}) == {"الطول": "32"}
+    assert third_of({"المقاس": "M", "اللون": "أسود", "الطول": "32"}) == "32"
