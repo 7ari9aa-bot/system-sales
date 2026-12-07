@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 755,
-    "sha256": "4e428b5331a44ef035887d232aed56c7a959929374554e3a0635a8faad76f84a",
-    "typed_operations": 423
+    "operations": 756,
+    "sha256": "bf6bd6b9c0349aa291670dd6f22f6ae73bb0ea648601ef379d09ebbce71ff978",
+    "typed_operations": 424
   },
   "spec": {
     "components": {
@@ -8554,6 +8554,70 @@
             }
           },
           "title": "DesignIn",
+          "type": "object"
+        },
+        "DeviceListOut": {
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/DeviceOut"
+              },
+              "title": "Items",
+              "type": "array"
+            },
+            "total": {
+              "title": "Total",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "items",
+            "total"
+          ],
+          "title": "DeviceListOut",
+          "type": "object"
+        },
+        "DeviceOut": {
+          "properties": {
+            "credentials_configured": {
+              "title": "Credentials Configured",
+              "type": "boolean"
+            },
+            "device_name": {
+              "title": "Device Name",
+              "type": "string"
+            },
+            "device_serial": {
+              "title": "Device Serial",
+              "type": "string"
+            },
+            "environment": {
+              "title": "Environment",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "notification_key_configured": {
+              "title": "Notification Key Configured",
+              "type": "boolean"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "device_name",
+            "device_serial",
+            "status",
+            "environment",
+            "credentials_configured",
+            "notification_key_configured"
+          ],
+          "title": "DeviceOut",
           "type": "object"
         },
         "DiagnosticItemOut": {
@@ -51362,6 +51426,104 @@
           "summary": "Reconcile Effect",
           "tags": [
             "effects"
+          ]
+        }
+      },
+      "/api/v1/einvoice/devices": {
+        "get": {
+          "description": "The shop's ETA tills, oldest first. Secrets are never in the answer: only whether\nthis till has credentials and a callback key configured at all.",
+          "operationId": "list_devices_api_v1_einvoice_devices_get",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/DeviceListOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "List Devices",
+          "tags": [
+            "einvoice"
           ]
         }
       },

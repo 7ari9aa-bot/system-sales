@@ -113,6 +113,73 @@ async def general_notification(request: Request, session: DbSession) -> dict:
     return {"ok": True, "result": outcome}
 
 
+# ---- the merchant's own view of their tills --------------------------------------------
+# Read-only, behind the same permission as the sales history. The connection page of the
+# ETA section needs to show which tills exist, whether each one has credentials and a
+# callback key, and which environment it talks to — without ever showing a secret.
+# There is no write here, and no flow in the app writes them anywhere: nothing in the
+# codebase sets a till's ETA credentials or its callback key (the cashier hook never
+# creates a till; it only uses one that already exists). A till row today only ever comes
+# from outside the app, so the page says that plainly instead of offering a form that
+# writes nothing. The missing piece — a credential-storage endpoint and a way to register
+# a till — is named in docs/settings/center-map.md (section 21), not hidden.
+
+router_devices = APIRouter(prefix="/einvoice/devices", tags=["einvoice"])
+
+
+class DeviceOut(BaseModel):
+    id: str
+    device_name: str
+    device_serial: str
+    status: str
+    environment: str
+    credentials_configured: bool
+    notification_key_configured: bool
+
+
+class DeviceListOut(BaseModel):
+    items: list[DeviceOut]
+    total: int
+
+
+@router_devices.get("", response_model=DeviceListOut)
+async def list_devices(ctx: ReadCtx):
+    """The shop's ETA tills, oldest first. Secrets are never in the answer: only whether
+    this till has credentials and a callback key configured at all."""
+    from app.modules.einvoice.models import EInvoiceDevice
+    from app.modules.einvoice.providers.eta.context import device_profile
+
+    rows = list(
+        (
+            await ctx.session.execute(
+                select(EInvoiceDevice)
+                .where(
+                    EInvoiceDevice.tenant_id == ctx.tenant_id,
+                    EInvoiceDevice.provider_type == "eta",
+                )
+                .order_by(EInvoiceDevice.created_at, EInvoiceDevice.device_serial)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return {
+        "items": [
+            {
+                "id": str(d.id),
+                "device_name": d.device_name,
+                "device_serial": d.device_serial,
+                "status": d.status,
+                "environment": device_profile(d).environment,
+                "credentials_configured": bool((d.credentials or {}).get("eta")),
+                "notification_key_configured": d.notification_key_hash is not None,
+            }
+            for d in rows
+        ],
+        "total": len(rows),
+    }
+
+
 # ---- the merchant's own view -------------------------------------------------------------------
 # Read-only, behind the same permission as the sales history: the owner and the accountant need to
 # see what the authority accepted, refused, or is about to give up on. Nothing here sends or
