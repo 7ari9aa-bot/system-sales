@@ -28,6 +28,12 @@ describe("settings phase 1 — dead links and unreachable routes (D8)", () => {
     const section = SRC("../../pages/settings/SettingsSection.jsx");
     expect(section).toContain('to="/settings/notifications"');
     expect(section).not.toContain("/settings/my-account/notifications");
+    // The same card renders on the merged notifications page too
+    // (NotificationCenterSettings) — the dead address lived there after the
+    // SettingsSection copy was fixed, so guard both copies (map D8).
+    const center = SRC("./NotificationCenterSettings.jsx");
+    expect(center).toContain('to="/settings/notifications"');
+    expect(center).not.toContain("/settings/my-account/notifications");
   });
 
   it("the orphan pages/Settings.jsx is gone — nothing imported it", () => {

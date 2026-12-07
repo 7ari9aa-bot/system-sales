@@ -110,11 +110,13 @@ export default function NotificationCenterSettings() {
         {TIMING_KEYS.map(field)}
       </SettingCard>
 
-      {/* A person's own quiet hours and channels live with that person, not here. */}
+      {/* A person's own quiet hours and channels live with that person, not here.
+          Was the my-account notifications address — a route that never existed (map D8):
+          the card 404'd. The real personal page is /settings/notifications. */}
       <ChannelLinkCard
         titleKey="settings.notifications.recipients.title"
         descKey="settings.notifications.recipients.desc"
-        to="/settings/my-account/notifications"
+        to="/settings/notifications"
         linkKey="settings.notifications.recipients.link"
       />
 
