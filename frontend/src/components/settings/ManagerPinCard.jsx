@@ -10,8 +10,12 @@
 import React from "react";
 import { useT } from "@/lib/i18n";
 import { SettingCard } from "@/components/settings/SettingsShell";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import {
+  Field,
+  SettingsButton,
+  SettingsNotice,
+  SettingsTextInput,
+} from "@/components/settings/ui";
 import { managerPins } from "@/cashier/api/managerPins";
 
 export default function ManagerPinCard() {
@@ -79,33 +83,37 @@ export default function ManagerPinCard() {
       desc={t("settings.pos.managerPin.desc")}
     >
       {loading ? (
-        <p className="py-2 text-[13px] text-muted-foreground">{t("settings.pos.managerPin.loading")}</p>
+        <p className="py-2 text-[13px] text-[var(--st-text-muted)]">
+          {t("settings.pos.managerPin.loading")}
+        </p>
       ) : (
         <form onSubmit={save} className="space-y-3">
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-[13px] text-[var(--st-text-muted)]">
             {hasPin
               ? t("settings.pos.managerPin.hasPin")
               : t("settings.pos.managerPin.noPin")}
           </p>
           {hasPin ? (
-            <label className="grid gap-1">
-              <span className="text-xs font-semibold">{t("settings.pos.managerPin.currentPin")}</span>
-              <Input
+            <Field label={t("settings.pos.managerPin.currentPin")} htmlFor="manager-pin-current">
+              <SettingsTextInput
+                id="manager-pin-current"
                 type="password"
                 inputMode="numeric"
                 autoComplete="off"
                 value={currentPin}
                 onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, "").slice(0, 8))}
                 maxLength={8}
-                className="h-9 w-44"
+                width="sm"
+                aria-label={t("settings.pos.managerPin.currentPin")}
               />
-            </label>
+            </Field>
           ) : null}
-          <label className="grid gap-1">
-            <span className="text-xs font-semibold">
-              {hasPin ? t("settings.pos.managerPin.newPin") : t("settings.pos.managerPin.pin")}
-            </span>
-            <Input
+          <Field
+            label={hasPin ? t("settings.pos.managerPin.newPin") : t("settings.pos.managerPin.pin")}
+            htmlFor="manager-pin-new"
+          >
+            <SettingsTextInput
+              id="manager-pin-new"
               type="password"
               inputMode="numeric"
               autoComplete="off"
@@ -113,28 +121,30 @@ export default function ManagerPinCard() {
               onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 8))}
               maxLength={8}
               placeholder="••••"
-              className="h-9 w-44"
+              width="sm"
+              // The label differs between set/change, but the control is the
+              // same PIN box — the aria-label keeps one stable name for it.
               aria-label={t("settings.pos.managerPin.pin")}
             />
-          </label>
-          {error ? (
-            <p role="alert" className="text-[13px] text-destructive">
-              {error}
-            </p>
-          ) : null}
-          {notice ? (
-            <p role="status" className="text-[13px] text-emerald-700">
-              {notice}
-            </p>
-          ) : null}
+          </Field>
+          {error ? <SettingsNotice tone="error">{error}</SettingsNotice> : null}
+          {notice ? <SettingsNotice tone="success">{notice}</SettingsNotice> : null}
           <div className="flex gap-2">
-            <Button type="submit" disabled={saving || pin.length < 4 || (hasPin && currentPin.length < 4)}>
+            <SettingsButton
+              type="submit"
+              disabled={saving || pin.length < 4 || (hasPin && currentPin.length < 4)}
+            >
               {hasPin ? t("settings.pos.managerPin.change") : t("settings.pos.managerPin.set")}
-            </Button>
+            </SettingsButton>
             {hasPin ? (
-              <Button type="button" variant="outline" onClick={remove} disabled={saving || currentPin.length < 4}>
+              <SettingsButton
+                type="button"
+                variant="secondary"
+                onClick={remove}
+                disabled={saving || currentPin.length < 4}
+              >
                 {t("settings.pos.managerPin.remove")}
-              </Button>
+              </SettingsButton>
             ) : null}
           </div>
         </form>
