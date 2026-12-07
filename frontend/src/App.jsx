@@ -212,7 +212,6 @@ const DashboardRoutes = () => (
           <Route path="/settings/advanced/barcode" element={<redesignLazyPages.advanced.barcode />} />
           <Route path="/settings/advanced/billing" element={<redesignLazyPages.advanced.billing />} />
           <Route path="/settings/advanced/activity" element={<redesignLazyPages.advanced.activity />} />
-          <Route path="/settings/advanced/api" element={<redesignLazyPages.advanced.api />} />
           {/* Old → new redirects. */}
           <Route path="/settings/profile" element={<Navigate to="/settings/account" replace />} />
           <Route path="/settings/workspace" element={<Navigate to="/settings/shop" replace />} />

@@ -22,9 +22,9 @@ export function RedesignPage({ title, sub, children }) {
   );
 }
 
-export function DenseGroup({ title, children }) {
+export function DenseGroup({ title, children, id }) {
   return (
-    <section>
+    <section id={id}>
       {title ? (
         <h2 className="mb-1.5 text-[13px] font-semibold text-muted-foreground">{title}</h2>
       ) : null}

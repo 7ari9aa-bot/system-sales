@@ -289,7 +289,7 @@ export function ReceiptSettings() {
             />
           </DenseGroup>
 
-          <DenseGroup title="طرق الدفع اللي بتقبلها">
+          <DenseGroup title="طرق الدفع اللي بتقبلها" id="receipt-payments">
             {PAYMENT_METHODS.map((m) => (
               <RowToggle
                 key={m.value}

@@ -270,7 +270,7 @@ export function ReturnsSettings() {
           checked={Boolean(s.values["pos.refund_cash_only"])}
           onChange={(v) => void s.saveKey("pos.refund_cash_only", v)}
         />
-        <div className="px-4 py-3">
+        <div className="px-4 py-3" id="return-reasons">
           <p className="text-[14px] font-medium leading-5">أسباب المرتجع</p>
           <p className="mt-0.5 text-[12.5px] text-muted-foreground">
             الكاشير بيختار منها عند المرتجع — والسبب اللي مش في القائمة بيترفض.
@@ -326,7 +326,7 @@ export function ReturnsSettings() {
         />
       </DenseGroup>
 
-      <DenseGroup title="الخصومات">
+      <DenseGroup title="الخصومات" id="discount-list">
         {rulesLoading ? (
           <p className="px-4 py-3 text-[13px] text-muted-foreground">جارٍ تحميل الخصومات…</p>
         ) : rules.length === 0 ? (
@@ -400,6 +400,7 @@ export function ReturnsSettings() {
           </label>
           <button
             type="button"
+            id="discount-add"
             onClick={() => void addRule()}
             disabled={ruleBusy || !ruleName.trim() || !Number(rulePct)}
             className="h-10 rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"

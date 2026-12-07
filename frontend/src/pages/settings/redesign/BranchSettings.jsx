@@ -198,7 +198,7 @@ export function BranchSettings() {
         </p>
       </DenseGroup>
 
-      <DenseGroup title="ساعات عمل الفرع">
+      <DenseGroup title="ساعات عمل الفرع" id="branch-hours">
         <div className="px-4 py-2 text-[12.5px] text-muted-foreground">
           {branch.hours ? "ساعات خاصة بالفرع." : "يتبع ساعات المحل — حدّد ساعات خاصة لو الفرع بيفتح في مواعيد مختلفة."}
         </div>

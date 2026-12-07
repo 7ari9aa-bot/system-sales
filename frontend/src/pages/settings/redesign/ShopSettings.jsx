@@ -325,7 +325,7 @@ export function ShopSettings() {
         </div>
       </DenseGroup>
 
-      <DenseGroup title="الفروع">
+      <DenseGroup title="الفروع" id="shop-branches">
         {branchesLoading ? (
           <p className="px-4 py-3 text-[13px] text-muted-foreground">جارٍ تحميل الفروع…</p>
         ) : branches.length === 0 ? (
@@ -366,6 +366,7 @@ export function ShopSettings() {
           />
           <button
             type="button"
+            id="shop-add-branch"
             onClick={() => void addBranch()}
             disabled={addingBranch || !newBranchName.trim()}
             className="h-10 rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"

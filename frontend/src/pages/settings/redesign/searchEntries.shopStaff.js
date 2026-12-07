@@ -71,14 +71,6 @@ export const shopStaffSearchEntries = [
     route: "/settings/shop",
     controlId: "shop-add-branch",
   },
-  {
-    id: "shop-shared-stock",
-    label: "هل المخزون واحد لكل الفروع؟",
-    helper: "إعداد المخزون المشترك بين الفروع لسه مش موجود في النظام.",
-    synonyms: ["مخزون موحد", "مخزون واحد", "مزامنة المخزون", "مخزون الفروع", "shared stock", "inventory sync"],
-    route: "/settings/shop",
-    controlId: "shop-shared-stock",
-  },
   // ---- Branch detail (/settings/shop/branches/:branchId) ----
   {
     id: "branch-name",
@@ -151,7 +143,7 @@ export const shopStaffSearchEntries = [
     helper: "سبب الفرق مطلوب؟ وفرق أكبر من كام يحتاج موافقة؟",
     synonyms: ["وردية", "إغلاق الوردية", "فرق", "عجز", "shift", "variance", "close shift"],
     route: "/settings/staff",
-    controlId: "staff-variance",
+    controlId: "staff-variance-threshold",
   },
   // ---- Receipt (/settings/receipt) ----
   {
@@ -160,7 +152,7 @@ export const shopStaffSearchEntries = [
     helper: "اسم المحل ورقم التليفون يظهران أعلى الفاتورة. جرّب التغيير وسترى الفاتورة فوراً.",
     synonyms: ["فاتورة", "فاتوره", "إيصال", "وصل", "receipt", "bill", "الفاتورة"],
     route: "/settings/receipt",
-    controlId: "receipt-content",
+    controlId: "receipt-header",
   },
   {
     id: "receipt-footer",
@@ -217,7 +209,7 @@ export const shopStaffSearchEntries = [
     helper: "العميل يقدر يختار بين استرجاع الفلوس أو تبديل القطعة خلال مهلة المرتجع.",
     synonyms: ["فلوس أم تبديل", "تبديل", "استبدال", "فلوس", "exchange", "money back"],
     route: "/settings/returns",
-    controlId: "return-mode",
+    controlId: "return-days",
   },
   {
     id: "return-reasons",
@@ -258,16 +250,7 @@ export const shopStaffSearchEntries = [
     helper: "عندما يتبقى 3 قطع من مقاس معين، سنرسل لك تنبيهاً. يمكنك تغيير الرقم في أي وقت.",
     synonyms: ["نفاد المقاس", "مقاس خلص", "انخفاض المخزون", "تنبيه المخزون", "low stock", "stock alert"],
     route: "/settings/notifications",
-    controlId: "notif-low-stock",
-  },
-  // ---- Sizes & colours: product fields, never settings ----
-  {
-    id: "size-color",
-    label: "المقاسات والألوان",
-    helper: "المقاسات تُضاف مع المنتج",
-    synonyms: ["مقاس", "مقاسات", "لون", "ألوان", "size", "sizes", "colour", "color", "colors", "colours"],
-    route: "/cashier/products/new",
-    controlId: "product-sizes",
+    controlId: "rd-notif-low_stock",
   },
 ];
 

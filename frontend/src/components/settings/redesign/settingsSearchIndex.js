@@ -13,10 +13,10 @@
  * the result deep-links to a screen that is not a settings page (sizes/colours live on
  * the product screen). `breadcrumb` is the path shown under the result.
  *
- * // INTEGRATION: import shopStaffSearchEntries + channelsSearchEntries here
- * Siblings export those arrays from their own fragment files; the coordinator wires
- * them into settingsSearchEntries at integration (spread them into the array below).
- * The search functions below already accept any entries array, so they need no change.
+ * Fragment entries (shop/staff pages + channels pages) are imported above and spread
+ * into settingsSearchEntries below; withFragmentBreadcrumb fills their default
+ * breadcrumb per route. The search functions below already accept any entries array,
+ * so they need no change.
  */
 
 /**
@@ -26,6 +26,9 @@
  * real support WhatsApp number, the link goes to the real support channel and the
  * label says so honestly. Swapping in a WhatsApp URL later is this one constant.
  */
+import { shopStaffSearchEntries } from "@/pages/settings/redesign/searchEntries.shopStaff";
+import { channelsSearchEntries } from "@/pages/settings/redesign/searchEntries.channels";
+
 export const SETTINGS_SEARCH_SUPPORT = {
   label: "تواصل مع الدعم",
   href: "mailto:support@fihrist.world",
@@ -119,6 +122,28 @@ export function closestSettingsEntries(entries, query, count = 3) {
  * pointer (sizes/colours are product data, not a setting — the result says so and
  * deep-links to the product screen, per research §4.5).
  */
+/** Default breadcrumb per route for fragment entries (they carry none). */
+const FRAGMENT_BREADCRUMBS = {
+  "/settings/shop": "الإعدادات / المحل والفروع",
+  "/settings/shop/branches/:branchId": "الإعدادات / المحل والفروع / الفرع",
+  "/settings/staff": "الإعدادات / الكاشير والموظفون",
+  "/settings/receipt": "الإعدادات / الفاتورة والضريبة",
+  "/settings/returns": "الإعدادات / المرتجعات والخصومات والولاء",
+  "/settings/channels": "الإعدادات / القنوات والرسائل",
+  "/settings/notifications": "الإعدادات / التنبيهات",
+  "/settings/account": "الإعدادات / حسابي",
+  "/settings/advanced/billing": "الإعدادات / إعدادات متقدمة / الخطة والفوترة",
+  "/settings/advanced/einvoice": "الإعدادات / إعدادات متقدمة / الفوترة الإلكترونية",
+  "/settings/advanced/barcode": "الإعدادات / إعدادات متقدمة / الباركود",
+  "/settings/advanced/activity": "الإعدادات / إعدادات متقدمة / النشاط",
+};
+
+/** Fill a fragment entry's missing breadcrumb from its route. */
+function withFragmentBreadcrumb(entry) {
+  if (entry.breadcrumb) return entry;
+  return { ...entry, breadcrumb: FRAGMENT_BREADCRUMBS[entry.route] || "الإعدادات" };
+}
+
 export const settingsSearchEntries = [
   {
     id: "shop",
@@ -135,7 +160,7 @@ export const settingsSearchEntries = [
     helper: "الرقم السري للكاشير وماذا يستطيع الكاشير أن يفعل",
     synonyms: ["كاشير", "رقم سري", "PIN", "pin", "باسورد", "كلمة سر", "موظف", "موظفون", "staff", "cashier", "password"],
     route: "/settings/staff",
-    controlId: "cashier-pin",
+    controlId: "staff-pin",
     breadcrumb: "الإعدادات / الكاشير والموظفون",
   },
   {
@@ -144,7 +169,7 @@ export const settingsSearchEntries = [
     helper: "ماذا يظهر في الفاتورة، والسعر شامل الضريبة أم لا، ونسبة الضريبة",
     synonyms: ["ضريبة", "الضريبه", "قيمة مضافة", "VAT", "vat", "tax", "فاتورة", "فاتوره", "إيصال", "ايصال", "وصل", "receipt", "bill", "invoice"],
     route: "/settings/receipt",
-    controlId: "tax-rate",
+    controlId: "receipt-tax-rate",
     breadcrumb: "الإعدادات / الفاتورة والضريبة",
   },
   {
@@ -162,7 +187,7 @@ export const settingsSearchEntries = [
     helper: "واتساب وماسنجر وإنستجرام: الربط والرسائل التلقائية",
     synonyms: ["واتساب", "ماسنجر", "إنستغرام", "انستجرام", "WhatsApp", "whatsapp", "Instagram", "instagram", "Messenger", "messenger", "رسائل", "قنوات", "channels"],
     route: "/settings/channels",
-    controlId: "channels-whatsapp",
+    controlId: "rd-channel-whatsapp",
     breadcrumb: "الإعدادات / القنوات والرسائل",
   },
   {
@@ -171,7 +196,7 @@ export const settingsSearchEntries = [
     helper: "متى نرسل لك تنبيهاً: طلب جديد، مقاس يقترب من النفاد، ملخص اليوم",
     synonyms: ["تنبيه", "إشعار", "اشعار", "notification", "notifications", "رسالة تنبيه", "ملخص"],
     route: "/settings/notifications",
-    controlId: "notify-new-order",
+    controlId: "rd-notif-order_received",
     breadcrumb: "الإعدادات / التنبيهات",
   },
   {
@@ -180,7 +205,7 @@ export const settingsSearchEntries = [
     helper: "اسمك ورقم تليفونك وكلمة السر وقفل الشاشة",
     synonyms: ["حسابي", "حساب", "ملفي", "كلمة السر", "password", "profile", "لغتي", "لغة"],
     route: "/settings/account",
-    controlId: "profile-name",
+    controlId: "rd-account-name",
     breadcrumb: "الإعدادات / حسابي",
   },
   {
@@ -189,7 +214,7 @@ export const settingsSearchEntries = [
     helper: "خطتك الحالية وتاريخ التجديد والفواتير",
     synonyms: ["خطة", "باقة", "فوترة", "فاتورة الاشتراك", "billing", "plan", "اشتراك", "تجديد"],
     route: "/settings/advanced/billing",
-    controlId: "plan-current",
+    controlId: "rd-billing-plan",
     breadcrumb: "الإعدادات / إعدادات متقدمة / الخطة والفوترة",
   },
   {
@@ -198,7 +223,7 @@ export const settingsSearchEntries = [
     helper: "ربط الفوترة الإلكترونية للفواتير الضريبية",
     synonyms: ["فاتورة إلكترونية", "فاتوره الكترونيه", "ZATCA", "zatca", "هيئة الزكاة", "e-invoice", "einvoice"],
     route: "/settings/advanced/einvoice",
-    controlId: "einvoice-connection",
+    controlId: "rd-einvoice-connect",
     breadcrumb: "الإعدادات / إعدادات متقدمة / الفوترة الإلكترونية",
   },
   {
@@ -207,7 +232,7 @@ export const settingsSearchEntries = [
     helper: "الباركود وأجهزة الكاشير والطابعة",
     synonyms: ["باركود", "barcode", "طابعة", "printer", "جهاز", "أجهزة", "scanner"],
     route: "/settings/advanced/barcode",
-    controlId: "barcode-format",
+    controlId: "rd-barcode-format",
     breadcrumb: "الإعدادات / إعدادات متقدمة / الباركود والطابعة",
   },
   {
@@ -216,17 +241,8 @@ export const settingsSearchEntries = [
     helper: "من فعل ماذا ومتى: المرتجعات وتغيير الأسعار",
     synonyms: ["نشاط", "سجل", "activity", "log", "من فعل"],
     route: "/settings/advanced/activity",
-    controlId: "activity-list",
+    controlId: "rd-activity-list",
     breadcrumb: "الإعدادات / إعدادات متقدمة / النشاط",
-  },
-  {
-    id: "advanced-api",
-    label: "الربط البرمجي (للمطوّر)",
-    helper: "ربط الأنظمة الأخرى — للمطوّرين فقط",
-    synonyms: ["API", "api", "ربط برمجي", "مطور", "developer", "webhook", "مفتاح"],
-    route: "/settings/advanced/api",
-    controlId: "api-keys",
-    breadcrumb: "الإعدادات / إعدادات متقدمة / الربط البرمجي",
   },
   {
     id: "sizes",
@@ -237,4 +253,7 @@ export const settingsSearchEntries = [
     controlId: null,
     breadcrumb: "المنتجات / إضافة منتج",
   },
+  // Fragments wired at integration: shop/staff pages (W2) + channels pages (W3).
+  ...shopStaffSearchEntries.map(withFragmentBreadcrumb),
+  ...channelsSearchEntries.map(withFragmentBreadcrumb),
 ];

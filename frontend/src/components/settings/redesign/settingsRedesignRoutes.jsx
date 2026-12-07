@@ -41,7 +41,6 @@ export const REDESIGN_PAGE_MODULES = {
   "advanced/barcode": "AdvancedBarcodePage",
   "advanced/billing": "AdvancedBillingPage",
   "advanced/activity": "AdvancedActivityPage",
-  "advanced/api": "AdvancedApiPage",
 };
 
 /**
@@ -75,7 +74,6 @@ export const redesignLazyPages = {
     barcode: redesignLazyPage(REDESIGN_PAGE_MODULES["advanced/barcode"]),
     billing: redesignLazyPage(REDESIGN_PAGE_MODULES["advanced/billing"]),
     activity: redesignLazyPage(REDESIGN_PAGE_MODULES["advanced/activity"]),
-    api: redesignLazyPage(REDESIGN_PAGE_MODULES["advanced/api"]),
   },
 };
 
@@ -93,7 +91,6 @@ export const REDESIGN_ROUTES = [
   "/settings/advanced/barcode",
   "/settings/advanced/billing",
   "/settings/advanced/activity",
-  "/settings/advanced/api",
 ];
 
 /**
@@ -145,7 +142,7 @@ export const SETTINGS_REDESIGN_REDIRECTS = [
 /**
  * The full redesign route objects. `pages` is the page-component map (the lazy pages
  * in App.jsx, stubs in tests): { shop, branch, staff, receipt, returns, channels,
- * notifications, account, advanced: { einvoice, barcode, billing, activity, api } }.
+ * notifications, account, advanced: { einvoice, barcode, billing, activity } }.
  *
  * The einvoice receipts queue is the one exception to the einvoice redirect: it stays
  * alive but unlisted, rendering the old section page. It is registered BEFORE the
@@ -171,7 +168,6 @@ export function redesignRouteObjects(pages) {
     { path: "/settings/advanced/barcode", element: page(pages.advanced.barcode) },
     { path: "/settings/advanced/billing", element: page(pages.advanced.billing) },
     { path: "/settings/advanced/activity", element: page(pages.advanced.activity) },
-    { path: "/settings/advanced/api", element: page(pages.advanced.api) },
     // The receipts queue stays alive but unlisted — do not redirect it.
     {
       path: "/settings/einvoice/receipts",

@@ -41,7 +41,12 @@ export function queueSearchHighlight(controlId, storage) {
 /** Flash a control in place: scroll it into view, amber flash, then clear. */
 export function applySearchHighlight(controlId) {
   if (!controlId || typeof document === "undefined") return false;
-  const el = document.getElementById(controlId);
+  // W3's pages mark controls with data-testid="rd-..." (SettingsShell's
+  // SettingRow takes no id), so fall back to a testid match when no DOM id
+  // exists. Entries use the testid value verbatim as controlId.
+  const el =
+    document.getElementById(controlId) ||
+    document.querySelector(`[data-testid="${controlId}"]`);
   if (!el) return false;
   if (typeof el.scrollIntoView === "function") {
     el.scrollIntoView({ block: "center", behavior: "smooth" });

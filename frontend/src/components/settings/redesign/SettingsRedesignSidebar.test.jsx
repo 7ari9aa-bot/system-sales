@@ -50,13 +50,12 @@ describe("REDESIGN_NAV_ITEMS", () => {
     ]);
   });
 
-  test("Advanced holds billing + einvoice + barcode + activity + api", () => {
+  test("Advanced holds billing + einvoice + barcode + activity", () => {
     expect(REDESIGN_ADVANCED_ITEMS.map((item) => item.to)).toEqual([
       "/settings/advanced/billing",
       "/settings/advanced/einvoice",
       "/settings/advanced/barcode",
       "/settings/advanced/activity",
-      "/settings/advanced/api",
     ]);
   });
 });

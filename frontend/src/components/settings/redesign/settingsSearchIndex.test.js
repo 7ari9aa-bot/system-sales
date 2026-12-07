@@ -56,7 +56,7 @@ describe("settingsSearchEntries shape", () => {
     }
   });
 
-  test("the shell covers the 6 items + account + the 5 Advanced items", () => {
+  test("the shell covers the 6 items + account + the 4 Advanced items", () => {
     const routes = settingsSearchEntries.map((entry) => entry.route);
     for (const route of [
       "/settings/shop",
@@ -70,7 +70,6 @@ describe("settingsSearchEntries shape", () => {
       "/settings/advanced/barcode",
       "/settings/advanced/billing",
       "/settings/advanced/activity",
-      "/settings/advanced/api",
     ]) {
       expect(routes).toContain(route);
     }

@@ -496,7 +496,6 @@ export default {
   "settings.redesign.nav.advancedEinvoice": "الفوترة الإلكترونية",
   "settings.redesign.nav.advancedBarcode": "الباركود والطابعة",
   "settings.redesign.nav.advancedActivity": "النشاط",
-  "settings.redesign.nav.advancedApi": "الربط البرمجي (للمطوّر)",
   "settings.redesign.saved": "تم الحفظ",
   "settings.redesign.save": "حفظ التغييرات",
   "settings.redesign.discard": "تجاهل",

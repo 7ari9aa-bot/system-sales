@@ -18,7 +18,6 @@ import {
   Bell,
   ChevronDown,
   ChevronLeft,
-  Code,
   Landmark,
   LogOut,
   MessageSquare,
@@ -50,7 +49,6 @@ export const REDESIGN_ADVANCED_ITEMS = [
   { id: "einvoice", to: "/settings/advanced/einvoice", labelKey: "settings.redesign.nav.advancedEinvoice", icon: Landmark },
   { id: "barcode", to: "/settings/advanced/barcode", labelKey: "settings.redesign.nav.advancedBarcode", icon: ScanLine },
   { id: "activity", to: "/settings/advanced/activity", labelKey: "settings.redesign.nav.advancedActivity", icon: Activity },
-  { id: "api", to: "/settings/advanced/api", labelKey: "settings.redesign.nav.advancedApi", icon: Code },
 ];
 
 /** Only the owner sees Advanced. Anything else — manager, cashier, unknown — hides it. */

@@ -247,7 +247,7 @@ export function StaffSettings() {
     >
       <SavedLine saved={s.saved} error={s.error} />
 
-      <DenseGroup title="الكاشيرون">
+      <DenseGroup title="الكاشيرون" id="staff-list">
         {membersLoading ? (
           <p className="px-4 py-3 text-[13px] text-muted-foreground">جارٍ تحميل الكاشيرون…</p>
         ) : cashiers.length === 0 ? (
@@ -285,6 +285,7 @@ export function StaffSettings() {
           />
           <button
             type="button"
+            id="staff-invite"
             onClick={() => void invite()}
             disabled={inviting || !inviteEmail.trim() || !tenantId}
             className="h-10 rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"
@@ -318,6 +319,7 @@ export function StaffSettings() {
         >
           <button
             type="button"
+            id="staff-pin"
             onClick={() => setPinOpen(true)}
             className="h-9 shrink-0 rounded-lg border border-border bg-background px-3 text-[13px] font-semibold"
           >
@@ -347,7 +349,7 @@ export function StaffSettings() {
         />
       ) : null}
 
-      <DenseGroup title="ماذا يستطيع الكاشير أن يفعل؟">
+      <DenseGroup title="ماذا يستطيع الكاشير أن يفعل؟" id="staff-permissions">
         <p className="border-b border-border px-4 py-2 text-[12.5px] text-muted-foreground">
           الكاشير يستطيع البيع وتحصيل الفلوس دائماً. اختر ما يستطيع فعله أيضاً.
         </p>

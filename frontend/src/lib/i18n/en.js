@@ -496,7 +496,6 @@ export default {
   "settings.redesign.nav.advancedEinvoice": "E-invoicing",
   "settings.redesign.nav.advancedBarcode": "Barcode & printer",
   "settings.redesign.nav.advancedActivity": "Activity",
-  "settings.redesign.nav.advancedApi": "Developer API",
   "settings.redesign.saved": "Saved",
   "settings.redesign.save": "Save changes",
   "settings.redesign.discard": "Discard",
