@@ -1,10 +1,12 @@
 /** Agent Settings — one page for both agents, in the order the owner thinks in:
  *  Identity → Personality → Voice → Memory → Behaviour & limits → Channels/tools
- *  → Analytics agent → Cost caps → Recording & retention, with developer diagnostics in a bottom "Advanced (developer)" collapsible.
+ *  → Customer agent → Analytics agent → Cost caps → Recording & retention, with developer diagnostics in a bottom "Advanced (developer)" collapsible.
  *
- *  The analytics agent's four settings (`analytics_agent.*`) live here too, not
- *  on the AI console: the console's address links here, so the same assistant
- *  is never edited in two places.
+ *  The customer agent's seven settings (`customer_agent.*`) and the analytics
+ *  agent's four settings (`analytics_agent.*`) live here too, not on the AI
+ *  console: the nine /settings/ai/:page governance views are gone (2026-12-07
+ *  merge — one screen, one title: "الذكاء الاصطناعي والوكلاء"), so the same
+ *  assistant is never edited in two places.
  *
  *  Recording mode and transcript retention (`voice.recording_mode`,
  *  `voice.transcript_retention_days`) live here too: tenant-level policy, saved
@@ -15,9 +17,8 @@
  *  no editor): the owner never hunts across pages, and voice sits on the same
  *  page as personality instead of in a separate tab.
  *
- *  The 9 read-only /settings/ai/:page governance views stay as they are — the
- *  later settings-system session owns them — and this page links back to the AI
- *  console at the bottom.
+ *  This page links back to the AI console at the bottom; the console itself
+ *  (/settings/ai) stays as the AI module's screen.
  *
  *  Saving is verified, not assumed: after a PATCH the page re-reads the agent
  *  and checks the fields it sent came back. If the server ever stops carrying
@@ -64,6 +65,7 @@ import MemorySection from "@/components/settings/agents/MemorySection";
 import BehaviourSection from "@/components/settings/agents/BehaviourSection";
 import ChannelsSection from "@/components/settings/agents/ChannelsSection";
 import AnalyticsAgentSection from "@/components/settings/agents/AnalyticsAgentSection";
+import CustomerAgentSection from "@/components/settings/agents/CustomerAgentSection";
 import CostCapsSection from "@/components/settings/agents/CostCapsSection";
 import RecordingSection from "@/components/settings/agents/RecordingSection";
 import AdvancedSection from "@/components/settings/agents/AdvancedSection";
@@ -218,7 +220,7 @@ export default function AgentSettings() {
       <header>
         <h1 className="flex items-center gap-2 text-[19px] font-semibold">
           <Sparkles className="h-5 w-5 text-primary" />
-          {t("settings.agents.title")}
+          {t("settings.nav.aiAgents")}
         </h1>
         <p className="mt-1 text-[13px] leading-6 text-muted-foreground">{t("settings.agents.desc")}</p>
       </header>
@@ -249,7 +251,7 @@ export default function AgentSettings() {
           {/* Two plain toggle buttons, not a tab pattern: the page has no
               tabpanel and no arrow-key navigation, so role="tab" promised an
               interaction that was not there. aria-pressed says what they do. */}
-          <div role="group" aria-label={t("settings.agents.title")} className="flex gap-1 rounded-xl border border-border bg-surface/60 p-1">
+          <div role="group" aria-label={t("settings.nav.aiAgents")} className="flex gap-1 rounded-xl border border-border bg-surface/60 p-1">
             {[
               ["assistant", "settings.agents.storeAssistant"],
               ["reply", "settings.agents.replyAgent"],
@@ -319,6 +321,9 @@ export default function AgentSettings() {
                   saves through the settings API, not the agent PATCH, so it is not
                   gated by canSave. */}
               <RecordingSection onDirtyChange={reportDirty} />
+              <div id="customer-agent">
+                <CustomerAgentSection onDirtyChange={reportDirty} />
+              </div>
               <div id="analytics-agent">
                 <AnalyticsAgentSection onDirtyChange={reportDirty} />
               </div>

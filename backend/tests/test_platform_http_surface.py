@@ -55,6 +55,13 @@ OTHER = uuid.UUID("33333333-3333-3333-3333-333333333333")
 #: per row, not listed) and ``GET /platform/audit-logs``. Both tables had
 #: writers and ZERO readers, the Wave C failure mode; all three routes are
 #: ``settings:read``-gated and typed.
+#: NOTE (2026-12-07): the constant went stale after it was set to 38 — two
+#: platform routes were added without bumping it, so the true count at base
+#: ddc31b30 was 40 and this count test was already failing there. The
+#: settings-sections deletion removes exactly two routes (``GET
+#: /platform/audit-logs`` and ``GET /platform/rate-limits``, whose pages are
+#: deleted), bringing the true count back to 38 — so the constant stays 38,
+#: and it is correct again on this branch.
 PLATFORM_ROUTE_COUNT = 38
 
 

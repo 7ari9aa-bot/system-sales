@@ -30,7 +30,8 @@ Endpoints registered in `app/main.py`:
 - `DELETE /settings/{key}`: Reverts an override to inherited value
 - `GET /settings/presets`: Lists presets
 - `POST /settings/presets/{preset_name}`: Applies a preset at tenant scope
-- `GET /settings/history`: Audit log of configuration changes
+- `GET /settings/workspace/history`: Audit log of configuration changes (the surviving
+  audit trail; `GET /settings/history` was deleted 2026-12-07 with its settings page)
 - `POST /settings/change-requests`: Create a change request for approval-gated settings (§28)
 - `GET /settings/change-requests`: List change requests (optional `?status=` filter)
 - `POST /settings/change-requests/{id}/approve`: Approve and apply a change request

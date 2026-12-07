@@ -169,7 +169,7 @@ test("the settings sidebar is the map's five groups, and every section is reacha
   await setup(page);
   await page.goto("/settings");
 
-  // The Center is `docs/settings/center-map.md`'s twenty sections in five groups, generated from
+  // The Center is `docs/settings/center-map.md`'s nine sections in five groups, generated from
   // `settingsManifest.js`. This assertion used to pin the sidebar's own hand-written six groups
   // ("My account", "Store", "Operations", "Plan & data"), which is how sections that existed in
   // the router — team, customers, analytics, automation, workspace notifications, data — were

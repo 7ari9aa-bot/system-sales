@@ -1,11 +1,10 @@
 /**
- * The workspace section: five real pages, and the boundaries the map draws.
+ * The workspace section: one page — workspace data (2026-12-07).
  *
- * What matters here is not the markup but the promises: the tab bar reaches every
- * page the map lists, the identifier is shown and NOT offered as an editable field
- * (other systems already hold it as an address), ownership transfer is described
- * instead of drawn as a button that cannot work, and the shared-defaults page is
- * read-only so no setting is editable in two places.
+ * Overview, ownership, the workspace switcher and shared defaults are gone:
+ * the tab bar reaches the one page the map lists, an unknown section falls
+ * back to it, and the identifier is shown and NOT offered as an editable field
+ * (other systems already hold it as an address).
  */
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -77,55 +76,30 @@ const render = (path = "/settings/workspace") =>
   );
 
 describe("WorkspaceSettings", () => {
-  test("the five pages of the map each have a route", () => {
-    expect(WORKSPACE_SECTION_SLUGS).toEqual(["overview", "data", "ownership", "switch", "defaults"]);
+  test("the one page of the map has a route", () => {
+    expect(WORKSPACE_SECTION_SLUGS).toEqual(["data"]);
   });
 
-  test("an unknown or missing section falls back to the overview", () => {
-    expect(resolveWorkspaceSection(undefined).value).toBe("overview");
-    expect(resolveWorkspaceSection("nonsense").value).toBe("overview");
-    expect(resolveWorkspaceSection("ownership").value).toBe("ownership");
+  test("an unknown or missing section falls back to the data page", () => {
+    expect(resolveWorkspaceSection(undefined).value).toBe("data");
+    expect(resolveWorkspaceSection("nonsense").value).toBe("data");
+    expect(resolveWorkspaceSection("overview").value).toBe("data");
+    expect(resolveWorkspaceSection("data").value).toBe("data");
   });
 
-  test("every page is reachable from the tab bar", () => {
+  test("the tab bar reaches the one page, and no deleted page", () => {
     const html = render();
     // One tab per section, and no more: the loop is over the slugs so a section
     // added to the list without a tab (or a stray tab without a section) fails here.
     expect(html.match(/role="tab"/g)).toHaveLength(WORKSPACE_SECTION_SLUGS.length);
-    // the bar names all five (the test provider defaults to English)
-    expect(html).toContain("Overview");
     expect(html).toContain("Workspace data");
-    expect(html).toContain("Ownership");
-    expect(html).toContain("Manage workspaces");
-    expect(html).toContain("Shared defaults");
-  });
-
-  test("the overview says a workspace is not the store", () => {
-    const html = render("/settings/workspace/overview");
-    expect(html).toContain("A workspace is not the store");
-  });
-
-  test("the overview names the owner and lists the members with their roles", () => {
-    const html = render("/settings/workspace/overview");
-    expect(html).toContain('data-testid="workspace-overview-owner"');
-    expect(html).toContain('data-testid="workspace-overview-members"');
-    expect(html).toContain("Members and roles");
-  });
-
-  test("ownership transfer is explained, never offered as a dead button", () => {
-    const html = render("/settings/workspace/ownership");
-    expect(html).toContain("Ownership transfer");
-    expect(html).toContain("not available from this screen yet");
-  });
-
-  test("the shared defaults are read-only with a link to the owning page", () => {
-    const html = render("/settings/workspace/defaults");
-    expect(html).toContain("This page is read-only");
-    expect(html).toContain("/settings/workspace/data");
-    expect(html).toContain("/settings/ai");
-    // no form control on a page that must not write
-    expect(html).not.toContain("<input");
-    expect(html).not.toContain("<select");
+    // The deleted pages must not be reachable from the tab bar. (The data
+    // page itself still shows a "Shared defaults" card — the values the
+    // workspace inherits — so the negative check is on the addresses, not
+    // on the words.)
+    for (const page of ["overview", "ownership", "switch", "defaults"]) {
+      expect(html).not.toContain(`href="/settings/workspace/${page}"`);
+    }
   });
 
   test("the data page keeps the identifier out of the editable fields", () => {

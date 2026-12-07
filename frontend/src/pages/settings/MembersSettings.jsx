@@ -290,7 +290,7 @@ export default function MembersSettings({ view = "all" }) {
                       </tr>
                     );
                   })}
-                  {pendingInvitations.map((invitation) => (
+                  {showInvitations ? null : pendingInvitations.map((invitation) => (
                     <tr key={invitation.id} className="border-b border-border last:border-0" data-testid="invitation-row">
                       <td className="py-3">
                         <div className="text-[13px] font-medium truncate">{invitation.email}</div>
@@ -316,7 +316,7 @@ export default function MembersSettings({ view = "all" }) {
       </SettingCard>
       )}
 
-      {showInvitations && !showMembers && (
+      {showInvitations && (
         <SettingCard title={t("team.invitations.pending")} desc={t("team.invitations.pending.desc")}>
           <div className="overflow-x-auto">
             <table className="w-full text-start" data-testid="invitations-table">

@@ -44,10 +44,11 @@ describe("B5 i18n keys", () => {
     expect(ar["agentSettings.voice.speaksAs.unknown"]).not.toContain("مش");
   });
 
-  it("page-sweep C: the reply-templates and notifications-subtitle keys exist in both locales", () => {
-    // 2026-12-07: six pages rendered raw keys because these were missing from
-    // BOTH dictionaries. A key that exists in only one locale still renders
-    // raw in the other, so both sides must carry real copy.
+  it("page-sweep C keys are gone with their pages (2026-12-07 deletion)", () => {
+    // 2026-12-07: the reply-templates page and the five notification pages
+    // are deleted, so the keys that page-sweep C added for them must go too —
+    // a key no screen reads is a dead key. The unified notifications page
+    // reads notif.* and settings.notifications, not these.
     const keys = [
       "settings.customers.templates.desc",
       "settings.customers.templates.empty",
@@ -57,15 +58,8 @@ describe("B5 i18n keys", () => {
       "settings.notifications.subtitle",
     ];
     for (const key of keys) {
-      for (const dict of [ar, en]) {
-        expect(dict[key]).toBeTruthy();
-        expect(dict[key]).not.toBe(key);
-      }
-      expect(ar[key]).not.toBe(en[key]);
+      expect(ar[key]).toBeUndefined();
+      expect(en[key]).toBeUndefined();
     }
-    // No English text in the Arabic dictionary, and no Arabic text in English.
-    expect(ar["settings.notifications.subtitle"]).not.toContain("Notification");
-    expect(en["settings.notifications.subtitle"]).toContain("Notification");
-    expect(ar["settings.customers.templates.empty"]).not.toContain("No reply");
   });
 });

@@ -7,7 +7,8 @@
  * The divergence strip is the honest part: the receipt builder still reads the branch and
  * activity codes from the old registry keys (pos/eta_adapter.py), not from this row, until
  * the registry↔profile mirror (W1) unifies them. While the two disagree the strip says so
- * and links to where the old values live (sales/taxes-and-fees), instead of letting the
+ * and links to the unified editor (/settings/all), where the old values live now that
+ * their sales/taxes-and-fees page is deleted, instead of letting the
  * owner believe the receipt carries what this form says. A branch code of "0" is the
  * profile's placeholder, not a registered branch: it counts as missing, here and in the
  * comparison.
@@ -257,7 +258,7 @@ export default function EtaIdentityPanel() {
             ))}
           </ul>
           <p className="mt-3 text-[13px]">
-            <Link to="/settings/sales/taxes-and-fees" className="font-semibold text-primary underline">
+            <Link to="/settings/all" className="font-semibold text-primary underline">
               {t("settings.einvoice.identity.divergenceLink")}
             </Link>
           </p>

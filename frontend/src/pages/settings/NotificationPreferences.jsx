@@ -1,18 +1,27 @@
 import React from "react";
 import { BellOff, Loader2, Mail, Smartphone, Sparkles } from "lucide-react";
-import { useT } from "@/lib/i18n";
+import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import SettingsShell, { SettingCard, SettingRow } from "@/components/settings/SettingsShell";
 import { SettingsNotice, SettingsTextInput } from "@/components/settings/ui";
 import { Switch } from "@/components/ui/switch";
+import { useSettings } from "@/components/settings/useSettings";
+import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
 
-/** The person's own notifications: which channels reach them, and when to be quiet.
-
- * These are personal, not workspace policy: nobody needs an admin's permission to
- * decide whether they want email. The workspace still holds the master switch for a
- * channel — a shop with no mail provider configured must not send mail — so the page
- * says so beside a channel instead of offering a switch that changes nothing.
-
+/** The one notifications page: my channels and quiet hours, and the store's side, together.
+ *
+ * There is no personal-vs-workspace split — not in the UI, not in the model. The person's
+ * own switches (email/push, in-app locked) save immediately per switch; the store's keys
+ * (channel masters, event rules, digest mode) save through one store Save button, gated
+ * by the write grant. The delivery layering underneath is still three checks
+ * (workspace master AND personal preference AND NOT quiet) — the page just presents
+ * one list instead of two pages that disagreed about it.
+ *
+ * What is NOT here, on purpose: recipients, templates, escalation clocks and the
+ * per-event channel matrix — the five deleted section-16 pages. The tenant quiet-hours
+ * keys are not shown either: one quiet-hours control (the person's), not two; the
+ * tenant keys stay enforced as a fallback.
+ *
  * In-app is shown but not switchable. The bell row is the record of what happened;
  * turning it off would not stop the event, only the person's knowledge of it.
  */
@@ -43,12 +52,31 @@ export function channelSwitchDisabled({ locked, silent, busy, loaded }) {
   return Boolean(locked || silent || busy || !loaded);
 }
 
+/** The store's notification keys, by their registry key. The masters decide whether a
+ * channel may send at all; the event rules decide which events send; the digest decides
+ * whether events arrive as they happen or batched. */
+export const STORE_KEYS = Object.freeze({
+  masterEmail: "notifications.email_enabled",
+  masterPush: "notifications.push_enabled",
+  lowStock: "notifications.low_stock_alert",
+  orderReceived: "notifications.order_received",
+  digest: "notifications.digest_mode",
+});
+
+const DIGEST_OPTIONS = ["realtime", "hourly", "daily"];
+
 export default function NotificationPreferences() {
   const t = useT();
+  const { lang } = useI18n();
+  const isAr = lang === "ar";
   const [state, setState] = React.useState(null);
   const [busy, setBusy] = React.useState("");
   const [error, setError] = React.useState("");
   const [notice, setNotice] = React.useState("");
+
+  const store = useSettings({ domain: "notifications" });
+  const { canWrite } = useSettingsAccess();
+  const mayWrite = canWrite !== false;
 
   React.useEffect(() => {
     let alive = true;
@@ -97,96 +125,214 @@ export default function NotificationPreferences() {
   const workspace = state?.workspace || {};
   const quietOn = Boolean(quiet.start && quiet.end);
 
+  const storeDef = (key) => (store.defs ?? []).find((def) => def.key === key);
+  const storeLabel = (key) => {
+    const def = storeDef(key);
+    if (!def) return key;
+    return (isAr ? def.label_ar : def.label_en) || key;
+  };
+  const storeDesc = (key) => {
+    const def = storeDef(key);
+    if (!def) return "";
+    return (isAr ? def.description_ar : def.description_en) || "";
+  };
+  const storeValue = (key, fallback) => store.values?.[key] ?? fallback;
+
   return (
     <SettingsShell title={t("settings.notifications")} subtitle={t("settings.notifications.desc")}>
       <div className="grid grid-cols-1 items-start gap-x-10 gap-y-6 xl:grid-cols-2">
-        <SettingCard title={t("notif.channels.title")} desc={t("notif.channels.desc")}>
-          {channels.map((channel, index) => {
-            const Icon = CHANNEL_ICON[channel.channel] || BellOff;
-            const silent = channel.channel !== "in_app" && workspace[channel.channel] === false;
-            return (
-              <SettingRow
-                key={channel.channel}
-                label={t(channel.label_key)}
-                desc={
-                  channel.locked
-                    ? t("notif.channel.inApp.desc")
-                    : silent
-                      ? t("notif.channel.workspaceOff")
-                      : t(`notif.channel.${channel.channel}.desc`)
-                }
-                last={index === channels.length - 1}
-              >
-                <div className="flex items-center gap-2">
-                  <Icon className="h-4 w-4 text-muted-foreground" />
-                  <Switch
-                    aria-label={t(channel.label_key)}
-                    data-testid={`notif-${channel.channel}`}
-                    checked={channel.enabled}
-                    disabled={channelSwitchDisabled({
-                      locked: channel.locked,
-                      silent,
-                      busy: Boolean(busy),
-                      loaded: state != null,
-                    })}
-                    onCheckedChange={(value) => save(channel.channel, { [`${channel.channel}_enabled`]: value })}
-                  />
-                </div>
-              </SettingRow>
-            );
-          })}
-        </SettingCard>
+        <div className="space-y-6">
+          <SettingCard title={t("notif.channels.title")} desc={t("notif.channels.desc")}>
+            {channels.map((channel, index) => {
+              const Icon = CHANNEL_ICON[channel.channel] || BellOff;
+              const silent = channel.channel !== "in_app" && workspace[channel.channel] === false;
+              return (
+                <SettingRow
+                  key={channel.channel}
+                  label={t(channel.label_key)}
+                  desc={
+                    channel.locked
+                      ? t("notif.channel.inApp.desc")
+                      : silent
+                        ? t("notif.channel.workspaceOff")
+                        : t(`notif.channel.${channel.channel}.desc`)
+                  }
+                  last={index === channels.length - 1}
+                >
+                  <div className="flex items-center gap-2">
+                    <Icon className="h-4 w-4 text-muted-foreground" />
+                    <Switch
+                      aria-label={t(channel.label_key)}
+                      data-testid={`notif-${channel.channel}`}
+                      checked={channel.enabled}
+                      disabled={channelSwitchDisabled({
+                        locked: channel.locked,
+                        silent,
+                        busy: Boolean(busy),
+                        loaded: state != null,
+                      })}
+                      onCheckedChange={(value) => save(channel.channel, { [`${channel.channel}_enabled`]: value })}
+                    />
+                  </div>
+                </SettingRow>
+              );
+            })}
+          </SettingCard>
 
-        <SettingCard title={t("notif.quiet.title")} desc={t("notif.quiet.desc")}>
-          <SettingRow label={t("notif.quiet.enable")} desc={t("notif.quiet.enable.desc")}>
-            <Switch
-              aria-label={t("notif.quiet.enable")}
-              data-testid="notif-quiet-toggle"
-              checked={quietOn}
-              disabled={Boolean(busy) || state == null}
-              onCheckedChange={(value) =>
-                save(
-                  "quiet",
-                  value
-                    ? { quiet_start: "22:00", quiet_end: "07:00" }
-                    : { quiet_start: "", quiet_end: "" }
-                )
-              }
-            />
-          </SettingRow>
-          <SettingRow label={t("notif.quiet.start")} desc={t("notif.quiet.start.desc")}>
-            <SettingsTextInput
-              type="time"
-              value={quiet.start || "22:00"}
-              disabled={!quietOn || Boolean(busy)}
-              onChange={(event) =>
-                save("quiet-start", { quiet_start: event.target.value, quiet_end: quiet.end })
-              }
-              data-testid="notif-quiet-start"
-              aria-label={t("notif.quiet.start")}
-              dir="ltr"
-              width="sm"
-            />
-          </SettingRow>
-          <SettingRow
-            label={t("notif.quiet.end")}
-            desc={t("notif.quiet.timezone", { zone: state?.timezone || "UTC" })}
-            last
-          >
-            <SettingsTextInput
-              type="time"
-              value={quiet.end || "07:00"}
-              disabled={!quietOn || Boolean(busy)}
-              onChange={(event) =>
-                save("quiet-end", { quiet_start: quiet.start, quiet_end: event.target.value })
-              }
-              data-testid="notif-quiet-end"
-              aria-label={t("notif.quiet.end")}
-              dir="ltr"
-              width="sm"
-            />
-          </SettingRow>
-        </SettingCard>
+          <SettingCard title={t("notif.quiet.title")} desc={t("notif.quiet.desc")}>
+            <SettingRow label={t("notif.quiet.enable")} desc={t("notif.quiet.enable.desc")}>
+              <Switch
+                aria-label={t("notif.quiet.enable")}
+                data-testid="notif-quiet-toggle"
+                checked={quietOn}
+                disabled={Boolean(busy) || state == null}
+                onCheckedChange={(value) =>
+                  save(
+                    "quiet",
+                    value
+                      ? { quiet_start: "22:00", quiet_end: "07:00" }
+                      : { quiet_start: "", quiet_end: "" }
+                  )
+                }
+              />
+            </SettingRow>
+            <SettingRow label={t("notif.quiet.start")} desc={t("notif.quiet.start.desc")}>
+              <SettingsTextInput
+                type="time"
+                value={quiet.start || "22:00"}
+                disabled={!quietOn || Boolean(busy)}
+                onChange={(event) =>
+                  save("quiet-start", { quiet_start: event.target.value, quiet_end: quiet.end })
+                }
+                data-testid="notif-quiet-start"
+                aria-label={t("notif.quiet.start")}
+                dir="ltr"
+                width="sm"
+              />
+            </SettingRow>
+            <SettingRow
+              label={t("notif.quiet.end")}
+              desc={t("notif.quiet.timezone", { zone: state?.timezone || "UTC" })}
+              last
+            >
+              <SettingsTextInput
+                type="time"
+                value={quiet.end || "07:00"}
+                disabled={!quietOn || Boolean(busy)}
+                onChange={(event) =>
+                  save("quiet-end", { quiet_start: quiet.start, quiet_end: event.target.value })
+                }
+                data-testid="notif-quiet-end"
+                aria-label={t("notif.quiet.end")}
+                dir="ltr"
+                width="sm"
+              />
+            </SettingRow>
+          </SettingCard>
+        </div>
+
+        <div className="space-y-6">
+          <SettingCard title={t("notif.store.masters.title")} desc={t("notif.store.masters.desc")}>
+            <fieldset disabled={!mayWrite}>
+              <SettingRow
+                label={storeLabel(STORE_KEYS.masterEmail)}
+                desc={storeDesc(STORE_KEYS.masterEmail)}
+              >
+                <Switch
+                  aria-label={storeLabel(STORE_KEYS.masterEmail)}
+                  data-testid="notif-master-email"
+                  checked={Boolean(storeValue(STORE_KEYS.masterEmail, false))}
+                  disabled={store.loading}
+                  onCheckedChange={(value) => store.setValue(STORE_KEYS.masterEmail, value)}
+                />
+              </SettingRow>
+              <SettingRow
+                label={storeLabel(STORE_KEYS.masterPush)}
+                desc={storeDesc(STORE_KEYS.masterPush)}
+                last
+              >
+                <Switch
+                  aria-label={storeLabel(STORE_KEYS.masterPush)}
+                  data-testid="notif-master-push"
+                  checked={Boolean(storeValue(STORE_KEYS.masterPush, true))}
+                  disabled={store.loading}
+                  onCheckedChange={(value) => store.setValue(STORE_KEYS.masterPush, value)}
+                />
+              </SettingRow>
+            </fieldset>
+          </SettingCard>
+
+          <SettingCard title={t("notif.store.events.title")} desc={t("notif.store.events.desc")}>
+            <fieldset disabled={!mayWrite}>
+              <SettingRow
+                label={storeLabel(STORE_KEYS.lowStock)}
+                desc={storeDesc(STORE_KEYS.lowStock)}
+              >
+                <Switch
+                  aria-label={storeLabel(STORE_KEYS.lowStock)}
+                  data-testid="notif-event-low_stock"
+                  checked={Boolean(storeValue(STORE_KEYS.lowStock, true))}
+                  disabled={store.loading}
+                  onCheckedChange={(value) => store.setValue(STORE_KEYS.lowStock, value)}
+                />
+              </SettingRow>
+              <SettingRow
+                label={storeLabel(STORE_KEYS.orderReceived)}
+                desc={storeDesc(STORE_KEYS.orderReceived)}
+                last
+              >
+                <Switch
+                  aria-label={storeLabel(STORE_KEYS.orderReceived)}
+                  data-testid="notif-event-order_received"
+                  checked={Boolean(storeValue(STORE_KEYS.orderReceived, true))}
+                  disabled={store.loading}
+                  onCheckedChange={(value) => store.setValue(STORE_KEYS.orderReceived, value)}
+                />
+              </SettingRow>
+            </fieldset>
+          </SettingCard>
+
+          <SettingCard title={t("notif.store.digest.title")} desc={t("notif.store.digest.desc")}>
+            <fieldset disabled={!mayWrite}>
+              <SettingRow label={storeLabel(STORE_KEYS.digest)} desc={storeDesc(STORE_KEYS.digest)} last>
+                <select
+                  aria-label={storeLabel(STORE_KEYS.digest)}
+                  data-testid="notif-digest"
+                  value={storeValue(STORE_KEYS.digest, "realtime")}
+                  disabled={store.loading}
+                  onChange={(event) => store.setValue(STORE_KEYS.digest, event.target.value)}
+                  className="rounded-lg border border-border bg-surface px-3 py-1.5 text-[13px]"
+                >
+                  {DIGEST_OPTIONS.map((option) => (
+                    <option key={option} value={option}>
+                      {t(`notif.store.digest.${option}`, option)}
+                    </option>
+                  ))}
+                </select>
+              </SettingRow>
+            </fieldset>
+          </SettingCard>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              data-testid="notification-store-save"
+              disabled={!mayWrite || store.loading || store.saving}
+              onClick={() => store.save()}
+              className="rounded-lg bg-primary px-4 py-2 text-[13px] font-medium text-primary-foreground transition-opacity disabled:opacity-50"
+            >
+              {t("notif.store.save")}
+            </button>
+            {!mayWrite ? (
+              <p className="text-[12.5px] text-muted-foreground">{t("settings.access.readOnly")}</p>
+            ) : null}
+            {store.error ? (
+              <p role="alert" className="text-[12.5px] text-destructive">
+                {store.error}
+              </p>
+            ) : null}
+          </div>
+        </div>
       </div>
 
       <div className="mt-6 space-y-2">

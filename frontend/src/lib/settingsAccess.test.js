@@ -11,6 +11,7 @@ import {
 import {
   ACCOUNT_PAGE_ITEMS,
   SETTINGS_NAV_GROUPS,
+  SETTINGS_SECTIONS,
   sectionByPath,
   sectionBySlug,
 } from "@/components/settings/settingsManifest";
@@ -51,13 +52,17 @@ describe("settings access", () => {
     expect(canWriteSettings(OWNER)).toBe(true);
   });
 
-  it("keeps the developer section's role gate on top of the grant", () => {
-    // Section 20 asks for a role, not only a code: an owner who is a developer sees it, a
-    // staff member does not, and the two rules must both hold.
-    const developers = sectionBySlug("developers");
-    expect(canSeeSection(OWNER, developers)).toBe(true);
-    expect(canSeeSection(access("admin", [SETTINGS_READ, SETTINGS_WRITE]), developers)).toBe(true);
-    expect(canSeeSection({ roleCode: "staff", permissions: new Set([SETTINGS_READ]) }, developers)).toBe(false);
+  it("keeps billing as the only section with a role gate on top of the grant", () => {
+    // Section 20 (developers) is gone, so billing is the only section that
+    // asks for a role, not only a code. A manager who may read settings still
+    // does not see the bill, and a billing manager who may not write settings does.
+    const gated = SETTINGS_SECTIONS.filter((section) => section.roles);
+    expect(gated.map((section) => section.id)).toEqual(["19"]);
+    const billing = sectionBySlug("billing");
+    expect(canSeeSection(OWNER, billing)).toBe(true);
+    expect(canSeeSection(access("billing_manager", ["billing:read", "billing:write"]), billing)).toBe(true);
+    expect(canSeeSection(MANAGER, billing)).toBe(false);
+    expect(canSeeSection(access("admin", [SETTINGS_READ, SETTINGS_WRITE]), billing)).toBe(false);
   });
 
   it("keeps the billing section to the owner and the billing manager", () => {
@@ -110,22 +115,23 @@ describe("the answer from /roles/me", () => {
 });
 
 describe("sectionByPath", () => {
-  it("puts the personal screens first, because three of them share a section's slug", () => {
+  it("puts the personal screens first, because they share a section's slug with deleted pages", () => {
     // The trap: /settings/security is the person's own password screen, while
-    // /settings/security/audit-log is section 18. A slug-prefix match alone denies a staff
-    // member their own screen.
+    // /settings/security/audit-log used to be section 18. A slug-prefix match
+    // alone denies a staff member their own screen — and the deleted page
+    // must resolve to nothing, not to the personal screen.
     expect(sectionByPath("/settings/security")?.id).toBe("01");
-    expect(sectionByPath("/settings/security/audit-log")?.id).toBe("18");
+    expect(sectionByPath("/settings/security/audit-log")).toBeNull();
     expect(sectionByPath("/settings/notifications")?.id).toBe("01");
-    expect(sectionByPath("/settings/notifications/notification-channels")?.id).toBe("16");
+    expect(sectionByPath("/settings/notifications/notification-channels")).toBeNull();
     expect(sectionByPath("/settings")?.id).toBe("01");
   });
 
   it("resolves a section from its landing and its pages", () => {
     expect(sectionByPath("/settings/store")?.id).toBe("04");
-    expect(sectionByPath("/settings/store/business-profile")?.id).toBe("04");
+    expect(sectionByPath("/settings/store/brand-identity")?.id).toBe("04");
     expect(sectionByPath("/settings/workspace/data")?.id).toBe("02");
-    expect(sectionByPath("/settings/data/import")?.id).toBe("17");
+    expect(sectionByPath("/settings/einvoice/connection")?.id).toBe("21");
     expect(sectionByPath("/settings/channels/data-sync")?.id).toBe("12");
   });
 
@@ -143,7 +149,6 @@ describe("the sidebar under a grant", () => {
     expect(routes).toEqual([
       "/settings",
       "/settings/security",
-      "/settings/preferences",
       "/settings/notifications",
     ]);
     // ...and no empty group headings are left behind.

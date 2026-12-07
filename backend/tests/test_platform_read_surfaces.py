@@ -1,10 +1,8 @@
-"""Package 2.2 — the outbox (§19) and audit-log (§66) read surfaces.
+"""Package 2.2 — the outbox (§19) read surface.
 
-Both tables had writers everywhere and ZERO operator readers: the outbox was
-counted by diagnostics and never listed, and the audit trail was written by
-every DLQ decision / tenant transition / secret rotation with nothing able to
-query it back — the Wave C lesson ("built, tested in isolation, never
-called") twice in one package. This file pins the operator-visible half:
+The outbox table had writers everywhere and ZERO operator readers: it was
+counted by diagnostics and never listed — the Wave C lesson ("built, tested in
+isolation, never called"). This file pins the operator-visible half:
 
 * the routes exist on the platform router, gated at the ROUTE with the
   already-seeded ``settings:read`` code (no new permission strings);
@@ -12,17 +10,15 @@ called") twice in one package. This file pins the operator-visible half:
 * tenant isolation is EXPLICIT. ``outbox_events`` is a system table with NO
   RLS backstop — tenancy lives in ``meta["tenant_id"]``, the same key the
   relay refuses to publish without, so that predicate IS the isolation and
-  another tenant's event id is a 404. ``audit_logs`` additionally hides the
-  platform-level NULL-tenant rows: they carry actions taken outside any
-  tenant, and exposing them through a tenant endpoint is an exposure decision
-  that belongs to the platform-admin plane;
-* the §66 lineage fields (``source`` / ``request_id`` / ``correlation_id``)
-  surface verbatim, and a row written outside a request scope renders JSON
-  ``null`` — never the STRING "null";
+  another tenant's event id is a 404;
 * the paging and filter knobs are bounded: ``limit``/``offset`` are refused
-  by validation, the outbox ``status`` and audit ``source`` filters are
-  closed vocabularies, and a reversed audit period is a 400, not a silently
-  empty page.
+  by validation, and the outbox ``status`` filter is a closed vocabulary.
+
+The audit-log (§66) read surface that used to share this file was deleted
+2026-12-07 with the settings-sections deletion: its only callers were the
+deleted security audit-log and developers api-logs pages, so
+``GET /platform/audit-logs`` went with them. ``AuditService.write`` keeps
+writing; nothing reads the trail back through HTTP.
 
 Route-shape and permission-gate cases are DB-free; listing real rows needs
 ``DATABASE_URL_APP_ADMIN`` and skips locally without it — CI runs them.
@@ -31,17 +27,10 @@ Route-shape and permission-gate cases are DB-free; listing real rows needs
 from __future__ import annotations
 
 import uuid
-from contextvars import Token
-from datetime import UTC, datetime, timedelta
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from app.core.context import (
-    actor_kind_contextvar,
-    correlation_id_contextvar,
-    request_id_contextvar,
-)
 from app.main import create_app
 from app.modules.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
 from app.modules.identity.models import Tenant
@@ -50,12 +39,10 @@ from tests.test_security_events_read_surface import _permission_codes
 
 LIST_PATHS = {
     "outbox": "/api/v1/platform/outbox-events",
-    "audit": "/api/v1/platform/audit-logs",
 }
 ROUTE_PATHS = {
     "outbox": "/platform/outbox-events",
     "outbox_detail": "/platform/outbox-events/{event_id}",
-    "audit": "/platform/audit-logs",
 }
 
 
@@ -69,7 +56,6 @@ ROUTE_PATHS = {
     [
         (ROUTE_PATHS["outbox"], "GET"),
         (ROUTE_PATHS["outbox_detail"], "GET"),
-        (ROUTE_PATHS["audit"], "GET"),
     ],
 )
 def test_the_read_routes_are_registered_on_the_platform_router(path: str, method: str) -> None:
@@ -80,7 +66,7 @@ def test_the_read_routes_are_registered_on_the_platform_router(path: str, method
 
 @pytest.mark.parametrize(
     "path",
-    [ROUTE_PATHS["outbox"], ROUTE_PATHS["outbox_detail"], ROUTE_PATHS["audit"]],
+    [ROUTE_PATHS["outbox"], ROUTE_PATHS["outbox_detail"]],
 )
 def test_the_read_routes_are_gated_by_settings_read(path: str) -> None:
     codes = _permission_codes(platform_router.routes, path, "GET")
@@ -257,211 +243,4 @@ async def test_outbox_detail_is_gated_when_the_row_is_missing(db, tenant_ctx) ->
 async def test_outbox_limit_is_bounded(db, tenant_ctx, limit: int) -> None:
     async with _client(db, tenant_ctx.tenant_id, tenant_ctx.user.id, {"settings:read"}) as client:
         resp = await client.get(LIST_PATHS["outbox"], params={"limit": limit})
-    assert resp.status_code == 422, f"limit={limit} must be refused by validation"
-
-
-# --------------------------------------------------------------- audit (§66) --
-
-
-async def test_audit_list_returns_only_this_tenants_rows(db, tenant_ctx) -> None:
-    from app.core.db import bind_tenant
-    from app.modules.platform.models import AuditLog
-    from app.modules.platform.service import AuditService
-
-    mine = await AuditService.write(
-        db,
-        tenant_ctx.tenant_id,
-        tenant_ctx.user.id,
-        "order.status_changed",
-        "order",
-        str(uuid.uuid4()),
-    )
-    other_tenant = await _second_tenant(db)
-    # audit_logs is FORCE RLS: seed the other tenant's row under ITS GUC,
-    # then re-bind the caller's tenant for the read (the append-only INSERT
-    # policy admits only the bound tenant's rows or platform NULL rows).
-    await bind_tenant(db, other_tenant.id)
-    theirs = await AuditService.write(
-        db,
-        other_tenant.id,
-        None,
-        "order.status_changed",
-        "order",
-        str(uuid.uuid4()),
-    )
-    # The NULL-tenant platform row must be a PURE INSERT: the ORM adds
-    # `RETURNING created_at` for server-defaulted columns, and RETURNING runs
-    # the row through the SELECT policy — a NULL-tenant row is invisible to a
-    # non-admin session under the fd2026100409 split. Supplying created_at
-    # client-side leaves the INSERT with nothing to fetch.
-    platform_row = AuditLog(
-        tenant_id=None,
-        actor_user_id=None,
-        action="platform.action",
-        resource_type="platform",
-        resource_id=str(uuid.uuid4()),
-        source="system",
-        created_at=datetime.now(UTC),
-    )
-    db.add(platform_row)
-    await db.flush()
-    await bind_tenant(db, tenant_ctx.tenant_id)
-
-    async with _client(db, tenant_ctx.tenant_id, tenant_ctx.user.id, {"settings:read"}) as client:
-        resp = await client.get(LIST_PATHS["audit"])
-
-    assert resp.status_code == 200, resp.text
-    body = resp.json()
-    ids = {item["id"] for item in body["items"]}
-    assert str(mine.id) in ids
-    assert str(theirs.id) not in ids, "another tenant's audit rows leaked"
-    assert str(platform_row.id) not in ids, (
-        "NULL-tenant platform rows carry actions taken outside any tenant — "
-        "exposing them here is a platform-admin-plane decision, not a default"
-    )
-
-
-async def test_audit_rows_carry_source_lineage_and_real_nulls(db, tenant_ctx) -> None:
-    from app.modules.platform.service import AuditService
-
-    req_token: Token = request_id_contextvar.set("req-22-read")
-    cor_token: Token = correlation_id_contextvar.set("cor-22-read")
-    kind_token: Token = actor_kind_contextvar.set("automation")
-    try:
-        scoped = await AuditService.write(
-            db,
-            tenant_ctx.tenant_id,
-            tenant_ctx.user.id,
-            "test.lineage_read",
-            "customer",
-            str(uuid.uuid4()),
-        )
-    finally:
-        request_id_contextvar.reset(req_token)
-        correlation_id_contextvar.reset(cor_token)
-        actor_kind_contextvar.reset(kind_token)
-
-    # Same action, written OUTSIDE the request scope: the ids are genuinely
-    # NULL, which is what distinguishes a NULL from the string "null" on the
-    # wire when both rows come back under the same filter.
-    unscoped = await AuditService.write(
-        db,
-        tenant_ctx.tenant_id,
-        tenant_ctx.user.id,
-        "test.lineage_read",
-        "customer",
-        str(uuid.uuid4()),
-    )
-
-    async with _client(db, tenant_ctx.tenant_id, tenant_ctx.user.id, {"settings:read"}) as client:
-        resp = await client.get(LIST_PATHS["audit"], params={"action": "test.lineage_read"})
-
-    assert resp.status_code == 200, resp.text
-    items = {item["id"]: item for item in resp.json()["items"]}
-    row = items[str(scoped.id)]
-    assert row["source"] == "automation"
-    assert row["request_id"] == "req-22-read"
-    assert row["correlation_id"] == "cor-22-read"
-
-    bare = items[str(unscoped.id)]
-    assert bare["request_id"] is None, "a NULL id must render as JSON null"
-    assert bare["correlation_id"] is None
-    assert bare["request_id"] != "null", "NULL must not become the STRING 'null'"
-    assert bare["source"] == "human", "the §66 default when no actor kind is set"
-
-
-async def test_audit_filters_narrow_the_read_and_stay_bounded(db, tenant_ctx) -> None:
-    from app.modules.platform.service import AuditService
-
-    kept = await AuditService.write(
-        db,
-        tenant_ctx.tenant_id,
-        tenant_ctx.user.id,
-        "webhook_event.ignored",
-        "webhook_event",
-        str(uuid.uuid4()),
-    )
-    await AuditService.write(
-        db,
-        tenant_ctx.tenant_id,
-        tenant_ctx.user.id,
-        "order.status_changed",
-        "order",
-        str(uuid.uuid4()),
-    )
-
-    async with _client(db, tenant_ctx.tenant_id, tenant_ctx.user.id, {"settings:read"}) as client:
-        by_action = await client.get(
-            LIST_PATHS["audit"], params={"action": "webhook_event.ignored"}
-        )
-        assert by_action.status_code == 200
-        assert [i["action"] for i in by_action.json()["items"]] == ["webhook_event.ignored"]
-        assert {i["id"] for i in by_action.json()["items"]} == {str(kept.id)}
-
-        by_type = await client.get(LIST_PATHS["audit"], params={"resource_type": "webhook_event"})
-        assert by_type.status_code == 200
-        assert all(i["resource_type"] == "webhook_event" for i in by_type.json()["items"])
-
-        bad_source = await client.get(LIST_PATHS["audit"], params={"source": "wizard"})
-        assert bad_source.status_code == 400
-
-        reversed_period = await client.get(
-            LIST_PATHS["audit"],
-            params={
-                "since": datetime.now(UTC).isoformat(),
-                "until": (datetime.now(UTC) - timedelta(days=1)).isoformat(),
-            },
-        )
-        assert reversed_period.status_code == 400, (
-            "a reversed period must be refused, not answered with a silent empty page"
-        )
-
-
-async def test_audit_period_filter_excludes_rows_before_since(db, tenant_ctx) -> None:
-    """The period filter reads real timestamps: a row stamped before ``since``
-    is excluded, a row after it is kept — the filter is a period, not a no-op."""
-    from app.core.context import actor_kind_contextvar
-    from app.modules.platform.models import AuditLog
-
-    # Shape created_at at INSERT time: audit_logs is append-only at the
-    # database layer (fd2026100409 — no UPDATE policy), so a timestamp can
-    # only be set when the row is written.
-    old = AuditLog(
-        tenant_id=tenant_ctx.tenant_id,
-        actor_user_id=tenant_ctx.user.id,
-        action="test.period_probe_old",
-        resource_type="order",
-        resource_id=str(uuid.uuid4()),
-        source=actor_kind_contextvar.get() or "human",
-        created_at=datetime.now(UTC) - timedelta(days=2),
-    )
-    fresh = AuditLog(
-        tenant_id=tenant_ctx.tenant_id,
-        actor_user_id=tenant_ctx.user.id,
-        action="test.period_probe_new",
-        resource_type="order",
-        resource_id=str(uuid.uuid4()),
-        source=actor_kind_contextvar.get() or "human",
-    )
-    db.add_all([old, fresh])
-    await db.flush()
-
-    async with _client(db, tenant_ctx.tenant_id, tenant_ctx.user.id, {"settings:read"}) as client:
-        resp = await client.get(
-            LIST_PATHS["audit"],
-            params={"since": (datetime.now(UTC) - timedelta(days=1)).isoformat()},
-        )
-
-    assert resp.status_code == 200, resp.text
-    ids = {item["id"] for item in resp.json()["items"]}
-    assert ids == {str(fresh.id)}, (
-        "the row stamped two days ago is outside the period and must be "
-        "excluded — the filter must actually bind"
-    )
-
-
-@pytest.mark.parametrize("limit", [0, 201])
-async def test_audit_limit_is_bounded(db, tenant_ctx, limit: int) -> None:
-    async with _client(db, tenant_ctx.tenant_id, tenant_ctx.user.id, {"settings:read"}) as client:
-        resp = await client.get(LIST_PATHS["audit"], params={"limit": limit})
     assert resp.status_code == 422, f"limit={limit} must be refused by validation"

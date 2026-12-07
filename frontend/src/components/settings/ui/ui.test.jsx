@@ -87,27 +87,13 @@ describe("scope mapping (map §4.1)", () => {
   });
 
   test("workspace owns the org/billing boundary", () => {
-    for (const slug of ["workspace", "team", "channels", "security", "billing", "developers"]) {
+    for (const slug of ["workspace", "team", "channels", "billing"]) {
       expect(scopeForSection(slug), slug).toBe("workspace");
     }
   });
 
   test("everything operational is the store", () => {
-    for (const slug of [
-      "store",
-      "locations",
-      "catalog",
-      "sales",
-      "pos",
-      "inventory",
-      "purchasing",
-      "customers",
-      "ai",
-      "analytics",
-      "automation",
-      "notifications",
-      "data",
-    ]) {
+    for (const slug of ["store", "locations", "einvoice", "pos"]) {
       expect(scopeForSection(slug), slug).toBe("store");
     }
   });
@@ -119,7 +105,8 @@ describe("scope mapping (map §4.1)", () => {
 
   test("scopeForPath follows the route, including unlisted screens", () => {
     expect(scopeForPath("/settings")).toBe("personal");
-    expect(scopeForPath("/settings/preferences")).toBe("personal");
+    expect(scopeForPath("/settings/notifications")).toBe("personal");
+    expect(scopeForPath("/settings/preferences")).toBeNull();
     expect(scopeForPath("/settings/workspace/data")).toBe("workspace");
     expect(scopeForPath("/settings/billing/current-plan")).toBe("workspace");
     expect(scopeForPath("/settings/store/brand-identity")).toBe("store");

@@ -1,15 +1,13 @@
-"""Platform read surfaces — security trail (§67), outbox ledger (§19), and audit logs (§66)."""
+"""Platform read surfaces — security trail (§67) and outbox ledger (§19)."""
 
 import uuid
-from datetime import datetime
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 
 from app.core.errors import NotFoundError, ValidationError
 from app.modules.platform import schemas
-from app.modules.platform.models import AuditLog, OutboxEvent, SecurityEvent
+from app.modules.platform.models import OutboxEvent, SecurityEvent
 from app.modules.platform.routers._deps import (
     PageLimit,
     PageOffset,
@@ -208,107 +206,4 @@ async def inspect_outbox_event(
         **_outbox_event_summary(row),
         "payload": dict(row.payload or {}),
         "meta": dict(row.meta or {}),
-    }
-
-
-# ---------------------------------------------------------------------------
-# §66: the audit-log read surface (package 2.2)
-#
-# ``AuditService.write`` has callers across the app (every DLQ decision, tenant
-# status change, secret rotation, retention write...) and ZERO readers — the
-# Wave C lesson ("built, tested in isolation, never called") again. Deliberations
-# mirror the §67 surface above:
-#
-# * Tenant isolation is EXPLICIT (``tenant_id == ctx.tenant_id``). Platform-
-#   level rows with a NULL tenant are NOT returned: they carry actions taken
-#   outside any tenant, and exposing them through a tenant endpoint is an
-#   exposure decision that belongs to the platform-admin plane.
-# * Gated by `settings:read`; no new permission strings.
-# * The filters stay narrow: ``action``/``resource_type``/``source`` are exact
-#   matches (no wildcards to widen the read), ``source`` is bounded to the
-#   §66 vocabulary, and the period is a validated ``since``/``until`` pair.
-# * The §66 lineage fields (``source`` / ``request_id`` / ``correlation_id``)
-#   are part of the response. A row written outside a request scope has NULL
-#   ids — they render as JSON null, never as a string "null".
-# ---------------------------------------------------------------------------
-
-_AUDIT_SOURCES: frozenset[str] = frozenset({"human", "ai", "automation", "system", "integration"})
-
-
-@router.get("/audit-logs", response_model=schemas.AuditLogListOut)
-async def list_audit_logs(
-    ctx: TenantContext = Depends(require_permission("settings:read")),
-    action: Annotated[str | None, Query(max_length=127)] = None,
-    resource_type: Annotated[str | None, Query(max_length=63)] = None,
-    source: str | None = None,
-    since: Annotated[datetime | None, Query()] = None,
-    until: Annotated[datetime | None, Query()] = None,
-    limit: PageLimit = schemas.PAGE_LIMIT_DEFAULT,
-    offset: PageOffset = 0,
-):
-    """§66: this tenant's audited actions, newest first, with lineage.
-
-    A bounded page with a ``total`` and a ``(created_at, id)`` DESC sort —
-    rows written in one request share the transaction clock, so ``id`` is the
-    tie-break. The period is inclusive/exclusive at the bounds the caller
-    names (``since <= created_at < until``); a reversed range is a 400, not a
-    silently empty page.
-    """
-    if source is not None and source not in _AUDIT_SOURCES:
-        raise ValidationError(
-            "unknown audit source",
-            details={"source": source, "allowed": sorted(_AUDIT_SOURCES)},
-        )
-    if since is not None and until is not None and since > until:
-        raise ValidationError(
-            "audit period is reversed — since must not be after until",
-            details={"since": since.isoformat(), "until": until.isoformat()},
-        )
-    conditions = [AuditLog.tenant_id == ctx.tenant_id]
-    if action:
-        conditions.append(AuditLog.action == action)
-    if resource_type:
-        conditions.append(AuditLog.resource_type == resource_type)
-    if source is not None:
-        conditions.append(AuditLog.source == source)
-    if since is not None:
-        conditions.append(AuditLog.created_at >= since)
-    if until is not None:
-        conditions.append(AuditLog.created_at < until)
-    total = (
-        await ctx.session.execute(select(func.count(AuditLog.id)).where(*conditions))
-    ).scalar_one()
-    rows = (
-        (
-            await ctx.session.execute(
-                select(AuditLog)
-                .where(*conditions)
-                .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
-                .limit(limit)
-                .offset(offset)
-            )
-        )
-        .scalars()
-        .all()
-    )
-    return {
-        "total": int(total),
-        "limit": limit,
-        "offset": offset,
-        "items": [
-            {
-                "id": str(entry.id),
-                "actor_user_id": str(entry.actor_user_id) if entry.actor_user_id else None,
-                "action": entry.action,
-                "resource_type": entry.resource_type,
-                "resource_id": entry.resource_id,
-                "before": entry.before,
-                "after": entry.after,
-                "source": entry.source,
-                "request_id": entry.request_id,
-                "correlation_id": entry.correlation_id,
-                "created_at": entry.created_at.isoformat() if entry.created_at else None,
-            }
-            for entry in rows
-        ],
     }
