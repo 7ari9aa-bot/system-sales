@@ -11,8 +11,12 @@ import React from "react";
 import { Loader2 } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { SettingCard } from "@/components/settings/SettingsShell";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import {
+  Field,
+  SettingsButton,
+  SettingsNotice,
+  SettingsTextInput,
+} from "@/components/settings/ui";
 import { Badge } from "@/components/dashboard/ui";
 import { supplyChainApi } from "@/lib/supplyChainApi";
 
@@ -106,58 +110,52 @@ export default function WarehousesSettings() {
     <SettingCard
       title={t("settings.inventory.warehouses.title")}
       desc={t("settings.inventory.warehouses.desc")}
+      footer={t("settings.inventory.warehouses.whereToEdit")}
     >
       {loading ? (
-        <div className="flex items-center gap-2 py-4 text-[13px] text-muted-foreground">
+        <div className="flex items-center gap-2 py-4 text-[13px] text-[var(--st-text-muted)]">
           <Loader2 className="h-4 w-4 animate-spin" /> {t("settings.inventory.warehouses.loading")}
         </div>
       ) : (
-        <>
-          {error ? (
-            <p role="alert" className="text-[13px] text-destructive">
-              {error}
-            </p>
-          ) : null}
-          {notice ? (
-            <p role="status" className="text-[13px] text-emerald-700">
-              {notice}
-            </p>
-          ) : null}
+        <div className="space-y-3">
+          {error ? <SettingsNotice tone="error">{error}</SettingsNotice> : null}
+          {notice ? <SettingsNotice tone="success">{notice}</SettingsNotice> : null}
           {rows.length === 0 ? (
-            <p className="py-2 text-[13px] text-muted-foreground">
+            <p className="py-2 text-[13px] text-[var(--st-text-muted)]">
               {t("settings.inventory.warehouses.empty")}
             </p>
           ) : (
-            <ul className="divide-y divide-border">
+            <ul className="divide-y divide-[var(--st-border)]">
               {rows.map((row) => (
                 <li key={row.id} className="flex flex-wrap items-center gap-2 py-2 text-[13px]">
                   {editingId === row.id ? (
                     <>
-                      <Input
+                      <SettingsTextInput
                         value={editName}
                         onChange={(e) => setEditName(e.target.value)}
-                        className="h-8 w-40"
+                        width="sm"
                         aria-label={t("settings.inventory.warehouses.nameLabel")}
                       />
-                      <Input
+                      <SettingsTextInput
                         value={editAddress}
                         onChange={(e) => setEditAddress(e.target.value)}
                         placeholder={t("settings.inventory.warehouses.addressLabel")}
-                        className="h-8 w-48"
+                        width="md"
+                        aria-label={t("settings.inventory.warehouses.addressLabel")}
                       />
-                      <Button size="sm" onClick={() => saveEdit(row)} disabled={!editName.trim()}>
+                      <SettingsButton size="sm" onClick={() => saveEdit(row)} disabled={!editName.trim()}>
                         {t("settings.inventory.warehouses.save")}
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => setEditingId(null)}>
+                      </SettingsButton>
+                      <SettingsButton size="sm" variant="secondary" onClick={() => setEditingId(null)}>
                         {t("settings.inventory.warehouses.cancel")}
-                      </Button>
+                      </SettingsButton>
                     </>
                   ) : (
                     <>
                       <span className="font-semibold">{row.name}</span>
-                      <span className="num text-muted-foreground">{row.code}</span>
+                      <span className="num text-[var(--st-text-muted)]">{row.code}</span>
                       {row.address ? (
-                        <span className="text-muted-foreground">{row.address}</span>
+                        <span className="text-[var(--st-text-muted)]">{row.address}</span>
                       ) : null}
                       <Badge tone={row.is_active ? "muted" : "warn"}>
                         {row.is_active
@@ -165,9 +163,9 @@ export default function WarehousesSettings() {
                           : t("settings.inventory.warehouses.retired")}
                       </Badge>
                       <span className="ms-auto flex gap-1.5">
-                        <Button
+                        <SettingsButton
                           size="sm"
-                          variant="outline"
+                          variant="secondary"
                           onClick={() => {
                             setEditingId(row.id);
                             setEditName(row.name);
@@ -175,21 +173,21 @@ export default function WarehousesSettings() {
                           }}
                         >
                           {t("settings.inventory.warehouses.edit")}
-                        </Button>
+                        </SettingsButton>
                         {row.is_active ? (
                           confirmId === row.id ? (
-                            <Button size="sm" variant="destructive" onClick={() => setActive(row, false)}>
+                            <SettingsButton size="sm" variant="danger" onClick={() => setActive(row, false)}>
                               {t("settings.inventory.warehouses.confirmDeactivate")}
-                            </Button>
+                            </SettingsButton>
                           ) : (
-                            <Button size="sm" variant="outline" onClick={() => setConfirmId(row.id)}>
+                            <SettingsButton size="sm" variant="secondary" onClick={() => setConfirmId(row.id)}>
                               {t("settings.inventory.warehouses.deactivate")}
-                            </Button>
+                            </SettingsButton>
                           )
                         ) : (
-                          <Button size="sm" variant="outline" onClick={() => setActive(row, true)}>
+                          <SettingsButton size="sm" variant="secondary" onClick={() => setActive(row, true)}>
                             {t("settings.inventory.warehouses.reactivate")}
-                          </Button>
+                          </SettingsButton>
                         )}
                       </span>
                     </>
@@ -200,40 +198,36 @@ export default function WarehousesSettings() {
           )}
 
           <form onSubmit={add} className="mt-3 flex flex-wrap items-end gap-2">
-            <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground">
-              {t("settings.inventory.warehouses.nameLabel")}
-              <Input
+            <Field label={t("settings.inventory.warehouses.nameLabel")} htmlFor="warehouse-name">
+              <SettingsTextInput
+                id="warehouse-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="h-9 w-44"
+                width="sm"
               />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground">
-              {t("settings.inventory.warehouses.codeLabel")}
-              <Input
+            </Field>
+            <Field label={t("settings.inventory.warehouses.codeLabel")} htmlFor="warehouse-code">
+              <SettingsTextInput
+                id="warehouse-code"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                className="h-9 w-44"
+                width="sm"
               />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground">
-              {t("settings.inventory.warehouses.addressLabel")}
-              <Input
+            </Field>
+            <Field label={t("settings.inventory.warehouses.addressLabel")} htmlFor="warehouse-address">
+              <SettingsTextInput
+                id="warehouse-address"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                className="h-9 w-56"
+                width="md"
               />
-            </label>
-            <Button type="submit" disabled={saving || !name.trim()}>
+            </Field>
+            <SettingsButton type="submit" disabled={saving || !name.trim()}>
               {t("settings.inventory.warehouses.addButton")}
-            </Button>
+            </SettingsButton>
           </form>
-        </>
+        </div>
       )}
-
-      <p className="mt-3 text-[12px] text-muted-foreground">
-        {t("settings.inventory.warehouses.whereToEdit")}
-      </p>
     </SettingCard>
   );
 }

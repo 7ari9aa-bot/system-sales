@@ -13,8 +13,13 @@ import { Loader2, Plus } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { SettingCard } from "@/components/settings/SettingsShell";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import {
+  Field,
+  SettingsButton,
+  SettingsNotice,
+  SettingsSelect,
+  SettingsTextInput,
+} from "@/components/settings/ui";
 import { Badge } from "@/components/dashboard/ui";
 
 const SYSTEMS = ["EU", "US", "UK"];
@@ -120,41 +125,34 @@ export default function SizeChartsPanel() {
       desc={t("settings.catalog.sizeCharts.desc")}
     >
       {loading ? (
-        <div className="flex items-center gap-2 py-4 text-[13px] text-muted-foreground">
+        <div className="flex items-center gap-2 py-4 text-[13px] text-[var(--st-text-muted)]">
           <Loader2 className="h-4 w-4 animate-spin" /> {t("settings.catalog.sizeCharts.loading")}
         </div>
       ) : (
-        <>
-          {error ? (
-            <p role="alert" className="text-[13px] text-destructive">
-              {error}
-            </p>
-          ) : null}
-          {notice ? (
-            <p role="status" className="text-[13px] text-emerald-700">
-              {notice}
-            </p>
-          ) : null}
+        <div className="space-y-3">
+          {error ? <SettingsNotice tone="error">{error}</SettingsNotice> : null}
+          {notice ? <SettingsNotice tone="success">{notice}</SettingsNotice> : null}
           {rows.length === 0 ? (
-            <p className="py-2 text-[13px] text-muted-foreground">
+            <p className="py-2 text-[13px] text-[var(--st-text-muted)]">
               {t("settings.catalog.sizeCharts.empty")}
             </p>
           ) : (
-            <ul className="divide-y divide-border">
+            <ul className="divide-y divide-[var(--st-border)]">
               {rows.map((chart) => (
                 <li key={chart.id} className="py-2 text-[13px]">
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       className="font-semibold hover:underline"
+                      aria-expanded={openId === chart.id}
                       onClick={() => setOpenId(openId === chart.id ? null : chart.id)}
                     >
                       {chart.name}
                     </button>
                     {chart.size_system ? (
-                      <span className="num text-muted-foreground">{chart.size_system}</span>
+                      <span className="num text-[var(--st-text-muted)]">{chart.size_system}</span>
                     ) : null}
-                    <span className="text-muted-foreground">
+                    <span className="text-[var(--st-text-muted)]">
                       {(chart.rows ?? []).length} {t("settings.catalog.sizeCharts.sizes")}
                     </span>
                     <Badge tone={chart.is_active ? "muted" : "warn"}>
@@ -164,44 +162,44 @@ export default function SizeChartsPanel() {
                     </Badge>
                     <span className="ms-auto flex gap-1.5">
                       {chart.is_active ? (
-                        <Button size="sm" variant="outline" onClick={() => patch(chart, { is_active: false })}>
+                        <SettingsButton size="sm" variant="secondary" onClick={() => patch(chart, { is_active: false })}>
                           {t("settings.catalog.sizeCharts.retire")}
-                        </Button>
+                        </SettingsButton>
                       ) : (
-                        <Button size="sm" variant="outline" onClick={() => patch(chart, { is_active: true })}>
+                        <SettingsButton size="sm" variant="secondary" onClick={() => patch(chart, { is_active: true })}>
                           {t("settings.catalog.sizeCharts.reactivate")}
-                        </Button>
+                        </SettingsButton>
                       )}
-                      <Button size="sm" variant="outline" onClick={() => remove(chart)}>
+                      <SettingsButton size="sm" variant="danger" onClick={() => remove(chart)}>
                         {t("settings.catalog.sizeCharts.delete")}
-                      </Button>
+                      </SettingsButton>
                     </span>
                   </div>
                   {openId === chart.id ? (
                     <div className="mt-2 space-y-1.5 ps-1">
                       {(chart.rows ?? []).map((r, i) => (
-                        <p key={`${r.size}-${i}`} className="text-xs text-muted-foreground">
-                          <span className="num font-semibold text-foreground">{r.size}</span>
+                        <p key={`${r.size}-${i}`} className="text-xs text-[var(--st-text-muted)]">
+                          <span className="num font-semibold text-[var(--st-text)]">{r.size}</span>
                           {" — "}
                           {measuresText(r.measures)}
                         </p>
                       ))}
                       <div className="flex flex-wrap items-center gap-2 pt-1">
-                        <Input
+                        <SettingsTextInput
                           value={rowSize}
                           onChange={(e) => setRowSize(e.target.value)}
                           placeholder={t("settings.catalog.sizeCharts.rowSize")}
-                          className="h-8 w-20"
+                          width="sm"
                         />
-                        <Input
+                        <SettingsTextInput
                           value={rowMeasures}
                           onChange={(e) => setRowMeasures(e.target.value)}
                           placeholder={t("settings.catalog.sizeCharts.rowMeasures")}
-                          className="h-8 w-64"
+                          width="md"
                         />
-                        <Button size="sm" variant="outline" onClick={() => addRow(chart)} disabled={!rowSize.trim()}>
+                        <SettingsButton size="sm" variant="secondary" onClick={() => addRow(chart)} disabled={!rowSize.trim()}>
                           {t("settings.catalog.sizeCharts.addRow")}
-                        </Button>
+                        </SettingsButton>
                       </div>
                     </div>
                   ) : null}
@@ -211,29 +209,28 @@ export default function SizeChartsPanel() {
           )}
 
           <form onSubmit={add} className="mt-3 flex flex-wrap items-end gap-2">
-            <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground">
-              {t("settings.catalog.sizeCharts.nameLabel")}
-              <Input value={name} onChange={(e) => setName(e.target.value)} className="h-9 w-44" />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground">
-              {t("settings.catalog.sizeCharts.systemLabel")}
-              <select
+            <Field label={t("settings.catalog.sizeCharts.nameLabel")} htmlFor="size-chart-name">
+              <SettingsTextInput
+                id="size-chart-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                width="sm"
+              />
+            </Field>
+            <Field label={t("settings.catalog.sizeCharts.systemLabel")} htmlFor="size-chart-system">
+              <SettingsSelect
                 value={system}
-                onChange={(e) => setSystem(e.target.value)}
-                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-              >
-                {SYSTEMS.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Button type="submit" disabled={!name.trim()}>
+                onValueChange={setSystem}
+                options={SYSTEMS}
+                width="sm"
+                ariaLabel={t("settings.catalog.sizeCharts.systemLabel")}
+              />
+            </Field>
+            <SettingsButton type="submit" disabled={!name.trim()}>
               <Plus className="h-4 w-4" /> {t("settings.catalog.sizeCharts.addButton")}
-            </Button>
+            </SettingsButton>
           </form>
-        </>
+        </div>
       )}
     </SettingCard>
   );
