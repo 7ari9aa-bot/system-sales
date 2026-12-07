@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { ArrowLeft, Building2, ShieldCheck, Users } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import SettingsShell, { SettingCard, SettingRow } from "@/components/settings/SettingsShell";
-import useWorkspace from "./useWorkspace";
+import useWorkspace, { workspaceDefaultText } from "./useWorkspace";
 
 /** What this container is, what state it is in, and your own place in it.
  *
@@ -79,10 +79,10 @@ export default function WorkspaceOverviewSection() {
             </SettingRow>
           )}
           <SettingRow label={t("regional.currency")}>
-            <span className="text-[13px] font-medium bdi">{data?.currency || "—"}</span>
+            <span className="text-[13px] font-medium bdi" data-testid="workspace-overview-currency">{workspaceDefaultText({ data, loading, field: "currency", t })}</span>
           </SettingRow>
           <SettingRow label={t("regional.timezone")} last>
-            <span className="text-[13px] text-muted-foreground">{data?.timezone || t("workspace.overview.zoneDefault")}</span>
+            <span className="text-[13px] text-muted-foreground" data-testid="workspace-overview-timezone">{workspaceDefaultText({ data, loading, field: "timezone", t })}</span>
           </SettingRow>
         </SettingCard>
       </div>
