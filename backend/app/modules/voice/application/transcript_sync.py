@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 from sqlalchemy import func, or_, select, text, update
@@ -267,6 +268,42 @@ async def spoken_message_modalities(
 def _session_lock_key(session_id: uuid.UUID) -> int:
     """A stable signed 64-bit key for one session, for pg_advisory_xact_lock."""
     return int.from_bytes(session_id.bytes[:8], "big", signed=True)
+
+
+async def purge_stale_voice_transcripts(
+    session: Any, *, tenant_id: uuid.UUID, days: int, limit: int = 500
+) -> int:
+    """Delete voice-transcript messages older than ``days``. Returns rows deleted.
+
+    A voice transcript is an ``ai_chat_messages`` row with ``voice_session_id`` set — the
+    words a spoken turn became (``record_turn``). Typed messages (NULL
+    ``voice_session_id``) are never touched, and neither are other tenants' rows: the
+    scheduler binds the tenant GUC and the DELETE carries the tenant filter anyway,
+    for tests that run without RLS.
+
+    ``days <= 0`` deletes nothing: 0 means keep forever, the same convention as
+    ``security.audit_retention_days``. The call's own record (``voice_turns``) is
+    metadata, not words: its message links are ON DELETE SET NULL, so the turn row
+    survives the purge unlinked. At most ``limit`` rows per call; the daily sweep
+    picks up the next batch tomorrow, oldest first. The window itself is the owner's
+    ``voice.transcript_retention_days`` setting (default 30); this function takes the
+    resolved number so a caller cannot silently purge on a stale default.
+    """
+    if days is None or int(days) <= 0:
+        return 0
+    cutoff = datetime.now(UTC) - timedelta(days=int(days))
+    result = await session.execute(
+        text(
+            "DELETE FROM ai_chat_messages WHERE id IN ("
+            " SELECT id FROM ai_chat_messages"
+            " WHERE tenant_id = :tenant_id"
+            " AND voice_session_id IS NOT NULL"
+            " AND created_at < :cutoff"
+            " ORDER BY created_at ASC LIMIT :limit)"
+        ),
+        {"tenant_id": tenant_id, "cutoff": cutoff, "limit": limit},
+    )
+    return result.rowcount or 0
 
 
 async def record_voice_turn(

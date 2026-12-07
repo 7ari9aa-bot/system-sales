@@ -14,12 +14,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   INTERRUPTED_CALL_KEY,
+  callFailureFor,
   clearInterruptedCall,
   elapsedSince,
   readInterruptedCall,
   shouldShowIdleVoiceCircle,
   writeInterruptedCall,
 } from "./VoiceProvider";
+import { MIC_ERROR_TEXT } from "./browserCall";
 
 function fakeStorage() {
   const store = {};
@@ -86,5 +88,40 @@ describe("interrupted-call marker (c)", () => {
     expect(() => readInterruptedCall(undefined)).not.toThrow();
     expect(() => writeInterruptedCall(undefined, { threadId: "x", at: 1 })).not.toThrow();
     expect(() => clearInterruptedCall(undefined)).not.toThrow();
+  });
+});
+
+describe("callFailureFor (V1: silent connection failure)", () => {
+  // The translator in tests returns the fallback, like the real one does
+  // for a key with no translation.
+  const t = (key, fallback) => fallback ?? key;
+
+  it("is null while a call runs or when there is no failure", () => {
+    expect(callFailureFor({ calling: true, micError: "", callError: "x" }, t)).toBeNull();
+    expect(callFailureFor({ calling: false, micError: "", callError: null }, t)).toBeNull();
+  });
+
+  it("reports a connection failure with its message", () => {
+    expect(
+      callFailureFor({ calling: false, micError: "", callError: "تعذّر بدء المكالمة." }, t),
+    ).toEqual({ kind: "connection", message: "تعذّر بدء المكالمة." });
+  });
+
+  it("reports a denied mic as mic_denied with the permission instruction", () => {
+    const failure = callFailureFor(
+      { calling: false, micError: "mic_denied", callError: "تعذّر بدء المكالمة." },
+      t,
+    );
+    expect(failure.kind).toBe("mic_denied");
+    expect(failure.message).toBe(MIC_ERROR_TEXT.mic_denied);
+    expect(failure.message).toContain("أيقونة القفل");
+  });
+
+  it("reports other mic failures as mic, with the mic text", () => {
+    for (const code of ["mic_missing", "mic_timeout", "mic_failed"]) {
+      const failure = callFailureFor({ calling: false, micError: code, callError: null }, t);
+      expect(failure.kind).toBe("mic");
+      expect(failure.message).toBe(MIC_ERROR_TEXT[code]);
+    }
   });
 });

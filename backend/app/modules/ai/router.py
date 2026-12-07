@@ -13,6 +13,7 @@ from fastapi import APIRouter
 
 # ── Sub-routers (the actual endpoint implementations) ────────────────────
 from app.modules.ai.routers.agents import router as _agents_router
+from app.modules.ai.routers.budget import router as _budget_router
 from app.modules.ai.routers.governance import router as _governance_router
 from app.modules.ai.routers.knowledge import router as _knowledge_router
 from app.modules.ai.routers.memories import router as _memories_router
@@ -45,6 +46,7 @@ for _sub in (
     _observability_router,
     _memories_router,
     _owner_memory_router,
+    _budget_router,
 ):
     router.routes.extend(_sub.routes)
 

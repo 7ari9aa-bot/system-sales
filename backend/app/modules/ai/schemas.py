@@ -682,6 +682,93 @@ class UsageSummaryOut(BaseModel):
     totals: UsageTotalsOut
 
 
+# ------------------------------------------------------- budget policy + model gating (G8)
+#
+# The owner-facing cost surface: the monthly cap on ``ai_budget_policies``
+# (which the §42 reserve/settle engine already enforces) and the per-model
+# allow-list on ``ai_provider_policies`` (which the §43 gateway check already
+# enforces). Money is AmountString (§47/ADR-053); ratios stay numbers.
+
+
+class BudgetAgentSpendOut(BaseModel):
+    """Month-to-date spend for one bucket — an agent, or the platform bucket."""
+
+    agent_id: str | None
+    name: str | None
+    cost: AmountString
+
+
+class BudgetPolicyOut(BaseModel):
+    hard_cap: AmountString
+    soft_cap: AmountString | None
+    warning_threshold: int
+    on_exceed: str
+    fallback_alias: str | None
+    # "tenant_policy" when the owner set the cap, "default" when the
+    # deployment default governs — the UI labels a default as such.
+    cap_source: str
+    month_spend: AmountString
+    day_spend: AmountString
+    ratio_percent: float
+    hard_stopped: bool
+    agents: list[BudgetAgentSpendOut]
+
+
+class BudgetPolicyUpdate(BaseModel):
+    """Partial update: only the fields present are changed.
+
+    ``soft_cap=None`` clears the soft tier. ``hard_cap=None`` is rejected by
+    the service — a cap must be a number, and "no cap" is not a value the
+    owner can store (the deployment default governs when no row exists).
+    """
+
+    hard_cap: Decimal | None = None
+    soft_cap: Decimal | None = None
+    warning_threshold: int | None = None
+    on_exceed: str | None = None
+    fallback_alias: str | None = None
+
+
+class ModelAliasOut(BaseModel):
+    alias: str
+    # "cheap" (fast/cheap/embedding/fallback) or "expensive" (strong/omni).
+    tier: str
+    provider: str | None
+    model: str | None
+    configured: bool
+    # None when the alias is unconfigured — there is no model to gate.
+    allowed: bool | None
+    # no_policy | any | listed | not_listed | provider_denied | unconfigured
+    allowed_reason: str
+    provider_status: str | None
+
+
+class ProviderPolicySummaryOut(BaseModel):
+    provider: str
+    status: str
+    allowed_models: list[str]
+    # False when no known alias resolves to this provider — a row the
+    # alias list cannot show, surfaced here so it is never hidden.
+    managed: bool
+
+
+class ModelGatingOut(BaseModel):
+    gating_enabled: bool
+    models: list[ModelAliasOut]
+    providers: list[ProviderPolicySummaryOut]
+
+
+class ModelGatingUpdate(BaseModel):
+    """Enable gating, optionally with an explicit allow-list of aliases.
+
+    With ``gating_enabled=True`` and no list, the service seeds the CHEAP
+    aliases only — expensive models stay OFF until the owner opts in.
+    """
+
+    gating_enabled: bool
+    allowed_aliases: list[str] | None = None
+
+
 # ------------------------------------------------------------------ handovers §37/150
 
 #: §150: the closed vocabulary a human records when closing a handover. A

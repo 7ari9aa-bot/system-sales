@@ -21,6 +21,11 @@ _INSECURE_MASTER_KEYS = frozenset({"", "change-me", "change-me-too", "secret", "
 # Used only when neither the voice setting nor the primary AI provider names a
 # base URL. Kept here so the two resolution properties cannot drift apart.
 _DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
+#: The Vercel AI Gateway's OpenAI-compatible HTTP base — the same gateway
+#: live voice already speaks to over ``wss://ai-gateway.vercel.sh/v1/live``.
+#: Voice features (TTS previews) route through it when no explicit TTS
+#: config exists; the gateway serves ``/audio/speech`` behind this base.
+_AI_GATEWAY_HTTP_BASE_URL = "https://ai-gateway.vercel.sh/v1"
 
 
 class Settings(BaseSettings):
@@ -243,12 +248,12 @@ class Settings(BaseSettings):
     # everywhere, and the one the settings page previews — is refused by
     # ``tts-1`` with a 400, so every default preview reported "unavailable".
     # OpenAI's TTS guide: ``gpt-4o-mini-tts`` speaks all 13 ``/audio/speech``
-    # voices, including ``marin`` and ``cedar``. The other 25 GPT-Live-only
-    # voices still have no ``/audio/speech`` model and keep failing honestly
-    # (reported unavailable, never faked); a Realtime-based preview is the
-    # durable fix for those. NOTE: OpenAI deprecates ``gpt-4o-mini-tts``
-    # (and ``tts-1``) on 2027-01-06 — the preview path needs the Realtime
-    # migration before then, not just a new default.
+    # voices, including ``marin`` and ``cedar``. The other 28 GPT-Live-only
+    # voices have no ``/audio/speech`` model and are previewed through the
+    # live gateway instead (``_synthesize_preview_realtime`` in the voice
+    # router). NOTE: OpenAI deprecates ``gpt-4o-mini-tts`` (and ``tts-1``)
+    # on 2027-01-06 — the preview path needs the Realtime migration before
+    # then, not just a new default.
     ai_tts_model: str = "gpt-4o-mini-tts"
     ai_tts_voice: str = "alloy"
 
@@ -262,13 +267,50 @@ class Settings(BaseSettings):
         return self.ai_stt_base_url or self.ai_base_url_primary or _DEFAULT_OPENAI_BASE_URL
 
     @property
+    def _tts_via_voice_gateway(self) -> bool:
+        """True when no explicit TTS config exists but live voice does.
+
+        Voice previews 2026-12-06, V1: the TTS fallback below used to point
+        at the PRIMARY AI provider, and production's primary is an LLM-only
+        endpoint (``llm.wavespeed.ai``) that serves no ``/audio/speech`` at
+        all — so every preview failed before any voice was considered, on
+        top of the missing CSRF token in the browser. Voice uses the VOICE
+        provider: the Vercel AI Gateway the live calls already speak to,
+        whose OpenAI-compatible API serves ``/audio/speech``. An operator
+        who set either explicit ``AI_TTS_*`` field keeps their own vendor.
+        """
+        return not self.ai_tts_base_url and not self.ai_tts_api_key and bool(self.gpt_live_api_key)
+
+    @property
     def tts_api_key(self) -> str:
-        """The TTS credential: its own, else the primary AI provider's."""
-        return self.ai_tts_api_key or self.ai_api_key_primary
+        """The TTS credential: its own, else the voice gateway's, else the primary's."""
+        if self.ai_tts_api_key:
+            return self.ai_tts_api_key
+        if self._tts_via_voice_gateway:
+            return self.gpt_live_api_key
+        return self.ai_api_key_primary
 
     @property
     def tts_base_url(self) -> str:
-        return self.ai_tts_base_url or self.ai_base_url_primary or _DEFAULT_OPENAI_BASE_URL
+        """The TTS base URL: its own, else the voice gateway's, else the primary's."""
+        if self.ai_tts_base_url:
+            return self.ai_tts_base_url
+        if self._tts_via_voice_gateway:
+            return _AI_GATEWAY_HTTP_BASE_URL
+        return self.ai_base_url_primary or _DEFAULT_OPENAI_BASE_URL
+
+    @property
+    def tts_model(self) -> str:
+        """The TTS model id, as the resolved provider spells it.
+
+        The gateway routes on creator/model ids (``openai/gpt-4o-mini-tts``);
+        a bare OpenAI name is what direct OpenAI and OpenAI-shaped vendors
+        take. An explicitly prefixed id is never prefixed twice.
+        """
+        model = self.ai_tts_model
+        if self._tts_via_voice_gateway and "/" not in model:
+            return f"openai/{model}"
+        return model
 
     # Circuit breaker (§47) applied to every external dependency — AI provider,
     # WhatsApp/Telegram, object storage. Tunable so an operator can loosen the

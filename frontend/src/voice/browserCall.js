@@ -398,9 +398,9 @@ export async function startBrowserCall({
   reconnectDelayMs = RECONNECT_DELAY_MS,
 } = {}) {
   const state = { value: STREAM_STATE.IDLE };
-  const setState = (next) => {
+  const setState = (next, message) => {
     state.value = next;
-    onState(next, describeStreamState(next));
+    onState(next, message ?? describeStreamState(next));
   };
 
   if (!sessionId) {
@@ -444,8 +444,18 @@ export async function startBrowserCall({
       (level) => onLevel({ mic: level })
     );
   } catch (error) {
-    onMicError({ code: error?.code || "mic_failed" });
-    setState(STREAM_STATE.FAILED);
+    // The failure state carries WHY the mic failed, not just that the call
+    // failed: a denied mic needs "allow it from the lock icon", a missing
+    // mic needs a different fix, and the generic "could not open the mic or
+    // connect" line tells the owner neither. The provider wipes micError
+    // when the call ends, so the message — not the code — is what survives
+    // to the composer, the circle and the full-screen view.
+    const code = error?.code || "mic_failed";
+    onMicError({ code });
+    setState(
+      STREAM_STATE.FAILED,
+      MIC_ERROR_TEXT[code] ?? describeStreamState(STREAM_STATE.FAILED),
+    );
     mic.stop();
     return { stop: () => mic.stop(), interrupt: () => {}, get state() { return state.value; } };
   }

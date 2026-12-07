@@ -32,7 +32,7 @@
  *  voiceCatalog.js when GET /voice/voices is not there yet.
  */
 
-import { api, apiUrl } from "./api";
+import { api, apiUrl, csrfToken } from "./api";
 import { DEFAULT_VOICE_ID, VOICE_CATALOG, normalizeVoice } from "@/voice/voiceCatalog";
 
 export const AGENT_KINDS = Object.freeze({
@@ -183,14 +183,97 @@ export async function publishAgent(apiFn, agent) {
   return apiFn(`/ai/agents/${agent.id}/publish`, { method: "POST" });
 }
 
+/** Read an agent's published versions, newest first
+ *  (GET /ai/agents/{id}/versions). Empty before the first publish. */
+export async function loadPublishedVersions(apiFn, agent) {
+  const rows = await apiFn(`/ai/agents/${agent.id}/versions`);
+  return Array.isArray(rows) ? rows : [];
+}
+
+/** The live version is the newest published snapshot, or null when the
+ *  agent was never published. */
+export function latestPublishedVersion(versions) {
+  const list = Array.isArray(versions) ? versions : [];
+  return list.length > 0 ? list[0] : null;
+}
+
+/** Which page sections the saved row changed since the last publish.
+ *
+ *  The Synthflow pattern: the version tag reads "Draft · N changes" and a
+ *  changes panel lists what the draft changes compared with the published
+ *  version, so saved≠live is unmistakable. The comparison is per section, in
+ *  page order, over the fields a published version actually snapshots
+ *  (backend/app/modules/ai/versions.py) — the agent NAME is not one of them,
+ *  so renaming takes effect without a publish and is never listed here.
+ *
+ *  Server normalisation must not read as a change: a stored null vs an empty
+ *  dict/list vs a default-filled read are the same value, so dict fields are
+ *  compared after the same normalisation the editors use, and empty
+ *  handoff/channels values compare equal to null.
+ *
+ *  Returns [] when there is no published version yet (nothing to differ
+ *  from — the bar shows "not published yet" instead) or when the rows match.
+ */
+export function diffAgentVsVersion(agent, version) {
+  if (!agent || !version) return [];
+  const sameText = (a, b) => (a ?? "") === (b ?? "");
+  const sameBool = (a, b) => Boolean(a) === Boolean(b);
+  const sameJson = (a, b) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
+  const sameList = (a, b) => {
+    const left = [...(a ?? [])].sort();
+    const right = [...(b ?? [])].sort();
+    return JSON.stringify(left) === JSON.stringify(right);
+  };
+  const changed = [];
+  if (!sameJson(normalizePersonality(agent.personality), normalizePersonality(version.personality))) {
+    changed.push("personality");
+  }
+  if (
+    (agent.voice_id ?? null) !== (version.voice_id ?? null) ||
+    !sameJson(normalizeVoiceSettings(agent.voice_settings), normalizeVoiceSettings(version.voice_settings))
+  ) {
+    changed.push("voice");
+  }
+  if (!sameBool(agent.memory_auto_save, version.memory_auto_save)) changed.push("memory");
+  if (
+    !sameJson(normalizeAutonomy(agent.autonomy), normalizeAutonomy(version.autonomy)) ||
+    !sameText(agent.handoff_rules, version.handoff_rules)
+  ) {
+    changed.push("behaviour");
+  }
+  if (!sameList(agent.channels, version.channels)) changed.push("channels");
+  if (
+    (agent.model ?? null) !== (version.model ?? null) ||
+    (agent.temperature ?? null) !== (version.temperature ?? null) ||
+    (agent.max_output_tokens ?? null) !== (version.max_output_tokens ?? null) ||
+    !sameJson(agent.run_limits, version.run_limits) ||
+    // The prompts ride only on the detail route (GET /ai/agents/{id}): the
+    // list row this diff reads never carries them, so comparing them here
+    // would flag "advanced" on every agent, forever.
+    ("system_prompt" in agent && !sameText(agent.system_prompt, version.system_prompt)) ||
+    ("persona_prompt" in agent && !sameText(agent.persona_prompt, version.persona_prompt))
+  ) {
+    changed.push("advanced");
+  }
+  return changed;
+}
+
 /** A voice preview: POST /voice/voices/{id}/preview. The server answers with raw
  *  audio or {audio_url}; either way the caller gets a playable URL (an object URL
  *  for raw audio, which the caller must revoke) or null when the server has no
- *  preview for this voice yet. */
+ *  preview for this voice yet.
+ *
+ *  The POST carries the double-submit CSRF token like every other mutation:
+ *  the browser session is cookie-authenticated, and the server refuses a
+ *  cookie POST without X-CSRF-Token (403) before any synthesis runs — a
+ *  missing header used to report every voice as "no sample available". */
 export async function fetchVoicePreviewUrl(id, { fetchImpl = fetch } = {}) {
   const response = await fetchImpl(apiUrl(`/voice/voices/${encodeURIComponent(id)}/preview`), {
     method: "POST",
     credentials: "include",
+    headers: {
+      ...(csrfToken() ? { "X-CSRF-Token": csrfToken() } : {}),
+    },
   });
   if (!response.ok) return null;
   const type = response.headers?.get?.("content-type") ?? "";

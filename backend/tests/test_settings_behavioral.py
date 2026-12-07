@@ -134,9 +134,11 @@ class TestRegistryCount:
     """Verify the registry count matches documentation."""
 
     def test_registry_has_135_keys(self):
-        # 127 -> 134 with the seven `pricing.*` keys the pricing module reads as its policy
-        # (price lists, tiers, rounding, stacking, the below-cost floor, the order cap). A key
-        # added to the registry without this number moving is how the docs drift from the code.
+        # Base e4ae6f00 carries 133, not the audit's 135 (main 08ae13b2): the
+        # settings-system merge net-removed two keys on the way. 133 -> 135 with the
+        # two `voice.*` keys (settings Phase 5, G9: recording mode + transcript
+        # retention). A key added to the registry without this number moving is how
+        # the docs drift from the code.
         assert len(REGISTRY) == 135
 
     def test_all_keys_are_unique(self):

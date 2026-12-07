@@ -1,11 +1,15 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AUTONOMY_MODES,
   TONE_PRESETS,
   defaultAutonomy,
   defaultPersonality,
   defaultVoiceSettings,
+  diffAgentVsVersion,
+  fetchVoicePreviewUrl,
   isDefaultAgentName,
+  latestPublishedVersion,
+  loadPublishedVersions,
   loadVoices,
   matchesSubset,
   memoryUpdatedOf,
@@ -132,6 +136,108 @@ describe("server capability probe", () => {
     const out = await publishAgent(apiFn, { id: "a1", kind: "sales_intelligence" });
     expect(apiFn).toHaveBeenCalledWith("/ai/agents/a1/publish", { method: "POST" });
     expect(out.version).toBe(2);
+  });
+
+  it("reads the published versions newest-first, and the latest is the live one", async () => {
+    const apiFn = vi.fn(async () => [
+      { id: "v2", agent_id: "a1", version: 2, status: "published" },
+      { id: "v1", agent_id: "a1", version: 1, status: "published" },
+    ]);
+    const rows = await loadPublishedVersions(apiFn, { id: "a1" });
+    expect(apiFn).toHaveBeenCalledWith("/ai/agents/a1/versions");
+    expect(rows).toHaveLength(2);
+    expect(latestPublishedVersion(rows).version).toBe(2);
+    expect(latestPublishedVersion([])).toBe(null);
+  });
+});
+
+describe("published-vs-draft diff", () => {
+  const live = {
+    voice_id: "marin",
+    voice_settings: { speed: "slow", auto_play: false, background: true, allow_interruptions: true },
+    personality: { tone_preset: "friendly", warmth: "more", enthusiasm: "default", emoji: "default", answer_length: "standard", nickname: "", custom_instructions: "" },
+    autonomy: { refund: "confirm", order_change: "confirm", discount: "confirm", address_change: "confirm" },
+    memory_auto_save: true,
+    handoff_rules: "",
+    channels: ["whatsapp"],
+    model: "gpt-4o",
+    temperature: 0.7,
+    max_output_tokens: null,
+    run_limits: {},
+  };
+  const published = { ...live, version: 1, status: "published" };
+
+  it("is empty when the saved row matches the published snapshot", () => {
+    expect(diffAgentVsVersion(live, published)).toEqual([]);
+  });
+
+  it("names the section each changed field belongs to, in page order", () => {
+    const changed = diffAgentVsVersion(
+      { ...live, voice_id: "pearl", personality: { ...live.personality, tone_preset: "professional" }, channels: ["whatsapp", "telegram"], autonomy: { ...live.autonomy, refund: "autonomous" }, memory_auto_save: false },
+      published,
+    );
+    expect(changed).toEqual(["personality", "voice", "memory", "behaviour", "channels"]);
+  });
+
+  it("ignores server normalisation: empty vs null, missing vs defaulted keys", () => {
+    // The server stores {} where the row had null, and fills defaults on read.
+    const stored = { ...live, personality: { tone_preset: "friendly" }, voice_settings: {}, handoff_rules: null, channels: null };
+    const snap = { ...published, personality: { tone_preset: "friendly", warmth: "default", enthusiasm: "default", emoji: "default", answer_length: "standard", nickname: "", custom_instructions: "" }, voice_settings: { speed: "normal", auto_play: true, background: true, allow_interruptions: true }, handoff_rules: "", channels: [] };
+    expect(diffAgentVsVersion(stored, snap)).toEqual([]);
+  });
+
+  it("reports model and limits under advanced, and nothing when there is no version", () => {
+    expect(diffAgentVsVersion({ ...live, temperature: 0.9 }, published)).toEqual(["advanced"]);
+    expect(diffAgentVsVersion(live, null)).toEqual([]);
+    expect(diffAgentVsVersion(null, published)).toEqual([]);
+  });
+});
+
+describe("voice preview fetch (V1: CSRF)", () => {
+  // Live 2026-12-06: every voice preview failed in production with "sample
+  // not available", including the TTS-backed ones. The preview POST went out
+  // on raw fetch WITHOUT the X-CSRF-Token header, and the backend refuses
+  // cookie-authenticated POSTs without it (403) before any TTS call — so the
+  // request never reached the synthesis path at all. Backend tests never
+  // caught it: they call the route function directly, with no HTTP, no auth
+  // and no CSRF.
+  let cookie = "";
+  beforeEach(() => {
+    cookie = "csrf_token=abc123";
+    vi.stubGlobal("document", {
+      get cookie() {
+        return cookie;
+      },
+      set cookie(v) {
+        cookie = v;
+      },
+    });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("sends the double-submit CSRF token on the preview POST", async () => {
+    const fetchImpl = vi.fn(async () => ({
+      ok: true,
+      headers: { get: () => "application/json" },
+      json: async () => ({ audio_url: "https://cdn.example.com/marin.mp3" }),
+    }));
+    const url = await fetchVoicePreviewUrl("marin", { fetchImpl });
+    expect(url).toBe("https://cdn.example.com/marin.mp3");
+    expect(fetchImpl).toHaveBeenCalledWith(
+      expect.stringContaining("/voice/voices/marin/preview"),
+      expect.objectContaining({
+        method: "POST",
+        credentials: "include",
+        headers: expect.objectContaining({ "X-CSRF-Token": "abc123" }),
+      }),
+    );
+  });
+
+  it("returns null when the server refuses the preview", async () => {
+    const fetchImpl = vi.fn(async () => ({ ok: false, status: 403 }));
+    await expect(fetchVoicePreviewUrl("pearl", { fetchImpl })).resolves.toBeNull();
   });
 });
 
