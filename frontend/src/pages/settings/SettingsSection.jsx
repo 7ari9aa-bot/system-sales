@@ -260,6 +260,10 @@ export function saveToastForNotice(notice, isAr) {
 
 export default function SettingsSection({ section }) {
   const { page } = useParams();
+  // G7: the analytics agent's four settings are edited in the one agent
+  // section (/settings/agents) — this Center tab is a handover card, not a
+  // second editor, so the registry editor and its count stay off this page.
+  const isAnalyticsAgentHandover = `${section}/${page}` === "ai/analytics-agent";
   const { lang } = useI18n();
   const t = useT();
   const isAr = lang === "ar";
@@ -465,20 +469,34 @@ export default function SettingsSection({ section }) {
           <EmptyState title={t("settings.store.empty")} />
         )}
 
-      {domains.map((domain) => (
-        <SettingCard key={domain} title={domainLabels[domain] || domain}>
-          {s.grouped[domain].map((defn) => (
-            <SettingField
-              key={defn.key}
-              defn={defn}
-              value={s.values[defn.key]}
-              onChange={s.setValue}
-              isAr={isAr}
-              source={s.sources?.[defn.key]}
-            />
-          ))}
-        </SettingCard>
-      ))}
+      {/* Section 13: the analytics agent's four settings are edited in the one
+          agent section (/settings/agents), so this tab is a handover card to
+          the one editor, not a second editor — the registry editor below is
+          suppressed for this page only (the store/channels precedent). */}
+      {isAnalyticsAgentHandover && (
+        <ChannelLinkCard
+          titleKey="settings.ai.analyticsAgent.title"
+          descKey="settings.ai.analyticsAgent.movedDesc"
+          to="/settings/agents#analytics-agent"
+          linkKey="settings.ai.analyticsAgent.editLink"
+        />
+      )}
+
+      {!isAnalyticsAgentHandover &&
+        domains.map((domain) => (
+          <SettingCard key={domain} title={domainLabels[domain] || domain}>
+            {s.grouped[domain].map((defn) => (
+              <SettingField
+                key={defn.key}
+                defn={defn}
+                value={s.values[defn.key]}
+                onChange={s.setValue}
+                isAr={isAr}
+                source={s.sources?.[defn.key]}
+              />
+            ))}
+          </SettingCard>
+        ))}
 
       {`${section}/${page}` === "locations/all-branches" && <BranchesPanel />}
 
@@ -812,24 +830,6 @@ export default function SettingsSection({ section }) {
           ]}
         />
       )}
-      {`${section}/${page}` === "ai/analytics-agent" && (
-        <InventoryRecordsPanel
-          endpoint="/ai/agents"
-          titleKey="settings.ai.analyticsAgent.title"
-          descKey="settings.ai.analyticsAgent.desc"
-          emptyKey="settings.ai.analyticsAgent.empty"
-          loadingKey="settings.ai.analyticsAgent.loading"
-          loadErrorKey="settings.ai.analyticsAgent.loadError"
-          footerKey="settings.ai.analyticsAgent.whereToEdit"
-          filter={(r) => r.kind === "sales_intelligence"}
-          columns={[
-            { key: "name" },
-            { key: "model", kind: "num" },
-            { key: "temperature", kind: "num" },
-            { key: "is_active", kind: "badge" },
-          ]}
-        />
-      )}
       {`${section}/${page}` === "ai/knowledge-sources" && (
         <InventoryRecordsPanel
           endpoint="/ai/knowledge"
@@ -1100,7 +1100,7 @@ export default function SettingsSection({ section }) {
 
       {`${section}/${page}` === "store/business-policies" && <DepositPolicySettings />}
 
-      {s.defs && s.defs.length > 0 && (
+      {s.defs && s.defs.length > 0 && !isAnalyticsAgentHandover && (
         <div className="flex items-center gap-2 pt-2">
           <Badge tone="muted">
             {isAr

@@ -5,7 +5,10 @@ import {
   defaultAutonomy,
   defaultPersonality,
   defaultVoiceSettings,
+  diffAgentVsVersion,
   isDefaultAgentName,
+  latestPublishedVersion,
+  loadPublishedVersions,
   loadVoices,
   matchesSubset,
   memoryUpdatedOf,
@@ -132,6 +135,60 @@ describe("server capability probe", () => {
     const out = await publishAgent(apiFn, { id: "a1", kind: "sales_intelligence" });
     expect(apiFn).toHaveBeenCalledWith("/ai/agents/a1/publish", { method: "POST" });
     expect(out.version).toBe(2);
+  });
+
+  it("reads the published versions newest-first, and the latest is the live one", async () => {
+    const apiFn = vi.fn(async () => [
+      { id: "v2", agent_id: "a1", version: 2, status: "published" },
+      { id: "v1", agent_id: "a1", version: 1, status: "published" },
+    ]);
+    const rows = await loadPublishedVersions(apiFn, { id: "a1" });
+    expect(apiFn).toHaveBeenCalledWith("/ai/agents/a1/versions");
+    expect(rows).toHaveLength(2);
+    expect(latestPublishedVersion(rows).version).toBe(2);
+    expect(latestPublishedVersion([])).toBe(null);
+  });
+});
+
+describe("published-vs-draft diff", () => {
+  const live = {
+    voice_id: "marin",
+    voice_settings: { speed: "slow", auto_play: false, background: true, allow_interruptions: true },
+    personality: { tone_preset: "friendly", warmth: "more", enthusiasm: "default", emoji: "default", answer_length: "standard", nickname: "", custom_instructions: "" },
+    autonomy: { refund: "confirm", order_change: "confirm", discount: "confirm", address_change: "confirm" },
+    memory_auto_save: true,
+    handoff_rules: "",
+    channels: ["whatsapp"],
+    model: "gpt-4o",
+    temperature: 0.7,
+    max_output_tokens: null,
+    run_limits: {},
+  };
+  const published = { ...live, version: 1, status: "published" };
+
+  it("is empty when the saved row matches the published snapshot", () => {
+    expect(diffAgentVsVersion(live, published)).toEqual([]);
+  });
+
+  it("names the section each changed field belongs to, in page order", () => {
+    const changed = diffAgentVsVersion(
+      { ...live, voice_id: "pearl", personality: { ...live.personality, tone_preset: "professional" }, channels: ["whatsapp", "telegram"], autonomy: { ...live.autonomy, refund: "autonomous" }, memory_auto_save: false },
+      published,
+    );
+    expect(changed).toEqual(["personality", "voice", "memory", "behaviour", "channels"]);
+  });
+
+  it("ignores server normalisation: empty vs null, missing vs defaulted keys", () => {
+    // The server stores {} where the row had null, and fills defaults on read.
+    const stored = { ...live, personality: { tone_preset: "friendly" }, voice_settings: {}, handoff_rules: null, channels: null };
+    const snap = { ...published, personality: { tone_preset: "friendly", warmth: "default", enthusiasm: "default", emoji: "default", answer_length: "standard", nickname: "", custom_instructions: "" }, voice_settings: { speed: "normal", auto_play: true, background: true, allow_interruptions: true }, handoff_rules: "", channels: [] };
+    expect(diffAgentVsVersion(stored, snap)).toEqual([]);
+  });
+
+  it("reports model and limits under advanced, and nothing when there is no version", () => {
+    expect(diffAgentVsVersion({ ...live, temperature: 0.9 }, published)).toEqual(["advanced"]);
+    expect(diffAgentVsVersion(live, null)).toEqual([]);
+    expect(diffAgentVsVersion(null, published)).toEqual([]);
   });
 });
 

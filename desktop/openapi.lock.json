@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 755,
-    "sha256": "4e428b5331a44ef035887d232aed56c7a959929374554e3a0635a8faad76f84a",
-    "typed_operations": 423
+    "operations": 756,
+    "sha256": "0b9857773d59d17180b3340e36c9386e8ce25de8bfecc5731737abb955c48a3f",
+    "typed_operations": 424
   },
   "spec": {
     "components": {
@@ -32363,6 +32363,118 @@
             }
           },
           "summary": "Publish Agent Version",
+          "tags": [
+            "ai"
+          ]
+        }
+      },
+      "/api/v1/ai/agents/{agent_id}/versions": {
+        "get": {
+          "description": "List an agent's published versions, newest first.\n\nSettings Phase 5 (G7): the settings page shows published-vs-draft state —\nwhich version is live, when it was published, and what the saved row\nchanged since — and it can only do that by reading the versions the\npublish endpoint mints. The list is empty, not an error, before the first\npublish; an agent of another tenant reads as missing (the same WHERE\nclause as the detail route). Settings:read gated like ``/prompt``: a\nversion carries the prompts, so it is not on the tenant-readable list\ncontract.",
+          "operationId": "list_agent_versions_api_v1_ai_agents__agent_id__versions_get",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "agent_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Agent Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "items": {
+                      "$ref": "#/components/schemas/AgentVersionOut"
+                    },
+                    "title": "Response List Agent Versions Api V1 Ai Agents  Agent Id  Versions Get",
+                    "type": "array"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "List Agent Versions",
           "tags": [
             "ai"
           ]
