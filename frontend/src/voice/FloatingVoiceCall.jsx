@@ -47,6 +47,12 @@
  *      drag never starts a call. The position is clamped inside the viewport
  *      and remembered in this browser only (localStorage), so the circle is
  *      where the owner left it next time. It is a position, never call state.
+ *    - placement: the panel opens toward the viewport interior and the circle
+ *      never moves when the panel opens or closes — see
+ *      `floatingWidgetPlacement`. A left-anchored shrink-to-fit wrapper let
+ *      the 288px panel spill past the right edge (live defect, 2026-12-07:
+ *      the end button was not clickable) and shifted the circle half
+ *      off-screen when the panel opened.
  *    - reload: a full page load kills the WebRTC call — that cannot be fixed
  *      from here — so when a live call dies without an explicit end, the
  *      provider records it and the circle offers a visible reconnect instead
@@ -72,6 +78,61 @@ import { useT } from "@/lib/i18n";
 
 const POSITION_KEY = "fihrist:voice-pill-pos";
 export const CIRCLE_SIZE = 44;
+/** The floating panel and the status cards are w-72: 288px of fixed width. */
+export const PANEL_WIDTH = 288;
+
+/** Where the floating widget sits, so the panel can never spill past the
+ *  viewport edge and the circle never moves when the panel opens or closes
+ *  (live defect, 2026-12-07: with the circle at the right edge the panel was
+ *  clipped at the right edge and its end button was not clickable, and the
+ *  circle itself sat half off-screen).
+ *
+ *  The old code positioned the wrapper by its LEFT edge (`left: pos.x`) with a
+ *  shrink-to-fit width, and the 288px panel is `items-end`-aligned inside it —
+ *  so with the circle at the right edge the panel's right edge landed up to
+ *  ~236px past the viewport. The same widening shifted the circle: the wrapper
+ *  grows toward 288px while its left edge stays at pos.x, so the right-aligned
+ *  circle moves right by up to 244px when the panel opens.
+ *
+ *  The placement instead:
+ *    - the circle's top-left is always `clampCirclePosition` — fully inside;
+ *    - when a 288px card is showing (`wide`), the wrapper gets that width
+ *      explicitly and is positioned so the whole panel fits: the panel opens
+ *      toward the viewport interior — to the right of the circle unless that
+ *      would run past the edge, in which case to the left — clamped to
+ *      [MARGIN, viewport - PANEL_WIDTH - MARGIN];
+ *    - when wide the wrapper is BOTTOM-anchored (its bottom edge is the
+ *      circle's bottom edge), so the panel grows UPWARD from the circle and
+ *      the circle never shifts down when the panel opens; idle keeps the
+ *      existing top-anchored position;
+ *    - `circleAtRight` says whether the circle sits at the panel's physical
+ *      right edge (panel opens left) or left edge (panel opens right). The
+ *      component pins it with a physical auto-margin, not `items-end` — the
+ *      widget is RTL, and `items-end` aligns to the inline end, which is the
+ *      wrong side in one direction. A physical margin is the same in both.
+ *
+ *  Returns `{ left, top, bottom, width, circleAtRight }`; exactly one of
+ *  `top` / `bottom` is set. Pure, so the geometry is testable without a DOM.
+ */
+export function floatingWidgetPlacement({ pos, viewportWidth, viewportHeight, wide }) {
+  const vw = viewportWidth ?? 0;
+  const vh = viewportHeight ?? 0;
+  const circle = clampCirclePosition(pos, vw, vh);
+  if (!wide) {
+    return { left: circle.x, top: circle.y, bottom: null, width: CIRCLE_SIZE, circleAtRight: false };
+  }
+  const opensLeft = circle.x + PANEL_WIDTH > vw - MARGIN;
+  const width = PANEL_WIDTH;
+  const rawLeft = opensLeft ? circle.x + CIRCLE_SIZE - width : circle.x;
+  const left = Math.max(MARGIN, Math.min(rawLeft, Math.max(MARGIN, vw - width - MARGIN)));
+  return {
+    left,
+    top: null,
+    bottom: vh - circle.y - CIRCLE_SIZE,
+    width,
+    circleAtRight: opensLeft,
+  };
+}
 
 /** Layering rule (sweep item d): the widget's stacking follows its call state.
  *  Idle it sits at z-40 — below the modal floor (every modal/drawer/dialog
@@ -123,6 +184,15 @@ export default function FloatingVoiceCall() {
   const [fallbackElapsed, setFallbackElapsed] = React.useState(0);
   const dragRef = React.useRef(null);
   const draggedRef = React.useRef(false);
+  // A narrower window must re-clamp the saved position: without this the
+  // inline style from a wider window would leave the circle half off-screen
+  // until the next render for another reason.
+  const [, bump] = React.useReducer((count) => count + 1, 0);
+  React.useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    window.addEventListener("resize", bump);
+    return () => window.removeEventListener("resize", bump);
+  }, []);
 
   React.useEffect(() => {
     setPanelOpen(Boolean(voice.calling));
@@ -236,13 +306,44 @@ export default function FloatingVoiceCall() {
 
   const lines = transcriptView(voice.transcript ?? []);
 
-  const style =
+  // Whether a 288px card is showing: the live panel or one of the status
+  // cards. The wrapper is exactly that wide then, so the panel can never
+  // spill past the viewport edge (see floatingWidgetPlacement).
+  const wide = Boolean(
+    (voice.inactivePrompt && voice.calling) ||
+      (!voice.calling && voice.interruptedCall) ||
+      (!voice.calling && voice.callFailure && !voice.interruptedCall) ||
+      (voice.calling && panelOpen),
+  );
+
+  const placement =
     pos && typeof window !== "undefined"
-      ? (() => {
-          const clamped = clampCirclePosition(pos, window.innerWidth, window.innerHeight);
-          return { left: `${clamped.x}px`, top: `${clamped.y}px` };
-        })()
-      : undefined;
+      ? floatingWidgetPlacement({
+          pos,
+          viewportWidth: window.innerWidth,
+          viewportHeight: window.innerHeight,
+          wide,
+        })
+      : null;
+
+  const style = placement
+    ? {
+        left: `${placement.left}px`,
+        width: `${placement.width}px`,
+        ...(placement.top != null ? { top: `${placement.top}px` } : {}),
+        ...(placement.bottom != null ? { bottom: `${placement.bottom}px` } : {}),
+      }
+    : undefined;
+
+  // A physical auto-margin, not `items-end`: it pins the circle to the panel
+  // edge it was dragged to, in either direction (the widget is RTL, and
+  // `items-end` aligns to the inline end). Without a dragged position there
+  // is nothing to pin — the default bottom/end corner keeps its own layout.
+  const circleStyle = placement
+    ? placement.circleAtRight
+      ? { marginLeft: "auto" }
+      : { marginRight: "auto" }
+    : undefined;
 
   // Dismissed and idle: the widget is gone entirely — no circle, no cards.
   // A live call always re-shows it (the provider clears the dismissal when a
@@ -411,7 +512,7 @@ export default function FloatingVoiceCall() {
           </div>
         </div>
       ) : null}
-      <div className="relative shrink-0">
+      <div className="relative shrink-0" style={circleStyle}>
         {!voice.calling && !voice.interruptedCall && !voice.callFailure ? (
           <button
             type="button"
