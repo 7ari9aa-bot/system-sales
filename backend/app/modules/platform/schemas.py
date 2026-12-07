@@ -498,41 +498,6 @@ class OutboxEventDetailOut(OutboxEventOut):
     meta: dict[str, Any]
 
 
-# ------------------------------------------------ audit log read (§66)
-
-
-class AuditLogOut(BaseModel):
-    """One audited action with its §66 lineage fields.
-
-    ``source`` / ``request_id`` / ``correlation_id`` are the fields that let an
-    operator tie the row back to the HTTP request (or bus event) that caused
-    it. They are genuinely nullable — copied from request-scoped contextvars
-    that exist only inside a request/event scope — so a missing value renders
-    as JSON ``null``, never as a string placeholder.
-    """
-
-    id: uuid.UUID
-    actor_user_id: uuid.UUID | None = None
-    action: str
-    resource_type: str
-    resource_id: str
-    before: dict[str, Any] | None = None
-    after: dict[str, Any] | None = None
-    source: str | None = None
-    request_id: str | None = None
-    correlation_id: str | None = None
-    created_at: datetime | None = None
-
-
-class AuditLogListOut(BaseModel):
-    """``GET /platform/audit-logs``: a page of the tenant's action history."""
-
-    total: int
-    limit: int
-    offset: int
-    items: list[AuditLogOut]
-
-
 # ------------------------------------------------ system diagnostics (§103/Anti-Silent-Failures)
 
 
@@ -568,18 +533,3 @@ class RemediationResultOut(BaseModel):
     actions_taken: list[str]
     reclaimed_outbox_events: int
     timestamp: str
-
-
-class RateLimitBucketOut(BaseModel):
-    """One request bucket the middleware enforces, with its ceiling."""
-
-    bucket: str
-    limit: int
-
-
-class RateLimitLimitsOut(BaseModel):
-    """The request ceilings this deployment enforces, and whether they are on."""
-
-    enforced: bool
-    window_seconds: int
-    buckets: list[RateLimitBucketOut]

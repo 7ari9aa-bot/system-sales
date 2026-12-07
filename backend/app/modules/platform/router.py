@@ -1,15 +1,13 @@
 """PLATFORM routes — feature flags (§76), the metric registry (§167), saved
-views (§95), the health indicator (§103), the outbox ledger and the audit
-trail (package 2.2 read surfaces), the webhook DLQ (§24) and the security
-trail (§67).
+views (§95), the health indicator (§103), the outbox ledger (package 2.2 read
+surface), the webhook DLQ (§24) and the security trail (§67).
 
 Flags are rollout switches, not authorization. The registry is read-only: it
 tells every screen what a number means so two screens cannot compute it
 differently. Saved views are the cross-cutting "list layout" store every entity
 screen saves into, and the health surface is what the UI badges. The outbox
-ledger and audit trail are the operator-visible halves of "no event is lost"
-(§19) and "every sensitive action is answerable" (§66) — both reads, never
-writes; their writers live in their own modules.
+ledger is the operator-visible half of "no event is lost" (§19) — a read, never
+a write; its writers live in their own modules.
 
 This module is now an AGGREGATOR: the endpoint implementations live in the
 ``routers/`` sub-package, grouped by domain. Every symbol that any external
@@ -83,13 +81,11 @@ from app.modules.platform.routers.admin import (  # noqa: E402
     admin_validate_break_glass,
 )
 
-# Security events (§67), Outbox ledger (§19), Audit logs (§66)
+# Security events (§67), Outbox ledger (§19)
 from app.modules.platform.routers.audit import (  # noqa: E402
-    _AUDIT_SOURCES,
     _OUTBOX_STATUSES,
     _outbox_event_summary,
     inspect_outbox_event,
-    list_audit_logs,
     list_outbox_events,
     list_security_events,
 )
@@ -267,6 +263,4 @@ __all__ = [
     "_outbox_event_summary",
     "list_outbox_events",
     "inspect_outbox_event",
-    "_AUDIT_SOURCES",
-    "list_audit_logs",
 ]

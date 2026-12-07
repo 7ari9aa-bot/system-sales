@@ -4,6 +4,15 @@ The map (docs/settings/center-map.md) is a navigation contract: twenty-one secti
 own pages. A key with no declared home is a key nobody can find; a key with two homes is a
 setting that can be edited in two places, which is the failure the map forbids in §4.
 
+On 2026-12-07 the Center pages of eleven sections were deleted (the settings-sections
+deletion: catalog, sales, inventory, purchasing, customers, analytics, automation,
+notifications, data, security, developers — plus the nine ai pages, whose function moved to
+the merged /settings/agents screen). Their registry keys did NOT go with the pages: every one
+is enforced and read by runtime code, so the keys stay homed exactly where they were — now
+HEADLESS homes (no Center page edits them; still configurable via /settings/all and
+POST /settings/bulk, with defaults intact). The deleted slugs stay in SECTIONS below so a
+headless home is still a real, declared home, and a key with no home still fails here.
+
 These assertions are what keeps the registry honest as sections are added: a new key without a
 page fails here, and a page filter can never quietly return its neighbour's controls.
 """
@@ -13,30 +22,34 @@ from __future__ import annotations
 from app.modules.settings.registry import list_definitions
 
 # The twenty-one section ids of the map, in order. Adding a section is a deliberate change here.
+# 2026-12-07 (settings-sections deletion): the eleven slugs marked HEADLESS below lost their
+# Center pages, and "ai" lost its nine pages to the merged /settings/agents screen — but the
+# slugs stay listed, because the registry homes still reference them and every key homed to
+# them is enforced by runtime code. Only ten sections still have Center pages.
 SECTIONS = (
     "account",
     "workspace",
     "team",
     "store",
     "locations",
-    "catalog",
-    "sales",
+    "catalog",  # HEADLESS 2026-12-07: pages deleted, keys enforced, no Center editor
+    "sales",  # HEADLESS 2026-12-07: pages deleted, keys enforced, no Center editor
     # Section 21 (HAMED, 2026-12-06): ETA e-invoicing is its own section next to sales,
     # not a subsection of Taxes & Fees — so it sits here, between sales and pos.
     "einvoice",
     "pos",
-    "inventory",
-    "purchasing",
-    "customers",
+    "inventory",  # HEADLESS 2026-12-07: pages deleted, keys enforced, no Center editor
+    "purchasing",  # HEADLESS 2026-12-07: pages deleted, keys enforced, no Center editor
+    "customers",  # HEADLESS 2026-12-07: pages deleted, keys enforced, no Center editor
     "channels",
-    "ai",
-    "analytics",
-    "automation",
-    "notifications",
-    "data",
-    "security",
+    "ai",  # HEADLESS 2026-12-07: nine pages deleted, function merged into /settings/agents
+    "analytics",  # HEADLESS 2026-12-07: pages deleted, keys enforced, no Center editor
+    "automation",  # HEADLESS 2026-12-07: pages deleted, keys enforced, no Center editor
+    "notifications",  # HEADLESS 2026-12-07: pages deleted, keys enforced, no Center editor
+    "data",  # HEADLESS 2026-12-07: pages deleted, keys enforced, no Center editor
+    "security",  # HEADLESS 2026-12-07: pages deleted, keys enforced, no Center editor
     "billing",
-    "developers",
+    "developers",  # HEADLESS 2026-12-07: pages deleted, keys enforced, no Center editor
 )
 
 

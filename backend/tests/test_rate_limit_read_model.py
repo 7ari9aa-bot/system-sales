@@ -1,15 +1,16 @@
-"""Section 20's two reads: the request ceilings, and the webhook delivery log.
+"""The middleware's ceiling table, and the webhook delivery log.
 
-Both pages answer a question the product could not answer before, and both could lie in the
-same way — by reporting a table that is not the one the code runs on:
+The ``GET /platform/rate-limits`` read that used to report the ceilings was deleted
+2026-12-07 with the settings-sections deletion: its only caller was the deleted
+developers rate-limits page. What stays pinned here is the consistency the page
+used to surface — ``RATE_LIMIT_BUCKETS`` is the tuple the middleware's own
+``_bucket_for`` maps paths onto, so if someone adds a bucket to the ``if`` chain
+and not to the table, the first test walks representative paths through the real
+classifier and checks every answer is in the table.
 
-* ``GET /platform/rate-limits`` reports ``RATE_LIMIT_BUCKETS``, the tuple the middleware's
-  own ``_bucket_for`` maps paths onto. If someone adds a bucket to the ``if`` chain and not to
-  the table, the page silently stops describing the system, so the first test here walks
-  representative paths through the real classifier and checks every answer is in the table.
-* ``GET /webhook-endpoints/deliveries`` reports the delivery rows — status, attempts, response
-  code, error — and never the payload: the body is the customer event, and a settings screen
-  is not the place to echo it back.
+``GET /webhook-endpoints/deliveries`` reports the delivery rows — status, attempts,
+response code, error — and never the payload: the body is the customer event, and
+a settings screen is not the place to echo it back.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import bind_tenant
-from app.core.middleware import RATE_LIMIT_BUCKETS, RATE_LIMIT_WINDOW_SECONDS, _bucket_for
+from app.core.middleware import RATE_LIMIT_BUCKETS, _bucket_for
 from app.main import create_app
 from app.modules.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
 from app.modules.platform.models import WebhookDelivery, WebhookEndpoint
@@ -54,7 +55,8 @@ async def _get(app, path: str):
 
 
 def test_every_path_the_classifier_can_answer_is_in_the_reported_table() -> None:
-    """The read model must describe the middleware, not a copy of it that drifted."""
+    """The classifier and the table must agree: a bucket the classifier can answer
+    but the table does not list is a ceiling the system enforces and nothing reports."""
     known = {bucket for bucket, _ in RATE_LIMIT_BUCKETS}
     for path in (
         "/api/v1/auth/login",
@@ -69,29 +71,6 @@ def test_every_path_the_classifier_can_answer_is_in_the_reported_table() -> None
         bucket, limit = _bucket_for(path)
         assert bucket in known, f"{path} classified as {bucket}, which the table does not report"
         assert dict(RATE_LIMIT_BUCKETS)[bucket] == limit
-
-
-async def test_the_rate_limit_read_reports_the_table_and_the_switch(
-    db: AsyncSession, tenant_ctx
-) -> None:
-    response = await _get(_app_for(db, tenant_ctx.tenant_id), "/api/v1/platform/rate-limits")
-
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert body["window_seconds"] == RATE_LIMIT_WINDOW_SECONDS
-    assert isinstance(body["enforced"], bool)
-    reported = {row["bucket"]: row["limit"] for row in body["buckets"]}
-    assert reported == dict(RATE_LIMIT_BUCKETS)
-
-
-async def test_a_member_without_settings_read_cannot_read_the_ceilings(
-    db: AsyncSession, tenant_ctx
-) -> None:
-    response = await _get(
-        _app_for(db, tenant_ctx.tenant_id, permissions=set()), "/api/v1/platform/rate-limits"
-    )
-
-    assert response.status_code == 403
 
 
 # --------------------------------------------------------- the delivery log --
