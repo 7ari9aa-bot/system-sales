@@ -157,7 +157,7 @@ describe("floating panel placement — live call at the right edge", () => {
     mockVoice.callState = "live";
     mockVoice.elapsedSeconds = 27;
     renderWidget();
-    expect(circleScreenX()).toBe(972);
+    expect(circleScreenX()).toBe(964);
   });
 });
 
@@ -198,14 +198,14 @@ describe("floatingWidgetPlacement — pure geometry", () => {
 
   it("opens the panel left at the right edge, circle unmoved", () => {
     const p = at({ x: 972, y: 600 }, 1024, 768, true);
-    expect(p).toEqual({ left: 728, top: null, bottom: 124, width: 288, circleAtRight: true });
+    expect(p).toEqual({ left: 720, top: null, bottom: 124, width: 288, circleAtRight: true, opensDown: false });
     expect(p.left + p.width).toBeLessThanOrEqual(1024);
-    expect(circleX(p)).toBe(972);
+    expect(circleX(p)).toBe(964);
   });
 
   it("opens the panel right at the left edge, circle unmoved", () => {
     const p = at({ x: 8, y: 600 }, 1024, 768, true);
-    expect(p).toEqual({ left: 8, top: null, bottom: 124, width: 288, circleAtRight: false });
+    expect(p).toEqual({ left: 8, top: null, bottom: 124, width: 288, circleAtRight: false, opensDown: false });
     expect(circleX(p)).toBe(8);
   });
 
@@ -220,18 +220,18 @@ describe("floatingWidgetPlacement — pure geometry", () => {
     const p = at({ x: 308, y: 600 }, 360, 640, true);
     expect(p.left).toBeGreaterThanOrEqual(0);
     expect(p.left + p.width).toBeLessThanOrEqual(360);
-    expect(circleX(p)).toBe(308);
+    expect(circleX(p)).toBe(300);
   });
 
   it("clamps a stale saved position from a wider window", () => {
     const p = at({ x: 1500, y: 100 }, 1024, 768, true);
     expect(p.left + p.width).toBeLessThanOrEqual(1024);
-    expect(circleX(p)).toBe(972);
+    expect(circleX(p)).toBe(964);
   });
 
   it("idle is the clamped circle alone — no panel width, no bottom anchor", () => {
     const p = at({ x: 972, y: 600 }, 1024, 768, false);
-    expect(p).toEqual({ left: 972, top: 600, bottom: null, width: 44, circleAtRight: false });
+    expect(p).toEqual({ left: 964, top: 600, bottom: null, width: 44, circleAtRight: false, opensDown: false });
   });
 
   it("the circle never moves between wide and idle for the same position", () => {
@@ -254,7 +254,7 @@ describe("floating panel placement — status cards are 288px too", () => {
     expect(style.width).toBe(PANEL_WIDTH);
     expect(style.left).toBeGreaterThanOrEqual(0);
     expect(style.left + style.width).toBeLessThanOrEqual(1024);
-    expect(circleScreenX()).toBe(972);
+    expect(circleScreenX()).toBe(964);
   });
 
   it("keeps the panel inside a narrow phone viewport", () => {
@@ -269,9 +269,133 @@ describe("floating panel placement — status cards are 288px too", () => {
     expect(style.width).toBe(PANEL_WIDTH);
     expect(style.left).toBeGreaterThanOrEqual(0);
     expect(style.left + style.width).toBeLessThanOrEqual(360);
-    expect(circleScreenX()).toBe(308);
+    expect(circleScreenX()).toBe(300);
   });
 });
+describe("floating panel placement — hide badge never under the scrollbar (live defect, 2026-12-07)", () => {
+  // The idle circle at the far right edge: its dismiss × badge sticks out 8px
+  // past the circle's top-end corner (-top-2 -end-2). The old clamp let the
+  // circle's right edge sit MARGIN from the layout viewport edge, so the
+  // badge's right edge landed exactly ON the viewport edge — under a classic
+  // (Windows) scrollbar, whose width window.innerWidth includes. THE RULE:
+  // circle + badge must end MARGIN inside the VISIBLE width.
+  it("reserves the badge overhang in the clamp (pure)", () => {
+    const p = floatingWidgetPlacement({
+      pos: { x: 2000, y: 100 },
+      viewportWidth: 1024,
+      viewportHeight: 768,
+      wide: false,
+    });
+    expect(p.left + CIRCLE_SIZE + 8).toBeLessThanOrEqual(1024 - 8);
+    expect(p.left).toBe(964);
+  });
+
+  it("keeps the badge inside the visible width when a classic scrollbar takes space (render)", () => {
+    // innerWidth (1024) includes the scrollbar; clientWidth (1009) is the
+    // visible width. The circle must clamp to the visible width, not the
+    // layout width.
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 768 });
+    Object.defineProperty(document.documentElement, "clientWidth", {
+      configurable: true,
+      value: 1009,
+    });
+    Object.defineProperty(document.documentElement, "clientHeight", {
+      configurable: true,
+      value: 753,
+    });
+    try {
+      setSavedPosition({ x: 2000, y: 600 });
+      mockVoice.calling = false;
+      renderWidget();
+      // visible width 1009: max x = 1009 - 44 (circle) - 8 (margin) - 8 (badge)
+      expect(wrapperPx().left).toBe(949);
+    } finally {
+      Object.defineProperty(document.documentElement, "clientWidth", {
+        configurable: true,
+        value: 0,
+      });
+      Object.defineProperty(document.documentElement, "clientHeight", {
+        configurable: true,
+        value: 0,
+      });
+    }
+  });
+});
+
+describe("floating panel placement — panel never clips at the top edge (live defect, 2026-12-07)", () => {
+  // Live check: circle dragged to ~180px from the top, panel opens, its top
+  // edge + rounded corners extend above the screen (y < 0). The PR #170
+  // bottom anchor grows the panel UPWARD from the circle, so a tall stack
+  // (panel with transcript + status card, up to ~280px) overflows the top
+  // when the circle is near it. THE RULE: the panel opens DOWNWARD from the
+  // circle when the stack does not fit above it, and the circle never moves
+  // either way. The component estimates the stack at its MAXIMUM (transcript
+  // length is unbounded by wrapping), so a flip can happen earlier than
+  // strictly necessary, never later.
+  const STACK = 272; // full stack: inactive card 40 + gap 8 + panel max 224
+  const atWide = (pos, viewportWidth, viewportHeight, stackHeight) =>
+    floatingWidgetPlacement({ pos, viewportWidth, viewportHeight, wide: true, stackHeight });
+
+  it("opens downward when the stack does not fit above the circle (pure)", () => {
+    const p = atWide({ x: 400, y: 180 }, 1024, 768, STACK);
+    expect(p.opensDown).toBe(true);
+    expect(p.top).toBe(180);
+    expect(p.bottom).toBeNull();
+    // the circle itself is unmoved by the flip
+    expect(p.left).toBe(400);
+    expect(p.circleAtRight).toBe(false);
+  });
+
+  it("still opens upward when the stack fits above the circle (pure)", () => {
+    const p = atWide({ x: 400, y: 600 }, 1024, 768, STACK);
+    expect(p.opensDown).toBe(false);
+    expect(p.bottom).toBe(124);
+    expect(p.top).toBeNull();
+  });
+
+  it("opens upward at the exact fit boundary, downward one pixel higher (pure)", () => {
+    // fits when circle.y - GAP - STACK >= MARGIN: 288 - 8 - 272 = 8
+    expect(atWide({ x: 400, y: 288 }, 1024, 768, STACK).opensDown).toBe(false);
+    expect(atWide({ x: 400, y: 287 }, 1024, 768, STACK).opensDown).toBe(true);
+  });
+
+  it("opens downward when neither direction fits but below is roomier (pure)", () => {
+    // viewport 400px tall, circle at y=100: upRoom 84, downRoom 240
+    const p = atWide({ x: 400, y: 100 }, 1024, 400, STACK);
+    expect(p.opensDown).toBe(true);
+    expect(p.top).toBe(100);
+  });
+
+  it("opens downward in the component when the circle is near the top (render)", () => {
+    setSavedPosition({ x: 400, y: 180 });
+    mockVoice.calling = true;
+    mockVoice.callState = "live";
+    mockVoice.elapsedSeconds = 5;
+    renderWidget();
+    expect(screen.getByTestId("floating-voice-panel")).toBeTruthy();
+    expect(screen.getByTestId("floating-voice-end")).toBeTruthy();
+    const style = wrapperPx();
+    expect(style.top).toBe(180);
+    expect(style.bottom).toBeNull();
+    // the circle (last in the DOM) renders on top, the panel below it
+    expect(screen.getByTestId("floating-voice-call").className).toContain("flex-col-reverse");
+  });
+
+  it("still opens upward in the component when there is room above (render)", () => {
+    setSavedPosition({ x: 400, y: 600 });
+    mockVoice.calling = true;
+    mockVoice.callState = "live";
+    mockVoice.elapsedSeconds = 5;
+    renderWidget();
+    expect(screen.getByTestId("floating-voice-panel")).toBeTruthy();
+    const style = wrapperPx();
+    expect(style.bottom).toBe(124);
+    expect(style.top).toBeNull();
+    expect(screen.getByTestId("floating-voice-call").className).not.toContain("flex-col-reverse");
+  });
+});
+
 describe("floating panel placement — idle circle never half-clipped", () => {
   it("keeps the idle circle fully inside the viewport at the right edge", () => {
     setSavedPosition({ x: 972, y: 600 });
@@ -299,22 +423,22 @@ describe("floating panel placement — idle circle never half-clipped", () => {
     renderWidget();
     const idleCircleX = circleScreenX();
 
-    expect(liveCircleX).toBe(972);
-    expect(idleCircleX).toBe(972);
+    expect(liveCircleX).toBe(964);
+    expect(idleCircleX).toBe(964);
     expect(liveCircleX).toBe(idleCircleX);
   });
 
   it("re-clamps the saved position when the viewport narrows (resize)", () => {
     // Saved at the right edge of a wide window, then the window narrows.
     setViewport(1600, 900);
-    setSavedPosition({ x: 1548, y: 600 });
+    setSavedPosition({ x: 1540, y: 600 });
     mockVoice.calling = false;
     renderWidget();
-    expect(wrapperPx().left).toBe(1548);
+    expect(wrapperPx().left).toBe(1540);
     setViewport(1024, 768);
     act(() => {
       window.dispatchEvent(new window.Event("resize"));
     });
-    expect(wrapperPx().left).toBe(972);
+    expect(wrapperPx().left).toBe(964);
   });
 });

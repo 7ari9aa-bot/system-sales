@@ -52,7 +52,9 @@
  *      `floatingWidgetPlacement`. A left-anchored shrink-to-fit wrapper let
  *      the 288px panel spill past the right edge (live defect, 2026-12-07:
  *      the end button was not clickable) and shifted the circle half
- *      off-screen when the panel opened.
+ *      off-screen when the panel opened. Near the top of the viewport the
+ *      panel opens DOWNWARD from the circle instead, so its top edge never
+ *      runs past y = 0 (live defect, 2026-12-07).
  *    - reload: a full page load kills the WebRTC call — that cannot be fixed
  *      from here — so when a live call dies without an explicit end, the
  *      provider records it and the circle offers a visible reconnect instead
@@ -80,6 +82,23 @@ const POSITION_KEY = "fihrist:voice-pill-pos";
 export const CIRCLE_SIZE = 44;
 /** The floating panel and the status cards are w-72: 288px of fixed width. */
 export const PANEL_WIDTH = 288;
+/** The dismiss × badge sticks out 8px past the circle's top-end corner
+ *  (`-top-2 -end-2`). The app is always LTR at runtime (I18nProvider forces
+ *  `dir="ltr"`), so that is the physical right — the badge sits at the
+ *  circle's top-right corner. The clamp reserves the overhang, so the badge
+ *  never lands under a classic scrollbar at the right edge. */
+export const BADGE_OVERHANG = 8;
+/** The flex `gap-2` between the wrapper's children (panel / cards / circle). */
+export const STACK_GAP = 8;
+/** Maximum height of the live panel: p-3 (24) + header row (~20) +
+ *  transcript mt-2 + max-h-32 (8 + 128) + controls mt-2 + h-8 (8 + 32) +
+ *  border (2) = 222, rounded up. The transcript is capped, so the real panel
+ *  can only be shorter — used for the open-up-or-down decision, where an
+ *  over-estimate flips earlier, never later. */
+export const PANEL_MAX_HEIGHT = 224;
+/** Maximum height of one status card (reconnect / error / inactive prompt):
+ *  py-2 (16) + tallest child (h-7 buttons, 28) + border (2) = 46, rounded up. */
+export const CARD_MAX_HEIGHT = 48;
 
 /** Where the floating widget sits, so the panel can never spill past the
  *  viewport edge and the circle never moves when the panel opens or closes
@@ -105,32 +124,60 @@ export const PANEL_WIDTH = 288;
  *      circle's bottom edge), so the panel grows UPWARD from the circle and
  *      the circle never shifts down when the panel opens; idle keeps the
  *      existing top-anchored position;
+ *    - EXCEPT near the top of the viewport: the stack grows upward past y = 0
+ *      there (live defect, 2026-12-07: circle ~180px from the top, panel top
+ *      above the screen), so the wrapper is TOP-anchored at the circle's top
+ *      and the panel opens DOWNWARD instead — the circle never moves either
+ *      way, only the stack's direction flips. `stackHeight` is the stack's
+ *      height in px (cards + the gaps between them, not the gap to the
+ *      circle); the caller supplies a maximum estimate, so a flip can happen
+ *      earlier than strictly necessary, never later;
  *    - `circleAtRight` says whether the circle sits at the panel's physical
  *      right edge (panel opens left) or left edge (panel opens right). The
  *      component pins it with a physical auto-margin, not `items-end` — the
  *      widget is RTL, and `items-end` aligns to the inline end, which is the
  *      wrong side in one direction. A physical margin is the same in both.
  *
- *  Returns `{ left, top, bottom, width, circleAtRight }`; exactly one of
- *  `top` / `bottom` is set. Pure, so the geometry is testable without a DOM.
+ *  Returns `{ left, top, bottom, width, circleAtRight, opensDown }`; exactly
+ *  one of `top` / `bottom` is set. Pure, so the geometry is testable without
+ *  a DOM.
  */
-export function floatingWidgetPlacement({ pos, viewportWidth, viewportHeight, wide }) {
+export function floatingWidgetPlacement({ pos, viewportWidth, viewportHeight, wide, stackHeight = 0 }) {
   const vw = viewportWidth ?? 0;
   const vh = viewportHeight ?? 0;
   const circle = clampCirclePosition(pos, vw, vh);
   if (!wide) {
-    return { left: circle.x, top: circle.y, bottom: null, width: CIRCLE_SIZE, circleAtRight: false };
+    return {
+      left: circle.x,
+      top: circle.y,
+      bottom: null,
+      width: CIRCLE_SIZE,
+      circleAtRight: false,
+      opensDown: false,
+    };
   }
   const opensLeft = circle.x + PANEL_WIDTH > vw - MARGIN;
   const width = PANEL_WIDTH;
   const rawLeft = opensLeft ? circle.x + CIRCLE_SIZE - width : circle.x;
   const left = Math.max(MARGIN, Math.min(rawLeft, Math.max(MARGIN, vw - width - MARGIN)));
+  // Up when the stack fits above the circle, down when it fits below or when
+  // below is roomier. In a viewport too short for either (under ~350px tall
+  // for a full stack) the roomier side still wins and the far edge may
+  // overflow — the transcript's own max-h-32 scroll bounds the damage.
+  const stack = Math.max(0, stackHeight ?? 0);
+  const upRoom = circle.y - STACK_GAP - MARGIN;
+  const downRoom = vh - MARGIN - (circle.y + CIRCLE_SIZE + STACK_GAP);
+  const opensDown = stack > upRoom && (stack <= downRoom || downRoom >= upRoom);
+  if (opensDown) {
+    return { left, top: circle.y, bottom: null, width, circleAtRight: opensLeft, opensDown: true };
+  }
   return {
     left,
     top: null,
     bottom: vh - circle.y - CIRCLE_SIZE,
     width,
     circleAtRight: opensLeft,
+    opensDown: false,
   };
 }
 
@@ -152,13 +199,34 @@ const LIVE_Z = "z-[70]";
 const DRAG_TAP_SLOP = 6;
 const MARGIN = 8;
 
-/** Keep a dragged circle inside the viewport, so it can never hide off-screen. */
+/** Keep a dragged circle inside the viewport, so it can never hide off-screen.
+ *  The right edge also reserves the dismiss × badge's overhang past the
+ *  circle's top-end corner (BADGE_OVERHANG): without it the badge's right edge
+ *  lands exactly on the viewport edge — under a classic scrollbar. */
 export function clampCirclePosition(pos, viewportWidth, viewportHeight) {
-  const maxX = Math.max(MARGIN, (viewportWidth ?? 0) - CIRCLE_SIZE - MARGIN);
+  const maxX = Math.max(
+    MARGIN,
+    (viewportWidth ?? 0) - CIRCLE_SIZE - MARGIN - BADGE_OVERHANG,
+  );
   const maxY = Math.max(MARGIN, (viewportHeight ?? 0) - CIRCLE_SIZE - MARGIN);
   return {
     x: Math.max(MARGIN, Math.min(pos?.x ?? MARGIN, maxX)),
     y: Math.max(MARGIN, Math.min(pos?.y ?? MARGIN, maxY)),
+  };
+}
+
+/** The VISIBLE viewport: `document.documentElement.clientWidth/Height`
+ *  exclude a classic (Windows) scrollbar, `window.innerWidth/Height` include
+ *  it. The widget must clamp to what the owner can see, so the dismiss badge
+ *  never lands under the scrollbar at the right edge. Falls back to
+ *  innerWidth/innerHeight when the client size is 0 (jsdom, or an overlay
+ *  scrollbar where both are equal anyway). */
+function viewportSize() {
+  if (typeof window === "undefined") return { width: undefined, height: undefined };
+  const doc = typeof document !== "undefined" ? document.documentElement : null;
+  return {
+    width: doc?.clientWidth || window.innerWidth,
+    height: doc?.clientHeight || window.innerHeight,
   };
 }
 
@@ -243,12 +311,9 @@ export default function FloatingVoiceCall() {
     const dy = e.clientY - d.startY;
     if (!draggedRef.current && Math.abs(dx) < DRAG_TAP_SLOP && Math.abs(dy) < DRAG_TAP_SLOP) return;
     draggedRef.current = true;
+    const viewport = viewportSize();
     setPos(
-      clampCirclePosition(
-        { x: d.x + dx, y: d.y + dy },
-        typeof window !== "undefined" ? window.innerWidth : undefined,
-        typeof window !== "undefined" ? window.innerHeight : undefined,
-      ),
+      clampCirclePosition({ x: d.x + dx, y: d.y + dy }, viewport.width, viewport.height),
     );
   };
   const onPointerUp = (e) => {
@@ -290,11 +355,12 @@ export default function FloatingVoiceCall() {
     const rect = e.currentTarget.getBoundingClientRect();
     const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
     const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
+    const viewport = viewportSize();
     setPos(
       clampCirclePosition(
         { x: (pos?.x ?? rect.left) + dx, y: (pos?.y ?? rect.top) + dy },
-        typeof window !== "undefined" ? window.innerWidth : undefined,
-        typeof window !== "undefined" ? window.innerHeight : undefined,
+        viewport.width,
+        viewport.height,
       ),
     );
   };
@@ -308,21 +374,30 @@ export default function FloatingVoiceCall() {
 
   // Whether a 288px card is showing: the live panel or one of the status
   // cards. The wrapper is exactly that wide then, so the panel can never
-  // spill past the viewport edge (see floatingWidgetPlacement).
-  const wide = Boolean(
-    (voice.inactivePrompt && voice.calling) ||
-      (!voice.calling && voice.interruptedCall) ||
-      (!voice.calling && voice.callFailure && !voice.interruptedCall) ||
-      (voice.calling && panelOpen),
-  );
+  // spill past the viewport edge (see floatingWidgetPlacement). The stack's
+  // MAXIMUM height drives the open-up-or-down decision: the transcript is
+  // capped at max-h-32, so the real stack can only be shorter — a flip can
+  // happen earlier than strictly necessary, never later.
+  const stackCardHeights = [
+    voice.inactivePrompt && voice.calling ? CARD_MAX_HEIGHT : 0,
+    !voice.calling && voice.interruptedCall ? CARD_MAX_HEIGHT : 0,
+    !voice.calling && voice.callFailure && !voice.interruptedCall ? CARD_MAX_HEIGHT : 0,
+    voice.calling && panelOpen ? PANEL_MAX_HEIGHT : 0,
+  ].filter((h) => h > 0);
+  const stackHeight =
+    stackCardHeights.reduce((sum, h) => sum + h, 0) +
+    (stackCardHeights.length > 1 ? STACK_GAP * (stackCardHeights.length - 1) : 0);
+  const wide = stackCardHeights.length > 0;
 
+  const viewport = typeof window !== "undefined" ? viewportSize() : null;
   const placement =
-    pos && typeof window !== "undefined"
+    pos && viewport
       ? floatingWidgetPlacement({
           pos,
-          viewportWidth: window.innerWidth,
-          viewportHeight: window.innerHeight,
+          viewportWidth: viewport.width,
+          viewportHeight: viewport.height,
           wide,
+          stackHeight,
         })
       : null;
 
@@ -359,8 +434,11 @@ export default function FloatingVoiceCall() {
       // (left AND inline-end), stretch the wrapper, and pin the circle to the
       // wrapper's end edge — so a horizontal drag would visibly do nothing.
       className={`fixed ${voice.calling ? LIVE_Z : IDLE_Z} flex touch-none select-none flex-col items-end gap-2 ${
-        pos ? "" : "bottom-5 end-5"
-      }`}
+        // Opening downward: the circle is the last child in the DOM, so the
+        // column runs in reverse — the circle renders on top, the panel
+        // below it. Upward keeps the normal order (panel above the circle).
+        placement?.opensDown ? "flex-col-reverse " : ""
+      }${pos ? "" : "bottom-5 end-5"}`}
     >
       {voice.inactivePrompt && voice.calling ? (
         <div
