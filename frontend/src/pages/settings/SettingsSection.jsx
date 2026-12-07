@@ -221,6 +221,12 @@ const PANEL_PAGES = new Set([
   "developers/rate-limits",
   "developers/api-logs",
   "developers/developer-environment",
+  // W4 phase 2: panel pages with no registry keys of their own. The devices
+  // screen, the warehouse editor and the category list are the page — the
+  // generic "no settings on this page yet" notice must not sit above them.
+  "pos/registers-and-devices",
+  "inventory/warehouses",
+  "catalog/categories",
 ]);
 
 /**

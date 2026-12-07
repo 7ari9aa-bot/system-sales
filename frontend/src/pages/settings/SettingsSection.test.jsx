@@ -329,6 +329,24 @@ describe("SettingsSection", () => {
     expect(html).toContain("Published promises");
   });
 
+  test("panel pages with no registry keys show the panel, not an empty notice", () => {
+    // W4 phase 2: registers-and-devices, warehouses and categories are
+    // panels over real records (the devices screen, the W1 warehouse
+    // editor, the category list) — no registry key homes to them, so the
+    // generic "no settings on this page yet" notice used to sit above the
+    // real controls. The panel is the page; the notice must not appear.
+    for (const path of [
+      "/settings/pos/registers-and-devices",
+      "/settings/inventory/warehouses",
+      "/settings/catalog/categories",
+    ]) {
+      expect(renderAt(path)).not.toContain("No settings on this page yet");
+    }
+    expect(devicesSectionMock).toHaveBeenCalled();
+    expect(warehousesMock).toHaveBeenCalled();
+    expect(categoriesPanelMock).toHaveBeenCalled();
+  });
+
   test("a different page of the same section asks for that page instead", () => {
     renderAt("/settings/store/legal-data");
     const opts = useSettingsMock.mock.calls.at(-1)[0];

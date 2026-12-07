@@ -1985,7 +1985,7 @@ export default {
   "settings.catalog.options.resetAction": "رجوع للافتراضي",
   "settings.catalog.options.builtIn": "تستخدم القوائم الافتراضية",
   "settings.catalog.options.axes.title": "محاور التركيبة",
-  "settings.catalog.options.axes.desc": "كل تركيبة (variant) لها ثلاثة محاور: المقاس × اللون × محور ثالث تسمّيه أنت (مثل الطول أو القَصّة أو العبوة). الحد الأقصى ٥٠٠ تركيبة للمنتج الواحد — قلّل الألوان أو المقاسات أو قيم المحور الثالث إن تجاوزت الحد.",
+  "settings.catalog.options.axes.desc": "كل تركيبة (variant) لها ثلاثة محاور: المقاس × اللون × محور ثالث تسمّيه أنت (مثل الطول أو القَصّة أو العبوة). السقف الصلب ٥٠٠ تركيبة للمنتج الواحد — ويمكنك خفضه من صفحة «المتغيرات والخيارات» (الافتراضي ١٠٠).",
   "settings.catalog.options.seasons.title": "المواسم",
   "settings.catalog.options.seasons.desc": "قائمة واحدة لكل موسم (مثل SS26) يختار منها نموذج المنتج بدل كتابة نص حر — فلا يظهر نفس الموسم بثلاث طرق كتابة مختلفة.",
   "settings.catalog.options.seasons.empty": "لا مواسم بعد — أضف أول موسم.",
