@@ -2,10 +2,28 @@
  *
  *  The old pill was a wide white bar: it covered sidebar links and the cashier
  *  invoice rows, tapping it did nothing, and its own text said "use the arrows
- *  to move the circle" though it was a bar. Now the floating mark is a 56px
+ *  to move the circle" though it was a bar. Now the floating mark is a 44px
  *  circle — the same orb as the big circle in the middle of the full-screen
  *  page (`VoiceCircle`), reacting to speech through the live level meter —
  *  so that text is finally true.
+ *
+ *  Dismiss (HAMED 2026-12-07): the idle circle carries a small × that hides
+ *  it for this browser session (sessionStorage, so it is back on the next
+ *  sign-in). Hiding never strands the owner: starting a call from anywhere —
+ *  the "تحدّث معي" entry on /sales-assistant included — clears the dismissal
+ *  and the circle is back, live. The × only shows on the pure idle circle:
+ *  never while a call runs (the panel ends it) and never over a reconnect or
+ *  failure card (those carry their own ✕).
+ *
+ *  Size (HAMED 2026-12-07): 44px — visibly smaller than the old 56px, still
+ *  exactly the 44pt minimum touch target, so the circle stays comfortably
+ *  tappable. `CIRCLE_SIZE` is the one number: the button and the drag clamp
+ *  both read it.
+ *
+ *  Shape (HAMED 2026-12-07): no hard ring around the circle any more — the
+ *  old `ring-2 ring-card` was a flat light border the big orb does not have.
+ *  The orb's own glow is the edge now, blooming outside the circle, with the
+ *  reactive halo ring from the shared fallback (see `orb/VoiceOrb.jsx`).
  *
  *  Behaviour (ChatGPT voice / Gemini Live pattern: one small reactive circle,
  *  a compact panel on tap, full-screen as the expanded view):
@@ -45,7 +63,7 @@ import VoiceCircle from "./VoiceCircle";
 import { useT } from "@/lib/i18n";
 
 const POSITION_KEY = "fihrist:voice-pill-pos";
-export const CIRCLE_SIZE = 56;
+export const CIRCLE_SIZE = 44;
 const DRAG_TAP_SLOP = 6;
 const MARGIN = 8;
 
@@ -201,6 +219,11 @@ export default function FloatingVoiceCall() {
           return { left: `${clamped.x}px`, top: `${clamped.y}px` };
         })()
       : undefined;
+
+  // Dismissed and idle: the widget is gone entirely — no circle, no cards.
+  // A live call always re-shows it (the provider clears the dismissal when a
+  // call starts), so this branch can only be idle. Placed after every hook.
+  if (voice.circleDismissed && !voice.calling) return null;
 
   const tree = (
     <div
@@ -364,30 +387,44 @@ export default function FloatingVoiceCall() {
           </div>
         </div>
       ) : null}
-      <button
-        type="button"
-        data-testid="floating-voice-circle"
-        tabIndex={0}
-        aria-label={
-          voice.calling
-            ? t("voice.floating.pillLabel")
-            : t("voice.floating.startCall", "ابدأ مكالمة صوتية")
-        }
-        title={
-          voice.calling
-            ? t("voice.floating.pillLabel")
-            : t("voice.floating.startCall", "ابدأ مكالمة صوتية")
-        }
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-        onKeyDown={onKeyDown}
-        onClick={onCircleClick}
-        className="grid h-14 w-14 shrink-0 touch-none place-items-center rounded-full shadow-lg ring-2 ring-card transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-      >
-        <VoiceCircle state={voice.calling ? voice.callState : "idle"} meter={voice.meter} />
-      </button>
+      <div className="relative shrink-0">
+        {!voice.calling && !voice.interruptedCall && !voice.callFailure ? (
+          <button
+            type="button"
+            data-testid="floating-voice-circle-dismiss"
+            onClick={() => voice.dismissCircle?.()}
+            aria-label={t("voice.floating.hideCircle", "إخفاء الدائرة")}
+            title={t("voice.floating.hideCircle", "إخفاء الدائرة")}
+            className="absolute -top-2 -end-2 z-10 grid h-6 w-6 place-items-center rounded-full border border-border bg-card text-[11px] text-muted-foreground shadow hover:bg-surface hover:text-foreground"
+          >
+            ✕
+          </button>
+        ) : null}
+        <button
+          type="button"
+          data-testid="floating-voice-circle"
+          tabIndex={0}
+          aria-label={
+            voice.calling
+              ? t("voice.floating.pillLabel")
+              : t("voice.floating.startCall", "ابدأ مكالمة صوتية")
+          }
+          title={
+            voice.calling
+              ? t("voice.floating.pillLabel")
+              : t("voice.floating.startCall", "ابدأ مكالمة صوتية")
+          }
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          onKeyDown={onKeyDown}
+          onClick={onCircleClick}
+          className="grid h-11 w-11 shrink-0 touch-none place-items-center rounded-full shadow-lg transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          <VoiceCircle state={voice.calling ? voice.callState : "idle"} meter={voice.meter} />
+        </button>
+      </div>
     </div>
   );
 

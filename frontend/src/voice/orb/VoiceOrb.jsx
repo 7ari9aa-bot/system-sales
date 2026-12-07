@@ -41,6 +41,7 @@ function OrbFallback({ look, meter, tint = "" }) {
   // القديم بتاع المشهد الدافي زي ما هو.
   const color = tint || `hsl(${look.hue} 72% 55%)`;
   const ref = React.useRef(null);
+  const ringRef = React.useRef(null);
 
   React.useEffect(() => {
     const node = ref.current;
@@ -56,6 +57,13 @@ function OrbFallback({ look, meter, tint = "" }) {
       node.style.opacity = frame.opacity.toFixed(3);
       node.style.boxShadow = `0 0 ${(60 + frame.glow * 90).toFixed(0)}px ${(12 + frame.halo * 28).toFixed(0)}px ${color}${frame.speaking ? "88" : "55"}`;
       node.dataset.energy = frame.halo.toFixed(2);
+      // الحلقة اللي بتطلع من الكرة مع قمم الصوت — نفس حلقات الـripples اللي
+      // المشهد الثلاثي بيرسمها حوالين الكرة الكبيرة: بتكبر وتوضح لما حد يتكلم.
+      const ring = ringRef.current;
+      if (ring) {
+        ring.style.transform = `scale(${(1 + frame.halo * 0.28).toFixed(3)})`;
+        ring.style.opacity = (0.25 + frame.halo * 0.55).toFixed(2);
+      }
       raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
@@ -73,9 +81,16 @@ function OrbFallback({ look, meter, tint = "" }) {
       className="relative grid h-full w-full place-items-center"
     >
       <div
+        ref={ringRef}
+        data-testid="voice-orb-halo-ring"
+        aria-hidden
+        className="pointer-events-none absolute inset-[4%] rounded-full border"
+        style={{ borderColor: color, opacity: 0.25 }}
+      />
+      <div
         ref={ref}
         data-testid="voice-orb-fallback-core"
-        className="h-[62%] w-[62%] rounded-full"
+        className="h-[76%] w-[76%] rounded-full"
         style={{
           background: `radial-gradient(circle at 35% 30%, ${color}, rgba(22,13,8,0.35) 72%)`,
           boxShadow: `0 0 90px 20px ${color}55`,

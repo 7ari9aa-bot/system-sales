@@ -13,12 +13,16 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  CIRCLE_DISMISSED_KEY,
   INTERRUPTED_CALL_KEY,
   callFailureFor,
+  clearCircleDismissed,
   clearInterruptedCall,
   elapsedSince,
+  readCircleDismissed,
   readInterruptedCall,
   shouldShowIdleVoiceCircle,
+  writeCircleDismissed,
   writeInterruptedCall,
 } from "./VoiceProvider";
 import { MIC_ERROR_TEXT } from "./browserCall";
@@ -88,6 +92,32 @@ describe("interrupted-call marker (c)", () => {
     expect(() => readInterruptedCall(undefined)).not.toThrow();
     expect(() => writeInterruptedCall(undefined, { threadId: "x", at: 1 })).not.toThrow();
     expect(() => clearInterruptedCall(undefined)).not.toThrow();
+  });
+});
+
+describe("dismissed-circle marker (HAMED 2026-12-07: the circle is dismissible)", () => {
+  it("round-trips through storage under its key", () => {
+    const storage = fakeStorage();
+    expect(readCircleDismissed(storage)).toBe(false);
+    writeCircleDismissed(storage);
+    expect(storage.getItem(CIRCLE_DISMISSED_KEY)).toBe("1");
+    expect(readCircleDismissed(storage)).toBe(true);
+  });
+
+  it("clear removes it, and missing storage never throws", () => {
+    const storage = fakeStorage();
+    writeCircleDismissed(storage);
+    clearCircleDismissed(storage);
+    expect(readCircleDismissed(storage)).toBe(false);
+    expect(() => readCircleDismissed(undefined)).not.toThrow();
+    expect(() => writeCircleDismissed(undefined)).not.toThrow();
+    expect(() => clearCircleDismissed(undefined)).not.toThrow();
+  });
+
+  it("ignores a value that is not the dismissal flag", () => {
+    const storage = fakeStorage();
+    storage.setItem(CIRCLE_DISMISSED_KEY, "0");
+    expect(readCircleDismissed(storage)).toBe(false);
   });
 });
 

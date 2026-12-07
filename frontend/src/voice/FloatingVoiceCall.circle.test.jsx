@@ -107,7 +107,8 @@ describe("floating voice circle — reload recovery (c)", () => {
 
 describe("floating voice circle — drag bounds (f)", () => {
   it("clamps the dragged circle inside the viewport so it can never hide off-screen", () => {
-    expect(clampCirclePosition({ x: 5000, y: 5000 }, 800, 600)).toEqual({ x: 736, y: 536 });
+    // 44px circle (HAMED 2026-12-07): 800 - 44 - 8 = 748, 600 - 44 - 8 = 548.
+    expect(clampCirclePosition({ x: 5000, y: 5000 }, 800, 600)).toEqual({ x: 748, y: 548 });
     expect(clampCirclePosition({ x: -50, y: -20 }, 800, 600)).toEqual({ x: 8, y: 8 });
     expect(clampCirclePosition({ x: 100, y: 200 }, 800, 600)).toEqual({ x: 100, y: 200 });
   });

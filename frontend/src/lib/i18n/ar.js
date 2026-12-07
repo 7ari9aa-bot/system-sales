@@ -2769,6 +2769,7 @@ export default {
   "voice.floating.expand": "تكبير المكالمة",
   "voice.floating.pillLabel": "مكالمة صوتية جارية — استخدم الأسهم لنقل الدائرة",
   "voice.floating.dismiss": "تجاهل",
+  "voice.floating.hideCircle": "إخفاء الدائرة",
   "voice.floating.minimize": "تصغير المكالمة",
   "voice.floating.reconnect": "إعادة الاتصال",
   "voice.floating.retry": "حاول مرة أخرى",

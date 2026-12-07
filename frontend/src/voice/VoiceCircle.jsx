@@ -7,10 +7,17 @@
  *  visually identical.
  *
  *  The small circle always uses the orb's CSS renderer (`forceFallback`): at
- *  56px the WebGL scene's detail is invisible, and the CSS orb already reads
+ *  44px the WebGL scene's detail is invisible, and the CSS orb already reads
  *  the same live level meter every frame and pulses with real speech — without
  *  fetching the three.js chunk on every dashboard page. The full-screen page
  *  keeps the 3D scene.
+ *
+ *  Shape match (HAMED 2026-12-07): the wrapper has NO `overflow-hidden` —
+ *  the old clip cut the orb's glow at the button edge, so the circle read as
+ *  a small dot inside a disc; now the glow blooms outside the circle like
+ *  the big orb's bloom. The fallback itself carries the reactive halo ring
+ *  and the enlarged core (see `orb/VoiceOrb.jsx`), so the floating circle and
+ *  the full-screen fallback render the identical orb.
  */
 import React from "react";
 
@@ -23,7 +30,7 @@ export default function VoiceCircle({ state = "idle", meter = null, className = 
       data-testid="voice-circle"
       data-state={state}
       aria-hidden
-      className={`relative h-full w-full overflow-hidden rounded-full ${className}`}
+      className={`relative h-full w-full rounded-full ${className}`}
     >
       <VoiceOrb state={state} meter={meter} tint={STAGE_TINT} forceFallback className="h-full w-full" />
     </div>
