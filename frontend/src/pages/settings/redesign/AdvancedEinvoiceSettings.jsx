@@ -1,0 +1,308 @@
+/**
+ * Advanced — e-invoicing (الفوترة الإلكترونية).
+ *
+ * ONE home for e-invoicing: connection status + one-step connect
+ * (einvoice.eta_enabled) + VAT-registered toggle (business_profiles
+ * vat_status via PUT /taxation/profile) + the six invoice-default keys +
+ * einvoice.warn_hours_before_deadline, moved here from the receipts queue.
+ * The receipts queue itself stays at /settings/einvoice/receipts, unlisted
+ * in the new nav, linked below as «قائمة الإيصالات» (an operations link,
+ * not a setting). Tax treatment lives on W2's receipt page, not here.
+ *
+ * The enum option labels come from the authority's own code table
+ * (einvoice/providers/eta/codes.py) — Cash/Visa/… and From-company/… —
+ * not guessed.
+ */
+import React from "react";
+import { Link } from "react-router-dom";
+import { useT } from "@/lib/i18n";
+import { api } from "@/lib/api";
+import SettingsShell, { SettingRow } from "@/components/settings/SettingsShell";
+import { SettingsNotice, SettingsTextInput } from "@/components/settings/ui";
+import { Switch } from "@/components/ui/switch";
+import EtaConnectionPanel from "@/components/settings/EtaConnectionPanel";
+import { useRegistryAutosave } from "./useRegistryAutosave";
+
+const EINVOICE_KEYS = [
+  "einvoice.eta_enabled",
+  "einvoice.prices_include_vat",
+  "einvoice.vat_category",
+  "einvoice.default_payment_method",
+  "einvoice.split_payment_rule",
+  "einvoice.unit_code",
+  "einvoice.delivery_mode",
+  "einvoice.warn_hours_before_deadline",
+];
+
+export const PAYMENT_METHOD_OPTIONS = Object.freeze([
+  { value: "C", labelAr: "كاش", labelEn: "Cash" },
+  { value: "V", labelAr: "فيزا / كارت", labelEn: "Visa / card" },
+  { value: "CC", labelAr: "كاش مع مقاول", labelEn: "Cash with contractor" },
+  { value: "VC", labelAr: "فيزا مع مقاول", labelEn: "Visa with contractor" },
+  { value: "VO", labelAr: "قسيمة", labelEn: "Voucher" },
+  { value: "PR", labelAr: "عرض ترويجي", labelEn: "Promotion" },
+  { value: "GC", labelAr: "كارت هدية", labelEn: "Gift card" },
+  { value: "P", labelAr: "نقاط", labelEn: "Points" },
+  { value: "O", labelAr: "أخرى", labelEn: "Other" },
+]);
+
+export const DELIVERY_MODE_OPTIONS = Object.freeze([
+  { value: "FC", labelAr: "من المحل", labelEn: "From the shop" },
+  { value: "TO", labelAr: "توصيل من طرف آخر", labelEn: "Transport by others" },
+  { value: "TC", labelAr: "توصيل من المحل", labelEn: "Transport by the shop" },
+]);
+
+export const VAT_CATEGORY_OPTIONS = Object.freeze([
+  { value: "taxable", labelAr: "خاضعة للضريبة", labelEn: "Taxable" },
+  { value: "exempt", labelAr: "معفاة", labelEn: "Exempt" },
+  { value: "non_taxable", labelAr: "غير خاضعة", labelEn: "Non-taxable" },
+]);
+
+export const SPLIT_PAYMENT_OPTIONS = Object.freeze([
+  { value: "largest", labelAr: "الأكبر", labelEn: "Largest" },
+  { value: "cash_first", labelAr: "الكاش أولاً", labelEn: "Cash first" },
+]);
+
+/** VAT registration is a fact on the business profile, not a registry key:
+ * registered / not_registered, via PUT /taxation/profile. */
+export async function saveVatStatus(apiFn, status) {
+  if (status !== "registered" && status !== "not_registered") {
+    throw new Error("vat_status must be registered or not_registered");
+  }
+  await apiFn("/taxation/profile", { method: "PUT", body: { vat_status: status } });
+}
+
+export function AdvancedEinvoiceSettings() {
+  const t = useT();
+  const store = useRegistryAutosave(EINVOICE_KEYS);
+  const [vatStatus, setVatStatus] = React.useState(null);
+  const [vatBusy, setVatBusy] = React.useState(false);
+  const [error, setError] = React.useState("");
+  const [notice, setNotice] = React.useState("");
+  const [warnDraft, setWarnDraft] = React.useState("");
+  const [unitDraft, setUnitDraft] = React.useState("");
+
+  React.useEffect(() => {
+    let alive = true;
+    api("/taxation/profile")
+      .then((profile) => {
+        if (alive) setVatStatus(profile?.vat_status || "not_registered");
+      })
+      .catch(() => {
+        if (alive) setVatStatus("not_registered");
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const warnValue = Number(store.values["einvoice.warn_hours_before_deadline"] ?? 24);
+  React.useEffect(() => {
+    setWarnDraft(String(warnValue));
+  }, [warnValue]);
+
+  const unitValue = String(store.values["einvoice.unit_code"] || "EA");
+  React.useEffect(() => {
+    setUnitDraft(unitValue);
+  }, [unitValue]);
+
+  async function saveKey(key, value) {
+    setError("");
+    try {
+      await store.saveKey(key, value);
+      setNotice(t("notif.saved"));
+    } catch (failure) {
+      setError(failure?.message || t("notif.saveFailed"));
+    }
+  }
+
+  async function toggleVat(value) {
+    const next = value ? "registered" : "not_registered";
+    setVatBusy(true);
+    setError("");
+    try {
+      await saveVatStatus(api, next);
+      setVatStatus(next);
+      setNotice(t("notif.saved"));
+    } catch (failure) {
+      setError(failure?.message || "");
+    } finally {
+      setVatBusy(false);
+    }
+  }
+
+  function saveUnitCode() {
+    const current = unitDraft.trim();
+    if (!current) {
+      setUnitDraft(unitValue);
+      return;
+    }
+    if (current !== unitValue) void saveKey("einvoice.unit_code", current);
+  }
+
+  function saveWarnHours() {
+    const parsed = Number.parseInt(warnDraft, 10);
+    if (!Number.isFinite(parsed) || parsed < 1 || parsed > 96) {
+      setWarnDraft(String(warnValue));
+      return;
+    }
+    if (parsed !== warnValue) void saveKey("einvoice.warn_hours_before_deadline", parsed);
+  }
+
+  const selectClass = "rounded-lg border border-border bg-surface px-3 py-1.5 text-[13px]";
+
+  return (
+    <SettingsShell title={t("rd.einvoice.title")} subtitle={t("rd.einvoice.desc")}>
+      <div className="mb-2 text-[13px] font-semibold">{t("rd.einvoice.connection.title")}</div>
+      <div data-testid="rd-einvoice-status">
+        <EtaConnectionPanel />
+      </div>
+      <div className="border-b border-border">
+        <SettingRow
+          label={t("rd.einvoice.connect")}
+          desc={t("rd.einvoice.connect.desc")}
+        >
+          <Switch
+            aria-label={t("rd.einvoice.connect")}
+            data-testid="rd-einvoice-connect"
+            checked={Boolean(store.values["einvoice.eta_enabled"] ?? false)}
+            disabled={store.loading || Boolean(store.savingKey)}
+            onCheckedChange={(value) => void saveKey("einvoice.eta_enabled", value)}
+          />
+        </SettingRow>
+        <SettingRow
+          label={t("rd.einvoice.vat")}
+          desc={t("rd.einvoice.vat.desc")}
+          last
+        >
+          <Switch
+            aria-label={t("rd.einvoice.vat")}
+            data-testid="rd-einvoice-vat"
+            checked={vatStatus === "registered"}
+            disabled={vatStatus === null || vatBusy}
+            onCheckedChange={(value) => void toggleVat(value)}
+          />
+        </SettingRow>
+      </div>
+      <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[12px] leading-relaxed text-amber-900">
+        {t("rd.einvoice.help")}
+      </p>
+
+      <div className="mb-2 mt-6 text-[13px] font-semibold">{t("rd.einvoice.defaults.title")}</div>
+      <div className="border-b border-border">
+        <SettingRow label={t("rd.einvoice.pricesIncludeVat")} desc={t("rd.einvoice.pricesIncludeVat.desc")}>
+          <Switch
+            aria-label={t("rd.einvoice.pricesIncludeVat")}
+            data-testid="rd-einvoice-prices_include_vat"
+            checked={Boolean(store.values["einvoice.prices_include_vat"] ?? true)}
+            disabled={store.loading}
+            onCheckedChange={(value) => void saveKey("einvoice.prices_include_vat", value)}
+          />
+        </SettingRow>
+        <SettingRow label={t("rd.einvoice.vatCategory")} desc={t("rd.einvoice.vatCategory.desc")}>
+          <select
+            aria-label={t("rd.einvoice.vatCategory")}
+            data-testid="rd-einvoice-vat_category"
+            value={store.values["einvoice.vat_category"] || "taxable"}
+            disabled={store.loading}
+            onChange={(event) => void saveKey("einvoice.vat_category", event.target.value)}
+            className={selectClass}
+          >
+            {VAT_CATEGORY_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>{opt.labelAr}</option>
+            ))}
+          </select>
+        </SettingRow>
+        <SettingRow label={t("rd.einvoice.defaultPayment")} desc={t("rd.einvoice.defaultPayment.desc")}>
+          <select
+            aria-label={t("rd.einvoice.defaultPayment")}
+            data-testid="rd-einvoice-default_payment_method"
+            value={store.values["einvoice.default_payment_method"] || "C"}
+            disabled={store.loading}
+            onChange={(event) => void saveKey("einvoice.default_payment_method", event.target.value)}
+            className={selectClass}
+          >
+            {PAYMENT_METHOD_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>{opt.labelAr} ({opt.value})</option>
+            ))}
+          </select>
+        </SettingRow>
+        <SettingRow label={t("rd.einvoice.splitPayment")} desc={t("rd.einvoice.splitPayment.desc")}>
+          <select
+            aria-label={t("rd.einvoice.splitPayment")}
+            data-testid="rd-einvoice-split_payment_rule"
+            value={store.values["einvoice.split_payment_rule"] || "largest"}
+            disabled={store.loading}
+            onChange={(event) => void saveKey("einvoice.split_payment_rule", event.target.value)}
+            className={selectClass}
+          >
+            {SPLIT_PAYMENT_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>{opt.labelAr}</option>
+            ))}
+          </select>
+        </SettingRow>
+        <SettingRow label={t("rd.einvoice.unitCode")} desc={t("rd.einvoice.unitCode.desc")}>
+          <SettingsTextInput
+            aria-label={t("rd.einvoice.unitCode")}
+            data-testid="rd-einvoice-unit_code"
+            value={unitDraft}
+            disabled={store.loading}
+            onChange={(event) => setUnitDraft(event.target.value)}
+            onBlur={saveUnitCode}
+            dir="ltr"
+            width="sm"
+          />
+        </SettingRow>
+        <SettingRow label={t("rd.einvoice.deliveryMode")} desc={t("rd.einvoice.deliveryMode.desc")}>
+          <select
+            aria-label={t("rd.einvoice.deliveryMode")}
+            data-testid="rd-einvoice-delivery_mode"
+            value={store.values["einvoice.delivery_mode"] || "FC"}
+            disabled={store.loading}
+            onChange={(event) => void saveKey("einvoice.delivery_mode", event.target.value)}
+            className={selectClass}
+          >
+            {DELIVERY_MODE_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>{opt.labelAr} ({opt.value})</option>
+            ))}
+          </select>
+        </SettingRow>
+        <SettingRow label={t("rd.einvoice.warnHours")} desc={t("rd.einvoice.warnHours.desc")} last>
+          <span className="flex items-center gap-2">
+            <SettingsTextInput
+              type="number"
+              min={1}
+              max={96}
+              aria-label={t("rd.einvoice.warnHours")}
+              data-testid="rd-einvoice-warn_hours"
+              value={warnDraft}
+              disabled={store.loading}
+              onChange={(event) => setWarnDraft(event.target.value)}
+              onBlur={saveWarnHours}
+              dir="ltr"
+              width="sm"
+            />
+            <span className="text-[12px] text-muted-foreground">{t("rd.einvoice.warnHours.unit")}</span>
+          </span>
+        </SettingRow>
+      </div>
+
+      <div className="mt-6">
+        <Link
+          to="/settings/einvoice/receipts"
+          className="text-[13px] font-medium text-primary hover:underline"
+        >
+          {t("rd.einvoice.receiptsLink")} →
+        </Link>
+        <p className="mt-1 text-[12px] text-muted-foreground">{t("rd.einvoice.receiptsLink.desc")}</p>
+      </div>
+
+      <div className="mt-6 space-y-2">
+        {error && <SettingsNotice tone="error">{error}</SettingsNotice>}
+        {notice && !error && <SettingsNotice tone="success">{notice}</SettingsNotice>}
+      </div>
+    </SettingsShell>
+  );
+}
+
+export default AdvancedEinvoiceSettings;

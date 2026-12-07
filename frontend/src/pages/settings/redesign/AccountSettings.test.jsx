@@ -1,0 +1,164 @@
+/**
+ * Failing-first: the redesign account page (حسابي).
+ *
+ * Profile data + language + security live HERE, not as a standalone section:
+ * name, phone, app language (Arabic/English), password change, 2FA, screen
+ * lock minutes, signed-in devices/sign-out, email change, account closure.
+ *
+ * What must hold:
+ * - 2FA is rendered as the backend reports it (TOTP authenticator app +
+ *   backup codes). There is NO Pro gate in code and NO SMS provider wired,
+ *   so no gate is invented and no phone-code flow is faked.
+ * - Screen lock is the real `team.session_timeout_minutes` key (5/10/15/never).
+ * - Language is the real app-language switch (localStorage salesos.lang),
+ *   NOT the dead `organization.default_language` key.
+ */
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
+import { describe, expect, test, vi, beforeEach } from "vitest";
+import { I18nProvider } from "@/lib/i18n";
+import AccountSettings, {
+  changeAccountPassword,
+  saveAccountField,
+  SCREEN_LOCK_OPTIONS,
+} from "./AccountSettings";
+
+let registryState;
+vi.mock("./useRegistryAutosave", () => ({
+  useRegistryAutosave: () => registryState,
+}));
+
+let user;
+let refreshUser;
+vi.mock("@/lib/AuthContext", () => ({
+  useAuth: () => ({ user, refreshUser, logout: vi.fn() }),
+}));
+vi.mock("@/lib/api", () => ({
+  api: vi.fn(() => Promise.resolve(null)),
+}));
+vi.mock("@/hooks/useAvatarUpload", () => ({
+  default: () => ({
+    busy: false,
+    pick: vi.fn(),
+    remove: vi.fn(),
+    inputRef: { current: null },
+    error: "",
+    notice: "",
+  }),
+}));
+
+const ownerUser = {
+  id: "u1",
+  full_name: "Hamed Adel",
+  email: "owner@example.com",
+  email_verified: true,
+  mfa_enabled: false,
+  phone: "+20 100 123 4567",
+  tenant_id: "t1",
+  tenants: [{ id: "t1", name: "Cairo Shop", slug: "cairo-shop", role_code: "owner" }],
+};
+
+beforeEach(() => {
+  user = { ...ownerUser };
+  refreshUser = vi.fn(() => Promise.resolve());
+  registryState = {
+    values: { "team.session_timeout_minutes": 10 },
+    loading: false,
+    error: "",
+    savedKey: "",
+    savingKey: "",
+    saveKey: vi.fn(() => Promise.resolve()),
+    setLocal: vi.fn(),
+  };
+});
+
+const render = () =>
+  renderToStaticMarkup(
+    <MemoryRouter>
+      <I18nProvider>
+        <AccountSettings />
+      </I18nProvider>
+    </MemoryRouter>
+  );
+
+describe("AccountSettings (redesign)", () => {
+  test("renders profile data: name, phone, email, role", () => {
+    const html = render();
+    expect(html).toContain('data-testid="rd-account-name"');
+    expect(html).toContain('data-testid="rd-account-phone"');
+    expect(html).toContain("owner@example.com");
+    expect(html).toMatch(/مالك|Owner/);
+  });
+
+  test("renders the app-language switch (Arabic/English)", () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <I18nProvider forceLang="ar">
+          <AccountSettings />
+        </I18nProvider>
+      </MemoryRouter>
+    );
+    expect(html).toContain('data-testid="rd-account-language"');
+    expect(html).toMatch(/العربية/);
+    expect(html).toMatch(/الإنجليزية/);
+  });
+
+  test("renders password change, 2FA, screen lock and devices", () => {
+    const html = render();
+    expect(html).toContain('data-testid="rd-password-current"');
+    expect(html).toContain('data-testid="rd-password-new"');
+    expect(html).toContain('data-testid="rd-password-confirm"');
+    expect(html).toContain('data-testid="rd-password-submit"');
+    expect(html).toContain('data-testid="rd-mfa-status"');
+    expect(html).toContain('data-testid="rd-screen-lock"');
+    expect(html).toContain('data-testid="rd-devices"');
+  });
+
+  test("2FA shows no Pro gate and no phone-code flow", () => {
+    const html = render();
+    expect(html).not.toMatch(/Pro|احترافي|يتطلب خطة/);
+    expect(html).not.toContain('data-testid="rd-mfa-sms"');
+  });
+
+  test("renders email change and the account-closure danger zone", () => {
+    const html = render();
+    expect(html).toContain('data-testid="rd-email-change"');
+    expect(html).toContain('data-testid="rd-account-closure"');
+  });
+});
+
+describe("screen lock options", () => {
+  test("5/10/15 minutes, and never (0 = no limit, the key's own meaning)", () => {
+    expect(SCREEN_LOCK_OPTIONS).toEqual([
+      { minutes: 5, label: "5" },
+      { minutes: 10, label: "10" },
+      { minutes: 15, label: "15" },
+      { minutes: 0, label: "never" },
+    ]);
+  });
+});
+
+describe("account save helpers", () => {
+  test("saveAccountField PATCHes /users/me with the one field", async () => {
+    const api = vi.fn(() => Promise.resolve({ full_name: "Hamed" }));
+    await saveAccountField(api, { full_name: "Hamed" });
+    expect(api).toHaveBeenCalledWith("/users/me", {
+      method: "PATCH",
+      body: { full_name: "Hamed" },
+    });
+  });
+
+  test("changeAccountPassword posts current + new and refuses a short password", async () => {
+    const api = vi.fn(() => Promise.resolve({}));
+    await changeAccountPassword(api, { current: "old-pass-1", next: "new-pass-123" });
+    expect(api).toHaveBeenCalledWith("/auth/password/change", {
+      method: "POST",
+      body: { current_password: "old-pass-1", new_password: "new-pass-123" },
+    });
+    await expect(
+      changeAccountPassword(api, { current: "old-pass-1", next: "short" })
+    ).rejects.toThrow(/8/);
+    expect(api).toHaveBeenCalledTimes(1);
+  });
+});

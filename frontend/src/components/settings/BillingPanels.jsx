@@ -267,7 +267,7 @@ export function SubscriptionPanel() {
  * `billing_manager` role does not exist yet — Phase 3 creates it — so the
  * gate is the owner role alone, and anyone else sees why, not a dead button.
  */
-function PlanChangeRequest({ planName, user }) {
+export function PlanChangeRequest({ planName, user }) {
   const t = useT();
   const { lang } = useI18n();
   const { access } = useSettingsAccess();
