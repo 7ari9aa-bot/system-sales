@@ -34,8 +34,10 @@ vi.mock("@/lib/supplyChainApi", () => ({
   },
 }));
 
+const tFn = vi.hoisted(() => (key) => key);
+
 vi.mock("@/lib/i18n", () => ({
-  useT: () => (key) => key,
+  useT: () => tFn,
   useI18n: () => ({ lang: "ar" }),
 }));
 

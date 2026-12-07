@@ -14,7 +14,6 @@ import { SettingCard } from "@/components/settings/SettingsShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/dashboard/ui";
-import { EmptyState } from "@/components/settings/ui";
 import { supplyChainApi } from "@/lib/supplyChainApi";
 
 export default function WarehousesSettings() {

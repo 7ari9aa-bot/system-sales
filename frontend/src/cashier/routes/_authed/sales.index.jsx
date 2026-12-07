@@ -10,6 +10,7 @@ import InvoiceRowActions from "@/cashier/components/sales/InvoiceRowActions";
 import OperationsLogDialog from "@/cashier/components/sales/OperationsLogDialog";
 import ReceiptDialog from "@/cashier/components/pos/ReceiptDialog";
 import VoidInvoiceDialog from "@/cashier/components/sales/VoidInvoiceDialog";
+import ManagerPinPrompt from "@/cashier/components/sales/ManagerPinPrompt";
 import { useAuth } from "@/lib/AuthContext";
 import { useShifts } from "@/cashier/api/useShifts";
 import { useAllShiftSales, useShiftSales } from "@/cashier/api/usePosSale";
@@ -42,6 +43,10 @@ export default function SalesLogPage() {
   // A void refunds through the same settlement, so its card reversal is owed after a reload too.
   const [manualReversals, setManualReversals] = useState([]);
   const [voidPending, setVoidPending] = useState(false);
+  // D15: the refused void waits here while a manager approves with a PIN;
+  // the retry runs once, with the same reason, and never loops.
+  const [pinPromptOpen, setPinPromptOpen] = useState(false);
+  const [pendingVoid, setPendingVoid] = useState(null);
 
   const { user } = useAuth();
   const shiftsQuery = useShifts({ employees: user?.id ? { [user.id]: user.full_name || user.email } : {} });
@@ -94,9 +99,19 @@ export default function SalesLogPage() {
       setPendingRefunds((prev) => mergePendingRefunds(prev, res?.awaiting_confirmation));
       setManualReversals(res?.terminal_only ?? []);
       setVoidInvoice(null);
+      setPendingVoid(null);
       await salesQuery.refetch();
     } catch (e) {
-      setVoidError(e?.message || "الخادم رفض الإلغاء");
+      // A 403 here is usually "not a manager" — offer the manager-PIN
+      // prompt and retry the same void once the grant is minted, instead
+      // of leaving the cashier staring at a refusal.
+      if (e?.status === 403 && !pendingVoid) {
+        setPendingVoid({ orderId, reason });
+        setVoidError(null);
+        setPinPromptOpen(true);
+      } else {
+        setVoidError(e?.message || "الخادم رفض الإلغاء");
+      }
     } finally {
       setVoidPending(false);
     }
@@ -304,6 +319,16 @@ export default function SalesLogPage() {
         pending={voidPending}
         error={voidError}
         onConfirm={confirmVoid}
+      />
+      <ManagerPinPrompt
+        open={pinPromptOpen}
+        onOpenChange={(o) => { setPinPromptOpen(o); if (!o) setPendingVoid(null); }}
+        actionLabel="إلغاء الفاتورة"
+        onGranted={() => {
+          const retry = pendingVoid;
+          setPendingVoid(null);
+          if (retry) confirmVoid(retry);
+        }}
       />
     </div>
   );
