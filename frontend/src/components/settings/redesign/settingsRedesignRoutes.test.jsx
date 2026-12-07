@@ -1,0 +1,209 @@
+/**
+ * Redesign routes + redirects — failing-first.
+ *
+ * The new route tree under /settings, the old→new redirects, and the two stays:
+ * /settings/agents and /settings/all are NOT in this module (they stay unchanged in
+ * App.jsx). Verified with react-router's own matchRoutes — real matching, including
+ * static-beats-param ranking for the einvoice receipts exception — plus a source check
+ * that App.jsx actually mounts this module under the redesign layout.
+ *
+ * Vitest runs in node (no effects), so <Navigate> is verified as the matched route's
+ * element rather than by following it in a browser.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import React from "react";
+import { describe, expect, test } from "vitest";
+import { matchRoutes, Navigate } from "react-router-dom";
+import {
+  redesignRouteObjects,
+  redesignLazyPages,
+  loadRedesignPageModule,
+  SETTINGS_REDESIGN_REDIRECTS,
+  REDESIGN_ROUTES,
+} from "./settingsRedesignRoutes";
+
+const Stub = (text) => () => React.createElement("div", null, text);
+const stubPages = {
+  shop: Stub("SHOP"),
+  branch: Stub("BRANCH"),
+  staff: Stub("STAFF"),
+  receipt: Stub("RECEIPT"),
+  returns: Stub("RETURNS"),
+  channels: Stub("CHANNELS"),
+  notifications: Stub("NOTIFICATIONS"),
+  account: Stub("ACCOUNT"),
+  advanced: {
+    einvoice: Stub("ADV-EINVOICE"),
+    barcode: Stub("ADV-BARCODE"),
+    billing: Stub("ADV-BILLING"),
+    activity: Stub("ADV-ACTIVITY"),
+    api: Stub("ADV-API"),
+  },
+};
+
+const routes = () => redesignRouteObjects(stubPages);
+
+/** The matched leaf for a path: { path, element } of the last match. */
+function matched(pathname) {
+  const matches = matchRoutes(routes(), pathname);
+  expect(matches, `nothing matched ${pathname}`).not.toBeNull();
+  return matches[matches.length - 1].route;
+}
+
+function redirectTarget(pathname) {
+  const route = matched(pathname);
+  expect(route.element.type, `${pathname} should be a redirect`).toBe(Navigate);
+  return route.element.props.to;
+}
+
+describe("new routes resolve", () => {
+  test("every new route matches and renders its page, not a redirect", () => {
+    for (const route of REDESIGN_ROUTES) {
+      const hit = matched(route);
+      expect(hit.element.type).not.toBe(Navigate);
+    }
+  });
+
+  test("/settings redirects to /settings/shop", () => {
+    expect(redirectTarget("/settings")).toBe("/settings/shop");
+  });
+
+  test("branch detail is a level-3 drill-in under shop", () => {
+    const hit = matched("/settings/shop/branches/br-1");
+    expect(hit.path).toBe("/settings/shop/branches/:branchId");
+    expect(hit.element.type).not.toBe(Navigate);
+  });
+});
+
+describe("old → new redirects", () => {
+  test("every redirect in the brief's table resolves to its target", () => {
+    const expected = {
+      "/settings/profile": "/settings/account",
+      "/settings/workspace": "/settings/shop",
+      "/settings/workspace/data": "/settings/shop",
+      "/settings/team/members": "/settings/staff",
+      "/settings/locations/all-branches": "/settings/shop",
+      "/settings/security": "/settings/account",
+      "/settings/billing": "/settings/advanced/billing",
+      "/settings/billing/current-plan": "/settings/advanced/billing",
+      "/settings/einvoice": "/settings/advanced/einvoice",
+      "/settings/einvoice/connection": "/settings/advanced/einvoice",
+      "/settings/usage": "/settings/agents",
+      "/settings/pos": "/settings/staff",
+      "/settings/pos/pos-settings": "/settings/staff",
+      "/settings/pos/registers-and-devices": "/settings/advanced/barcode",
+      "/settings/pos/devices": "/settings/advanced/barcode",
+      "/settings/pos/collection-methods": "/settings/receipt",
+      "/settings/pos/shifts": "/settings/staff",
+      "/settings/pos/cash-movement": "/settings/staff",
+      "/settings/pos/invoices-and-receipts": "/settings/receipt",
+      "/settings/pos/print": "/settings/receipt",
+      "/settings/pos/shop": "/settings/shop",
+      "/settings/pos/policy": "/settings/returns",
+      "/settings/pos/einvoice": "/settings/advanced/einvoice",
+    };
+    for (const [from, to] of Object.entries(expected)) {
+      expect(redirectTarget(from), from).toBe(to);
+    }
+  });
+
+  test("a POS sub-route with no clean target falls back to /settings/staff", () => {
+    expect(redirectTarget("/settings/pos/whatever-new")).toBe("/settings/staff");
+  });
+
+  test("the redirect table data matches the route objects (one source of truth)", () => {
+    for (const { from, to } of SETTINGS_REDESIGN_REDIRECTS) {
+      expect(redirectTarget(from), from).toBe(to);
+    }
+  });
+});
+
+describe("einvoice receipts queue stays alive, unlisted", () => {
+  test("/settings/einvoice/receipts is NOT a redirect — the queue keeps rendering", () => {
+    const hit = matched("/settings/einvoice/receipts");
+    expect(hit.element.type).not.toBe(Navigate);
+  });
+
+  test("other einvoice pages redirect to advanced/einvoice", () => {
+    expect(redirectTarget("/settings/einvoice/identity")).toBe("/settings/advanced/einvoice");
+    expect(redirectTarget("/settings/einvoice/invoice-defaults")).toBe(
+      "/settings/advanced/einvoice",
+    );
+  });
+});
+
+describe("sibling pages load lazily and tolerate absence", () => {
+  test("a missing sibling module resolves to the placeholder, never throws", async () => {
+    const mod = await loadRedesignPageModule("ShopSettingsPage");
+    expect(typeof mod.default).toBe("function");
+    const { I18nProvider } = await import("@/lib/i18n");
+    const { MemoryRouter } = await import("react-router-dom");
+    const html = await import("react-dom/server").then((m) =>
+      m.renderToStaticMarkup(
+        React.createElement(
+          I18nProvider,
+          { forceLang: "ar" },
+          React.createElement(
+            MemoryRouter,
+            { initialEntries: ["/settings/shop"] },
+            React.createElement(mod.default),
+          ),
+        ),
+      ),
+    );
+    expect(html).toMatch(/قيد التجهيز/);
+  });
+
+  test("the lazy page map covers every new route's page", () => {
+    for (const key of ["shop", "branch", "staff", "receipt", "returns", "channels", "notifications", "account"]) {
+      expect(redesignLazyPages[key], key).toBeTruthy();
+    }
+    for (const key of ["einvoice", "barcode", "billing", "activity", "api"]) {
+      expect(redesignLazyPages.advanced[key], `advanced/${key}`).toBeTruthy();
+    }
+  });
+});
+
+describe("App.jsx mounts the redesign shell", () => {
+  test("App.jsx renders the redesign routes under the redesign layout", () => {
+    const app = fs.readFileSync(
+      path.resolve(__dirname, "../../../App.jsx"),
+      "utf8",
+    );
+    expect(app).toContain("SettingsRedesignLayout");
+    expect(app).toContain("redesignLazyPages");
+    // The old 5-group sidebar layout no longer wraps the settings routes.
+    expect(app).not.toMatch(/<Route element=\{<SettingsLayout \/>\}>/);
+  });
+
+  test("every redirect in the module table is a literal <Route> in App.jsx (anti-drift)", () => {
+    const app = fs.readFileSync(
+      path.resolve(__dirname, "../../../App.jsx"),
+      "utf8",
+    );
+    // Literal Navigate routes in App.jsx, parsed as (path, to) pairs.
+    const literal = new Map(
+      [...app.matchAll(/<Route path="([^"]+)" element=\{<Navigate to="([^"]+)" replace \/>\} \/>/g)].map(
+        (m) => [m[1], m[2]],
+      ),
+    );
+    for (const { from, to } of SETTINGS_REDESIGN_REDIRECTS) {
+      expect(literal.get(from), `App.jsx is missing the ${from} redirect`).toBe(to);
+    }
+  });
+
+  test("every new route is a literal <Route> in App.jsx (anti-drift)", () => {
+    const app = fs.readFileSync(
+      path.resolve(__dirname, "../../../App.jsx"),
+      "utf8",
+    );
+    const literalPaths = new Set(
+      [...app.matchAll(/<Route path="([^"]+)"/g)].map((m) => m[1]),
+    );
+    for (const route of REDESIGN_ROUTES) {
+      expect(literalPaths.has(route), `App.jsx is missing ${route}`).toBe(true);
+    }
+    expect(literalPaths.has("/settings/einvoice/receipts")).toBe(true);
+  });
+});
