@@ -1,0 +1,112 @@
+/**
+ * shopStaffSearchEntries, failing-first: the search index W1 consumes.
+ *
+ * Every entry is {id, label, helper, synonyms, route, controlId}. Every
+ * control on the five shop screens must be findable in plain words (Arabic,
+ * English, dialect, common misspellings — research §4.5), and sizes/colours
+ * must point at the product screen with "المقاسات تُضاف مع المنتج".
+ */
+import { describe, expect, it } from "vitest";
+
+import { shopStaffSearchEntries } from "./searchEntries.shopStaff";
+
+const SHOP_ROUTES = [
+  "/settings/shop",
+  "/settings/shop/branches/:branchId",
+  "/settings/staff",
+  "/settings/receipt",
+  "/settings/returns",
+  "/cashier/products/new",
+  // Low-stock alert lives on W3's notifications page; the entry below points
+  // there so the plain words still find it.
+  "/settings/notifications",
+];
+
+describe("shopStaffSearchEntries", () => {
+  it("every entry has the exact shape W1 consumes", () => {
+    expect(shopStaffSearchEntries.length).toBeGreaterThan(20);
+    for (const e of shopStaffSearchEntries) {
+      expect(typeof e.id).toBe("string");
+      expect(e.id.length).toBeGreaterThan(0);
+      expect(typeof e.label).toBe("string");
+      expect(typeof e.helper).toBe("string");
+      expect(Array.isArray(e.synonyms)).toBe(true);
+      expect(e.synonyms.length).toBeGreaterThan(0);
+      expect(typeof e.route).toBe("string");
+      expect(typeof e.controlId).toBe("string");
+    }
+    const ids = shopStaffSearchEntries.map((e) => e.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("every route is one of the five shop screens or the product screen", () => {
+    for (const e of shopStaffSearchEntries) {
+      const route = e.route.replace(/\/branches\/[^/]+$/, "/branches/:branchId");
+      expect(SHOP_ROUTES).toContain(e.route === route ? e.route : route);
+    }
+  });
+
+  function findBySynonym(word) {
+    return shopStaffSearchEntries.filter((e) => e.synonyms.includes(word));
+  }
+
+  it("tax words land on the receipt screen's tax rate", () => {
+    for (const word of ["ضريبة", "الضريبه", "قيمة مضافة", "VAT", "tax"]) {
+      const hits = findBySynonym(word);
+      expect(hits.length).toBeGreaterThan(0);
+      expect(hits.some((e) => e.route === "/settings/receipt" && e.controlId === "receipt-tax-rate")).toBe(true);
+    }
+  });
+
+  it("receipt words land on what appears on the receipt", () => {
+    for (const word of ["فاتورة", "فاتوره", "إيصال", "وصل", "receipt", "bill"]) {
+      const hits = findBySynonym(word);
+      expect(hits.some((e) => e.route === "/settings/receipt")).toBe(true);
+    }
+  });
+
+  it("discount, return and cashier words land on their screens", () => {
+    expect(findBySynonym("خصم").some((e) => e.route === "/settings/returns")).toBe(true);
+    expect(findBySynonym("discount").some((e) => e.route === "/settings/returns")).toBe(true);
+    expect(findBySynonym("مرتجع").some((e) => e.route === "/settings/returns")).toBe(true);
+    expect(findBySynonym("return").some((e) => e.route === "/settings/returns")).toBe(true);
+    expect(findBySynonym("refund").some((e) => e.route === "/settings/returns")).toBe(true);
+    expect(findBySynonym("كاشير").some((e) => e.route === "/settings/staff")).toBe(true);
+    expect(findBySynonym("PIN").some((e) => e.route === "/settings/staff")).toBe(true);
+    expect(findBySynonym("موظف").some((e) => e.route === "/settings/staff")).toBe(true);
+    expect(findBySynonym("فرع").some((e) => e.route === "/settings/shop")).toBe(true);
+    expect(findBySynonym("branch").some((e) => e.route === "/settings/shop")).toBe(true);
+  });
+
+  it("sizes and colours point at the product screen, not at settings", () => {
+    for (const word of ["مقاس", "مقاسات", "لون", "ألوان", "size", "colour", "color"]) {
+      const hits = findBySynonym(word);
+      expect(hits.length).toBeGreaterThan(0);
+      expect(hits.every((e) => e.route === "/cashier/products/new")).toBe(true);
+      expect(hits[0].helper).toContain("المقاسات تُضاف مع المنتج");
+    }
+  });
+
+  it("loyalty words land on returns with an honest helper — there is no loyalty screen", () => {
+    const hits = findBySynonym("نقاط");
+    expect(hits.some((e) => e.route === "/settings/returns")).toBe(true);
+    expect(findBySynonym("loyalty").length).toBeGreaterThan(0);
+  });
+
+  it("the plain-Arabic labels from the research are the entry labels", () => {
+    const labels = shopStaffSearchEntries.map((e) => e.label);
+    for (const label of [
+      "الضريبة في الفاتورة",
+      "ماذا يظهر في الفاتورة؟",
+      "المرتجع خلال كم يوم؟",
+      "ماذا يستطيع الكاشير أن يفعل؟",
+      "الرقم السري للكاشير",
+      "هل المخزون واحد لكل الفروع؟",
+      "كل كم جنيه/ريال يعطي نقطة؟",
+      "نبّهني قبل نفاد المقاس",
+      "العملة: جنيه مصري / ريال سعودي",
+    ]) {
+      expect(labels).toContain(label);
+    }
+  });
+});
