@@ -1985,7 +1985,7 @@ export default {
   "settings.catalog.options.resetAction": "Reset to defaults",
   "settings.catalog.options.builtIn": "Using the built-in lists",
   "settings.catalog.options.axes.title": "Variant axes",
-  "settings.catalog.options.axes.desc": "Every variant has three axes: size × colour × a third axis you name (such as length, fit or pack). The limit is 500 combinations per product — reduce the colours, sizes or third-axis values if you go over it.",
+  "settings.catalog.options.axes.desc": "Every variant has three axes: size × colour × a third axis you name (such as length, fit or pack). The hard ceiling is 500 combinations per product — you can lower it on the Variants & options page (default 100).",
   "settings.catalog.options.seasons.title": "Seasons",
   "settings.catalog.options.seasons.desc": "One entry per season (such as SS26) that the product form offers instead of free text — so the same season never appears spelled three ways.",
   "settings.catalog.options.seasons.empty": "No seasons yet — add the first one.",
