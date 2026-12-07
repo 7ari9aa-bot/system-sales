@@ -9,8 +9,7 @@ import {
   ShieldCheck,
   ShieldQuestion,
 } from "lucide-react";
-import { useT } from "@/lib/i18n";
-import { useI18n as useMarketingI18n } from "@/lib/marketing-i18n";
+import { useT, useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
 import { api } from "@/lib/api";
 import { authErrorText } from "@/lib/errorMessages";
@@ -31,7 +30,14 @@ const tx = (copy, locale) => copy[locale];
 
 export default function SecuritySettings() {
   const t = useT();
-  const { locale } = useMarketingI18n();
+  // The locale comes from the APP i18n provider, not the marketing one: the
+  // dashboard tree never mounts marketing's LanguageProvider (App.jsx mounts
+  // it only around the marketing and auth routes), so the marketing hook
+  // threw "useI18n must be used within LanguageProvider" and crashed this
+  // whole page on production (2026-12-07). The app hook's lang is the same
+  // "ar"/"en" the tx() copy table indexes, and it is what the rest of this
+  // page — and SignedInDevicesCard below — already read.
+  const { lang: locale } = useI18n();
   const { user, refreshUser, logout } = useAuth();
   const navigate = useNavigate();
   const [mfaOn, setMfaOn] = React.useState(Boolean(user?.mfa_enabled));
