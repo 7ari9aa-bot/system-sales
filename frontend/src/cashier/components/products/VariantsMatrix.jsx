@@ -5,6 +5,7 @@ import { Input } from "@/cashier/components/ui/input";
 import ColorSwatch from "@/cashier/components/ui-kit/ColorSwatch";
 import EmptyState from "@/cashier/components/ui-kit/EmptyState";
 import { colorHex } from "@/cashier/lib/uiConstants";
+import { MAX_VARIANTS_PER_PRODUCT } from "@/cashier/lib/productLimits";
 import { useContainerWide } from "@/cashier/hooks/use-is-wide";
 
 const AUTO_HINT = "يتولّد تلقائيًا عند الحفظ";
@@ -37,6 +38,7 @@ export default function VariantsMatrix(props) {
   const [isAddingCustom, setIsAddingCustom] = useState(false);
   const [customColor, setCustomColor] = useState("");
   const [customSize, setCustomSize] = useState("");
+  const [customThird, setCustomThird] = useState("");
 
   return (
     <VariantsMatrixBody
@@ -49,6 +51,8 @@ export default function VariantsMatrix(props) {
       setCustomColor={setCustomColor}
       customSize={customSize}
       setCustomSize={setCustomSize}
+      customThird={customThird}
+      setCustomThird={setCustomThird}
     />
   );
 }
@@ -62,6 +66,10 @@ export function VariantsMatrixBody({
   onGenerate,
   onGenerateBarcodes,
   defaultSell,
+  // The product's third-axis name (G12): the merchant names it in the
+  // picker (length, fit, pack). It arrives as a prop because a product can
+  // have a named axis before any generated row carries a third value.
+  thirdAxis = "",
   wide = false,
   wrapRef,
   isAddingCustom = false,
@@ -70,13 +78,20 @@ export function VariantsMatrixBody({
   setCustomColor,
   customSize = "",
   setCustomSize,
+  customThird = "",
+  setCustomThird,
 }) {
   const sizeSummary = computeSizeSummary(rows);
   // The third axis (G12): the column appears only when a row carries a
   // third value; its header is the merchant's axis name (length, fit...).
   const hasThird = rows.some((r) => String(r.third ?? "").trim());
   const thirdAxisName =
-    rows.find((r) => String(r.thirdAxis ?? "").trim())?.thirdAxis ?? "المحور الثالث";
+    String(thirdAxis ?? "").trim() ||
+    rows.find((r) => String(r.thirdAxis ?? "").trim())?.thirdAxis ||
+    "المحور الثالث";
+  // A custom combination needs a third value exactly when the product has
+  // a named third axis; without one the form stays colour × size.
+  const hasAxis = String(thirdAxis ?? "").trim() !== "";
 
   if (rows.length === 0) {
     return (
@@ -92,7 +107,9 @@ export function VariantsMatrixBody({
     <div ref={wrapRef} className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-1">
-          <p className="num text-xs font-semibold text-foreground">{rows.length} تركيبة متوفرة للموديل</p>
+          <p className="num text-xs font-semibold text-foreground">
+            {rows.length} تركيبة متوفرة للموديل · الحد {MAX_VARIANTS_PER_PRODUCT} تركيبة للمنتج الواحد
+          </p>
           {/* D22: one number drives the low-stock alert — this per-variant level,
               or the shop-wide default when it is 0. The replenishment suggestion
               sizes itself from the same number; there is no second threshold. */}
@@ -154,15 +171,28 @@ export function VariantsMatrixBody({
             onChange={(e) => setCustomSize(e.target.value)}
             className="h-8 w-28 text-xs bg-background"
           />
+          {hasAxis && (
+            <Input
+              placeholder={`قيمة ${thirdAxisName}`}
+              value={customThird}
+              onChange={(e) => setCustomThird(e.target.value)}
+              className="h-8 w-28 text-xs bg-background"
+            />
+          )}
           <Button
             type="button"
             size="sm"
             className="h-8 gap-1 text-xs"
-            disabled={!customColor.trim() || !customSize.trim()}
+            disabled={!customColor.trim() || !customSize.trim() || (hasAxis && !customThird.trim())}
             onClick={() => {
-              onAddRow?.({ color: customColor.trim(), size: customSize.trim() });
+              onAddRow?.(
+                hasAxis
+                  ? { color: customColor.trim(), size: customSize.trim(), third: customThird.trim() }
+                  : { color: customColor.trim(), size: customSize.trim() }
+              );
               setCustomColor("");
               setCustomSize("");
+              setCustomThird("");
               setIsAddingCustom(false);
             }}
           >
