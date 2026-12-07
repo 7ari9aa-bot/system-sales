@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import SettingsShell, { SettingCard, SettingRow } from "@/components/settings/SettingsShell";
 import useWorkspace from "./useWorkspace";
+import { SettingsNotice } from "@/components/settings/ui";
 
 /** What this workspace hands down to everything inside it.
  *
@@ -52,9 +53,7 @@ export default function WorkspaceDefaultsSection() {
   return (
     <SettingsShell title={t("workspace.defaults.title")} subtitle={t("workspace.defaults.desc")}>
       {error && (
-        <div role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-[12px] text-destructive">
-          {t("workspace.loadFailed")}
-        </div>
+        <SettingsNotice tone="error">{t("workspace.loadFailed")}</SettingsNotice>
       )}
       <SettingCard title={t("workspace.defaults.inherited")} desc={t("workspace.defaults.inherited.desc")}>
         {INHERITED.map((item, index) => {

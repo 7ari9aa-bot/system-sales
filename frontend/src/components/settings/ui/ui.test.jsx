@@ -236,6 +236,13 @@ describe("SettingsInputs", () => {
     );
     expect(html).toContain("Choose…");
   });
+
+  test("a select carries its testid on the trigger", () => {
+    const html = render(
+      <SettingsSelect value="retail" onValueChange={() => {}} options={["retail"]} testId="pick-one" />
+    );
+    expect(html).toContain('data-testid="pick-one"');
+  });
 });
 
 describe("EmptyState", () => {
