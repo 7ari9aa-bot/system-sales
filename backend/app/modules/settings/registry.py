@@ -2707,6 +2707,79 @@ _reg(
         description_en="Send push notifications to browser and mobile.",
     )
 )
+_reg(
+    SettingDef(
+        key="notifications.sound.whatsapp",
+        page="notification-channels",
+        domain="notifications",
+        type=SettingType.STRING,
+        default="whatsapp-bubble",
+        scopes=(Scope.TENANT, Scope.USER),
+        max_length=64,
+        label_ar="صوت إشعارات واتساب",
+        label_en="WhatsApp notification sound",
+        description_ar="النغمة التي تُشغَّل عند وصول رسالة واتساب جديدة.",
+        description_en="The tone played when a new WhatsApp message arrives.",
+    )
+)
+_reg(
+    SettingDef(
+        key="notifications.sound.messenger",
+        page="notification-channels",
+        domain="notifications",
+        type=SettingType.STRING,
+        default="messenger-ding",
+        scopes=(Scope.TENANT, Scope.USER),
+        max_length=64,
+        label_ar="صوت إشعارات ماسنجر",
+        label_en="Messenger notification sound",
+        description_ar="النغمة التي تُشغَّل عند وصول رسالة ماسنجر جديدة.",
+        description_en="The tone played when a new Messenger message arrives.",
+    )
+)
+_reg(
+    SettingDef(
+        key="notifications.sound.instagram",
+        page="notification-channels",
+        domain="notifications",
+        type=SettingType.STRING,
+        default="instagram-ping",
+        scopes=(Scope.TENANT, Scope.USER),
+        max_length=64,
+        label_ar="صوت إشعارات إنستغرام",
+        label_en="Instagram notification sound",
+        description_ar="النغمة التي تُشغَّل عند وصول رسالة إنستغرام جديدة.",
+        description_en="The tone played when a new Instagram message arrives.",
+    )
+)
+_reg(
+    SettingDef(
+        key="notifications.sound.enabled",
+        page="notification-channels",
+        domain="notifications",
+        type=SettingType.BOOL,
+        default=True,
+        scopes=(Scope.TENANT, Scope.USER),
+        label_ar="تشغيل صوت الإشعارات",
+        label_en="Play notification sounds",
+        description_ar="تشغيل نغمة عند وصول إشعار جديد.",
+        description_en="Play a tone when a new notification arrives.",
+    )
+)
+_reg(
+    SettingDef(
+        key="notifications.sound.repeat_urgent",
+        page="notification-channels",
+        domain="notifications",
+        type=SettingType.BOOL,
+        default=False,
+        scopes=(Scope.TENANT, Scope.USER),
+        label_ar="تكرار صوت الإشعارات العاجلة",
+        label_en="Repeat sound for urgent notifications",
+        description_ar="إعادة تشغيل النغمة للإشعارات العاجلة حتى تُقرأ.",
+        description_en="Repeat the tone for urgent notifications until read.",
+    )
+)
 
 # ======================== NOTIFICATIONS (existing, continued) =============
 

@@ -1,5 +1,5 @@
 import React from "react";
-import { BellOff, Loader2, Mail, Smartphone, Sparkles } from "lucide-react";
+import { BellOff, Loader2, Mail, Smartphone, Sparkles, Volume2 } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import SettingsShell, { SettingCard, SettingRow } from "@/components/settings/SettingsShell";
@@ -7,6 +7,8 @@ import { SettingsNotice, SettingsTextInput } from "@/components/settings/ui";
 import { Switch } from "@/components/ui/switch";
 import { useSettings } from "@/components/settings/useSettings";
 import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
+import { useNotificationSounds } from "@/hooks/useNotificationSounds";
+import { SOUND_CHANNELS, SOUND_KEYS } from "@/lib/notificationSounds";
 
 /** The one notifications page: my channels and quiet hours, and the store's side, together.
  *
@@ -24,6 +26,13 @@ import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
  *
  * In-app is shown but not switchable. The bell row is the record of what happened;
  * turning it off would not stop the event, only the person's knowledge of it.
+ *
+ * Sounds are a personal preference too, on the same side: one tone per channel
+ * (WhatsApp / Messenger / Instagram), each channel's own default pre-selected,
+ * plus the shared quiet chime for events with no channel. Tapping a tone plays
+ * it in place and saves it at once — like the personal switches above, not
+ * through the store Save button. A preview is an explicit tap, so it plays
+ * even when the master switch is off: otherwise the choice could never be heard.
  */
 const CHANNEL_ICON = { in_app: BellOff, email: Mail, push: Smartphone };
 
@@ -77,6 +86,24 @@ export default function NotificationPreferences() {
   const store = useSettings({ domain: "notifications" });
   const { canWrite } = useSettingsAccess();
   const mayWrite = canWrite !== false;
+  const sounds = useNotificationSounds();
+
+  /** One sound key, saved at once — the personal pattern, not the store Save button. */
+  async function saveSoundChoice(key, value) {
+    setError("");
+    setNotice("");
+    const ok = await sounds.saveSound(key, value);
+    if (ok) setNotice(t("notif.saved"));
+    else setError(t("notif.sound.saveFailed"));
+  }
+
+  /** Tap a tone: hear it now, and make it the channel's tone (unless it already is). */
+  function chooseTone(channel, tone) {
+    sounds.preview(tone.id);
+    if (sounds.prefs[channel] !== tone.id) {
+      void saveSoundChoice(SOUND_KEYS[channel], tone.id);
+    }
+  }
 
   React.useEffect(() => {
     let alive = true;
@@ -228,6 +255,94 @@ export default function NotificationPreferences() {
                 width="sm"
               />
             </SettingRow>
+          </SettingCard>
+
+          <SettingCard title={t("notif.sound.title")} desc={t("notif.sound.desc")}>
+            <SettingRow label={t("notif.sound.enabled")} desc={t("notif.sound.enabled.desc")}>
+              <Switch
+                aria-label={t("notif.sound.enabled")}
+                data-testid="notif-sound-enabled"
+                checked={sounds.prefs.enabled}
+                disabled={sounds.loading || sounds.saving}
+                onCheckedChange={(value) => void saveSoundChoice(SOUND_KEYS.enabled, value)}
+              />
+            </SettingRow>
+            <SettingRow label={t("notif.sound.repeat")} desc={t("notif.sound.repeat.desc")} last>
+              <Switch
+                aria-label={t("notif.sound.repeat")}
+                data-testid="notif-sound-repeat_urgent"
+                checked={sounds.prefs.repeatUrgent}
+                disabled={sounds.loading || sounds.saving}
+                onCheckedChange={(value) => void saveSoundChoice(SOUND_KEYS.repeatUrgent, value)}
+              />
+            </SettingRow>
+            {SOUND_CHANNELS.map((channel) => (
+              <div key={channel} className="border-t border-[var(--st-border)] pt-3">
+                <div className="text-[13px] font-medium leading-5 text-[var(--st-text)]">
+                  {t(`notif.sound.channel.${channel}`)}
+                </div>
+                <div role="radiogroup" aria-label={t(`notif.sound.channel.${channel}`)} className="mt-1">
+                  {(sounds.tonesByChannel[channel] || []).map((tone) => {
+                    const selected = sounds.prefs[channel] === tone.id;
+                    return (
+                      <button
+                        key={tone.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        aria-label={(isAr ? tone.name_ar : tone.name_en) || tone.id}
+                        data-testid={`notif-sound-${channel}-${tone.id}`}
+                        disabled={sounds.loading || sounds.saving}
+                        onClick={() => chooseTone(channel, tone)}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left hover:bg-surface disabled:opacity-50"
+                      >
+                        <Volume2 className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        <span className="min-w-0 flex-1 text-[13px] leading-5">
+                          {(isAr ? tone.name_ar : tone.name_en) || tone.id}
+                          {tone.default && (
+                            <span className="text-muted-foreground">
+                              {" ★ "}
+                              {t("notif.sound.isDefault", { channel: t(`notif.sound.channel.${channel}`) })}
+                            </span>
+                          )}
+                        </span>
+                        <span
+                          className={
+                            selected
+                              ? "h-2 w-2 shrink-0 rounded-full bg-primary"
+                              : "h-2 w-2 shrink-0 rounded-full border border-muted-foreground/40"
+                          }
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+            <div className="border-t border-[var(--st-border)] pt-3">
+              <div className="text-[13px] font-medium leading-5 text-[var(--st-text)]">
+                {t("notif.sound.channel.shared")}
+              </div>
+              <div className="mt-0.5 text-[12px] leading-relaxed text-[var(--st-text-muted)]">
+                {t("notif.sound.shared.desc")}
+              </div>
+              {(sounds.tonesByChannel.shared || []).map((tone) => (
+                <button
+                  key={tone.id}
+                  type="button"
+                  aria-label={(isAr ? tone.name_ar : tone.name_en) || tone.id}
+                  data-testid={`notif-sound-shared-${tone.id}`}
+                  disabled={sounds.loading || sounds.saving}
+                  onClick={() => sounds.preview(tone.id)}
+                  className="mt-1 flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left hover:bg-surface disabled:opacity-50"
+                >
+                  <Volume2 className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 flex-1 text-[13px] leading-5">
+                    {(isAr ? tone.name_ar : tone.name_en) || tone.id}
+                  </span>
+                </button>
+              ))}
+            </div>
           </SettingCard>
         </div>
 

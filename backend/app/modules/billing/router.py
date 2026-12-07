@@ -5,7 +5,7 @@ with a `/notifications` prefix that duplicated the live user-facing routes in
 `modules/notifications/router.py`. It was never mounted (main.py imports only
 `billing_router` and `webhooks_router` from this module), so it was unreachable
 dead code that would have shadowed the notifications centre the moment anyone
-did mount it. `platform.service.NotificationService.queue` still exists for a
+did mount it. `platform.service.NotificationQueue.queue` still exists for a
 future outbound-delivery surface.
 """
 

@@ -277,7 +277,12 @@ async def _raise_budget_alerts(
             owner_id,
             kind="ai_budget_threshold",
             title="AI budget threshold reached",
+            title_ar="اقترب استهلاك الذكاء الاصطناعي من الحد الشهري",
             body=(f"AI spend has reached {ratio:.0f}% of the monthly cap ({committed} of {cap})."),
+            body_ar=(
+                f"وصل استهلاك الذكاء الاصطناعي إلى {ratio:.0f}% من الحد الشهري "
+                f"({committed} من {cap}). راجع الاستهلاك قبل توقف المساعد."
+            ),
             payload={
                 "threshold": threshold,
                 "ratio": str(ratio.quantize(Decimal("0.01"))),
@@ -315,10 +320,16 @@ async def _raise_soft_cap_alert(
             owner_id,
             kind="ai_budget_soft_cap",
             title="AI usage warning — renewal needed soon",
+            title_ar="تحذير استهلاك الذكاء الاصطناعي — جدّد قريباً",
             body=(
                 "AI usage has reached the warning limit "
                 f"({committed} of {soft_cap}). Please renew or upgrade your "
                 "subscription to keep the assistant running."
+            ),
+            body_ar=(
+                "وصل استهلاك الذكاء الاصطناعي إلى حد التحذير "
+                f"({committed} من {soft_cap}). جدّد اشتراكك أو رقِّه "
+                "حتى يستمر المساعد في العمل."
             ),
             action_url="/settings/usage",
             payload={

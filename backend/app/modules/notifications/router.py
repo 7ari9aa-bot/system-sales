@@ -118,6 +118,72 @@ async def mark_many_read(body: MarkReadRequest, ctx: TenantCtxDep) -> schemas.Ma
     return schemas.MarkReadResult(marked=count)
 
 
+# --------------------------------------------------------------------------
+# Push device tokens (gap 5).
+#
+# The table does not exist yet — registering a token answers 503 with the
+# migration that is missing, instead of pretending the device was
+# registered. The delivery worker resolves tokens through the same module
+# and skips the send while storage is absent. No migration is written in
+# this round (see push_tokens.PUSH_TOKENS_MIGRATION_SPEC).
+# --------------------------------------------------------------------------
+
+
+@router.post(
+    "/push-tokens",
+    summary="Register this device for push notifications",
+    status_code=201,
+    response_model=schemas.PushTokenRegistered,
+)
+async def register_push_token(
+    body: schemas.PushTokenRegister, ctx: TenantCtxDep
+) -> schemas.PushTokenRegistered:
+    from fastapi import HTTPException
+
+    from app.modules.notifications.push_tokens import (
+        PushTokenStorageUnavailable,
+    )
+    from app.modules.notifications.push_tokens import (
+        register_push_token as _register,
+    )
+
+    try:
+        registered = await _register(
+            ctx.session,
+            ctx.tenant_id,
+            ctx.user.id,
+            token=body.token,
+            platform=body.platform,
+        )
+    except PushTokenStorageUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return schemas.PushTokenRegistered(**registered)
+
+
+@router.delete(
+    "/push-tokens",
+    summary="Stop sending push notifications to one device",
+    response_model=schemas.PushTokenRemoved,
+)
+async def delete_push_token(
+    body: schemas.PushTokenDelete, ctx: TenantCtxDep
+) -> schemas.PushTokenRemoved:
+    from fastapi import HTTPException
+
+    from app.modules.notifications.push_tokens import (
+        PushTokenStorageUnavailable,
+    )
+    from app.modules.notifications.push_tokens import (
+        unregister_push_token as _unregister,
+    )
+
+    try:
+        removed = await _unregister(ctx.session, ctx.tenant_id, ctx.user.id, token=body.token)
+    except PushTokenStorageUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return schemas.PushTokenRemoved(removed=removed)
+
+
 @router.post(
     "/mark-all-read",
     summary="Mark all notifications as read",

@@ -137,9 +137,14 @@ async def request_human_takeover(
             owner_id,
             kind="ai_handover",
             title="Human handover needed",
+            title_ar="محادثة تحتاج رداً بشرياً",
             body=(
                 f"The AI handed conversation {conversation_id} to the team "
                 f"(reason: {reason}). It is waiting for a human reply."
+            ),
+            body_ar=(
+                "سلّم المساعد الذكي محادثة إلى الفريق"
+                f" (السبب: {reason}). المحادثة بانتظار رد بشري — افتحها ورد الآن."
             ),
             payload={
                 "conversation_id": str(conversation_id),

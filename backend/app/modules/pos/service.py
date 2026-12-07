@@ -84,6 +84,40 @@ def _float_amount(value: object, field: str) -> Decimal:
     return amount
 
 
+def return_notification_copy(
+    *,
+    kind: str,
+    order_number: str,
+    amount_ar: str,
+    item_count: int | None = None,
+) -> tuple[str, str, str, str]:
+    """(title, title_ar, body, body_ar) for a return event, plain shop Arabic.
+
+    Pure string work — no imports, no DB — so the copy is unit-tested
+    without a till. ``amount_ar`` arrives pre-formatted (``150.00 ج.م``);
+    the caller formats it with ``notifications.format_money_ar``. The till
+    records the return at once, so ``return_requested`` says the return
+    happened and what still needs doing (confirming a card/wallet reversal);
+    ``return_approved`` is the cashier's confirmation of that reversal.
+    """
+    count_part = f" عدد البنود: {item_count}." if item_count else ""
+    if kind == "return_approved":
+        return (
+            f"Return approved for order {order_number}",
+            f"تمت الموافقة على مرتجع الطلب {order_number}",
+            f"The return for order {order_number} was approved ({amount_ar}).",
+            f"تمت الموافقة على مرتجع الطلب {order_number} بقيمة {amount_ar}."
+            f" تم تأكيد رد المبلغ للعميل.{count_part}",
+        )
+    return (
+        f"Return recorded for order {order_number}",
+        f"تم تسجيل مرتجع للطلب {order_number}",
+        f"A return was recorded for order {order_number} ({amount_ar}).",
+        f"تم إرجاع الطلب {order_number} بقيمة {amount_ar}."
+        f" راجع كشف المرتجعات للتأكد من رد المبلغ.{count_part}",
+    )
+
+
 class PosService(PosReceiptReads):
     """All POS rules; static methods taking (session, tenant_id), flush-only."""
 
@@ -3955,6 +3989,38 @@ class PosService(PosReceiptReads):
             },
             producer="pos",
         )
+        # Gap 7: a return at the till rings the owners' + managers' bell, in
+        # plain Arabic, with the amount. The row goes through notify_roles so
+        # dedup, quiet hours and digest mode apply like everywhere else.
+        from app.modules.notifications.service import (
+            NotificationService,
+            format_money_ar,
+        )
+
+        _rt, _rt_ar, _rb, _rb_ar = return_notification_copy(
+            kind="return_requested",
+            order_number=order.number,
+            amount_ar=format_money_ar(refund_total, order.currency),
+            item_count=len(lines),
+        )
+        await NotificationService.notify_roles(
+            session,
+            tenant_id,
+            roles=("owner", "manager"),
+            kind="return_requested",
+            title=_rt,
+            title_ar=_rt_ar,
+            body=_rb,
+            body_ar=_rb_ar,
+            payload={
+                "order_id": str(order_id),
+                "number": order.number,
+                "receipt_id": str(return_receipt.id),
+                "amount": str(refund_total),
+                "currency": order.currency,
+            },
+            dedup_key=f"return_requested:{return_receipt.id}",
+        )
         return {
             "receipt_id": return_receipt.id,
             "receipt_number": return_receipt.number,
@@ -4949,6 +5015,37 @@ class PosService(PosReceiptReads):
         await session.flush()
         await OrderService.apply_refunded_payment_states(session, tenant_id, order, [payment.id])
         await session.flush()
+        # Gap 7: the pending refund is now confirmed — the return is approved.
+        # Owners + managers hear it, in plain Arabic, with the amount.
+        from app.modules.notifications.service import (
+            NotificationService,
+            format_money_ar,
+        )
+
+        _rt, _rt_ar, _rb, _rb_ar = return_notification_copy(
+            kind="return_approved",
+            order_number=order.number,
+            amount_ar=format_money_ar(row.amount, order.currency),
+        )
+        await NotificationService.notify_roles(
+            session,
+            tenant_id,
+            roles=("owner", "manager"),
+            kind="return_approved",
+            title=_rt,
+            title_ar=_rt_ar,
+            body=_rb,
+            body_ar=_rb_ar,
+            payload={
+                "order_id": str(order.id),
+                "number": order.number,
+                "refund_id": str(row.id),
+                "amount": str(row.amount),
+                "currency": order.currency,
+                "method": str(payment.method),
+            },
+            dedup_key=f"return_approved:{row.id}",
+        )
         return {
             "refund_id": str(row.id),
             "order_id": str(order.id),

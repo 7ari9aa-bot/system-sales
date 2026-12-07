@@ -39,7 +39,9 @@ class EmailProvider(Protocol):
 class PushProvider(Protocol):
     """Boundary for sending a push notification."""
 
-    async def send(self, *, token: str, title: str, body: str) -> None: ...
+    async def send(
+        self, *, token: str, title: str, body: str, sound: str | None = None
+    ) -> None: ...
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -102,61 +104,139 @@ class FakeEmailProvider:
 
 @dataclass
 class FakePushProvider:
-    """In-memory push provider for tests.  Records every send."""
+    """In-memory push provider for tests. Records every send."""
 
-    sent: list[dict[str, str]] = field(default_factory=list)
+    sent: list[dict[str, str | None]] = field(default_factory=list)
 
-    async def send(self, *, token: str, title: str, body: str) -> None:
-        self.sent.append({"token": token, "title": title, "body": body})
+    async def send(self, *, token: str, title: str, body: str, sound: str | None = None) -> None:
+        self.sent.append({"token": token, "title": title, "body": body, "sound": sound})
 
 
 # ──────────────────────────────────────────────────────────────────────
-# FCM push adapter (production)
+# FCM push adapter (production) — HTTP v1, NOT the legacy API.
 # ──────────────────────────────────────────────────────────────────────
+#
+# VERDICT (gap 5, checked 2026-12-07): the legacy FCM HTTP API
+# (``POST https://fcm.googleapis.com/fcm/send`` with a server key) is DEAD.
+# Google deprecated it 20 June 2023, began shutting it down 22 July 2024,
+# and the endpoint now answers 404 (verified by a live check 21 Oct 2026).
+# The old adapter could never have delivered a push even with a token.
+# The replacement is the FCM HTTP v1 API — ``POST
+# https://fcm.googleapis.com/v1/projects/{project_id}/messages:send`` —
+# authorized with a short-lived OAuth 2.0 access token minted from a
+# Firebase service-account key (JSON), never with a server key.
+#
+# What the operator must provide (server-side env, same pattern as Resend):
+# ``FCM_PROJECT_ID`` + ``FCM_SERVICE_ACCOUNT_JSON`` (the JSON key file's
+# contents). Until both are set the provider is a no-op, exactly like the
+# Resend adapter when email is unconfigured. The legacy ``FCM_SERVER_KEY``
+# setting is kept as a config field for backwards compatibility but is no
+# longer read by this adapter — a server key cannot authorize anything
+# since the shutdown.
 
-_FCM_URL = "https://fcm.googleapis.com/fcm/send"
+_FCM_V1_URL = "https://fcm.googleapis.com/v1/projects/{project_id}/messages:send"
+_FCM_TOKEN_URL = "https://oauth2.googleapis.com/token"
+_FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
 
 
 class FCMPushProvider:
-    """Minimal Firebase Cloud Messaging adapter for push notifications.
+    """Firebase Cloud Messaging adapter over the HTTP v1 API.
 
-    Mirrors the shape of ``ResendEmailProvider``: no real API key is stored in
-    the class; the server key comes from ``settings.fcm_server_key`` at call
-    time.  When FCM is not configured the call is a no-op so the worker can
-    still drain the outbox without errors.
+    No credential lives in the class: the project id and the service-account
+    JSON come from settings at call time. The OAuth access token is minted
+    from the service account (RS256 JWT, ``google-auth``-free — PyJWT only)
+    and cached in-memory until shortly before it expires. A
+    ``token_factory`` may be injected (tests, or a deployment that mints
+    tokens elsewhere); when given, the service-account JSON is never read.
     """
 
-    def __init__(self, client_factory: type[httpx.AsyncClient] | None = None) -> None:
+    def __init__(
+        self,
+        client_factory: type[httpx.AsyncClient] | None = None,
+        token_factory: Any | None = None,
+    ) -> None:
         self._client_factory = client_factory or httpx.AsyncClient
+        self._token_factory = token_factory
+        self._cached_token: str | None = None
+        self._cached_token_expires_at: float = 0.0
 
-    async def send(self, *, token: str, title: str, body: str) -> None:
+    async def send(self, *, token: str, title: str, body: str, sound: str | None = None) -> None:
         from app.core.config import get_settings
 
         settings = get_settings()
-        if not settings.fcm_server_key.strip():
+        if not settings.fcm_configured:
             logger.debug("fcm.not_configured — skipping push to %s", token)
             return
-        payload: dict[str, Any] = {
-            "to": token,
+        access_token = await self._access_token(settings)
+        message: dict[str, Any] = {
+            "token": token,
             "notification": {"title": title, "body": body},
         }
+        if sound:
+            # The tone rides in data so the client (web service worker or
+            # app) can play the channel's sound on arrival; v1 has no
+            # cross-platform "sound" field, so data is the portable slot.
+            message["data"] = {"sound": sound}
         try:
             async with self._client_factory(timeout=httpx.Timeout(10.0, connect=3.0)) as client:
                 response = await client.post(
-                    _FCM_URL,
+                    _FCM_V1_URL.format(project_id=settings.fcm_project_id),
                     headers={
-                        "Authorization": f"key={settings.fcm_server_key}",
+                        "Authorization": f"Bearer {access_token}",
                         "Content-Type": "application/json",
                     },
-                    json=payload,
+                    json={"message": message},
                 )
         except httpx.HTTPError as exc:
             raise RuntimeError("fcm network error") from exc
         if not response.is_success:
             raise RuntimeError(f"fcm rejected delivery (http {response.status_code})")
 
+    async def _access_token(self, settings: Any) -> str:
+        """A live OAuth access token, minted or injected."""
+        import time as _time
 
-# ──────────────────────────────────────────────────────────────────────
-# Fake push provider (tests) — kept after FCM so the import order in tests
-# that reference both is stable.
-# ──────────────────────────────────────────────────────────────────────
+        if self._token_factory is not None:
+            return await self._token_factory()
+        if self._cached_token and _time.time() < self._cached_token_expires_at - 60:
+            return self._cached_token
+        import json as _json
+
+        import jwt
+
+        try:
+            account = _json.loads(settings.fcm_service_account_json)
+            private_key = account["private_key"]
+            client_email = account["client_email"]
+        except (ValueError, KeyError, TypeError) as exc:
+            raise RuntimeError("fcm service-account JSON is not usable") from exc
+        now = int(_time.time())
+        claims = {
+            "iss": client_email,
+            "sub": client_email,
+            "aud": _FCM_TOKEN_URL,
+            "scope": _FCM_SCOPE,
+            "iat": now,
+            "exp": now + 3600,
+        }
+        assertion = jwt.encode(claims, private_key, algorithm="RS256")
+        try:
+            async with self._client_factory(timeout=httpx.Timeout(10.0, connect=3.0)) as client:
+                response = await client.post(
+                    _FCM_TOKEN_URL,
+                    data={
+                        "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+                        "assertion": assertion,
+                    },
+                )
+        except httpx.HTTPError as exc:
+            raise RuntimeError("fcm token network error") from exc
+        if not response.is_success:
+            raise RuntimeError(f"fcm token exchange rejected (http {response.status_code})")
+        data = response.json()
+        token = data.get("access_token")
+        if not token:
+            raise RuntimeError("fcm token exchange returned no access_token")
+        self._cached_token = token
+        self._cached_token_expires_at = now + int(data.get("expires_in", 3600))
+        return token

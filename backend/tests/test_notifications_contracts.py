@@ -204,10 +204,12 @@ def test_every_notification_route_has_a_typed_response() -> None:
     """The bell's counts were ``dict``\\ s: an anonymous body on the wire."""
     document = _document()
     mounted = _mounted_for(NOTIFICATIONS_MODULE)
-    # Nine, not seven: the caller's own notification preferences (GET and PUT
+    # Eleven, not nine: the caller's own notification preferences (GET and PUT
     # /users/me/notification-preferences) are served by this module and answer with
-    # NotificationPreferencesOut, so they belong inside the same typed-response fence.
-    assert len(mounted) == 9, f"expected the nine notification routes, got {mounted}"
+    # NotificationPreferencesOut, so they belong inside the same typed-response fence —
+    # and so do the two push-token routes (POST/DELETE /notifications/push-tokens),
+    # which answer with PushTokenRegistered / PushTokenRemoved.
+    assert len(mounted) == 11, f"expected the eleven notification routes, got {mounted}"
 
     untyped = sorted(
         f"{method} {path} ({endpoint})"
@@ -388,7 +390,8 @@ def test_the_notifications_surface_is_mounted_exactly_once() -> None:
                 seen.setdefault(f"{method} {path}", []).append(route.endpoint.__name__)
     duplicated = {key: names for key, names in seen.items() if len(names) > 1}
     assert not duplicated, f"two handlers claim the same route: {duplicated}"
-    assert len(seen) == 7, sorted(seen)
+    # Nine: the seven centre routes plus POST/DELETE /notifications/push-tokens.
+    assert len(seen) == 9, sorted(seen)
 
 
 def test_the_billing_module_no_longer_ships_a_second_notifications_router() -> None:

@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import UTC, datetime, time
+from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
@@ -14,6 +16,72 @@ from sqlalchemy.orm import load_only
 from app.core.errors import NotFoundError, ValidationError
 from app.modules.notifications import schemas
 from app.modules.notifications.models import Notification, NotificationPreference
+
+logger = logging.getLogger(__name__)
+
+#: Currency symbols for the Arabic copy: amounts always read with their unit.
+CURRENCY_AR: dict[str, str] = {
+    "EGP": "ج.م",
+    "SAR": "ر.س",
+    "USD": "دولار",
+    "AED": "د.إ",
+    "KWD": "د.ك",
+    "EUR": "يورو",
+}
+
+#: Inbound channel names as the shop owner reads them.
+CHANNEL_AR: dict[str, str] = {
+    "whatsapp": "واتساب",
+    "messenger": "ماسنجر",
+    "instagram": "إنستغرام",
+    "telegram": "تيليجرام",
+    "webchat": "الموقع",
+}
+
+#: Order milestones that ring the owner's bell, with the plain-Arabic label
+#: each one carries. There is no ``ready`` status in the order machine
+#: (pending → confirmed → processing → shipped → delivered → completed):
+#: ``processing`` is the milestone the brief calls "ready" — the order is
+#: being prepared — and it is labelled as preparation, not as a status code.
+ORDER_STATUS_AR: dict[str, str] = {
+    "confirmed": "تم تأكيد الطلب",
+    "processing": "الطلب قيد التجهيز",
+    "shipped": "تم شحن الطلب",
+    "delivered": "تم تسليم الطلب",
+}
+
+
+def format_money_ar(amount: object, currency: str | None) -> str:
+    """``450.00 ج.م`` — two decimals and the Arabic unit, never a bare number.
+
+    An unknown currency falls back to its code, so a new currency never
+    renders as a naked amount the owner has to guess the unit of.
+    """
+    value = Decimal(str(amount)).quantize(Decimal("0.01"))
+    unit = CURRENCY_AR.get((currency or "").upper(), (currency or "").upper() or "EGP")
+    return f"{value} {unit}"
+
+
+async def role_user_ids(
+    session: AsyncSession, tenant_id: uuid.UUID, roles: tuple[str, ...] = ("owner",)
+) -> list[uuid.UUID]:
+    """User ids holding any of ``roles`` in this tenant.
+
+    One query, raw SQL on purpose: the same shape every producer already
+    used, and it keeps identity's tables out of this module's imports.
+    """
+    rows = (
+        await session.execute(
+            text(
+                "SELECT tu.user_id FROM tenant_users tu "
+                "JOIN roles r ON r.id = tu.role_id "
+                "WHERE tu.tenant_id = :tid AND r.code = ANY(:codes)"
+            ),
+            {"tid": str(tenant_id), "codes": list(roles)},
+        )
+    ).scalars()
+    return list(rows)
+
 
 #: The columns a row is read back with. ``updated_at`` is deliberately NOT one
 #: of them (see ``mark_read``): a full-entity SELECT lists it, and a guard that
@@ -244,6 +312,8 @@ class NotificationService:
         action_url: str | None = None,
         payload: dict | None = None,
         dedup_key: str | None = None,
+        priority: str = "information",
+        sound: str | None = None,
     ) -> Notification:
         """Create a notification, or skip silently on duplicate dedup_key.
 
@@ -251,6 +321,15 @@ class NotificationService:
         client-writable create would let any user push a row into another user's
         inbox in the same tenant. Every producer is in-process — the AI gateway,
         break-glass, automation runs.
+
+        The in-app row is the record and always lands. Email/push are routed
+        here (see ``_route_external``), so EVERY producer — not just the ones
+        that remember to call ``dispatch`` — is gated by the workspace masters,
+        the person's channels, quiet hours and digest mode. A duplicate
+        dedup_key returns the existing row WITHOUT re-routing: a replayed
+        producer must not re-send the email. Routing is best-effort by
+        contract: a bell that fails must never fail the checkout, return or
+        handover that produced it, so a routing error is logged and swallowed.
         """
         if dedup_key:
             # Idempotent upsert: if a row with the same dedup_key already
@@ -301,7 +380,408 @@ class NotificationService:
             if existing is not None:
                 return existing
             raise
+        await NotificationService._route_external(
+            session,
+            tenant_id,
+            user_id,
+            kind=kind,
+            title=title,
+            title_ar=title_ar,
+            body=body,
+            body_ar=body_ar,
+            dedup_key=dedup_key,
+            priority=priority,
+            sound=sound,
+        )
         return notif
+
+    @staticmethod
+    async def notify_roles(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        *,
+        roles: tuple[str, ...] = ("owner",),
+        kind: str,
+        title: str | None = None,
+        title_ar: str | None = None,
+        body: str,
+        body_ar: str | None = None,
+        action_url: str | None = None,
+        payload: dict | None = None,
+        dedup_key: str | None = None,
+        priority: str = "information",
+    ) -> list[Notification]:
+        """One bell row per person holding any of ``roles``.
+
+        The shared recipient resolution for the new producers (returns,
+        refunds, new customers, member joins, automation): owners are the
+        base, managers join where the event concerns them (returns, refunds,
+        variance). Each row goes through ``create`` — dedup, Arabic copy and
+        the email/push/quiet/digest routing all apply per recipient.
+        """
+        created: list[Notification] = []
+        for user_id in await role_user_ids(session, tenant_id, roles):
+            created.append(
+                await NotificationService.create(
+                    session,
+                    tenant_id,
+                    user_id,
+                    kind=kind,
+                    title=title,
+                    title_ar=title_ar,
+                    body=body,
+                    body_ar=body_ar,
+                    action_url=action_url,
+                    payload=payload,
+                    dedup_key=dedup_key,
+                    priority=priority,
+                )
+            )
+        return created
+
+    @staticmethod
+    async def notify_new_message(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        *,
+        conversation_id: uuid.UUID,
+        channel: str,
+        customer_name: str | None,
+        preview: str | None,
+    ) -> Notification | None:
+        """Bell row for an inbound WhatsApp/Messenger/Instagram message.
+
+        Aggregated per conversation (§166: "40 updates → 1"): an unread row
+        for the same conversation is bumped — its count, preview and Arabic
+        body — instead of writing a second row. Once the owner reads it, the
+        next message starts a new row. The first message of a thread goes
+        through ``create`` (so email/push/quiet/digest apply); a bump only
+        rewrites the in-app row, it never re-stages an email.
+        """
+        from app.modules.notifications.push_tokens import resolve_push_sound
+
+        channel_ar = CHANNEL_AR.get(channel, channel)
+        name = (customer_name or "").strip() or "عميل"
+        snippet = (preview or "").strip()
+        if len(snippet) > 120:
+            snippet = snippet[:117] + "…"
+        owner_ids = await role_user_ids(session, tenant_id, ("owner",))
+        if not owner_ids:
+            return None
+        # Aggregate on the FIRST owner's thread row: every owner sees the same
+        # conversation, and the bump below is per owner anyway.
+        first_row: Notification | None = None
+        for user_id in owner_ids:
+            existing = (
+                await session.execute(
+                    select(Notification).where(
+                        Notification.tenant_id == tenant_id,
+                        Notification.user_id == user_id,
+                        Notification.kind == "new_message",
+                        Notification.read_at.is_(None),
+                        Notification.payload["conversation_id"].astext == str(conversation_id),
+                    )
+                )
+            ).scalar_one_or_none()
+            if existing is not None:
+                count = int((existing.payload or {}).get("count", 1)) + 1
+                existing.payload = {
+                    **(existing.payload or {}),
+                    "count": count,
+                    "preview": snippet,
+                    "customer_name": name,
+                    "channel": channel,
+                }
+                existing.body = (
+                    f"{count} new messages from {name} on {channel_ar}: {snippet}"
+                    if snippet
+                    else f"{count} new messages from {name} on {channel_ar}."
+                )
+                existing.body_ar = (
+                    f"{count} رسائل جديدة من {name} على {channel_ar}"
+                    + (f": {snippet}" if snippet else "")
+                    + ". افتح المحادثة للرد."
+                )
+                await session.flush()
+                if first_row is None:
+                    first_row = existing
+                continue
+            sound, _repeat = await resolve_push_sound(
+                session, tenant_id, channel=channel, user_id=user_id
+            )
+            # No dedup_key here on purpose: the unread-row lookup above is
+            # the aggregation guard. A static key would make ``create`` hand
+            # back the READ row on the next message and no new row would ever
+            # start after the owner reads the thread.
+            row = await NotificationService.create(
+                session,
+                tenant_id,
+                user_id,
+                kind="new_message",
+                title=f"New message on {channel_ar}",
+                title_ar=f"رسالة جديدة على {channel_ar}",
+                body=(
+                    f"New message from {name} on {channel_ar}: {snippet}"
+                    if snippet
+                    else f"New message from {name} on {channel_ar}."
+                ),
+                body_ar=(
+                    f"رسالة جديدة من {name} على {channel_ar}"
+                    + (f": {snippet}" if snippet else "")
+                    + ". افتح المحادثة للرد."
+                ),
+                action_url=f"/inbox?conversation={conversation_id}",
+                payload={
+                    "conversation_id": str(conversation_id),
+                    "channel": channel,
+                    "customer_name": name,
+                    "count": 1,
+                    "preview": snippet,
+                },
+                sound=sound,
+            )
+            if first_row is None:
+                first_row = row
+        return first_row
+
+    @staticmethod
+    async def _route_external(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        user_id: uuid.UUID,
+        *,
+        kind: str,
+        title: str | None,
+        title_ar: str | None,
+        body: str,
+        body_ar: str | None,
+        dedup_key: str | None,
+        priority: str,
+        sound: str | None,
+    ) -> None:
+        """Fan a fresh in-app row out to email/push — or hold it in a digest.
+
+        Gap 4, fixed where it belongs: inside ``create``, so the nine live
+        producers (and every new one) are gated the same way without each
+        remembering to call ``dispatch``.
+
+        * Both gates must be open per channel: the workspace master
+          (``notifications.email_enabled`` / ``notifications.push_enabled``)
+          AND the person's own switch (defaults: email on, push off).
+        * Quiet hours (the person's window, else the workspace's) and a
+          non-``realtime`` digest mode HOLD external delivery: the row goes
+          into ``notification_digests`` (one pending group per kind) instead
+          of staging an email/push now. ``send_due_digests`` delivers it
+          later. ``critical`` priority bypasses the hold.
+        * The in-app row already landed — the bell is the silent record, the
+          hold is about waking the owner, not about losing the event.
+
+        Best-effort: any failure here is logged and swallowed. A settings
+        read must never roll back the sale, return or handover that produced
+        the notification.
+        """
+        from app.core.settings_read import resolve_settings
+        from app.modules.notifications.digest import NotificationAggregator
+
+        try:
+            channels = await resolve_settings(
+                session,
+                tenant_id,
+                [
+                    "notifications.email_enabled",
+                    "notifications.push_enabled",
+                    "notifications.digest_mode",
+                    "notifications.quiet_hours_start",
+                    "notifications.quiet_hours_end",
+                ],
+            )
+            pref = await NotificationPreferencesService.read(session, tenant_id, user_id)
+            person_email = True if pref is None else pref.email_enabled
+            person_push = False if pref is None else pref.push_enabled
+            want_email = bool(channels["notifications.email_enabled"]) and person_email
+            want_push = bool(channels["notifications.push_enabled"]) and person_push
+            if not want_email and not want_push:
+                return
+
+            quiet = False
+            if pref is not None and pref.quiet_start is not None and pref.quiet_end is not None:
+                local_now = await person_local_time(session, tenant_id, user_id)
+                quiet = NotificationAggregator._in_quiet_hours(pref, now_time=local_now)
+            if not quiet:
+                quiet = await NotificationAggregator._tenant_quiet_hours_active(session, tenant_id)
+            digest_mode = channels["notifications.digest_mode"] or "realtime"
+            if priority != "critical" and (quiet or digest_mode != "realtime"):
+                await NotificationAggregator.add_to_digest(
+                    session,
+                    tenant_id,
+                    user_id,
+                    dedupe_key=f"digest:{kind}",
+                    payload={
+                        "kind": kind,
+                        "title": title,
+                        "title_ar": title_ar,
+                        "body": body,
+                        "body_ar": body_ar,
+                    },
+                    channels={"email": want_email, "push": want_push, "in_app": True},
+                )
+                from app.core.metrics import increment as _increment
+
+                await _increment(
+                    "notification_delivery_total",
+                    value=1,
+                    strict=False,
+                    outcome="held",
+                )
+                return
+
+            display_title = title_ar or title or kind
+            display_body = body_ar or body
+            outcome = "delivered"
+            if want_email:
+                await NotificationService._send_email(
+                    session, tenant_id, user_id, title=display_title, body=display_body
+                )
+                outcome = "delivered"
+            if want_push:
+                await NotificationService._send_push(
+                    session,
+                    tenant_id,
+                    user_id,
+                    title=display_title,
+                    body=display_body,
+                    sound=sound,
+                )
+                outcome = "delivered"
+            from app.core.metrics import increment
+
+            await increment(
+                "notification_delivery_total",
+                value=1,
+                strict=False,
+                outcome=outcome,
+            )
+        except Exception:  # noqa: BLE001 — the bell is best-effort by contract
+            logger.warning(
+                "notification.route_external_failed kind=%s user=%s",
+                kind,
+                user_id,
+                exc_info=True,
+            )
+
+    @staticmethod
+    async def send_due_digests(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        *,
+        force: bool = False,
+        now: datetime | None = None,
+    ) -> dict[str, int]:
+        """Deliver pending digest groups whose window has passed (gap 13).
+
+        Due means: ``force`` (the scheduler's hourly sweep passes it when the
+        window has elapsed — age is checked below instead), or the mode's age
+        — hourly groups older than an hour, daily groups older than a day —
+        or, in ``realtime`` mode, any group (it can only be a quiet-hours
+        hold whose window has ended). Quiet hours are NEVER overridden:
+        a group whose owner is quiet right now is counted in
+        ``skipped_quiet`` and stays pending. One email (and one push, when
+        wanted) per group, summarising its count; the group is then marked
+        delivered. The individual in-app rows already exist — the digest
+        delivers the external nudge, it does not re-create them.
+        """
+        from datetime import timedelta as _timedelta
+
+        from app.core.settings_read import resolve_setting, resolve_settings
+        from app.modules.notifications.digest import (
+            NotificationAggregator,
+            NotificationDigest,
+        )
+
+        moment = now or datetime.now(UTC)
+        mode = await resolve_setting(session, tenant_id, "notifications.digest_mode")
+        mode = mode or "realtime"
+        pending = list(
+            (
+                await session.execute(
+                    select(NotificationDigest).where(
+                        NotificationDigest.tenant_id == tenant_id,
+                        NotificationDigest.status == "pending",
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        if not pending:
+            return {"sent": 0, "skipped_quiet": 0, "pending": 0}
+        masters = await resolve_settings(
+            session,
+            tenant_id,
+            ["notifications.email_enabled", "notifications.push_enabled"],
+        )
+        sent = 0
+        skipped_quiet = 0
+        for digest in pending:
+            pref = await NotificationPreferencesService.read(session, tenant_id, digest.user_id)
+            quiet = False
+            if pref is not None and pref.quiet_start is not None and pref.quiet_end is not None:
+                local_now = await person_local_time(session, tenant_id, digest.user_id)
+                quiet = NotificationAggregator._in_quiet_hours(pref, now_time=local_now)
+            if not quiet:
+                quiet = await NotificationAggregator._tenant_quiet_hours_active(session, tenant_id)
+            if quiet:
+                skipped_quiet += 1
+                continue
+            age = moment - (digest.last_at or digest.created_at or moment)
+            if not force:
+                if mode == "hourly" and age < _timedelta(hours=1):
+                    continue
+                if mode == "daily" and age < _timedelta(days=1):
+                    continue
+            channels = digest.channels or {}
+            person_email = True if pref is None else pref.email_enabled
+            person_push = False if pref is None else pref.push_enabled
+            want_email = (
+                bool(channels.get("email"))
+                and bool(masters["notifications.email_enabled"])
+                and person_email
+            )
+            want_push = (
+                bool(channels.get("push"))
+                and bool(masters["notifications.push_enabled"])
+                and person_push
+            )
+            if not want_email and not want_push:
+                digest.status = "delivered"
+                await session.flush()
+                continue
+            payload = digest.latest_payload or {}
+            kind = payload.get("kind") or digest.dedupe_key.replace("digest:", "", 1)
+            count = digest.count or 1
+            title = payload.get("title_ar") or payload.get("title") or kind
+            summary_ar = f"لديك {count} إشعارات جديدة: {title}."
+            summary_en = f"You have {count} new notifications: {title}."
+            if want_email:
+                await NotificationService._send_email(
+                    session,
+                    tenant_id,
+                    digest.user_id,
+                    title=title,
+                    body=f"{summary_ar}\n{summary_en}",
+                )
+            if want_push:
+                await NotificationService._send_push(
+                    session,
+                    tenant_id,
+                    digest.user_id,
+                    title=title,
+                    body=summary_ar,
+                )
+            digest.status = "delivered"
+            await session.flush()
+            sent += 1
+        return {"sent": sent, "skipped_quiet": skipped_quiet, "pending": len(pending)}
 
     @staticmethod
     async def list_for_user(
@@ -474,81 +954,40 @@ class NotificationService:
         kind: str,
         body: str,
         title: str | None = None,
+        title_ar: str | None = None,
+        body_ar: str | None = None,
         action_url: str | None = None,
         payload: dict | None = None,
         dedup_key: str | None = None,
+        priority: str = "information",
+        sound: str | None = None,
     ) -> Notification:
         """Create an in-app notification and fan out to email/push channels.
 
-        Email delivery is gated by ``notifications.email_enabled`` (default
-        False); push by ``notifications.push_enabled`` (default False).
-        The in-app bell always receives the row — only the external
-        channels are conditional.  The settings are read via
-        ``app.core.settings_read`` (no import cycle with settings).
+        Kept for the callers that already use it (and its tests). The gating
+        now lives in ``create`` — ``dispatch`` is a thin wrapper over it, so
+        the two entry points can never drift apart again. Email delivery is
+        gated by ``notifications.email_enabled`` (workspace master, default
+        False) AND the person's own switch; push the same way; quiet hours
+        and digest mode hold external delivery into a pending digest group.
+        The in-app bell always receives the row — only the external channels
+        are conditional.
         """
-        from app.core.settings_read import resolve_settings
-
-        notif = await NotificationService.create(
+        return await NotificationService.create(
             session,
             tenant_id,
             user_id,
             kind=kind,
             body=body,
             title=title,
+            title_ar=title_ar,
+            body_ar=body_ar,
             action_url=action_url,
             payload=payload,
             dedup_key=dedup_key,
+            priority=priority,
+            sound=sound,
         )
-
-        channels = await resolve_settings(
-            session,
-            tenant_id,
-            ["notifications.email_enabled", "notifications.push_enabled"],
-        )
-
-        # Two gates, and both must be open. The WORKSPACE decides whether this
-        # deployment sends the channel at all (a shop that has no email provider
-        # configured must not send email); the PERSON decides whether they want it
-        # and whether they are currently quiet. Before this, the personal screen had
-        # nothing to write to and the switches would have been decoration.
-        pref = await NotificationPreferencesService.read(session, tenant_id, user_id)
-        quiet = False
-        if pref is not None and pref.quiet_start is not None and pref.quiet_end is not None:
-            from app.modules.notifications.digest import NotificationAggregator
-
-            local_now = await person_local_time(session, tenant_id, user_id)
-            quiet = NotificationAggregator._in_quiet_hours(pref, now_time=local_now)
-
-        # No row yet means the model defaults: email on, push off.
-        person_email = True if pref is None else pref.email_enabled
-        person_push = False if pref is None else pref.push_enabled
-        want_email = channels["notifications.email_enabled"] and person_email and not quiet
-        want_push = channels["notifications.push_enabled"] and person_push and not quiet
-
-        delivery_ok = True
-        try:
-            if want_email:
-                await NotificationService._send_email(
-                    session, tenant_id, user_id, title=title or kind, body=body
-                )
-            if want_push:
-                await NotificationService._send_push(
-                    session, tenant_id, user_id, title=title or kind, body=body
-                )
-        except Exception:
-            delivery_ok = False
-            raise
-        finally:
-            from app.core.metrics import increment
-
-            await increment(
-                "notification_delivery_total",
-                value=1,
-                strict=False,
-                outcome="delivered" if delivery_ok else "failed",
-            )
-
-        return notif
 
     @staticmethod
     async def _send_email(
@@ -602,15 +1041,26 @@ class NotificationService:
         *,
         title: str,
         body: str,
+        sound: str | None = None,
     ) -> None:
         """Queue a push notification for the user.
 
-        Push tokens are stored per-user (future: a device-token table).
-        For now the event is staged in the outbox so a push worker can pick
-        it up when a provider is configured.
+        The event is staged in the outbox so the delivery worker can pick it
+        up; the worker resolves the user's device tokens (see
+        ``push_tokens.resolve_push_tokens``) and sends through the FCM HTTP
+        v1 provider. ``sound`` carries the tone name the frontend plays on
+        arrival (``notifications.sound.<channel>``); None means the client's
+        default for the channel.
         """
         from app.core.events.writer import add_outbox_event
 
+        payload: dict[str, Any] = {
+            "title": title,
+            "body": body,
+            "user_id": str(user_id),
+        }
+        if sound:
+            payload["sound"] = sound
         await add_outbox_event(
             session,
             aggregate_type="notification",
@@ -618,11 +1068,7 @@ class NotificationService:
             event_type="notification.push",
             tenant_id=tenant_id,
             producer="notifications",
-            payload={
-                "title": title,
-                "body": body,
-                "user_id": str(user_id),
-            },
+            payload=payload,
         )
 
     # ------------------------------------------------------------------
@@ -703,7 +1149,11 @@ class NotificationService:
                     user_id,
                     kind="health",
                     title=f"Monitor: {alert['code']}",
+                    title_ar="تنبيه من مراقبة النظام",
                     body=alert["detail"],
+                    body_ar=(
+                        f"رصد النظام مشكلة: {alert['detail']} راجع لوحة النظام وتحقق من التنبيه."
+                    ),
                     payload={"severity": alert["severity"], "code": alert["code"]},
                     dedup_key=f"monitor:{alert['fingerprint']}:{today}",
                 )

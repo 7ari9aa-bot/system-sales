@@ -308,6 +308,35 @@ class IngestService:
             # only possible aggregate version (§153).
             aggregate_version=1,
         )
+        # Gap 1: a new inbound message rings the owners' bell (aggregated per
+        # conversation — see notify_new_message). Best-effort on purpose: the
+        # webhook owes Meta a fast 200, and a bell that fails must never lose
+        # the message that was just stored.
+        try:
+            from app.modules.notifications.service import NotificationService
+
+            preview = (message.body or "").strip()
+            if not preview and message.media_type:
+                preview = {
+                    "image": "أرسل صورة",
+                    "video": "أرسل فيديو",
+                    "audio": "أرسل رسالة صوتية",
+                }.get(message.media_type, "أرسل ملفاً")
+            await NotificationService.notify_new_message(
+                session,
+                tenant_id,
+                conversation_id=conversation.id,
+                channel=message.channel,
+                customer_name=customer.name or message.customer_name,
+                preview=preview or None,
+            )
+        except Exception:  # noqa: BLE001 — the bell is best-effort by contract
+            logger.warning(
+                "ingest.new_message_notification_failed tenant=%s conversation=%s",
+                tenant_id,
+                conversation.id,
+                exc_info=True,
+            )
         return conversation.id
 
     @staticmethod

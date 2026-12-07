@@ -130,6 +130,11 @@ RECURRING_JOBS: dict[str, tuple[timedelta, dict]] = {
     # Daily, like the reasoning purge: the window is a month, so a day's drift
     # is invisible. 0 means keep forever, so the handler skips.
     "voice.transcript_purge": (timedelta(hours=24), {}),
+    # Gap 13: pending digest groups are delivered by an hourly sweep —
+    # without a producer the digest_mode setting changed nothing observable.
+    "notifications.digest_send": (timedelta(hours=1), {}),
+    # Gap 12: one in-app sales summary per day, in plain Arabic, to owners.
+    "notifications.daily_sales_summary": (timedelta(days=1), {}),
 }
 
 
@@ -1161,10 +1166,15 @@ async def _handle_secret_rotation_sweep(session, tenant_id, payload: dict) -> di
                 uid,
                 kind="security",
                 title="API key rotation due",
+                title_ar="حان وقت تدوير مفتاح API",
                 body=(
                     f"The key for {ref['provider']} "
                     f"(vault: {ref['vault_key']}, version {ref['version']}) "
                     f"is past its rotation window and should be rotated."
+                ),
+                body_ar=(
+                    f"انتهت مهلة تدوير المفتاح الخاص بـ {ref['provider']} "
+                    f"(الإصدار {ref['version']}) — دوّر المفتاح الآن من إعدادات الأمان."
                 ),
                 payload=safe_payload,
                 dedup_key=dedup,
@@ -1405,3 +1415,102 @@ async def _handle_voice_transcript_purge(session, tenant_id, payload: dict) -> d
 
 
 register_job_handler("voice.transcript_purge", _handle_voice_transcript_purge)
+
+
+async def _handle_notification_digest_send(session, tenant_id, payload: dict) -> dict:
+    """Deliver pending notification digest groups (gap 13).
+
+    Hourly sweep: ``NotificationService.send_due_digests`` decides, per
+    group, whether its window has passed (hourly/daily mode age, or a
+    quiet-hours hold that has ended) and stages one summary email/push per
+    due group. Quiet owners are skipped, never overridden.
+    """
+    from app.modules.notifications.service import NotificationService
+
+    result = await NotificationService.send_due_digests(session, tenant_id)
+    logger.info("scheduler.notifications_digest_send tenant=%s %s", tenant_id, result)
+    return result
+
+
+register_job_handler("notifications.digest_send", _handle_notification_digest_send)
+
+
+async def _handle_daily_sales_summary(session, tenant_id, payload: dict) -> dict:
+    """One in-app sales summary per day (gap 12), in plain Arabic.
+
+    Today's orders (UTC day, excluding cancelled), counted and totalled per
+    currency, as a single bell row per owner (deduped per day, so a second
+    run the same day is a no-op). A day with no orders writes nothing — a
+    daily "zero sales" row is noise, not information. Email/push follow the
+    workspace masters, the person's channels, quiet hours and digest mode
+    through ``create``'s routing, like every other notification.
+    """
+    from app.modules.notifications.service import NotificationService, format_money_ar
+
+    today = datetime.now(UTC).strftime("%Y-%m-%d")
+    start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    rows = (
+        await session.execute(
+            text(
+                "SELECT currency, COUNT(*), COALESCE(SUM(grand_total), 0) "
+                "FROM orders WHERE tenant_id = :tid AND created_at >= :start "
+                "AND status <> 'cancelled' GROUP BY currency ORDER BY currency"
+            ),
+            {"tid": str(tenant_id), "start": start},
+        )
+    ).all()
+    total_orders = sum(int(r[1]) for r in rows)
+    if total_orders == 0:
+        return {"orders": 0, "notifications": 0}
+    totals_ar = "، ".join(format_money_ar(r[2], r[0]) for r in rows)
+    owner_ids = await _tenant_owner_ids(session, tenant_id)
+    created = 0
+    for uid in owner_ids:
+        # One summary per day per owner: the dedup_key below makes a second
+        # run a no-op in ``create`` — but ``create`` still returns the
+        # existing row, so count only rows this run actually created.
+        already = (
+            await session.execute(
+                text(
+                    "SELECT 1 FROM notifications WHERE tenant_id = :tid "
+                    "AND user_id = :uid AND dedup_key = :key LIMIT 1"
+                ),
+                {
+                    "tid": str(tenant_id),
+                    "uid": str(uid),
+                    "key": f"daily_sales_summary:{today}",
+                },
+            )
+        ).first()
+        if already is not None:
+            continue
+        await NotificationService.create(
+            session,
+            tenant_id,
+            uid,
+            kind="daily_sales_summary",
+            title=f"Daily sales summary — {today}",
+            title_ar=f"ملخص مبيعات اليوم — {today}",
+            body=f"Today: {total_orders} order(s), total {totals_ar}.",
+            body_ar=(
+                f"مبيعات اليوم: {total_orders} طلب بقيمة {totals_ar}. "
+                "افتح لوحة المبيعات لمراجعة التفاصيل."
+            ),
+            payload={
+                "date": today,
+                "orders": total_orders,
+                "totals": {r[0]: str(r[2]) for r in rows},
+            },
+            dedup_key=f"daily_sales_summary:{today}",
+        )
+        created += 1
+    logger.info(
+        "scheduler.daily_sales_summary tenant=%s orders=%d notifications=%d",
+        tenant_id,
+        total_orders,
+        created,
+    )
+    return {"orders": total_orders, "notifications": created}
+
+
+register_job_handler("notifications.daily_sales_summary", _handle_daily_sales_summary)

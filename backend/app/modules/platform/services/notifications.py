@@ -14,7 +14,19 @@ from app.modules.platform.models import Notification
 NOTIFICATION_STREAM = "platform.events"
 
 
-class NotificationService:
+class NotificationQueue:
+    """Queue a platform notification row + its ``notification.queued`` event.
+
+    Renamed from ``NotificationService`` (gap 20): two classes with that
+    name — this one and ``app.modules.notifications.service``'s — was a
+    build-team footgun, and this one only ever queues rows. Its only
+    production caller was the automation engine's ``notify`` step, which
+    now notifies through the notifications module instead (the queue wrote
+    rows with ``user_id`` NULL, invisible in every bell); the queue itself
+    stays for a future outbound-delivery surface and for the
+    ``NotificationWorker`` that consumes ``notification.queued``.
+    """
+
     @staticmethod
     async def queue(
         session: Any,

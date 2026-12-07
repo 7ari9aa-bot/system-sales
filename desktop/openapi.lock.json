@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 771,
-    "sha256": "409dfad219a33de2826b05de37951a5b8151c452e590df4bb19617e6a5191f7e",
-    "typed_operations": 425
+    "operations": 773,
+    "sha256": "a27c2eefec8f42028e3b78ffd1c36cfe635de32d8eef998f61c11e1d20e30c47",
+    "typed_operations": 427
   },
   "spec": {
     "components": {
@@ -19648,6 +19648,83 @@
             "media"
           ],
           "title": "PublishStoryRequest",
+          "type": "object"
+        },
+        "PushTokenDelete": {
+          "description": "Stop sending push notifications to one device.",
+          "properties": {
+            "token": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "title": "Token",
+              "type": "string"
+            }
+          },
+          "required": [
+            "token"
+          ],
+          "title": "PushTokenDelete",
+          "type": "object"
+        },
+        "PushTokenRegister": {
+          "description": "One device to send push notifications to.\n\n``token`` is the FCM registration token (Android/iOS) or the WebPush\nsubscription endpoint (browser). ``platform`` is which of those it is.",
+          "properties": {
+            "platform": {
+              "default": "web",
+              "maxLength": 16,
+              "title": "Platform",
+              "type": "string"
+            },
+            "token": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "title": "Token",
+              "type": "string"
+            }
+          },
+          "required": [
+            "token"
+          ],
+          "title": "PushTokenRegister",
+          "type": "object"
+        },
+        "PushTokenRegistered": {
+          "description": "The device as registered — the row the worker will send to.",
+          "properties": {
+            "id": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            },
+            "platform": {
+              "title": "Platform",
+              "type": "string"
+            },
+            "token": {
+              "title": "Token",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "token",
+            "platform"
+          ],
+          "title": "PushTokenRegistered",
+          "type": "object"
+        },
+        "PushTokenRemoved": {
+          "description": "How many device rows the delete actually removed — 0 is a valid answer.",
+          "properties": {
+            "removed": {
+              "title": "Removed",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "removed"
+          ],
+          "title": "PushTokenRemoved",
           "type": "object"
         },
         "PutawayRequest": {
@@ -74948,6 +75025,218 @@
             }
           },
           "summary": "Mark a set of notifications as read",
+          "tags": [
+            "notifications"
+          ]
+        }
+      },
+      "/api/v1/notifications/push-tokens": {
+        "delete": {
+          "operationId": "delete_push_token_api_v1_notifications_push_tokens_delete",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushTokenDelete"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/PushTokenRemoved"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Stop sending push notifications to one device",
+          "tags": [
+            "notifications"
+          ]
+        },
+        "post": {
+          "operationId": "register_push_token_api_v1_notifications_push_tokens_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushTokenRegister"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/PushTokenRegistered"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Register this device for push notifications",
           "tags": [
             "notifications"
           ]

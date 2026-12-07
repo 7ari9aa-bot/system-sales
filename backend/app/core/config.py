@@ -86,7 +86,12 @@ class Settings(BaseSettings):
     platform_alert_emails: str = ""
     # Firebase Cloud Messaging (push notifications). Empty = FCM not
     # configured, so push delivery is a no-op (the in-app bell still lands).
+    # The legacy server key is DEAD (Google shut the legacy fcm/send API down
+    # in July 2024); the v1 provider reads the project id + service-account
+    # JSON instead. The key field stays so an old deployment env still parses.
     fcm_server_key: str = ""
+    fcm_project_id: str = ""
+    fcm_service_account_json: str = ""
     frontend_public_url: str = ""
     email_delivery_enabled: bool = False
     # Soft-launch escape hatch: a secure-environment deployment may boot with
@@ -530,6 +535,16 @@ class Settings(BaseSettings):
             and self.email_from.strip()
             and self.frontend_public_url.strip()
         )
+
+    @property
+    def fcm_configured(self) -> bool:
+        """Whether the FCM HTTP v1 provider may send (gap 5).
+
+        Project id + service-account JSON, both set. The legacy server key
+        deliberately does NOT count: it cannot authorize anything since
+        Google shut the legacy API down.
+        """
+        return bool(self.fcm_project_id.strip() and self.fcm_service_account_json.strip())
 
     @property
     def object_storage_configured(self) -> bool:
