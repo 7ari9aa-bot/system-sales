@@ -13,6 +13,7 @@ import { ArrowLeft, Loader2 } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { SettingCard } from "@/components/settings/SettingsShell";
+import { SettingsNotice } from "@/components/settings/ui";
 import { Badge } from "@/components/dashboard/ui";
 
 const WINDOW_KEYS = ["pos.return_max_days", "pos.exchange_max_days"];
@@ -64,9 +65,7 @@ export default function ReturnWindowPanel() {
       desc={t("settings.sales.returns.desc")}
     >
       {error ? (
-        <p role="alert" className="text-[13px] text-destructive">
-          {error}
-        </p>
+        <SettingsNotice tone="error">{error}</SettingsNotice>
       ) : (
         <ul className="divide-y divide-border">
           {rows.map((r) => (

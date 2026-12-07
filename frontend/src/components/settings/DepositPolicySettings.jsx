@@ -4,10 +4,7 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
 import { useI18n } from "@/lib/i18n";
 import { SettingCard } from "@/components/settings/SettingsShell";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Field, SettingsButton, SettingsNotice, SettingsSelect, SettingsTextInput } from "@/components/settings/ui";
 
 const emptyDraft = {
   name: "", deposit_type: "", deposit_value: "", calculation_base: "grand_total",
@@ -70,7 +67,7 @@ function errorKey(error) {
 }
 
 export default function DepositPolicySettings() {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const { user } = useAuth();
   // auth/me answers with the tenant LIST and never a currency; the shop's money
   // is its own setting, so the labels come from that route or not at all.
@@ -169,24 +166,32 @@ export default function DepositPolicySettings() {
 
   function select(key, options) {
     return (
-      <div className="min-w-0 space-y-2">
-        <Label htmlFor={`deposit-${key}`}>{t(`deposit.${key}`)}</Label>
-        <Select value={draft[key]} onValueChange={(value) => update(key, value)} disabled={saving} dir={lang === "ar" ? "rtl" : "ltr"}>
-          <SelectTrigger id={`deposit-${key}`}><SelectValue placeholder={t("deposit.chooseType")} /></SelectTrigger>
-          <SelectContent>{options.map((option) => <SelectItem key={option} value={option}>{t(`deposit.${option}`)}</SelectItem>)}</SelectContent>
-        </Select>
-      </div>
+      <Field label={t(`deposit.${key}`)}>
+        <SettingsSelect
+          width="full"
+          value={draft[key]}
+          onValueChange={(value) => update(key, value)}
+          options={options.map((option) => ({ value: option, label: t(`deposit.${option}`) }))}
+          placeholder={t("deposit.chooseType")}
+          disabled={saving}
+        />
+      </Field>
     );
   }
 
   function input(key, label, numeric = false) {
     return (
-      <div className="min-w-0 space-y-2">
-        <Label htmlFor={`deposit-${key}`}>{label}</Label>
-        <Input id={`deposit-${key}`} value={draft[key]} onChange={(event) => update(key, event.target.value)}
-          dir={numeric ? "ltr" : "auto"} inputMode={numeric ? "decimal" : undefined}
-          aria-describedby={numeric ? "deposit-number-help" : undefined} />
-      </div>
+      <Field label={label}>
+        <SettingsTextInput
+          width="full"
+          id={`deposit-${key}`}
+          value={draft[key]}
+          onChange={(event) => update(key, event.target.value)}
+          dir={numeric ? "ltr" : "auto"}
+          inputMode={numeric ? "decimal" : undefined}
+          aria-describedby={numeric ? "deposit-number-help" : undefined}
+        />
+      </Field>
     );
   }
 
@@ -202,9 +207,9 @@ export default function DepositPolicySettings() {
           </p>
         ) : loadError ? (
           <div className="space-y-3">
-            <p role="alert" className="text-sm text-destructive">{t(`deposit.${loadError.key}`)}</p>
+            <SettingsNotice tone="error">{t(`deposit.${loadError.key}`)}</SettingsNotice>
             {loadError.retryable && (
-              <Button variant="outline" onClick={() => setAttempt((current) => current + 1)}>{t("deposit.retry")}</Button>
+              <SettingsButton variant="secondary" size="sm" onClick={() => setAttempt((current) => current + 1)}>{t("deposit.retry")}</SettingsButton>
             )}
           </div>
         ) : (
@@ -219,9 +224,9 @@ export default function DepositPolicySettings() {
               ) : <p className="text-muted-foreground">{t("deposit.emptyHelp")}</p>}
             </div>
             {mismatch && (
-              <p role="alert" className="text-sm text-amber-600">
+              <SettingsNotice tone="warning">
                 {t("deposit.currencyMismatch", { from: active.currency, to: currency })}
-              </p>
+              </SettingsNotice>
             )}
             <form onSubmit={save} className="space-y-4">
               <fieldset disabled={saving} className="grid min-w-0 gap-4 sm:grid-cols-2">
@@ -235,7 +240,7 @@ export default function DepositPolicySettings() {
                 </>}
               </fieldset>
               {hasValue && <p id="deposit-number-help" className="text-xs text-muted-foreground">{t("deposit.numberHelp")}</p>}
-              {dirty && validation && <p className="text-sm text-destructive">{t(`deposit.${validation}`, { limit: MAX_NAME_CHARS, currency })}</p>}
+              {dirty && validation && <SettingsNotice tone="error">{t(`deposit.${validation}`, { limit: MAX_NAME_CHARS, currency })}</SettingsNotice>}
               {needsAck && (
                 <label className="flex items-start gap-2 text-sm">
                   <input type="checkbox" className="mt-1" checked={acknowledged} disabled={saving}
@@ -243,13 +248,13 @@ export default function DepositPolicySettings() {
                   <span>{t("deposit.currencyAck", { currency })}</span>
                 </label>
               )}
-              {saveError && <p role="alert" className="text-sm text-destructive">{t(`deposit.${saveError}`, { currency })}</p>}
+              {saveError && <SettingsNotice tone="error">{t(`deposit.${saveError}`, { currency })}</SettingsNotice>}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p role="status" className="text-sm text-muted-foreground">{saved ? t("deposit.saved") : dirty ? t("deposit.dirty") : ""}</p>
-                <Button type="submit" disabled={saving || Boolean(validation) || needsAck !== acknowledged || (!dirty && !mismatch)}>
+                <SettingsButton type="submit" variant="primary" disabled={saving || Boolean(validation) || needsAck !== acknowledged || (!dirty && !mismatch)}>
                   {saving ? <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="me-2 h-4 w-4" aria-hidden="true" />}
                   {t(saving ? "deposit.saving" : "deposit.save")}
-                </Button>
+                </SettingsButton>
               </div>
             </form>
             {policies.length > 0 && (

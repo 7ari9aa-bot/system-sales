@@ -1,26 +1,28 @@
 import React from "react";
 import { AlertTriangle, ShieldCheck, ShieldAlert } from "lucide-react";
 import { Badge } from "@/components/dashboard/ui";
+import { useT } from "@/lib/i18n";
 
 /**
  * Preview panel — shows the impact of unsaved changes before the user
  * commits them: current vs. new value, scope, which keys need approval.
  * Modelled after the preset dry-run (preview_preset) shape.
  */
-export default function PreviewPanel({ changedEntries, scope, isAr }) {
+export default function PreviewPanel({ changedEntries, scope }) {
+  const t = useT();
   if (!changedEntries || changedEntries.length === 0) return null;
 
-  const scopeLabel = isAr ? "النطاق" : "Scope";
-  const currentValueLabel = isAr ? "القيمة الحالية" : "Current";
-  const newValueLabel = isAr ? "القيمة الجديدة" : "New";
-  const approvalLabel = isAr ? "تتطلب موافقة" : "Needs approval";
-  const noApprovalLabel = isAr ? "حفظ مباشر" : "Direct save";
+  const scopeLabel = t("settings.preview.scope");
+  const currentValueLabel = t("settings.preview.current");
+  const newValueLabel = t("settings.preview.new");
+  const approvalLabel = t("settings.preview.needsApproval");
+  const noApprovalLabel = t("settings.preview.directSave");
 
   return (
     <div className="rounded-lg border border-border bg-card p-3 space-y-2">
       <div className="flex items-center gap-2 text-[13px] font-semibold">
-        <AlertTriangle className="h-4 w-4 text-amber-500" />
-        {isAr ? "معاينة التغييرات قبل الحفظ" : "Preview changes before saving"}
+        <AlertTriangle className="h-4 w-4 text-[var(--st-warning)]" />
+        {t("settings.preview.title")}
         <span className="text-[11px] font-normal text-muted-foreground">
           {scopeLabel}: <code className="text-foreground">{scope}</code>
         </span>

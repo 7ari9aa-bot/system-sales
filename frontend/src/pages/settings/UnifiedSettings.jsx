@@ -8,18 +8,10 @@ import { useSettings } from "@/components/settings/useSettings";
 import ScopeSelector from "@/components/settings/ScopeSelector";
 import PreviewPanel from "@/components/settings/PreviewPanel";
 import ChangeRequestList from "@/components/settings/ChangeRequestList";
-import { Button } from "@/components/ui/button";
+import { SettingsButton, SettingsNotice, SettingsSelect, SettingsTextInput } from "@/components/settings/ui";
 // The change-request reason field is the only text input on the screen, and it renders
 // only when approval-required changes exist — so a missing import here crashed exactly the
 // one flow that needs it (found by the live suite, not by lint: JSX names are not `no-undef`).
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Accordion,
   AccordionContent,
@@ -72,7 +64,7 @@ const DOMAIN_LABELS_EN = {
 export { MASKED_VALUE, isProtectedValue, SettingField } from "@/components/settings/SettingField";
 
 export default function UnifiedSettings() {
-  const { lang } = useI18n();
+  const { t, lang } = useI18n();
   const isAr = lang === "ar";
   const [scope, setScope] = useState("tenant");
   const [scopeId, setScopeId] = useState(null);
@@ -85,11 +77,11 @@ export default function UnifiedSettings() {
   if (s.loading) {
     return (
       <SettingsShell
-        title={isAr ? "كل الإعدادات" : "All Settings"}
-        subtitle={isAr ? "إعدادات النظام موزّعة حسب المجال." : "System settings grouped by domain."}
+        title={t("settings.all.title")}
+        subtitle={t("settings.all.subtitleLoading")}
       >
         <div className="py-8 text-center text-[13px] text-muted-foreground">
-          {s.error || (isAr ? "جارٍ التحميل…" : "Loading…")}
+          {s.error || t("settings.all.loading")}
         </div>
       </SettingsShell>
     );
@@ -113,30 +105,28 @@ export default function UnifiedSettings() {
   };
 
   const noticeText = {
-    saved: isAr ? "تم الحفظ" : "Saved",
-    saved_with_pending: isAr
-      ? "تم حفظ التعديلات المباشرة، والباقي تحوّل إلى طلب تغيير بانتظار الموافقة"
-      : "Direct edits saved; the rest became a change request awaiting approval",
-    change_request_submitted: isAr ? "تم إرسال طلب التغيير" : "Change request submitted",
-    change_request_approved: isAr ? "تمت الموافقة على الطلب" : "Change request approved",
-    change_request_rejected: isAr ? "تم رفض الطلب" : "Change request rejected",
+    saved: t("settings.all.saved"),
+    saved_with_pending: t("settings.all.savedWithPending"),
+    change_request_submitted: t("settings.all.crSubmitted"),
+    change_request_approved: t("settings.all.crApproved"),
+    change_request_rejected: t("settings.all.crRejected"),
   }[s.notice];
 
   return (
     <SettingsShell
-      title={isAr ? "كل الإعدادات" : "All Settings"}
-      subtitle={isAr ? "إعدادات النظام موزّعة حسب المجال من الـ registry." : "System settings grouped by domain from the registry."}
+      title={t("settings.all.title")}
+      subtitle={t("settings.all.subtitle")}
       actions={
         <div className="flex items-center gap-2">
           {s.dirty && (
-            <Button variant="outline" size="sm" onClick={s.reset} disabled={s.saving}>
+            <SettingsButton variant="secondary" size="sm" onClick={s.reset} disabled={s.saving}>
               <RotateCcw className="h-3.5 w-3.5" />
-              {isAr ? "تراجع" : "Reset"}
-            </Button>
+              {t("settings.all.reset")}
+            </SettingsButton>
           )}
           {s.dirty && (
-            <Button
-              variant="outline"
+            <SettingsButton
+              variant="secondary"
               size="sm"
               onClick={() => {
                 const next = !showPreview;
@@ -147,25 +137,25 @@ export default function UnifiedSettings() {
               }}
               disabled={s.previewing}
             >
-              {isAr ? "معاينة" : "Preview"}
-            </Button>
+              {t("settings.all.preview")}
+            </SettingsButton>
           )}
           {hasApprovalChanges && (
-            <Button
+            <SettingsButton
               size="sm"
-              variant="outline"
+              variant="secondary"
               onClick={handleSubmitChangeRequest}
               disabled={s.saving}
             >
               <ShieldAlert className="h-3.5 w-3.5" />
-              {s.saving ? "…" : (isAr ? "طلب تغيير" : "Request Change")}
-            </Button>
+              {s.saving ? "…" : t("settings.all.requestChange")}
+            </SettingsButton>
           )}
           {hasDirectChanges && (
-            <Button size="sm" onClick={handleSave} disabled={!s.dirty || s.saving}>
+            <SettingsButton variant="primary" size="sm" onClick={handleSave} disabled={!s.dirty || s.saving}>
               <Save className="h-3.5 w-3.5" />
-              {s.saving ? "…" : (isAr ? "حفظ" : "Save")}
-            </Button>
+              {s.saving ? "…" : t("settings.all.save")}
+            </SettingsButton>
           )}
         </div>
       }
@@ -179,71 +169,62 @@ export default function UnifiedSettings() {
           onScopeIdChange={setScopeId}
           isAr={isAr}
         />
-        <Select value={segment} onValueChange={(v) => setSegment(v === "all" ? "" : v)}>
-          <SelectTrigger className="w-[140px]">
-            <SelectValue placeholder={isAr ? "القطاع" : "Segment"} />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{isAr ? "كل القطاعات" : "All segments"}</SelectItem>
-            <SelectItem value="retail">{isAr ? "تجزئة" : "Retail"}</SelectItem>
-            <SelectItem value="fnb">{isAr ? "طعام وشراب" : "F&B"}</SelectItem>
-            <SelectItem value="services">{isAr ? "خدمات" : "Services"}</SelectItem>
-            <SelectItem value="wholesale">{isAr ? "جملة" : "Wholesale"}</SelectItem>
-          </SelectContent>
-        </Select>
+        <SettingsSelect
+          width="sm"
+          value={segment || "all"}
+          onValueChange={(v) => setSegment(v === "all" ? "" : v)}
+          options={[
+            { value: "all", label: t("settings.all.segmentAll") },
+            { value: "retail", label: t("settings.enum.business.type.retail") },
+            { value: "fnb", label: t("settings.enum.business.type.fnb") },
+            { value: "services", label: t("settings.enum.business.type.services") },
+            { value: "wholesale", label: t("settings.enum.business.type.wholesale") },
+          ]}
+          placeholder={t("settings.all.segment")}
+        />
       </div>
 
       {/* 409 conflict banner */}
       {s.conflict && (
-        <div role="alert" className="flex items-center gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[12px] text-amber-800">
-          <RefreshCw className="h-3.5 w-3.5 shrink-0" />
-          <span className="flex-1">
-            {(() => {
-              // The server names the keys that moved. Blaming the whole form made the owner
-              // re-check every field; naming them makes the reload decision an informed one.
-              const keys = s.conflict.keys || [];
-              const list = keys.join(isAr ? "، " : ", ");
-              if (!keys.length) {
-                return isAr
-                  ? "حد عدّل هذه الإعدادات قبلك. حدّث الصفحة لمشاهدة القيم الجديدة."
-                  : "Someone edited these settings before you. Refresh to see the latest values.";
-              }
-              return isAr
-                ? `حد عدّل ${list} قبلك. حدّث الصفحة لمشاهدة القيم الجديدة.`
-                : `Someone changed ${list} before you. Refresh to see the latest values.`;
-            })()}
+        <SettingsNotice tone="warning">
+          <span className="flex items-center gap-2">
+            <RefreshCw className="h-3.5 w-3.5 shrink-0" />
+            <span className="flex-1">
+              {(() => {
+                // The server names the keys that moved. Blaming the whole form made the owner
+                // re-check every field; naming them makes the reload decision an informed one.
+                const keys = s.conflict.keys || [];
+                const list = keys.join(isAr ? "، " : ", ");
+                if (!keys.length) return t("settings.all.conflictNoKeys");
+                return t("settings.all.conflictWithKeys", { list });
+              })()}
+            </span>
+            <SettingsButton
+              size="sm"
+              variant="secondary"
+              className="h-7 text-[11px]"
+              onClick={() => window.location.reload()}
+            >
+              {t("settings.all.refresh")}
+            </SettingsButton>
           </span>
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-7 text-[11px]"
-            onClick={() => window.location.reload()}
-          >
-            {isAr ? "تحديث" : "Refresh"}
-          </Button>
-        </div>
+        </SettingsNotice>
       )}
 
       {/* Error banner */}
-      {s.error && (
-        <div role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-[12px] text-destructive">
-          {s.error}
-        </div>
-      )}
+      {s.error && <SettingsNotice tone="error">{s.error}</SettingsNotice>}
 
       {/* Success / notice banner */}
       {noticeText && !s.conflict && (
-        <div role="status" className="rounded-lg bg-success/10 px-3 py-2 text-[12px] text-foreground">
-          {noticeText}
-        </div>
+        <SettingsNotice tone="success">{noticeText}</SettingsNotice>
       )}
 
       {/* Change request reason input (when approval-required changes exist) */}
       {hasApprovalChanges && (
         <div className="flex items-center gap-2">
-          <Input
+          <SettingsTextInput
             className="w-[300px]"
-            placeholder={isAr ? "سبب طلب التغيير…" : "Reason for change request…"}
+            placeholder={t("settings.all.reason")}
             value={crReason}
             onChange={(e) => setCrReason(e.target.value)}
           />
@@ -258,7 +239,7 @@ export default function UnifiedSettings() {
           ) : (
             <>
               <div className="mb-2 text-[11px] text-muted-foreground">
-                {isAr ? "فحص السيرفر قبل الحفظ" : "Server check before saving"}
+                {t("settings.all.serverCheck")}
               </div>
               <ul className="space-y-1">
                 {s.preview.keys.map((entry) => (
@@ -268,13 +249,13 @@ export default function UnifiedSettings() {
                       {String(entry.current)} → {String(entry.proposed)}
                     </span>
                     {entry.action === "unchanged" && (
-                      <span className="text-muted-foreground">{isAr ? "بدون تغيير" : "unchanged"}</span>
+                      <span className="text-muted-foreground">{t("settings.all.unchanged")}</span>
                     )}
                     {entry.action === "invalid" && (
                       <span className="text-destructive">{entry.error}</span>
                     )}
                     {entry.needs_approval && entry.action === "change" && (
-                      <span className="text-amber-700">{isAr ? "يحتاج موافقة" : "needs approval"}</span>
+                      <span className="text-[var(--st-warning)]">{t("settings.all.needsApproval")}</span>
                     )}
                   </li>
                 ))}
@@ -289,7 +270,6 @@ export default function UnifiedSettings() {
         <PreviewPanel
           changedEntries={s.changedEntries}
           scope={scope}
-          isAr={isAr}
         />
       )}
 
