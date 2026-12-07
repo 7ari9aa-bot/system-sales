@@ -77,7 +77,7 @@ async def test_verification_email_is_arabic_and_rtl(monkeypatch) -> None:
     sender, captured = _sender(monkeypatch)
 
     await sender.send_email_verification(
-        delivery_id=uuid.uuid4(), recipient="merchant@example.com", token="verify_token-1"
+        delivery_id=uuid.uuid4(), recipient="merchant@example.com", code="123456"
     )
 
     payload = captured["payload"]
@@ -90,9 +90,10 @@ async def test_verification_email_is_arabic_and_rtl(monkeypatch) -> None:
     assert _is_arabic(html)
     assert _is_arabic(text)
     assert "Confirm your email address" not in html + text
-    assert "/verify-email#token=verify_token-1" in html
-    assert "/verify-email#token=verify_token-1" in text
-    assert "٢٤" in text
+    assert "123456" in html
+    assert "123456" in text
+    assert "verify-email" not in html + text
+    assert "١٠" in text
 
 
 @pytest.mark.asyncio

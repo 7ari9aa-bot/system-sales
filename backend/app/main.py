@@ -97,6 +97,7 @@ from app.modules.identity.router import teams_router as identity_teams_router
 from app.modules.identity.router import tenants_router as identity_tenants_router
 from app.modules.identity.router import users_router as identity_users_router
 from app.modules.identity.router import workspaces_router as identity_workspaces_router
+from app.modules.identity.routers.apps import router as apps_router
 from app.modules.identity.routers.google import router as google_auth_router
 from app.modules.imports.router import router as imports_router
 from app.modules.inventory.router import router as inventory_router
@@ -547,6 +548,7 @@ def create_app() -> FastAPI:
     api_v1 = APIRouter(prefix="/api/v1", route_class=CommitBeforeResponseRoute)
     for router in (
         identity_router,
+        apps_router,
         google_auth_router,
         identity_users_router,
         identity_tenants_router,

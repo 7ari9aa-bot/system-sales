@@ -40,6 +40,7 @@ from app.modules.identity.errors import (
     EmailNotVerifiedError,
     InvalidCredentialsError,
     ResetTokenInvalidError,
+    VerificationCodeLockedError,
     VerificationTokenInvalidError,
     WeakPasswordError,
 )
@@ -141,18 +142,18 @@ async def _tenant_strong_passwords_required(session, tenant_id: uuid.UUID | None
     return await setting_bool(session, tenant_id, "security.require_strong_passwords")
 
 
-def unverified_login_blocked(*, email_verified: bool, link_delivered: bool) -> bool:
+def unverified_login_blocked(*, email_verified: bool, code_delivered: bool) -> bool:
     """Should this sign-in be refused because the address was never confirmed?
 
-    Only when a verification link has really been delivered: an account that never
+    Only when a verification code has really been delivered: an account that never
     received one has had no way to confirm, and refusing it would make an email
     outage permanent for that person. A verified account is never refused.
     """
-    return (not email_verified) and link_delivered
+    return (not email_verified) and code_delivered
 
 
-async def _verification_link_was_delivered(session, user_id: uuid.UUID) -> bool:
-    """Did we ever hand this account a verification link that could be clicked?"""
+async def _verification_code_was_delivered(session, user_id: uuid.UUID) -> bool:
+    """Did we ever hand this account a verification code that could be typed in?"""
     row = (
         await session.execute(
             select(EmailVerificationToken.id)
@@ -252,6 +253,10 @@ class AuthService:
         full_name: str | None,
         phone: str | None = None,
         sector: str | None = None,
+        # The app (vertical) the owner chose on the signup card. Explicit
+        # wins; otherwise the sector maps onto it (apparel -> apparel,
+        # retail -> general). Validated against the one live-vertical list.
+        vertical: str | None = None,
         branches: str | None = None,
         visitor_id: str | None = None,
         email_verified: bool = False,
@@ -279,8 +284,6 @@ class AuthService:
         last-resort fallback for the USER's own display name only
         (``full_name``), never for the store or workspace.
         """
-        from app.core.errors import ConflictError
-
         # The store name is the tenant's name: cleaned, and refused (400)
         # when missing rather than silently replaced by the email.
         store_name = " ".join((tenant_name or "").split())
@@ -319,6 +322,92 @@ class AuthService:
                 email=email,
             )
 
+        # The slug is resolved inside _create_tenant_for_user (from the store
+        # name, transliterated when Arabic) so a second app reuses the same
+        # rule instead of growing a second copy of it.
+        user = User(
+            id=uuid.uuid4(),
+            email=email.strip().lower(),
+            password_hash=await hash_password_async(password) if password else "",
+            full_name=full_name,
+            phone=phone,
+            email_verified=email_verified,
+        )
+        tenant, _workspace = await AuthService._create_tenant_for_user(
+            session,
+            user=user,
+            tenant_name=tenant_name,
+            tenant_slug=tenant_slug,
+            country_code=country_code,
+            phone=None,
+            sector=sector,
+            vertical=vertical,
+            branches=branches,
+            visitor_id=visitor_id,
+            plan_code=plan_code,
+            offer_activity_setup=offer_activity_setup,
+            terms_accepted=terms_accepted,
+        )
+        if not email_verified:
+            await AuthService.queue_email_verification(session, user=user)
+        await AuthService._audit(
+            session, None, "auth.registered", "user", str(user.id), tenant_id=tenant.id
+        )
+        return user, tenant
+
+    @staticmethod
+    async def _create_tenant_for_user(
+        session,
+        *,
+        user: User,
+        tenant_name: str,
+        tenant_slug: str | None = None,
+        country_code: str | None = None,
+        # The shop's own phone (the new store's contact, written to the
+        # business.phone setting). Registration keeps the owner's personal
+        # phone on the User row instead and passes None here.
+        phone: str | None = None,
+        sector: str | None = None,
+        vertical: str | None = None,
+        branches: str | None = None,
+        # The vertical's setup answers (the "+ new app" screen's shop-data
+        # fields, frontend apps.js createApp): stored as business.*
+        # settings on the new tenant, never on the first app.
+        city: str | None = None,
+        tables: str | None = None,
+        service_model: str | None = None,
+        licence_number: str | None = None,
+        visitor_id: str | None = None,
+        plan_code: str | None = None,
+        offer_activity_setup: bool = False,
+        terms_accepted: bool | None = None,
+    ) -> tuple[Tenant, Workspace]:
+        """Create the tenant + workspace + seeded defaults for an EXISTING user.
+
+        The shared provisioning behind ``register()`` (a fresh account) and
+        ``create_app()`` (a second app for the same account): one store,
+        exactly one workspace, one starter subscription, the vertical set
+        reliably, and the first-run setup offered. One atomic transaction —
+        a failure anywhere rolls everything back, so a second app never
+        lands half-built next to the first.
+
+        The vertical is resolved here, once: an explicit ``vertical`` wins,
+        otherwise the signup ``sector`` maps onto it (apparel -> apparel,
+        retail -> the general shop); an unknown sector stores its answer
+        without a vertical, exactly as before. A vertical that is not live
+        is refused, never silently replaced by the default.
+        """
+        from app.core.errors import ConflictError
+        from app.core.verticals import normalize_vertical, vertical_for_sector
+
+        # The frontend's general-shop card is "retail": normalize_vertical
+        # maps it to "general" (like a sector does). Anything else that is
+        # not live is refused, never silently replaced by the default.
+        normalized_vertical = normalize_vertical(vertical) if vertical is not None else None
+        if vertical is not None and normalized_vertical is None:
+            raise ValidationError(f"vertical is not live yet: {vertical}")
+        effective_vertical = normalized_vertical or vertical_for_sector(sector)
+
         if tenant_slug is None:
             # The slug comes from the STORE name, transliterated when Arabic
             # ("براند كوتون" -> "brand-kwtwn"). A name with no slug characters
@@ -342,14 +431,6 @@ class AuthService:
                 raise ConflictError("tenant slug already taken")
 
         owner_role = (await session.execute(select(Role).where(Role.code == "owner"))).scalar_one()
-        user = User(
-            id=uuid.uuid4(),
-            email=email.strip().lower(),
-            password_hash=await hash_password_async(password) if password else "",
-            full_name=full_name,
-            phone=phone,
-            email_verified=email_verified,
-        )
         # fe2026120315 — one store, exactly one workspace: tenants.workspace_id
         # is NOT NULL, and the two rows reference each other, so the workspace
         # is created FIRST as a standalone workspace (tenant_id NULL is legal)
@@ -395,8 +476,28 @@ class AuthService:
         await bind_tenant(session, tenant.id)
         workspace.tenant_id = tenant.id
         await session.flush()
+        # The default is the FIRST app only: a second app must not steal
+        # it. Every app used to mark its own membership default, so after
+        # "+ new app" the user held two defaults and default_tenant_for_user
+        # (scalar_one_or_none) blew up with MultipleResultsFound — login
+        # itself failed. A fresh account has no default yet, so register
+        # still lands exactly one.
+        has_default = (
+            await session.execute(
+                sa.text(
+                    "SELECT 1 FROM tenant_users WHERE user_id = :uid AND is_default IS TRUE LIMIT 1"
+                ),
+                {"uid": user.id},
+            )
+        ).first() is not None
+        is_first_app = not has_default
         session.add(
-            TenantUser(tenant_id=tenant.id, user_id=user.id, role_id=owner_role.id, is_default=True)
+            TenantUser(
+                tenant_id=tenant.id,
+                user_id=user.id,
+                role_id=owner_role.id,
+                is_default=is_first_app,
+            )
         )
         await session.flush()
         from app.modules.identity.bootstrap import (
@@ -409,7 +510,11 @@ class AuthService:
         # row that assumes they exist. A registration must never land an
         # account without a workspace (49 of 75 pre-wipe tenants had none).
         provisioned = await provision_default_workspace(
-            session, tenant=tenant, user=user, owner_role_id=owner_role.id
+            session,
+            tenant=tenant,
+            user=user,
+            owner_role_id=owner_role.id,
+            is_default=is_first_app,
         )
         # Seed under the new workspace scope: seed_tenant_defaults reads
         # current_scope() — a ContextVar, not the RLS GUCs — for the
@@ -421,58 +526,90 @@ class AuthService:
             provisioned.get("workspace_id"), provisioned.get("location_id")
         )
         try:
-            await seed_tenant_defaults(session, tenant.id, plan_code=plan_code, email=email)
+            await seed_tenant_defaults(session, tenant.id, plan_code=plan_code, email=user.email)
         finally:
             reset_current_scope(scope_token)
-        if sector or branches:
-            ts_now = _now()
-            sec_val = sector.strip().lower() if sector else None
-            upsert_setting_sql = """
-                INSERT INTO tenant_settings (
-                    id, tenant_id, key, scope, scope_id, value, updated_at
-                ) VALUES (
-                    :id, :tenant_id, :key, 'tenant', NULL, CAST(:value AS jsonb), :now
-                )
-                ON CONFLICT (tenant_id, key, scope, scope_id)
-                DO UPDATE SET value = CAST(:value AS jsonb), updated_at = :now
-            """
-            if sector:
-                await session.execute(
-                    sa.text(upsert_setting_sql),
-                    {
-                        "id": uuid.uuid4(),
-                        "tenant_id": tenant.id,
-                        "key": "business.sector",
-                        "value": json.dumps({"v": sector}),
-                        "now": ts_now,
-                    },
-                )
-                if sec_val in ("apparel", "pharmacy", "restaurant", "general"):
-                    await session.execute(
-                        sa.text(upsert_setting_sql),
-                        {
-                            "id": uuid.uuid4(),
-                            "tenant_id": tenant.id,
-                            "key": "business.vertical",
-                            "value": json.dumps({"v": sec_val}),
-                            "now": ts_now,
-                        },
-                    )
-                    if sec_val == "apparel":
-                        try:
-                            from app.core.shop_type import choose_vertical
+        ts_now = _now()
+        upsert_setting_sql = """
+            INSERT INTO tenant_settings (
+                id, tenant_id, key, scope, scope_id, value, updated_at
+            ) VALUES (
+                :id, :tenant_id, :key, 'tenant', NULL, CAST(:value AS jsonb), :now
+            )
+            ON CONFLICT (tenant_id, key, scope, scope_id)
+            DO UPDATE SET value = CAST(:value AS jsonb), updated_at = :now
+        """
+        if sector:
+            await session.execute(
+                sa.text(upsert_setting_sql),
+                {
+                    "id": uuid.uuid4(),
+                    "tenant_id": tenant.id,
+                    "key": "business.sector",
+                    "value": json.dumps({"v": sector}),
+                    "now": ts_now,
+                },
+            )
+        if effective_vertical is not None:
+            await session.execute(
+                sa.text(upsert_setting_sql),
+                {
+                    "id": uuid.uuid4(),
+                    "tenant_id": tenant.id,
+                    "key": "business.vertical",
+                    "value": json.dumps({"v": effective_vertical}),
+                    "now": ts_now,
+                },
+            )
+            if effective_vertical == "apparel":
+                # LOUD on purpose: the starter tree is part of what makes
+                # this an apparel app. The old code swallowed ANY exception
+                # here, so a shop could land "apparel" with no categories
+                # and nobody knew. A failure now fails the whole signup
+                # (atomic transaction) instead of landing a broken app.
+                from app.core.shop_type import choose_vertical
 
-                            await choose_vertical(session, tenant.id, "apparel", user_id=user.id)
-                        except Exception:
-                            pass
-            if branches:
+                await choose_vertical(session, tenant.id, "apparel", user_id=user.id)
+        if branches:
+            await session.execute(
+                sa.text(upsert_setting_sql),
+                {
+                    "id": uuid.uuid4(),
+                    "tenant_id": tenant.id,
+                    "key": "business.branches",
+                    "value": json.dumps({"v": branches}),
+                    "now": ts_now,
+                },
+            )
+        if phone:
+            await session.execute(
+                sa.text(upsert_setting_sql),
+                {
+                    "id": uuid.uuid4(),
+                    "tenant_id": tenant.id,
+                    "key": "business.phone",
+                    "value": json.dumps({"v": phone}),
+                    "now": ts_now,
+                },
+            )
+        # The "+ new app" screen's remaining shop-data fields (frontend
+        # apps.js createApp): the vertical's setup answers, kept as
+        # business.* settings on THIS tenant only — the first app never
+        # sees them, and a later app starts from its own answers.
+        for key, value in (
+            ("business.city", city),
+            ("business.tables", tables),
+            ("business.service_model", service_model),
+            ("business.licence_number", licence_number),
+        ):
+            if value:
                 await session.execute(
                     sa.text(upsert_setting_sql),
                     {
                         "id": uuid.uuid4(),
                         "tenant_id": tenant.id,
-                        "key": "business.branches",
-                        "value": json.dumps({"v": branches}),
+                        "key": key,
+                        "value": json.dumps({"v": value}),
                         "now": ts_now,
                     },
                 )
@@ -516,12 +653,367 @@ class AuthService:
         from app.core.tenancy import dispatch_tenant_created_hooks
 
         await dispatch_tenant_created_hooks(session, tenant.id)
-        if not email_verified:
-            await AuthService.queue_email_verification(session, user=user)
-        await AuthService._audit(
-            session, None, "auth.registered", "user", str(user.id), tenant_id=tenant.id
+        return tenant, workspace
+
+    @staticmethod
+    async def create_app(
+        session,
+        *,
+        user: User,
+        shop_name: str,
+        vertical: str,
+        country_code: str | None = None,
+        phone: str | None = None,
+        plan_code: str | None = None,
+        sector: str | None = None,
+        city: str | None = None,
+        branches: str | None = None,
+        tables: str | None = None,
+        service_model: str | None = None,
+        licence_number: str | None = None,
+    ) -> tuple[Tenant, Workspace, dict]:
+        """Create a NEW app for the SAME account ("+ new app").
+
+        Signup steps 2–3 only: the app choice (the card) and the shop data.
+        No new person, no new password, no new email verification — the
+        account already exists. The new app starts from the clean vertical
+        pack: a new workspace + tenant + starter subscription, never a copy
+        of the first app's data (no products, no settings carried over;
+        import from the other app is an explicit opt-in the UI offers
+        separately, never automatic).
+
+        The frontend sends ``vertical`` AND ``sector`` together (``apps.js``
+        ``createApp``) plus the vertical's setup answers (``city``,
+        ``branches``, ``tables``, ``service_model``, ``licence_number``);
+        they land as ``business.*`` settings on the new tenant only.
+
+        Returns ``(tenant, workspace, plan)`` where ``plan`` is the
+        plan/price summary the creation screen shows before confirming:
+        plan code + name, monthly price after the trial, currency, trial
+        length and trial end. A new app is a new subscription (starter
+        trial per the existing logic); there is no checkout here — no
+        Polar/Stripe checkout exists in the product.
+        """
+        from app.core.verticals import normalize_vertical
+
+        store_name = " ".join((shop_name or "").split())
+        if not store_name:
+            raise ValidationError(
+                "a store name is required to create an app: the store/brand "
+                "name names the tenant and its workspace, and is never derived "
+                "from the email address"
+            )
+        normalized = normalize_vertical(vertical)
+        if normalized is None:
+            raise ValidationError(f"vertical is not live yet: {vertical}")
+        tenant, workspace = await AuthService._create_tenant_for_user(
+            session,
+            user=user,
+            tenant_name=store_name,
+            country_code=country_code,
+            phone=phone,
+            vertical=normalized,
+            sector=sector,
+            branches=branches,
+            city=city,
+            tables=tables,
+            service_model=service_model,
+            licence_number=licence_number,
+            plan_code=plan_code,
+            offer_activity_setup=True,
         )
-        return user, tenant
+        plan = await AuthService._plan_summary_for_tenant(session, tenant.id)
+        await AuthService._audit(
+            session, user.id, "auth.app_created", "tenant", str(tenant.id), tenant_id=tenant.id
+        )
+        return tenant, workspace, plan
+
+    @staticmethod
+    async def _plan_summary_for_tenant(session, tenant_id: uuid.UUID) -> dict:
+        """The live subscription's plan/price, as the "+ new app" screen shows it.
+
+        Read with parameter-bound SQL, not by importing billing's models:
+        billing's own vocabulary (which subscription states count as live)
+        is re-stated here as the same status set ``get_subscription`` uses,
+        and the price prefers the country-specific monthly row, falling back
+        to the plan's own price. A tenant with no subscription (provision
+        never ran) still answers — starter, price zero — because
+        registration is deliberately tolerant of a missing plan.
+        """
+        sub = (
+            await session.execute(
+                sa.text(
+                    "SELECT s.plan_id, s.current_period_start, s.current_period_end, "
+                    "p.code, p.name, p.price, p.currency, t.country_code, t.currency "
+                    "FROM subscriptions s "
+                    "JOIN plans p ON p.id = s.plan_id "
+                    "JOIN tenants t ON t.id = s.tenant_id "
+                    "WHERE s.tenant_id = :tid "
+                    "AND s.status IN ('trialing', 'active', 'past_due') "
+                    "ORDER BY s.created_at DESC LIMIT 1"
+                ),
+                {"tid": tenant_id},
+            )
+        ).first()
+        if sub is None:
+            tenant_currency = (
+                await session.execute(
+                    sa.text("SELECT currency FROM tenants WHERE id = :tid"), {"tid": tenant_id}
+                )
+            ).scalar_one_or_none() or "EGP"
+            return {
+                "plan_code": "starter",
+                "plan_name": None,
+                "price": 0,
+                "currency": tenant_currency,
+                "trial_days": 14,
+                "trial_ends_at": None,
+            }
+        _plan_id, period_start, period_end, code, name, price, currency, country, _tcurr = sub
+        priced = (
+            await session.execute(
+                sa.text(
+                    "SELECT price, currency FROM plan_prices "
+                    "WHERE plan_id = :pid AND country_code = :cc "
+                    "AND interval = 'month' AND is_active IS TRUE LIMIT 1"
+                ),
+                {"pid": _plan_id, "cc": country},
+            )
+        ).first()
+        if priced is not None:
+            price, currency = priced
+        trial_days = 14
+        if period_start is not None and period_end is not None:
+            trial_days = max(0, (period_end - period_start).days)
+        return {
+            "plan_code": code,
+            "plan_name": name,
+            "price": price,
+            "currency": currency,
+            "trial_days": trial_days,
+            "trial_ends_at": period_end,
+        }
+
+    @staticmethod
+    async def plan_preview(session, *, plan_code: str, country_code: str | None = None) -> dict:
+        """What a new app on ``plan_code`` costs — read BEFORE confirming.
+
+        The second-app creation screen shows this price before the owner
+        confirms, so billing per app is never a surprise. Only self-serve
+        plans can be previewed; anything else falls back to starter.
+
+        The self-serve set is re-stated here as a SQL literal on purpose:
+        importing billing's ``SELF_SERVE_PLAN_CODES`` would add a new
+        identity → billing import site (the module-boundary rule counts
+        function-scope imports too), and the set is the same four codes
+        billing's ``resolve_signup_plan`` allows. If billing ever changes
+        the set, this literal changes with it — it is the only copy
+        outside billing, and the comment here says so.
+
+        An unknown code is refused, not fallen back to starter: the
+        preview screen only ever offers real plan cards, so a bad code is
+        a client bug. (Signup itself still falls back — see
+        ``resolve_signup_plan`` — because a stale ``?plan=`` link must
+        never fail a signup.)
+        """
+        row = (
+            await session.execute(
+                sa.text(
+                    "SELECT p.id, p.code, p.name, p.price, p.currency FROM plans p "
+                    "WHERE p.code = :code AND p.is_active IS TRUE "
+                    "AND p.code IN ('starter', 'basic', 'pro', 'business') LIMIT 1"
+                ),
+                {"code": (plan_code or "starter").strip().lower()},
+            )
+        ).first()
+        if row is None:
+            raise ValidationError(f"unknown plan: {plan_code}")
+        plan_id, code, name, price, currency = row
+        if country_code:
+            priced = (
+                await session.execute(
+                    sa.text(
+                        "SELECT price, currency FROM plan_prices "
+                        "WHERE plan_id = :pid AND country_code = :cc "
+                        "AND interval = 'month' AND is_active IS TRUE LIMIT 1"
+                    ),
+                    {"pid": plan_id, "cc": country_code.upper()},
+                )
+            ).first()
+            if priced is not None:
+                price, currency = priced
+        return {
+            "plan_code": code,
+            "plan_name": name,
+            "price": price,
+            "currency": currency,
+            "trial_days": 14,
+        }
+
+    @staticmethod
+    async def apps_for_user(session, *, user_id: uuid.UUID) -> list[dict]:
+        """The person's apps (workspaces), one per workspace that owns a store.
+
+        An app IS a workspace's vertical: the entry carries the workspace id
+        (the app id the switcher sends), its born-in store, the vertical that
+        store runs, and the caller's role in it. Standalone workspaces with
+        no store are not apps — they have no vertical and no store to enter —
+        and stay visible only through GET /workspaces.
+
+        Binds ``app.user_id`` first: the membership rows this reads are
+        RLS-guarded, and the caller may have the session bound to any
+        tenant (creating a second app leaves it bound to the new one) —
+        without the user binding the list would silently lose the other
+        apps. /auth/me binds it too; the service does not rely on that.
+
+        The per-app rows are read the way /auth/me already reads them:
+        one tenant bound at a time. ``tenant_settings`` and ``workspaces``
+        are RLS-guarded by ``app.tenant_id``, so a single query across
+        all the person's tenants only ever sees the tenant the session
+        happens to be bound to — the other apps would silently vanish.
+
+        Flushes first, for the same reason as ``last_used_app_id``: rows
+        a sibling call added in this session (a second app's tenant and
+        membership) are pending until flushed, and the reads below are
+        raw SQL.
+        """
+        await session.flush()
+        await session.execute(
+            sa.text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user_id)}
+        )
+        from app.modules.identity.services.tenant import TenantService
+
+        tenants = await TenantService.list_for_user(session, user_id)
+        if not tenants:
+            return []
+        # Read while only app.user_id is bound (before any tenant is):
+        # the default-app flags and the last-used timestamps are user
+        # rows, not tenant rows.
+        default_rows = (
+            await session.execute(
+                sa.text(
+                    "SELECT workspace_id FROM workspace_memberships "
+                    "WHERE user_id = :uid AND is_default IS TRUE"
+                ),
+                {"uid": user_id},
+            )
+        ).all()
+        default_wids = {row[0] for row in default_rows}
+        last_used_rows = (
+            await session.execute(
+                sa.text(
+                    "SELECT t.workspace_id, MAX(rt.created_at) FROM refresh_tokens rt "
+                    "JOIN tenants t ON t.id = rt.tenant_id "
+                    "WHERE rt.user_id = :uid AND rt.tenant_id IS NOT NULL "
+                    "AND rt.revoked_at IS NULL AND rt.expires_at > now() "
+                    "GROUP BY t.workspace_id"
+                ),
+                {"uid": user_id},
+            )
+        ).all()
+        last_used_by_workspace = {wid: last_used for wid, last_used in last_used_rows}
+        apps: list[dict] = []
+        by_workspace: dict[uuid.UUID, dict] = {}
+        for tenant, role in tenants:
+            # One tenant bound at a time — the /auth/me pattern: the
+            # vertical and the workspace row are only visible under their
+            # own tenant's binding.
+            await bind_tenant(session, tenant.id)
+            vertical = (
+                await session.execute(
+                    sa.text(
+                        "SELECT value->>'v' FROM tenant_settings "
+                        "WHERE key = 'business.vertical' AND scope = 'tenant' "
+                        "AND tenant_id = :tid"
+                    ),
+                    {"tid": tenant.id},
+                )
+            ).scalar_one_or_none()
+            ws_row = (
+                await session.execute(
+                    sa.text("SELECT id, name, slug, tenant_id FROM workspaces WHERE id = :wid"),
+                    {"wid": tenant.workspace_id},
+                )
+            ).first()
+            if ws_row is None:
+                continue
+            wid, name, slug, born_in_tenant = ws_row
+            entry = by_workspace.get(wid)
+            if entry is None:
+                entry = {
+                    "id": wid,
+                    # The frontend requires the workspace id under its own
+                    # name (``apps.js`` normaliseApp): the app IS the
+                    # workspace, so this is always the same value as ``id``.
+                    "workspace_id": wid,
+                    "name": name,
+                    "slug": slug,
+                    "vertical": vertical,
+                    "tenant_id": tenant.id,
+                    "tenant_name": tenant.name,
+                    "role_code": role,
+                    "is_default": wid in default_wids,
+                    # When this app was last entered (the newest live
+                    # refresh-token chain for it), so the frontend can
+                    # order multi-app choice by recency.
+                    "last_used_at": last_used_by_workspace.get(wid),
+                }
+                by_workspace[wid] = entry
+                apps.append(entry)
+            elif born_in_tenant == tenant.id:
+                # The born-in store names the app; a store that joined
+                # the workspace later never does.
+                entry["vertical"] = vertical
+                entry["tenant_id"] = tenant.id
+                entry["tenant_name"] = tenant.name
+                entry["role_code"] = role
+        apps.sort(key=lambda a: (not a["is_default"], a["name"]))
+        return apps
+
+    @staticmethod
+    async def last_used_app_id(session, *, user_id: uuid.UUID) -> uuid.UUID | None:
+        """The workspace of the user's most recent live refresh-token chain.
+
+        Switching apps rotates the refresh token, so the newest chain is the
+        app the person last used. A fresh sign-in (no chains yet) falls back
+        to the default app, and an account with no app at all answers None.
+        Binds ``app.user_id`` first, like ``apps_for_user``: the refresh
+        rows are RLS-guarded and the caller's tenant binding is arbitrary.
+        Flushes first: a token issued by a sibling call in this same
+        session (login, then switch, then /auth/me) is still pending
+        otherwise, and the raw-SQL read below cannot see it — the switch
+        would never move the last-used app.
+        """
+        await session.flush()
+        await session.execute(
+            sa.text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user_id)}
+        )
+        row = (
+            await session.execute(
+                sa.text(
+                    "SELECT t.workspace_id FROM refresh_tokens rt "
+                    "JOIN tenants t ON t.id = rt.tenant_id "
+                    "WHERE rt.user_id = :uid AND rt.tenant_id IS NOT NULL "
+                    "AND rt.revoked_at IS NULL AND rt.expires_at > now() "
+                    "ORDER BY rt.created_at DESC LIMIT 1"
+                ),
+                {"uid": user_id},
+            )
+        ).scalar_one_or_none()
+        if row is not None:
+            return row
+        from app.modules.identity.deps import default_tenant_for_user
+
+        default_tenant = await default_tenant_for_user(session, user_id=user_id)
+        if default_tenant is None:
+            return None
+        workspace_id = (
+            await session.execute(
+                sa.text("SELECT workspace_id FROM tenants WHERE id = :tid"),
+                {"tid": default_tenant},
+            )
+        ).scalar_one_or_none()
+        return workspace_id
 
     @staticmethod
     async def _assert_tenant_allows_login(
@@ -612,13 +1104,13 @@ class AuthService:
             sa.text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user.id)}
         )
         # An unverified account is refused at the door only when it has actually
-        # been given a link to click. Accounts created while mail delivery was off
+        # been given a code to type in. Accounts created while mail delivery was off
         # never received one, and locking them out would punish them for an outage
         # they could not see; the moment a verification mail is delivered, the
         # promise made on the register screen is enforceable.
         if unverified_login_blocked(
             email_verified=bool(user.email_verified),
-            link_delivered=await _verification_link_was_delivered(session, user.id),
+            code_delivered=await _verification_code_was_delivered(session, user.id),
         ):
             await _record_security_event(
                 "login_blocked_unverified",
@@ -713,6 +1205,13 @@ class AuthService:
         tenant_name: str | None = None,
         full_name: str | None = None,
         visitor_id: str | None = None,
+        # Carried in the signed OAuth state from the signup page, so the app
+        # the person chose before the Google round trip still applies after
+        # it: the vertical (app card), the plan card, and the country.
+        sector: str | None = None,
+        vertical: str | None = None,
+        plan_code: str | None = None,
+        country_code: str | None = None,
         user_agent: str | None = None,
         ip: str | None = None,
     ) -> tuple[TokenPair, User, uuid.UUID | None]:
@@ -747,6 +1246,10 @@ class AuthService:
                 email=email,
                 password=None,
                 full_name=full_name,
+                sector=sector,
+                vertical=vertical,
+                plan_code=plan_code,
+                country_code=country_code,
                 visitor_id=visitor_id,
                 email_verified=True,
             )
@@ -1162,16 +1665,40 @@ class AuthService:
 
     @staticmethod
     async def queue_email_verification(session, *, user: User) -> bool:
-        """Queue a verification email for `user`; False when deliberately skipped."""
+        """Queue a verification email for `user`; False when deliberately skipped.
+
+        The email carries a 6-digit CODE, not a link (HAMED's order): the
+        link flow is gone. The code is single-use, valid 10 minutes, and
+        stored only as an HMAC hash — the raw code is never stored, logged
+        or written to the row; it lives only in the leased delivery worker's
+        envelope while the email is being sent, exactly as the old token
+        did. A guess budget of 5 wrong tries per account gates the code
+        (see ``verification_codes``): while the account is locked, no new
+        code is issued — a 10-minute code issued into a 15-minute lockout
+        would expire before the owner could use it. The 60-second resend
+        throttle is unchanged.
+        """
         if user.email_verified:
             return False
         now = _now()
+        from app.modules.identity.services.verification_codes import (
+            VERIFICATION_CODE_RESEND_COOLDOWN_SECONDS,
+            VERIFICATION_CODE_TTL,
+            generate_verification_code,
+            hash_verification_code,
+            verification_code_status,
+        )
+
+        status = await verification_code_status(user.email)
+        if status is not None and status.locked:
+            return False
         recent = (
             await session.execute(
                 select(EmailVerificationToken.id)
                 .where(
                     EmailVerificationToken.user_id == user.id,
-                    EmailVerificationToken.requested_at > now - timedelta(seconds=60),
+                    EmailVerificationToken.requested_at
+                    > now - timedelta(seconds=VERIFICATION_CODE_RESEND_COOLDOWN_SECONDS),
                 )
                 .limit(1)
             )
@@ -1190,14 +1717,37 @@ class AuthService:
 
         from app.core.secrets import get_envelope_store
 
-        token = secrets.token_urlsafe(32)
+        code = generate_verification_code()
+        for _attempt in range(5):
+            # A 6-digit code has a million values and token_hash is unique:
+            # two owners can draw the same code, so a live row carrying this
+            # hash means redraw instead of failing the signup. (The unique
+            # constraint stays as the backstop; the residual race — two
+            # signups drawing the same code in the same instant — is left
+            # to it, because recovering from a failed flush would need a
+            # rollback, and services never own the transaction.)
+            clash = (
+                await session.execute(
+                    select(EmailVerificationToken.id)
+                    .where(
+                        EmailVerificationToken.token_hash == hash_verification_code(code),
+                        EmailVerificationToken.consumed_at.is_(None),
+                    )
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if clash is None:
+                break
+            code = generate_verification_code()
+        else:
+            raise ValidationError("could not issue a verification code, try again")
         session.add(
             EmailVerificationToken(
                 user_id=user.id,
-                token_hash=_hash_token(token),
-                encrypted_token=get_envelope_store().encrypt(token),
+                token_hash=hash_verification_code(code),
+                encrypted_token=get_envelope_store().encrypt(code),
                 requested_at=now,
-                expires_at=now + timedelta(hours=24),
+                expires_at=now + VERIFICATION_CODE_TTL,
                 next_attempt_at=now,
             )
         )
@@ -1215,24 +1765,62 @@ class AuthService:
         await AuthService.queue_email_verification(session, user=user)
 
     @staticmethod
-    async def verify_email(session, *, token: str) -> User:
-        """Consume one verification link and mark the account's email proven."""
+    async def verify_email(session, *, email: str, code: str) -> User:
+        """Consume one verification CODE and mark the account's email proven.
+
+        The budget belongs to the ACCOUNT, not the code: a resend does not
+        reset the 5 wrong tries, and a locked account answers locked before
+        any code is even looked at, so an attacker cannot probe codes
+        during a lockout. A correct code consumes itself and every sibling
+        and clears the budget.
+        """
+        from app.modules.identity.errors import VerificationCodeInvalidError
+        from app.modules.identity.services.verification_codes import (
+            hash_verification_code,
+            record_verification_failure,
+            reset_verification_attempts,
+            verification_code_status,
+        )
+
+        email = email.strip().lower()
+        status = await verification_code_status(email)
+        if status is not None and status.locked:
+            raise VerificationCodeLockedError(retry_after_seconds=status.retry_after_seconds)
         now = _now()
         row = (
             await session.execute(
                 select(EmailVerificationToken)
-                .where(EmailVerificationToken.token_hash == _hash_token(token))
+                .where(EmailVerificationToken.token_hash == hash_verification_code(code))
                 .with_for_update()
             )
         ).scalar_one_or_none()
-        if row is None or row.consumed_at is not None or row.expires_at <= now:
+        if row is None:
+            # No live row carries this code at all: a wrong guess. The
+            # frontend reads this as "wrong — try again", not "expired —
+            # ask for a fresh code" (see VerificationCodeInvalidError).
+            status = await record_verification_failure(email)
+            if status is not None and status.locked:
+                raise VerificationCodeLockedError(retry_after_seconds=status.retry_after_seconds)
+            raise VerificationCodeInvalidError()
+        if row.consumed_at is not None or row.expires_at <= now:
+            # The code was real but is spent or stale: expired, so the
+            # owner asks for a fresh one instead of retyping this one.
+            # The failure that spends the budget IS the lockout: the fifth
+            # wrong code answers locked (with the countdown), not "wrong
+            # code, try again" — the same shape the login lockout answers.
+            status = await record_verification_failure(email)
+            if status is not None and status.locked:
+                raise VerificationCodeLockedError(retry_after_seconds=status.retry_after_seconds)
             raise VerificationTokenInvalidError()
 
         user = (
             await session.execute(select(User).where(User.id == row.user_id).with_for_update())
         ).scalar_one_or_none()
-        if user is None or not user.is_active:
-            raise VerificationTokenInvalidError()
+        if user is None or not user.is_active or user.email != email:
+            status = await record_verification_failure(email)
+            if status is not None and status.locked:
+                raise VerificationCodeLockedError(retry_after_seconds=status.retry_after_seconds)
+            raise VerificationCodeInvalidError()
 
         user.email_verified = True
         row.consumed_at = now
@@ -1247,6 +1835,7 @@ class AuthService:
             )
             .values(consumed_at=now, encrypted_token="", lease_expires_at=None)
         )
+        await reset_verification_attempts(email)
         await session.flush()
         return user
 
@@ -1340,11 +1929,18 @@ class AuthService:
             claims["is_platform_admin"] = True
         access = create_access_token(str(user.id), claims, ttl_seconds=access_ttl_seconds)
         refresh = create_refresh_token(str(user.id), claims)
+        # created_at is set from the wall clock, not left to the column's
+        # server_default: Postgres now() is the TRANSACTION start, so every
+        # token issued in one transaction shares a created_at and the
+        # newest-token order (the last-used app) ties. Issuance order is
+        # wall-clock order — a switch issued after a login is strictly
+        # newer, even inside one test transaction.
         session.add(
             RefreshToken(
                 user_id=user.id,
                 token_hash=_hash_token(refresh),
                 tenant_id=tenant_id,
+                created_at=_now(),
                 expires_at=_now() + timedelta(seconds=settings.refresh_token_ttl_seconds),
                 user_agent=user_agent,
                 ip=ip,

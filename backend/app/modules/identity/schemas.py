@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import datetime
+from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
@@ -37,7 +38,30 @@ class RegisterRequest(BaseModel):
     full_name: str | None = Field(default=None, max_length=255)
     phone: str | None = Field(default=None, max_length=32)
     sector: str | None = Field(default=None, max_length=64)
+    # The app (vertical) the owner chose on the signup card — the canonical
+    # choice. ``sector`` is the older word for the same decision and stays
+    # accepted: when both arrive, ``vertical`` wins; when only ``sector``
+    # arrives it maps onto the vertical (apparel -> apparel, retail -> the
+    # general shop). Validated against the one live-vertical list.
+    vertical: str | None = Field(default=None, max_length=64)
     branches: str | None = Field(default=None, max_length=64)
+
+    @field_validator("vertical", mode="before")
+    @classmethod
+    def _refuse_not_live_vertical(cls, value):
+        # The card the owner clicked must name a vertical the product
+        # actually runs today. Anything else is refused with 422, never
+        # silently replaced by the default — a wrong early choice is the
+        # most dangerous decision in the system. The frontend's
+        # general-shop card is "retail", which normalises to "general".
+        if value is None:
+            return None
+        from app.core.verticals import normalize_vertical
+
+        normalized = normalize_vertical(value)
+        if normalized is not None:
+            return normalized
+        raise ValueError("vertical is not live yet")
 
     @field_validator("sector", mode="before")
     @classmethod
@@ -143,9 +167,16 @@ class PasswordResetRequest(BaseModel):
 
 
 class VerifyEmailRequest(BaseModel):
-    """Body for POST /auth/verify-email — the token from the confirmation link."""
+    """Body for POST /auth/verify-email — the 6-digit code from the email.
 
-    token: str = Field(min_length=16, max_length=128)
+    The link system is cancelled: the address identifies the account (a code
+    alone is not unique across accounts — a million values shared by every
+    signup), and the code proves inbox control. A 32-char link token is not
+    a code and is refused by the shape itself.
+    """
+
+    email: EmailStr
+    code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
 
 
 class ChangePasswordRequest(BaseModel):
@@ -207,11 +238,46 @@ class PasswordResetConfirmRequest(BaseModel):
     password: str = Field(min_length=8, max_length=128)
 
 
+class UserAppOut(BaseModel):
+    """One app (workspace) the person belongs to, as the switcher lists it.
+
+    The app IS the workspace's vertical: ``id`` is the workspace id, and the
+    tenant is the store that app was born with. The switcher sends this id
+    to ``POST /api/v1/apps/{app_id}/switch``.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    slug: str
+    vertical: str | None = None
+    tenant_id: uuid.UUID | None = None
+    tenant_name: str | None = None
+    role_code: str | None = None
+    is_default: bool = False
+    # The frontend's session context requires the workspace id under its
+    # own name (``apps.js`` normaliseApp falls back to tenant_id when it
+    # is absent, but the real workspace id is what switching needs): it
+    # is always the same value as ``id`` — the app IS the workspace.
+    workspace_id: uuid.UUID | None = None
+    # When this app was last entered (the newest live refresh-token chain
+    # for it), so the frontend can order multi-app choice by recency.
+    last_used_at: datetime | None = None
+
+
 class TokenPair(BaseModel):
     access_token: str
     refresh_token: str
     token_type: str = "bearer"
     expires_in: int
+    # The sign-in moment's session context: the person's apps (workspaces) and
+    # the last-used one, so the client goes straight to the last app and
+    # renders the switcher without a second round trip. Present only on the
+    # sign-in responses (login, MFA verify); refresh/switch answers leave
+    # them null — /auth/me is the canonical session context after sign-in.
+    apps: list[UserAppOut] | None = None
+    last_used_app_id: uuid.UUID | None = None
 
 
 class RefreshRequest(BaseModel):
@@ -285,6 +351,151 @@ class CurrentUser(BaseModel):
     phone: str | None = None
     job_title: str | None = None
     tenants: list[CurrentTenant] = []
+    # The person's apps (workspaces) + the last-used one: the session context
+    # the client needs to go straight to the last app and render the
+    # switcher. Tenants are the stores; apps are the workspaces that own
+    # them — one app per workspace, one vertical per app.
+    apps: list[UserAppOut] = []
+    last_used_app_id: uuid.UUID | None = None
+
+
+class CreateAppRequest(BaseModel):
+    """Body for POST /api/v1/apps — "+ new app" re-runs signup steps 2–3 only.
+
+    The account already exists, so there is no email, no password, no new
+    person: just the app choice (the card) and the shop data. The plan is
+    NOT chosen here — a new app always starts on the starter trial, and the
+    price rides in the response (and in GET /api/v1/apps/plan-preview, which
+    the creation screen reads before confirming).
+
+    The frontend sends ``vertical`` AND ``sector`` together (``apps.js``
+    ``createApp``): registration speaks ``sector`` today, the pack system
+    speaks ``vertical``; the server reads both and they must agree — an
+    explicit ``vertical`` wins, a ``sector`` alone maps the same way it
+    does at signup. The optional shop-data fields (``city``, ``branches``,
+    ``tables``, ``service_model``, ``licence_number``) are the vertical's
+    setup questions, stored as ``business.*`` settings on the new tenant.
+    """
+
+    vertical: str = Field(min_length=1, max_length=64)
+    sector: str | None = Field(default=None, max_length=64)
+    shop_name: str | None = Field(default=None, max_length=255)
+    tenant_name: str | None = Field(default=None, max_length=255)
+    country_code: str | None = Field(default=None, max_length=2)
+    city: str | None = Field(default=None, max_length=128)
+    phone: str | None = Field(default=None, max_length=32)
+    branches: str | None = Field(default=None, max_length=64)
+    tables: str | None = Field(default=None, max_length=64)
+    service_model: str | None = Field(default=None, max_length=64)
+    licence_number: str | None = Field(default=None, max_length=128)
+    plan_code: str | None = Field(default=None, max_length=31)
+
+    @field_validator("vertical", mode="before")
+    @classmethod
+    def _refuse_not_live_vertical(cls, value):
+        if value is None:
+            return None
+        from app.core.verticals import normalize_vertical
+
+        normalized = normalize_vertical(value)
+        if normalized is not None:
+            return normalized
+        raise ValueError("vertical is not live yet")
+
+    @field_validator("sector", mode="before")
+    @classmethod
+    def _normalise_sector(cls, value):
+        # Sent alongside vertical with the same value; stored as
+        # business.sector. A sector is the shop's trade as the owner
+        # described it — any non-empty value is kept, the vertical is
+        # what gates the choice.
+        if value is None:
+            return None
+        if isinstance(value, str) and value.strip():
+            return value.strip().lower()
+        return None
+
+    @field_validator("plan_code", mode="before")
+    @classmethod
+    def _drop_bad_plan_code(cls, value):
+        if value is None:
+            return None
+        return value if isinstance(value, str) and _PLAN_CODE_RE.fullmatch(value) else None
+
+    @field_validator("shop_name", mode="before")
+    @classmethod
+    def _blank_shop_name_is_none(cls, value):
+        if isinstance(value, str):
+            value = value.strip()
+            return value or None
+        return value
+
+    @field_validator("tenant_name", mode="before")
+    @classmethod
+    def _blank_tenant_name_is_none(cls, value):
+        if isinstance(value, str):
+            value = value.strip()
+            return value or None
+        return value
+
+    @field_validator("country_code", mode="after")
+    @classmethod
+    def _country_must_be_a_market_we_serve(cls, value):
+        if value is None:
+            return None
+        from app.core.country import get_country
+
+        spec = get_country(value)
+        if spec is None or spec.launch_status != "live":
+            raise ValueError("country is not a market we serve yet")
+        return spec.code
+
+    @model_validator(mode="after")
+    def _store_name_is_required(self):
+        if not (self.shop_name or self.tenant_name):
+            raise ValueError(
+                "shop_name is required: the store/brand name names the tenant "
+                "and its workspace, and is never derived from the email address"
+            )
+        return self
+
+
+class AppCreatedOut(BaseModel):
+    """The new app, with the plan/price the creation screen must show.
+
+    A new app is a new tenant + a new subscription (starter trial per the
+    existing logic) — never a surprise bill, and never a copy of the first
+    app's data. The trial price is what the owner pays now; ``price`` is the
+    monthly price after the trial, in ``currency``.
+    """
+
+    app_id: uuid.UUID
+    workspace_id: uuid.UUID
+    tenant_id: uuid.UUID
+    name: str
+    slug: str
+    vertical: str
+    plan_code: str
+    plan_name: str | None = None
+    price: Decimal
+    currency: str
+    trial_days: int
+    trial_ends_at: datetime | None = None
+
+
+class PlanPreviewOut(BaseModel):
+    """What a new app costs, read BEFORE confirming its creation.
+
+    The second-app creation screen shows this price before the owner
+    confirms — a new app is a new subscription, and billing per app must
+    never be a surprise.
+    """
+
+    plan_code: str
+    plan_name: str | None = None
+    price: Decimal
+    currency: str
+    trial_days: int
 
 
 class UserPreferences(BaseModel):
@@ -381,7 +592,32 @@ class EmailChangeRequest(BaseModel):
 
 
 class EmailChangeConfirm(BaseModel):
-    token: str = Field(min_length=8, max_length=128)
+    """Confirm one side of an address change with the code that inbox got.
+
+    ``email`` is the inbox the code arrived in — the current address for the
+    "old" side, the new address for the "new" side — and is sent when the
+    page knows it, so the server can tell the two sides apart. It is
+    OPTIONAL (frontend ``emailVerification.js``): the code alone suffices,
+    because each side's code is its own row and the side is read off the
+    matching row. A code alone cannot name the account (a million values
+    shared by every change in flight) — the row it matches names it.
+    """
+
+    code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+    email: EmailStr | None = None
+
+
+class EmailChangeResendRequest(BaseModel):
+    """Body for POST /auth/email-change/resend — a fresh code for the
+    pending new address.
+
+    ``email`` is the pending new address the code goes to (the frontend
+    sends the address the change is moving to). The endpoint is
+    authenticated and neutral: an unknown address, or no pending change at
+    all, answers the same 202 as a real resend.
+    """
+
+    email: EmailStr
 
 
 class InvitationOut(BaseModel):

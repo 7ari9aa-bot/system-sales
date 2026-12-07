@@ -286,6 +286,12 @@ async def provision_default_workspace(
     tenant,
     user,
     owner_role_id: uuid.UUID | None = None,
+    # The default is the FIRST app only: a second app's membership must
+    # not be default, or the user holds two defaults and
+    # default_tenant_for_user (scalar_one_or_none) fails — login itself
+    # breaks. Defaults to True so existing callers (registration, backfill)
+    # keep their behaviour; AuthService passes False for a second app.
+    is_default: bool = True,
 ) -> dict:
     """Create the default workspace + owner membership + main branch for a tenant.
 
@@ -345,7 +351,7 @@ async def provision_default_workspace(
                 user_id=user.id,
                 tenant_id=tenant.id,
                 role_id=owner_role_id,
-                is_default=True,
+                is_default=is_default,
             )
         )
         await session.flush()

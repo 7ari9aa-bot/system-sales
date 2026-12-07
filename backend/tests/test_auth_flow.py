@@ -7,7 +7,6 @@ rollback transaction.
 from __future__ import annotations
 
 import hashlib
-import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -340,19 +339,20 @@ async def test_email_verification_marks_the_account_verified(db):
         )
     ).scalar_one()
     from app.core.secrets import get_envelope_store
+    from app.modules.identity.services.verification_codes import hash_verification_code
 
-    token = get_envelope_store().decrypt(row.encrypted_token).value
-    assert row.token_hash == hashlib.sha256(token.encode()).hexdigest()
+    code = get_envelope_store().decrypt(row.encrypted_token).value
+    assert row.token_hash == hash_verification_code(code)
 
-    verified = await AuthService.verify_email(db, token=token)
+    verified = await AuthService.verify_email(db, email=email, code=code)
     await db.refresh(user)
     assert verified.id == user.id
     assert user.email_verified is True
     assert row.consumed_at is not None
 
-    # the link is single-use
+    # the code is single-use
     with pytest.raises(ValidationError, match="invalid or expired"):
-        await AuthService.verify_email(db, token=token)
+        await AuthService.verify_email(db, email=email, code=code)
 
 
 async def test_password_reset_heals_an_unverified_account(db):
@@ -421,24 +421,26 @@ async def test_accept_invitation_refuses_an_unverified_existing_account(db, tena
             full_name="Squat Accept",
         )
     # The legitimate owner proves the inbox through the REAL verification
-    # flow: a verification link is queued for the address, then consumed.
+    # flow: a verification code is queued for the address, then consumed.
     # Writing email_verified directly is refused by the users UPDATE policy
     # (fd2026100410/0412 — possession only), exactly as a stray write in
     # production would be.
-    raw_token = secrets.token_urlsafe(32)
+    raw_code = "123456"
     now = datetime.now(UTC)
+    from app.modules.identity.services.verification_codes import hash_verification_code
+
     db.add(
         EmailVerificationToken(
             user_id=squatter.id,
-            token_hash=hashlib.sha256(raw_token.encode()).hexdigest(),
-            encrypted_token=get_envelope_store().encrypt(raw_token),
+            token_hash=hash_verification_code(raw_code),
+            encrypted_token=get_envelope_store().encrypt(raw_code),
             requested_at=now,
-            expires_at=now + timedelta(hours=24),
+            expires_at=now + timedelta(minutes=10),
             next_attempt_at=now,
         )
     )
     await db.flush()
-    verified = await AuthService.verify_email(db, token=raw_token)
+    verified = await AuthService.verify_email(db, email=squatter.email, code=raw_code)
     assert verified.email_verified is True
     # …and the SAME invitation now binds — refused earlier ONLY by the gate.
     user, _invitation = await TenantService.accept_invitation(

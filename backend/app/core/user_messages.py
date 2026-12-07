@@ -51,7 +51,8 @@ ARABIC_MESSAGES: dict[str, str] = {
         "محاولات دخول كثيرة خاطئة. حاول مرة أخرى بعد قليل."
     ),
     "password reset link is invalid or expired": "رابط إعادة تعيين كلمة المرور غير صالح أو منتهي.",
-    "email verification link is invalid or expired": "رابط تأكيد البريد غير صالح أو منتهي.",
+    "email verification code is invalid or expired": "كود تأكيد البريد غير صالح أو منتهي.",
+    "email verification code is incorrect": "كود تأكيد البريد غير صحيح.",
     "password does not meet the strength policy": "كلمة المرور لا تستوفي سياسة القوة المطلوبة.",
     # Password rules
     "password is required": "كلمة المرور مطلوبة.",

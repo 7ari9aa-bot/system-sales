@@ -22,8 +22,8 @@ def test_both_routes_are_registered() -> None:
     assert "/auth/email-change/confirm" in paths
 
 
-def test_the_change_lasts_a_day_and_has_exactly_two_sides() -> None:
-    assert CHANGE_TTL.total_seconds() == 24 * 3600
+def test_the_change_lasts_ten_minutes_and_has_exactly_two_sides() -> None:
+    assert CHANGE_TTL.total_seconds() == 10 * 60
     assert SIDES == ("old", "new")
 
 
@@ -36,7 +36,20 @@ def test_the_request_body_needs_a_real_address_and_a_password() -> None:
     assert body.email == "new@example.com"
 
 
-def test_the_confirm_body_needs_a_token() -> None:
+def test_the_confirm_body_needs_a_code_and_the_inbox_it_arrived_in() -> None:
     with pytest.raises(PydanticValidationError):
-        schemas.EmailChangeConfirm(token="short")
-    assert schemas.EmailChangeConfirm(token="a" * 43).token
+        schemas.EmailChangeConfirm(code="12345", email="old@example.com")
+    with pytest.raises(PydanticValidationError):
+        schemas.EmailChangeConfirm(code="123456", email="not-an-address")
+    body = schemas.EmailChangeConfirm(code="123456", email="old@example.com")
+    assert body.code == "123456"
+    assert body.email == "old@example.com"
+    # The inbox is optional (frontend emailVerification.js): the code
+    # alone suffices, the side is read off the matching row.
+    assert schemas.EmailChangeConfirm(code="123456").email is None
+
+
+def test_the_resend_body_names_the_pending_new_address() -> None:
+    with pytest.raises(PydanticValidationError):
+        schemas.EmailChangeResendRequest(email="not-an-address")
+    assert schemas.EmailChangeResendRequest(email="new@example.com").email == "new@example.com"
