@@ -54,6 +54,14 @@ a skipped migration test proves nothing, and the report must say so.
   role row lands with the provision seed's name/description and holds
   exactly staff's live grants — never ``pos:override``; downgrade drops
   the grants and the row, staff untouched; re-upgrade is a no-op.
+- 0527: the DROP COLUMN dies on production because the production-only
+  ``platform.v_subscriptions`` view (owner-console, no repo migration
+  owns it) selects ``subscriptions.cancel_at_period_end`` — fresh
+  databases never had the view, so the roundtrip passed there while the
+  deploy crash-looped. The upgrade drops the view, drops the column,
+  and recreates the view without the flag; the downgrade restores the
+  column and the original view; on a fresh database no view is created
+  at any point.
 """
 
 from __future__ import annotations
@@ -125,6 +133,45 @@ APPAREL_TABLES_0529: tuple[str, ...] = (
     "order_payments",
     "pos_receipts",
     "refunds",
+)
+
+#: The platform (owner-console) view as it stands on production
+#: (read-only census of Supabase ``sales``, 2026-12-07): it selects
+#: ``subscriptions.cancel_at_period_end``, so the DROP COLUMN in
+#: fe2026120527 dies on production with DependentObjectsStillExistError.
+#: No repo migration owns this view — grep finds no reference to it
+#: anywhere in the repo — so fresh databases never had it and the
+#: roundtrip passed there while the deploy crash-looped.
+VIEW_COLUMNS_WITH_FLAG: tuple[str, ...] = (
+    "id",
+    "plan_id",
+    "tenant_id",
+    "status",
+    "current_period_start",
+    "current_period_end",
+    "cancel_at_period_end",
+    "created_at",
+)
+
+#: The same view without the dropped flag: what fe2026120527 must
+#: recreate, stated independently of the migration so the test does
+#: not parrot the code under test.
+VIEW_COLUMNS_0527: tuple[str, ...] = tuple(
+    c for c in VIEW_COLUMNS_WITH_FLAG if c != "cancel_at_period_end"
+)
+
+#: The production view's CREATE statement, from the same census.
+VIEW_SQL_WITH_FLAG = (
+    "CREATE VIEW platform.v_subscriptions AS\n"
+    "    SELECT id,\n"
+    "    plan_id,\n"
+    "    tenant_id,\n"
+    "    status,\n"
+    "    current_period_start,\n"
+    "    current_period_end,\n"
+    "    cancel_at_period_end,\n"
+    "    created_at\n"
+    "   FROM subscriptions"
 )
 
 
@@ -451,6 +498,104 @@ async def _function_definition(url: str, name: str) -> str:
             )
             assert definition is not None, f"function public.{name} does not exist"
             return definition
+    finally:
+        await engine.dispose()
+
+
+async def _column_exists(url: str, schema: str, table: str, column: str) -> bool:
+    engine = create_async_engine(url, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.connect() as conn:
+            return bool(
+                (
+                    await conn.execute(
+                        text(
+                            "SELECT 1 FROM information_schema.columns "
+                            "WHERE table_schema = :schema AND table_name = :table "
+                            "  AND column_name = :column"
+                        ),
+                        {"schema": schema, "table": table, "column": column},
+                    )
+                ).scalar_one_or_none()
+            )
+    finally:
+        await engine.dispose()
+
+
+async def _view_columns(url: str, schema: str, view: str) -> set[str]:
+    """Column names of a view — empty when the view does not exist, so
+    the same assertion doubles as the view's absence check."""
+    engine = create_async_engine(url, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.connect() as conn:
+            rows = (
+                await conn.execute(
+                    text(
+                        "SELECT column_name FROM information_schema.columns "
+                        "WHERE table_schema = :schema AND table_name = :view"
+                    ),
+                    {"schema": schema, "view": view},
+                )
+            ).all()
+            return {row[0] for row in rows}
+    finally:
+        await engine.dispose()
+
+
+async def _view_definition(url: str, schema: str, view: str) -> str:
+    """The live view definition as pg_get_viewdef renders it."""
+    engine = create_async_engine(url, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.connect() as conn:
+            # to_regclass() — not a ::regclass cast — because SQLAlchemy
+            # parses `:name::regclass` as a second bind parameter.
+            definition = await conn.scalar(
+                text("SELECT pg_get_viewdef(to_regclass(:name))"),
+                {"name": f"{schema}.{view}"},
+            )
+            assert definition is not None, f"view {schema}.{view} does not exist"
+            return definition
+    finally:
+        await engine.dispose()
+
+
+async def _tables_exist_any_schema(url: str, tables) -> set[str]:
+    """Like _tables_exist, but across schemas: the 0527 tables land in
+    ``public`` on a fresh database (no ``apparel`` schema exists there)
+    and in ``apparel`` on a production-like layout, and the test must
+    find them in either case."""
+    engine = create_async_engine(url, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.connect() as conn:
+            rows = (
+                await conn.execute(
+                    text(
+                        "SELECT table_name FROM information_schema.tables "
+                        "WHERE table_name = ANY(:tables)"
+                    ),
+                    {"tables": list(tables)},
+                )
+            ).all()
+            return {row[0] for row in rows}
+    finally:
+        await engine.dispose()
+
+
+async def _rls_enabled(url: str, table: str) -> bool:
+    engine = create_async_engine(url, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.connect() as conn:
+            return bool(
+                (
+                    await conn.execute(
+                        text(
+                            "SELECT relrowsecurity AND relforcerowsecurity "
+                            "FROM pg_class WHERE relname = :table"
+                        ),
+                        {"table": table},
+                    )
+                ).scalar_one_or_none()
+            )
     finally:
         await engine.dispose()
 
@@ -1204,3 +1349,91 @@ async def test_0521_seeds_cashier_role_from_staff_grants(scratch_db) -> None:
         "orders:read",
         "customers:read",
     }
+
+
+@pytest.mark.timeout(900)
+async def test_0527_upgrade_drops_column_blocked_by_platform_view(scratch_db) -> None:
+    """Deploy-blocker (Dec 7): fe2026120527 crashed the production deploy
+    with DependentObjectsStillExistError because platform.v_subscriptions
+    — a production-only owner-console view no repo migration owns —
+    selects subscriptions.cancel_at_period_end. The migration must drop
+    the view, drop the column, and recreate the view without the flag:
+    the view survives for its readers, the dead flag goes, and the
+    downgrade restores the original view with the flag."""
+    _alembic_ok(scratch_db, "upgrade", "fe2026120529")
+    assert await _column_exists(scratch_db, "public", "subscriptions", "cancel_at_period_end")
+    assert await _tables_exist_any_schema(scratch_db, ("manager_pins", "size_charts")) == set()
+
+    # Simulate production: the owner-console view, exactly as it stands
+    # on production (read-only census of Supabase `sales`, 2026-12-07).
+    engine = create_async_engine(scratch_db, connect_args={"statement_cache_size": 0})
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(text("CREATE SCHEMA platform"))
+            await conn.execute(text(VIEW_SQL_WITH_FLAG))
+    finally:
+        await engine.dispose()
+    assert await _view_columns(scratch_db, "platform", "v_subscriptions") == set(
+        VIEW_COLUMNS_WITH_FLAG
+    )
+
+    # The deploy step that crash-looped: upgrade head must succeed now.
+    _alembic_ok(scratch_db, "upgrade", "head")
+    assert not await _column_exists(scratch_db, "public", "subscriptions", "cancel_at_period_end")
+    assert await _view_columns(scratch_db, "platform", "v_subscriptions") == set(VIEW_COLUMNS_0527)
+    assert "cancel_at_period_end" not in await _view_definition(
+        scratch_db, "platform", "v_subscriptions"
+    )
+    assert await _tables_exist_any_schema(scratch_db, ("manager_pins", "size_charts")) == {
+        "manager_pins",
+        "size_charts",
+    }
+    assert await _rls_enabled(scratch_db, "manager_pins")
+    assert await _rls_enabled(scratch_db, "size_charts")
+
+    # Downgrade to 0529 drops the tables, restores the column AND the
+    # original view (with the flag); re-upgrade brings it all back.
+    _alembic_ok(scratch_db, "downgrade", "fe2026120529")
+    assert await _column_exists(scratch_db, "public", "subscriptions", "cancel_at_period_end")
+    assert await _view_columns(scratch_db, "platform", "v_subscriptions") == set(
+        VIEW_COLUMNS_WITH_FLAG
+    )
+    assert await _tables_exist_any_schema(scratch_db, ("manager_pins", "size_charts")) == set()
+    _alembic_ok(scratch_db, "upgrade", "head")
+    assert not await _column_exists(scratch_db, "public", "subscriptions", "cancel_at_period_end")
+    assert await _view_columns(scratch_db, "platform", "v_subscriptions") == set(VIEW_COLUMNS_0527)
+    assert await _tables_exist_any_schema(scratch_db, ("manager_pins", "size_charts")) == {
+        "manager_pins",
+        "size_charts",
+    }
+
+
+@pytest.mark.timeout(900)
+async def test_0527_roundtrip_on_fresh_db(scratch_db) -> None:
+    """0527 on a fresh database (no platform view): the column drops,
+    both tables land with RLS, the downgrade restores the column and
+    drops the tables WITHOUT creating the view, and re-upgrade brings
+    it all back — the view guard must not change the normal path."""
+    _alembic_ok(scratch_db, "upgrade", "fe2026120529")
+    _alembic_ok(scratch_db, "upgrade", "head")
+    assert not await _column_exists(scratch_db, "public", "subscriptions", "cancel_at_period_end")
+    assert await _tables_exist_any_schema(scratch_db, ("manager_pins", "size_charts")) == {
+        "manager_pins",
+        "size_charts",
+    }
+    assert await _rls_enabled(scratch_db, "manager_pins")
+    assert await _rls_enabled(scratch_db, "size_charts")
+    assert await _view_columns(scratch_db, "platform", "v_subscriptions") == set()
+
+    _alembic_ok(scratch_db, "downgrade", "fe2026120529")
+    assert await _column_exists(scratch_db, "public", "subscriptions", "cancel_at_period_end")
+    assert await _tables_exist_any_schema(scratch_db, ("manager_pins", "size_charts")) == set()
+    assert await _view_columns(scratch_db, "platform", "v_subscriptions") == set()
+
+    _alembic_ok(scratch_db, "upgrade", "head")
+    assert not await _column_exists(scratch_db, "public", "subscriptions", "cancel_at_period_end")
+    assert await _tables_exist_any_schema(scratch_db, ("manager_pins", "size_charts")) == {
+        "manager_pins",
+        "size_charts",
+    }
+    assert await _view_columns(scratch_db, "platform", "v_subscriptions") == set()

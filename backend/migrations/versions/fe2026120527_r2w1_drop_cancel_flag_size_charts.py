@@ -26,6 +26,18 @@ to create one this round:
   shop — so the table stores them as JSONB instead of a fixed column per
   measure. RLS is created here, like 0526: the boot reconciler refuses to
   start a service whose tenant table lacks it.
+
+Deploy guard (Dec 7): the DROP COLUMN below crashed the production
+deploy with DependentObjectsStillExistError — ``platform.v_subscriptions``
+(an owner-console view; no repo migration owns it, grep finds no
+reference to it anywhere in the repo) selects
+``subscriptions.cancel_at_period_end``. Fresh databases never had the
+view, so the roundtrip passed there while the deploy crash-looped.
+upgrade() drops the view first, drops the column, and recreates the
+view without the flag; the downgrade restores the column and the
+original view. Regression test:
+test_0527_upgrade_drops_column_blocked_by_platform_view in
+tests/test_migration_downgrade_roundtrip.py.
 """
 
 from collections.abc import Sequence
@@ -40,6 +52,66 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 _TENANT_GUARD = "NULLIF(current_setting('app.tenant_id', true), '')::uuid"
+
+#: The platform (owner-console) view as it stands on production
+#: (read-only census of Supabase ``sales``, 2026-12-07). It selects
+#: ``subscriptions.cancel_at_period_end``, so the DROP COLUMN in
+#: upgrade() dies on production with DependentObjectsStillExistError
+#: while fresh databases — which never had the view — upgrade cleanly.
+_VIEW_SCHEMA = "platform"
+_VIEW_NAME = "v_subscriptions"
+_VIEW_COLUMNS_WITH_FLAG: tuple[str, ...] = (
+    "id",
+    "plan_id",
+    "tenant_id",
+    "status",
+    "current_period_start",
+    "current_period_end",
+    "cancel_at_period_end",
+    "created_at",
+)
+_VIEW_COLUMNS: tuple[str, ...] = tuple(
+    c for c in _VIEW_COLUMNS_WITH_FLAG if c != "cancel_at_period_end"
+)
+
+
+def _platform_view_exists() -> bool:
+    """Whether platform.v_subscriptions exists right now.
+
+    Returns True when the migration runs under a fake `op` (the static
+    checks in tests/test_migrations.py replace `op` with a recorder
+    whose get_bind() is None): there is no live catalog to ask, and
+    the recorded SQL must stay the full set.
+    """
+    bind = op.get_bind()
+    if bind is None:
+        return True
+    return (
+        bind.execute(
+            sa.text(
+                "SELECT 1 FROM information_schema.views "
+                "WHERE table_schema = :schema AND table_name = :name"
+            ),
+            {"schema": _VIEW_SCHEMA, "name": _VIEW_NAME},
+        ).scalar_one_or_none()
+        is not None
+    )
+
+
+def _recreate_platform_view(columns: Sequence[str]) -> None:
+    """Recreate platform.v_subscriptions selecting exactly `columns`.
+
+    The table is qualified as ``public.subscriptions`` (production's
+    view spells it bare, resolving to the same table under the
+    migration search_path): the qualification pins the dependency to
+    public even if an ``apparel.subscriptions`` ever appears.
+    """
+    cols = ",\n    ".join(columns)
+    op.execute(
+        f"CREATE VIEW {_VIEW_SCHEMA}.{_VIEW_NAME} AS\n"
+        f"    SELECT {cols}\n"
+        "    FROM public.subscriptions"
+    )
 
 
 def _rls(table: str) -> None:
@@ -63,6 +135,14 @@ def _rls(table: str) -> None:
 
 
 def upgrade() -> None:
+    # Deploy guard (Dec 7): platform.v_subscriptions selects the flag
+    # column, so the DROP COLUMN dies on production unless the view goes
+    # first. Drop it, drop the column, then put the view back without
+    # the flag — its readers keep working. On a fresh database the view
+    # never existed and both steps are no-ops.
+    view_existed = _platform_view_exists()
+    if view_existed:
+        op.execute(f"DROP VIEW {_VIEW_SCHEMA}.{_VIEW_NAME}")
     op.drop_column("subscriptions", "cancel_at_period_end")
     # D15 — see the module docstring: fe2026102201 dropped this table, the
     # approved PIN flow needs it back. Copied from fe2026102104.
@@ -136,9 +216,18 @@ def upgrade() -> None:
         sa.UniqueConstraint("tenant_id", "name", name="uq_size_charts_tenant_name"),
     )
     _rls("size_charts")
+    if view_existed:
+        _recreate_platform_view(_VIEW_COLUMNS)
 
 
 def downgrade() -> None:
+    # Mirror of the upgrade guard: drop the recreated view first (it
+    # does not reference the flag), drop the tables, restore the column,
+    # then put the original view back with the flag. On a fresh database
+    # the view never existed, so no view is created here either.
+    view_existed = _platform_view_exists()
+    if view_existed:
+        op.execute(f"DROP VIEW {_VIEW_SCHEMA}.{_VIEW_NAME}")
     op.execute("DROP POLICY IF EXISTS tenant_isolation ON manager_pins")
     op.drop_table("manager_pins")
     op.execute("DROP POLICY IF EXISTS tenant_isolation ON size_charts")
@@ -147,3 +236,5 @@ def downgrade() -> None:
         "subscriptions",
         sa.Column("cancel_at_period_end", sa.Boolean(), server_default="false"),
     )
+    if view_existed:
+        _recreate_platform_view(_VIEW_COLUMNS_WITH_FLAG)
