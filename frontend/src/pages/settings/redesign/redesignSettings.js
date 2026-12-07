@@ -1,0 +1,213 @@
+/**
+ * Shared helpers for the settings redesign (shop pages, worker 2).
+ *
+ * Every control on these pages writes through an endpoint that already exists:
+ * registry keys go through POST /settings/bulk, branches through the hierarchy
+ * endpoints, discount rules through /pricing/discount-rules. Nothing here
+ * invents a backend. A control with no backend is not rendered at all — the
+ * mapping table in the build log names each one and why.
+ *
+ * Save rule (research §4.5): autosave every toggle/dropdown/stepper/text-on-blur
+ * with a quiet inline "✓ تم الحفظ"; explicit save only for the receipt/tax
+ * group and for the manager-PIN change.
+ */
+import React from "react";
+import { api } from "@/lib/api";
+
+/** The till payment methods, in the order the owner reads them. */
+export const PAYMENT_METHODS = [
+  { value: "cash", label: "كاش" },
+  { value: "card", label: "كارت (شبكة / فيزا)" },
+  { value: "wallet", label: "محفظة إلكترونية" },
+];
+
+/** How a currency code reads on a receipt line. */
+export function currencyLabel(code) {
+  if (code === "EGP") return "ج.م";
+  if (code === "SAR") return "ر.س";
+  return code || "";
+}
+
+/** Round to one decimal: the receipt prints tax as 86.0, never 85.96. */
+export function round1(n) {
+  return Math.round(n * 10) / 10;
+}
+
+/** A money amount the way the receipt prints it: one decimal, Latin digits. */
+export function formatTaxAmount(n) {
+  return Number(n || 0).toFixed(1);
+}
+
+/**
+ * The tax on a receipt example, from the price the customer sees.
+ *
+ * Inclusive (the default in Egypt/Saudi: the shelf price is the price paid):
+ * tax is extracted — 700 incl 14% carries 86.0 tax. Exclusive: tax is added
+ * on top — 700 excl 14% is 798.0. Rate 0 (not VAT-registered) means no tax.
+ * Pure, so the preview maths is testable without a browser.
+ */
+export function receiptTax({ total, rate, inclusive }) {
+  const r = Number(rate) || 0;
+  const t = Number(total) || 0;
+  if (r === 0) return { tax: 0, total: t, inclusive: Boolean(inclusive) };
+  if (inclusive) {
+    return { tax: round1(t - t / (1 + r / 100)), total: t, inclusive: true };
+  }
+  return { tax: round1((t * r) / 100), total: round1(t + (t * r) / 100), inclusive: false };
+}
+
+/**
+ * Every branch the tenant has, flattened, carrying its workspace name.
+ * The hierarchy API lists workspaces first, then locations per workspace;
+ * a workspace whose locations fail to load contributes nothing instead of
+ * failing the whole page.
+ */
+export async function loadShopBranches(apiFn = api) {
+  const res = await apiFn("/hierarchy/workspaces");
+  const workspaces = Array.isArray(res?.items) ? res.items : [];
+  const perWorkspace = await Promise.all(
+    workspaces.map(async (w) => {
+      try {
+        const locs = await apiFn(`/hierarchy/workspaces/${w.id}/locations`);
+        return (Array.isArray(locs?.items) ? locs.items : []).map((l) => ({
+          ...l,
+          workspaceId: w.id,
+          workspaceName: w.name,
+        }));
+      } catch {
+        return [];
+      }
+    }),
+  );
+  return perWorkspace.flat();
+}
+
+/**
+ * Registry keys, loaded once and saved one key at a time.
+ *
+ * `keys` is the page's key list; `defaults` fills in what the server has never
+ * stored (an unset key has no effective row). `saveKey` posts exactly one key
+ * to POST /settings/bulk and reports the quiet "✓ تم الحفظ" through `saved`,
+ * which clears itself — the failure path is loud instead: `error` stays until
+ * the next successful save. All keys used here are `validated` (none is
+ * approval-required), so no change-request path is needed.
+ */
+export function useBulkSettings(keys, defaults = {}) {
+  const keyList = React.useMemo(() => [...keys].sort(), [keys]);
+  const [values, setValues] = React.useState({});
+  const [original, setOriginal] = React.useState({});
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState("");
+  const [saved, setSaved] = React.useState("");
+  const [saving, setSaving] = React.useState(false);
+  const timer = React.useRef(null);
+
+  React.useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  const flashSaved = React.useCallback((message) => {
+    setSaved(message || "✓ تم الحفظ");
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setSaved(""), 2500);
+  }, []);
+
+  React.useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setError("");
+    api(`/settings/effective?keys=${keyList.join(",")}`)
+      .then((eff) => {
+        if (!alive) return;
+        const next = {};
+        for (const key of keyList) {
+          const v = eff?.[key]?.value;
+          next[key] = v === undefined ? defaults[key] : v;
+        }
+        setValues(next);
+        setOriginal(next);
+        setLoading(false);
+      })
+      .catch((e) => {
+        if (!alive) return;
+        setError(e?.message || "تعذّر تحميل الإعدادات.");
+        setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [keyList.join(",")]);
+
+  const setValue = React.useCallback((key, value) => {
+    setValues((prev) => ({ ...prev, [key]: value }));
+  }, []);
+
+  const saveKey = React.useCallback(
+    async (key, value) => {
+      setSaving(true);
+      setError("");
+      try {
+        await api("/settings/bulk", {
+          method: "POST",
+          body: { scope: "tenant", settings: { [key]: value } },
+        });
+        setOriginal((prev) => ({ ...prev, [key]: value }));
+        setValues((prev) => ({ ...prev, [key]: value }));
+        flashSaved();
+        return true;
+      } catch (e) {
+        setError(e?.message || "تعذّر الحفظ — جرّب تاني.");
+        return false;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [flashSaved],
+  );
+
+  const saveKeys = React.useCallback(
+    async (changes) => {
+      setSaving(true);
+      setError("");
+      try {
+        await api("/settings/bulk", {
+          method: "POST",
+          body: { scope: "tenant", settings: changes },
+        });
+        setOriginal((prev) => ({ ...prev, ...changes }));
+        setValues((prev) => ({ ...prev, ...changes }));
+        flashSaved();
+        return true;
+      } catch (e) {
+        setError(e?.message || "تعذّر الحفظ — جرّب تاني.");
+        return false;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [flashSaved],
+  );
+
+  const reset = React.useCallback(() => {
+    setValues({ ...original });
+  }, [original]);
+
+  const dirty = React.useMemo(
+    () => JSON.stringify(values) !== JSON.stringify(original),
+    [values, original],
+  );
+
+  return {
+    values,
+    original,
+    loading,
+    error,
+    saved,
+    saving,
+    dirty,
+    setValue,
+    saveKey,
+    saveKeys,
+    reset,
+  };
+}

@@ -1,0 +1,259 @@
+/**
+ * Settings search index — the shell-level entries + the matching rules.
+ *
+ * Research (second pass §4.5): search must understand plain words — Arabic + English +
+ * dialect + common misspellings, hamza/alef-insensitive, no exact-match requirement —
+ * and each result must show the setting, a one-line "what this does" and its breadcrumb,
+ * and jump STRAIGHT to the control, not to a category page.
+ *
+ * Entry shape (EXACT — siblings must match it):
+ *   { id, label, helper, synonyms: [strings], route, controlId, breadcrumb }
+ *
+ * `controlId` is the DOM id of the control on the target page; a null controlId means
+ * the result deep-links to a screen that is not a settings page (sizes/colours live on
+ * the product screen). `breadcrumb` is the path shown under the result.
+ *
+ * Fragment entries (shop/staff pages + channels pages) are imported above and spread
+ * into settingsSearchEntries below; withFragmentBreadcrumb fills their default
+ * breadcrumb per route. The search functions below already accept any entries array,
+ * so they need no change.
+ */
+
+/**
+ * The no-results support link. There is NO FIHRIST support WhatsApp number anywhere —
+ * not in the repo, not on fihrist.world, not via web search; support is email-only
+ * (support@fihrist.world). Do NOT invent a wa.me number here: until HAMED supplies a
+ * real support WhatsApp number, the link goes to the real support channel and the
+ * label says so honestly. Swapping in a WhatsApp URL later is this one constant.
+ */
+import { shopStaffSearchEntries } from "@/pages/settings/redesign/searchEntries.shopStaff";
+import { channelsSearchEntries } from "@/pages/settings/redesign/searchEntries.channels";
+
+export const SETTINGS_SEARCH_SUPPORT = {
+  label: "تواصل مع الدعم",
+  href: "mailto:support@fihrist.world",
+};
+
+/** Normalize Arabic + Latin for matching: hamza/alef-insensitive, teh-marbuta-insensitive. */
+export function normalizeArabic(text) {
+  if (text == null) return "";
+  return String(text)
+    .toLowerCase()
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/[\u064B-\u0652\u0670]/g, "")
+    .replace(/\u0640/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function entryText(entry) {
+  return normalizeArabic(
+    [entry.label, entry.helper, ...(entry.synonyms || [])].filter(Boolean).join(" "),
+  );
+}
+
+function labelText(entry) {
+  return normalizeArabic(entry.label);
+}
+
+function synonymText(entry) {
+  return normalizeArabic((entry.synonyms || []).join(" "));
+}
+
+/**
+ * Ranked search over an entries array. Every query token must match somewhere in the
+ * entry (label/synonyms/helper); label hits outrank synonym hits, which outrank helper
+ * hits. Returns the matching entries, best first, without mutating them.
+ */
+export function searchSettingsEntries(entries, query, { limit = 8 } = {}) {
+  const tokens = normalizeArabic(query).split(" ").filter(Boolean);
+  if (tokens.length === 0 || !Array.isArray(entries)) return [];
+  const scored = [];
+  for (const entry of entries) {
+    const label = labelText(entry);
+    const synonyms = synonymText(entry);
+    const text = entryText(entry);
+    let score = 0;
+    let matched = true;
+    for (const token of tokens) {
+      if (label.includes(token)) score += 10;
+      else if (synonyms.includes(token)) score += 6;
+      else if (text.includes(token)) score += 3;
+      else {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) scored.push({ entry, score });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, limit).map(({ entry }) => entry);
+}
+
+/**
+ * The no-results fallback: the `count` closest entries, never empty while the index
+ * is non-empty. Ranks by partial overlap (a query token that appears inside an entry
+ * word, or vice versa); entries with no overlap at all fall back to index
+ * order, so the panel always offers somewhere to go.
+ */
+export function closestSettingsEntries(entries, query, count = 3) {
+  if (!Array.isArray(entries) || entries.length === 0) return [];
+  const tokens = normalizeArabic(query).split(" ").filter(Boolean);
+  const wordsOf = (entry) => entryText(entry).split(" ").filter(Boolean);
+  const scored = entries.map((entry, index) => {
+    const words = wordsOf(entry);
+    let score = 0;
+    for (const token of tokens) {
+      for (const word of words) {
+        // Substring overlap, not just prefix: "ضريبه" must find "الضريبه".
+        if (word.includes(token) || token.includes(word)) score += 1;
+      }
+    }
+    return { entry, score, index };
+  });
+  scored.sort((a, b) => b.score - a.score || a.index - b.index);
+  return scored.slice(0, count).map(({ entry }) => entry);
+}
+
+/**
+ * Shell-level entries: the 6 items, account, the 4 Advanced items, and the sizes
+ * pointer (sizes/colours are product data, not a setting — the result says so and
+ * deep-links to the product screen, per research §4.5).
+ */
+/** Default breadcrumb per route for fragment entries (they carry none). */
+const FRAGMENT_BREADCRUMBS = {
+  "/settings/shop": "الإعدادات / المحل والفروع",
+  "/settings/shop/branches/:branchId": "الإعدادات / المحل والفروع / الفرع",
+  "/settings/staff": "الإعدادات / الكاشير والموظفون",
+  "/settings/receipt": "الإعدادات / الفاتورة والضريبة",
+  "/settings/returns": "الإعدادات / المرتجعات والخصومات والولاء",
+  "/settings/channels": "الإعدادات / القنوات والرسائل",
+  "/settings/notifications": "الإعدادات / التنبيهات",
+  "/settings/account": "الإعدادات / حسابي",
+  "/settings/advanced/billing": "الإعدادات / إعدادات متقدمة / الخطة والفوترة",
+  "/settings/advanced/einvoice": "الإعدادات / إعدادات متقدمة / الفوترة الإلكترونية",
+  "/settings/advanced/barcode": "الإعدادات / إعدادات متقدمة / الباركود",
+  "/settings/advanced/activity": "الإعدادات / إعدادات متقدمة / النشاط",
+};
+
+/** Fill a fragment entry's missing breadcrumb from its route. */
+function withFragmentBreadcrumb(entry) {
+  if (entry.breadcrumb) return entry;
+  return { ...entry, breadcrumb: FRAGMENT_BREADCRUMBS[entry.route] || "الإعدادات" };
+}
+
+export const settingsSearchEntries = [
+  {
+    id: "shop",
+    label: "المحل والفروع",
+    helper: "اسم المحل ورقم التليفون والعنوان وساعات العمل والفروع",
+    synonyms: ["محل", "فرع", "فروع", "branch", "branches", "shop", "store", "عنوان", "ساعات العمل", "اسم المحل"],
+    route: "/settings/shop",
+    controlId: "shop-name",
+    breadcrumb: "الإعدادات / المحل والفروع",
+  },
+  {
+    id: "staff",
+    label: "الكاشير والموظفون",
+    helper: "الرقم السري للكاشير وماذا يستطيع الكاشير أن يفعل",
+    synonyms: ["كاشير", "رقم سري", "PIN", "pin", "باسورد", "كلمة سر", "موظف", "موظفون", "staff", "cashier", "password"],
+    route: "/settings/staff",
+    controlId: "staff-pin",
+    breadcrumb: "الإعدادات / الكاشير والموظفون",
+  },
+  {
+    id: "receipt",
+    label: "الفاتورة والضريبة",
+    helper: "ماذا يظهر في الفاتورة، والسعر شامل الضريبة أم لا، ونسبة الضريبة",
+    synonyms: ["ضريبة", "الضريبه", "قيمة مضافة", "VAT", "vat", "tax", "فاتورة", "فاتوره", "إيصال", "ايصال", "وصل", "receipt", "bill", "invoice"],
+    route: "/settings/receipt",
+    controlId: "receipt-tax-rate",
+    breadcrumb: "الإعدادات / الفاتورة والضريبة",
+  },
+  {
+    id: "returns",
+    label: "المرتجعات والخصومات والولاء",
+    helper: "المرتجع خلال كم يوم، فلوس أم تبديل، الخصومات ونقاط الولاء",
+    synonyms: ["مرتجع", "إرجاع", "ارجاع", "استرجاع", "تبديل", "return", "refund", "خصم", "تخفيض", "discount", "عرض", "تنزيلات", "نقاط", "ولاء", "loyalty"],
+    route: "/settings/returns",
+    controlId: "return-days",
+    breadcrumb: "الإعدادات / المرتجعات والخصومات والولاء",
+  },
+  {
+    id: "channels",
+    label: "القنوات والرسائل",
+    helper: "واتساب وماسنجر وإنستجرام: الربط والرسائل التلقائية",
+    synonyms: ["واتساب", "ماسنجر", "إنستغرام", "انستجرام", "WhatsApp", "whatsapp", "Instagram", "instagram", "Messenger", "messenger", "رسائل", "قنوات", "channels"],
+    route: "/settings/channels",
+    controlId: "rd-channel-whatsapp",
+    breadcrumb: "الإعدادات / القنوات والرسائل",
+  },
+  {
+    id: "notifications",
+    label: "التنبيهات",
+    helper: "متى نرسل لك تنبيهاً: طلب جديد، مقاس يقترب من النفاد، ملخص اليوم",
+    synonyms: ["تنبيه", "إشعار", "اشعار", "notification", "notifications", "رسالة تنبيه", "ملخص"],
+    route: "/settings/notifications",
+    controlId: "rd-notif-order_received",
+    breadcrumb: "الإعدادات / التنبيهات",
+  },
+  {
+    id: "account",
+    label: "حسابي",
+    helper: "اسمك ورقم تليفونك وكلمة السر وقفل الشاشة",
+    synonyms: ["حسابي", "حساب", "ملفي", "كلمة السر", "password", "profile", "لغتي", "لغة"],
+    route: "/settings/account",
+    controlId: "rd-account-name",
+    breadcrumb: "الإعدادات / حسابي",
+  },
+  {
+    id: "advanced-billing",
+    label: "الخطة والفوترة",
+    helper: "خطتك الحالية وتاريخ التجديد والفواتير",
+    synonyms: ["خطة", "باقة", "فوترة", "فاتورة الاشتراك", "billing", "plan", "اشتراك", "تجديد"],
+    route: "/settings/advanced/billing",
+    controlId: "rd-billing-plan",
+    breadcrumb: "الإعدادات / إعدادات متقدمة / الخطة والفوترة",
+  },
+  {
+    id: "advanced-einvoice",
+    label: "الفوترة الإلكترونية",
+    helper: "ربط الفوترة الإلكترونية للفواتير الضريبية",
+    synonyms: ["فاتورة إلكترونية", "فاتوره الكترونيه", "ZATCA", "zatca", "هيئة الزكاة", "e-invoice", "einvoice"],
+    route: "/settings/advanced/einvoice",
+    controlId: "rd-einvoice-connect",
+    breadcrumb: "الإعدادات / إعدادات متقدمة / الفوترة الإلكترونية",
+  },
+  {
+    id: "advanced-barcode",
+    label: "الباركود والطابعة",
+    helper: "الباركود وأجهزة الكاشير والطابعة",
+    synonyms: ["باركود", "barcode", "طابعة", "printer", "جهاز", "أجهزة", "scanner"],
+    route: "/settings/advanced/barcode",
+    controlId: "rd-barcode-format",
+    breadcrumb: "الإعدادات / إعدادات متقدمة / الباركود والطابعة",
+  },
+  {
+    id: "advanced-activity",
+    label: "النشاط",
+    helper: "من فعل ماذا ومتى: المرتجعات وتغيير الأسعار",
+    synonyms: ["نشاط", "سجل", "activity", "log", "من فعل"],
+    route: "/settings/advanced/activity",
+    controlId: "rd-activity-list",
+    breadcrumb: "الإعدادات / إعدادات متقدمة / النشاط",
+  },
+  {
+    id: "sizes",
+    label: "المقاسات والألوان",
+    helper: "المقاسات والألوان تُضاف مع المنتج نفسه، وليست إعداداً",
+    synonyms: ["مقاس", "مقاسات", "لون", "ألوان", "size", "sizes", "colour", "color", "colors"],
+    route: "/cashier/products/new",
+    controlId: null,
+    breadcrumb: "المنتجات / إضافة منتج",
+  },
+  // Fragments wired at integration: shop/staff pages (W2) + channels pages (W3).
+  ...shopStaffSearchEntries.map(withFragmentBreadcrumb),
+  ...channelsSearchEntries.map(withFragmentBreadcrumb),
+];

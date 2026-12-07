@@ -1,0 +1,95 @@
+/**
+ * Search-target regression test (integration): every combined-index entry must
+ * land on a control that actually exists on its target page — as a controlId, a
+ * DOM id, or a data-testid (W3's pages mark controls with rd-* testids, and the
+ * highlight falls back to [data-testid="..."] when no DOM id exists).
+ *
+ * A search result that navigates to the right page but highlights nothing is a
+ * broken promise (research §4.5: jump STRAIGHT to the control), so this test
+ * reads the target page sources and fails loudly if any entry dangles. It reads
+ * source, not a rendered DOM, because the dynamic rows (channel list) render
+ * their testids from a template — see DYNAMIC_TEMPLATES below.
+ */
+import { describe, expect, test } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { settingsSearchEntries } from "@/components/settings/redesign/settingsSearchIndex";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+/** Route → the page source that must carry the entry's control. */
+const ROUTE_FILES = {
+  "/settings/shop": ["ShopSettings.jsx"],
+  "/settings/shop/branches/:branchId": ["BranchSettings.jsx"],
+  "/settings/staff": ["StaffSettings.jsx"],
+  "/settings/receipt": ["ReceiptSettings.jsx"],
+  "/settings/returns": ["ReturnsSettings.jsx"],
+  "/settings/channels": ["ChannelsSettings.jsx"],
+  "/settings/notifications": ["NotificationsSettings.jsx"],
+  "/settings/account": ["AccountSettings.jsx"],
+  "/settings/advanced/billing": ["AdvancedBillingSettings.jsx"],
+  "/settings/advanced/einvoice": ["AdvancedEinvoiceSettings.jsx"],
+  "/settings/advanced/barcode": ["AdvancedBarcodeSettings.jsx"],
+  "/settings/advanced/activity": ["ActivitySettings.jsx"],
+};
+
+/**
+ * Controls rendered from a template, not a literal: the entry's controlId is
+ * real only when the interpolated value is one the page can actually render.
+ * Channel ids come from frontend/src/lib/channels.js (whatsapp, messenger,
+ * instagram, telegram, webchat).
+ */
+const DYNAMIC_TEMPLATES = [
+  {
+    // ChannelsSettings.jsx: <div data-testid={`rd-channel-${channel.id}`}>
+    pattern: /^rd-channel-(whatsapp|messenger|instagram|telegram|webchat)$/,
+    template: 'data-testid={`rd-channel-${channel.id}`}',
+  },
+];
+
+function pageSource(file) {
+  return fs.readFileSync(path.join(HERE, file), "utf-8");
+}
+
+function controlExists(source, controlId) {
+  if (
+    source.includes(`controlId="${controlId}"`) ||
+    source.includes(`id="${controlId}"`) ||
+    source.includes(`data-testid="${controlId}"`)
+  ) {
+    return true;
+  }
+  return DYNAMIC_TEMPLATES.some(
+    ({ pattern, template }) => pattern.test(controlId) && source.includes(template),
+  );
+}
+
+describe("search entries resolve to real controls", () => {
+  test("no entry points at the removed API page", () => {
+    for (const entry of settingsSearchEntries) {
+      expect(entry.route).not.toBe("/settings/advanced/api");
+    }
+  });
+
+  test("every entry's controlId exists on its target page", () => {
+    const failures = [];
+    for (const entry of settingsSearchEntries) {
+      if (!entry.controlId) continue; // deep-link to a non-settings screen (sizes)
+      const files = ROUTE_FILES[entry.route];
+      if (!files) continue; // outside the redesign pages (e.g. /cashier/products/new)
+      const source = files.map(pageSource).join("\n");
+      if (!controlExists(source, entry.controlId)) {
+        failures.push(`${entry.id} -> ${entry.route} # ${entry.controlId}`);
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+
+  test("every fragment entry has a breadcrumb (filled at integration)", () => {
+    const missing = settingsSearchEntries
+      .filter((entry) => !entry.breadcrumb)
+      .map((entry) => entry.id);
+    expect(missing).toEqual([]);
+  });
+});

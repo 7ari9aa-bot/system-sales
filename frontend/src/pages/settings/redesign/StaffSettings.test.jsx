@@ -1,0 +1,179 @@
+// @vitest-environment jsdom
+/**
+ * StaffSettings, failing-first.
+ *
+ * - Cashiers are members: list from GET /users, invite via
+ *   POST /tenants/{id}/invitations {email, role_code: "cashier"}, remove via
+ *   DELETE /tenants/{id}/members/{id}, role change via PUT same path.
+ * - The only PIN in the system is the MANAGER PIN: the number-pad modal calls
+ *   managerPins.setPin (current PIN required when one already exists).
+ * - Permissions map to real keys only: pos.max_discount_pct,
+ *   pos.require_customer, pos.allow_hold_cart, pos.allow_record_only_sales,
+ *   pos.settle_payment_methods, pos.variance_reason_required,
+ *   pos.variance_approval_threshold, pos.cash_movement_limit.
+ */
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.setConfig({ testTimeout: 120000 });
+
+const apiMock = vi.hoisted(() => vi.fn());
+const pinsMock = vi.hoisted(() => ({
+  hasPin: false,
+  setPin: vi.fn(async () => ({})),
+  deletePin: vi.fn(async () => ({})),
+}));
+
+vi.mock("@/lib/api", () => ({ api: (...args) => apiMock(...args) }));
+
+vi.mock("@/lib/AuthContext", () => ({
+  useAuth: () => ({
+    user: { tenants: [{ id: "tenant-1", name: "بوتيك النور", slug: "nour", role_code: "owner" }] },
+    refreshUser: vi.fn(async () => ({})),
+  }),
+}));
+
+vi.mock("@/cashier/api/managerPins", () => ({
+  managerPins: {
+    getMe: async () => ({ has_pin: pinsMock.hasPin }),
+    setPin: (...args) => pinsMock.setPin(...args),
+    deletePin: (...args) => pinsMock.deletePin(...args),
+  },
+}));
+
+import StaffSettings from "./StaffSettings";
+
+const EFFECTIVE = {
+  "pos.max_discount_pct": { value: 10 },
+  "pos.require_customer": { value: false },
+  "pos.allow_hold_cart": { value: true },
+  "pos.allow_record_only_sales": { value: false },
+  "pos.settle_payment_methods": { value: false },
+  "pos.variance_reason_required": { value: true },
+  "pos.variance_approval_threshold": { value: 500 },
+  "pos.cash_movement_limit": { value: 1000 },
+};
+
+const MEMBERS = [
+  { id: "u1", full_name: "أحمد سامي", email: "ahmed@example.com", role_code: "cashier" },
+  { id: "u2", full_name: "سارة محمود", email: "sara@example.com", role_code: "cashier" },
+  { id: "u3", full_name: "حامد", email: "hamed@example.com", role_code: "owner" },
+];
+
+function setupApi() {
+  apiMock.mockImplementation(async (path, opts) => {
+    if (path.startsWith("/settings/effective")) return EFFECTIVE;
+    if (path === "/users") return MEMBERS;
+    if (path === "/invitations") return [];
+    if (opts?.method === "POST" || opts?.method === "PUT" || opts?.method === "DELETE") return {};
+    return {};
+  });
+}
+
+afterEach(() => {
+  cleanup();
+  apiMock.mockClear();
+  pinsMock.setPin.mockClear();
+  pinsMock.deletePin.mockClear();
+  pinsMock.hasPin = false;
+});
+
+function renderPage() {
+  return render(
+    <MemoryRouter>
+      <StaffSettings />
+    </MemoryRouter>,
+  );
+}
+
+describe("StaffSettings", () => {
+  it("lists cashiers (not the owner) and invites a new one by email", async () => {
+    setupApi();
+    renderPage();
+    expect(await screen.findByText("أحمد سامي")).toBeTruthy();
+    expect(screen.getByText("سارة محمود")).toBeTruthy();
+    expect(screen.queryByText("حامد")).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText("بريد الكاشير الجديد"), {
+      target: { value: "new@example.com" },
+    });
+    fireEvent.click(screen.getByText("إضافة كاشير"));
+    await waitFor(() =>
+      expect(apiMock).toHaveBeenCalledWith("/tenants/tenant-1/invitations", {
+        method: "POST",
+        body: { email: "new@example.com", role_code: "cashier" },
+      }),
+    );
+  });
+
+  it("removing a cashier calls DELETE on the member", async () => {
+    setupApi();
+    renderPage();
+    await screen.findByText("أحمد سامي");
+    fireEvent.click(screen.getAllByLabelText("حذف الكاشير")[0]);
+    await waitFor(() =>
+      expect(apiMock).toHaveBeenCalledWith("/tenants/tenant-1/members/u1", { method: "DELETE" }),
+    );
+  });
+
+  it("raising the cashier discount ceiling writes pos.max_discount_pct", async () => {
+    setupApi();
+    renderPage();
+    fireEvent.click(await screen.findByLabelText("زيادة أقصى خصم يقدر الكاشير يعمله (%)"));
+    await waitFor(() =>
+      expect(apiMock).toHaveBeenCalledWith(
+        "/settings/bulk",
+        expect.objectContaining({
+          body: expect.objectContaining({ settings: { "pos.max_discount_pct": 11 } }),
+        }),
+      ),
+    );
+  });
+
+  it("the number-pad modal sets the manager PIN with four digits", async () => {
+    setupApi();
+    renderPage();
+    await screen.findByText("أحمد سامي");
+    fireEvent.click(screen.getByText("تغيير الرقم السري للمالك"));
+    for (const d of ["7", "3", "9", "1"]) {
+      fireEvent.click(screen.getByRole("button", { name: d }));
+    }
+    fireEvent.click(screen.getByText("حفظ الرقم الجديد"));
+    await waitFor(() =>
+      expect(pinsMock.setPin).toHaveBeenCalledWith({ pin: "7391", currentPin: undefined }),
+    );
+    expect(await screen.findByText("اتغيّر الرقم السري للمالك.")).toBeTruthy();
+  });
+
+  it("changing an existing PIN requires the current one first", async () => {
+    pinsMock.hasPin = true;
+    setupApi();
+    renderPage();
+    await screen.findByText("أحمد سامي");
+    fireEvent.click(screen.getByText("تغيير الرقم السري للمالك"));
+    fireEvent.change(screen.getByLabelText("الرقم السري الحالي"), { target: { value: "1234" } });
+    for (const d of ["4", "8", "2", "6"]) {
+      fireEvent.click(screen.getByRole("button", { name: d }));
+    }
+    fireEvent.click(screen.getByText("حفظ الرقم الجديد"));
+    await waitFor(() =>
+      expect(pinsMock.setPin).toHaveBeenCalledWith({ pin: "4826", currentPin: "1234" }),
+    );
+  });
+
+  it("a shift-variance threshold change writes its key", async () => {
+    setupApi();
+    renderPage();
+    fireEvent.click(
+      await screen.findByLabelText("زيادة فرق أكبر من المبلغ ده يحتاج موافقة"),
+    );
+    await waitFor(() =>
+      expect(apiMock).toHaveBeenCalledWith(
+        "/settings/bulk",
+        expect.objectContaining({
+          body: expect.objectContaining({ settings: { "pos.variance_approval_threshold": 501 } }),
+        }),
+      ),
+    );
+  });
+});

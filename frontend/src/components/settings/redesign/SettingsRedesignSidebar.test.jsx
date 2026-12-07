@@ -1,0 +1,155 @@
+/**
+ * Redesign sidebar — failing-first.
+ *
+ * The prototype's sidebar, exactly: profile button on top (owner name + "مالك المحل —
+ * حسابي"), 6 nav items (المحل والفروع / الكاشير والموظفون / الفاتورة والضريبة /
+ * المرتجعات والخصومات والولاء / القنوات والرسائل / التنبيهات), collapsed Advanced labelled
+ * "إعدادات متقدمة: الخطة والفوترة، الفوترة الإلكترونية، الباركود".
+ * Sidebar physically LEFT in RTL (prototype + old layout both do this). Advanced is
+ * owner-only: hidden entirely for non-owners, never a disabled item.
+ */
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
+import { describe, expect, test, vi } from "vitest";
+import { I18nProvider } from "@/lib/i18n";
+import SettingsRedesignSidebar, {
+  REDESIGN_NAV_ITEMS,
+  REDESIGN_ADVANCED_ITEMS,
+  isRedesignOwner,
+  redesignProfileRoleLine,
+} from "./SettingsRedesignSidebar";
+
+const OWNER = { roleCode: "owner", permissions: new Set(["settings:read", "settings:write"]) };
+const MANAGER = { roleCode: "manager", permissions: new Set(["settings:read"]) };
+const CASHIER = { roleCode: "cashier", permissions: new Set([]) };
+
+const renderSidebar = ({ access = OWNER, path = "/settings/shop", ...props } = {}) =>
+  renderToStaticMarkup(
+    <I18nProvider forceLang="ar">
+      <MemoryRouter initialEntries={[path]}>
+        <SettingsRedesignSidebar
+          user={{ full_name: "حامد", email: "hamed@example.com" }}
+          access={access}
+          onLogout={vi.fn()}
+          {...props}
+        />
+      </MemoryRouter>
+    </I18nProvider>,
+  );
+
+describe("REDESIGN_NAV_ITEMS", () => {
+  test("exactly the 6 prototype items, in order, on the new routes", () => {
+    expect(REDESIGN_NAV_ITEMS.map((item) => item.to)).toEqual([
+      "/settings/shop",
+      "/settings/staff",
+      "/settings/receipt",
+      "/settings/returns",
+      "/settings/channels",
+      "/settings/notifications",
+    ]);
+  });
+
+  test("Advanced holds billing + einvoice + barcode + activity", () => {
+    expect(REDESIGN_ADVANCED_ITEMS.map((item) => item.to)).toEqual([
+      "/settings/advanced/billing",
+      "/settings/advanced/einvoice",
+      "/settings/advanced/barcode",
+      "/settings/advanced/activity",
+    ]);
+  });
+});
+
+describe("isRedesignOwner", () => {
+  test("only the owner sees Advanced — manager and cashier do not", () => {
+    expect(isRedesignOwner(OWNER)).toBe(true);
+    expect(isRedesignOwner(MANAGER)).toBe(false);
+    expect(isRedesignOwner(CASHIER)).toBe(false);
+    expect(isRedesignOwner(null)).toBe(false);
+  });
+});
+
+describe("redesignProfileRoleLine", () => {
+  test("owner reads مالك المحل — حسابي; a manager reads their own role, never مالك المحل", () => {
+    const t = (key, fallback) => fallback ?? key;
+    expect(redesignProfileRoleLine({ roleCode: "owner", t })).toBe("مالك المحل — حسابي");
+    expect(redesignProfileRoleLine({ roleCode: "manager", t })).not.toContain("مالك المحل");
+  });
+});
+
+describe("SettingsRedesignSidebar", () => {
+  test("renders the profile button on top with the owner name and role line", () => {
+    const html = renderSidebar();
+    expect(html).toContain("حامد");
+    expect(html).toContain("مالك المحل — حسابي");
+    expect(html).toContain("/settings/account");
+  });
+
+  test("renders all 6 nav items with their Arabic labels", () => {
+    const html = renderSidebar();
+    for (const label of [
+      "المحل والفروع",
+      "الكاشير والموظفون",
+      "الفاتورة والضريبة",
+      "المرتجعات والخصومات والولاء",
+      "القنوات والرسائل",
+      "التنبيهات",
+    ]) {
+      expect(html).toContain(label);
+    }
+  });
+
+  test("marks the current section active", () => {
+    const html = renderSidebar({ path: "/settings/receipt" });
+    expect(html).toContain("الفاتورة والضريبة");
+    // The active item carries the active marker; the shop item does not.
+    expect(html).toMatch(/aria-current="page"/);
+  });
+
+  test("sidebar sits on the physical LEFT in RTL: ltr wrapper, left-0", () => {
+    const html = renderSidebar();
+    expect(html).toContain('dir="ltr"');
+    expect(html).toContain("left-0");
+  });
+
+  test("Advanced toggle is present for the owner, collapsed by default", () => {
+    const html = renderSidebar();
+    expect(html).toContain("إعدادات متقدمة: الخطة والفوترة، الفوترة الإلكترونية، الباركود");
+    expect(html).toContain('aria-expanded="false"');
+    // Collapsed: the Advanced items are not in the markup at all.
+    expect(html).not.toContain("الربط البرمجي (للمطوّر)");
+    expect(html).not.toContain("الباركود والطابعة");
+  });
+
+  test("Advanced items render when opened", () => {
+    const html = renderSidebar({ initialAdvancedOpen: true });
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain("الخطة والفوترة");
+    expect(html).toContain("الفوترة الإلكترونية");
+    expect(html).toContain("الباركود والطابعة");
+    expect(html).toContain("النشاط");
+    // No API item: there is no key-issuance backend, so the page was removed
+    // from the product surface entirely (never a placeholder dead end).
+    expect(html).not.toContain("الربط البرمجي");
+  });
+
+  test("Advanced is hidden ENTIRELY for a manager — no toggle, no items, no disabled row", () => {
+    const html = renderSidebar({ access: MANAGER });
+    expect(html).not.toContain("إعدادات متقدمة");
+    expect(html).not.toContain("الخطة والفوترة");
+    expect(html).not.toContain("الفوترة الإلكترونية");
+    expect(html).not.toContain("الربط البرمجي");
+    expect(html).not.toContain("disabled");
+  });
+
+  test("Advanced is hidden entirely for a cashier too", () => {
+    const html = renderSidebar({ access: CASHIER });
+    expect(html).not.toContain("إعدادات متقدمة");
+  });
+
+  test("the 6 items still render for a non-owner (only Advanced is hidden)", () => {
+    const html = renderSidebar({ access: MANAGER });
+    expect(html).toContain("المحل والفروع");
+    expect(html).toContain("التنبيهات");
+  });
+});

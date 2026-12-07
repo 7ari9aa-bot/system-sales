@@ -48,18 +48,13 @@ const AI = lazy(() => import('@/pages/AI'));
 const SalesAssistant = lazy(() => import('@/pages/SalesAssistant'));
 const Analytics = lazy(() => import('@/pages/Analytics'));
 const OwnerConsole = lazy(() => import('@/pages/OwnerConsole'));
-const Usage = lazy(() => import('@/pages/Usage'));
 // «My Website» — a pointer to the standalone Fihrist Sites platform (Fihrist no longer builds sites).
 const Websites = lazy(() => import('@/pages/Websites'));
-import SettingsLayout from '@/components/settings/SettingsLayout';
+import SettingsRedesignLayout from '@/components/settings/redesign/SettingsRedesignLayout';
+import { redesignLazyPages } from '@/components/settings/redesign/settingsRedesignRoutes';
 import VoiceProvider from '@/voice/VoiceProvider';
-const ProfileSettings = lazy(() => import('@/pages/settings/ProfileSettings'));
-const WorkspaceSettings = lazy(() => import('@/pages/settings/WorkspaceSettings'));
-const TeamSettings = lazy(() => import('@/pages/settings/TeamSettings'));
 const ChannelsSettings = lazy(() => import('@/pages/settings/ChannelsSettings'));
-const SecuritySettings = lazy(() => import('@/pages/settings/SecuritySettings'));
 const ConfirmEmailChange = lazy(() => import('@/pages/ConfirmEmailChange'));
-const NotificationPreferences = lazy(() => import('@/pages/settings/NotificationPreferences'));
 const SettingsSection = lazy(() => import('@/pages/settings/SettingsSection'));
 const AgentSettings = lazy(() => import('@/pages/settings/AgentSettings'));
 const UnifiedSettings = lazy(() => import('@/pages/settings/UnifiedSettings'));
@@ -193,11 +188,71 @@ const DashboardRoutes = () => (
         <Route path="/website" element={<Websites />} />
       </Route>
       <Route element={<ProtectedRoute />}>
-        <Route element={<SettingsLayout />}>
-          <Route path="/settings" element={<ProfileSettings />} />
-          <Route path="/settings/workspace" element={<WorkspaceSettings />} />
-          <Route path="/settings/workspace/:section" element={<WorkspaceSettings />} />
-          <Route path="/settings/channels" element={<ChannelsSettings />} />
+        <Route element={<SettingsRedesignLayout />}>
+          {/* Settings redesign (2026-12-07): the new shell — 6 items + search +
+              collapsed owner-only Advanced. The old 5-group / 12-link sidebar
+              (PR #169) is gone from the settings area; its layout file stays in
+              the tree for the coordinator to delete at integration if unreferenced.
+              Routes are literal on purpose: the manifest and phase-1 tests read
+              App.jsx source for <Route path="...">. The same table lives in
+              settingsRedesignRoutes.jsx with matchRoutes tests, and a source test
+              there ties the two together — edit both. */}
+          {/* New routes. Pages lazy-load from pages/settings/redesign/; a missing
+              sibling file resolves to the placeholder, never a crash. */}
+          <Route path="/settings" element={<Navigate to="/settings/shop" replace />} />
+          <Route path="/settings/shop" element={<redesignLazyPages.shop />} />
+          <Route path="/settings/shop/branches/:branchId" element={<redesignLazyPages.branch />} />
+          <Route path="/settings/staff" element={<redesignLazyPages.staff />} />
+          <Route path="/settings/receipt" element={<redesignLazyPages.receipt />} />
+          <Route path="/settings/returns" element={<redesignLazyPages.returns />} />
+          <Route path="/settings/channels" element={<redesignLazyPages.channels />} />
+          <Route path="/settings/notifications" element={<redesignLazyPages.notifications />} />
+          <Route path="/settings/account" element={<redesignLazyPages.account />} />
+          <Route path="/settings/advanced/einvoice" element={<redesignLazyPages.advanced.einvoice />} />
+          <Route path="/settings/advanced/barcode" element={<redesignLazyPages.advanced.barcode />} />
+          <Route path="/settings/advanced/billing" element={<redesignLazyPages.advanced.billing />} />
+          <Route path="/settings/advanced/activity" element={<redesignLazyPages.advanced.activity />} />
+          {/* Old → new redirects. */}
+          <Route path="/settings/profile" element={<Navigate to="/settings/account" replace />} />
+          <Route path="/settings/workspace" element={<Navigate to="/settings/shop" replace />} />
+          <Route path="/settings/workspace/:section" element={<Navigate to="/settings/shop" replace />} />
+          <Route path="/settings/team" element={<Navigate to="/settings/staff" replace />} />
+          <Route path="/settings/team/:section" element={<Navigate to="/settings/staff" replace />} />
+          <Route path="/settings/team/members" element={<Navigate to="/settings/staff" replace />} />
+          <Route path="/settings/members" element={<Navigate to="/settings/staff" replace />} />
+          <Route path="/settings/locations" element={<Navigate to="/settings/shop" replace />} />
+          <Route path="/settings/locations/:page" element={<Navigate to="/settings/shop" replace />} />
+          <Route path="/settings/locations/all-branches" element={<Navigate to="/settings/shop" replace />} />
+          <Route path="/settings/security" element={<Navigate to="/settings/account" replace />} />
+          <Route path="/settings/email" element={<Navigate to="/settings/account" replace />} />
+          <Route path="/settings/login" element={<Navigate to="/settings/account" replace />} />
+          <Route path="/settings/billing" element={<Navigate to="/settings/advanced/billing" replace />} />
+          <Route path="/settings/billing/:page" element={<Navigate to="/settings/advanced/billing" replace />} />
+          <Route path="/settings/einvoice" element={<Navigate to="/settings/advanced/einvoice" replace />} />
+          {/* The einvoice receipts queue stays alive but unlisted — do not
+              redirect it. It is registered BEFORE the :page redirect so the
+              static route wins. */}
+          <Route path="/settings/einvoice/receipts" element={<SettingsSection section="einvoice" />} />
+          <Route path="/settings/einvoice/:page" element={<Navigate to="/settings/advanced/einvoice" replace />} />
+          <Route path="/settings/usage" element={<Navigate to="/settings/agents" replace />} />
+          <Route path="/settings/policies" element={<Navigate to="/settings/returns" replace />} />
+          {/* POS redirects: pos-settings → staff; registers/devices → barcode;
+              collection-methods → receipt; shifts/cash-movement → staff;
+              invoices-and-receipts/print → receipt; shop → shop; policy →
+              returns; einvoice → advanced/einvoice; anything else → staff. */}
+          <Route path="/settings/pos" element={<Navigate to="/settings/staff" replace />} />
+          <Route path="/settings/pos/pos-settings" element={<Navigate to="/settings/staff" replace />} />
+          <Route path="/settings/pos/registers-and-devices" element={<Navigate to="/settings/advanced/barcode" replace />} />
+          <Route path="/settings/pos/devices" element={<Navigate to="/settings/advanced/barcode" replace />} />
+          <Route path="/settings/pos/collection-methods" element={<Navigate to="/settings/receipt" replace />} />
+          <Route path="/settings/pos/shifts" element={<Navigate to="/settings/staff" replace />} />
+          <Route path="/settings/pos/cash-movement" element={<Navigate to="/settings/staff" replace />} />
+          <Route path="/settings/pos/invoices-and-receipts" element={<Navigate to="/settings/receipt" replace />} />
+          <Route path="/settings/pos/print" element={<Navigate to="/settings/receipt" replace />} />
+          <Route path="/settings/pos/shop" element={<Navigate to="/settings/shop" replace />} />
+          <Route path="/settings/pos/policy" element={<Navigate to="/settings/returns" replace />} />
+          <Route path="/settings/pos/einvoice" element={<Navigate to="/settings/advanced/einvoice" replace />} />
+          <Route path="/settings/pos/:page" element={<Navigate to="/settings/staff" replace />} />
           {/* Section 12's cross-channel pages must be registered BEFORE :channel, or the
               parameter route swallows them and reports "no channel with this name". */}
           <Route path="/settings/channels/data-sync" element={<ChannelSectionPage page="data-sync" />} />
@@ -208,53 +263,15 @@ const DashboardRoutes = () => (
           {/* Agent Settings: the one AI screen (identity → personality →
               voice → memory → behaviour → channels, plus the customer-agent
               registry settings, cost caps and recording). The nine /settings/ai/:page
-              governance views are gone — merged here 2026-12-07. */}
+              governance views are gone — merged here 2026-12-07. Unchanged by the
+              redesign: not in the new sidebar, still linked from /sales-assistant. */}
           <Route path="/settings/agents" element={<AgentSettings />} />
-          <Route path="/settings/usage" element={<Usage />} />
-          {/* Section 08 owns /settings/pos. The old wrapper's slugs that now have a canonical
-              home forward to it, so an old bookmark lands on the single place that edits the
-              setting instead of a second editor. The wrapper itself (PosSettings) is gone —
-              Phase 2 removed it once `reports.managers_see_profit` had its central editor —
-              so /settings/pos/legacy/* and /settings/pos/tools/* no longer exist. */}
-          <Route path="/settings/pos" element={<Navigate to="/settings/pos/pos-settings" replace />} />
-          <Route path="/settings/pos/shop" element={<Navigate to="/settings/store/brand-identity" replace />} />
-          <Route path="/settings/pos/policy" element={<Navigate to="/settings/store/business-policies" replace />} />
-          <Route path="/settings/pos/einvoice" element={<Navigate to="/settings/einvoice/connection" replace />} />
-          <Route path="/settings/pos/print" element={<Navigate to="/settings/pos/invoices-and-receipts" replace />} />
-          <Route path="/settings/pos/devices" element={<Navigate to="/settings/pos/registers-and-devices" replace />} />
-          <Route path="/settings/pos/:page" element={<SettingsSection section="pos" />} />
-          <Route path="/settings/policies" element={<Navigate to="/settings/store/business-policies" replace />} />
-          {/* Section 19 owns the plan. The old single billing screen read the same two
-              endpoints in a different layout, so it now lands on the section instead of
-              answering "what am I paying" in a second place. */}
-          <Route path="/settings/billing" element={<Navigate to="/settings/billing/current-plan" replace />} />
-          <Route path="/settings/billing/:page" element={<SettingsSection section="billing" />} />
-          {/* The old combined members-and-invitations screen is GONE as a destination. Section
-              03 (`/settings/team/*`) holds the one merged page — members and invitations
-              together — and two editors of the same rows is the duplication the Center
-              exists to prevent. The address still works. */}
-          <Route path="/settings/members" element={<Navigate to="/settings/team/members" replace />} />
-          <Route path="/settings/team" element={<TeamSettings />} />
-          <Route path="/settings/team/:section" element={<TeamSettings />} />
           <Route path="/settings/all" element={<UnifiedSettings />} />
-          <Route path="/settings/security" element={<SecuritySettings />} />
-          {/* The old personal addresses forward to the one security page (Phase 2):
-              /settings/login and /settings/email used to be separate pages for the
-              password, the address and the way back — they are sections of the
-              security page now. */}
-          <Route path="/settings/email" element={<Navigate to="/settings/security" replace />} />
-          <Route path="/settings/login" element={<Navigate to="/settings/security" replace />} />
-          <Route path="/settings/notifications" element={<NotificationPreferences />} />
-          {/* The Settings Center map: a section is a navigation group with its own pages, and
-              each page renders only the keys whose registry home is that section+page. */}
-          <Route path="/settings/store" element={<Navigate to="/settings/store/brand-identity" replace />} />
+          {/* The store section pages keep rendering until the siblings migrate
+              their content into the redesign pages; the coordinator deletes the
+              leftovers at integration if unreferenced. */}
+          <Route path="/settings/store" element={<Navigate to="/settings/shop" replace />} />
           <Route path="/settings/store/:page" element={<SettingsSection section="store" />} />
-          <Route path="/settings/locations" element={<Navigate to="/settings/locations/all-branches" replace />} />
-          <Route path="/settings/locations/:page" element={<SettingsSection section="locations" />} />
-          {/* Section 21 owns /settings/einvoice: the ETA e-invoicing section (HAMED,
-              2026-12-06). It sits next to sales, not buried under Taxes & Fees. */}
-          <Route path="/settings/einvoice" element={<Navigate to="/settings/einvoice/connection" replace />} />
-          <Route path="/settings/einvoice/:page" element={<SettingsSection section="einvoice" />} />
         </Route>
       </Route>
     </Route>
