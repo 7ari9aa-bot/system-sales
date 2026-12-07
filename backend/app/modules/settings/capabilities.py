@@ -6,6 +6,19 @@ default answer for each capability. Each capability is also its own owner settin
 tracks expiry, turns it on without any code change. Code asks ``capability_enabled`` and never
 compares a vertical's name, which is how a fourth vertical is added as data and not as branches.
 
+The one exception is the *gate*: ``allowed_in`` says which verticals may use a capability at all.
+A restaurant must not be able to create size sets, so ``variant_matrix`` is not allowed there —
+not even by an owner switch, and not even by a row written before the shop became a restaurant.
+The gate is the vertical's own shape (a restaurant sells dishes, not sizes); everything else
+stays an owner choice. ``general`` — the plain shop with no pack — allows everything, so a shop
+that never chose a vertical keeps the behaviour it always had.
+
+The packs (``app/modules/settings/packs/*.json``) declare the same allow-list per vertical
+(``capabilities_allowed``) and the same defaults (``capabilities_on``); the pack tests pin the
+two tables equal, so the pack file stays the product-facing definition and this table stays the
+enforced one. A capability added here without a pack entry is allowed everywhere until its pack
+says otherwise — the gate fails open for the unknown, never closed.
+
 This module is pure: it holds the table and the decision. The settings registry builds the owner's
 switches from ``CAPABILITIES``, so there is one list and not two to keep in step.
 """
@@ -39,6 +52,11 @@ class Capability:
     # capability today, so nothing is forced anywhere yet; the mechanism is here so the first legal
     # rule is a row of data and not a new code path.
     mandatory_in: tuple[str, ...] = ()
+    # Verticals where this capability may be switched on at all (the gate). A vertical not listed
+    # here can never have the capability — not by default, not by owner switch, not by a row
+    # written before the shop changed vertical. Defaults to every vertical: a capability added
+    # without a gate decision stays available everywhere until its pack restricts it.
+    allowed_in: tuple[str, ...] = VERTICALS
 
 
 CAPABILITIES: dict[str, Capability] = {
@@ -51,6 +69,8 @@ CAPABILITIES: dict[str, Capability] = {
             "Size and colour matrix",
             "يعرّف المنتج بمقاسات وألوان ويبيع كل تركيبة برصيدها.",
             "Define a product by size and colour and sell each combination with its own stock.",
+            # A restaurant sells dishes, not sizes: it must not be able to create size sets.
+            allowed_in=("general", "apparel", "pharmacy"),
         ),
         Capability(
             "lot_expiry",
@@ -59,6 +79,7 @@ CAPABILITIES: dict[str, Capability] = {
             "Batches and expiry dates",
             "يسجّل كل توريد كدفعة بتاريخ انتهاء ويمنع بيع المنتهي.",
             "Record each delivery as a batch with an expiry date; refuse to sell expired stock.",
+            allowed_in=("general", "apparel", "pharmacy"),
         ),
         Capability(
             "fefo_picking",
@@ -67,6 +88,10 @@ CAPABILITIES: dict[str, Capability] = {
             "Sell the soonest-expiring first",
             "يصرف من الدفعة الأقرب انتهاءً تلقائياً عند البيع.",
             "Take from the soonest-expiring batch automatically at the till.",
+            # FEFO is the pharmacy's picking rule: it means nothing without batches, so it
+            # stays a pharmacy (and general) capability even though a clothes shop may
+            # track expiry.
+            allowed_in=("general", "pharmacy"),
         ),
         Capability(
             "prescription_required",
@@ -75,6 +100,7 @@ CAPABILITIES: dict[str, Capability] = {
             "Prescription-only items",
             "يمنع بيع الصنف المعلّم «بروشتة» دون تسجيل رقم الروشتة.",
             "Block a prescription-only item unless a prescription number is recorded.",
+            allowed_in=("general", "pharmacy"),
         ),
         Capability(
             "modifiers",
@@ -83,6 +109,7 @@ CAPABILITIES: dict[str, Capability] = {
             "Item add-ons and options",
             "يسمح بإضافات وخيارات على الصنف (حجم، إضافة جبن...).",
             "Allow add-ons and options on an item (size, extra cheese, and so on).",
+            allowed_in=("general", "restaurant"),
         ),
         Capability(
             "recipe_bom",
@@ -91,6 +118,7 @@ CAPABILITIES: dict[str, Capability] = {
             "Recipes and ingredients",
             "يخصم مكونات الصنف من المخزون عند بيعه.",
             "Deduct an item's ingredients from stock when it is sold.",
+            allowed_in=("general", "restaurant"),
         ),
         Capability(
             "serial_tracking",
@@ -127,6 +155,21 @@ def is_mandatory(name: str, vertical: str | None) -> bool:
     return v in cap.mandatory_in
 
 
+def capability_allowed(name: str, vertical: str | None) -> bool:
+    """May this vertical use this capability at all (the gate)?
+
+    An unknown capability is not gated — it is off by ``capability_enabled``
+    anyway, and the gate must never be the reason a capability added in a test
+    (or tomorrow) cannot be switched on before its pack restricts it. An
+    unknown vertical is the plain shop, which allows everything.
+    """
+    cap = CAPABILITIES.get(name)
+    if cap is None:
+        return True
+    v = vertical if vertical in VERTICALS else DEFAULT_VERTICAL
+    return v in cap.allowed_in
+
+
 def capability_enabled(
     name: str,
     *,
@@ -137,12 +180,16 @@ def capability_enabled(
 
     Only a real boolean counts as the owner's choice, so a stray string or number can never switch
     a capability on. A name nobody defined is off. A capability that is mandatory for the vertical
-    is on and the owner's switch cannot turn it off.
+    is on and the owner's switch cannot turn it off. A capability the vertical is not allowed to
+    use is off even when the owner's switch says on — the gate is the vertical's shape, not a
+    preference, so a row written before the shop changed vertical cannot reopen it.
     """
     if name not in CAPABILITIES:
         return False
     if is_mandatory(name, vertical):
         return True
+    if not capability_allowed(name, vertical):
+        return False
     chosen = (overrides or {}).get(name)
     if isinstance(chosen, bool):
         return chosen
@@ -195,6 +242,10 @@ async def shop_capabilities(
         "capabilities": {
             n: capability_enabled(n, vertical=vertical, overrides=chosen) for n in CAPABILITIES
         },
+        # What this vertical may use at all, so a screen can hide (not just lock) the switches
+        # that do not belong to it. An owner switch stored for a capability the vertical
+        # disallows stays stored but never takes effect — see ``capability_enabled``.
+        "allowed": {n: capability_allowed(n, vertical) for n in CAPABILITIES},
         # The ones the owner cannot switch off here, so a screen can lock the switch.
         "mandatory": sorted(n for n in CAPABILITIES if is_mandatory(n, vertical)),
     }

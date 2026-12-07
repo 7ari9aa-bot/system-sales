@@ -1,0 +1,521 @@
+{
+  "capabilities_allowed": [
+    "variant_matrix",
+    "lot_expiry",
+    "serial_tracking",
+    "weight_scale"
+  ],
+  "capabilities_on": [
+    "variant_matrix"
+  ],
+  "colour_primary": "#2563EB",
+  "colour_secondary": "#7C3AED",
+  "dashboard": {
+    "first_metrics": [
+      "daily_sales",
+      "missing_sizes",
+      "best_sellers"
+    ],
+    "widgets": [
+      {
+        "id": "daily_sales",
+        "title_ar": "مبيعات اليوم",
+        "title_en": "Daily sales"
+      },
+      {
+        "id": "missing_sizes",
+        "title_ar": "المقاسات الناقصة",
+        "title_en": "Missing sizes"
+      },
+      {
+        "id": "best_sellers",
+        "title_ar": "الأكثر مبيعًا",
+        "title_en": "Best sellers"
+      }
+    ]
+  },
+  "icon": "shirt",
+  "id": "apparel",
+  "launch_checklist": {
+    "arabic_wording": {
+      "note": "كل النصوص بلغة صاحب المحل، بلا مصطلحات تقنية",
+      "status": "pass"
+    },
+    "compliance_rule": {
+      "note": "سياسة المرتجعات نصًا في الحزمة؛ مهلة 30 يومًا هي القيمة الافتراضية لمفتاح pos.return_max_days",
+      "status": "pass"
+    },
+    "demo_data_and_test_sale": {
+      "note": "بيع تجريبي كامل (بيع ← إيصال ← مخزون ← مرتجع) على حساب اختبار — tests/test_vertical_pack_clothing_sale.py",
+      "status": "pass"
+    },
+    "pack_complete": {
+      "note": "ملف الحزمة كامل: هوية ولوحة تحكم وصفحات إعدادات ونموذج منتج وقواعد مخزون وأسئلة إعداد وبيانات تجريبية وقوالب",
+      "status": "pass"
+    },
+    "setup_questions": {
+      "note": "أسئلة خطوتي 2-3 وقائمة ما بعد الدخول في الحزمة",
+      "status": "pass"
+    },
+    "switcher_test": {
+      "note": "يخص تدفق التطبيقات المتعددة (إنشاء تطبيق ثانٍ والتبديل بينهما دون تسجيل خروج) — بانتظار جولة الـbackend (POST /api/v1/apps + تسجيل الدخول لآخر تطبيق). الملابس هي النشاط الحي أصلًا، فبقاؤه متاحًا لا يتوقف على هذا البند.",
+      "status": "pending"
+    }
+  },
+  "live": true,
+  "name_ar": "ملابس",
+  "name_en": "Apparel",
+  "policies": {
+    "returns_ar": "الاستبدال والاسترجاع خلال 30 يومًا من الشراء، بحالة المنتج الأصلية ومع الإيصال. الاستبدال بمقاس أو لون آخر متاح طالما توفر المقاس البديل.",
+    "returns_en": "Exchange and return within 30 days of purchase, in original condition and with the receipt. Size or colour exchange is available while the replacement size is in stock."
+  },
+  "preset_description_ar": "فرع واحد، كاشير واحد، نقدي",
+  "preset_description_en": "Single-store, single-till, cash-only apparel shop",
+  "preset_keys": {
+    "business.vertical": "apparel",
+    "capability.variant_matrix": true,
+    "inventory.auto_reserve": false,
+    "inventory.show_channel_allocation": false,
+    "inventory.show_warehouse_transfers": false,
+    "notifications.order_received": false,
+    "pos.settle_payment_methods": true,
+    "pos.take_payments": true
+  },
+  "preset_label_ar": "محل ملابس أرضي",
+  "preset_label_en": "Apparel Ground Shop",
+  "preset_name": "apparel_ground_shop",
+  "product_model": {
+    "axes": [
+      {
+        "key": "size",
+        "label_ar": "المقاس",
+        "label_en": "Size"
+      },
+      {
+        "key": "colour",
+        "label_ar": "اللون",
+        "label_en": "Colour"
+      }
+    ],
+    "fields": [
+      "season",
+      "material"
+    ],
+    "kind": "size_colour_matrix",
+    "max_variants_note_ar": "حد المتغيرات للمنتج الواحد من إعدادات الكتالوج (catalog.max_variants_per_product)",
+    "third_axis_note_ar": "محور ثالث اختياري يسميه التاجر (طول، قصّة، عبوة)",
+    "third_axis_optional": true,
+    "unit_label_ar": "قطعة",
+    "units": [
+      "piece"
+    ]
+  },
+  "seed": {
+    "categories": {
+      "أطفال": [
+        "أولاد",
+        "بنات",
+        "أحذية"
+      ],
+      "رجالي": [
+        "قمصان",
+        "بناطيل",
+        "جاكيتات",
+        "ملابس داخلية",
+        "أحذية"
+      ],
+      "مواليد": [
+        "أطقم",
+        "بودي"
+      ],
+      "نسائي": [
+        "فساتين",
+        "بلوزات",
+        "بناطيل",
+        "عبايات",
+        "ملابس داخلية",
+        "أحذية"
+      ]
+    },
+    "colours": [
+      {
+        "hex": "#18181B",
+        "name": "أسود"
+      },
+      {
+        "hex": "#F4F4F5",
+        "name": "أبيض"
+      },
+      {
+        "hex": "#1E3A8A",
+        "name": "كحلي"
+      },
+      {
+        "hex": "#60A5FA",
+        "name": "أزرق فاتح"
+      },
+      {
+        "hex": "#6B7280",
+        "name": "رمادي"
+      },
+      {
+        "hex": "#D6C3A5",
+        "name": "بيج"
+      },
+      {
+        "hex": "#B91C1C",
+        "name": "أحمر"
+      },
+      {
+        "hex": "#4D7C0F",
+        "name": "أخضر زيتي"
+      },
+      {
+        "hex": "#F472B6",
+        "name": "وردي"
+      },
+      {
+        "hex": "#78350F",
+        "name": "بني"
+      },
+      {
+        "hex": "#FAF8F5",
+        "name": "أوف وايت"
+      },
+      {
+        "hex": "#A45A2A",
+        "name": "هافان"
+      },
+      {
+        "hex": "#D4A5A5",
+        "name": "كشمير"
+      },
+      {
+        "hex": "#1A5B66",
+        "name": "بترولي"
+      },
+      {
+        "hex": "#526343",
+        "name": "زيتي"
+      },
+      {
+        "hex": "#661824",
+        "name": "عنابي"
+      },
+      {
+        "hex": "#D4A017",
+        "name": "مستردة"
+      },
+      {
+        "hex": "#121F38",
+        "name": "كحلي داكن"
+      }
+    ],
+    "products": [
+      {
+        "category": "قمصان",
+        "material": "قطن",
+        "season": "SS26",
+        "slug": "cotton-tshirt",
+        "title": "تيشيرت قطن",
+        "variants": [
+          {
+            "colour": "أسود",
+            "price": "450.00",
+            "size": "S",
+            "stock": 20
+          },
+          {
+            "colour": "أسود",
+            "price": "450.00",
+            "size": "M",
+            "stock": 20
+          },
+          {
+            "colour": "أبيض",
+            "price": "450.00",
+            "size": "L",
+            "stock": 15
+          },
+          {
+            "colour": "أبيض",
+            "price": "450.00",
+            "size": "S",
+            "stock": 20
+          },
+          {
+            "colour": "أبيض",
+            "price": "450.00",
+            "size": "M",
+            "stock": 20
+          },
+          {
+            "colour": "أسود",
+            "price": "450.00",
+            "size": "L",
+            "stock": 15
+          }
+        ]
+      },
+      {
+        "category": "قمصان",
+        "material": "كتان",
+        "season": "SS26",
+        "slug": "linen-shirt",
+        "title": "قميص كتان",
+        "variants": [
+          {
+            "colour": "أبيض",
+            "price": "650.00",
+            "size": "M",
+            "stock": 10
+          },
+          {
+            "colour": "بيج",
+            "price": "650.00",
+            "size": "L",
+            "stock": 10
+          },
+          {
+            "colour": "بيج",
+            "price": "650.00",
+            "size": "M",
+            "stock": 10
+          },
+          {
+            "colour": "أبيض",
+            "price": "650.00",
+            "size": "L",
+            "stock": 10
+          }
+        ]
+      },
+      {
+        "category": "بناطيل",
+        "category_parent": "رجالي",
+        "material": "جينز",
+        "season": "SS26",
+        "slug": "jeans-trousers",
+        "title": "بنطلون جينز",
+        "variants": [
+          {
+            "colour": "كحلي",
+            "price": "750.00",
+            "size": "M",
+            "stock": 12
+          },
+          {
+            "colour": "كحلي",
+            "price": "750.00",
+            "size": "L",
+            "stock": 8
+          }
+        ]
+      },
+      {
+        "category": "فساتين",
+        "material": "قطن",
+        "season": "SS26",
+        "slug": "summer-dress",
+        "title": "فستان صيفي",
+        "variants": [
+          {
+            "colour": "وردي",
+            "price": "850.00",
+            "size": "M",
+            "stock": 10
+          },
+          {
+            "colour": "وردي",
+            "price": "850.00",
+            "size": "L",
+            "stock": 6
+          }
+        ]
+      },
+      {
+        "category": "جاكيتات",
+        "material": "صوف",
+        "season": "AW26",
+        "slug": "winter-jacket",
+        "title": "جاكيت شتوي",
+        "variants": [
+          {
+            "colour": "أسود",
+            "price": "1200.00",
+            "size": "L",
+            "stock": 5
+          },
+          {
+            "colour": "أسود",
+            "price": "1200.00",
+            "size": "XL",
+            "stock": 5
+          }
+        ]
+      }
+    ],
+    "size_charts": [
+      {
+        "name": "مقاسات رجالي",
+        "rows": [
+          {
+            "measures": {
+              "chest_cm": 96,
+              "length_cm": 68,
+              "waist_cm": 82
+            },
+            "size": "S"
+          },
+          {
+            "measures": {
+              "chest_cm": 104,
+              "length_cm": 70,
+              "waist_cm": 90
+            },
+            "size": "M"
+          },
+          {
+            "measures": {
+              "chest_cm": 112,
+              "length_cm": 72,
+              "waist_cm": 98
+            },
+            "size": "L"
+          },
+          {
+            "measures": {
+              "chest_cm": 120,
+              "length_cm": 74,
+              "waist_cm": 106
+            },
+            "size": "XL"
+          },
+          {
+            "measures": {
+              "chest_cm": 128,
+              "length_cm": 76,
+              "waist_cm": 114
+            },
+            "size": "XXL"
+          }
+        ],
+        "size_set": "clothing",
+        "size_system": "EU"
+      }
+    ],
+    "size_sets": {
+      "clothing": [
+        "S",
+        "M",
+        "L",
+        "XL",
+        "XXL"
+      ],
+      "kids": [
+        "2 سنة",
+        "4 سنوات",
+        "6 سنوات",
+        "8 سنوات"
+      ],
+      "one": [
+        "مقاس واحد"
+      ],
+      "shoes": [
+        "36",
+        "37",
+        "38",
+        "39",
+        "40",
+        "41",
+        "42",
+        "43",
+        "44",
+        "45",
+        "46",
+        "47"
+      ]
+    }
+  },
+  "settings_tree": {
+    "vertical_pages": [
+      {
+        "description_ar": "مقاسات كل موديل بالمقاسات الجسمية (صدر، وسط، طول)",
+        "id": "size_charts",
+        "section": "products_stock",
+        "section_ar": "المنتجات والمخزون",
+        "title_ar": "جداول المقاسات",
+        "title_en": "Size charts"
+      }
+    ]
+  },
+  "setup_questions": [
+    {
+      "estimate_minutes": 5,
+      "id": "first_products",
+      "kind": "action",
+      "question_ar": "أدخل أول 5 منتجات",
+      "step": "checklist"
+    },
+    {
+      "estimate_minutes": 5,
+      "id": "identity",
+      "kind": "action",
+      "question_ar": "أضف شعار محلك وألوانه",
+      "step": "checklist"
+    },
+    {
+      "estimate_minutes": 5,
+      "id": "whatsapp_channel",
+      "kind": "action",
+      "question_ar": "اربط واتساب ليستقبل محلك الرسائل",
+      "step": "checklist"
+    },
+    {
+      "estimate_minutes": 5,
+      "id": "cashier_pin",
+      "kind": "action",
+      "question_ar": "أنشئ رقمًا سريًا (PIN) للكاشير",
+      "step": "checklist"
+    },
+    {
+      "estimate_minutes": 5,
+      "id": "test_receipt",
+      "kind": "action",
+      "question_ar": "جرّب عملية بيع واطبع إيصالًا تجريبيًا",
+      "step": "checklist"
+    }
+  ],
+  "stock_rules": {
+    "allow_negative": false,
+    "deduction": "per_variant",
+    "deduction_ar": "يُخصم من رصيد تركيبة المقاس واللون المباعة",
+    "low_stock_alert_scope": "per_size_colour",
+    "reserve_on_sale": false
+  },
+  "tagline_ar": "بيع ملابس بمقاسات وألوان",
+  "tagline_en": "Sell clothing by size and colour",
+  "templates": {
+    "notifications": {
+      "low_stock": {
+        "body_ar": "المقاس {size} من {product_title} ({colour}) أوشك على النفاد — المتبقي {remaining} قطعة",
+        "title_ar": "مخزون منخفض"
+      },
+      "order_received": {
+        "body_ar": "وصل طلب جديد من {customer_name} بقيمة {total} ج.م",
+        "title_ar": "طلب جديد"
+      },
+      "return_received": {
+        "body_ar": "تم تسجيل مرتجع لطلب {order_number} بقيمة {total} ج.م",
+        "title_ar": "مرتجع جديد"
+      }
+    },
+    "receipt": {
+      "footer_ar": "الاستبدال والاسترجاع خلال 30 يومًا بحالة المنتج الأصلية",
+      "header_ar": "شكرًا لتسوقك معنا",
+      "show_batch_expiry": false,
+      "show_size_colour": true,
+      "show_table": false
+    }
+  }
+}

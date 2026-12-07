@@ -110,8 +110,13 @@ def test_the_older_presets_are_unchanged() -> None:
 
 
 def test_no_other_preset_turns_on_payments_so_a_shop_that_does_not_pick_this_is_unchanged() -> None:
+    # The vertical presets all turn the till on — picking a vertical means taking
+    # payments at the till. The business presets must not: a shop that picks no
+    # vertical keeps payments off.
     for name, preset in PRESETS.items():
-        if name != NAME:
+        if name.endswith("_ground_shop"):
+            assert preset["pos.take_payments"] is True, name
+        else:
             assert "pos.take_payments" not in preset, name
 
 

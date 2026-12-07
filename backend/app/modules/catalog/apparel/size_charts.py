@@ -17,6 +17,7 @@ from uuid import UUID
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.catalog.apparel.gate import require_variant_matrix
 from app.modules.catalog.apparel.matrix import _clean
 from app.modules.catalog.apparel.options import MAX_SIZE_SETS, SHOE_SIZES_BY_SYSTEM
 from app.modules.catalog.models import ShopSizeSet, SizeChart
@@ -149,6 +150,7 @@ class SizeChartService:
         size_set_id: UUID | None = None,
         rows: list[dict] | None = None,
     ) -> dict:
+        await require_variant_matrix(session, tenant_id)
         if size_system is not None and size_system not in SIZE_SYSTEMS:
             raise ValidationError(
                 f"size_system must be one of {sorted(SIZE_SYSTEMS)}, not {size_system!r}"
