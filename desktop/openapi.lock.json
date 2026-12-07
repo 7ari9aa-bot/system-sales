@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 775,
-    "sha256": "e94f99d749b174f36ee30c1b2687d9b549bb572ec025d06bfea3deb4253e127c",
+    "sha256": "48a7fd2d39f44f61a27a62fe867e00f1b4defb0356cd2fe46d1b21b3a2c83cd1",
     "typed_operations": 429
   },
   "spec": {
@@ -112823,7 +112823,7 @@
       },
       "/api/v1/voice/voices/{voice_id}/preview": {
         "post": {
-          "description": "A short audio sample of one voice (cached per voice, at most one provider call).\n\nCache hits cost nothing and are not rate-limited. A cold cache spends one\nprovider call — a TTS call for the voices ``gpt-4o-mini-tts`` speaks, a\nlive gateway session for the GPT-Live-only rest: rate-limited per caller\n(10/min, same as session opens), guarded by a per-voice lock so concurrent\nfirst-taps synthesise exactly once, and booked into ``ai_usage``. A refused\nvoice is remembered briefly so every tap does not re-call the provider.",
+          "description": "A short audio sample of one voice (cached per voice, at most one provider call).\n\nCache hits cost nothing and are not rate-limited. A cold cache spends one\nprovider call — a TTS call for the 6 voices ``openai/tts-1`` speaks, a\nlive gateway session for the GPT-Live-only rest: rate-limited per caller\n(10/min, same as session opens), guarded by a per-voice lock so concurrent\nfirst-taps synthesise exactly once, and booked into ``ai_usage``. A refused\nvoice is remembered briefly so every tap does not re-call the provider.",
           "operationId": "preview_voice_api_v1_voice_voices__voice_id__preview_post",
           "parameters": [
             {

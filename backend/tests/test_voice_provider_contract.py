@@ -78,15 +78,18 @@ def test_base_urls_fall_back_then_default() -> None:
 
 
 def test_the_voice_models_are_not_the_chat_model() -> None:
-    """`whisper-1`/`gpt-4o-mini-tts` are their own model names, not the chat model.
+    """`whisper-1`/`tts-1` are their own model names, not the chat model.
 
-    The TTS default is `gpt-4o-mini-tts`, not `tts-1`: `tts-1` speaks only
-    9 voices and refuses `marin` (the default voice), so voice previews of
-    the default voice failed (UX pass 2026-12-06, bug 3).
+    The TTS default is `tts-1`, not `gpt-4o-mini-tts`: the Vercel AI
+    Gateway — the provider production actually calls — lists
+    `openai/tts-1` in its model catalog and no `gpt-4o-mini-tts`, so the
+    old default 400d every TTS-backed preview (live check 2026-12-07).
+    `marin` (the default voice) is not a `tts-1` voice; it previews
+    through the live gateway instead.
     """
     settings = _settings(ai_model_primary="gpt-4o-mini")
     assert settings.ai_stt_model == "whisper-1"
-    assert settings.ai_tts_model == "gpt-4o-mini-tts"
+    assert settings.ai_tts_model == "tts-1"
     assert settings.ai_tts_voice == "alloy"
 
 
