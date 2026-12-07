@@ -1,0 +1,141 @@
+/**
+ * Redesign layout — failing-first.
+ *
+ * The new settings shell: sidebar physically LEFT in RTL + content column, search at the
+ * top on every screen, the access guard kept from the old layout (cashiers never see the
+ * shop sections; /settings/account stays personal). /settings/agents and /settings/all
+ * render inside the new chrome but are not in the sidebar (agents stays linked from
+ * /sales-assistant).
+ */
+import React from "react";
+import { renderToString } from "react-dom/server";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { describe, expect, test, vi } from "vitest";
+import { I18nProvider } from "@/lib/i18n";
+import { SettingsAccessContext } from "@/components/settings/SettingsAccessContext";
+import { canSeeSection } from "@/lib/settingsAccess";
+import SettingsRedesignLayout, {
+  SettingsRedesignLayoutBody,
+  redesignSectionForPath,
+} from "./SettingsRedesignLayout";
+
+vi.mock("@/lib/api", () => ({
+  api: vi.fn(() => Promise.resolve({ status: "trialing", plan: { code: "starter", name: "Starter" } })),
+}));
+
+vi.mock("@/lib/AuthContext", () => ({
+  useAuth: () => ({
+    user: { id: "u1", full_name: "حامد", email: "hamed@example.com" },
+    logout: vi.fn(),
+  }),
+}));
+
+const OWNER = { roleCode: "owner", permissions: new Set(["settings:read", "settings:write"]) };
+const MANAGER = { roleCode: "manager", permissions: new Set(["settings:read"]) };
+const CASHIER = { roleCode: "cashier", permissions: new Set([]) };
+
+const accessValue = (access) => ({
+  access,
+  loading: false,
+  failed: false,
+  canSee: (section) => canSeeSection(access, section),
+  canWrite: access ? access.permissions.has("settings:write") : null,
+  can: (permission) => (access ? access.permissions.has(permission) : null),
+});
+
+const renderBody = ({ access = OWNER, path = "/settings/shop" } = {}) =>
+  renderToString(
+    <I18nProvider forceLang="ar">
+      <MemoryRouter initialEntries={[path]}>
+        <SettingsAccessContext.Provider value={accessValue(access)}>
+          <Routes>
+            <Route element={<SettingsRedesignLayoutBody />}>
+              <Route path="/settings/shop" element={<div>SHOP PAGE</div>} />
+              <Route path="/settings/account" element={<div>ACCOUNT PAGE</div>} />
+              <Route path="/settings/agents" element={<div>AGENTS PAGE</div>} />
+            </Route>
+          </Routes>
+        </SettingsAccessContext.Provider>
+      </MemoryRouter>
+    </I18nProvider>,
+  );
+
+describe("redesignSectionForPath", () => {
+  test("redesign shop routes are settings:read sections; account is personal", () => {
+    for (const path of [
+      "/settings/shop",
+      "/settings/staff",
+      "/settings/receipt",
+      "/settings/returns",
+      "/settings/channels",
+      "/settings/notifications",
+      "/settings/advanced/billing",
+    ]) {
+      expect(redesignSectionForPath(path)).toEqual({ permission: "settings:read" });
+    }
+    expect(redesignSectionForPath("/settings/account")).toEqual({ personal: true });
+    expect(redesignSectionForPath("/settings/agents")).toBeNull();
+    expect(redesignSectionForPath("/settings/all")).toBeNull();
+    expect(redesignSectionForPath("/dashboard")).toBeNull();
+  });
+
+  test("the guard denies a cashier the shop sections but not their own account", () => {
+    expect(canSeeSection(CASHIER, redesignSectionForPath("/settings/shop"))).toBe(false);
+    expect(canSeeSection(CASHIER, redesignSectionForPath("/settings/account"))).toBe(true);
+    expect(canSeeSection(MANAGER, redesignSectionForPath("/settings/shop"))).toBe(true);
+  });
+});
+
+describe("SettingsRedesignLayoutBody", () => {
+  test("renders the new sidebar (6 items + profile) and the search on every screen", () => {
+    const html = renderBody();
+    expect(html).toContain("المحل والفروع");
+    expect(html).toContain("التنبيهات");
+    expect(html).toContain("حامد");
+    expect(html).toContain("ابحث بكلماتك… مثلاً: الضريبة، الفاتورة، الخصم");
+    expect(html).toContain("SHOP PAGE");
+  });
+
+  test("the content column is RTL while the sidebar stays physically left", () => {
+    const html = renderBody();
+    expect(html).toContain('dir="ltr"');
+    expect(html).toContain("left-0");
+    expect(html).toContain('data-settings-content');
+  });
+
+  test("a cashier opening a shop section sees the denied card, not the page", () => {
+    const html = renderBody({ access: CASHIER, path: "/settings/shop" });
+    expect(html).not.toContain("SHOP PAGE");
+    expect(html).toContain("غير مسموح لك بهذا القسم");
+  });
+
+  test("a cashier CAN open their own account page (personal, as before)", () => {
+    const html = renderBody({ access: CASHIER, path: "/settings/account" });
+    expect(html).toContain("ACCOUNT PAGE");
+  });
+
+  test("agents renders inside the new chrome but is not a sidebar item", () => {
+    const html = renderBody({ path: "/settings/agents" });
+    expect(html).toContain("AGENTS PAGE");
+    // The header titles the page, but the sidebar must not link to it.
+    expect(html).not.toContain('href="/settings/agents"');
+  });
+});
+
+describe("SettingsRedesignLayout (provider wrapper)", () => {
+  test("while access is loading it shows the checking state, not a guessed sidebar", () => {
+    const html = renderToString(
+      <I18nProvider forceLang="ar">
+        <MemoryRouter initialEntries={["/settings/shop"]}>
+          <Routes>
+            <Route element={<SettingsRedesignLayout />}>
+              <Route path="/settings/shop" element={<div>SHOP PAGE</div>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+    expect(html).toContain("جارٍ التحقق من صلاحيتك…");
+    expect(html).not.toContain("SHOP PAGE");
+  });
+});
