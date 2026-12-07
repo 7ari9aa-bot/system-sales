@@ -96,7 +96,7 @@ async def test_manifest_order_matches_the_live_fk_graph(db: AsyncSession) -> Non
     live_with_guarded = {
         f"{schema}.{table}"
         for schema, table in await delete_order(db)
-        if (schema, table) not in offboarding._SKIPPED_TABLES
+        if table not in offboarding._SKIPPED_TABLES
     }
     manifest_ordered = {
         qualified for qualified, handling in DELETION_MANIFEST if handling in ORDERED_HANDLINGS
@@ -105,8 +105,7 @@ async def test_manifest_order_matches_the_live_fk_graph(db: AsyncSession) -> Non
     live_delete = {
         f"{schema}.{table}"
         for schema, table in await delete_order(db)
-        if (schema, table) not in offboarding._GUARDED_TABLES
-        and (schema, table) not in offboarding._SKIPPED_TABLES
+        if table not in offboarding._GUARDED_TABLES and table not in offboarding._SKIPPED_TABLES
     }
     assert {
         qualified for qualified, handling in DELETION_MANIFEST if handling == "delete"
@@ -123,28 +122,34 @@ async def test_manifest_order_is_child_before_parent(db: AsyncSession) -> None:
         await db.execute(
             text(
                 """
-                SELECT c.relname AS child, rc.relname AS parent
+                SELECT n.nspname AS cs, c.relname AS child,
+                       rn.nspname AS ps, rc.relname AS parent
                 FROM pg_constraint k
                 JOIN pg_class c ON c.oid = k.conrelid
                 JOIN pg_namespace n ON n.oid = c.relnamespace
                 JOIN pg_class rc ON rc.oid = k.confrelid
                 JOIN pg_namespace rn ON rn.oid = rc.relnamespace
                 WHERE k.contype = 'f'
-                  AND n.nspname = 'public' AND rn.nspname = 'public'
+                  AND n.nspname IN ('apparel', 'public')
+                  AND rn.nspname IN ('apparel', 'public')
                   AND c.relname <> rc.relname
                 """
             )
         )
     ).all()
-    # Cyclic tables: nodes left over after Kahn's algorithm.
-    indeg: dict[str, int] = {t: 0 for t in MANIFEST_TABLES}
-    children: dict[str, set[str]] = {t: set() for t in MANIFEST_TABLES}
-    for child, parent in edges:
-        child_q, parent_q = f"public.{child}", f"public.{parent}"
-        if child_q in indeg and parent_q in indeg and child_q != parent_q:
-            if parent_q not in children[child_q]:
-                children[child_q].add(parent_q)
-                indeg[parent_q] += 1
+    # Cyclic tables: nodes left over after Kahn's algorithm. The check is
+    # by TABLE NAME: on a two-schema database the same table lives in
+    # apparel, but the manifest states it as public.<table> — the name is
+    # what the manifest orders, the live schema is resolved at delete time.
+    manifest_names = {qualified.split(".", 1)[1] for qualified in MANIFEST_TABLES}
+    name_order = {qualified.split(".", 1)[1]: idx for qualified, idx in MANIFEST_ORDER.items()}
+    indeg: dict[str, int] = {t: 0 for t in manifest_names}
+    children: dict[str, set[str]] = {t: set() for t in manifest_names}
+    for _cs, child, _ps, parent in edges:
+        if child in indeg and parent in indeg and child != parent:
+            if parent not in children[child]:
+                children[child].add(parent)
+                indeg[parent] += 1
     queue = [t for t, d in indeg.items() if d == 0]
     seen = set()
     while queue:
@@ -154,20 +159,19 @@ async def test_manifest_order_is_child_before_parent(db: AsyncSession) -> None:
             indeg[parent] -= 1
             if indeg[parent] == 0:
                 queue.append(parent)
-    cyclic = set(MANIFEST_TABLES) - seen
+    cyclic = set(manifest_names) - seen
 
-    handling = dict(DELETION_MANIFEST)
+    handling = {qualified.split(".", 1)[1]: h for qualified, h in DELETION_MANIFEST}
     violations = []
-    for child, parent in edges:
-        child_q, parent_q = f"public.{child}", f"public.{parent}"
-        if handling.get(child_q) not in ORDERED_HANDLINGS:
+    for _cs, child, _ps, parent in edges:
+        if handling.get(child) not in ORDERED_HANDLINGS:
             continue
-        if handling.get(parent_q) not in ORDERED_HANDLINGS:
+        if handling.get(parent) not in ORDERED_HANDLINGS:
             continue
-        if child_q in cyclic and parent_q in cyclic:
+        if child in cyclic and parent in cyclic:
             continue
-        if MANIFEST_ORDER[child_q] > MANIFEST_ORDER[parent_q]:
-            violations.append(f"{child_q} after its parent {parent_q}")
+        if name_order[child] > name_order[parent]:
+            violations.append(f"{child} after its parent {parent}")
     assert violations == [], violations
 
 
