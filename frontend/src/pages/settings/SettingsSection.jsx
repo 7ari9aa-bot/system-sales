@@ -32,7 +32,7 @@ import { MetricsPanel, OverviewPanel, ReportsPanel } from "@/components/settings
 import ExecutionsPanel from "@/components/settings/AutomationPanels";
 import ChannelLinkCard from "@/components/settings/NotificationPanels";
 import NotificationCenterSettings from "@/components/settings/NotificationCenterSettings";
-import { GenericListPanel, KeyValuePanel, StaticNotePanel } from "@/components/settings/DataPanels";
+import { GenericListPanel, RetentionPanel, StaticNotePanel } from "@/components/settings/DataPanels";
 import InventoryRecordsPanel from "@/components/settings/InventoryRecordsPanel";
 import WarehousesSettings from "@/components/settings/WarehousesSettings";
 import ManagerPinCard from "@/components/settings/ManagerPinCard";
@@ -698,8 +698,7 @@ export default function SettingsSection({ section }) {
       )}
 
       {`${section}/${page}` === "data/retention" && (
-        <KeyValuePanel
-          endpoint="/analytics/retention"
+        <RetentionPanel
           titleKey="settings.data.retention.title"
           descKey="settings.data.retention.desc"
           footerKey="settings.data.retention.whereToEdit"
