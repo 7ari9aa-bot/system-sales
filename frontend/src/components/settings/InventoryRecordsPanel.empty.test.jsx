@@ -29,7 +29,16 @@ vi.mock("@/lib/api", () => ({
   }),
 }));
 
-const tFn = vi.hoisted(() => (key) => key);
+/**
+ * Mock translator that honours the real translator's contract: t(key, "")
+ * returns "" for a missing key. The panel's gate check relies on it
+ * (see gateReason.js): with a mock that returns the key for every call,
+ * every error looks like a known gate reason and the raw message never
+ * renders. A call with no string fallback still returns the key itself.
+ */
+const tFn = vi.hoisted(
+  () => (key, fallback) => (typeof fallback === "string" ? fallback : key),
+);
 
 vi.mock("@/lib/i18n", () => ({
   useT: () => tFn,
