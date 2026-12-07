@@ -85,6 +85,7 @@ from app.modules.customers.router import router as customers_router
 from app.modules.decisions.router import router as decisions_router
 from app.modules.effects.router import router as effects_router
 from app.modules.einvoice.router import router as einvoice_router
+from app.modules.einvoice.router import router_devices as einvoice_devices_router
 from app.modules.einvoice.router import router_merchant as einvoice_merchant_router
 from app.modules.evidence.router import router as evidence_router
 from app.modules.expenses.router import router as expenses_router
@@ -559,6 +560,7 @@ def create_app() -> FastAPI:
         conversations_webhook_router,
         einvoice_router,
         einvoice_merchant_router,
+        einvoice_devices_router,
         catalog_router,
         website_platform_catalog_router,
         website_orders_router,
