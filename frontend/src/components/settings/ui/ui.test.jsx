@@ -21,6 +21,7 @@ import Field from "./SettingsField";
 import SettingsToggle from "./SettingsToggle";
 import { SettingsTextInput, SettingsSelect } from "./SettingsInputs";
 import EmptyState from "./SettingsEmptyState";
+import SettingsNotice from "./SettingsNotice";
 import SaveBar from "./SettingsSaveBar";
 
 const render = (node, lang) =>
@@ -281,10 +282,26 @@ describe("SaveBar", () => {
 
   test("Arabic copy when the UI is Arabic", () => {
     const html = render(
-      <SaveBar visible dirty hasDirectChanges isAr onSave={() => {}} />,
+      <SaveBar visible dirty hasDirectChanges onSave={() => {}} />,
       "ar"
     );
     expect(html).toContain("لديك تغييرات غير محفوظة");
     expect(html).toContain("حفظ");
+  });
+});
+
+describe("SettingsNotice", () => {
+  test("every tone renders its message with the right role", () => {
+    for (const tone of ["error", "success", "info", "warning"]) {
+      const html = render(<SettingsNotice tone={tone}>Heads up</SettingsNotice>);
+      expect(html).toContain("Heads up");
+    }
+    expect(render(<SettingsNotice tone="error">Bad</SettingsNotice>)).toContain('role="alert"');
+    expect(render(<SettingsNotice tone="success">Good</SettingsNotice>)).toContain('role="status"');
+  });
+
+  test("nothing renders when there is nothing to say", () => {
+    expect(render(<SettingsNotice tone="error">{""}</SettingsNotice>)).toBe("");
+    expect(render(<SettingsNotice tone="error">{null}</SettingsNotice>)).toBe("");
   });
 });
