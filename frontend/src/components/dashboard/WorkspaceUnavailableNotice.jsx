@@ -10,8 +10,9 @@ import { useI18n } from "@/lib/i18n";
  *  this browser, or to a grant that no longer exists (revoked, suspended).
  *  api() has already forgotten the stored scope, so the next request goes
  *  out unscoped; this state tells the person what happened and where to
- *  pick a workspace. `onRetry` re-fetches the dashboard (now unscoped);
- *  the picker link goes straight to the workspace switcher. There is no
+ *  look. `onRetry` re-fetches the dashboard (now unscoped); the link goes to
+ *  the workspace page — the settings workspace switcher was deleted
+ *  (2026-12-07), so the copy must not promise a picker. There is no
  *  create-workspace UI, so the copy must not offer to create one. */
 export default function WorkspaceUnavailableNotice({ onRetry }) {
   const { lang } = useI18n();
@@ -28,15 +29,15 @@ export default function WorkspaceUnavailableNotice({ onRetry }) {
       </h2>
       <p className="mt-2 text-muted-foreground">
         {isRtl
-          ? "مساحة العمل المحفوظة دي مش متاحة لحسابك دلوقتي، فتم إيقاف عرض بياناتها. اختر مساحة عمل من حسابك، ثم أعد تحميل لوحة التحكم."
-          : "This workspace isn't available to your account right now, so its data is not shown. Choose one of your workspaces, then reload the dashboard."}
+          ? "مساحة العمل المحفوظة دي مش متاحة لحسابك دلوقتي، فتم إيقاف عرض بياناتها. راجع بيانات مساحة العمل، ثم أعد تحميل لوحة التحكم."
+          : "This workspace isn't available to your account right now, so its data is not shown. Review your workspace, then reload the dashboard."}
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <Link
-          to="/settings/workspace/switch"
+          to="/settings/workspace/data"
           className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"
         >
-          {isRtl ? "اختيار مساحة عمل" : "Choose a workspace"}
+          {isRtl ? "بيانات مساحة العمل" : "Workspace settings"}
         </Link>
         {onRetry ? (
           <button type="button" onClick={onRetry} className="text-sm text-primary hover:underline">
