@@ -356,11 +356,11 @@ async def open_stream_ticket(ctx: VoiceCtx, session_id: uuid.UUID) -> StreamTick
 # ChatGPT-app names. A preview is one short sample per voice, cached in-process,
 # so a voice costs at most one provider call no matter how many owners tap it.
 # The synthesis splits in two, because the providers do:
-#   * the 10 catalog voices ``gpt-4o-mini-tts`` speaks are synthesised over
-#     HTTP ``/audio/speech`` through the voice gateway (see ``tts_*`` in
-#     app/core/config.py — the chat provider is an LLM-only endpoint and
-#     serves no ``/audio/speech`` at all);
-#   * the other 28 GPT-Live-only voices have no ``/audio/speech`` model, so
+#   * the 6 catalog voices the gateway's ``/audio/speech`` model
+#     (``openai/tts-1``) speaks are synthesised over HTTP through the voice
+#     gateway (see ``tts_*`` in app/core/config.py — the chat provider is
+#     an LLM-only endpoint and serves no ``/audio/speech`` at all);
+#   * the other 32 GPT-Live-only voices have no ``/audio/speech`` model, so
 #     their preview opens a live gateway session in that voice, has it say
 #     the fixed sentence once, and collects the PCM it speaks.
 
@@ -381,25 +381,22 @@ def _preview_text(voice_id: str) -> str:
     return _PREVIEW_TEXT
 
 
-#: The voices OpenAI's TTS guide lists for ``gpt-4o-mini-tts`` (13). Ten of
-#: them are in the 38-voice GPT-Live catalog; ``fable``, ``nova`` and
-#: ``onyx`` are TTS-only names and never appear in the picker. Every other
-#: catalog voice is GPT-Live-only and previews through the live gateway.
+#: The catalog voices the gateway's ``/audio/speech`` model speaks.
+#: The gateway carries ``openai/tts-1`` (type ``speech``) and no
+#: ``gpt-4o-mini-tts`` — the 2026-12-07 live check proved the old
+#: 13-voice set wrong: every TTS-backed preview 400d. ``tts-1`` speaks 9
+#: voices; 6 of them are in the 38-voice GPT-Live catalog (``fable``,
+#: ``nova`` and ``onyx`` are TTS-only names and never appear in the
+#: picker). Every other catalog voice — ballad, verse, marin, cedar
+#: included — is GPT-Live-only and previews through the live gateway.
 _TTS_VOICES: frozenset[str] = frozenset(
     {
         "alloy",
         "ash",
-        "ballad",
         "coral",
         "echo",
-        "fable",
-        "nova",
-        "onyx",
         "sage",
         "shimmer",
-        "verse",
-        "marin",
-        "cedar",
     }
 )
 
@@ -408,6 +405,14 @@ _TTS_VOICES: frozenset[str] = frozenset(
 #: HTTP path; a cold preview is a one-time cost per voice (cached 24h).
 _PREVIEW_REALTIME_START_TIMEOUT_SECONDS = 10.0
 _PREVIEW_REALTIME_AUDIO_TIMEOUT_SECONDS = 20.0
+#: How long the collector waits after the last audio delta before deciding
+#: the model has stopped speaking. The gateway does not promise a turn-end
+#: event — it may simply stop sending audio — so a speaking session must
+#: end on quiet, not on the 20s budget: a preview that waits out the whole
+#: budget after the sentence ended is the slowness the 2026-12-07 live
+#: check saw (Pearl ~45s). 1.5s is longer than any inter-word pause in a
+#: short sentence and far shorter than the budget.
+_PREVIEW_REALTIME_QUIET_SECONDS = 1.5
 #: The PCM the gateway streams: 16-bit mono at 24 kHz (``PCM_RATE`` in the
 #: live adapter). The WAV header below must name exactly this rate.
 _PREVIEW_PCM_RATE = 24000
@@ -584,51 +589,98 @@ def _pcm16_to_wav(pcm: bytes) -> bytes:
     return header + pcm
 
 
-async def _collect_preview_audio(provider, session_id: str) -> bytes:
+#: A turn-end event: the model finished this spoken turn. Only these end
+#: collection — the old rule ("any non-audio event after audio") ended it
+#: at the first transcript delta, which the gateway interleaves with the
+#: audio deltas of the very turn being collected (live check 2026-12-07:
+#: 17 voices "completed" yet HAMED heard nothing — the returned sample
+#: was the first few chunks only).
+_TURN_END_EVENTS = frozenset(
+    {
+        "session.closed",
+        "session.output_audio.done",
+        "session.output_transcript.done",
+        "response.done",
+        "response.audio.done",
+    }
+)
+
+
+async def _collect_preview_audio(provider, session_id: str, text: str) -> bytes:
     """Read the spoken preview off a live session until the model stops.
 
-    Audio deltas accumulate; the first non-audio event after audio started
-    ends the turn (the provider's own rule in ``collect_output``). A session
-    that never speaks within the budget is a failed preview, not an empty
-    file — silence must never be cached as a sample.
+    Audio deltas accumulate for the WHOLE turn. Collection ends only when
+    the turn really ends: a turn-end event, or quiet — no audio delta for
+    ``_PREVIEW_REALTIME_QUIET_SECONDS`` after some audio arrived (the
+    gateway does not promise a turn-end event). Transcript deltas are
+    expected mid-turn and never end it. A delegation is answered with the
+    sentence via ``session.commentary.append`` — the gateway's own flow
+    for a model that asks the backend what to say instead of speaking;
+    an unanswered delegation waits out the whole budget in silence.
+
+    A session that never speaks within the budget is a failed preview, not
+    an empty file — and a turn of all-zero PCM is silence, not a sample:
+    neither may be cached as the voice's preview.
     """
+    from app.modules.voice.application.client_delegation import parse_delegation
     from app.modules.voice.runtime.gpt_live import GptLiveProtocolError
 
     spoken = bytearray()
     deadline = time.monotonic() + _PREVIEW_REALTIME_AUDIO_TIMEOUT_SECONDS
+    last_audio_at: float | None = None
     while True:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
+        now = time.monotonic()
+        if now >= deadline:
             break
+        if last_audio_at is not None and now - last_audio_at >= _PREVIEW_REALTIME_QUIET_SECONDS:
+            break
+        wait = deadline - now
+        if last_audio_at is not None:
+            wait = min(wait, _PREVIEW_REALTIME_QUIET_SECONDS - (now - last_audio_at))
         try:
-            event = await asyncio.wait_for(provider.next_event(session_id), timeout=remaining)
+            event = await asyncio.wait_for(provider.next_event(session_id), timeout=wait)
         except TimeoutError:
-            break
+            continue
         kind = str(event.get("type") or "")
         if kind == "session.output_audio.delta":
             delta = event.get("delta")
             if isinstance(delta, str) and delta:
                 spoken.extend(base64.b64decode(delta))
+                last_audio_at = time.monotonic()
             continue
         if kind == "error":
             raise GptLiveProtocolError(str(event.get("error", "preview failed")))
-        if spoken:
+        if kind == "session.delegation.created":
+            request = parse_delegation(event)
+            if request is not None:
+                answer = getattr(provider, "append_commentary", None)
+                if answer is not None:
+                    with contextlib.suppress(Exception):
+                        await answer(session_id, delegation_id=request.delegation_id, content=text)
+            continue
+        if kind in _TURN_END_EVENTS:
             break
+        # Any other event (transcript deltas, delegation completions, idle
+        # frames) is mid-turn noise: the wait timeout above already paces
+        # the loop when the socket is quiet, and the quiet rule bounds how
+        # long a chatty socket can keep it spinning.
     if not spoken:
         raise GptLiveProtocolError("the preview session never spoke")
+    if not any(spoken):
+        raise GptLiveProtocolError("the preview session returned only silence")
     return bytes(spoken)
 
 
 async def _synthesize_preview_realtime(voice_id: str) -> tuple[bytes, str]:
     """One short sample of a GPT-Live-only voice, spoken by the live gateway.
 
-    ``gpt-4o-mini-tts`` speaks 13 voices; the other 28 catalog voices exist
-    only on the Realtime side, so no ``/audio/speech`` model can say them.
-    The preview opens a live session in the voice and asks it — in the same
-    Arabic the live greeting uses, and in a passive form so no gendered
-    imperative is aimed at the wrong voice — to say the fixed sentence once,
-    then collects the PCM it speaks. The session is closed either way: a
-    preview must never leave a paid session open.
+    ``openai/tts-1`` speaks 6 catalog voices; the other 32 catalog voices
+    exist only on the Realtime side, so no ``/audio/speech`` model can say
+    them. The preview opens a live session in the voice and asks it — in
+    the same Arabic the live greeting uses, and in a passive form so no
+    gendered imperative is aimed at the wrong voice — to say the fixed
+    sentence once, then collects the PCM it speaks. The session is closed
+    either way: a preview must never leave a paid session open.
     """
     from app.modules.voice.runtime.gpt_live import GptLiveProtocolError, GptLiveUnavailable
 
@@ -646,7 +698,7 @@ async def _synthesize_preview_realtime(voice_id: str) -> tuple[bytes, str]:
     except (GptLiveProtocolError, GptLiveUnavailable, TimeoutError) as exc:
         raise StorageUnavailableError(f"voice preview is not available for {voice_id}") from exc
     try:
-        pcm = await _collect_preview_audio(provider, session_id)
+        pcm = await _collect_preview_audio(provider, session_id, _preview_text(voice_id))
     except (GptLiveProtocolError, GptLiveUnavailable, TimeoutError, OSError, RuntimeError) as exc:
         raise StorageUnavailableError(f"voice preview is not available for {voice_id}") from exc
     finally:
@@ -691,7 +743,7 @@ async def preview_voice(ctx: VoiceCtx, voice_id: str) -> Response:
     """A short audio sample of one voice (cached per voice, at most one provider call).
 
     Cache hits cost nothing and are not rate-limited. A cold cache spends one
-    provider call — a TTS call for the voices ``gpt-4o-mini-tts`` speaks, a
+    provider call — a TTS call for the 6 voices ``openai/tts-1`` speaks, a
     live gateway session for the GPT-Live-only rest: rate-limited per caller
     (10/min, same as session opens), guarded by a per-voice lock so concurrent
     first-taps synthesise exactly once, and booked into ``ai_usage``. A refused

@@ -150,75 +150,54 @@ async def test_get_single_agent_returns_the_detail_contract(db, tenant_ctx):
     assert detail.version == agent.version
 
 
-class _OpenAIStubResponse:
-    """The provider's own voice/model matrix, as documented in its TTS guide.
-
-    ``tts-1`` speaks 9 voices; ``gpt-4o-mini-tts`` speaks all 13, including
-    ``marin`` and ``cedar``. Anything else is refused with a 400.
-    """
-
-    TTS1_VOICES = {"alloy", "ash", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer"}
-    MINI_TTS_VOICES = TTS1_VOICES | {"ballad", "verse", "marin", "cedar"}
-
-    def __init__(self, status_code: int, content: bytes = b"fake-audio") -> None:
-        self.status_code = status_code
-        self.content = content
-        self.headers = {"content-type": "audio/mpeg"}
-
-
-def _fake_tts_client(monkeypatch):
-    import httpx
-
-    class _Client:
-        def __init__(self, *args, **kwargs) -> None:
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *args) -> None:
-            return None
-
-        async def post(self, url, **kwargs):
-            payload = kwargs.get("json") or {}
-            model = payload.get("model")
-            voice = payload.get("voice")
-            allowed = (
-                _OpenAIStubResponse.TTS1_VOICES
-                if model == "tts-1"
-                else _OpenAIStubResponse.MINI_TTS_VOICES
-                if model == "gpt-4o-mini-tts"
-                else set()
-            )
-            if voice not in allowed:
-                return _OpenAIStubResponse(400, b'{"error": "voice not supported"}')
-            return _OpenAIStubResponse(200)
-
-    monkeypatch.setattr(httpx, "AsyncClient", _Client)
-
-
 async def test_preview_of_the_default_voice_succeeds(monkeypatch):
-    """Bug 3, cause 3: previewing ``marin`` must return audio, not unavailable.
+    """Bug 3, cause 3 (round 3): previewing ``marin`` must return audio, not
+    unavailable.
 
-    Uses the REAL default TTS model (no override): with the ``tts-1``
-    default the provider refuses ``marin`` and the preview raises
-    ``StorageUnavailableError`` — the exact "sample unavailable" the UX
-    pass saw. With the fixed default the same call returns audio.
+    ``marin`` is not a ``tts-1`` voice: it previews through the live
+    gateway, not ``/audio/speech``. The V1 version of this test routed it
+    through TTS with ``gpt-4o-mini-tts`` — a model the gateway does not
+    carry — so it passed against a stub while production 400d every tap.
+    Here the preview opens a speaking live session and returns the WAV.
     """
-    from app.core.config import Settings
-    from app.modules.voice.routers import sessions as sessions_router
+    import base64
 
-    settings = Settings(environment="local", ai_api_key_primary="test-key")
-    monkeypatch.setattr("app.core.config.get_settings", lambda: settings)
-    # The test is about the model/voice matrix, not the URL guard (which has
-    # its own tests): the sandbox DNS resolves api.openai.com to a filtered
-    # address, so let the configured public URL through untouched.
-    monkeypatch.setattr("app.core.net_guard.assert_public_url", lambda url: url)
-    _fake_tts_client(monkeypatch)
+    from app.modules.voice.routers import sessions as sessions_router
+    from app.modules.voice.runtime.gpt_live import GptLiveConfig, GptLiveProvider
+
+    class _SpeakingTransport:
+        def __init__(self) -> None:
+            self.sent: list[dict] = []
+            self.closed = False
+            self._events = [
+                {"type": "session.started", "session": {"id": "b3-preview"}},
+                {
+                    "type": "session.output_audio.delta",
+                    "delta": base64.b64encode(b"\x01\x02\x03\x04").decode(),
+                },
+                {"type": "session.output_transcript.done"},
+            ]
+
+        async def send_json(self, payload: dict) -> None:
+            self.sent.append(payload)
+
+        async def recv_event(self) -> dict:
+            return self._events.pop(0)
+
+        async def close(self) -> None:
+            self.closed = True
+
+    transport = _SpeakingTransport()
+    config = GptLiveConfig(api_key="fake-key", model="openai/gpt-live-1.1", voice="marin")
+    provider = GptLiveProvider(config, lambda _config: transport)
+    monkeypatch.setattr(sessions_router, "_preview_provider", lambda: provider)
 
     audio, media_type = await sessions_router._synthesize_preview("marin")
-    assert audio == b"fake-audio"
-    assert media_type == "audio/mpeg"
+    assert media_type == "audio/wav"
+    assert audio[:4] == b"RIFF" and audio[8:12] == b"WAVE"
+    assert audio[44:] == b"\x01\x02\x03\x04"
+    assert transport.sent[0]["session"]["audio"]["output"]["voice"] == "marin"
+    assert transport.closed is True
 
 
 async def test_publish_snapshots_the_saved_settings(db, tenant_ctx):
@@ -261,15 +240,22 @@ async def test_publish_snapshots_the_saved_settings(db, tenant_ctx):
 
 
 def test_default_tts_model_speaks_the_default_voice():
-    """The configured default model must speak the configured default voice.
+    """The default voice must have a working preview path.
 
     ``marin`` is the default voice everywhere (settings, catalog, call
-    fallback); a default TTS model that refuses it makes every default
-    preview fail.
+    fallback) — but it is NOT a ``tts-1`` voice, so it previews through
+    the live gateway, not ``/audio/speech``. The V1 version of this test
+    asserted the default TTS model speaks ``marin`` (via
+    ``gpt-4o-mini-tts``) — a model the gateway does not carry, so the
+    assertion passed while production failed every tap. The contract now:
+    the default TTS model is the gateway-listed ``tts-1``, and the default
+    voice is routed to the Realtime preview path.
     """
     from app.core.config import Settings
     from app.modules.voice.application.voice_profile import DEFAULT_VOICE_ID
+    from app.modules.voice.routers.sessions import _TTS_VOICES
 
     settings = Settings(environment="local")
-    assert settings.ai_tts_model == "gpt-4o-mini-tts"
-    assert DEFAULT_VOICE_ID in _OpenAIStubResponse.MINI_TTS_VOICES
+    assert settings.ai_tts_model == "tts-1"
+    assert DEFAULT_VOICE_ID == "marin"
+    assert DEFAULT_VOICE_ID not in _TTS_VOICES

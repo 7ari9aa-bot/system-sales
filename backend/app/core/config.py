@@ -242,19 +242,22 @@ class Settings(BaseSettings):
     ai_stt_model: str = "whisper-1"
     ai_tts_api_key: str = ""
     ai_tts_base_url: str = ""
-    # UX pass 2026-12-06, bug 3: the preview speaks through this model, and
-    # the old default ``tts-1`` speaks only 9 voices (alloy, ash, coral,
-    # echo, fable, onyx, nova, sage, shimmer). ``marin`` — the default voice
-    # everywhere, and the one the settings page previews — is refused by
-    # ``tts-1`` with a 400, so every default preview reported "unavailable".
-    # OpenAI's TTS guide: ``gpt-4o-mini-tts`` speaks all 13 ``/audio/speech``
-    # voices, including ``marin`` and ``cedar``. The other 28 GPT-Live-only
-    # voices have no ``/audio/speech`` model and are previewed through the
-    # live gateway instead (``_synthesize_preview_realtime`` in the voice
+    # Voice previews round 3, 2026-12-07: the preview speaks through this
+    # model, and the old default ``gpt-4o-mini-tts`` is NOT a model the
+    # Vercel AI Gateway carries — its public ``/v1/models`` catalog lists
+    # ``openai/tts-1`` (type ``speech``) and no ``gpt-4o-mini-tts`` at all —
+    # so every TTS-backed preview 400d with "model not found" and reported
+    # "sample unavailable", including ``marin`` (the default voice) and all
+    # 9 voices the agent redesign added. The gateway's ``tts-1`` speaks 9
+    # voices (alloy, ash, coral, echo, fable, onyx, nova, sage, shimmer);
+    # of the 38-voice catalog only 6 of those are TTS-backed (the other 3
+    # of the 9 never appear in the picker), and the remaining 32 voices —
+    # ballad, verse, marin, cedar included — preview through the live
+    # gateway instead (``_synthesize_preview_realtime`` in the voice
     # router). NOTE: OpenAI deprecates ``gpt-4o-mini-tts`` (and ``tts-1``)
     # on 2027-01-06 — the preview path needs the Realtime migration before
     # then, not just a new default.
-    ai_tts_model: str = "gpt-4o-mini-tts"
+    ai_tts_model: str = "tts-1"
     ai_tts_voice: str = "alloy"
 
     @property
@@ -303,7 +306,7 @@ class Settings(BaseSettings):
     def tts_model(self) -> str:
         """The TTS model id, as the resolved provider spells it.
 
-        The gateway routes on creator/model ids (``openai/gpt-4o-mini-tts``);
+        The gateway routes on creator/model ids (``openai/tts-1``);
         a bare OpenAI name is what direct OpenAI and OpenAI-shaped vendors
         take. An explicitly prefixed id is never prefixed twice.
         """
