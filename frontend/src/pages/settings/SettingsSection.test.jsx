@@ -55,6 +55,85 @@ const POLICY_DEF = {
   label_en: "Return window (days)",
 };
 
+/** The seven notification keys (backend/app/modules/settings/registry.py): two
+ * channel keys homed on notification-channels, two event keys on
+ * notification-rules, three timing keys on alerts-and-escalation. All domain
+ * "notifications" — the merged panel reads them by domain, the generic editor
+ * by section+page. */
+const NOTIFICATION_DEFS = [
+  {
+    ...PHONE,
+    key: "notifications.email_enabled",
+    domain: "notifications",
+    type: "bool",
+    default: false,
+    page: "notification-channels",
+    label_ar: "إشعارات البريد الإلكتروني",
+    label_en: "Email Notifications",
+  },
+  {
+    ...PHONE,
+    key: "notifications.push_enabled",
+    domain: "notifications",
+    type: "bool",
+    default: true,
+    page: "notification-channels",
+    label_ar: "الإشعارات الفورية (Push)",
+    label_en: "Push Notifications",
+  },
+  {
+    ...PHONE,
+    key: "notifications.low_stock_alert",
+    domain: "notifications",
+    type: "bool",
+    default: true,
+    page: "notification-rules",
+    label_ar: "تنبيه نقص المخزون",
+    label_en: "Low Stock Alert",
+  },
+  {
+    ...PHONE,
+    key: "notifications.order_received",
+    domain: "notifications",
+    type: "bool",
+    default: true,
+    page: "notification-rules",
+    label_ar: "تنبيه طلب جديد",
+    label_en: "New Order Notification",
+  },
+  {
+    ...PHONE,
+    key: "notifications.quiet_hours_start",
+    domain: "notifications",
+    type: "string",
+    default: "",
+    page: "alerts-and-escalation",
+    label_ar: "بداية ساعات الهدوء",
+    label_en: "Quiet Hours Start",
+  },
+  {
+    ...PHONE,
+    key: "notifications.quiet_hours_end",
+    domain: "notifications",
+    type: "string",
+    default: "",
+    page: "alerts-and-escalation",
+    label_ar: "نهاية ساعات الهدوء",
+    label_en: "Quiet Hours End",
+  },
+  {
+    ...PHONE,
+    key: "notifications.digest_mode",
+    domain: "notifications",
+    type: "enum",
+    allowed_values: ["realtime", "hourly", "daily"],
+    default: "realtime",
+    page: "alerts-and-escalation",
+    label_ar: "وضع تجميع الإشعارات",
+    label_en: "Notification Digest Mode",
+  },
+];
+
 /** One page's definitions, as the server would return them for that section+page. */
 const DEFS_BY_PAGE = {
   "contact-details": [PHONE],
@@ -66,6 +145,13 @@ const DEFS_BY_PAGE = {
   "branch-settings": [],
   "branch-staff": [],
   "operating-scopes": [],
+  // The merged notification panel owns all seven keys, but the registry homes
+  // each key on one of the three tabs — the page-level query returns only its own.
+  "notification-channels": NOTIFICATION_DEFS.slice(0, 2),
+  "notification-rules": NOTIFICATION_DEFS.slice(2, 4),
+  "alerts-and-escalation": NOTIFICATION_DEFS.slice(4),
+  recipients: [],
+  "message-templates": [],
   // The analytics agent's keys are still homed here in the registry — but the
   // page is a handover card to /settings/agents, not an editor (G7).
   "analytics-agent": [
@@ -202,13 +288,19 @@ vi.mock("@/components/settings/BranchPanels", () => ({
 
 vi.mock("@/components/settings/useSettings", () => ({
   useSettings: (opts) => {
-    const defs = DEFS_BY_PAGE[opts.page] ?? [];
+    // The merged notification panel asks by domain and gets all seven keys;
+    // a page asks by section+page and gets only the keys homed there.
+    const defs = opts.domain === "notifications" ? NOTIFICATION_DEFS : (DEFS_BY_PAGE[opts.page] ?? []);
     const grouped = {};
     for (const d of defs) (grouped[d.domain] ||= []).push(d);
+    const base = useSettingsMock(opts);
+    const values = { ...base.values };
+    for (const d of defs) if (!(d.key in values)) values[d.key] = d.default;
     return {
-      ...useSettingsMock(opts),
+      ...base,
       defs,
       grouped,
+      values,
       defMap: Object.fromEntries(defs.map((d) => [d.key, d])),
     };
   },
@@ -237,6 +329,7 @@ function renderAt(path) {
           <Route path="/settings/ai/:page" element={<SettingsSection section="ai" />} />
           <Route path="/settings/analytics/:page" element={<SettingsSection section="analytics" />} />
           <Route path="/settings/automation/:page" element={<SettingsSection section="automation" />} />
+          <Route path="/settings/notifications/:page" element={<SettingsSection section="notifications" />} />
           <Route path="/settings/data/:page" element={<SettingsSection section="data" />} />
         </Routes>
       </MemoryRouter>
@@ -561,6 +654,48 @@ describe("SettingsSection", () => {
     }
     // Nine pages, nine registry-less surfaces: the empty-state message must never appear.
     expect(useSettingsMock).toHaveBeenCalled();
+  });
+
+  test("the notifications pages show the translated subtitle, never the raw key", () => {
+    // Page-sweep C (2026-12-07): all five section-16 pages rendered the raw
+    // key "settings.notifications.subtitle" as their subtitle — no per-page
+    // desc and no section subtitle existed in either dictionary, so t() fell
+    // back to the key itself.
+    for (const page of [
+      "notification-channels",
+      "notification-rules",
+      "alerts-and-escalation",
+      "recipients",
+      "message-templates",
+    ]) {
+      const html = renderAt(`/settings/notifications/${page}`);
+      expect(html).not.toContain("settings.notifications.subtitle");
+      expect(html).toContain(
+        "Notification channels, rules and quiet hours — what reaches you, where it arrives, and when.",
+      );
+    }
+  });
+
+  test("the three merged notification tabs edit each key exactly once", () => {
+    // Page-sweep C (2026-12-07): the generic registry editor rendered each
+    // tab's own keys in a "Notifications" card AND the merged panel rendered
+    // all seven again, so every toggle appeared twice. The merged panel is
+    // the page — the generic editor must stay off these three tabs. The
+    // visible label is one <div> per field, so ">Label</div>" counts fields.
+    const count = (html, label) => (html.match(new RegExp(`>${label}</div>`, "g")) || []).length;
+    const channels = renderAt("/settings/notifications/notification-channels");
+    expect(channels).toContain("Channels");
+    expect(count(channels, "Email Notifications")).toBe(1);
+    expect(count(channels, "Push Notifications")).toBe(1);
+    const rules = renderAt("/settings/notifications/notification-rules");
+    expect(rules).toContain("Event rules");
+    expect(count(rules, "Low Stock Alert")).toBe(1);
+    expect(count(rules, "New Order Notification")).toBe(1);
+    const alerts = renderAt("/settings/notifications/alerts-and-escalation");
+    expect(alerts).toContain("When they arrive");
+    expect(count(alerts, "Quiet Hours Start")).toBe(1);
+    expect(count(alerts, "Quiet Hours End")).toBe(1);
+    expect(count(alerts, "Notification Digest Mode")).toBe(1);
   });
 });
 

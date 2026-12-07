@@ -281,6 +281,18 @@ export default function SettingsSection({ section }) {
   // section (/settings/agents) — this Center tab is a handover card, not a
   // second editor, so the registry editor and its count stay off this page.
   const isAnalyticsAgentHandover = `${section}/${page}` === "ai/analytics-agent";
+  // Section 16, merged (G6, phase 6): channels, rules and quiet hours are one
+  // panel — NotificationCenterSettings below, channel first, then event, then
+  // when. The generic registry editor above it rendered the same keys a second
+  // time (each tab's own 2–3 keys in a "Notifications" card beside the panel's
+  // own cards), so the editor, its count badge and its scope picker stay off
+  // these three tabs. The panel reads tenant scope only, so the picker — driven
+  // by the suppressed editor's defs — would offer a scope nothing obeys.
+  const isNotificationCenterPage = [
+    "notifications/notification-channels",
+    "notifications/notification-rules",
+    "notifications/alerts-and-escalation",
+  ].includes(`${section}/${page}`);
   const { lang } = useI18n();
   const t = useT();
   const isAr = lang === "ar";
@@ -398,7 +410,7 @@ export default function SettingsSection({ section }) {
         </nav>
       )}
 
-      {scoped && (
+      {scoped && !isNotificationCenterPage && (
         <div className="flex flex-wrap items-center gap-3">
           <ScopeSelector
             scope={scope}
@@ -476,6 +488,7 @@ export default function SettingsSection({ section }) {
       )}
 
       {!isAnalyticsAgentHandover &&
+        !isNotificationCenterPage &&
         domains.map((domain) => (
           <SettingCard key={domain} title={domainLabels[domain] || domain}>
             {s.grouped[domain].map((defn) => (
@@ -1094,7 +1107,7 @@ export default function SettingsSection({ section }) {
 
       {`${section}/${page}` === "store/business-policies" && <DepositPolicySettings />}
 
-      {s.defs && s.defs.length > 0 && !isAnalyticsAgentHandover && (
+      {s.defs && s.defs.length > 0 && !isAnalyticsAgentHandover && !isNotificationCenterPage && (
         <div className="flex items-center gap-2 pt-2">
           <Badge tone="muted">
             {s.defs.length === 1

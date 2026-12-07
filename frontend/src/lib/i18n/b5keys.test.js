@@ -43,4 +43,29 @@ describe("B5 i18n keys", () => {
     expect(ar["agentSettings.voice.speaksAs.unknown"]).toContain("غير معروفة");
     expect(ar["agentSettings.voice.speaksAs.unknown"]).not.toContain("مش");
   });
+
+  it("page-sweep C: the reply-templates and notifications-subtitle keys exist in both locales", () => {
+    // 2026-12-07: six pages rendered raw keys because these were missing from
+    // BOTH dictionaries. A key that exists in only one locale still renders
+    // raw in the other, so both sides must carry real copy.
+    const keys = [
+      "settings.customers.templates.desc",
+      "settings.customers.templates.empty",
+      "settings.customers.templates.loading",
+      "settings.customers.templates.loadError",
+      "settings.customers.templates.whereToEdit",
+      "settings.notifications.subtitle",
+    ];
+    for (const key of keys) {
+      for (const dict of [ar, en]) {
+        expect(dict[key]).toBeTruthy();
+        expect(dict[key]).not.toBe(key);
+      }
+      expect(ar[key]).not.toBe(en[key]);
+    }
+    // No English text in the Arabic dictionary, and no Arabic text in English.
+    expect(ar["settings.notifications.subtitle"]).not.toContain("Notification");
+    expect(en["settings.notifications.subtitle"]).toContain("Notification");
+    expect(ar["settings.customers.templates.empty"]).not.toContain("No reply");
+  });
 });
