@@ -185,7 +185,6 @@ const PANEL_PAGES = new Set([
   // produces, so there is no tab and no panel for it.
   "data/import",
   "data/retention",
-  "data/backups-and-restore",
   "data/data-privacy",
   "data/data-deletion",
   // Section 18: every page here reads a trail or a posture the backend already keeps
@@ -690,7 +689,8 @@ export default function SettingsSection({ section }) {
       )}
 
       {/* data/backups-and-restore is served by its own route (`DataSettings`, the offboarding
-          screen): the tab leads there, so this section never renders it. */}
+          screen) and has no tab in this section: merchant backup/restore does not exist, so
+          no tab may promise it. /settings/danger forwards to the route. */}
 
       {`${section}/${page}` === "data/data-privacy" && (
         <GenericListPanel
@@ -774,8 +774,9 @@ export default function SettingsSection({ section }) {
       )}
 
       {/* Section 20: developers and API. Every panel reads a row or a constant the platform
-          already keeps; the two pages with nothing behind them (API keys) get no tab and are
-          named in the map with the reason. */}
+          already keeps. API keys was removed from the map outright (HAMED, 2026-12-06): no key
+          store exists, so there is no tab and no page for it — a real key system is a separate
+          slice later. The rotation policy lives in section 18, not here. */}
       {`${section}/${page}` === "developers/webhooks" && <WebhooksPanel />}
       {`${section}/${page}` === "developers/connected-apps" && <ConnectedAppsPanel />}
       {`${section}/${page}` === "developers/rate-limits" && <RateLimitsPanel />}
