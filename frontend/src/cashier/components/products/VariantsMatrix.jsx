@@ -93,6 +93,13 @@ export function VariantsMatrixBody({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-1">
           <p className="num text-xs font-semibold text-foreground">{rows.length} تركيبة متوفرة للموديل</p>
+          {/* D22: one number drives the low-stock alert — this per-variant level,
+              or the shop-wide default when it is 0. The replenishment suggestion
+              sizes itself from the same number; there is no second threshold. */}
+          <p className="text-[11px] text-muted-foreground">
+            حد التنبيه هو الرقم الوحيد لنقص المخزون: عند وصول رصيد التركيبة إليه يظهر التنبيه، والصفر يعني
+            استخدام الحد العام للمحل.
+          </p>
           {sizeSummary.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
               <span>توزيع المقاسات:</span>
@@ -298,7 +305,7 @@ export function VariantsMatrixBody({
                     value={row.reorderLevel ?? 0}
                     onChange={(e) => onChange(row.id, { reorderLevel: e.target.value })}
                     className="num mx-auto h-8 w-20 text-center"
-                    title="عند وصول الرصيد إلى هذا الرقم يظهر تنبيه نقص؛ والقيمة صفر تعني عدم إظهار تنبيه"
+                    title="عند وصول الرصيد إلى هذا الرقم يظهر تنبيه نقص؛ والقيمة صفر تعني استخدام الحد العام للمحل. هذا هو الرقم الوحيد الذي يقرأه تنبيه نقص المخزون."
                   />
                 </td>
                 {onRemoveRow && (

@@ -144,6 +144,16 @@ vi.mock("@/components/settings/ApparelOptionsPanel", () => ({
 const returnWindowMock = vi.fn(() => null);
 const inventoryRecordsMock = vi.fn(() => null);
 const warehousesMock = vi.fn(() => null);
+const managerPinCardMock = vi.fn(() => null);
+const sizeChartsMock = vi.fn(() => null);
+
+vi.mock("@/components/settings/SizeChartsPanel", () => ({
+  default: (props) => sizeChartsMock(props),
+}));
+
+vi.mock("@/components/settings/ManagerPinCard", () => ({
+  default: (props) => managerPinCardMock(props),
+}));
 
 vi.mock("@/components/settings/WarehousesSettings", () => ({
   default: (props) => warehousesMock(props),
@@ -423,6 +433,16 @@ describe("SettingsSection", () => {
     renderAt("/settings/inventory/warehouses");
     expect(warehousesMock).toHaveBeenCalled();
     expect(inventoryRecordsMock).not.toHaveBeenCalled();
+  });
+
+  test("the POS settings page carries the manager-PIN card", () => {
+    renderAt("/settings/pos/pos-settings");
+    expect(managerPinCardMock).toHaveBeenCalled();
+  });
+
+  test("the attributes page carries the size-charts panel", () => {
+    renderAt("/settings/catalog/attributes-and-specs");
+    expect(sizeChartsMock).toHaveBeenCalled();
   });
 
   test.each([

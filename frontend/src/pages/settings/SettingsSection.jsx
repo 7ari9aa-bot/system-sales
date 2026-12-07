@@ -35,6 +35,8 @@ import NotificationCenterSettings from "@/components/settings/NotificationCenter
 import { GenericListPanel, KeyValuePanel, StaticNotePanel } from "@/components/settings/DataPanels";
 import InventoryRecordsPanel from "@/components/settings/InventoryRecordsPanel";
 import WarehousesSettings from "@/components/settings/WarehousesSettings";
+import ManagerPinCard from "@/components/settings/ManagerPinCard";
+import SizeChartsPanel from "@/components/settings/SizeChartsPanel";
 import WhatsAppTemplateBuilder from "@/components/settings/WhatsAppTemplateBuilder";
 import DevicesSection from "@/pages/settings/pos/DevicesSection";
 import PriceListsPanel from "@/components/settings/PriceListsPanel";
@@ -504,6 +506,8 @@ export default function SettingsSection({ section }) {
       {`${section}/${page}` === "catalog/categories" && <CategoriesPanel />}
 
       {`${section}/${page}` === "catalog/attributes-and-specs" && <ApparelOptionsPanel />}
+
+      {`${section}/${page}` === "catalog/attributes-and-specs" && <SizeChartsPanel />}
 
       {`${section}/${page}` === "sales/exchange-and-returns" && <ReturnWindowPanel />}
 
@@ -1000,6 +1004,8 @@ export default function SettingsSection({ section }) {
       {`${section}/${page}` === "automation/execution-attempts" && <ExecutionsPanel />}
 
       {`${section}/${page}` === "inventory/warehouses" && <WarehousesSettings />}
+
+      {`${section}/${page}` === "pos/pos-settings" && <ManagerPinCard />}
 
       {`${section}/${page}` === "inventory/transfers" && <ModuleRecordsNote to="/cashier/inventory/movements" isAr={isAr} />}
 
