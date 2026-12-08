@@ -9,6 +9,7 @@ import ShopDataForm from "@/components/auth/ShopDataForm";
 import { fetchVerticals, createApp } from "@/lib/apps";
 import { authErrorText } from "@/lib/errorMessages";
 import { fetchPlanPrices, planPriceLine } from "@/lib/planPrices";
+import { validateShopDataStep } from "@/lib/signupValidation";
 
 const c = (ar, en) => ({ ar, en });
 const tx = (copy, locale) => copy[locale];
@@ -45,6 +46,7 @@ export default function NewApp() {
     fetchPlanPrices(shopData.country).then((prices) => { if (alive) setPlanPrices(prices); });
     return () => { alive = false; };
   }, [shopData.country]);
+  const [fieldErrors, setFieldErrors] = useState({});
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -58,9 +60,17 @@ export default function NewApp() {
   const handleCreate = async (e) => {
     e.preventDefault();
     setError("");
-    if (!shopData.shopName.trim()) {
-      setError(tx(c("أدخل اسم المحل / البراند التجاري", "Enter your shop / brand name"), locale));
+    const errors = validateShopDataStep(
+      { shopName: shopData.shopName, phone: shopData.phone, country: shopData.country },
+      locale,
+    );
+    setFieldErrors(errors);
+    if (errors.shopName) {
       document.getElementById("shop-name")?.focus();
+      return;
+    }
+    if (errors.phone) {
+      document.getElementById("phone")?.focus();
       return;
     }
     setLoading(true);
@@ -126,8 +136,8 @@ export default function NewApp() {
       )}
 
       {step === 3 && (
-        <form onSubmit={handleCreate} className="space-y-3.5">
-          <ShopDataForm vertical={vertical} values={shopData} onChange={setShopData} locale={locale} />
+        <form noValidate onSubmit={handleCreate} className="space-y-3.5">
+          <ShopDataForm vertical={vertical} values={shopData} onChange={(next) => { setShopData(next); setFieldErrors({}); }} locale={locale} errors={fieldErrors} />
           {/* A new app is never a billing surprise: its price is named here,
               before confirming (design §3, §10.4). */}
           <p className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3 text-[12.5px] leading-relaxed text-emerald-700 dark:text-emerald-300" dir="auto">

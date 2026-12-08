@@ -6,7 +6,7 @@ reply is static pack data (id, Arabic name, tagline, icon, colour, whether
 the vertical is choosable yet), never tenant data.
 
 The shape is a contract with the frontend (design §10.1): the card UI is
-built against exactly ``{id, name_ar, tagline_ar, icon, colour_primary,
+built against exactly ``{id, name_ar, tagline_ar, description_ar, icon, colour_primary,
 available, coming_soon}``. Do not change it without saying so in the report.
 """
 
@@ -26,6 +26,7 @@ class VerticalCardOut(BaseModel):
     id: str
     name_ar: str
     tagline_ar: str
+    description_ar: str
     icon: str
     colour_primary: str
     available: bool

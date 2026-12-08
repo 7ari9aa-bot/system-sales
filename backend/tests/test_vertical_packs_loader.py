@@ -28,6 +28,7 @@ CARD_KEYS = {
     "id",
     "name_ar",
     "tagline_ar",
+    "description_ar",
     "icon",
     "colour_primary",
     "available",
@@ -60,6 +61,7 @@ def test_the_choice_cards_have_exactly_the_contracted_shape() -> None:
     assert len(cards) == 4
     for card in cards:
         assert set(card) == CARD_KEYS, card
+        assert card["description_ar"].strip(), card
         assert isinstance(card["available"], bool)
         assert card["coming_soon"] is (not card["available"])
     by_id = {c["id"]: c for c in cards}

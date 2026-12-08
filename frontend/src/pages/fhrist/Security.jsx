@@ -5,7 +5,7 @@ import { c, DetailHero, SectionIntro, DetailPoints, FeatureGrid } from '@/compon
 const lifecyclePoints = [
   { title: c('معلومات مترابطة', 'Connected information'), body: c('تساعد معلومات المحادثة والمنتج والطلب والبيع والمخزون فريقك على متابعة دورة البيع.', 'Conversation, product, order, sale, and inventory information help your team follow the sales journey.') },
   { title: c('صلاحيات الفريق', 'Team permissions'), body: c('تنظم الصلاحيات من يمكنه الوصول إلى معلومات العملاء والطلبات والعمل عليها.', 'Permissions organize who can access and work with customer and order information.') },
-  { title: c('معلومات المتجر مصدر الأرقام', 'Store information supplies the numbers'), body: c('تعتمد الملخصات والمقارنات على بيانات المتجر المتاحة، ويساعد AI في شرح ما يظهر فيها.', 'Summaries and comparisons use available store data, and AI helps explain what it shows.') },
+  { title: c('معلومات المتجر مصدر الأرقام', 'Store information supplies the numbers'), body: c('تعتمد الملخصات والمقارنات على بيانات المتجر المتاحة، ويساعد المساعد الذكي في شرح ما يظهر فيها.', 'Summaries and comparisons use available store data, and AI helps explain what it shows.') },
 ]
 
 const permissionsFeatures = [
@@ -27,7 +27,7 @@ export default function Security({ locale }) {
         locale={locale}
         kicker={c('الأمان والتحكم', 'Security & control')}
         title={c('الثقة تبدأ من وضوح ما يحدث.', 'Trust starts with clarity about what happens.')}
-        body={c('تعرف كيف ترتبط معلومات العميل والمنتج والطلب بعمل فريقك، وأين يساعد AI وأين يتدخل الفريق.', 'See how customer, product, and order information connects to your team\'s work, where AI helps, and when your team steps in.')}
+        body={c('تعرف كيف ترتبط معلومات العميل والمنتج والطلب بعمل فريقك، وأين يساعد المساعد الذكي وأين يتدخل الفريق.', 'See how customer, product, and order information connects to your team\'s work, where AI helps, and when your team steps in.')}
         icon={ShieldCheck}
         footLabel={c('الأمان والتحكم', 'Security & control')}
         steps={[
@@ -61,7 +61,7 @@ export default function Security({ locale }) {
           <SectionIntro
             kicker={tx(c('المساعدة الذكية', 'AI assistance'), locale)}
             title={tx(c('مساعدة للعميل ورؤية للتاجر.', 'Help for customers and insight for merchants.'), locale)}
-            body={tx(c('يساعد AI في أسئلة المنتجات وقراءة بيانات المتجر، بينما يظل للفريق دور في المتابعة والقرارات التي تحتاج إلى مراجعة.', 'AI helps with product questions and store data, while your team stays involved in follow-up and decisions that need review.'), locale)}
+            body={tx(c('يساعد المساعد الذكي في أسئلة المنتجات وقراءة بيانات المتجر، بينما يظل للفريق دور في المتابعة والقرارات التي تحتاج إلى مراجعة.', 'AI helps with product questions and store data, while your team stays involved in follow-up and decisions that need review.'), locale)}
           />
           <DetailPoints points={governancePoints} locale={locale} />
         </div>

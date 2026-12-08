@@ -22,6 +22,11 @@ import { publicApi } from "@/lib/api";
 export const VERIFICATION_CODE_LENGTH = 6;
 export const VERIFICATION_CODE_PATTERN = /^[0-9]{6}$/;
 export const RESEND_COOLDOWN_SECONDS = 60;
+// Code lifetime the UI states to the user (UX-pass finding 9: the screen
+// used to say only "a few minutes"). Backend owns it —
+// VERIFICATION_CODE_TTL = timedelta(minutes=10) in verification_codes.py —
+// and uxSignupC.contract.test.js pins this copy to that constant.
+export const VERIFICATION_CODE_TTL_MINUTES = 10;
 
 /** True only for a submittable code: exactly 6 digits. */
 export function isCompleteCode(value) {

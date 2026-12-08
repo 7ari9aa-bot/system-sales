@@ -13,7 +13,7 @@ import { api, publicApi } from "@/lib/api";
  * ENDPOINT CONTRACT (packs worker owns /apps/verticals, backend worker owns
  * /apps — both documented in design §10; this file is the ONE place that
  * names the paths, so a shape change lands here):
- *   GET  /api/v1/apps/verticals  → [{id, name_ar, tagline_ar, icon,
+ *   GET  /api/v1/apps/verticals  → [{id, name_ar, tagline_ar, description_ar, icon,
  *                                     colour_primary, available, coming_soon}]
  *   POST /api/v1/apps            {vertical, sector, shop_name, country_code,
  *                                 city?, phone?, branches?, tables?,
@@ -56,11 +56,11 @@ export function normaliseVerticalId(raw) {
  *  Restaurant/pharmacy are coming-soon until they pass the §5 launch
  *  checklist. The shape is exactly the endpoint's shape. */
 export const FALLBACK_VERTICALS = Object.freeze([
-  { id: "apparel", name_ar: "ملابس", tagline_ar: "بيع ملابس بمقاسات وألوان", icon: "shirt", colour_primary: "#7c5cbf", available: true, coming_soon: false },
-  { id: "retail", name_ar: "تجارة عامة", tagline_ar: "بيع منتجات متنوعة بدون مقاسات", icon: "shopping-bag", colour_primary: "#0e7490", available: true, coming_soon: false },
-  { id: "shoes", name_ar: "أحذية", tagline_ar: "بيع أحذية بمقاسات أوروبية وأمريكية", icon: "footprints", colour_primary: "#b45309", available: false, coming_soon: true },
-  { id: "restaurant", name_ar: "مطعم", tagline_ar: "قوائم وطاولات ومطبخ", icon: "utensils", colour_primary: "#c2410c", available: false, coming_soon: true },
-  { id: "pharmacy", name_ar: "صيدلية", tagline_ar: "أدوية بدفعات وتواريخ انتهاء", icon: "pill", colour_primary: "#15803d", available: false, coming_soon: true },
+  { id: "apparel", name_ar: "ملابس", tagline_ar: "بيع ملابس بمقاسات وألوان", description_ar: "اختره إذا كنت تبيع ملابس وتحتاج إلى مقاسات وألوان لكل قطعة.", icon: "shirt", colour_primary: "#7c5cbf", available: true, coming_soon: false },
+  { id: "retail", name_ar: "تجارة عامة", tagline_ar: "بيع منتجات متنوعة بدون مقاسات", description_ar: "اختره إذا كنت تبيع منتجات متنوعة لا تحتاج إلى مقاسات وألوان.", icon: "shopping-bag", colour_primary: "#0e7490", available: true, coming_soon: false },
+  { id: "shoes", name_ar: "أحذية", tagline_ar: "بيع أحذية بمقاسات أوروبية وأمريكية", description_ar: "اختره إذا كنت تبيع أحذية وتحتاج إلى مقاساتها المختلفة.", icon: "footprints", colour_primary: "#b45309", available: false, coming_soon: true },
+  { id: "restaurant", name_ar: "مطعم", tagline_ar: "قوائم وطاولات ومطبخ", description_ar: "اختره إذا كنت تدير مطعمًا بقوائم طعام وطاولات ومطبخ.", icon: "utensils", colour_primary: "#c2410c", available: false, coming_soon: true },
+  { id: "pharmacy", name_ar: "صيدلية", tagline_ar: "أدوية بدفعات وتواريخ انتهاء", description_ar: "اختره إذا كنت تدير صيدلية وتحتاج إلى دفعات وتواريخ انتهاء.", icon: "pill", colour_primary: "#15803d", available: false, coming_soon: true },
 ]);
 
 export function isVerticalAvailable(vertical) {

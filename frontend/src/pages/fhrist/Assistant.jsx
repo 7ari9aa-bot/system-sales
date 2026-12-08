@@ -11,7 +11,7 @@ const doesFeatures = [
 const doesNotPoints = [
   { title: c('مساعد محادثات العملاء', 'Customer conversation assistant'), body: c('عند تفعيله، يجيب عن أسئلة العملاء اعتمادًا على بيانات المتجر. ويستطيع الفريق متابعة المحادثة والتدخل إذا احتاجت الحالة إلى قرار.', 'When enabled, it answers customer questions using store data. Your team can follow the conversation and step in if a case needs a decision.') },
   { title: c('مساعد تحليل المبيعات للتاجر', 'Merchant sales-analysis assistant'), body: c('قارن المبيعات والطلبات بين الفترات، وراجع متوسط قيمة الطلب ونتائج القنوات. يشرح المساعد ما تدعمه البيانات، ويوضح عندما لا تكفي لتحديد السبب.', 'Compare sales and orders across periods, and review average order value and channel results. The assistant explains what the data supports and says when there is not enough evidence to establish a cause.') },
-  { title: c('المعلومة والتفسير', 'Facts and interpretation'), body: c('بيانات المتجر هي مصدر الأرقام، ويساعد AI في شرحها. لا يثبت وحده سببًا أو يضمن نتيجة أو توقعًا.', 'Store data supplies the numbers and AI helps explain them. It does not establish causes or guarantee outcomes or predictions.') },
+  { title: c('المعلومة والتفسير', 'Facts and interpretation'), body: c('بيانات المتجر هي مصدر الأرقام، ويساعد المساعد الذكي في شرحها. لا يثبت وحده سببًا أو يضمن نتيجة أو توقعًا.', 'Store data supplies the numbers and AI helps explain them. It does not establish causes or guarantee outcomes or predictions.') },
 ]
 
 const customerSteps = [

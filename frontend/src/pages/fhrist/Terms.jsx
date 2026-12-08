@@ -10,7 +10,7 @@ const accountPoints = [
 
 const ownershipPoints = [
   { title: c('ملكية البيانات', 'Data ownership'), body: c('كل بيانات عملائك ملكك بالكامل. نحن نخزّنها، لا نملكها.', 'All your customer data is entirely yours. We store it; we don\'t own it.') },
-  { title: c('مخرجات AI', 'AI outputs'), body: c('الاقتراحات والتلخيصات ملكك بعد إنشائها. لا نعيد استخدامها.', 'Suggestions and summaries are yours after generation. We don\'t reuse them.') },
+  { title: c('مخرجات الذكاء الاصطناعي', 'AI outputs'), body: c('الاقتراحات والتلخيصات ملكك بعد إنشائها. لا نعيد استخدامها.', 'Suggestions and summaries are yours after generation. We don\'t reuse them.') },
   { title: c('الترخيص', 'License'), body: c('نمنحك ترخيص استخدام المنصة مدة اشتراكك. لا نمنح ترخيصًا على بياناتك.', 'We grant you a license to use the platform during your subscription. We don\'t license your data.') },
 ]
 
@@ -45,7 +45,7 @@ export default function Terms({ locale }) {
         <div className="container">
           <SectionIntro
             kicker={tx(c('الملكية', 'Ownership'), locale)}
-            title={tx(c('بياناتك ملكك. مخرجات AI ملكك.', 'Your data is yours. AI outputs are yours.'), locale)}
+            title={tx(c('بياناتك ملكك. مخرجات الذكاء الاصطناعي ملكك.', 'Your data is yours. AI outputs are yours.'), locale)}
             body={tx(c('لا غموض في الملكية. ما تضعه في المنصة يبقى لك.', 'No ambiguity in ownership. What you put in the platform stays yours.'), locale)}
           />
           <DetailPoints points={ownershipPoints} locale={locale} />

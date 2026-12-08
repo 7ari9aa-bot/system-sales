@@ -242,7 +242,7 @@ export default function ApparelAppPage({ locale }) {
                     {tx(plan.target, locale)}
                   </p>
                   <div className="text-2xl font-black text-foreground mb-6">
-                    {tx(plan.price, locale)}
+                    <bdi>{tx(plan.price, locale)}</bdi>
                   </div>
 
                   <ul className="space-y-3 mb-8 flex-1">

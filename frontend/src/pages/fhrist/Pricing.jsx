@@ -43,6 +43,23 @@ const AI_AGENTS_COUNT = {
   en: { one: 'AI Agent', other: 'AI Agents' },
 }
 
+// The catalogue API carries one (English) plan name; the Arabic page shows
+// the Arabic name for the known plan codes (same wording as the signup
+// wizard's lib/planCatalogue — one Arabic name per plan on both surfaces;
+// pinned by marketing-ux-pass.test.jsx) and falls back to the catalogue
+// name for any future code, so a new plan never renders blank.
+const PLAN_NAMES_AR = {
+  starter: 'البداية',
+  basic: 'الأساسية',
+  pro: 'الاحترافية',
+  business: 'الأعمال',
+  enterprise: 'الشركات الكبيرة',
+}
+export function planDisplayName(plan, locale) {
+  if (locale === 'ar' && PLAN_NAMES_AR[plan?.code]) return PLAN_NAMES_AR[plan.code]
+  return plan?.name || ''
+}
+
 // Plan.features is a dict of limits (F2): render each limit as a real
 // bullet. `null` means unlimited; `channels: "*"` means every channel.
 // Unknown keys are entitlement internals, not marketing copy, so they are
@@ -170,7 +187,7 @@ export default function Pricing({ locale: propLocale }) {
                   className={billing === 'year' ? 'active' : ''}
                   onClick={() => setBilling('year')}
                 >
-                  {tx(c('سنوي (وفر 15%)', 'Annual (Save 15%)'), locale)}
+                  {isAr ? <>سنوي (وفّر <bdi dir="ltr">15%</bdi>)</> : 'Annual (Save 15%)'}
                 </button>
               </div>
             )}
@@ -244,25 +261,23 @@ export default function Pricing({ locale: propLocale }) {
                 return (
                   <article className={`price-card ${featured ? 'featured' : ''}`} key={plan.code || plan.name}>
                     <span className="plan-kicker">0{i + 1} / {tx(c('خطة', 'PLAN'), locale)}</span>
-                    <h3>{plan.name}</h3>
+                    <h3>{planDisplayName(plan, locale)}</h3>
 
                     <div className="price">
-                      {plan.custom_price ? (
-                        tx(c('تواصل مع المبيعات', 'Contact sales'), locale)
-                      ) : isFree ? (
-                        tx(c('مجاناً', 'Free'), locale)
-                      ) : annual ? (
-                        formatPrice(priceValue / 12)
-                      ) : (
-                        formatPrice(priceValue)
-                      )}
+                      <bdi className="price-value">
+                        {plan.custom_price
+                          ? tx(c('تواصل مع المبيعات', 'Contact sales'), locale)
+                          : isFree
+                            ? tx(c('مجاناً', 'Free'), locale)
+                            : formatPrice(annual ? priceValue / 12 : priceValue)}
+                      </bdi>
                       <small>
                         {plan.custom_price
                           ? tx(c('تسعير مخصص', 'Custom pricing'), locale)
                           : isFree
                           ? tx(c('بدون بطاقة بنكية', 'No credit card needed'), locale)
                           : annual
-                          ? tx(c(`شهرياً، تُدفع سنوياً ${formatPrice(priceValue)}`, `per month, billed annually ${formatPrice(priceValue)}`), locale)
+                          ? <>{tx(c('شهرياً، تُدفع سنوياً', 'per month, billed annually'), locale)} <bdi>{formatPrice(priceValue)}</bdi></>
                           : tx(c('شهرياً', 'per month'), locale)}
                       </small>
                     </div>

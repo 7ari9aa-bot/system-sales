@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 778,
-    "sha256": "a0008f86ba018bad919852419befcf6922d1b2342b33318c9d99f14872993fc1",
+    "sha256": "0df24d70609fcb1d15afd22c46324fc2a8287eb139b2de995a85176f9a7fdfd0",
     "typed_operations": 432
   },
   "spec": {
@@ -29648,6 +29648,10 @@
               "title": "Coming Soon",
               "type": "boolean"
             },
+            "description_ar": {
+              "title": "Description Ar",
+              "type": "string"
+            },
             "icon": {
               "title": "Icon",
               "type": "string"
@@ -29669,6 +29673,7 @@
             "id",
             "name_ar",
             "tagline_ar",
+            "description_ar",
             "icon",
             "colour_primary",
             "available",

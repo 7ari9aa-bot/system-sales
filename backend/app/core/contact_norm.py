@@ -152,6 +152,75 @@ def _eg_national(national: str, raw: str, default_country_code: str) -> str:
     return _market_national(national, raw, calling_code, allowed_lengths, trunk)
 
 
+_ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+
+
+def validate_mobile_phone(raw: str | None, *, country_code: str | None = None) -> str | None:
+    """A real MOBILE number in E.164, or ``None`` when none was given.
+
+    Stricter than :func:`normalize_phone`, which canonicalises customer
+    contacts (landlines included): a signup phone is the owner's
+    phone/WhatsApp, so it must match the market's own mobile pattern
+    (``CountrySpec.phone_national_regex`` — Egyptian mobile for +20, Saudi
+    mobile for +966, and the same for the waitlist markets). A dial code in
+    the number names its own country, whatever the shop's country is; a
+    national number is read in ``country_code`` (Egypt when unknown).
+    Arabic-Indic digits are accepted, as owners type them. An unknown dial
+    code must still be a plausible E.164 number. Anything else — "123", a
+    landline, a wrong prefix — raises instead of being stored.
+    """
+    if raw is None:
+        return None
+    value = _SEPARATORS.sub("", raw.translate(_ARABIC_DIGITS))
+    if not value:
+        return None
+
+    def _mobile(country, national: str) -> str | None:
+        if not re.fullmatch(country.phone_national_regex, national):
+            return None
+        trunk = country.phone_trunk_prefix
+        if trunk and national.startswith(trunk):
+            national = national[len(trunk) :]
+        return f"+{country.phone_code}{national}"
+
+    def _refuse() -> None:
+        raise ContactNormalizationError(
+            "phone is not a valid mobile number; enter a mobile number "
+            "with its country code, e.g. +201012345678"
+        )
+
+    if value.startswith("+") or value.startswith(_INTL_DIAL_PREFIX):
+        digits = value[1:] if value.startswith("+") else value[len(_INTL_DIAL_PREFIX) :]
+        if not digits.isdigit():
+            _refuse()
+        # Longest calling code first, so +966… is never read as +9…
+        for country in sorted(
+            list_countries(include_hidden=True), key=lambda c: -len(c.phone_code)
+        ):
+            if digits.startswith(country.phone_code):
+                canonical = _mobile(country, digits[len(country.phone_code) :])
+                if canonical is None:
+                    _refuse()
+                return canonical
+        if re.fullmatch(r"[1-9]\d{7,14}", digits):
+            return f"+{digits}"
+        _refuse()
+
+    if not value.isdigit():
+        _refuse()
+    country = get_country(country_code) or get_country("EG")
+    canonical = _mobile(country, value)
+    if canonical is not None:
+        return canonical
+    # "201012345678" / "966512345678": calling code without the plus.
+    if value.startswith(country.phone_code):
+        canonical = _mobile(country, value[len(country.phone_code) :])
+        if canonical is not None:
+            return canonical
+    _refuse()
+    return None  # unreachable; _refuse raises
+
+
 def normalize_email(raw: str | None) -> str | None:
     """Trimmed, lowercased ``local@domain`` — the only form worth matching on."""
     if raw is None:

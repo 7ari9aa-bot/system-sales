@@ -22,6 +22,16 @@ const SERVICE_MODELS = [
   { id: "all", labelAr: "صالة وتيك أواي وتوصيل", labelEn: "Dine-in, takeaway and delivery" },
 ];
 
+/** One inline Arabic sentence under its field (never a browser bubble). */
+function FieldError({ id, message }) {
+  if (!message) return null;
+  return (
+    <p id={id} role="alert" dir="auto" className="text-[12px] leading-relaxed text-destructive">
+      {message}
+    </p>
+  );
+}
+
 /**
  * Signup step 3 — shop data. Shared by the signup wizard and + new app:
  * the fields every app collects (shop name, country/city, phone), plus the
@@ -29,7 +39,7 @@ const SERVICE_MODELS = [
  * service model; a pharmacy gives its licence number). Nothing here is
  * asked twice: the owner's name/phone from step 1 are not re-asked.
  */
-export default function ShopDataForm({ vertical, values, onChange, locale = "ar" }) {
+export default function ShopDataForm({ vertical, values, onChange, locale = "ar", errors = {} }) {
   const set = (patch) => onChange({ ...values, ...patch });
   const isRestaurant = vertical === "restaurant";
   const isPharmacy = vertical === "pharmacy";
@@ -37,11 +47,12 @@ export default function ShopDataForm({ vertical, values, onChange, locale = "ar"
   return (
     <div className="space-y-3.5">
       <div className="space-y-1.5">
-        <Label htmlFor="shop-name" dir="auto" className="text-xs font-semibold">{tx(c("اسم المحل / البراند التجاري", "Shop / Brand Name"), locale)}</Label>
+        <Label htmlFor="shop-name" dir="auto" className="text-xs font-semibold after:ms-1 after:text-destructive after:content-['*']">{tx(c("اسم المحل / البراند التجاري", "Shop / Brand Name"), locale)}</Label>
         <div className="relative">
           <Store className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
-          <Input id="shop-name" type="text" autoComplete="organization" maxLength={255} placeholder={tx(c("مثال: براند كوتون أو محل الأناقة", "e.g. Cotton Brand"), locale)} value={values.shopName} onChange={(e) => set({ shopName: e.target.value })} className="auth-input pl-9 text-xs sm:text-sm h-10" required />
+          <Input id="shop-name" type="text" autoComplete="organization" maxLength={255} placeholder={tx(c("مثال: براند كوتون أو محل الأناقة", "e.g. Cotton Brand"), locale)} value={values.shopName} onChange={(e) => set({ shopName: e.target.value })} className="auth-input pl-9 text-xs sm:text-sm h-10" required aria-required="true" aria-invalid={Boolean(errors.shopName)} aria-describedby={errors.shopName ? "shop-name-error" : undefined} />
         </div>
+        <FieldError id="shop-name-error" message={errors.shopName} />
       </div>
 
       <div className="grid grid-cols-2 gap-3">
@@ -61,18 +72,19 @@ export default function ShopDataForm({ vertical, values, onChange, locale = "ar"
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="phone" dir="auto" className="text-xs font-semibold">{tx(c("رقم الهاتف / الواتساب", "Phone / WhatsApp"), locale)}</Label>
+        <Label htmlFor="phone" dir="auto" className="text-xs font-semibold after:ms-1 after:text-destructive after:content-['*']">{tx(c("رقم الهاتف / الواتساب", "Phone / WhatsApp"), locale)}</Label>
         <div className="relative">
           <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
-          <Input id="phone" type="tel" autoComplete="tel" placeholder={tx(c("مثال: 01012345678", "e.g. +20 1012345678"), locale)} value={values.phone} onChange={(e) => set({ phone: e.target.value })} className="auth-input pl-9 text-xs sm:text-sm h-10" required />
+          <Input id="phone" type="tel" inputMode="tel" autoComplete="tel" dir="ltr" placeholder={values.country === "SA" ? tx(c("مثال: 0512345678", "e.g. +966 512345678"), locale) : tx(c("مثال: 01012345678", "e.g. +20 1012345678"), locale)} value={values.phone} onChange={(e) => set({ phone: e.target.value })} className="auth-input pl-9 text-xs sm:text-sm h-10" required aria-required="true" aria-invalid={Boolean(errors.phone)} aria-describedby={errors.phone ? "phone-error" : undefined} />
         </div>
+        <FieldError id="phone-error" message={errors.phone} />
       </div>
 
       {isRestaurant ? (
         <>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="tables" dir="auto" className="text-xs font-semibold">{tx(c("عدد الطاولات", "Number of tables"), locale)}</Label>
+              <Label htmlFor="tables" dir="auto" className="text-xs font-semibold">{tx(c("عدد الطاولات (اختياري)", "Number of tables (optional)"), locale)}</Label>
               <Input id="tables" type="number" min="0" inputMode="numeric" placeholder="12" value={values.tables} onChange={(e) => set({ tables: e.target.value })} className="auth-input text-xs sm:text-sm h-10" />
             </div>
             <div className="space-y-1.5">

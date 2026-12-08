@@ -75,7 +75,9 @@ export default function VerticalCardGrid({ verticals, selectedId, onSelect, loca
                 <VerticalIcon icon={vertical.icon} className="h-6 w-6" />
               </span>
               <span className="text-sm font-bold leading-tight" dir="auto">{vertical.name_ar}</span>
-              <span className="text-[11.5px] leading-relaxed text-muted-foreground" dir="auto">{vertical.tagline_ar}</span>
+              {/* One line that supports the choice (who this app is for), from the
+                  pack data; the tagline is the fallback for an older server. */}
+              <span className="text-[12px] leading-relaxed text-muted-foreground" dir="auto">{vertical.description_ar || vertical.tagline_ar}</span>
               {!available && (
                 <span className="mt-0.5 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
                   {tx(c("قريباً", "Coming soon"), locale)}

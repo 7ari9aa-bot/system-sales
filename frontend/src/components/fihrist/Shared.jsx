@@ -130,7 +130,7 @@ export function ProductFrame({ variant = 'inbox', locale }) {
                 </div>
                 <div className="conversation">
                   <div className="bubble customer">{active[1]}<small>10:42</small></div>
-                  <div className="bubble ai"><Sparkles size={13}/>{isAr ? `سؤال العميل: ${active[2]} + خطوة تالية مقترحة` : `Customer request: ${active[2]} + suggested next step`}<small>{isAr ? 'مساعدة AI' : 'AI assistance'}</small></div>
+                  <div className="bubble ai"><Sparkles size={13}/>{isAr ? `سؤال العميل: ${active[2]} + خطوة تالية مقترحة` : `Customer request: ${active[2]} + suggested next step`}<small>{isAr ? 'مساعدة ذكية' : 'AI assistance'}</small></div>
                   <div className="conversation-footer">
                     <span className="tag teal">{active[2]}</span>
                     <span className="tag">{isAr ? 'التالي: أرسل تفاصيل المنتج المتاحة' : 'Next: send the available product details'}</span>

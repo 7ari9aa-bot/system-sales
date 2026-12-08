@@ -125,7 +125,7 @@ describe("Register — the 5-step signup", () => {
     const country = await screen.findByLabelText(/الدولة والعملة/);
     expect(country.value).toBe("SA");
     fireEvent.change(screen.getByLabelText(/اسم المحل/), { target: { value: "متجري" } });
-    fireEvent.change(screen.getByLabelText(/رقم الهاتف/), { target: { value: "01012345678" } });
+    fireEvent.change(screen.getByLabelText(/رقم الهاتف/), { target: { value: "0512345678" } });
     fireEvent.click(screen.getByText("التالي"));
     // step 4: the plan from the URL is the selected plan
     const pro = await screen.findByRole("radio", { name: /Pro/ });
@@ -152,7 +152,7 @@ describe("Register — the 5-step signup", () => {
     fireEvent.click(await screen.findByText("ملابس"));
     fireEvent.click(screen.getByText("التالي"));
     fireEvent.change(await screen.findByLabelText(/اسم المحل/), { target: { value: "متجري" } });
-    fireEvent.change(screen.getByLabelText(/رقم الهاتف/), { target: { value: "01012345678" } });
+    fireEvent.change(screen.getByLabelText(/رقم الهاتف/), { target: { value: "0512345678" } });
     fireEvent.click(screen.getByText("التالي"));
     await screen.findByText("Starter");
     fireEvent.click(screen.getByText("إنشاء الحساب وبدء التشغيل"));
@@ -176,7 +176,7 @@ describe("Register — the 5-step signup", () => {
     fireEvent.click(await screen.findByText("ملابس"));
     fireEvent.click(screen.getByText("التالي"));
     fireEvent.change(await screen.findByLabelText(/اسم المحل/), { target: { value: "متجري" } });
-    fireEvent.change(screen.getByLabelText(/رقم الهاتف/), { target: { value: "01012345678" } });
+    fireEvent.change(screen.getByLabelText(/رقم الهاتف/), { target: { value: "0512345678" } });
     fireEvent.click(screen.getByText("التالي"));
     // Google signs up on the last step, once the shop name it must carry exists
     await screen.findByText("Starter");
@@ -208,7 +208,7 @@ describe("VerifyEmail — code entry, not a link", () => {
 
   it("shows a code entry, sends a code on first arrival, and never auto-confirms from a link", async () => {
     renderVerify();
-    expect(await screen.findByLabelText(/كود التأكيد/)).toBeTruthy();
+    expect(await screen.findByLabelText(/الرقم 1 من 6/)).toBeTruthy();
     await waitFor(() => expect(publicApi).toHaveBeenCalledWith("/auth/resend-verification", expect.anything()));
     // nothing was ever verified on mount: no link, no fragment, no token
     expect(publicApi.mock.calls.filter(([p]) => p === "/auth/verify-email")).toHaveLength(0);
@@ -223,7 +223,7 @@ describe("VerifyEmail — code entry, not a link", () => {
       return null;
     });
     renderVerify();
-    fireEvent.change(await screen.findByLabelText(/كود التأكيد/), { target: { value: "123456" } });
+    fireEvent.change(await screen.findByLabelText(/الرقم 1 من 6/), { target: { value: "123456" } });
     fireEvent.click(screen.getByText("تأكيد الكود"));
     expect(await screen.findByText(/تم تأكيد بريدك/)).toBeTruthy();
     expect(publicApi).toHaveBeenCalledWith("/auth/verify-email", { body: { email: "a@b.c", code: "123456" } });
@@ -235,10 +235,10 @@ describe("VerifyEmail — code entry, not a link", () => {
       return null;
     });
     renderVerify();
-    fireEvent.change(await screen.findByLabelText(/كود التأكيد/), { target: { value: "111111" } });
+    fireEvent.change(await screen.findByLabelText(/الرقم 1 من 6/), { target: { value: "111111" } });
     fireEvent.click(screen.getByText("تأكيد الكود"));
     expect(await screen.findByText(/كود التأكيد غير صحيح/)).toBeTruthy();
-    expect(screen.getByLabelText(/كود التأكيد/)).toBeTruthy();
+    expect(screen.getByLabelText(/الرقم 1 من 6/)).toBeTruthy();
   });
 
   it("an expired code shows the expired state with a resend path", async () => {
@@ -247,7 +247,7 @@ describe("VerifyEmail — code entry, not a link", () => {
       return null;
     });
     renderVerify();
-    fireEvent.change(await screen.findByLabelText(/كود التأكيد/), { target: { value: "111111" } });
+    fireEvent.change(await screen.findByLabelText(/الرقم 1 من 6/), { target: { value: "111111" } });
     fireEvent.click(screen.getByText("تأكيد الكود"));
     expect(await screen.findByText(/انتهت صلاحية كود التأكيد/)).toBeTruthy();
     expect(screen.getByText(/أرسل كوداً جديداً/)).toBeTruthy();

@@ -494,6 +494,7 @@
     "reserve_on_sale": false
   },
   "tagline_ar": "بيع ملابس بمقاسات وألوان",
+  "description_ar": "اختره إذا كنت تبيع ملابس وتحتاج إلى مقاسات وألوان لكل قطعة.",
   "tagline_en": "Sell clothing by size and colour",
   "templates": {
     "notifications": {
