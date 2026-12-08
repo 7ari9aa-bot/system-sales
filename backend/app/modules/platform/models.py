@@ -489,6 +489,9 @@ class WebhookEvent(Base):
     __table_args__ = (
         Index("ix_webhook_events_provider_ext", "provider", "external_event_id"),
         Index("ix_webhook_events_status_created", "processing_status", "received_at"),
+        # fe2026120801: tenant-scoped reads/deletes (offboarding) had no
+        # tenant-leading index — one of only three such tenant tables.
+        Index("ix_webhook_events_tenant_id", "tenant_id"),
     )
 
 
@@ -641,7 +644,10 @@ class SecurityEvent(AppendOnlyCreatedAtMixin, Base):
     details: Mapped[dict] = mapped_column(JSONB, server_default="{}")
     ip: Mapped[str | None] = mapped_column(String(64))
 
-    __table_args__ = (Index("ix_security_events_type_created", "event_type", "created_at"),)
+    __table_args__ = (
+        Index("ix_security_events_type_created", "event_type", "created_at"),
+        Index("ix_security_events_tenant_id", "tenant_id"),
+    )
 
 
 class SecretReference(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Base):

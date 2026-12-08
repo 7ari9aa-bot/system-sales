@@ -92,8 +92,53 @@ _GUARDED_TABLES: frozenset[str] = frozenset(
         "effect_ledger",
         "security_events",
         "setting_migration_log",
+        # Production grant hardening (read-only census 2026-12-08): DELETE
+        # is revoked from sales_app on these eight apparel tables (UPDATE
+        # too on the four history/ledger-shaped ones), but no repo
+        # migration/provision statement owned that hardening, so the
+        # generic passes died on privilege even for zero rows and tenant
+        # deletion could never complete on production. They are guarded
+        # like the five above; migration fe2026120801 teaches the guarded
+        # function to remove them and codifies the revokes so a fresh
+        # database converges to the same state.
+        "order_status_history",
+        "purchase_order_lines",
+        "stocktake_lines",
+        "stocktakes",
+        "supplier_payments",
+        "supplier_return_lines",
+        "variant_cost_history",
+        "variant_stock_settings",
     }
 )
+
+#: Tenant tables that exist on production but in no repo migration/model
+#: (read-only census 2026-12-08). They hold tenant rows, so offboarding
+#: must delete them where they exist — and must not fail on a fresh
+#: database where they do not. ``resolved_manifest`` therefore drops
+#: delete/guarded entries the live census cannot see; the coverage check
+#: still fails closed for any OTHER uncovered tenant table. Owning these
+#: tables in a migration (or dropping them) remains an owner decision.
+PRODUCTION_ONLY_TABLES: frozenset[str] = frozenset(
+    {
+        "agent_profile_versions",
+        "agent_profiles",
+        "ai_usage_2026_09",
+        "ai_usage_2026_10",
+        "ai_usage_2026_11",
+        "eval_cases",
+        "onboarding_steps",
+        "sales_targets",
+        "seasonal_events",
+    }
+)
+
+#: Monthly ai_usage partitions are created by partition maintenance, so a
+#: static manifest can never list future months. Deleting the parent
+#: ``ai_usage`` row deletes every partition's rows; the coverage check
+#: treats a month partition as covered by its parent instead of refusing
+#: every offboarding once a new month is pre-created.
+_AI_USAGE_PARTITION = re.compile(r"^ai_usage_\d{4}_\d{2}$")
 _SKIPPED_TABLES: frozenset[str] = frozenset(
     {
         "audit_logs",  # anonymised by the guarded function, not deleted
@@ -161,6 +206,8 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.outbox_events", "indirect"),
     ("public.addresses", "delete"),
     ("public.agent_deployments", "delete"),
+    ("public.agent_profile_versions", "delete"),
+    ("public.agent_profiles", "delete"),
     ("public.ai_budget_policies", "delete"),
     ("public.ai_budget_reservations", "delete"),
     ("public.ai_evaluations", "delete"),
@@ -168,6 +215,9 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.ai_provider_policies", "delete"),
     ("public.ai_sessions", "delete"),
     ("public.ai_usage", "delete"),
+    ("public.ai_usage_2026_09", "delete"),
+    ("public.ai_usage_2026_10", "delete"),
+    ("public.ai_usage_2026_11", "delete"),
     ("public.ai_usage_2026_12", "delete"),
     ("public.ai_usage_2027_01", "delete"),
     ("public.ai_usage_2027_02", "delete"),
@@ -205,6 +255,7 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.einvoice_documents", "delete"),
     ("public.einvoice_notifications", "delete"),
     ("public.entitlements", "delete"),
+    ("public.eval_cases", "delete"),
     ("public.event_log", "delete"),
     ("public.evidence_facts", "delete"),
     ("public.evidence_sets", "delete"),
@@ -239,16 +290,18 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.journey_runs", "delete"),
     ("public.knowledge_items", "delete"),
     ("public.leads", "delete"),
+    ("public.manager_pins", "delete"),
     ("public.memories", "delete"),
     ("public.metric_definitions", "delete"),
     ("public.model_calls", "delete"),
     ("public.model_configs", "delete"),
     ("public.notes", "delete"),
     ("public.notification_digests", "delete"),
+    ("public.onboarding_steps", "delete"),
     ("public.notification_preferences", "delete"),
     ("public.notifications", "delete"),
     ("public.order_items", "delete"),
-    ("public.order_status_history", "delete"),
+    ("public.order_status_history", "guarded"),
     ("public.owner_memories", "delete"),
     ("public.owner_memory_settings", "delete"),
     ("public.page_activity", "delete"),
@@ -273,17 +326,20 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.reorder_suggestions", "delete"),
     ("public.retention_policies", "delete"),
     ("public.sagas", "delete"),
+    ("public.sales_targets", "delete"),
     ("public.saved_views", "delete"),
     ("public.scheduled_jobs", "delete"),
     ("public.secret_references", "delete"),
     ("public.secret_values", "delete"),
     ("public.security_events", "guarded"),
     ("public.security_notices", "delete"),
+    ("public.seasonal_events", "delete"),
     ("public.segments", "delete"),
     ("public.setting_change_requests", "delete"),
     ("public.setting_migration_log", "guarded"),
     ("public.shipments", "delete"),
     ("public.shop_colours", "delete"),
+    ("public.size_charts", "delete"),
     ("public.shop_size_sets", "delete"),
     ("public.collections", "delete"),
     ("public.seasons", "delete"),
@@ -293,10 +349,10 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.social_posts", "delete"),
     ("public.source_of_truth_policies", "delete"),
     ("public.stocktake_assignments", "delete"),
-    ("public.stocktake_lines", "delete"),
+    ("public.stocktake_lines", "guarded"),
     ("public.subscription_items", "delete"),
-    ("public.supplier_payments", "delete"),
-    ("public.supplier_return_lines", "delete"),
+    ("public.supplier_payments", "guarded"),
+    ("public.supplier_return_lines", "guarded"),
     ("public.support_playbooks", "delete"),
     ("public.tags", "delete"),
     ("public.tasks", "delete"),
@@ -308,9 +364,9 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.tenant_users", "delete"),
     ("public.tool_calls", "delete"),
     ("public.usage_records", "delete"),
-    ("public.variant_cost_history", "delete"),
+    ("public.variant_cost_history", "guarded"),
     ("public.variant_costs", "delete"),
-    ("public.variant_stock_settings", "delete"),
+    ("public.variant_stock_settings", "guarded"),
     ("public.variant_tracking_policies", "delete"),
     ("public.voice_turns", "delete"),
     ("public.webhook_events", "delete"),
@@ -332,7 +388,7 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.expense_categories", "delete"),
     ("public.financial_transactions", "delete"),
     ("public.chart_of_accounts", "delete"),
-    ("public.purchase_order_lines", "delete"),
+    ("public.purchase_order_lines", "guarded"),
     ("public.goods_receipts", "delete"),
     ("public.import_sessions", "delete"),
     ("public.inventory_quality_inspections", "delete"),
@@ -348,7 +404,7 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.order_payments", "delete"),
     ("public.sla_policies", "delete"),
     ("public.warehouse_locations", "delete"),
-    ("public.stocktakes", "delete"),
+    ("public.stocktakes", "guarded"),
     ("public.subscriptions", "delete"),
     ("public.supplier_returns", "delete"),
     ("public.teams", "delete"),
@@ -465,6 +521,13 @@ async def resolved_manifest(
     resolved: list[tuple[str, str, str]] = []
     for qualified, handling in DELETION_MANIFEST:
         declared_schema, table = qualified.split(".", 1)
+        if handling in ("delete", "guarded") and table not in live_schema:
+            # Production-only table (PRODUCTION_ONLY_TABLES) absent from
+            # this database: nothing to delete, and a DELETE against a
+            # missing table would fail the whole offboarding. The
+            # specials below have no tenant_id column, so the census
+            # never sees them and they always resolve.
+            continue
         resolved.append((live_schema.get(table, declared_schema), table, handling))
     return resolved
 
@@ -585,7 +648,7 @@ async def _assert_manifest_covers_tenant_tables(session: AsyncSession) -> None:
     the manifest text.
     """
     census = await tenant_scoped_tables(session)
-    census_names = {table for _schema, table in census}
+    census_names = {table for _schema, table in census if not _AI_USAGE_PARTITION.match(table)}
     manifest_names = {qualified.split(".", 1)[1] for qualified, _ in DELETION_MANIFEST}
     missing = sorted(census_names - manifest_names)
     if missing:
@@ -919,6 +982,7 @@ async def verify_no_orphans(session: AsyncSession, tenant_id: uuid.UUID) -> dict
 
 __all__ = [
     "DELETION_MANIFEST",
+    "PRODUCTION_ONLY_TABLES",
     "delete_order",
     "delete_tenant",
     "record_data_export",
