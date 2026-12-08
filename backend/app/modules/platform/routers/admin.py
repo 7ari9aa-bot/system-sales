@@ -288,6 +288,7 @@ async def admin_break_glass(
     """
     _require_platform_admin(ctx)
     from app.core.break_glass import break_glass
+    from app.core.client_ip import client_ip
 
     token = await break_glass(
         ctx.session,
@@ -297,7 +298,7 @@ async def admin_break_glass(
         resource_type=body.resource_type,
         resource_id=body.resource_id,
         reason=body.reason,
-        ip=request.client.host if request.client else None,
+        ip=client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
     return {"capability_token": token, "expires_in_minutes": 15}

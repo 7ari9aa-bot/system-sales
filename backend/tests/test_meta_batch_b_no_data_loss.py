@@ -95,10 +95,12 @@ async def _link(
     _patch_graph(monkeypatch, _subscription_graph(already=already, posted=posted))
     state = create_oauth_state_token(
         str(tenant_ctx.user.id),
-        {"tenant_id": str(tenant_ctx.tenant_id), "provider": provider},
+        {"tenant_id": str(tenant_ctx.tenant_id), "provider": provider, "nonce": "test-nonce"},
     )
     async with AsyncClient(
-        transport=ASGITransport(app=_app(db, tenant_ctx)), base_url="http://test"
+        transport=ASGITransport(app=_app(db, tenant_ctx)),
+        base_url="http://test",
+        cookies={"oauth_state_nonce": "test-nonce"},
     ) as c:
         response = await c.get(
             "/api/v1/integrations/meta/oauth/callback",
@@ -151,10 +153,12 @@ async def test_an_unreadable_existing_subscription_never_blocks_the_link(
     _patch_graph(monkeypatch, handler)
     state = create_oauth_state_token(
         str(tenant_ctx.user.id),
-        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "messenger"},
+        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "messenger", "nonce": "test-nonce"},
     )
     async with AsyncClient(
-        transport=ASGITransport(app=_app(db, tenant_ctx)), base_url="http://test"
+        transport=ASGITransport(app=_app(db, tenant_ctx)),
+        base_url="http://test",
+        cookies={"oauth_state_nonce": "test-nonce"},
     ) as c:
         response = await c.get(
             "/api/v1/integrations/meta/oauth/callback",
@@ -219,10 +223,12 @@ async def _refreshable_after_link(
     _patch_graph(monkeypatch, handler)
     state = create_oauth_state_token(
         str(tenant_ctx.user.id),
-        {"tenant_id": str(tenant_ctx.tenant_id), "provider": provider},
+        {"tenant_id": str(tenant_ctx.tenant_id), "provider": provider, "nonce": "test-nonce"},
     )
     async with AsyncClient(
-        transport=ASGITransport(app=_app(db, tenant_ctx)), base_url="http://test"
+        transport=ASGITransport(app=_app(db, tenant_ctx)),
+        base_url="http://test",
+        cookies={"oauth_state_nonce": "test-nonce"},
     ) as c:
         response = await c.get(
             "/api/v1/integrations/meta/oauth/callback",

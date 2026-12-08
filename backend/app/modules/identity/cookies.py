@@ -32,6 +32,13 @@ from app.core.config import get_settings
 ACCESS_COOKIE = "access_token"
 REFRESH_COOKIE = "refresh_token"
 CSRF_COOKIE = "csrf_token"
+# Binds a Google OAuth round trip to the browser that started it: the
+# signed state carries the same nonce, and the callback refuses a state
+# whose nonce this browser does not hold (login CSRF — a callback URL
+# minted for the attacker's Google account must not sign the victim's
+# browser into the attacker's store).
+OAUTH_STATE_COOKIE = "oauth_state_nonce"
+OAUTH_STATE_COOKIE_PATH = "/api/v1/auth/google"
 
 ACCESS_COOKIE_PATH = "/api/v1"
 REFRESH_COOKIE_PATH = "/api/v1/auth"
@@ -104,6 +111,36 @@ def set_auth_cookies(response: Response, access_token: str, refresh_token: str) 
     return csrf
 
 
+def set_oauth_state_cookie(
+    response: Response, nonce: str, *, path: str = OAUTH_STATE_COOKIE_PATH, max_age: int = 600
+) -> None:
+    """The browser-binding half of the OAuth state (see OAUTH_STATE_COOKIE).
+
+    SameSite=Lax, not the session cookies' None: the callback is a
+    top-level GET navigation from Google, which Lax cookies ride, while a
+    cross-site POST or subresource fetch never carries it. Ten minutes —
+    the state's own TTL.
+    """
+    response.set_cookie(
+        OAUTH_STATE_COOKIE,
+        nonce,
+        max_age=max_age,
+        path=path,
+        secure=_secure_flag(),
+        samesite="lax",
+        httponly=True,
+    )
+
+
+def clear_oauth_state_cookie(response: Response, *, path: str = OAUTH_STATE_COOKIE_PATH) -> None:
+    response.delete_cookie(
+        OAUTH_STATE_COOKIE,
+        path=path,
+        secure=_secure_flag(),
+        samesite="lax",
+    )
+
+
 def clear_auth_cookies(response: Response) -> None:
     """Clear the pair with the EXACT attributes they were set with.
 
@@ -155,3 +192,10 @@ def csrf_satisfied(request: Request, *, cookie_authenticated: bool) -> bool:
     supplied = request.headers.get("x-csrf-token")
     stored = request.cookies.get(CSRF_COOKIE)
     return bool(supplied and stored and secrets.compare_digest(supplied, stored))
+
+
+def oauth_state_cookie_matches(request: Request, claims: dict) -> bool:
+    """True when this browser holds the nonce the signed state carries."""
+    nonce = claims.get("nonce")
+    held = request.cookies.get(OAUTH_STATE_COOKIE)
+    return bool(isinstance(nonce, str) and nonce and held and secrets.compare_digest(held, nonce))

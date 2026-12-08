@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import logging
 import re
+import secrets
 from urllib.parse import parse_qsl, quote, urlencode, urlparse
 
 import httpx
@@ -106,6 +107,18 @@ def _login_error(code: str) -> RedirectResponse:
     return RedirectResponse(url=f"/login?error={quote(code)}", status_code=302)
 
 
+def state_cookie_matches(request: Request, claims: dict) -> bool:
+    """The state must belong to THIS browser, not just be well-signed.
+
+    A signed state alone stops tampering; it does not stop login CSRF —
+    an attacker starts the flow with their own Google account, captures
+    the callback URL, and a victim opening it is signed into the
+    attacker's store. The authorize step plants the nonce in an
+    HttpOnly cookie; only the browser that started the flow holds it.
+    """
+    return cookies.oauth_state_cookie_matches(request, claims)
+
+
 def _register_error(code: str) -> RedirectResponse:
     """The sign-UP page, not the sign-in page (round 5, UX-M3): a Google
     sign-up that fails for want of a store name lands where the name is
@@ -165,8 +178,10 @@ async def google_authorize(
     from app.core.verticals import is_live_vertical
 
     cleaned_vertical = (vertical or "").strip().lower()
+    nonce = secrets.token_urlsafe(32)
     claims = {
         "provider": _PROVIDER,
+        "nonce": nonce,
         "return_to": safe_return_to(returnTo),
         # Same rule as /auth/register: a malformed id is dropped, never invented.
         "visitor_id": visitor_id if _VISITOR_ID.fullmatch(visitor_id or "") else None,
@@ -194,7 +209,9 @@ async def google_authorize(
             "prompt": "select_account",
         }
     )
-    return RedirectResponse(url=f"{_GOOGLE_AUTH_URL}?{query}", status_code=302)
+    response = RedirectResponse(url=f"{_GOOGLE_AUTH_URL}?{query}", status_code=302)
+    cookies.set_oauth_state_cookie(response, nonce)
+    return response
 
 
 @router.get("/auth/google/callback")
@@ -215,6 +232,8 @@ async def google_callback(
     except Exception:
         return _login_error("google_invalid_state")
     if claims.get("type") != "oauth_state" or claims.get("provider") != _PROVIDER:
+        return _login_error("google_invalid_state")
+    if not state_cookie_matches(request, claims):
         return _login_error("google_invalid_state")
 
     client_id, client_secret = _google_config()
@@ -308,5 +327,6 @@ async def google_callback(
         url=_with_google_marker(safe_return_to(claims.get("return_to"))), status_code=302
     )
     cookies.set_auth_cookies(response, pair.access_token, pair.refresh_token)
+    cookies.clear_oauth_state_cookie(response)
     response.headers["Cache-Control"] = "no-store"
     return response

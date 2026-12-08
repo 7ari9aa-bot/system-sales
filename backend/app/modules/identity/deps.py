@@ -211,13 +211,17 @@ async def get_current_user(
         # to avoid the import cycle (identity → settings). Empty / missing = allow all.
         tenant_id = uuid.UUID(payload["tenant_id"]) if payload.get("tenant_id") else None
         if tenant_id is not None:
+            from app.core.client_ip import client_ip, ip_allowed
             from app.core.settings_read import resolve_setting
 
             allowlist = await resolve_setting(session, tenant_id, "security.ip_allowlist")
-            if allowlist and request.client:
-                client_ip = request.client.host
-                if client_ip not in allowlist:
-                    raise PermissionDeniedError("this IP address is not allowed for this workspace")
+            # Proxy-aware address + CIDR entries (the settings validator
+            # accepts CIDR): the socket peer is the platform proxy, and an
+            # exact-string compare made every CIDR entry a lockout. The
+            # EFFECTIVE tenant is re-checked in build_tenant_context —
+            # X-Tenant-Id can name a different tenant than the token's.
+            if allowlist and not ip_allowed(client_ip(request), allowlist):
+                raise PermissionDeniedError("this IP address is not allowed for this workspace")
         return AuthedUser(
             id=user_id,
             tenant_id=tenant_id,
@@ -532,6 +536,8 @@ async def get_tenant_ctx(
         except ValueError as exc:
             raise PermissionDeniedError("invalid location header") from exc
 
+    from app.core.client_ip import client_ip
+
     return await build_tenant_context(
         session,
         user,
@@ -539,6 +545,7 @@ async def get_tenant_ctx(
         path=request.url.path,
         workspace_id=workspace_hdr,
         location_id=location_hdr,
+        request_ip=client_ip(request),
     )
 
 
@@ -550,6 +557,7 @@ async def build_tenant_context(
     path: str = "",
     workspace_id: uuid.UUID | None = None,
     location_id: uuid.UUID | None = None,
+    request_ip: str | None = None,
 ) -> TenantContext:
     """Resolve one tenant context for one user, from any carrier.
 
@@ -600,6 +608,20 @@ async def build_tenant_context(
             f"workspace is {lifecycle_state} — only sign-in, billing, export "
             "and notifications are available"
         )
+
+    # security.ip_allowlist for the EFFECTIVE tenant: get_current_user
+    # checks the token's tenant, but X-Tenant-Id can name another tenant
+    # the caller belongs to — without this, a token minted in a tenant
+    # with no allowlist walked straight into one that has it. Checked
+    # after membership (a non-member learns nothing) and only when the
+    # carrier has an address (the voice websocket has none to check).
+    if request_ip is not None:
+        from app.core.client_ip import ip_allowed
+        from app.core.settings_read import resolve_setting
+
+        allowlist = await resolve_setting(session, tenant_id, "security.ip_allowlist")
+        if allowlist and not ip_allowed(request_ip, allowlist):
+            raise PermissionDeniedError("this IP address is not allowed for this workspace")
 
     perms: set[str] = set()
     if role_id:

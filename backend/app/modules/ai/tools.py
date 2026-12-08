@@ -174,6 +174,21 @@ _MONEY_ACTION_PATTERNS: tuple[tuple[frozenset[str], str], ...] = (
     (frozenset({"redeem"}), "discount"),
     (frozenset({"cancel", "booking"}), "order_change"),
     (frozenset({"cancel", "reservation"}), "order_change"),
+    # Verb families the first net missed (review team 1, security): a
+    # future LOW tool named delete_order / adjust_price / create_order
+    # would have registered and run inline. Pairs, not single tokens, so
+    # read-only lookups (price_lookup, order_status) stay out.
+    (frozenset({"delete", "order"}), "order_change"),
+    (frozenset({"edit", "order"}), "order_change"),
+    (frozenset({"create", "order"}), "order_change"),
+    (frozenset({"place", "order"}), "order_change"),
+    (frozenset({"adjust", "price"}), "discount"),
+    (frozenset({"set", "price"}), "discount"),
+    (frozenset({"change", "price"}), "discount"),
+    (frozenset({"update", "price"}), "discount"),
+    (frozenset({"payment", "link"}), "refund"),
+    (frozenset({"delete", "booking"}), "order_change"),
+    (frozenset({"edit", "booking"}), "order_change"),
 )
 
 #: A name that only DESCRIBES money (an info/policy page) is not a money

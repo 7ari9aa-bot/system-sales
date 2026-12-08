@@ -24,7 +24,7 @@ from datetime import UTC, datetime
 from urllib.parse import urlencode
 
 import httpx
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -225,15 +225,20 @@ def _build_authorize_url(
 @meta_oauth_router.get("/integrations/meta/oauth/start", response_model=MetaOAuthStartOut)
 async def meta_oauth_start(
     provider: str,
+    response: Response,
     ctx: TenantContext = Depends(require_permission("settings:write")),
 ):
     """Mint a short-lived signed state and hand back the Meta authorize URL.
 
     The FRONTEND navigates to the returned URL — the dialog page belongs to
-    Meta, and the state JWT (10 minutes, signed with the server's secret) is
+    Meta, and the state JWT (15 minutes, signed with the server's secret) is
     what authorizes the unauthenticated callback. The operator held
-    settings:write when the URL was minted; the callback re-checks nothing
-    else because the window is shorter than a coffee.
+    settings:write when the URL was minted. The state also carries a nonce
+    planted in an HttpOnly cookie on THIS browser: a signed state alone
+    would let an attacker mint one for their own tenant, send the dialog
+    link to a victim owner, and have the victim's Page connected to the
+    attacker's store when they grant it (connect CSRF). The callback
+    refuses a state whose nonce the returning browser does not hold.
     """
     if provider not in _OAUTH_PROVIDERS:
         raise ValidationError(f"Meta OAuth covers {' and '.join(_OAUTH_PROVIDERS)} only.")
@@ -242,10 +247,19 @@ async def meta_oauth_start(
         config_id = ""
     else:
         app_id, _secret, redirect_uri, config_id = _meta_config()
+    nonce = py_secrets.token_urlsafe(32)
     state = create_oauth_state_token(
         str(ctx.user.id),
-        {"tenant_id": str(ctx.tenant_id), "provider": provider},
+        {"tenant_id": str(ctx.tenant_id), "provider": provider, "nonce": nonce},
         ttl_seconds=_META_STATE_TTL_SECONDS,
+    )
+    from app.modules.identity import cookies as identity_cookies
+
+    identity_cookies.set_oauth_state_cookie(
+        response,
+        nonce,
+        path="/api/v1/integrations/meta/oauth",
+        max_age=_META_STATE_TTL_SECONDS,
     )
     authorize_url = _build_authorize_url(
         app_id=app_id,
@@ -1389,8 +1403,10 @@ async def meta_oauth_callback(
 ):
     """Meta redirects the operator's browser here with the authorization code.
 
-    PUBLIC by design: the state JWT (15-minute TTL, server-signed) is the
-    authorization — it was minted to a settings:write holder at start time.
+    PUBLIC by design: the state JWT (15-minute TTL, server-signed) plus the
+    browser-binding nonce cookie planted at start time are the
+    authorization — it was minted to a settings:write holder, in this
+    browser, at start time.
     Every outcome posts back to the opener window via postMessage / BroadcastChannel —
     the operator never leaves the settings page. Meta's own dialog errors
     (access_denied, Invalid Scopes, etc.) are carried through verbatim."""
@@ -1446,7 +1462,11 @@ async def meta_oauth_callback(
         return await _refuse("invalid_state", "wrong_type")
     provider = payload.get("provider")
     if provider not in _OAUTH_PROVIDERS:
-        return await _refuse("invalid_provider", "unknown_provider")
+        return await _refuse("invalid_provider", "unknown_provider", provider)
+    from app.modules.identity import cookies as identity_cookies
+
+    if not identity_cookies.oauth_state_cookie_matches(request, payload):
+        return await _refuse("invalid_state", "browser_binding_mismatch", provider)
 
     if provider == _INSTAGRAM_LOGIN_PROVIDER:
         return await _instagram_login_callback(

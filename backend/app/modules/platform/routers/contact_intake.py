@@ -48,12 +48,13 @@ async def submit_contact_lead(
     request: Request, session: DbSession, body: ContactLeadIn
 ) -> ContactLeadCreated:
     """Store one contact-sales / support submission and confirm receipt."""
+    from app.core.client_ip import client_ip
+
     await turnstile.verify(
         body.captcha_token,
-        # The caller's IP, for the Turnstile check. Inlined (rather than
-        # importing identity's `_client_meta`) so the platform module keeps
-        # no cross-module edge — the boundary ratchet forbids new ones.
-        ip=request.client.host if request.client else None,
+        # The caller's real IP (proxy-aware, app.core.client_ip), for the
+        # Turnstile check — core, so no cross-module edge is added.
+        ip=client_ip(request),
     )
     lead_id = await contact_intake.create_contact_lead(
         session,

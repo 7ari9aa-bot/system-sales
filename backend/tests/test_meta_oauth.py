@@ -230,14 +230,22 @@ def _popup_result(response) -> dict:
 
 async def test_start_requires_settings_write(db, tenant_ctx):
     app = _app(db, tenant_ctx, permission=False)
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+        cookies={"oauth_state_nonce": "test-nonce"},
+    ) as c:
         response = await c.get("/api/v1/integrations/meta/oauth/start?provider=messenger")
     assert response.status_code == 403
 
 
 async def test_start_refuses_providers_outside_meta_oauth(db, tenant_ctx):
     app = _app(db, tenant_ctx)
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+        cookies={"oauth_state_nonce": "test-nonce"},
+    ) as c:
         response = await c.get("/api/v1/integrations/meta/oauth/start?provider=whatsapp")
     assert response.status_code in (400, 422)
 
@@ -245,7 +253,11 @@ async def test_start_refuses_providers_outside_meta_oauth(db, tenant_ctx):
 async def test_start_fails_loudly_when_unconfigured(db, tenant_ctx, monkeypatch):
     _config_patch(monkeypatch, redirect_uri="", api_base="")
     app = _app(db, tenant_ctx)
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+        cookies={"oauth_state_nonce": "test-nonce"},
+    ) as c:
         response = await c.get("/api/v1/integrations/meta/oauth/start?provider=messenger")
     assert response.status_code == 400
     assert "META_APP_ID" in response.json()["error"]["message"]
@@ -254,7 +266,11 @@ async def test_start_fails_loudly_when_unconfigured(db, tenant_ctx, monkeypatch)
 async def test_start_derives_the_redirect_uri_from_the_api_base_url(db, tenant_ctx, monkeypatch):
     _config_patch(monkeypatch, redirect_uri="", api_base="https://api.example.com")
     app = _app(db, tenant_ctx)
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+        cookies={"oauth_state_nonce": "test-nonce"},
+    ) as c:
         response = await c.get("/api/v1/integrations/meta/oauth/start?provider=messenger")
     from urllib.parse import quote
 
@@ -266,7 +282,11 @@ async def test_start_derives_the_redirect_uri_from_the_api_base_url(db, tenant_c
 async def test_start_returns_the_meta_dialog_url(db, tenant_ctx, monkeypatch):
     _config_patch(monkeypatch)
     app = _app(db, tenant_ctx)
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+        cookies={"oauth_state_nonce": "test-nonce"},
+    ) as c:
         response = await c.get("/api/v1/integrations/meta/oauth/start?provider=messenger")
 
     assert response.status_code == 200
@@ -291,7 +311,11 @@ async def test_start_returns_the_meta_dialog_url(db, tenant_ctx, monkeypatch):
 async def test_start_requests_instagram_message_scopes(db, tenant_ctx, monkeypatch):
     _config_patch(monkeypatch)
     app = _app(db, tenant_ctx)
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+        cookies={"oauth_state_nonce": "test-nonce"},
+    ) as c:
         response = await c.get("/api/v1/integrations/meta/oauth/start?provider=instagram")
     query = dict(
         pair.split("=", 1) for pair in response.json()["authorize_url"].split("?", 1)[1].split("&")
@@ -307,7 +331,11 @@ async def test_start_requests_instagram_message_scopes(db, tenant_ctx, monkeypat
 async def test_start_uses_config_id_for_business_login(db, tenant_ctx, monkeypatch):
     _config_patch(monkeypatch, config_id="1234567890")
     app = _app(db, tenant_ctx)
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+        cookies={"oauth_state_nonce": "test-nonce"},
+    ) as c:
         response = await c.get("/api/v1/integrations/meta/oauth/start?provider=instagram")
     url = response.json()["authorize_url"]
     assert "config_id=1234567890" in url
@@ -324,7 +352,11 @@ async def test_instagram_config_never_replaces_other_channels_scopes(
     they keep requesting their own scope lists (incl. the Page post scopes)."""
     _config_patch(monkeypatch, config_id="2761697214337369")
     app = _app(db, tenant_ctx)
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+        cookies={"oauth_state_nonce": "test-nonce"},
+    ) as c:
         response = await c.get(f"/api/v1/integrations/meta/oauth/start?provider={provider}")
     url = response.json()["authorize_url"]
     assert "config_id" not in url
@@ -344,12 +376,13 @@ async def test_callback_connects_the_page_and_subscribes_its_webhook(
 
     state = create_oauth_state_token(
         str(tenant_ctx.user.id),
-        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "messenger"},
+        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "messenger", "nonce": "test-nonce"},
     )
     app = _app(db, tenant_ctx)
     async with AsyncClient(
         transport=ASGITransport(app=app),
         base_url="http://test",
+        cookies={"oauth_state_nonce": "test-nonce"},
     ) as c:
         response = await c.get(
             "/api/v1/integrations/meta/oauth/callback",
@@ -381,10 +414,14 @@ async def test_callback_exchanges_for_a_long_lived_token(
     _patch_graph(monkeypatch, _graph_handler(calls, long_lived=True))
     state = create_oauth_state_token(
         str(tenant_ctx.user.id),
-        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "messenger"},
+        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "messenger", "nonce": "test-nonce"},
     )
     app = _app(db, tenant_ctx)
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+        cookies={"oauth_state_nonce": "test-nonce"},
+    ) as c:
         response = await c.get(
             "/api/v1/integrations/meta/oauth/callback",
             params={"code": "auth-code-1", "state": state},
@@ -409,10 +446,14 @@ async def test_business_login_uses_expiring_system_user_refresh_contract(
     _patch_graph(monkeypatch, _graph_handler(calls, long_lived=True, instagram=True))
     state = create_oauth_state_token(
         str(tenant_ctx.user.id),
-        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "instagram"},
+        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "instagram", "nonce": "test-nonce"},
     )
     app = _app(db, tenant_ctx)
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+        cookies={"oauth_state_nonce": "test-nonce"},
+    ) as c:
         response = await c.get(
             "/api/v1/integrations/meta/oauth/callback",
             params={"code": "auth-code-1", "state": state},
@@ -441,10 +482,14 @@ async def test_callback_connects_instagram_via_the_ig_account(
     _patch_graph(monkeypatch, _graph_handler(calls, instagram=True))
     state = create_oauth_state_token(
         str(tenant_ctx.user.id),
-        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "instagram"},
+        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "instagram", "nonce": "test-nonce"},
     )
     app = _app(db, tenant_ctx)
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+        cookies={"oauth_state_nonce": "test-nonce"},
+    ) as c:
         response = await c.get(
             "/api/v1/integrations/meta/oauth/callback",
             params={"code": "auth-code-1", "state": state},
@@ -472,10 +517,14 @@ async def test_callback_reports_when_no_ig_account_is_linked(
     _patch_graph(monkeypatch, _graph_handler(calls, instagram=False))
     state = create_oauth_state_token(
         str(tenant_ctx.user.id),
-        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "instagram"},
+        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "instagram", "nonce": "test-nonce"},
     )
     app = _app(db, tenant_ctx)
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+        cookies={"oauth_state_nonce": "test-nonce"},
+    ) as c:
         response = await c.get(
             "/api/v1/integrations/meta/oauth/callback",
             params={"code": "auth-code-1", "state": state},
@@ -495,10 +544,14 @@ async def test_callback_surfaces_meta_page_listing_errors(
     _patch_graph(monkeypatch, _graph_handler(calls, accounts_error=True))
     state = create_oauth_state_token(
         str(tenant_ctx.user.id),
-        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "messenger"},
+        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "messenger", "nonce": "test-nonce"},
     )
     app = _app(db, tenant_ctx)
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+        cookies={"oauth_state_nonce": "test-nonce"},
+    ) as c:
         response = await c.get(
             "/api/v1/integrations/meta/oauth/callback",
             params={"code": "auth-code-1", "state": state},
@@ -516,10 +569,14 @@ async def test_callback_surfaces_a_rejected_code(
     _patch_graph(monkeypatch, _graph_handler(calls, fail_exchange=True))
     state = create_oauth_state_token(
         str(tenant_ctx.user.id),
-        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "messenger"},
+        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "messenger", "nonce": "test-nonce"},
     )
     app = _app(db, tenant_ctx)
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+        cookies={"oauth_state_nonce": "test-nonce"},
+    ) as c:
         response = await c.get(
             "/api/v1/integrations/meta/oauth/callback",
             params={"code": "dead-code", "state": state},
@@ -537,7 +594,11 @@ async def test_callback_surfaces_meta_dialog_errors(
     calls: list[str] = []
     _patch_graph(monkeypatch, _graph_handler(calls))
     app = _app(db, tenant_ctx)
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+        cookies={"oauth_state_nonce": "test-nonce"},
+    ) as c:
         response = await c.get(
             "/api/v1/integrations/meta/oauth/callback",
             params={
@@ -564,6 +625,7 @@ async def test_callback_refuses_a_tampered_state(
     async with AsyncClient(
         transport=ASGITransport(app=app),
         base_url="http://test",
+        cookies={"oauth_state_nonce": "test-nonce"},
     ) as c:
         response = await c.get(
             "/api/v1/integrations/meta/oauth/callback",
@@ -583,10 +645,14 @@ async def test_callback_refuses_an_expired_state(
     app = _app(db, tenant_ctx)
     expired = create_oauth_state_token(
         str(tenant_ctx.user.id),
-        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "messenger"},
+        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "messenger", "nonce": "test-nonce"},
         ttl_seconds=-1,
     )
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+        cookies={"oauth_state_nonce": "test-nonce"},
+    ) as c:
         response = await c.get(
             "/api/v1/integrations/meta/oauth/callback",
             params={"code": "x", "state": expired},
@@ -605,9 +671,13 @@ async def test_callback_refuses_state_with_a_foreign_provider(
     app = _app(db, tenant_ctx)
     state = create_oauth_state_token(
         str(tenant_ctx.user.id),
-        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "whatsapp"},
+        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "whatsapp", "nonce": "test-nonce"},
     )
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+        cookies={"oauth_state_nonce": "test-nonce"},
+    ) as c:
         response = await c.get(
             "/api/v1/integrations/meta/oauth/callback",
             params={"code": "x", "state": state},
@@ -642,11 +712,12 @@ async def test_callback_reports_when_no_messaging_page_was_authorized(
     app = _app(db, tenant_ctx)
     state = create_oauth_state_token(
         str(tenant_ctx.user.id),
-        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "messenger"},
+        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "messenger", "nonce": "test-nonce"},
     )
     async with AsyncClient(
         transport=ASGITransport(app=app),
         base_url="http://test",
+        cookies={"oauth_state_nonce": "test-nonce"},
     ) as c:
         response = await c.get(
             "/api/v1/integrations/meta/oauth/callback",
@@ -668,10 +739,12 @@ async def _facebook_callback(db, tenant_ctx, monkeypatch, **graph):
     _patch_graph(monkeypatch, _graph_handler(calls, **graph))
     state = create_oauth_state_token(
         str(tenant_ctx.user.id),
-        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "facebook"},
+        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "facebook", "nonce": "test-nonce"},
     )
     async with AsyncClient(
-        transport=ASGITransport(app=_app(db, tenant_ctx)), base_url="http://test"
+        transport=ASGITransport(app=_app(db, tenant_ctx)),
+        base_url="http://test",
+        cookies={"oauth_state_nonce": "test-nonce"},
     ) as c:
         response = await c.get(
             "/api/v1/integrations/meta/oauth/callback",
@@ -719,10 +792,12 @@ async def test_messenger_connect_does_not_need_the_page_permissions(
     _patch_graph(monkeypatch, _graph_handler([], granted=["pages_messaging"]))
     state = create_oauth_state_token(
         str(tenant_ctx.user.id),
-        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "messenger"},
+        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "messenger", "nonce": "test-nonce"},
     )
     async with AsyncClient(
-        transport=ASGITransport(app=_app(db, tenant_ctx)), base_url="http://test"
+        transport=ASGITransport(app=_app(db, tenant_ctx)),
+        base_url="http://test",
+        cookies={"oauth_state_nonce": "test-nonce"},
     ) as c:
         response = await c.get(
             "/api/v1/integrations/meta/oauth/callback",
