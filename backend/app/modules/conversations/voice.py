@@ -158,11 +158,29 @@ class OpenAIWhisperSTTProvider:
             return resp.json().get("text", "")
 
 
+#: The Vercel AI Gateway's OpenAI-shaped base (config's
+#: ``_AI_GATEWAY_HTTP_BASE_URL``) and its REAL speech API. The gateway has
+#: NO REST ``/v1/audio/speech`` — probed live 2026-12-07, every
+#: ``/v1/audio/*`` path 404s — so when TTS resolves through the gateway
+#: (no explicit ``AI_TTS_*``, live voice configured) the call goes to the
+#: AI SDK v4 ``speech-model`` endpoint instead: model in the
+#: ``ai-model-id`` header, ``text`` in the body, audio base64 in the JSON
+#: reply. Same contract the voice previews use
+#: (``voice/routers/sessions.py::_gateway_speech_pcm``); duplicated here
+#: rather than imported so conversations gains no edge on the voice module.
+_GATEWAY_HTTP_BASE_URL = "https://ai-gateway.vercel.sh/v1"
+_GATEWAY_SPEECH_MODEL_URL = "https://ai-gateway.vercel.sh/v4/ai/speech-model"
+
+
 class OpenAITTSProvider:
     """§36: TTS provider using an OpenAI-compatible speech endpoint.
 
     Reads its credential, base URL, model and voice from settings (`AI_TTS_*`,
-    falling back to the primary AI provider). Returns (audio_bytes, mime_type).
+    falling back to the voice gateway, then the primary AI provider).
+    Returns (audio_bytes, mime_type). An explicitly configured vendor gets
+    the OpenAI ``/audio/speech`` shape; the gateway gets its v4
+    ``speech-model`` shape (see above) — posting the OpenAI shape at the
+    gateway 404d every synthesis.
     """
 
     def __init__(
@@ -193,6 +211,28 @@ class OpenAITTSProvider:
                 "no TTS credential configured — set AI_TTS_API_KEY or AI_API_KEY_PRIMARY"
             )
         base_url = self._base_url or settings.tts_base_url
+        chosen_voice = voice or settings.ai_tts_voice
+
+        if base_url.rstrip("/") == _GATEWAY_HTTP_BASE_URL:
+            import base64
+
+            model = self._model or settings.tts_model
+            if "/" not in model:
+                model = f"openai/{model}"
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                resp = await client.post(
+                    _GATEWAY_SPEECH_MODEL_URL,
+                    headers={
+                        "Authorization": f"Bearer {key}",
+                        "Content-Type": "application/json",
+                        "ai-gateway-protocol-version": "0.0.1",
+                        "ai-model-id": model,
+                        "ai-speech-model-specification-version": "4",
+                    },
+                    json={"text": text, "voice": chosen_voice, "outputFormat": "wav"},
+                )
+                resp.raise_for_status()
+                return base64.b64decode(resp.json()["audio"]), "audio/wav"
 
         async with httpx.AsyncClient(timeout=30.0) as client:
             resp = await client.post(
@@ -204,7 +244,7 @@ class OpenAITTSProvider:
                 json={
                     "model": self._model or settings.tts_model,
                     "input": text,
-                    "voice": voice or settings.ai_tts_voice,
+                    "voice": chosen_voice,
                 },
             )
             resp.raise_for_status()
@@ -378,6 +418,12 @@ class VoiceService:
         """
         if not text or not text.strip():
             raise ValidationError("text must not be empty")
+
+        if tts_provider is None:
+            # §36: try the configured default before giving up, exactly as
+            # transcribe() does for STT. Without this a caller passing no
+            # provider got silence even on a fully configured deployment.
+            tts_provider = get_default_tts_provider()
 
         if tts_provider is None:
             logger.warning(

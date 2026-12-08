@@ -511,7 +511,11 @@ class OrderService:
             product = products.get(variant.product_id)
             chosen = classes.get(getattr(product, "tax_class_id", None)) or default_class
             rates.append(Decimal(str(chosen.rate)))
-        shares = allocate_discount(nets, to_money(order_discount or 0, "discount"))
+        # The order discount may also eat into shipping (compute_totals
+        # allows that); the merchandise tax base cannot go below zero, so
+        # only the part that lands on the lines is allocated over them.
+        allocatable = min(to_money(order_discount or 0, "discount"), sum(nets, zero))
+        shares = allocate_discount(nets, allocatable)
         taxes = [
             split_line(net - share, rate, prices_include_tax=True).tax
             for net, share, rate in zip(nets, shares, rates, strict=True)
@@ -703,6 +707,7 @@ class OrderService:
         # discount and a negative one that cancelled it.
         if discount_total is not None and to_money(discount_total, "discount") < 0:
             raise ValidationError("discount_total must not be negative")
+        typed_discount = discount_total
         discount_total = (
             None
             if discount_total is None and line_discounts == 0
@@ -728,7 +733,16 @@ class OrderService:
         # Tax INSIDE the shelf prices, extracted per line for the tax return and the e-receipt.
         # It never changes grand_total: a shop that turns VAT on charges its customers the same.
         tax_plan = await OrderService._plan_included_tax(
-            session, tenant_id, prepared, products, order_discount=discount_total
+            # Only the TYPED order discount: the line nets inside the plan
+            # are already reduced by each line's percentage, so allocating
+            # the composed discount_total over them counted every line
+            # discount twice (a 50% line discount zeroed the tax base, a
+            # deeper one raised out of checkout for VAT-registered shops).
+            session,
+            tenant_id,
+            prepared,
+            products,
+            order_discount=typed_discount,
         )
 
         order = await OrderService._insert_order(

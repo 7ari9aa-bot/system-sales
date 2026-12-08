@@ -133,13 +133,16 @@ class TestSettingBehavioralChanges:
 class TestRegistryCount:
     """Verify the registry count matches documentation."""
 
-    def test_registry_has_135_keys(self):
+    def test_registry_has_140_keys(self):
         # Base e4ae6f00 carries 133, not the audit's 135 (main 08ae13b2): the
         # settings-system merge net-removed two keys on the way. 133 -> 135 with the
         # two `voice.*` keys (settings Phase 5, G9: recording mode + transcript
-        # retention). A key added to the registry without this number moving is how
-        # the docs drift from the code.
-        assert len(REGISTRY) == 135
+        # retention). 135 -> 140 with the five `notifications.sound.*` keys
+        # (notifications layer; the count was not moved then, which is how
+        # this test went red on main — Review Team 2 moved it). A key added
+        # to the registry without this number moving is how the docs drift
+        # from the code.
+        assert len(REGISTRY) == 140
 
     def test_all_keys_are_unique(self):
         keys = [d.key for d in REGISTRY.values()]

@@ -121,3 +121,37 @@ async def test_the_line_taxes_always_add_up_to_the_order_tax(db, tenant_ctx) -> 
             db, tenant_ctx, shift, variant, customer, qty=qty, discount="3.33"
         )
         assert sum(D(str(i.tax_included)) for i in items) == D(str(order.tax_included)), qty
+
+
+async def test_a_line_discount_is_not_counted_twice_in_the_tax(db, tenant_ctx) -> None:
+    """Review Team 2: the tax plan allocated the COMPOSED discount (line +
+    order) over nets already reduced by the line discount, so a 50% line
+    discount zeroed the tax base and a 60% one raised out of checkout."""
+    await _register_vat(db, tenant_ctx)
+    shift, variant, customer = await _ready(db, tenant_ctx)
+    await sell(
+        db,
+        tenant_ctx.tenant_id,
+        shift.id,
+        items=[{"variant_id": str(variant.id), "quantity": 1, "discount_pct": "50"}],
+        customer_id=customer.id,
+    )
+    order = (await db.execute(select(Order).order_by(Order.created_at.desc()))).scalars().first()
+    assert D(str(order.grand_total)) == D("50.00")
+    # Tax inside the 50.00 actually paid: 50 - 50/1.14 = 6.14, not 0.00.
+    assert D(str(order.tax_included)) == D("6.14")
+
+
+async def test_a_deep_line_discount_still_checks_out_for_a_vat_shop(db, tenant_ctx) -> None:
+    await _register_vat(db, tenant_ctx)
+    shift, variant, customer = await _ready(db, tenant_ctx)
+    await sell(
+        db,
+        tenant_ctx.tenant_id,
+        shift.id,
+        items=[{"variant_id": str(variant.id), "quantity": 1, "discount_pct": "60"}],
+        customer_id=customer.id,
+    )
+    order = (await db.execute(select(Order).order_by(Order.created_at.desc()))).scalars().first()
+    assert D(str(order.grand_total)) == D("40.00")
+    assert D(str(order.tax_included)) == D("4.91")  # 40 - 40/1.14
