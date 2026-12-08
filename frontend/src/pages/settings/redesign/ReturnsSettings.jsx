@@ -25,6 +25,7 @@
 import { SettingsContentSkeleton } from "@/components/settings/redesign/SettingsPageSkeleton";
 import React from "react";
 import { api } from "@/lib/api";
+import { useI18n, useT } from "@/lib/i18n";
 import { returnReasonLabel } from "@/lib/returnReasons";
 import { formatPercent } from "@/lib/regional";
 import { formatArabicDate, useBulkSettings } from "./redesignSettings";
@@ -64,6 +65,7 @@ const RETURNS_DEFAULTS = {
 };
 
 function PolicyText({ policyKey, label, helper, saveLabel }) {
+  const t = useT();
   const [draft, setDraft] = React.useState("");
   const [loaded, setLoaded] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
@@ -91,9 +93,9 @@ function PolicyText({ policyKey, label, helper, saveLabel }) {
     setError("");
     try {
       await api(`/ai/store-policies/${policyKey}`, { method: "PUT", body: { content: draft } });
-      setNotice("✓ تم الحفظ");
+      setNotice(t("rd.shop.savedCheck"));
     } catch (e) {
-      setError(e?.message || "تعذّر الحفظ — جرّب تاني.");
+      setError(e?.message || t("rd.returns.saveError"));
     } finally {
       setSaving(false);
     }
@@ -138,6 +140,8 @@ function PolicyText({ policyKey, label, helper, saveLabel }) {
 }
 
 export function ReturnsSettings() {
+  const t = useT();
+  const { lang } = useI18n();
   const s = useBulkSettings(RETURNS_KEYS, RETURNS_DEFAULTS);
 
   const [rules, setRules] = React.useState([]);
@@ -158,7 +162,7 @@ export function ReturnsSettings() {
       setRules(Array.isArray(rows) ? rows : []);
       setRulesError("");
     } catch (e) {
-      setRulesError(e?.message || "تعذّر تحميل الخصومات.");
+      setRulesError(e?.message || t("rd.returns.discountsLoadError"));
     } finally {
       setRulesLoading(false);
     }
@@ -175,7 +179,7 @@ export function ReturnsSettings() {
     if (!reason) return;
     // «المقاس» typed by hand is the built-in "size" already in the list —
     // adding it again would show the cashier the same reason twice.
-    if (reasons.some((r) => r === reason || returnReasonLabel(r) === reason)) {
+    if (reasons.some((r) => r === reason || returnReasonLabel(r) === reason || returnReasonLabel(r, "en") === reason)) {
       setNewReason("");
       return;
     }
@@ -213,9 +217,9 @@ export function ReturnsSettings() {
       setRulePct("");
       setRuleEnds("");
       await loadRules();
-      setRuleNotice(`«${addedName}» بقى شغال عند الكاشير فوراً.`);
+      setRuleNotice(t("rd.returns.discountLive", { name: addedName }));
     } catch (e) {
-      setRulesError(e?.message || "تعذّرت إضافة الخصم.");
+      setRulesError(e?.message || t("rd.returns.discountAddError"));
     } finally {
       setRuleBusy(false);
     }
@@ -232,17 +236,17 @@ export function ReturnsSettings() {
       await loadRules();
       setRuleNotice(
         status === "active"
-          ? `«${rule.name}» بقى شغال عند الكاشير فوراً.`
-          : `«${rule.name}» اتوقف — مش بيظهر عند الكاشير.`,
+          ? t("rd.returns.discountLive", { name: rule.name })
+          : t("rd.returns.discountStoppedNotice", { name: rule.name }),
       );
     } catch (e) {
-      setRulesError(e?.message || "تعذّر تغيير حالة الخصم.");
+      setRulesError(e?.message || t("rd.returns.discountStatusError"));
     }
   }
 
   if (s.loading) {
     return (
-      <RedesignPage title="المرتجعات والخصومات" sub="قواعد المرتجع والخصومات — بالكلام اللي بتقوله لعملائك كل يوم.">
+      <RedesignPage title={t("rd.returns.title")} sub={t("rd.returns.desc")}>
         <SettingsContentSkeleton />
       </RedesignPage>
     );
@@ -256,60 +260,59 @@ export function ReturnsSettings() {
     <div className="v2-page">
     <RedesignPage
       columns={false}
-      title="المرتجعات والخصومات"
-      sub="قواعد المرتجع والخصومات — بالكلام اللي بتقوله لعملائك كل يوم."
+      title={t("rd.returns.title")}
+      sub={t("rd.returns.desc")}
     >
       <V2Layout sections={[
-        { id: "returns-section", label: "المرتجعات" },
-        { id: "discount-list", label: "الخصومات" },
-        { id: "returns-pricing", label: "سياسة الأسعار" },
-        { id: "returns-deposit", label: "العربون" },
-        { id: "loyalty", label: "نقاط الولاء" },
+        { id: "returns-section", label: t("rd.returns.returns") },
+        { id: "discount-list", label: t("rd.returns.discounts") },
+        { id: "returns-pricing", label: t("rd.returns.pricing") },
+        { id: "returns-deposit", label: t("rd.returns.deposit") },
+        { id: "loyalty", label: t("rd.returns.loyalty") },
       ]}>
       <SavedLine saved={s.saved} error={s.error} />
 
-      <DenseGroup title="المرتجعات" desc="مهلة الاسترجاع والاستبدال وأسبابهم." id="returns-section">
+      <DenseGroup title={t("rd.returns.returns")} desc={t("rd.returns.returnsDesc")} id="returns-section">
         <RowStepper
-          label="المرتجع خلال كم يوم؟"
-          helper="بعد المدة دي المرتجع بيترفض في الكاشير. صفر يعني المرتجع في نفس يوم البيع بس."
+          label={t("rd.returns.returnDays")}
+          helper={t("rd.returns.returnDaysHint")}
           controlId="return-days"
           value={returnDays}
-          unit="يوم"
+          unit={t("rd.common.unitDays")}
           min={0}
           max={365}
           onChange={(v) => void s.saveKey("pos.return_max_days", v)}
         />
         <RowStepper
-          label="التبديل خلال كم يوم؟"
-          helper="0 يعني نفس مهلة المرتجع."
+          label={t("rd.returns.exchangeDays")}
+          helper={t("rd.returns.exchangeDaysHint")}
           controlId="exchange-days"
           value={exchangeDays}
-          unit="يوم"
+          unit={t("rd.common.unitDays")}
           min={0}
           max={365}
           onChange={(v) => void s.saveKey("pos.exchange_max_days", v)}
         />
         <p className="border-b border-border px-4 py-2 text-[12.5px] text-muted-foreground">
-          فلوس أم تبديل؟ العميل يقدر يختار بين استرجاع الفلوس أو تبديل القطعة خلال {effectiveExchange}{" "}
-          يوماً.
+          {t("rd.returns.moneyOrExchange", { days: effectiveExchange })}
         </p>
         <RowToggle
-          label="القطعة المرتجعة ترجع للرف افتراضياً"
+          label={t("rd.returns.restockDefault")}
           controlId="return-restock"
           checked={Boolean(s.values["pos.return_restock_default"])}
           onChange={(v) => void s.saveKey("pos.return_restock_default", v)}
         />
         <RowToggle
-          label="المرتجع يُردّ كاش فقط"
-          helper="لو مفعّلة، المرتجع النقدي بيتصرف كاش حتى لو العميل دفع بالكارت."
+          label={t("rd.returns.refundCashOnly")}
+          helper={t("rd.returns.refundCashOnlyHint")}
           controlId="return-refund-cash"
           checked={Boolean(s.values["pos.refund_cash_only"])}
           onChange={(v) => void s.saveKey("pos.refund_cash_only", v)}
         />
         <div className="px-4 py-3" id="return-reasons">
-          <p className="text-[14px] font-medium leading-5">أسباب المرتجع</p>
+          <p className="text-[14px] font-medium leading-5">{t("rd.returns.reasons")}</p>
           <p className="mt-0.5 text-[12.5px] text-muted-foreground">
-            الكاشير بيختار منها عند المرتجع — والسبب اللي مش في القائمة بيترفض.
+            {t("rd.returns.reasonsHint")}
           </p>
           {reasons.length > 0 ? (
             <ul className="mt-2 flex flex-wrap gap-1.5">
@@ -318,10 +321,10 @@ export function ReturnsSettings() {
                   key={r}
                   className="inline-flex items-center gap-1 rounded-md bg-muted/60 px-2 py-1 text-[12px]"
                 >
-                  {returnReasonLabel(r)}
+                  {returnReasonLabel(r, lang)}
                   <button
                     type="button"
-                    aria-label={`حذف سبب ${returnReasonLabel(r)}`}
+                    aria-label={t("rd.returns.reasonDelete", { reason: returnReasonLabel(r, lang) })}
                     onClick={() => void removeReason(r)}
                     className="text-destructive"
                   >
@@ -335,7 +338,7 @@ export function ReturnsSettings() {
             <input
               value={newReason}
               onChange={(e) => setNewReason(e.target.value)}
-              placeholder="سبب جديد — مثلاً: خامة غير مناسبة"
+              placeholder={t("rd.returns.reasonPlaceholder")}
               className="h-[38px] w-[min(340px,100%)] min-w-[140px] rounded-lg border border-border bg-background px-3 text-[14px]"
             />
             <button
@@ -344,29 +347,29 @@ export function ReturnsSettings() {
               disabled={!newReason.trim()}
               className="h-[38px] rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"
             >
-              إضافة سبب
+              {t("rd.returns.reasonAdd")}
             </button>
           </div>
         </div>
         <PolicyText
           policyKey="return"
-          label="ماذا نقول للعميل عن المرتجع؟"
-          helper="النص اللي بيجاوب بيه المساعد لما عميل يسأل عن المرتجع."
-          saveLabel="حفظ سياسة المرتجع"
+          label={t("rd.returns.policyReturn")}
+          helper={t("rd.returns.policyReturnHint")}
+          saveLabel={t("rd.returns.policyReturnSave")}
         />
         <PolicyText
           policyKey="exchange"
-          label="ماذا نقول عن التبديل؟"
-          helper="النص اللي بيجاوب بيه المساعد لما عميل يسأل عن التبديل."
-          saveLabel="حفظ سياسة التبديل"
+          label={t("rd.returns.policyExchange")}
+          helper={t("rd.returns.policyExchangeHint")}
+          saveLabel={t("rd.returns.policyExchangeSave")}
         />
       </DenseGroup>
 
-      <DenseGroup title="الخصومات" desc="قواعد الخصم اللي بتتطبق في المحل." id="discount-list">
+      <DenseGroup title={t("rd.returns.discounts")} desc={t("rd.returns.discountsDesc")} id="discount-list">
         {rulesLoading ? (
-          <p className="px-4 py-2 text-[13px] text-muted-foreground">جارٍ تحميل الخصومات…</p>
+          <p className="px-4 py-2 text-[13px] text-muted-foreground">{t("rd.returns.discountsLoading")}</p>
         ) : rules.length === 0 ? (
-          <p className="px-4 py-2 text-[13px] text-muted-foreground">مفيش خصومات شغالة دلوقتي. أضف أول خصم من تحت.</p>
+          <p className="px-4 py-2 text-[13px] text-muted-foreground">{t("rd.returns.discountsEmpty")}</p>
         ) : (
           rules.map((r) => (
             <div
@@ -376,28 +379,28 @@ export function ReturnsSettings() {
               <div className="min-w-0 w-[min(420px,100%)]">
                 <p className="text-[14px] font-medium leading-5">{r.name}</p>
                 <p className="mt-0.5 text-[12.5px] text-muted-foreground">
-                  {r.kind === "percent" ? `خصم ${formatPercent(Number(r.value))} — ` : ""}
-                  {r.status === "active" ? "شغال عند الكاشير دلوقتي" : "موقوف — مش بيظهر عند الكاشير"}
-                  {r.ends_on ? ` · حتى ${formatArabicDate(r.ends_on)}` : ""}
+                  {r.kind === "percent" ? t("rd.returns.discountPct", { pct: formatPercent(Number(r.value)) }) : ""}
+                  {r.status === "active" ? t("rd.returns.discountActive") : t("rd.returns.discountStopped")}
+                  {r.ends_on ? t("rd.returns.discountUntil", { date: formatArabicDate(r.ends_on, lang) }) : ""}
                 </p>
               </div>
               {r.status === "active" ? (
                 <button
                   type="button"
-                  aria-label={`إيقاف ${r.name}`}
+                  aria-label={t("rd.returns.discountStopLabel", { name: r.name })}
                   onClick={() => void setRuleStatus(r, "archived")}
                   className="h-9 shrink-0 rounded-lg border border-border px-3 text-[13px] font-semibold text-destructive"
                 >
-                  إيقاف
+                  {t("rd.returns.discountStop")}
                 </button>
               ) : (
                 <button
                   type="button"
-                  aria-label={`تشغيل ${r.name}`}
+                  aria-label={t("rd.returns.discountStartLabel", { name: r.name })}
                   onClick={() => void setRuleStatus(r, "active")}
                   className="h-9 shrink-0 rounded-lg border border-border px-3 text-[13px] font-semibold"
                 >
-                  تشغيل
+                  {t("rd.returns.discountStart")}
                 </button>
               )}
             </div>
@@ -407,12 +410,12 @@ export function ReturnsSettings() {
           <input
             value={ruleName}
             onChange={(e) => setRuleName(e.target.value)}
-            placeholder="اسم الخصم — مثلاً: خصم العيد"
+            placeholder={t("rd.returns.discountNamePlaceholder")}
             className="h-[38px] w-[min(340px,100%)] min-w-[140px] rounded-lg border border-border bg-background px-3 text-[14px]"
           />
           <label className="flex h-[38px] items-center overflow-hidden rounded-lg border border-border bg-background text-[13px]" dir="ltr">
             <input
-              aria-label="نسبة الخصم %"
+              aria-label={t("rd.returns.discountPctLabel")}
               type="number"
               min={1}
               max={90}
@@ -424,10 +427,10 @@ export function ReturnsSettings() {
             <span aria-hidden="true" className="pe-2 text-muted-foreground">%</span>
           </label>
           <label className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[13px]">
-            حتى
+            {t("rd.returns.until")}
             <input
-              aria-label="تاريخ انتهاء الخصم"
-              type="date" lang="ar-EG" dir="ltr"
+              aria-label={t("rd.returns.discountEndsLabel")}
+              type="date" lang={lang === "ar" ? "ar-EG" : "en-GB"} dir="ltr"
               value={ruleEnds}
               onChange={(e) => setRuleEnds(e.target.value)}
               className="h-[38px] rounded-lg border border-border bg-background px-2 text-[13px]"
@@ -435,7 +438,7 @@ export function ReturnsSettings() {
           </label>
           {ruleEnds ? (
             <span className="text-[12.5px] text-muted-foreground">
-              ينتهي {formatArabicDate(ruleEnds)}
+              {t("rd.returns.discountEnds", { date: formatArabicDate(ruleEnds, lang) })}
             </span>
           ) : null}
           <button
@@ -445,11 +448,11 @@ export function ReturnsSettings() {
             disabled={ruleBusy || !ruleName.trim() || !Number(rulePct)}
             className="h-[38px] rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"
           >
-            إضافة خصم
+            {t("rd.returns.discountAdd")}
           </button>
         </div>
         <p className="border-t border-border px-4 py-2 text-[12.5px] text-muted-foreground">
-          الخصم بيشتغل فوراً عند الكاشير لما تضيفه، وتقدر توقفه في أي وقت.
+          {t("rd.returns.discountNote")}
         </p>
         {ruleNotice ? (
           <p role="status" className="px-4 py-2 text-[13px] font-semibold text-emerald-700">
@@ -462,8 +465,8 @@ export function ReturnsSettings() {
           </p>
         ) : null}
         <RowStepper
-          label="أقصى خصم على الفاتورة"
-          helper="أكبر نسبة خصم على إجمالي الفاتورة — الخصم بيتقص عندها بدل ما الفاتورة تترفض."
+          label={t("rd.returns.maxOrderDiscount")}
+          helper={t("rd.returns.maxOrderDiscountHint")}
           controlId="discount-max-order"
           value={Number(s.values["pricing.max_order_discount_pct"]) || 0}
           unit="%"
@@ -472,43 +475,43 @@ export function ReturnsSettings() {
           onChange={(v) => void s.saveKey("pricing.max_order_discount_pct", v)}
         />
         <RowToggle
-          label="السماح بتراكم الخصومات"
-          helper="لما يتقفل، بيتطبق أفضل عرض واحد بس على الفاتورة."
+          label={t("rd.returns.stacked")}
+          helper={t("rd.returns.stackedHint")}
           controlId="discount-stacked"
           checked={Boolean(s.values["pricing.stacked_discounts"])}
           onChange={(v) => void s.saveKey("pricing.stacked_discounts", v)}
         />
         <RowToggle
-          label="تطبيق العروض تلقائياً"
-          helper="لما يتقفل، العرض بيتطبق بس لو العميل طلب كود الخصم."
+          label={t("rd.returns.autoApply")}
+          helper={t("rd.returns.autoApplyHint")}
           controlId="discount-auto-apply"
           checked={Boolean(s.values["pricing.auto_apply_offers"])}
           onChange={(v) => void s.saveKey("pricing.auto_apply_offers", v)}
         />
       </DenseGroup>
 
-      <FoldedSection id="returns-pricing" title="سياسة الأسعار" sub="قوائم الأسعار والتقريب والبيع تحت التكلفة">
+      <FoldedSection id="returns-pricing" title={t("rd.returns.pricing")} sub={t("rd.returns.pricingSub")}>
         <RegistryRows fields={PRICING_POLICY} store={s} />
       </FoldedSection>
 
       {/* Deposit policy home (audit A2): the real editor, embedded — its
           legacy card is flattened by shopV2.css (no card-in-card). */}
-      <FoldedSection id="returns-deposit" title="العربون" sub="مقدم الحجز على الطلبات" lazy>
+      <FoldedSection id="returns-deposit" title={t("rd.returns.deposit")} sub={t("rd.returns.depositSub")} lazy>
         <DepositPolicySettings plain />
       </FoldedSection>
 
-      <DenseGroup title="نقاط الولاء" desc="حالة نقاط الولاء في محلك." id="loyalty">
+      <DenseGroup title={t("rd.returns.loyalty")} desc={t("rd.returns.loyaltyDesc")} id="loyalty">
         <div className="flex items-start gap-3 px-4 py-3">
           <div className="min-w-0 w-[min(420px,100%)]">
             <p className="text-[14px] font-medium leading-5">
-              العميل يجمع نقاط مع كل عملية شراء ويبدّلها بخصم
+              {t("rd.returns.loyaltyTitle")}
             </p>
             <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted-foreground">
-              بنجهّزها دلوقتي. لحد ما تطلع، الخصومات اللي فوق هي طريقة العروض في محلك.
+              {t("rd.returns.loyaltyBody")}
             </p>
           </div>
           <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[12px] font-semibold text-muted-foreground">
-            قريباً
+            {t("rd.returns.comingSoon")}
           </span>
         </div>
       </DenseGroup>

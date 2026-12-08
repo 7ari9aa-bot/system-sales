@@ -13,6 +13,7 @@
  */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { I18nProvider } from "@/lib/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.setConfig({ testTimeout: 120000 });
@@ -65,9 +66,11 @@ afterEach(() => {
 
 function renderPage() {
   return render(
-    <MemoryRouter>
-      <ShopSettings />
-    </MemoryRouter>,
+    <I18nProvider forceLang="ar">
+      <MemoryRouter>
+        <ShopSettings />
+      </MemoryRouter>
+    </I18nProvider>,
   );
 }
 

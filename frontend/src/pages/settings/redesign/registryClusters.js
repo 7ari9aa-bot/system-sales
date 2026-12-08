@@ -14,14 +14,24 @@
 // can verify every search entry lands on a real control in source.
 // Named tog, not the i18n helper name: the missing-keys guard would
 // read every registry key below as a translation key.
+// i18n (live-review round 2): the Arabic label/helper/unit/option text stays
+// as the fallback; labelKey/helperKey/unitKey/option.labelKey point at the
+// rd.reg.* dictionary entries the renderer resolves with t().
+const withKeys = (f) => ({
+  ...f,
+  labelKey: `rd.reg.${f.key}.label`,
+  helperKey: f.helper ? `rd.reg.${f.key}.helper` : undefined,
+  unitKey: f.unit ? `rd.reg.${f.key}.unit` : undefined,
+  options: f.options?.map((o) => ({ ...o, labelKey: `rd.reg.${f.key}.option.${o.value}` })),
+});
 const tog = (key, label, def, helper, controlId) =>
-  controlId ? { key, label, helper, type: "toggle", default: def, controlId }
-            : { key, label, helper: undefined, type: "toggle", default: def, controlId: helper };
+  withKeys(controlId ? { key, label, helper, type: "toggle", default: def, controlId }
+            : { key, label, helper: undefined, type: "toggle", default: def, controlId: helper });
 const n = (key, label, def, min, max, unit, helper, controlId) =>
-  controlId ? { key, label, helper, type: "number", default: def, min, max, unit, controlId }
-            : { key, label, helper: undefined, type: "number", default: def, min, max, unit, controlId: helper };
-const sel = (key, label, def, options, helper, controlId) => ({ key, label, helper, type: "select", default: def, options, controlId });
-const txt = (key, label, def, helper, type, controlId) => ({ key, label, helper, type, default: def, controlId });
+  withKeys(controlId ? { key, label, helper, type: "number", default: def, min, max, unit, controlId }
+            : { key, label, helper: undefined, type: "number", default: def, min, max, unit, controlId: helper });
+const sel = (key, label, def, options, helper, controlId) => withKeys({ key, label, helper, type: "select", default: def, options, controlId });
+const txt = (key, label, def, helper, type, controlId) => withKeys({ key, label, helper, type, default: def, controlId });
 
 export const INVENTORY_ORDERS = [
   tog("inventory.auto_reserve", "حجز تلقائي للطلبات", true, "القطعة بتتحجز للعميل أول ما الطلب يتعمل.", "reg-inventory-auto-reserve"),

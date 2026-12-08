@@ -52,15 +52,22 @@ export function branchHoursPayload(week) {
 }
 
 /** Arabic errors naming the day; empty array = the week may be saved. */
-export function validateWeek(week) {
+const DAY_EN = { sat: "Saturday", sun: "Sunday", mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday" };
+
+export function validateWeek(week, lang = "ar") {
   const errors = [];
   for (const d of WEEK_DAYS) {
     const day = week[d.key];
     if (!day || day.closed) continue;
+    const name = lang === "en" ? DAY_EN[d.key] : d.ar;
     if (!day.open || !day.close) {
-      errors.push(`يوم ${d.ar} مفتوح من غير مواعيد — اكتب وقت الفتح ووقت الإغلاق أو علّمه «مغلق».`);
+      errors.push(lang === "en"
+        ? `${name} is open with no times — enter opening and closing times or mark it “Closed”.`
+        : `يوم ${d.ar} مفتوح من غير مواعيد — اكتب وقت الفتح ووقت الإغلاق أو علّمه «مغلق».`);
     } else if (day.close <= day.open) {
-      errors.push(`يوم ${d.ar}: وقت الإغلاق لازم يكون بعد وقت الفتح.`);
+      errors.push(lang === "en"
+        ? `${name}: closing time must be after opening time.`
+        : `يوم ${d.ar}: وقت الإغلاق لازم يكون بعد وقت الفتح.`);
     }
   }
   return errors;

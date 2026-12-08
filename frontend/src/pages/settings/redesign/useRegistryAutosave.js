@@ -11,6 +11,7 @@
 import React from "react";
 import { api } from "@/lib/api";
 import { useSaveFeedback } from "@/components/settings/redesign/SettingsSaveFeedback";
+import { useOptionalLang } from "@/lib/i18n";
 
 /** The registry keys the redesign pages write. Kept in one place so a new
  * control cannot silently add a key without a backend reader. */
@@ -63,13 +64,19 @@ export async function saveRegistryKey(apiFn, key, value) {
  * one, otherwise a plain Arabic retry line — never raw English, never
  * silent (finding 6).
  */
-export function saveErrorMessage(err) {
+export function saveErrorMessage(err, lang = "ar") {
   const message = String(err?.message || "").trim();
-  if (/[\u0600-\u06FF]/.test(message)) return message;
-  return "ما اتحفظش. جرّب تاني، ولو استمرت المشكلة كلّم الدعم.";
+  const arabic = /[\u0600-\u06FF]/.test(message);
+  // Server message in the UI's own language passes through; the other
+  // language's raw text never reaches the owner (finding 6, both ways).
+  if (message && (lang === "en" ? !arabic : arabic)) return message;
+  return lang === "en"
+    ? "It didn't save. Try again, and if the problem continues, contact support."
+    : "ما اتحفظش. جرّب تاني، ولو استمرت المشكلة كلّم الدعم.";
 }
 
 export function useRegistryAutosave(keys) {
+  const lang = useOptionalLang();
   const { notifySaved, notifySaveError } = useSaveFeedback();
   // Memoize on the joined string: callers pass inline array literals, and
   // re-loading the effective values on every render would loop forever.
@@ -116,13 +123,13 @@ export function useRegistryAutosave(keys) {
       // confirmed saves the owner never saw.
       notifySaved();
     } catch (err) {
-      setError(saveErrorMessage(err));
-      notifySaveError(saveErrorMessage(err));
+      setError(saveErrorMessage(err, lang));
+      notifySaveError(saveErrorMessage(err, lang));
       throw err;
     } finally {
       setSavingKey("");
     }
-  }, [notifySaved, notifySaveError]);
+  }, [notifySaved, notifySaveError, lang]);
 
   const setLocal = React.useCallback((key, value) => {
     setValues((prev) => ({ ...prev, [key]: value }));
