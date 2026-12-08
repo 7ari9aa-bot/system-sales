@@ -274,15 +274,18 @@ describe("apiCached()", () => {
 
 describe("prefetchDashboard()", () => {
   // The prefetch must warm the EXACT key the dashboard hook requests, or it
-  // is a wasted duplicate: the hook asks for the overview bucketed in the
-  // store's zone, so a prefetch without the timezone never matches.
+  // is a wasted duplicate. The overview carries no timezone: the server
+  // resolves the tenant's own zone when none is named (overview.py), so one
+  // stable path serves every shop — the old country/tenant timezone guessing
+  // made the hook request a second overview whenever the dashboard's zone
+  // arrived different from the stored country's (UX pass Part 2, finding 11).
   async function flushPrefetch() {
     // prefetchDashboard fires apiCached without awaiting it; flush the
     // microtask chain so every fetch has started (fake timers stay on).
     for (let i = 0; i < 10; i++) await Promise.resolve();
   }
 
-  it("prefetches the overview with the stored country's timezone", async () => {
+  it("prefetches the overview on the one timezone-free path", async () => {
     const fetchMock = vi.fn(async () => json(200, {}));
     vi.stubGlobal("fetch", fetchMock);
     vi.stubGlobal("window", {
@@ -293,15 +296,13 @@ describe("prefetchDashboard()", () => {
     prefetchDashboard();
     await flushPrefetch();
     const urls = fetchMock.mock.calls.map(([url]) => String(url));
-    expect(urls).toContain("/api/v1/analytics/overview?days=30&timezone=Asia%2FRiyadh");
+    expect(urls).toContain("/api/v1/analytics/overview?days=30");
+    expect(urls.some((u) => u.includes("timezone="))).toBe(false);
     expect(urls).toHaveLength(5);
     expect(urls.some((u) => u.includes("/analytics/summary"))).toBe(false);
   });
 
-  it("prefers the cached dashboard's tenant timezone over the stored country", async () => {
-    // useSalesStats prefers the dashboard's tenant zone (dash?.orders?.timezone)
-    // over the stored country; the prefetch must warm that same key, or it
-    // misses whenever the tenant zone differs from the stored country.
+  it("warms the same overview path even when a dashboard is already cached", async () => {
     const fetchMock = vi.fn(async () => json(200, { orders: { timezone: "Asia/Dubai" } }));
     vi.stubGlobal("fetch", fetchMock);
     vi.stubGlobal("window", {
@@ -314,17 +315,17 @@ describe("prefetchDashboard()", () => {
     prefetchDashboard();
     await flushPrefetch();
     const urls = fetchMock.mock.calls.map(([url]) => String(url));
-    expect(urls).toContain("/api/v1/analytics/overview?days=30&timezone=Asia%2FDubai");
-    expect(urls.some((u) => u.includes("Asia%2FRiyadh"))).toBe(false);
+    expect(urls).toContain("/api/v1/analytics/overview?days=30");
+    expect(urls.some((u) => u.includes("timezone="))).toBe(false);
   });
 
-  it("falls back to Africa/Cairo when no country is stored", async () => {
+  it("needs no stored country to warm the overview", async () => {
     const fetchMock = vi.fn(async () => json(200, {}));
     vi.stubGlobal("fetch", fetchMock);
     const { prefetchDashboard } = await load();
     prefetchDashboard();
     await flushPrefetch();
     const urls = fetchMock.mock.calls.map(([url]) => String(url));
-    expect(urls).toContain("/api/v1/analytics/overview?days=30&timezone=Africa%2FCairo");
+    expect(urls).toContain("/api/v1/analytics/overview?days=30");
   });
 });

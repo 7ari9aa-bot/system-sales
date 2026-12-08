@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { apiCached, isWorkspaceUnavailableError, peekCache } from "@/lib/api";
-import { setRegionalConfig, useRegional } from "@/lib/regional";
-
-function overviewPath(timezone) {
-  const params = new URLSearchParams({ days: "30", timezone });
-  return `/analytics/overview?${params.toString()}`;
-}
+import { OVERVIEW_PATH, apiCached, isWorkspaceUnavailableError, peekCache } from "@/lib/api";
+import { setRegionalConfig } from "@/lib/regional";
 
 /** نافذة سابقة بنفس الطول، محسوبة من `since`/`until` اللي رجّعهم السيرفر نفسه —
  *  فالمقارنة بتبقى بين نافذتين متطابقتي الطول ومن نفس المرجع الزمني، مش تقدير
@@ -56,9 +51,10 @@ export default function useSalesStats() {
   // cleared the stored scope; the dashboard must show ONE picker state for
   // this, never the raw 403 on every card — see WorkspaceUnavailableNotice.
   const [workspaceUnavailable, setWorkspaceUnavailable] = useState(false);
-  const { country } = useRegional();
-  const timezone = dash?.orders?.timezone || country.timezone;
-  const path = useMemo(() => overviewPath(timezone), [timezone]);
+  // One stable overview path (see OVERVIEW_PATH in lib/api.js): the server
+  // buckets days in the tenant's own zone, so there is no client-side zone
+  // to guess — and no second overview request when the dashboard arrives.
+  const path = OVERVIEW_PATH;
   const overview = overviewState.path === path ? overviewState.data : null;
   const overviewError = overviewFailure.path === path ? overviewFailure.error : "";
   const currency = overview?.currency || dash?.orders?.currency;

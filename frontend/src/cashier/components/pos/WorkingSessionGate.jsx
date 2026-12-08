@@ -170,10 +170,30 @@ export function StartDay({ register, onStart, pending, error }) {
  * an open drawer (Square/Shopify POS show sales history and reports the same way, with no
  * register open); only the write actions on that screen stay closed until the day starts.
  */
+/**
+ * Which face the gate shows for a working-session query. Pure, so it can be
+ * tested without a screen.
+ *
+ * A BLOCKING answer (needs_setup, needs_opening, choose, forbidden, error)
+ * is an assertion about the till, so it is only shown once settled: with a
+ * cached answer whose refetch is in flight, isLoading is already false, and
+ * asserting the stale state flashed "لم يتم تجهيز الكاشير بعد" on a till
+ * whose day had started (UX pass Part 2, finding 11). An OPEN till is the
+ * opposite: it stays usable through a background refetch instead of
+ * blanking mid-sale.
+ */
+export function gateView(till) {
+  const status = till?.data?.status;
+  if (till?.isLoading) return "loading";
+  if (!status) return till?.isFetching ? "loading" : "error";
+  if (status !== "open" && till?.isFetching) return "loading";
+  return status;
+}
+
 export default function WorkingSessionGate({ children, allowReadOnly = false }) {
   const [registerId, setRegisterId] = useState(readPickedRegister);
   const till = useWorkingSession({ registerId });
-  if (till.isLoading) {
+  if (gateView(till) === "loading") {
     return <PageSkeleton label="جارٍ قراءة حالة الوردية…" rows={3} testId="working-session-gate-loading" />;
   }
   const state = till.data ?? { status: "error", message: till.error?.message };

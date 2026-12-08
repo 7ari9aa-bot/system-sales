@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { Sparkles, ChevronDown } from "lucide-react";
-import { formatCurrency } from "@/lib/regional";
+import { formatCount, formatCurrency } from "@/lib/regional";
 import { cn } from "@/lib/utils";
 import useUsageSummary from "@/hooks/useUsageSummary";
 import { useT } from "@/lib/i18n";
@@ -51,7 +51,7 @@ export default function TokenIndicator() {
           <div className="flex items-center justify-between text-[12px]">
             <span className="text-muted-foreground">{t("ai.usage.used")}</span>
             <span className="tabular-nums font-medium bdi">
-              {tokens == null ? "—" : tokens.toLocaleString()}
+              {tokens == null ? "—" : formatCount(tokens)}
             </span>
           </div>
           <div className="mt-3 pt-2 border-t border-border flex items-center justify-between text-[11.5px] text-muted-foreground">

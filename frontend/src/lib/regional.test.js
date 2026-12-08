@@ -11,7 +11,7 @@
 //   UI language (Arabic month names under an Arabic UI, English under
 //   an English one).
 import { describe, expect, it, afterEach } from "vitest";
-import { formatCurrency, formatDate } from "./regional";
+import { formatCount, formatCurrency, formatDate, formatPercent } from "./regional";
 
 describe("formatCurrency separates code and amount with a plain space", () => {
   it("formats zero as EGP 0 with a regular space", () => {
@@ -85,5 +85,25 @@ describe("formatDate follows the UI language", () => {
     const out = formatDate(new Date(2026, 11, 6));
     expect(out).toContain("Dec");
     expect(out).not.toContain("ديسمبر");
+  });
+});
+
+// UX pass Part 2, finding 14 (uncovered surface): dashboard counts used
+// `n.toLocaleString()` with no locale, so an Arabic browser rendered
+// Arabic-Indic digits (٢٠٢٦) inside the LTR shell's plaintext runs, where
+// they read reversed (٦٢٠٢); percents written as `${n}%` inside Arabic text
+// read "%35". The rest of the app pins Latin digits (ar-EG-u-nu-latn,
+// cashier fmtInt); counts/percents get the same shared treatment, with the
+// percent token bidi-isolated like the pricing fix (signup round A).
+describe("formatCount / formatPercent: Latin digits, isolated percent", () => {
+  it("counts use Latin digits with grouping, whatever the browser locale", () => {
+    expect(formatCount(2026)).toBe("2,026");
+    expect(formatCount(0)).toBe("0");
+    expect(formatCount(1500)).toBe("1,500");
+  });
+
+  it("a percent is one bidi-isolated LTR token, so Arabic text cannot flip it", () => {
+    expect(formatPercent(35)).toBe("\u206635%\u2069");
+    expect(formatPercent(24.5)).toBe("\u206624.5%\u2069");
   });
 });

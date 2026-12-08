@@ -190,6 +190,27 @@ export function formatNumber(n) {
   return new Intl.NumberFormat(activeLocale).format(n);
 }
 
+/**
+ * A plain count (orders, customers, tokens) in Latin digits with grouping.
+ * `n.toLocaleString()` with no locale follows the BROWSER: an Arabic browser
+ * renders Arabic-Indic digits (٢٠٢٦), which inside the LTR shell's plaintext
+ * text runs read reversed (٦٢٠٢) — UX pass Part 2, finding 14. The rest of
+ * the app already pins Latin digits (ar-EG-u-nu-latn dates, cashier fmtInt);
+ * counts follow the same rule here, in the one shared place.
+ */
+export function formatCount(n) {
+  return new Intl.NumberFormat("en-US").format(Number(n) || 0);
+}
+
+/**
+ * A percent as one bidi-isolated LTR token ("35%"): written bare inside
+ * Arabic text, the % and digits reorder and read "%35". The isolate
+ * (LRI…PDI) is the same treatment the pricing fix gave market prices.
+ */
+export function formatPercent(n) {
+  return `\u2066${Number(n) || 0}%\u2069`;
+}
+
 // Dates follow the UI language, not the country profile: every country
 // profile pins dateLocale to en-GB, so an Arabic UI got "6 Dec 2026".
 // The provider keeps data-lang on <html>; without a document (tests,

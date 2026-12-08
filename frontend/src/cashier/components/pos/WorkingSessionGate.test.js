@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { cn } from "@/cashier/lib/utils";
 import { buttonVariants } from "@/cashier/components/ui/button";
-import { gateMessage, setupAction, startButtonLook, startDayParts, tillLabel } from "./WorkingSessionGate";
+import { gateMessage, gateView, setupAction, startButtonLook, startDayParts, tillLabel } from "./WorkingSessionGate";
 
 describe("gateMessage", () => {
   it.each([
@@ -215,5 +215,39 @@ describe("the start button stylesheet", () => {
     expect(block).toContain("background-color: hsl(var(--primary))");
     expect(block).toContain("border: 2px solid hsl(var(--primary))");
     expect(block).toContain("min-height: 44px");
+  });
+});
+
+// UX pass Part 2, finding 11: the POS flashed "لم يتم تجهيز الكاشير بعد"
+// even though the day had started. The working-session query caches for 60s;
+// on arrival with a cached blocking answer (needs_setup / needs_opening)
+// whose refetch is in flight, isLoading is false, so the gate asserted the
+// stale state until the refetch landed. Blocking assertions must wait for
+// the authoritative answer; an open till stays usable during a refetch.
+describe("gateView: a stale blocking answer never flashes while it is being re-read", () => {
+  it("first load is loading", () => {
+    expect(gateView({ isLoading: true, isFetching: true, data: undefined })).toBe("loading");
+  });
+
+  it.each(["needs_setup", "needs_opening", "choose", "forbidden", "unauthorized", "error"])(
+    "cached %s + refetch in flight is loading, not the assertion",
+    (status) => {
+      expect(gateView({ isLoading: false, isFetching: true, data: { status } })).toBe("loading");
+    },
+  );
+
+  it.each(["needs_setup", "needs_opening", "choose", "forbidden", "error"])(
+    "settled %s is shown as itself",
+    (status) => {
+      expect(gateView({ isLoading: false, isFetching: false, data: { status } })).toBe(status);
+    },
+  );
+
+  it("an open till stays open during a background refetch (no blanking the till)", () => {
+    expect(gateView({ isLoading: false, isFetching: true, data: { status: "open" } })).toBe("open");
+  });
+
+  it("no data and no fetch is an error, never a silent setup claim", () => {
+    expect(gateView({ isLoading: false, isFetching: false, data: undefined, error: new Error("down") })).toBe("error");
   });
 });

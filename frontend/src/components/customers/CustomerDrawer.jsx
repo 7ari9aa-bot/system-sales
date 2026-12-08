@@ -65,7 +65,7 @@ function formatDate(value, lang = "ar") {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString(lang === "ar" ? "ar-EG" : "en-US", {
+  return date.toLocaleString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-US", {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -486,7 +486,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                       <span>{isAr ? "تاريخ التسجيل" : "Customer Since"}</span>
                     </span>
                     <span className="text-[13px] font-semibold text-foreground">
-                      {profile.created_at ? new Date(profile.created_at).toLocaleDateString(isAr ? "ar-EG" : "en-US", { month: "short", year: "numeric" }) : "—"}
+                      {profile.created_at ? new Date(profile.created_at).toLocaleDateString(isAr ? "ar-EG-u-nu-latn" : "en-US", { month: "short", year: "numeric" }) : "—"}
                     </span>
                   </div>
 

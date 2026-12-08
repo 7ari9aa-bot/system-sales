@@ -1,7 +1,7 @@
 import React from "react";
 import { DollarSign, ShoppingBag, Sparkles, TrendingUp, Users } from "lucide-react";
 import { KpiCard, KpiSkeleton } from "@/components/dashboard/ui";
-import { formatCurrency } from "@/lib/dashboardData";
+import { formatCount, formatCurrency } from "@/lib/dashboardData";
 import { useT } from "@/lib/i18n";
 import useSalesStats from "@/hooks/useSalesStats";
 import useUsageSummary from "@/hooks/useUsageSummary";
@@ -53,20 +53,20 @@ export default function BusinessPulse() {
       />
       <KpiCard
         label={t("home.orders")}
-        value={orders == null ? "—" : orders.toLocaleString()}
+        value={orders == null ? "—" : formatCount(orders)}
         delta={live.ordersDelta}
         to="/cashier/pos"
         accent={{ icon: <ShoppingBag />, bg: "bg-accent/10", color: "text-accent" }}
       />
       <KpiCard
         label={t("home.customers")}
-        value={customers == null ? "—" : customers.toLocaleString()}
+        value={customers == null ? "—" : formatCount(customers)}
         to="/customers"
         accent={{ icon: <Users />, bg: "bg-chart-4/10", color: "text-chart-4" }}
       />
       <KpiCard
         label={t("home.aiOrders")}
-        value={aiOrders == null ? "—" : aiOrders.toLocaleString()}
+        value={aiOrders == null ? "—" : formatCount(aiOrders)}
         sub={aiOrders == null ? undefined : t("home.aiOrdersHint")}
         to="/sales-assistant"
         accent={{ icon: <Sparkles />, bg: "bg-chart-3/15", color: "text-chart-3" }}

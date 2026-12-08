@@ -90,7 +90,7 @@ export default function ApparelNeedsAttention() {
       title={isRtl ? "ما يحتاج انتباه في متجر الملابس" : "Apparel Store Action Items"}
       testid="apparel-needs-attention"
     >
-      {!live && approvals == null ? (
+      {items.length === 0 && !loadError && (!live || approvals == null) ? (
         <div className="space-y-3 py-2">
           {[0, 1, 2].map((i) => (
             <div key={i} className="flex items-center gap-3.5">
