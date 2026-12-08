@@ -65,3 +65,24 @@ def test_existing_database_url_lines_are_replaced_and_others_kept(tmp_path):
     assert lines["DATABASE_URL"].startswith("postgresql+asyncpg://sales_app:")
     assert lines["OTHER_KEY"] == "keep"
     assert "old-host" not in env.read_text()
+
+
+def test_app_search_path_preserves_split_layout():
+    """Provision must never reset sales_app off the apparel schema.
+
+    The old hardcoded "$user", public, extensions path broke every bare
+    commerce-table name on production if provision was re-run there.
+    """
+    assert (
+        provision._app_search_path({"apparel", "platform", "public", "extensions"})
+        == "apparel, platform, public, extensions"
+    )
+    assert provision._app_search_path({"public", "extensions"}) == "public, extensions"
+    assert provision._app_search_path({"public"}) == "public"
+    assert provision._app_search_path(set()) == "public"
+
+
+def test_rls_statements_resolve_live_schema():
+    stmts = provision._rls_statements({"products": "apparel"})
+    assert any("ALTER TABLE apparel.products ENABLE ROW LEVEL SECURITY" in s for s in stmts)
+    assert not any("public.products" in s for s in stmts)

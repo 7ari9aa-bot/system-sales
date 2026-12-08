@@ -52,7 +52,12 @@ async def _register(db: AsyncSession):
 
 async def test_manifest_covers_every_tenant_id_table(db: AsyncSession) -> None:
     """A new tenant_id table must fail this test until added to the manifest."""
-    census = {f"{schema}.{table}" for schema, table in await tenant_scoped_tables(db)}
+    census = {
+        f"{schema}.{table}"
+        for schema, table in await tenant_scoped_tables(db)
+        # Future ai_usage month partitions are covered by the parent entry.
+        if not offboarding._AI_USAGE_PARTITION.match(table)
+    }
     missing = sorted(census - MANIFEST_TABLES)
     assert missing == [], f"tables missing from DELETION_MANIFEST: {missing}"
     # The two non-census entries are the only ones without a tenant_id column.
@@ -66,6 +71,9 @@ async def test_manifest_has_no_duplicates_or_unknown_tables(db: AsyncSession) ->
     existing = {f"{schema}.{table}" for schema, table in await tenant_scoped_tables(db)} | {
         "public.outbox_events",
         "public.tenants",
+        # Production-only tenant tables: in the manifest so production
+        # offboarding deletes them, absent from a fresh database.
+        *(f"public.{name}" for name in offboarding.PRODUCTION_ONLY_TABLES),
     }
     unknown = sorted(set(qualified) - existing)
     assert unknown == [], f"manifest entries with no such table: {unknown}"
@@ -99,7 +107,10 @@ async def test_manifest_order_matches_the_live_fk_graph(db: AsyncSession) -> Non
         if table not in offboarding._SKIPPED_TABLES
     }
     manifest_ordered = {
-        qualified for qualified, handling in DELETION_MANIFEST if handling in ORDERED_HANDLINGS
+        qualified
+        for qualified, handling in DELETION_MANIFEST
+        if handling in ORDERED_HANDLINGS
+        and qualified.split(".", 1)[1] not in offboarding.PRODUCTION_ONLY_TABLES
     }
     assert manifest_ordered == live_with_guarded
     live_delete = {
@@ -108,7 +119,10 @@ async def test_manifest_order_matches_the_live_fk_graph(db: AsyncSession) -> Non
         if table not in offboarding._GUARDED_TABLES and table not in offboarding._SKIPPED_TABLES
     }
     assert {
-        qualified for qualified, handling in DELETION_MANIFEST if handling == "delete"
+        qualified
+        for qualified, handling in DELETION_MANIFEST
+        if handling == "delete"
+        and qualified.split(".", 1)[1] not in offboarding.PRODUCTION_ONLY_TABLES
     } == live_delete
 
 
@@ -258,3 +272,34 @@ async def test_delete_tenant_refuses_when_the_manifest_is_incomplete(
     )
     with pytest.raises(RuntimeError, match="webhook_events"):
         await delete_tenant(db, tenant.id)
+
+
+def test_production_only_tables_are_in_manifest_as_delete() -> None:
+    """Prod-only tenant tables must be deleted where they exist (2026-12-08 census)."""
+    handling = {q.split(".", 1)[1]: h for q, h in DELETION_MANIFEST}
+    for name in offboarding.PRODUCTION_ONLY_TABLES:
+        assert handling.get(name) == "delete", name
+    # Repo-owned tables that were missing from the manifest entirely.
+    assert handling.get("manager_pins") == "delete"
+    assert handling.get("size_charts") == "delete"
+
+
+def test_grant_hardened_tables_are_guarded_not_generic_delete() -> None:
+    """DELETE is revoked from sales_app on these eight (prod census 2026-12-08).
+
+    A generic DELETE dies on privilege even for zero rows, so they must
+    route through the SECURITY DEFINER guarded function (fe2026120801).
+    """
+    handling = {q.split(".", 1)[1]: h for q, h in DELETION_MANIFEST}
+    for name in (
+        "order_status_history",
+        "purchase_order_lines",
+        "stocktake_lines",
+        "stocktakes",
+        "supplier_payments",
+        "supplier_return_lines",
+        "variant_cost_history",
+        "variant_stock_settings",
+    ):
+        assert handling.get(name) == "guarded", name
+        assert name in offboarding._GUARDED_TABLES, name

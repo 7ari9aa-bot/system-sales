@@ -74,7 +74,56 @@ def _tenant_tables() -> list[str]:
     return names
 
 
-def _rls_statements() -> list[str]:
+#: Schemas the runtime role resolves bare names through, in order.
+#: Production is split (commerce in ``apparel``, owner-console in
+#: ``platform``, identity in ``public`` — census 2026-12-06/08); a fresh
+#: database has only ``public``. ``extensions`` trails for pgvector on
+#: Supabase and shadows nothing (types/operators only).
+_APP_SCHEMA_ORDER = ("apparel", "platform", "public", "extensions")
+
+
+def _app_search_path(existing: set[str]) -> str:
+    """search_path for sales_app given the schemas that actually exist.
+
+    The old hardcoded ``"$user", public, extensions`` was a landmine:
+    re-running provision against production reset the role's path and
+    every bare commerce-table name stopped resolving to ``apparel``.
+    """
+    parts = [s for s in _APP_SCHEMA_ORDER if s in existing]
+    if "public" not in parts:
+        parts.append("public")
+    return ", ".join(parts)
+
+
+async def _live_layout(conn: asyncpg.Connection) -> tuple[set[str], dict[str, str]]:
+    """(existing schemas, table -> live schema) for the split layout."""
+    schemas = {
+        row["nspname"]
+        for row in await conn.fetch(
+            "SELECT nspname FROM pg_namespace WHERE nspname = ANY($1::text[])",
+            list(_APP_SCHEMA_ORDER),
+        )
+    }
+    table_schema: dict[str, str] = {}
+    for row in await conn.fetch(
+        "SELECT table_schema, table_name FROM information_schema.tables "
+        "WHERE table_schema IN ('apparel', 'public') AND table_type = 'BASE TABLE'"
+    ):
+        name = row["table_name"]
+        # apparel wins a duplicate name: it is first in the search_path.
+        if name not in table_schema or row["table_schema"] == "apparel":
+            table_schema[name] = row["table_schema"]
+    return schemas, table_schema
+
+
+def _rls_statements(schema_map: dict[str, str] | None = None) -> list[str]:
+    # Tenant tables live in apparel on production, public on a fresh
+    # database. Qualifying every statement public.<table> crashed a
+    # production provision run mid-way — after setup_app_role had already
+    # reset the role — so resolve each table's live schema instead.
+    def q(name: str) -> str:
+        return f"{(schema_map or {}).get(name, 'public')}.{name}"
+
     stmts: list[str] = []
     guard = f"NULLIF(current_setting('{GUC}', true), '')::uuid"
     # The workspaces policy calls _workspace_is_member, so the helper must
@@ -122,16 +171,16 @@ def _rls_statements() -> list[str]:
     stmts.append("GRANT EXECUTE ON FUNCTION public._workspace_is_owner(uuid, uuid) TO sales_app;")
 
     for name in _tenant_tables():
-        stmts.append(f"ALTER TABLE public.{name} ENABLE ROW LEVEL SECURITY;")
+        stmts.append(f"ALTER TABLE {q(name)} ENABLE ROW LEVEL SECURITY;")
         if name not in FORCE_EXEMPT:
-            stmts.append(f"ALTER TABLE public.{name} FORCE ROW LEVEL SECURITY;")
-        stmts.append(f"DROP POLICY IF EXISTS tenant_isolation ON public.{name};")
+            stmts.append(f"ALTER TABLE {q(name)} FORCE ROW LEVEL SECURITY;")
+        stmts.append(f"DROP POLICY IF EXISTS tenant_isolation ON {q(name)};")
         if name == "tenant_users":
             # Membership discovery at login: a user may see/claim their own
             # rows via app.user_id before any tenant context exists.
             user_guard = f"NULLIF(current_setting('{USER_GUC}', true), '')::uuid"
             stmts.append(
-                f"CREATE POLICY tenant_isolation ON public.{name} "
+                f"CREATE POLICY tenant_isolation ON {q(name)} "
                 f"USING (tenant_id = {guard} OR user_id = {user_guard}) "
                 f"WITH CHECK (tenant_id = {guard} OR user_id = {user_guard});"
             )
@@ -151,7 +200,7 @@ def _rls_statements() -> list[str]:
             owns_tenant = f"SELECT workspace_id FROM public.tenants WHERE id = {guard}"
             if name == "workspaces":
                 stmts.append(
-                    f"CREATE POLICY tenant_isolation ON public.{name} "
+                    f"CREATE POLICY tenant_isolation ON {q(name)} "
                     f"USING (tenant_id = {guard} "
                     f"OR (tenant_id IS NULL AND owner_user_id = {user_guard}) "
                     f"OR (tenant_id IS NULL "
@@ -161,7 +210,7 @@ def _rls_statements() -> list[str]:
                 )
             else:
                 stmts.append(
-                    f"CREATE POLICY tenant_isolation ON public.{name} "
+                    f"CREATE POLICY tenant_isolation ON {q(name)} "
                     f"USING (tenant_id = {guard} "
                     # fe2026120315: a user reads their OWN grant rows even
                     # before any tenant GUC is bound — login, tenant switching
@@ -208,19 +257,19 @@ def _rls_statements() -> list[str]:
                 )
         else:
             stmts.append(
-                f"CREATE POLICY tenant_isolation ON public.{name} "
+                f"CREATE POLICY tenant_isolation ON {q(name)} "
                 f"USING (tenant_id = {guard}) WITH CHECK (tenant_id = {guard});"
             )
 
     for name, (parent, fk_col) in ASSOCIATION_VIA.items():
-        stmts.append(f"ALTER TABLE public.{name} ENABLE ROW LEVEL SECURITY;")
-        stmts.append(f"ALTER TABLE public.{name} FORCE ROW LEVEL SECURITY;")
-        stmts.append(f"DROP POLICY IF EXISTS tenant_isolation ON public.{name};")
+        stmts.append(f"ALTER TABLE {q(name)} ENABLE ROW LEVEL SECURITY;")
+        stmts.append(f"ALTER TABLE {q(name)} FORCE ROW LEVEL SECURITY;")
+        stmts.append(f"DROP POLICY IF EXISTS tenant_isolation ON {q(name)};")
         stmts.append(
-            f"CREATE POLICY tenant_isolation ON public.{name} "
-            f"USING (EXISTS (SELECT 1 FROM public.{parent} p WHERE p.id = {name}.{fk_col} "
+            f"CREATE POLICY tenant_isolation ON {q(name)} "
+            f"USING (EXISTS (SELECT 1 FROM {q(parent)} p WHERE p.id = {name}.{fk_col} "
             f"AND p.tenant_id = {guard})) "
-            f"WITH CHECK (EXISTS (SELECT 1 FROM public.{parent} p WHERE p.id = {name}.{fk_col} "
+            f"WITH CHECK (EXISTS (SELECT 1 FROM {q(parent)} p WHERE p.id = {name}.{fk_col} "
             f"AND p.tenant_id = {guard}));"
         )
 
@@ -239,11 +288,11 @@ def _rls_statements() -> list[str]:
         ula_user_guard = f"NULLIF(current_setting('{USER_GUC}', true), '')::uuid"
         ula_self = f"user_id = {ula_user_guard}"
         ula_tenancy = f"public._location_tenant_allowed({ula_user_guard}, {ula}.location_id)"
-        stmts.append(f"ALTER TABLE public.{ula} ENABLE ROW LEVEL SECURITY;")
-        stmts.append(f"ALTER TABLE public.{ula} FORCE ROW LEVEL SECURITY;")
-        stmts.append(f"DROP POLICY IF EXISTS location_access ON public.{ula};")
+        stmts.append(f"ALTER TABLE {q(ula)} ENABLE ROW LEVEL SECURITY;")
+        stmts.append(f"ALTER TABLE {q(ula)} FORCE ROW LEVEL SECURITY;")
+        stmts.append(f"DROP POLICY IF EXISTS location_access ON {q(ula)};")
         stmts.append(
-            f"CREATE POLICY location_access ON public.{ula} "
+            f"CREATE POLICY location_access ON {q(ula)} "
             f"USING ({ula_self} OR {ula_tenancy}) "
             f"WITH CHECK (({ula_self} AND {ula_tenancy}) OR {ula_tenancy});"
         )
@@ -256,18 +305,18 @@ def _rls_statements() -> list[str]:
     for audit, force in (("audit_logs", True), ("security_events", True)):
         if audit not in Base.metadata.tables:
             continue
-        stmts.append(f"ALTER TABLE public.{audit} ENABLE ROW LEVEL SECURITY;")
+        stmts.append(f"ALTER TABLE {q(audit)} ENABLE ROW LEVEL SECURITY;")
         if force:
-            stmts.append(f"ALTER TABLE public.{audit} FORCE ROW LEVEL SECURITY;")
+            stmts.append(f"ALTER TABLE {q(audit)} FORCE ROW LEVEL SECURITY;")
         for policy in (
             "tenant_isolation",
             f"{audit}_insert",
             f"{audit}_tenant_read",
             f"{audit}_system_read",
         ):
-            stmts.append(f"DROP POLICY IF EXISTS {policy} ON public.{audit};")
+            stmts.append(f"DROP POLICY IF EXISTS {policy} ON {q(audit)};")
         stmts.append(
-            f"CREATE POLICY {audit}_insert ON public.{audit} FOR INSERT "
+            f"CREATE POLICY {audit}_insert ON {q(audit)} FOR INSERT "
             f"WITH CHECK (tenant_id IS NULL OR tenant_id = {guard}"
             # Round 5, Tests-M2: a DB-verified platform admin may write
             # audit rows for ANY tenant. transition() writes its audit
@@ -280,11 +329,11 @@ def _rls_statements() -> list[str]:
             f"{' OR ' + admin_guard if audit == 'audit_logs' else ''});"
         )
         stmts.append(
-            f"CREATE POLICY {audit}_tenant_read ON public.{audit} FOR SELECT "
+            f"CREATE POLICY {audit}_tenant_read ON {q(audit)} FOR SELECT "
             f"USING (tenant_id = {guard});"
         )
         stmts.append(
-            f"CREATE POLICY {audit}_system_read ON public.{audit} FOR SELECT "
+            f"CREATE POLICY {audit}_system_read ON {q(audit)} FOR SELECT "
             f"USING (tenant_id IS NULL AND {admin_guard});"
         )
 
@@ -298,11 +347,11 @@ def _rls_statements() -> list[str]:
         if ws_table not in Base.metadata.tables:
             continue
         ws_visible = f"workspace_id IN (SELECT workspace_id FROM public.tenants WHERE id = {guard})"
-        stmts.append(f"ALTER TABLE public.{ws_table} ENABLE ROW LEVEL SECURITY;")
-        stmts.append(f"ALTER TABLE public.{ws_table} FORCE ROW LEVEL SECURITY;")
-        stmts.append(f"DROP POLICY IF EXISTS tenant_isolation ON public.{ws_table};")
+        stmts.append(f"ALTER TABLE {q(ws_table)} ENABLE ROW LEVEL SECURITY;")
+        stmts.append(f"ALTER TABLE {q(ws_table)} FORCE ROW LEVEL SECURITY;")
+        stmts.append(f"DROP POLICY IF EXISTS tenant_isolation ON {q(ws_table)};")
         stmts.append(
-            f"CREATE POLICY tenant_isolation ON public.{ws_table} "
+            f"CREATE POLICY tenant_isolation ON {q(ws_table)} "
             f"USING ({ws_visible}) WITH CHECK ({ws_visible});"
         )
     return stmts
@@ -838,22 +887,23 @@ async def setup_app_role(conn: asyncpg.Connection, password: str) -> None:
     # ALTER ROLE is a utility statement — no bind params; quote defensively.
     safe_password = password.replace("'", "''")
     await conn.execute(f"ALTER ROLE sales_app LOGIN PASSWORD '{safe_password}'")
-    # The runtime role's search_path MUST include the extensions schema: on
-    # Supabase, pgvector lives there, and the memory/knowledge cosine queries
-    # fail to resolve `extensions.vector <=> unknown` without it — aborting
-    # the whole worker transaction (the Oct-19 telegram silence).
-    await conn.execute('ALTER ROLE sales_app SET search_path = "$user", public, extensions')
+    # The runtime role's search_path MUST match the live layout: on
+    # production commerce tables live in apparel (platform second, public
+    # last), and the old hardcoded "$user", public, extensions reset
+    # would stop every bare commerce name resolving — the provision
+    # landmine. extensions trails when it exists: on Supabase pgvector
+    # lives there, and the memory/knowledge cosine queries fail to
+    # resolve `extensions.vector <=> unknown` without it (the Oct-19
+    # telegram silence).
+    existing_schemas, table_schema = await _live_layout(conn)
+    await conn.execute(
+        f"ALTER ROLE sales_app SET search_path = {_app_search_path(existing_schemas)}"
+    )
     grants = [
         "GRANT USAGE ON SCHEMA public TO sales_app",
         (
             "DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'extensions') "
             "THEN GRANT USAGE ON SCHEMA extensions TO sales_app; END IF; END $$;"
-        ),
-        (
-            "DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sales_app') AND "
-            "EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'extensions') THEN "
-            'ALTER ROLE sales_app SET search_path = "$user", public, extensions; '
-            "END IF; END $$;"
         ),
         "GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO sales_app",
         "GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO sales_app",
@@ -862,12 +912,52 @@ async def setup_app_role(conn: asyncpg.Connection, password: str) -> None:
         "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public "
         "GRANT ALL ON SEQUENCES TO sales_app",
     ]
+    if "apparel" in existing_schemas:
+        # Split layout: the app reads/writes apparel commerce tables.
+        # platform is deliberately NOT granted — owner-console only.
+        grants += [
+            "GRANT USAGE ON SCHEMA apparel TO sales_app",
+            "GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA apparel TO sales_app",
+            "GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA apparel TO sales_app",
+            "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA apparel "
+            "GRANT ALL ON TABLES TO sales_app",
+            "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA apparel "
+            "GRANT ALL ON SEQUENCES TO sales_app",
+        ]
     for stmt in grants:
         await conn.execute(stmt)
     # ...and the blanket "ALL PRIVILEGES" it just handed out includes TRUNCATE,
     # which is the statement the §53–54 snapshot rules cannot allow. Re-freeze
     # after the grant — the order is the whole point; see PRIVILEGE_REFREEZE.
-    for stmt in PRIVILEGE_REFREEZE:
+    refreeze = [
+        # Resolve public.<table> to the table's live schema: on production
+        # inventory_movements/invoices live in apparel, so the public.
+        # spelling was skipped as "not migrated yet" and the blanket
+        # grant above silently re-opened them.
+        stmt.replace(f"public.{name}", f"{schema}.{name}")
+        if (name := next((n for n, s in table_schema.items() if f"public.{n}" in stmt), None))
+        and (schema := table_schema[name]) != "public"
+        else stmt
+        for stmt in PRIVILEGE_REFREEZE
+    ]
+    if "apparel" in existing_schemas:
+        refreeze += [
+            "REVOKE TRUNCATE, REFERENCES, TRIGGER, MAINTAIN "
+            "ON ALL TABLES IN SCHEMA apparel FROM sales_app",
+            # fe2026120801 grant hardening, re-frozen after the blanket
+            # apparel grant for the same reason as PRIVILEGE_REFREEZE.
+            "REVOKE UPDATE, DELETE ON apparel.order_status_history FROM sales_app",
+            "REVOKE DELETE ON apparel.purchase_order_lines FROM sales_app",
+            "REVOKE DELETE ON apparel.stocktake_lines FROM sales_app",
+            "REVOKE DELETE ON apparel.stocktakes FROM sales_app",
+            "REVOKE UPDATE, DELETE ON apparel.supplier_payments FROM sales_app",
+            "REVOKE UPDATE, DELETE ON apparel.supplier_return_lines FROM sales_app",
+            "REVOKE UPDATE, DELETE ON apparel.variant_cost_history FROM sales_app",
+            "REVOKE DELETE ON apparel.variant_stock_settings FROM sales_app",
+            "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA apparel "
+            "REVOKE TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON TABLES FROM sales_app",
+        ]
+    for stmt in refreeze:
         try:
             await conn.execute(stmt)
         except asyncpg.exceptions.UndefinedTableError:
@@ -1080,7 +1170,8 @@ async def main() -> None:
         # revoke fails with "permission denied for table permissions"
         # even when the whole script runs as postgres.
         await seed(conn)
-        statements = _rls_statements()
+        _schemas, _table_schema = await _live_layout(conn)
+        statements = _rls_statements(_table_schema)
         for stmt in statements:
             await conn.execute(stmt)
         print(f"RLS applied: {len(statements)} statements")
