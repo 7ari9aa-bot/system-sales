@@ -1158,11 +1158,13 @@ async def _lease_heartbeat(session_id: uuid.UUID) -> str:
 
 
 def control_frame(text: str) -> str | None:
-    """The one control the browser may send on the audio socket: "interrupt".
+    """The controls the browser may send on the audio socket.
 
-    Anything else — malformed JSON, an unknown type, a field we do not act on — is
-    ignored rather than guessed at, because a control frame that half-works is
-    worse than one that is dropped.
+    ``interrupt`` (barge-in) and ``visual_context`` (the card on the owner's
+    screen — a deck + item reference, resolved server-side at turn time).
+    Anything else — malformed JSON, an unknown type, a field we do not act
+    on — is ignored rather than guessed at, because a control frame that
+    half-works is worse than one that is dropped.
     """
     try:
         payload = json.loads(text)
@@ -1170,7 +1172,13 @@ def control_frame(text: str) -> str | None:
         return None
     if not isinstance(payload, dict):
         return None
-    return "interrupt" if payload.get("type") == "interrupt" else None
+    if payload.get("type") == "interrupt":
+        return "interrupt"
+    if payload.get("type") == "visual_context":
+        from app.modules.voice.application.visual_context import parse_visual_context_frame
+
+        return "visual_context" if parse_visual_context_frame(text) != "invalid" else None
+    return None
 
 
 def _transcript_sender(websocket: WebSocket):
@@ -1436,6 +1444,16 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
                 # playing immediately; the model still owns its own turn.
                 if control_frame(control) == "interrupt":
                     await call.interrupt()
+                elif control_frame(control) == "visual_context":
+                    # The card the owner is looking at. A reference only —
+                    # facts are resolved at turn time under their permissions.
+                    from app.modules.voice.application.visual_context import (
+                        parse_visual_context_frame,
+                    )
+
+                    ref = parse_visual_context_frame(control)
+                    if ref != "invalid":
+                        call.set_visual_context(ref)
                 continue
             chunk = message.get("bytes")
             if not chunk:

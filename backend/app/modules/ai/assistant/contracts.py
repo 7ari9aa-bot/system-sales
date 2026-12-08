@@ -32,6 +32,11 @@ class AssistantTurnInput:
     #: for the record, never an authority: the thread and the agent come from the
     #: conversation, so a caller cannot name its own brain.
     voice_session_id: uuid.UUID | None = None
+    #: What the owner is looking at right now (visual assistant card), already
+    #: resolved server-side into measured facts. Narrative context for this
+    #: turn only — never stored as a message, never numeric authority beyond
+    #: the facts it carries.
+    visual_context: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

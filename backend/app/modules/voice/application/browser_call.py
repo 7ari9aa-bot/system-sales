@@ -53,14 +53,19 @@ async def build_browser_call(
         raise GptLiveUnavailable("no gateway key is configured for voice")
 
     provider = GptLiveProvider(live_config, transport_factory=transport_factory)
+    # The card on the owner's screen, shared between the loop (which receives
+    # focus frames) and the turn runner (which resolves them into facts).
+    visual: dict = {"ref": None}
     delegations = ClientDelegationService(
-        provider, _turn_runner(session_id, tenant_id, user_id, send_transcript)
+        provider,
+        _turn_runner(session_id, tenant_id, user_id, send_transcript, visual),
     )
     loop = LiveCallLoop(
         provider,
         delegations,
         audio_sink=_sync_sink(send_audio),
         on_partial_transcript=_partial_sender(send_transcript),
+        on_visual_context=lambda ref: visual.update(ref=ref),
     )
     await loop.start(voice_session_id=session_id, config=config or {})
     return loop
@@ -108,7 +113,13 @@ async def _tell(send_transcript: TranscriptSender | None, role: str, text: str) 
         logger.debug("voice.transcript_send_failed role=%s", role, exc_info=True)
 
 
-def _turn_runner(session_id, tenant_id, user_id, send_transcript: TranscriptSender | None = None):
+def _turn_runner(
+    session_id,
+    tenant_id,
+    user_id,
+    send_transcript: TranscriptSender | None = None,
+    visual: dict | None = None,
+):
     """Answer a delegation with the same assistant turn the text route runs.
 
     The caller was resolved once, over HTTP, when the ticket was minted; here that
@@ -148,10 +159,29 @@ def _turn_runner(session_id, tenant_id, user_id, send_transcript: TranscriptSend
                 session_id=session_id,
                 text=transcript,
                 idempotency_key=idempotency_key,
+                visual_ref=(visual or {}).get("ref"),
             )
             await session.commit()
             answer = str(result.content or "")
             await _tell(send_transcript, "assistant", answer)
+            # Reverse direction: when the answer is about exactly one named
+            # product/supplier, focus its card on the owner's screen. Only
+            # when no card is already open — the owner's own focus wins.
+            if send_transcript is not None and (visual or {}).get("ref") is None and answer:
+                from app.modules.voice.application.visual_context import find_visual_focus
+
+                focus = await find_visual_focus(session, tenant_id=tenant_uuid, answer=answer)
+                if focus is not None:
+                    try:
+                        await send_transcript(
+                            {
+                                "type": "visual_focus",
+                                "deck": focus.deck,
+                                "item_id": focus.item_id,
+                            }
+                        )
+                    except Exception:  # noqa: BLE001 — a card never costs the answer
+                        logger.debug("voice.visual_focus_send_failed", exc_info=True)
             return answer
 
     return run

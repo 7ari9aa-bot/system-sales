@@ -333,7 +333,9 @@ def _owner_facing_failure(exc: BaseException) -> ConflictError:
     return ConflictError("assistant turn failed; retry is available")
 
 
-async def run_chat_turn(session, ctx, thread, *, on_delta=None) -> AIChatMessage:
+async def run_chat_turn(
+    session, ctx, thread, *, on_delta=None, visual_context: str | None = None
+) -> AIChatMessage:
     """Execute one assistant turn against the SI agent and persist the answer.
 
     The assistant row is durable (status=generating) before the model call;
@@ -461,6 +463,15 @@ async def run_chat_turn(session, ctx, thread, *, on_delta=None) -> AIChatMessage
     phases["before_model"] = int((time.perf_counter() - _mark) * 1000)
     _mark = time.perf_counter()
     history = await _bounded_history(session, ctx, thread, through_seq=user_row.sequence_no - 1)
+    if visual_context:
+        # The card on the owner's screen, resolved server-side into measured
+        # facts. It rides as the last history line so «اتباع منها قد ايه؟»
+        # resolves to that item, while the stored question stays exactly what
+        # the owner said and the deterministic router still reads it clean.
+        history = [
+            *history,
+            {"role": "user", "content": f"[سياق بصري من الشاشة] {visual_context}"},
+        ]
     phases["history"] = int((time.perf_counter() - _mark) * 1000)
     _mark = time.perf_counter()
     try:
