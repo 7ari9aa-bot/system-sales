@@ -114,31 +114,16 @@ def set_auth_cookies(response: Response, access_token: str, refresh_token: str) 
 def set_oauth_state_cookie(
     response: Response, nonce: str, *, path: str = OAUTH_STATE_COOKIE_PATH, max_age: int = 600
 ) -> None:
-    """The browser-binding half of the OAuth state (see OAUTH_STATE_COOKIE).
+    """The browser-binding half of the OAuth state (app.core.oauth_cookie)."""
+    from app.core.oauth_cookie import set_oauth_state_cookie as _set
 
-    SameSite=Lax, not the session cookies' None: the callback is a
-    top-level GET navigation from Google, which Lax cookies ride, while a
-    cross-site POST or subresource fetch never carries it. Ten minutes —
-    the state's own TTL.
-    """
-    response.set_cookie(
-        OAUTH_STATE_COOKIE,
-        nonce,
-        max_age=max_age,
-        path=path,
-        secure=_secure_flag(),
-        samesite="lax",
-        httponly=True,
-    )
+    _set(response, nonce, path=path, max_age=max_age)
 
 
 def clear_oauth_state_cookie(response: Response, *, path: str = OAUTH_STATE_COOKIE_PATH) -> None:
-    response.delete_cookie(
-        OAUTH_STATE_COOKIE,
-        path=path,
-        secure=_secure_flag(),
-        samesite="lax",
-    )
+    from app.core.oauth_cookie import clear_oauth_state_cookie as _clear
+
+    _clear(response, path=path)
 
 
 def clear_auth_cookies(response: Response) -> None:
@@ -196,6 +181,6 @@ def csrf_satisfied(request: Request, *, cookie_authenticated: bool) -> bool:
 
 def oauth_state_cookie_matches(request: Request, claims: dict) -> bool:
     """True when this browser holds the nonce the signed state carries."""
-    nonce = claims.get("nonce")
-    held = request.cookies.get(OAUTH_STATE_COOKIE)
-    return bool(isinstance(nonce, str) and nonce and held and secrets.compare_digest(held, nonce))
+    from app.core.oauth_cookie import oauth_state_cookie_matches as _matches
+
+    return _matches(request, claims)

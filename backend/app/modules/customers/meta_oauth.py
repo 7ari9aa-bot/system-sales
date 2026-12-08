@@ -253,9 +253,9 @@ async def meta_oauth_start(
         {"tenant_id": str(ctx.tenant_id), "provider": provider, "nonce": nonce},
         ttl_seconds=_META_STATE_TTL_SECONDS,
     )
-    from app.modules.identity import cookies as identity_cookies
+    from app.core import oauth_cookie
 
-    identity_cookies.set_oauth_state_cookie(
+    oauth_cookie.set_oauth_state_cookie(
         response,
         nonce,
         path="/api/v1/integrations/meta/oauth",
@@ -1463,9 +1463,9 @@ async def meta_oauth_callback(
     provider = payload.get("provider")
     if provider not in _OAUTH_PROVIDERS:
         return await _refuse("invalid_provider", "unknown_provider", provider)
-    from app.modules.identity import cookies as identity_cookies
+    from app.core import oauth_cookie
 
-    if not identity_cookies.oauth_state_cookie_matches(request, payload):
+    if not oauth_cookie.oauth_state_cookie_matches(request, payload):
         return await _refuse("invalid_state", "browser_binding_mismatch", provider)
 
     if provider == _INSTAGRAM_LOGIN_PROVIDER:
