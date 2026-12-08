@@ -234,6 +234,10 @@ export default function VoiceProvider({ children }) {
   // The idle circle is dismissible (HAMED 2026-12-07): hidden for this
   // browser session once the owner taps its ×.
   const [circleDismissed, setCircleDismissed] = React.useState(() => readCircleDismissed());
+  // Visual assistant: the server can ask the screen to show an item
+  // ({deck, itemId, nonce} — nonce so the same item can be asked twice).
+  const [visualFocusRequest, setVisualFocusRequest] = React.useState(null);
+  const visualNonceRef = React.useRef(0);
 
   const threadIdRef = React.useRef(undefined);
   const hooksRef = React.useRef({ onCallEnd: null, onThread: null });
@@ -292,6 +296,12 @@ export default function VoiceProvider({ children }) {
             setTranscript((current) => appendLiveLine(current, line));
             setInterrupted((current) => afterInterrupt(current, interruptEventForLine(line)));
           },
+          onVisualFocusRequest: ({ deck, itemId }) => {
+            visualNonceRef.current += 1;
+            setVisualFocusRequest({ deck, itemId: itemId ?? null, nonce: visualNonceRef.current });
+            // Showing is the point: expand so the owner actually sees it.
+            setExpanded(true);
+          },
           onNeedsGesture: () => setMicPrompt(true),
           onMicError: ({ code }) => {
             setMicPrompt(false);
@@ -337,6 +347,7 @@ export default function VoiceProvider({ children }) {
         // The transcript stays: the call's lines are part of the thread now, and
         // the chat re-fetch after the call is what makes them durable.
         setExpanded(false);
+        setVisualFocusRequest(null);
         setMicPrompt(false);
         setMicError("");
         setAudioNote("");
@@ -475,6 +486,10 @@ export default function VoiceProvider({ children }) {
     setCircleDismissed(false);
   }, []);
 
+  const sendVisualFocus = React.useCallback((context) => {
+    controllerRef.current?.sendVisualContext?.(context ?? null);
+  }, []);
+
   const interrupt = React.useCallback(() => {
     controllerRef.current?.interrupt();
     setInterrupted((current) => afterInterrupt(current, INTERRUPT_EVENTS.INTERRUPT));
@@ -588,6 +603,8 @@ export default function VoiceProvider({ children }) {
         onClose={() => setExpanded(false)}
         onEndCall={endCall}
         onInterrupt={interrupt}
+        onVisualFocus={sendVisualFocus}
+        visualFocusRequest={visualFocusRequest}
       />
     </VoiceContext.Provider>
   );

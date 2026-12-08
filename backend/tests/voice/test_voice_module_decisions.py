@@ -49,6 +49,9 @@ LIVE: dict[str, str] = {
         "closes calls that never reached audio, swept by the scheduler worker"
     ),
     "app.modules.voice.application.assistant_turn": "one assistant turn over the voice transport",
+    "app.modules.voice.application.visual_context": (
+        "the card on the owner's screen, resolved into turn facts by assistant_turn"
+    ),
     "app.modules.voice.application.client_delegation": "client-side tool delegation from the loop",
     "app.modules.voice.application.transport": "transport abstraction used by the stream",
     "app.modules.voice.application.voice_profile": "shop persona -> provider session config",
