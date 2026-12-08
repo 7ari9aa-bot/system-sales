@@ -206,17 +206,37 @@ def build_structured_blocks(result) -> list[dict]:
     if result.answer:
         blocks.append({"type": "text", "body": result.answer})
     # Cards only when figures were asked for: a how-to answer must not drag
-    # a KPI card behind it just because a read happened on the way.
+    # a KPI card behind it just because a read happened on the way. When the
+    # agent decided which facts prove this answer (card_facts), only those
+    # card — a stock answer never drags its price card behind it.
     show_cards = getattr(result, "show_kpi_cards", True)
-    for f in _card_facts(result.facts) if show_cards else []:
+    chosen = getattr(result, "card_facts", None)
+    card_source = result.facts if chosen is None else chosen
+    for f in _card_facts(card_source) if show_cards else []:
+        metric = str(f.get("metric", ""))
+        unit = str(f.get("unit", ""))
+        # Money cards say the shop's currency (ج.م), not the internal word
+        # "money" the frontend had to drop; a stock count says pieces.
+        if unit == "money":
+            unit = str(getattr(result, "currency", "") or "EGP")
+        elif unit == "count" and (metric.startswith(("variant_available", "stock_", "inventory_"))):
+            unit = "pieces"
+        # A snapshot (stock on the shelf, a customer's lifetime total) has
+        # no measurement window; the 366-day lookup period stamped on its
+        # fact is provenance, not a period the owner asked about.
+        window = (
+            ""
+            if metric.startswith(("variant_", "stock_", "customer_", "channels_"))
+            else _fact_window(f)
+        )
         blocks.append(
             {
                 "type": "kpi",
-                "metric": f.get("metric", ""),
-                "label": f.get("metric", "").replace("_", " "),
+                "metric": metric,
+                "label": metric.replace("_", " "),
                 "value": str(f.get("value", "")),
-                "unit": str(f.get("unit", "")),
-                "window": _fact_window(f),
+                "unit": unit,
+                "window": window,
             }
         )
     if result.findings and show_cards:

@@ -57,6 +57,10 @@ describe("unitLabel", () => {
   it("keeps a real currency", () => {
     expect(unitLabel("EGP")).toBe("EGP");
     expect(unitLabel(" SAR ")).toBe("SAR");
+    expect(unitLabel("EGP", "ar")).toBe("ج.م");
+    expect(unitLabel("SAR", "ar")).toBe("ر.س");
+    expect(unitLabel("pieces", "ar")).toBe("قطعة");
+    expect(unitLabel("pieces", "en")).toBe("pcs");
   });
   it("turns internal units into the owner's symbols, never pct/ratio/days", () => {
     expect(unitLabel("pct", "ar")).toBe("٪");
@@ -76,9 +80,10 @@ describe("windowLabel", () => {
     expect(windowLabel("46d", tEn)).toBe("46 days");
   });
   it("has its own words for 0 and 1 day", () => {
-    expect(windowLabel("0d", tAr)).toBe("اليوم");
-    expect(windowLabel("1d", tAr)).toBe("يوم واحد");
-    expect(windowLabel("1d", tEn)).toBe("1 day");
+    expect(windowLabel("0d", tAr)).toBe("النهارده");
+    expect(windowLabel("1d", tAr)).toBe("النهارده");
+    expect(windowLabel("1d", tEn)).toBe("Today");
+    expect(windowLabel("366d", tAr)).toBe("آخر سنة");
   });
   it("leaves anything else as it came, and an empty one empty", () => {
     expect(windowLabel("2026-11-01..2026-11-15", tAr)).toBe("2026-11-01..2026-11-15");
