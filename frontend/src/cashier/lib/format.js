@@ -9,13 +9,15 @@ const DEFAULT_CURRENCY = "ج.م";
 let CURRENCY_CODE = "";
 let signCache = { key: "", sign: DEFAULT_CURRENCY };
 
-/** Set the currency every amount is written in, from the shop's ISO code. A code that cannot be read keeps the last good one. */
+/** Set the currency every amount is written in, from the shop's ISO code.
+ *  No currency / an unreadable code goes back to the pound (the old
+ *  sign-based behaviour the currency tests pin). */
 export function setShopCurrency(code) {
-  if (currencyLabel(code)) CURRENCY_CODE = String(code).trim().toUpperCase();
+  CURRENCY_CODE = currencyLabel(code) ? String(code).trim().toUpperCase() : "";
 }
 
 /** The sign amounts are written with right now, in the UI language (round 3:
- *  English mode read ج.م because the sign was frozen at sign-in). Cached per
+ *  English mode read the Arabic sign because the sign was frozen at sign-in). Cached per
  *  code+language so table rows do not rebuild an Intl formatter each. */
 export function currencySign() {
   let lang = typeof document !== "undefined"
