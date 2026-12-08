@@ -29,7 +29,7 @@ export function WeekHoursEditor({ week, onChange, idPrefix }) {
           key={d.key}
           className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2.5 text-[13px] last:border-b-0"
         >
-          <span className="w-16 shrink-0 font-medium">{dayName(d)}</span>
+          <span className="w-[5.75rem] shrink-0 font-medium">{dayName(d)}</span>
           <label className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
             <span className="rs-switch">
               <input
