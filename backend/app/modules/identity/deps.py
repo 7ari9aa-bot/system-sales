@@ -20,6 +20,7 @@ from sqlalchemy import event, select
 from sqlalchemy import text as sa_text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.client_ip import ip_allowed as ip_in_allowlist
 from app.core.db import bind_scope, bind_tenant
 from app.core.errors import (
     AccountInactiveError,
@@ -428,6 +429,32 @@ async def resolve_effective_membership(
     return None, None, False
 
 
+async def actor_may_write_settings(
+    session: AsyncSession, *, user_id: uuid.UUID, tenant_id: uuid.UUID
+) -> bool:
+    """Still-active member holding settings:write in this tenant, NOW.
+
+    For bearer-state callbacks (Meta OAuth): the state was minted to a
+    settings:write holder minutes ago, but a demotion/removal/deactivation
+    in between must stop the connect — the callback re-asks instead of
+    trusting the mint-time check for the state's whole TTL.
+    """
+    await session.execute(
+        sa.text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user_id)}
+    )
+    active = (
+        await session.execute(select(User.is_active).where(User.id == user_id))
+    ).scalar_one_or_none()
+    if not active:
+        return False
+    role_id, _code, is_member = await resolve_effective_membership(
+        session, user_id=user_id, tenant_id=tenant_id
+    )
+    if not is_member or role_id is None:
+        return False
+    return "settings:write" in await _role_permissions(session, role_id)
+
+
 async def tenant_ids_for_user(session: AsyncSession, *, user_id: uuid.UUID) -> list[uuid.UUID]:
     """Every tenant this user can enter.
 
@@ -756,4 +783,6 @@ __all__ = [
     "require_platform_admin",
     "tenant_ids_for_user",
     "NotFoundError",
+    "actor_may_write_settings",
+    "ip_in_allowlist",
 ]

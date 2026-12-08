@@ -30,9 +30,20 @@ TRANSIENT_GRAPH_CODES: frozenset[int] = frozenset(
         613,  # calls to this API have exceeded the rate limit
         80007,  # rate limit (WhatsApp Business management)
         130429,  # WhatsApp Cloud API throughput reached
+        131016,  # WhatsApp service temporarily unavailable
         131056,  # WhatsApp pair rate limit (too many messages to one number)
     }
 )
+
+#: Meta's own "try again" flag on the error object. It outranks our table:
+#: a code we have never seen that Meta calls transient is transient.
+_IS_TRANSIENT = re.compile(r"""['"]is_transient['"]\s*:\s*(?:true|True)""")
+
+#: Our circuit breaker refused BEFORE the provider was called. The message
+#: was never attempted, so it must defer like a rate limit — classifying it
+#: as a definitive refusal failed messages for good during a provider outage
+#: the breaker exists to ride out.
+_CIRCUIT_OPEN = re.compile(r"circuit '[^']+' is open")
 
 # Seconds to wait before attempt 2, 3 and 4. After the last one the message fails for good.
 RETRY_DELAYS_SECONDS: tuple[int, ...] = (60, 300, 1800)
@@ -58,7 +69,17 @@ def graph_error_code(error_text: str | None) -> int | None:
 
 
 def is_transient_refusal(error_text: str | None) -> bool:
-    """True only when the provider refused the send AND its code says to try again later."""
+    """True only when the refusal says to try again later.
+
+    Three signals, in order: our breaker never let the call out (not an
+    attempt at all), Meta flagged the error ``is_transient``, or the code
+    is in the documented-temporary table. A definitive refusal (dead token,
+    closed window, restriction) matches none of them and stays final.
+    """
+    if not error_text:
+        return False
+    if _CIRCUIT_OPEN.search(error_text) or _IS_TRANSIENT.search(error_text):
+        return True
     code = graph_error_code(error_text)
     return code is not None and code in TRANSIENT_GRAPH_CODES
 

@@ -118,9 +118,9 @@ async def test_logout_clears_with_the_same_paths(db, app_sessions_on_test_connec
     email, password = await _register(db, app_sessions_on_test_connection, uuid.uuid4().hex[:8])
     client = _client()
     async with client:
-        await client.post("/api/v1/auth/login", json={"email": email, "password": password})
-        # Cookie-sourced logout owes the double-submit CSRF header.
-        csrf = client.cookies.get(auth_cookies.CSRF_COOKIE)
+        login = await client.post("/api/v1/auth/login", json={"email": email, "password": password})
+        csrf = _set_cookie_for(login, auth_cookies.CSRF_COOKIE).split(";", 1)[0].split("=", 1)[1]
+        # Cookie-sourced logout owes the double-submit header (CSRF).
         logout = await client.post("/api/v1/auth/logout", json={}, headers={"X-CSRF-Token": csrf})
     assert logout.status_code == 204
     access = _set_cookie_for(logout, auth_cookies.ACCESS_COOKIE)
@@ -155,9 +155,8 @@ async def test_refresh_accepts_the_cookie_when_the_body_is_empty(
     email, password = await _register(db, app_sessions_on_test_connection, uuid.uuid4().hex[:8])
     client = _client()
     async with client:
-        await client.post("/api/v1/auth/login", json={"email": email, "password": password})
-        # Cookie-sourced refresh owes the double-submit CSRF header.
-        csrf = client.cookies.get(auth_cookies.CSRF_COOKIE)
+        login = await client.post("/api/v1/auth/login", json={"email": email, "password": password})
+        csrf = _set_cookie_for(login, auth_cookies.CSRF_COOKIE).split(";", 1)[0].split("=", 1)[1]
         refreshed = await client.post(
             "/api/v1/auth/refresh", json={}, headers={"X-CSRF-Token": csrf}
         )

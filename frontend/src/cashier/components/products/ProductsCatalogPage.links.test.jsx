@@ -55,6 +55,12 @@ describe("products catalog links", () => {
     expect(links.filter((h) => h === "/products/p-1/edit")).toEqual([]);
   });
 
+  it("imports on the cashier inventory route, not the dead /inventory one", () => {
+    const links = hrefs(html());
+    expect(links).toContain("/cashier/inventory/import");
+    expect(links.filter((h) => h === "/inventory/import")).toEqual([]);
+  });
+
   it("adds a product on the cashier route", () => {
     const links = hrefs(html());
     expect(links).toContain("/cashier/products/new");

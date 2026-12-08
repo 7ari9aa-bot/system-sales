@@ -152,7 +152,7 @@ class SignedInDeviceService:
         if current_token_hash:
             conditions.append(RefreshToken.token_hash != current_token_hash)
         result = await session.execute(
-            sa.update(RefreshToken).where(*conditions).values(revoked_at=now)
+            sa.update(RefreshToken).where(*conditions).values(revoked_at=now, expires_at=now)
         )
         await _bump_auth_version(session, user_id)
         return int(result.rowcount or 0)
@@ -163,7 +163,7 @@ class SignedInDeviceService:
         result = await session.execute(
             sa.update(RefreshToken)
             .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
-            .values(revoked_at=_now())
+            .values(revoked_at=_now(), expires_at=_now())
         )
         await _bump_auth_version(session, user_id)
         return int(result.rowcount or 0)
@@ -187,4 +187,5 @@ class SignedInDeviceService:
         if row is None:
             raise NotFoundError("that session is not signed in")
         row.revoked_at = now
+        row.expires_at = now  # no 45s grace minting for a revoked device
         await _bump_auth_version(session, user_id)

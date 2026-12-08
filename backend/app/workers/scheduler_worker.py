@@ -983,6 +983,7 @@ class SchedulerWorker(StreamWorker):
 
     async def _poll_loop(self) -> None:
         while self._running:
+            await self._heartbeat()
             # Bootstrap is RETRIED, not attempted once. It used to run once inside
             # a try/except that only logged: a transient database blip at boot
             # therefore meant no recurring job was EVER seeded and nothing ever
@@ -1034,7 +1035,11 @@ class SchedulerWorker(StreamWorker):
             self._global_sweeper_last_run[name] = now_monotonic
             ran.append(name)
             try:
-                processed += int(await handler() or 0)
+                # Review-2 HIGH-2: a hung sweeper must not starve the 5s
+                # auth-email sweepers behind it in this sequential loop.
+                processed += int(
+                    await asyncio.wait_for(handler(), timeout=self._handler_timeout()) or 0
+                )
             except Exception:  # noqa: BLE001 — one global task cannot kill scheduling
                 logger.exception("scheduler.global_sweeper_failed name=%s", name)
         # A once-a-minute heartbeat: without it, "the sweeper never ran" and
@@ -1154,7 +1159,13 @@ class SchedulerWorker(StreamWorker):
                     # Already bound by _poll_once; re-binding is harmless and
                     # keeps _drain_tenant safe to call from anywhere.
                     await bind_tenant(session, job.tenant_id)
-                    result = await handler(session, job.tenant_id, job.payload or {})
+                    # Review-2 HIGH-2: bound the handler; TimeoutError lands
+                    # in the failure path below (backoff/retrying/failed)
+                    # instead of wedging every tenant behind this one.
+                    result = await asyncio.wait_for(
+                        handler(session, job.tenant_id, job.payload or {}),
+                        timeout=self._handler_timeout(),
+                    )
                     job.result = result or {}
                     # Recurring sweeps re-arm this row; one-shot jobs finish.
                     if not await self._reschedule_recurring(session, job, now):
@@ -1536,28 +1547,50 @@ async def _handle_notification_digest_send(session, tenant_id, payload: dict) ->
 register_job_handler("notifications.digest_send", _handle_notification_digest_send)
 
 
+def daily_summary_window(now_utc: datetime, tenant_timezone: str | None):
+    """(local date label, window start UTC, window end UTC) for the summary.
+
+    Review-2 MED-4: the day is the TENANT's local day (``tenants.timezone``
+    via the analytics resolver), not the UTC calendar day — a Cairo shop's
+    summary used to count from 02:00 local and dedup on the wrong date.
+    The send HOUR is still the recurring schedule's drift-prone interval;
+    anchoring it (e.g. 21:00 local, completed day) is a product call for
+    the owner, deliberately not guessed here.
+    """
+    from app.modules.analytics.timekit import merchant_day, merchant_day_window
+
+    label_day = merchant_day(now_utc, tenant_timezone)
+    start, end = merchant_day_window(label_day, tenant_timezone)
+    return label_day.isoformat(), start, end
+
+
 async def _handle_daily_sales_summary(session, tenant_id, payload: dict) -> dict:
     """One in-app sales summary per day (gap 12), in plain Arabic.
 
-    Today's orders (UTC day, excluding cancelled), counted and totalled per
-    currency, as a single bell row per owner (deduped per day, so a second
-    run the same day is a no-op). A day with no orders writes nothing — a
-    daily "zero sales" row is noise, not information. Email/push follow the
-    workspace masters, the person's channels, quiet hours and digest mode
-    through ``create``'s routing, like every other notification.
+    Today's orders (the tenant's LOCAL day, excluding cancelled), counted
+    and totalled per currency, as a single bell row per owner (deduped per
+    local day, so a second run the same day is a no-op). A day with no
+    orders writes nothing — a daily "zero sales" row is noise, not
+    information. Email/push follow the workspace masters, the person's
+    channels, quiet hours and digest mode through ``create``'s routing,
+    like every other notification.
     """
+    from app.modules.identity.models import Tenant
     from app.modules.notifications.service import NotificationService, format_money_ar
 
-    today = datetime.now(UTC).strftime("%Y-%m-%d")
-    start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    tenant_timezone = (
+        await session.execute(select(Tenant.timezone).where(Tenant.id == tenant_id))
+    ).scalar_one_or_none()
+    today, start, end = daily_summary_window(datetime.now(UTC), tenant_timezone)
     rows = (
         await session.execute(
             text(
                 "SELECT currency, COUNT(*), COALESCE(SUM(grand_total), 0) "
                 "FROM orders WHERE tenant_id = :tid AND created_at >= :start "
+                "AND created_at < :end "
                 "AND status <> 'cancelled' GROUP BY currency ORDER BY currency"
             ),
-            {"tid": str(tenant_id), "start": start},
+            {"tid": str(tenant_id), "start": start, "end": end},
         )
     ).all()
     total_orders = sum(int(r[1]) for r in rows)

@@ -24,6 +24,18 @@ def _money(value: Decimal) -> Decimal:
     return value.quantize(_CENT, rounding=ROUND_HALF_UP)
 
 
+def _finite(value: Decimal, field: str) -> Decimal:
+    """Refuse NaN/Infinity as ValueError, not decimal.InvalidOperation.
+
+    ``Decimal("NaN") < 0`` raises InvalidOperation instead of answering, so
+    every guard below would leak a decimal error (a 500 at the API) for a
+    non-finite input instead of the documented ValueError.
+    """
+    if not value.is_finite():
+        raise ValueError(f"{field} must be a finite number")
+    return value
+
+
 @dataclass(frozen=True)
 class LineTax:
     """The tax split of one receipt line. ``gross`` is what the customer pays for the line."""
@@ -40,6 +52,8 @@ def split_line(amount: Decimal, rate: Decimal, *, prices_include_tax: bool = Tru
     ``amount`` is the line total after any discount. With ``prices_include_tax`` the gross IS
     ``amount`` and the tax is extracted; otherwise the tax is added on top of ``amount``.
     """
+    _finite(amount, "a line amount")
+    _finite(rate, "a tax rate")
     if amount < 0:
         raise ValueError("a line amount cannot be negative")
     if not (Decimal("0") <= rate <= Decimal("1")):
@@ -84,12 +98,26 @@ def allocate_discount(line_nets: list[Decimal], discount: Decimal) -> list[Decim
     The shares add up to ``discount`` EXACTLY: the last line takes what is left after the others
     are rounded, so no piaster is created or lost. A line is never discounted below zero.
     """
+    _finite(discount, "a discount")
     if discount < 0:
         raise ValueError("a discount cannot be negative")
+    for net in line_nets:
+        _finite(net, "a line amount")
+        if net < 0:
+            # A negative line would take a negative share — a price rise
+            # dressed as a discount — and the shares would no longer sum
+            # to the discount.
+            raise ValueError("a line amount cannot be negative")
+    # Quantize first, like split_line: the shares must be money the columns
+    # can hold, and must sum to the (quantized) discount exactly.
+    discount = _money(discount)
+    line_nets = [_money(net) for net in line_nets]
     total = sum(line_nets, _ZERO)
-    if discount == 0 or total == 0:
+    if discount == 0:
         return [_ZERO for _ in line_nets]
     if discount > total:
+        # Includes total == 0: a positive discount over zero-value lines
+        # used to return all-zero shares and silently drop the discount.
         raise ValueError("the discount exceeds the value of the lines")
     shares: list[Decimal] = []
     given = _ZERO

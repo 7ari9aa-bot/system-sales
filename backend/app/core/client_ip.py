@@ -65,3 +65,7 @@ def ip_allowed(ip: str, allowlist) -> bool:
         if address.version == network.version and address in network:
             return True
     return False
+
+
+#: Review team 2 spelled the same check this way; one implementation.
+ip_in_allowlist = ip_allowed

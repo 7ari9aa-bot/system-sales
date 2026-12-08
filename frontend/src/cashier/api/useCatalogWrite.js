@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { posApi } from "./posApi";
 import { catalogApi } from "./catalogApi";
 import { CATALOG_KEY } from "./usePosSale";
-import { planProductEdit, productToForm, shouldRetryEditLoad } from "./productEdit";
+import { planProductEdit, productToForm, shouldRetryEditLoad, stockByVariantFromRows } from "./productEdit";
+import { fetchStockRows } from "./stockAdapter";
 import { planOpeningDistribution } from "@/cashier/lib/stockDistribution";
 import { dedupeCategories } from "@/cashier/lib/categoryList";
 
@@ -153,16 +154,26 @@ export async function readProductForEdit(productId) {
   const { product, barcodes, barcodeIds } = await catalogApi.productForEdit(productId);
   const ids = (product.variants ?? []).map((v) => v.id);
   let reorder = {};
+  let stock = null;
   if (ids.length) {
-    // The stock screen's rows are the only read that carries reorder_level.
-    const rows = await posApi.stock("?limit=500").catch(() => []);
-    const wanted = new Set(ids);
-    const list = Array.isArray(rows) ? rows : [];
-    reorder = Object.fromEntries(
-      list.filter((r) => wanted.has(r.variant_id)).map((r) => [r.variant_id, r.reorder_level ?? 0]),
-    );
+    // The stock screen's rows are the only read that carries reorder_level —
+    // and the real on_hand behind عدد القطع. Walk every page (a capped first
+    // page hid variants beyond it; the old "?limit=500" also built
+    // /pos/stock??limit=500, so the limit never applied at all).
+    try {
+      const list = await fetchStockRows({}, (qs) => posApi.stock(qs));
+      const wanted = new Set(ids);
+      reorder = Object.fromEntries(
+        list.filter((r) => wanted.has(r.variant_id)).map((r) => [r.variant_id, r.reorder_level ?? 0]),
+      );
+      stock = stockByVariantFromRows(list, ids);
+    } catch {
+      // Stock unknown, not zero: the form says so instead of printing 0.
+      reorder = {};
+      stock = null;
+    }
   }
-  return productToForm(product, barcodes, barcodeIds, reorder);
+  return productToForm(product, barcodes, barcodeIds, reorder, stock);
 }
 
 /** One product from the backend, shaped for the editor form. A temporary failure is retried, a 404 is not. */

@@ -278,3 +278,29 @@ async def resolve_push_sound(
         return None, False
     tone = values[keys[0]] or "whatsapp-bubble"
     return str(tone), bool(values[SOUND_REPEAT_URGENT_KEY])
+
+
+async def prune_push_token(session: AsyncSession, tenant_id: uuid.UUID, token: str) -> int:
+    """Delete a token FCM reported UNREGISTERED (Review-2 MED-3).
+
+    Returns rows removed; 0 while the table does not exist yet (the same
+    tolerance ``resolve_push_tokens`` has — pruning must never fail the
+    delivery of the remaining tokens).
+    """
+    exists = (
+        await session.execute(
+            text(
+                "SELECT 1 FROM information_schema.tables "
+                "WHERE table_schema = 'public' "
+                "AND table_name = 'push_device_tokens'"
+            )
+        )
+    ).first()
+    if exists is None:
+        return 0
+    result = await session.execute(
+        text("DELETE FROM push_device_tokens WHERE tenant_id = :tid AND token = :token"),
+        {"tid": str(tenant_id), "token": token},
+    )
+    await session.flush()
+    return result.rowcount or 0

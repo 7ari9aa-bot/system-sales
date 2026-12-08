@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 // "looked empty". The create mutation invalidates the catalog queries, so on
 // arrival the page holds the CACHED empty page (rows: [], total: 0) while the
 // refetch is in flight. isLoading is false then (data exists), so the page
-// asserted "لا توجد منتجات في الكتالوج بعد" + "0 منتج مطابق" — a false empty
+// asserted "لسه مفيش منتجات معروضة للبيع" + "0 منتج مطابق" — a false empty
 // state — until the refetch landed. A blocking assertion (empty / zero) must
 // wait for the authoritative answer; rows already on screen stay (SWR).
 const state = vi.hoisted(() => ({ page: null }));
@@ -52,7 +52,7 @@ describe("products catalog transient states", () => {
     state.page = { data: { rows: [], total: 0, hasMore: false }, isLoading: false, isFetching: true };
     const out = html();
     expect(out).toContain("جاري تحميل المنتجات");
-    expect(out).not.toContain("لا توجد منتجات في الكتالوج بعد");
+    expect(out).not.toContain("لسه مفيش منتجات معروضة للبيع");
     expect(out).not.toContain("0 منتج مطابق");
   });
 
@@ -66,7 +66,7 @@ describe("products catalog transient states", () => {
   it("a settled empty catalog still shows the real empty state", () => {
     state.page = { data: { rows: [], total: 0, hasMore: false }, isLoading: false, isFetching: false };
     const out = html();
-    expect(out).toContain("لا توجد منتجات في الكتالوج بعد");
+    expect(out).toContain("لسه مفيش منتجات معروضة للبيع");
     expect(out).toContain("0 منتج مطابق");
   });
 

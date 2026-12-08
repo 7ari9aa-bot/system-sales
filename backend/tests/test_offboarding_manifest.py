@@ -299,3 +299,38 @@ async def test_partition_children_are_not_manifest_tables(db: AsyncSession) -> N
     # tables, are covered (the latter optionally, where they exist).
     assert {"manager_pins", "size_charts"} <= manifest_names
     assert OPTIONAL_MANIFEST_TABLES <= manifest_names
+
+
+async def test_future_partition_does_not_break_manifest_coverage(db: AsyncSession) -> None:
+    """The scheduler creates ai_usage month partitions ahead of time.
+
+    A partition created after the manifest was reviewed must be covered by
+    its parent's DELETE, not refuse every offboarding until the manifest
+    is edited (the 2026-09/10/11 partitions did exactly that on
+    production). DDL runs as admin: sales_app deliberately has no CREATE.
+    """
+    import os
+
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    admin_url = os.environ.get("DATABASE_URL_ADMIN")
+    if not admin_url:
+        pytest.skip("DATABASE_URL_ADMIN not configured — partition DDL runs as admin")
+    engine = create_async_engine(admin_url)
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(text("DROP TABLE IF EXISTS public.ai_usage_2099_01"))
+            await conn.execute(
+                text(
+                    "CREATE TABLE public.ai_usage_2099_01 PARTITION OF public.ai_usage "
+                    "FOR VALUES FROM ('2099-01-01') TO ('2099-02-01')"
+                )
+            )
+        try:
+            # Must not raise: ai_usage (the parent) is in the manifest.
+            await offboarding._assert_manifest_covers_tenant_tables(db)
+        finally:
+            async with engine.begin() as conn:
+                await conn.execute(text("DROP TABLE IF EXISTS public.ai_usage_2099_01"))
+    finally:
+        await engine.dispose()

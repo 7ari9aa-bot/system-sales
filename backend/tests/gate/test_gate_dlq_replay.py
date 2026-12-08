@@ -97,6 +97,8 @@ async def _pending(client, stream: str, group: str) -> int:
 
 
 async def _dead_letter_one(bus, worker, stream, payload, meta) -> None:
+    # Review-2 MED-2: groups start at the tail; ensure before publishing.
+    await bus.ensure_group(stream, worker.group)
     await bus.publish(stream, payload, meta)
     await worker._process(await _next_event(bus, stream, worker.group))
 

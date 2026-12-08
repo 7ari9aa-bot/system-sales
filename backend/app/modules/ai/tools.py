@@ -76,6 +76,45 @@ def tools_visible_to(tools, permission_codes) -> list:
     return shown
 
 
+#: Verbs that name a state change. A tool whose name starts with one is not
+#: a read, whatever its author remembered to set risk_level to.
+_MUTATING_VERBS = frozenset(
+    {
+        "add",
+        "adjust",
+        "apply",
+        "approve",
+        "archive",
+        "assign",
+        "cancel",
+        "change",
+        "charge",
+        "close",
+        "create",
+        "delete",
+        "edit",
+        "grant",
+        "issue",
+        "modify",
+        "move",
+        "place",
+        "publish",
+        "refund",
+        "remove",
+        "send",
+        "set",
+        "transfer",
+        "update",
+        "void",
+    }
+)
+
+
+def _mutating_verb_for_tool(name: str) -> str | None:
+    tokens = name.lower().split("_")
+    return tokens[0] if tokens and tokens[0] in _MUTATING_VERBS else None
+
+
 def register_tool(spec: ToolSpec, *, allow_override: bool = False) -> ToolSpec:
     """Register one tool. Fail-closed on a conflicting duplicate name.
 
@@ -97,6 +136,21 @@ def register_tool(spec: ToolSpec, *, allow_override: bool = False) -> ToolSpec:
     # Confirm-first by default). Registering it LOW/MEDIUM with no entry would
     # let the next run execute a money action inline — refuse loudly at
     # startup instead of silently at runtime.
+    if (
+        spec.name not in MONEY_ACTION_TOOLS
+        and spec.risk_level == "LOW"
+        and _mutating_verb_for_tool(spec.name) is not None
+    ):
+        # A LOW tool runs inline with no approval. A name that mutates
+        # (delete_*, create_*, send_*, set_*) registered LOW — the default —
+        # would execute on the model's word alone. The author must say so
+        # deliberately: HIGH (approval), MEDIUM (light-touch idempotent,
+        # like handover), or the money registry (Confirm-first).
+        raise ValueError(
+            f"Mutating tool '{spec.name}' must be registered HIGH or MEDIUM "
+            "or listed in MONEY_ACTION_TOOLS — a LOW mutating tool would run "
+            "inline without approval"
+        )
     if (
         spec.name not in MONEY_ACTION_TOOLS
         and spec.risk_level != "HIGH"
@@ -172,6 +226,13 @@ _MONEY_ACTION_PATTERNS: tuple[tuple[frozenset[str], str], ...] = (
     (frozenset({"withdraw"}), "refund"),
     (frozenset({"deduct"}), "refund"),
     (frozenset({"redeem"}), "discount"),
+    (frozenset({"create", "order"}), "order_change"),
+    (frozenset({"place", "order"}), "order_change"),
+    (frozenset({"set", "price"}), "discount"),
+    (frozenset({"update", "price"}), "discount"),
+    (frozenset({"change", "price"}), "discount"),
+    (frozenset({"adjust", "stock"}), "order_change"),
+    (frozenset({"adjust", "inventory"}), "order_change"),
     (frozenset({"cancel", "booking"}), "order_change"),
     (frozenset({"cancel", "reservation"}), "order_change"),
     # Verb families the first net missed (review team 1, security): a
@@ -264,6 +325,10 @@ async def requires_approval(
         return True
     if spec.risk_level not in ("LOW", "MEDIUM"):
         # Unknown risk level: fail closed, never inline.
+        return True
+    if spec.risk_level == "LOW" and _mutating_verb_for_tool(spec.name) is not None:
+        # Registration refuses this shape; a spec that bypassed registration
+        # (built directly, restored from storage) still fails closed here.
         return True
     action = _money_action_for_tool(spec.name)
     if action is not None:

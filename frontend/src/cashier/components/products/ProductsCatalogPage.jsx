@@ -228,18 +228,35 @@ export default function ProductsCatalogPage() {
             <p className="p-8 text-center text-[13px] text-[#8a8277]">جاري تحميل المنتجات…</p>
           ) : rows.length === 0 ? (
             <div className="flex flex-col items-center gap-3 p-10 text-center">
-              <p className="text-[15px] font-semibold text-[#2a2622]">
-                {total === 0 && !filters.term ? "لا توجد منتجات في الكتالوج بعد" : "لا يوجد منتج مطابق للفلاتر"}
-              </p>
-              <p className="max-w-[420px] text-[13px] text-[#8a8277]">
-                {total === 0 && !filters.term
-                  ? "ابدأ بإضافة منتج واحد، أو استورد ملف Excel يحتوي على منتجاتك كلها."
-                  : "وسّع البحث أو أزل فلتر الحالة لترى المؤرشف والمسودة."}
-              </p>
-              <div className="flex flex-wrap justify-center gap-2">
-                <Link to={addHref} data-testid="catalog-add-product-empty" className={PRIMARY}><Plus className="h-4 w-4" /> إضافة منتج</Link>
-                <Link to="/cashier/inventory/import" className={GHOST}><Upload className="h-4 w-4" /> استيراد من ملف Excel</Link>
-              </div>
+              {(() => {
+                // First use and filtered-out are different empties: the
+                // default status filter is "active", so a shop whose
+                // products are all drafts/archived must be offered the
+                // way out (clear filters), not told it has no products.
+                const filtered = Boolean(filters.term || filters.categoryId || filters.brandId || filters.season || filters.status !== "active");
+                return (
+                  <>
+                    <p className="text-[15px] font-semibold text-[#2a2622]">
+                      {filtered ? "لا يوجد منتج مطابق للبحث والفلاتر" : "لسه مفيش منتجات معروضة للبيع"}
+                    </p>
+                    <p className="max-w-[420px] text-[13px] text-[#8a8277]">
+                      {filtered
+                        ? "جرّب كلمة بحث تانية، أو امسح الفلاتر عشان تشوف كل منتجاتك بما فيها المسودة والمؤرشفة."
+                        : "ابدأ بإضافة منتج واحد، أو استورد ملف Excel يحتوي على منتجاتك كلها. لو عندك منتجات مسودة أو مؤرشفة، امسح الفلاتر عشان تشوفها."}
+                    </p>
+                    <div className="flex flex-wrap justify-center gap-2">
+                      <Link to={addHref} data-testid="catalog-add-product-empty" className={PRIMARY}><Plus className="h-4 w-4" /> إضافة منتج</Link>
+                      {filtered ? (
+                        <button type="button" className={GHOST} onClick={() => { setTyped(""); patch({ term: "", categoryId: "", brandId: "", season: "", status: "" }); }}>
+                          مسح البحث والفلاتر
+                        </button>
+                      ) : (
+                        <Link to="/cashier/inventory/import" className={GHOST}><Upload className="h-4 w-4" /> استيراد من ملف Excel</Link>
+                      )}
+                    </div>
+                  </>
+                );
+              })()}
             </div>
           ) : viewMode === "cards" ? (
             /* عرض الكروت مع مساحة بارزة للصورة */

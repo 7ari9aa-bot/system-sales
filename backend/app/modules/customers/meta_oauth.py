@@ -40,7 +40,12 @@ from app.modules.customers.meta_scopes import (
     missing_facebook_scopes,
 )
 from app.modules.customers.schemas import MetaOAuthChoosePageOut, MetaOAuthStartOut
-from app.modules.identity.deps import DbSession, TenantContext, require_permission
+from app.modules.identity.deps import (
+    DbSession,
+    TenantContext,
+    actor_may_write_settings,
+    require_permission,
+)
 from app.modules.platform.integration_verifier import verify_channel_credentials
 from app.modules.platform.models import Integration
 
@@ -1467,6 +1472,18 @@ async def meta_oauth_callback(
 
     if not oauth_cookie.oauth_state_cookie_matches(request, payload):
         return await _refuse("invalid_state", "browser_binding_mismatch", provider)
+
+    # The state is a bearer ticket minted minutes ago: re-ask whether its
+    # actor may still write this tenant's settings before exchanging the
+    # code, so a demoted/removed/deactivated operator cannot finish a
+    # connect they no longer have the right to make.
+    try:
+        _actor_id = uuid.UUID(str(payload.get("sub")))
+        _tenant_id = uuid.UUID(str(payload.get("tenant_id")))
+    except (ValueError, TypeError):
+        return await _refuse("invalid_state", "bad_actor", provider)
+    if not await actor_may_write_settings(session, user_id=_actor_id, tenant_id=_tenant_id):
+        return await _refuse("invalid_state", "actor_no_longer_authorized", provider)
 
     if provider == _INSTAGRAM_LOGIN_PROVIDER:
         return await _instagram_login_callback(

@@ -156,3 +156,22 @@ async def test_line_and_order_discounts_each_lower_the_tax_once(db, tenant_ctx) 
     order = (await db.execute(select(Order).order_by(Order.created_at.desc()))).scalars().first()
     assert D(str(order.grand_total)) == D("150.00")
     assert D(str(order.tax_included)) == D("18.42")  # 150 - 150/1.14, on what was paid
+
+
+async def test_a_line_discount_is_not_counted_twice_in_the_tax(db, tenant_ctx) -> None:
+    """Review Team 2: the tax plan allocated the COMPOSED discount (line +
+    order) over nets already reduced by the line discount, so a 50% line
+    discount zeroed the tax base and a 60% one raised out of checkout."""
+    await _register_vat(db, tenant_ctx)
+    shift, variant, customer = await _ready(db, tenant_ctx)
+    await sell(
+        db,
+        tenant_ctx.tenant_id,
+        shift.id,
+        items=[{"variant_id": str(variant.id), "quantity": 1, "discount_pct": "50"}],
+        customer_id=customer.id,
+    )
+    order = (await db.execute(select(Order).order_by(Order.created_at.desc()))).scalars().first()
+    assert D(str(order.grand_total)) == D("50.00")
+    # Tax inside the 50.00 actually paid: 50 - 50/1.14 = 6.14, not 0.00.
+    assert D(str(order.tax_included)) == D("6.14")

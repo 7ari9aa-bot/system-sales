@@ -136,6 +136,20 @@ async def main(pools: list[str], *, stop: asyncio.Event | None = None) -> None:
     for _warning in worker_warnings:
         logging.getLogger("ai.readiness").warning("multimodal_readiness %s", _warning)
     bus = RedisStreamsBus(get_redis())
+    # Review-2 MED-2: consumer groups are created at the tail ("$"), so they
+    # must exist BEFORE the relay publishes — otherwise entries published
+    # between relay start and a pool's first consume would fall before the
+    # group's start id and never deliver. Only stream-consuming pools get a
+    # group; scheduler/jobs override run() and never read their stream.
+    for pool in pools:
+        worker_cls = POOLS.get(pool)
+        if worker_cls is not None and worker_cls.run is StreamWorker.run:
+            try:
+                await bus.ensure_group(worker_cls.stream, worker_cls.group)
+            except Exception:  # noqa: BLE001 — consume loop retries group creation
+                logger.exception(
+                    "workers.ensure_group_failed pool=%s stream=%s", pool, worker_cls.stream
+                )
     relay = OutboxRelay(bus)
     tasks = [asyncio.create_task(relay.run(), name="outbox-relay")]
     workers: list = []

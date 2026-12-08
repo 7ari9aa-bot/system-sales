@@ -25,6 +25,7 @@ from app.modules.conversations.gateway.base import (
     StatusUpdate,
     parse_meta_comment_changes,
     parse_provider_body,
+    provider_error_text,
 )
 from app.modules.conversations.gateway.messenger_media import (
     SENDABLE_REACTIONS,
@@ -591,9 +592,9 @@ class MessengerAdapter(ChannelAdapter):
                 async with httpx.AsyncClient(timeout=15.0) as client:
                     resp = await client.post(url, headers=headers, json=body)
             data = parse_provider_body(resp, "messenger sender action")
-            if resp.status_code not in (200, 201):
+            if resp.status_code not in (200, 201) or isinstance(data.get("error"), dict):
                 raise ExternalProviderError(
-                    f"messenger {action} failed: HTTP {resp.status_code} — {str(data)[:200]}"
+                    provider_error_text(f"messenger {action}", resp.status_code, data)
                 )
 
         await get_breaker(PROVIDER_MESSENGER).call(_post)
@@ -750,11 +751,20 @@ class MessengerAdapter(ChannelAdapter):
             # be raised INSIDE the breaker — checking the status outside would
             # record a rejecting provider as a SUCCESS and never open the breaker.
             data = parse_provider_body(resp, "messenger send")
-            if resp.status_code not in (200, 201):
+            if resp.status_code not in (200, 201) or isinstance(data.get("error"), dict):
                 raise ExternalProviderError(
-                    f"messenger send failed: HTTP {resp.status_code} — {str(data)[:200]}"
+                    provider_error_text("messenger send", resp.status_code, data)
                 )
-            return str(data.get("message_id", ""))
+            message_id = str(data.get("message_id") or "")
+            # A reaction is a sender action on an existing message: Meta may
+            # answer with no new id, and inventing one would collide with the
+            # target row. Every real message, though, must come back named —
+            # an unnamed "sent" cannot be reconciled with delivery receipts.
+            if not message_id and payload.get("sender_action") not in ("react", "unreact"):
+                raise ExternalProviderError(
+                    f"messenger send: no message id in response: {str(data)[:200]}"
+                )
+            return message_id
 
         async def _post() -> str:
             """Post and return the provider message id — entirely inside the breaker.

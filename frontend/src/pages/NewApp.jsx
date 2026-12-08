@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, Loader2, CheckCircle2, ArrowRight, X } from "lucide-react";
+import { Plus, Loader2, CheckCircle2, ArrowLeft, X } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { Button } from "@/components/ui/button";
 import AuthLayout from "@/components/AuthLayout";
@@ -163,7 +163,7 @@ export default function NewApp() {
           </p>
           <div className="flex gap-2">
             <Button type="button" variant="outline" className="h-11" onClick={() => setStep(2)}>
-              <ArrowRight className="w-4 h-4 ml-1 rtl:rotate-180" aria-hidden="true" />
+              <ArrowLeft className="w-4 h-4 ml-1 rtl:rotate-180" aria-hidden="true" />
               {tx(c("رجوع", "Back"), locale)}
             </Button>
             <Button type="submit" className="auth-btn-primary flex-1 h-11 text-sm font-bold" disabled={loading}>

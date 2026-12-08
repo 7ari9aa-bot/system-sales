@@ -42,7 +42,7 @@ describe("products catalog error state", () => {
     expect(markup).toContain('role="alert"');
     expect(markup).toContain("تعذّر تحميل المنتجات");
     expect(markup).toContain("حاول تاني");
-    expect(markup).not.toContain("لا توجد منتجات في الكتالوج بعد");
+    expect(markup).not.toContain("لسه مفيش منتجات معروضة للبيع");
   });
 
   it("keeps the honest empty state when the load succeeds with no rows", () => {
@@ -53,7 +53,7 @@ describe("products catalog error state", () => {
       refetch: vi.fn(),
     };
     const markup = html();
-    expect(markup).toContain("لا توجد منتجات في الكتالوج بعد");
+    expect(markup).toContain("لسه مفيش منتجات معروضة للبيع");
     expect(markup).not.toContain("تعذّر تحميل المنتجات");
   });
 });

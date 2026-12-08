@@ -1667,6 +1667,8 @@ export default {
   "inbox.noMessages": "No messages are available for this conversation yet.",
   "notifications.loadError": "Could not load notifications. Try again.",
   "search.loadError": "Could not search right now.",
+  "common.close": "Close",
+  "nav.toggleLang": "Switch language",
   "ls.close": "Close",
 "inventory.balances": "Stock balances",
   "inventory.onHandTotal": "Total on hand",

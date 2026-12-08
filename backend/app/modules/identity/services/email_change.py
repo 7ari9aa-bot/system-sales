@@ -283,6 +283,6 @@ class EmailChangeService:
         await session.execute(
             sa.update(RefreshToken)
             .where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
-            .values(revoked_at=now)
+            .values(revoked_at=now, expires_at=now)
         )
         return "applied"

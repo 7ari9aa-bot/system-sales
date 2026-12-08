@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   X,
   Phone,
@@ -90,6 +90,22 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
   const [newNote, setNewNote] = useState("");
   const [addingNote, setAddingNote] = useState(false);
   const [togglingBlock, setTogglingBlock] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const closeRef = useRef(null);
+
+  // aria-modal means keyboard behaviour too: Escape closes, focus starts in
+  // the drawer and returns to whatever opened it (review team 2).
+  useEffect(() => {
+    if (!customer?.id) return undefined;
+    const previouslyFocused = document.activeElement;
+    closeRef.current?.focus();
+    const onKey = (event) => { if (event.key === "Escape") onClose?.(); };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
+    };
+  }, [customer?.id]);
 
   useEffect(() => {
     if (!customer?.id) {
@@ -99,6 +115,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
     let alive = true;
     setRecord(null);
     setError(null);
+    setActionError("");
     setLoading(true);
     api(`/customers/${customer.id}/360?limit=50&timeline_limit=100`)
       .then((data) => {
@@ -146,6 +163,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
 
   // Toggle Block status
   async function handleToggleBlock() {
+    setActionError("");
     if (togglingBlock || !customer?.id) return;
     setTogglingBlock(true);
     const action = isBlocked ? "unblock" : "block";
@@ -154,7 +172,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
       setRecord((prev) => prev ? { ...prev, customer: { ...prev.customer, is_blocked: res.is_blocked } } : prev);
       onCustomerUpdated?.({ ...customer, is_blocked: res.is_blocked });
     } catch (e) {
-      alert(e?.message || (isAr ? "فشل تعديل حالة الحظر" : "Failed to update block state"));
+      setActionError(e?.message || (isAr ? "فشل تعديل حالة الحظر" : "Failed to update block state"));
     } finally {
       setTogglingBlock(false);
     }
@@ -162,6 +180,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
 
   // Add Tag
   async function handleAddTag(e) {
+    setActionError("");
     e.preventDefault();
     const tagClean = newTag.trim();
     if (!tagClean || addingTag) return;
@@ -177,7 +196,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
       }));
       setNewTag("");
     } catch (e) {
-      alert(e?.message || (isAr ? "تعذر إضافة الوسم" : "Could not add tag"));
+      setActionError(e?.message || (isAr ? "تعذر إضافة الوسم" : "Could not add tag"));
     } finally {
       setAddingTag(false);
     }
@@ -185,6 +204,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
 
   // Remove Tag
   async function handleRemoveTag(tagName) {
+    setActionError("");
     try {
       await api(`/customers/${customer.id}/tags/${encodeURIComponent(tagName)}`, {
         method: "DELETE",
@@ -194,12 +214,13 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
         tags: (prev?.tags || []).filter((t) => t.name !== tagName),
       }));
     } catch (e) {
-      alert(e?.message || (isAr ? "تعذر حذف الوسم" : "Could not remove tag"));
+      setActionError(e?.message || (isAr ? "تعذر حذف الوسم" : "Could not remove tag"));
     }
   }
 
   // Add Internal Staff Note
   async function handleAddNote(e) {
+    setActionError("");
     e.preventDefault();
     const noteClean = newNote.trim();
     if (!noteClean || addingNote) return;
@@ -224,7 +245,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
       }));
       setNewNote("");
     } catch (e) {
-      alert(e?.message || (isAr ? "تعذر إضافة الملاحظة" : "Could not add note"));
+      setActionError(e?.message || (isAr ? "تعذر إضافة الملاحظة" : "Could not add note"));
     } finally {
       setAddingNote(false);
     }
@@ -297,6 +318,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
               <span>{isBlocked ? (isAr ? "فك الحظر" : "Unblock") : (isAr ? "حظر" : "Block")}</span>
             </button>
             <button
+              ref={closeRef}
               type="button"
               aria-label={isAr ? "إغلاق" : "Close"}
               onClick={onClose}
@@ -306,6 +328,15 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
             </button>
           </div>
         </div>
+
+        {actionError && (
+          <div role="alert" className="mx-6 mt-3 flex items-start justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive">
+            <span>{actionError}</span>
+            <button type="button" aria-label={isAr ? "إغلاق" : "Close"} onClick={() => setActionError("")} className="shrink-0 hover:opacity-70">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
 
         {/* Quick KPI Strip — held whole while the 360 record loads: the lifetime value already
             comes from the list row, so showing it next to a 0-order count (or a real count next

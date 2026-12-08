@@ -30,7 +30,7 @@ import {
 // Only destinations that exist and match their label: docs opens the
 // support page, shortcuts opens the list below (never general settings),
 // and support is email (support@fihrist.world).
-const HELP_ITEMS = [
+export const HELP_ITEMS = [
   { id: "docs", to: "/support", icon: BookOpen },
   { id: "shortcuts", icon: Keyboard },
   { id: "support", href: "mailto:support@fihrist.world", icon: LifeBuoy },
