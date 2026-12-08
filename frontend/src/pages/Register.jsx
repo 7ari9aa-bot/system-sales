@@ -122,6 +122,17 @@ export default function Register() {
       setStep(3);
       return;
     }
+    if (!shopData.phone.trim()) {
+      setError(tx(c("أدخل رقم الهاتف / الواتساب أولاً قبل التسجيل بجوجل", "Enter your phone/WhatsApp number first to sign up with Google"), locale));
+      setStep(3);
+      return;
+    }
+    // Google is a signup path like any other: the terms the email path
+    // enforces apply here too — no silent bypass via the Google button.
+    if (!terms) {
+      setError(tx(c("وافق على شروط الاستخدام وسياسة الخصوصية أولاً", "Please agree to the terms of use and privacy policy first"), locale));
+      return;
+    }
     // No scope clearing here: the click proves nothing — the sign-in may
     // still fail at Google, and clearing now would wipe a legitimate
     // remembered workspace on a mere cancelled attempt. The backend's
@@ -335,7 +346,12 @@ export default function Register() {
 
           <label className="flex items-start gap-2 text-xs pt-1" htmlFor="terms">
             <input id="terms" type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} className="mt-0.5" />
-            <span dir="auto">{tx(c("أوافق على شروط الاستخدام وسياسة الخصوصية", "I agree to the terms of use and privacy policy"), locale)}</span>
+            <span dir="auto">
+              {tx(c("أوافق على ", "I agree to the "), locale)}
+              <a href="/terms" target="_blank" rel="noreferrer" className="auth-link">{tx(c("شروط الاستخدام", "terms of use"), locale)}</a>
+              {tx(c(" و", " and "), locale)}
+              <a href="/privacy" target="_blank" rel="noreferrer" className="auth-link">{tx(c("سياسة الخصوصية", "privacy policy"), locale)}</a>
+            </span>
           </label>
 
           <Turnstile onToken={setCaptchaToken} resetKey={captchaReset} action="register" />

@@ -19,6 +19,7 @@ export default function Login() {
   const locale = (() => { try { return window.localStorage.getItem("fh_locale") === "en" ? "en" : "ar" } catch { return "ar" } })();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [errorCode, setErrorCode] = useState("");
   const [error, setError] = useState(() => googleErrorMessage(window.location.search, (() => { try { return window.localStorage.getItem("fh_locale") === "en" ? "en" : "ar" } catch { return "ar" } })()));
   const [challengeId, setChallengeId] = useState("");
   const [mfaCode, setMfaCode] = useState("");
@@ -35,6 +36,7 @@ export default function Login() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    setErrorCode("");
     setLoading(true);
     try {
       let me;
@@ -58,6 +60,7 @@ export default function Login() {
         setNeedsCaptcha(true);
         setError(tx(c("أكمل التحقق الأمني ثم حاول مرة أخرى", "Complete the security check, then try again"), locale));
       } else {
+        setErrorCode(err?.code || "");
         setError(authErrorText(err, c("بريد إلكتروني أو كلمة مرور غير صحيحة", "Invalid email or password"), locale));
       }
       // A token is spent by the attempt that used it.
@@ -81,7 +84,27 @@ export default function Login() {
         </>
       }
     >
-      {error && <div className="auth-error" dir="auto">{error}</div>}
+      {error && (
+        <div className="auth-error" role="alert" dir="auto">
+          {error}
+          {/* Recovery must be one click, not just a sentence: an unverified
+              owner goes straight to the code screen (email + destination
+              carried), an unknown email straight to signup. */}
+          {errorCode === "email_not_verified" && (
+            <Link
+              to={`/verify-email?email=${encodeURIComponent(email.trim())}&returnTo=${encodeURIComponent(returnTo)}`}
+              className="auth-link block mt-2"
+            >
+              {tx(c("أدخل كود التأكيد الآن", "Enter your verification code now"), locale)}
+            </Link>
+          )}
+          {errorCode === "account_not_found" && (
+            <Link to={"/register" + (returnTo !== "/" ? "?returnTo=" + encodeURIComponent(returnTo) : "")} className="auth-link block mt-2">
+              {tx(c("أنشئ حساب متجرك", "Create your store account"), locale)}
+            </Link>
+          )}
+        </div>
+      )}
       {!challengeId ? <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="email" dir="auto">{tx(c("البريد الإلكتروني", "Email"), locale)}</Label>

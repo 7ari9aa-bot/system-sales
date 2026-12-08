@@ -15,9 +15,9 @@ const tx = (copy, locale) => copy[locale];
 const STEPS = [
   { id: "products", icon: PackagePlus, minutesAr: "5 دقائق", minutesEn: "5 min", title: { ar: "أضف أول 5 منتجات", en: "Add your first 5 products" }, desc: { ar: "بمقاساتها وألوانها وأسعارها", en: "With their sizes, colours and prices" }, to: "/cashier/products/new" },
   { id: "identity", icon: Palette, minutesAr: "5 دقائق", minutesEn: "5 min", title: { ar: "هوية المحل", en: "Shop identity" }, desc: { ar: "الشعار والألوان التي تظهر في الفواتير", en: "The logo and colours on your receipts" }, to: "/settings/store/brand-identity" },
-  { id: "whatsapp", icon: MessageCircle, minutesAr: "5 دقائق", minutesEn: "5 min", title: { ar: "اربط واتساب", en: "Connect WhatsApp" }, desc: { ar: "ليصل طلبك لعملائك حيث هم", en: "So orders reach your customers where they are" }, to: "/settings/channels/whatsapp" },
-  { id: "pin", icon: KeyRound, minutesAr: "3 دقائق", minutesEn: "3 min", title: { ar: "رقم الكاشير السري", en: "Cashier PIN" }, desc: { ar: "ليفتح كل كاشير ورديته برقمه", en: "So each cashier opens their shift with a PIN" }, to: "/settings/pos/pos-settings" },
-  { id: "receipt", icon: Receipt, minutesAr: "5 دقائق", minutesEn: "5 min", title: { ar: "جرّب فاتورة", en: "Try a receipt" }, desc: { ar: "بع منتجاً واحداً وشاهد الفاتورة والمخزون", en: "Sell one product and see the receipt and stock move" }, to: "/cashier/pos" },
+  { id: "whatsapp", icon: MessageCircle, minutesAr: "5 دقائق", minutesEn: "5 min", title: { ar: "اربط واتساب", en: "Connect WhatsApp" }, desc: { ar: "ليصل طلبك لعملائك حيث هم", en: "So orders reach your customers where they are" }, to: "/settings/channels" },
+  { id: "pin", icon: KeyRound, minutesAr: "3 دقائق", minutesEn: "3 min", title: { ar: "رقم الكاشير السري", en: "Cashier PIN" }, desc: { ar: "ليفتح كل كاشير ورديته برقمه", en: "So each cashier opens their shift with a PIN" }, to: "/settings/staff" },
+  { id: "receipt", icon: Receipt, minutesAr: "دقيقتان", minutesEn: "2 min", title: { ar: "جرّب فاتورة", en: "Try a receipt" }, desc: { ar: "بع منتجاً واحداً وشاهد الفاتورة والمخزون", en: "Sell one product and see the receipt and stock move" }, to: "/cashier/pos" },
 ];
 
 export default function SetupChecklist() {
