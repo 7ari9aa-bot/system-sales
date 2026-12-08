@@ -4,6 +4,7 @@ import App from '@/App.jsx'
 import GuardianErrorBoundary from '@/components/GuardianErrorBoundary'
 import Guardian from '@/components/Guardian'
 import { guardianReport } from '@/lib/guardian'
+import { initialLang, loadDictionary } from '@/lib/i18n'
 import { startErrorTelemetry } from '@/lib/errorTelemetry'
 import '@/index.css'
 import '@/components/inbox/whatsapp/whatsapp-theme.css'
@@ -25,11 +26,20 @@ window.addEventListener('unhandledrejection', (e) => {
 // يبعت للأونر كل فشل الحارس بيلتقطه (كان بيضيع في الإنتاج لأن الشارة DEV بس).
 startErrorTelemetry()
 
-ReactDOM.createRoot(document.getElementById('root')).render(
-  <React.StrictMode>
-    <GuardianErrorBoundary>
-      <App />
-      {import.meta.env.DEV && <Guardian />}
-    </GuardianErrorBoundary>
-  </React.StrictMode>
-)
+// First render waits for the ACTIVE language dictionary only (the other
+// language is a lazy chunk that downloads on switch). index.html preloads
+// that chunk in parallel with the entry bundle, so this await is normally
+// already resolved; a failed dictionary fetch must never blank the app —
+// render anyway and let t() fall back to caller strings.
+loadDictionary(initialLang())
+  .catch((e) => guardianReport({ kind: 'i18n', source: 'main', message: e?.message || String(e) }))
+  .finally(() => {
+    ReactDOM.createRoot(document.getElementById('root')).render(
+      <React.StrictMode>
+        <GuardianErrorBoundary>
+          <App />
+          {import.meta.env.DEV && <Guardian />}
+        </GuardianErrorBoundary>
+      </React.StrictMode>
+    )
+  })

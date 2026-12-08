@@ -1,9 +1,55 @@
 import React, { createContext, useContext, useState, useCallback, useMemo, useEffect } from "react";
-import en from "./en";
-import ar from "./ar";
 
-const DICTS = { en, ar };
+/**
+ * Dictionaries load per language (site-speed round, 2026-12-08).
+ *
+ * Both dictionaries used to be statically imported, so every visitor
+ * downloaded and parsed Arabic AND English (~344KB raw / ~90KB brotli)
+ * whichever language they read. Now each dictionary is its own lazy chunk:
+ * main.jsx awaits the active language before first render, the other only
+ * downloads if the owner switches language or a subtree pins it
+ * (forceLang). index.html preloads the active chunk in parallel with the
+ * entry bundle via the build-emitted /dict-preload.js, so the await costs
+ * no extra round trip on first visit and nothing on repeat visits
+ * (immutable asset cache). No top-level await here: it made Rolldown
+ * resplit the entry graph into ~100 tiny initial chunks (measured).
+ *
+ * Tests preload both via src/test-setup.js: suites render providers
+ * synchronously (renderToStaticMarkup, forceLang="ar") and must see real
+ * strings, not fallbacks.
+ */
+const LOADERS = {
+  en: () => import("./en"),
+  ar: () => import("./ar"),
+};
+const DICTS = {};
+const pending = {};
+
+export function loadDictionary(lang) {
+  if (DICTS[lang]) return Promise.resolve(DICTS[lang]);
+  if (!LOADERS[lang]) return Promise.resolve(null);
+  pending[lang] ??= LOADERS[lang]().then((mod) => {
+    DICTS[lang] = mod.default;
+    return DICTS[lang];
+  });
+  return pending[lang];
+}
+
+/** Languages whose dictionary is already in memory (test/diagnostic seam). */
+export function loadedLanguages() {
+  return Object.keys(DICTS).sort();
+}
+
 const STORAGE_KEY = "salesos.lang";
+
+export function initialLang() {
+  if (typeof window === "undefined") return "en";
+  try {
+    return localStorage.getItem(STORAGE_KEY) || "en";
+  } catch {
+    return "en";
+  }
+}
 
 const I18nContext = createContext(null);
 
@@ -14,13 +60,33 @@ const I18nContext = createContext(null);
  *  system and the real world). A pinned subtree never writes the stored preference.
  */
 export function I18nProvider({ children, forceLang }) {
-  const [storedLang, setStoredLang] = useState(() => {
-    if (typeof window === "undefined") return "en";
-    return localStorage.getItem(STORAGE_KEY) || "en";
-  });
+  const [storedLang, setStoredLang] = useState(initialLang);
   const lang = forceLang || storedLang;
+  // Bumped when a dictionary arrives after first render (language switch or
+  // a forceLang subtree whose dictionary was not the boot language), so t()
+  // re-reads DICTS instead of serving fallbacks forever.
+  const [dictVersion, setDictVersion] = useState(0);
+
+  useEffect(() => {
+    if (DICTS[lang]) return;
+    let alive = true;
+    loadDictionary(lang).then(() => {
+      if (alive) setDictVersion((v) => v + 1);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [lang]);
+
   const setLang = useCallback((next) => {
-    if (!forceLang) setStoredLang(next);
+    if (forceLang) return;
+    // Switch only once the dictionary is in memory: flipping first would
+    // flash fallback strings (or the other language) across the whole UI.
+    if (DICTS[next]) {
+      setStoredLang(next);
+    } else {
+      loadDictionary(next).then(() => setStoredLang(next));
+    }
   }, [forceLang]);
 
   useEffect(() => {
@@ -37,8 +103,8 @@ export function I18nProvider({ children, forceLang }) {
 
   const t = useCallback(
     (key, varsOrFallback) => {
-      const dict = DICTS[lang] || en;
-      let str = dict[key] ?? en[key];
+      const dict = DICTS[lang] || DICTS.en || {};
+      let str = dict[key] ?? DICTS.en?.[key];
       if (str == null) {
         // fallback: either a plain string, or a vars object with a _fallback key
         if (varsOrFallback && typeof varsOrFallback === "object" && "_fallback" in varsOrFallback) {
@@ -54,10 +120,13 @@ export function I18nProvider({ children, forceLang }) {
       }
       return str;
     },
-    [lang]
+    // dictVersion: a dictionary landing after first render must produce a
+    // new t identity or consumers keep the fallback strings they first drew.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lang, dictVersion]
   );
 
-  const value = useMemo(() => ({ lang, setLang, t }), [lang, t]);
+  const value = useMemo(() => ({ lang, setLang, t }), [lang, setLang, t]);
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
 

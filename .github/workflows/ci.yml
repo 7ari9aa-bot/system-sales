@@ -414,6 +414,9 @@ jobs:
       # Production dependencies only; fails on high/critical advisories.
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run build
+      # Initial-load weight ratchet: fails if the entry set grows past
+      # budget or a language dictionary returns to the initial bundle.
+      - run: npm run check:bundle
 
   # Browser tests against the production bundle. Split from `frontend` so a
   # failing spec does not obscure lint/build results, and so the two jobs run

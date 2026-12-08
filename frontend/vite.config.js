@@ -48,6 +48,54 @@ function productionLikeRouting() {
   };
 }
 
+
+/**
+ * Emit /dict-preload.js naming the hashed ar/en dictionary chunks.
+ *
+ * Dictionaries are lazy chunks now (only the active language downloads).
+ * Without a preload, the active dictionary fetch would start only after
+ * the entry bundle executes and imports the i18n module — a serial round
+ * trip on first visit. index.html loads this tiny script in <head>; it
+ * reads the stored language and modulepreloads exactly that one chunk in
+ * parallel with the entry. The file itself is unhashed and revalidates
+ * (max-age=0), so a deploy's new chunk names are picked up immediately;
+ * the chunks it names are immutable-cached.
+ */
+function dictPreload() {
+  return {
+    name: 'dict-preload',
+    configureServer(server) {
+      // Dev has no hashed chunks; serve a stub so index.html stays quiet.
+      server.middlewares.use('/dict-preload.js', (_req, res) => {
+        res.setHeader('content-type', 'text/javascript');
+        res.end('/* dev stub: dictionaries load through Vite directly */');
+      });
+    },
+    generateBundle(_options, bundle) {
+      const chunks = {};
+      for (const item of Object.values(bundle)) {
+        if (item.type !== 'chunk') continue;
+        const facade = item.facadeModuleId || '';
+        if (facade.endsWith('/src/lib/i18n/ar.js')) chunks.ar = `/${item.fileName}`;
+        if (facade.endsWith('/src/lib/i18n/en.js')) chunks.en = `/${item.fileName}`;
+      }
+      if (!chunks.ar || !chunks.en) {
+        throw new Error(`dict-preload: dictionary chunks not found (${JSON.stringify(chunks)})`);
+      }
+      this.emitFile({
+        type: 'asset',
+        fileName: 'dict-preload.js',
+        source:
+          '(function(){try{var c=' + JSON.stringify(chunks) + ';' +
+          'var lang=window.localStorage.getItem("salesos.lang")||"en";' +
+          'var href=c[lang]||c.en;var l=document.createElement("link");' +
+          'l.rel="modulepreload";l.href=href;document.head.appendChild(l);' +
+          '}catch(e){}})();\n',
+      });
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   // Vite does NOT populate process.env from .env files while evaluating this
   // config — without loadEnv a developer's VITE_API_PROXY_TARGET in .env is
@@ -74,7 +122,7 @@ export default defineConfig(({ mode }) => {
   // الفرونت إند الجديد (بدون Base44) — alias @ على src، وفي التطوير
   // طلبات /api و /auth بتتوجه للـbackend المحلي على :8000 عشان مفيش CORS.
   return {
-    plugins: [react(), productionLikeRouting()],
+    plugins: [react(), productionLikeRouting(), dictPreload()],
     define: {
       'import.meta.env.VITE_CASHIER_PREVIEW': JSON.stringify(cashierPreview || autoPreview ? '1' : ''),
     },

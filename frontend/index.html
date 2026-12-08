@@ -34,6 +34,9 @@
     <meta name="description" content="FIHRIST نظام تشغيل مبيعات عربي يجمع محادثات واتساب وماسنجر وإنستغرام والبريد في مكان واحد، ويربط كل عميل بطلبه ومالكه وخطوته التالية." />
     <link rel="canonical" href="https://fihrist.world/" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- Preload only the active language dictionary chunk, in parallel with
+         the entry bundle (build-emitted; see vite.config.js dictPreload). -->
+    <script src="/dict-preload.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <!-- The voice call websocket already connects straight to the API origin
         (Vercel rewrites cannot upgrade websockets); warming DNS+TLS here
