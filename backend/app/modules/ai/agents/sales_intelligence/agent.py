@@ -465,6 +465,10 @@ async def run_sales_analysis(
     history: list[dict[str, str]] | None = None,
     actor_permissions: set[str] | frozenset[str] | None = None,
     user_id: uuid.UUID | None = None,
+    # Where the owner is standing in the app, when the caller knows it.
+    # Ranking hint for system-knowledge retrieval only («الزرار ده» means
+    # the page in front of them); never an authority, never stored.
+    current_path: str | None = None,
     # A live-stream turn hands this down so the answer reaches the reader as it is written. It
     # rides the write-out round only (see AgentRunner.run); ``None`` is the synchronous path.
     on_delta: Callable[[str], Awaitable[None]] | None = None,
@@ -547,6 +551,24 @@ async def run_sales_analysis(
     # this, so an agent created before a tool existed never received it on the chat path: in
     # production 11 of 12 agents held three tools and answered "no stock data" with the stock tool
     # deployed. It adds the missing ones and never removes or re-enables anything.
+    # The assistant knows FIHRIST itself, within the app's boundary
+    # (HAMED, 2026-12-08): the boundary lines always ride, and the
+    # knowledge chunks this question touches ride with them — a figures
+    # question carries none and runs exactly as before. Trusted,
+    # server-generated text, so it joins the system directive next to the
+    # dialect. A knowledge failure must never cost the owner an answer.
+    knowledge_chunks: list = []
+    try:
+        from app.modules.ai.system_knowledge import render_context
+
+        knowledge_block, knowledge_chunks = render_context(question, current_path=current_path)
+        style_directive = (
+            f"{style_directive}\n\n{knowledge_block}" if style_directive else knowledge_block
+        )
+    except Exception:  # noqa: BLE001 - knowledge is a convenience, never a dependency
+        logger.warning("si_knowledge.context_failed tenant=%s", tenant_id, exc_info=True)
+        knowledge_chunks = []
+
     await ensure_si_tools(session, tenant_id, agent_id)
 
     profile = await load_store_metric_profile(session, tenant_id)
@@ -680,6 +702,12 @@ async def run_sales_analysis(
     _min_level = 3 if min_confidence >= 0.8 else (2 if min_confidence >= 0.5 else 1)
     findings = [f for f in findings if _conf_order.get(f.confidence, 0) >= _min_level]
     allowed = allowed_numbers_from_facts(evidence, findings)
+    # A figure the carried knowledge itself states (a plan price, a limit)
+    # is proven exactly like a tool result; only this turn's chunks count.
+    if knowledge_chunks:
+        from app.modules.ai.system_knowledge import knowledge_numbers
+
+        allowed |= knowledge_numbers(knowledge_chunks)
     # A figure measured on ONE item is not the shop's total. The presence gate accepts it because
     # it IS a fact; this set lets the validator refuse it when the sentence claims the whole shop.
     item_only = item_only_numbers(evidence)
