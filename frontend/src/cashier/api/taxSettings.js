@@ -107,7 +107,8 @@ const asciiDigits = (v) => /^[0-9]+$/.test(v);
  * Is the e-receipt really going out, and if not, exactly why. `values` maps a setting key to its
  * current value. Everything missing is listed at once so the merchant fixes it in one go.
  */
-export function readiness(values) {
+export function readiness(values, lang = "ar") {
+  const en = lang === "en";
   const v = values ?? {};
   if (!v["einvoice.eta_enabled"]) {
     return { state: "off", missing: [], reasons: [] };
@@ -116,21 +117,21 @@ export function readiness(values) {
   const taxId = clean(v["business.tax_id"]);
   if (!(asciiDigits(taxId) && taxId.length === 9)) {
     // Arabic-Indic digits look right on screen but the authority only takes 0-9: say so.
-    missing.push(/[\u0660-\u0669\u06F0-\u06F9]/.test(taxId) ? "الرقم الضريبي (اكتبه بأرقام إنجليزية 0-9، 9 أرقام)" : "الرقم الضريبي (9 أرقام)");
+    missing.push(/[\u0660-\u0669\u06F0-\u06F9]/.test(taxId) ? en ? "tax number (write it with English digits 0-9, 9 digits)" : "الرقم الضريبي (اكتبه بأرقام إنجليزية 0-9، 9 أرقام)" : en ? "tax number (9 digits)" : "الرقم الضريبي (9 أرقام)");
   }
-  if (!clean(v["business.legal_name"]) && !clean(v["business.trade_name"])) missing.push("اسم المحل");
-  if (!clean(v["einvoice.branch_code"])) missing.push("كود الفرع");
+  if (!clean(v["business.legal_name"]) && !clean(v["business.trade_name"])) missing.push(en ? "shop name" : "اسم المحل");
+  if (!clean(v["einvoice.branch_code"])) missing.push(en ? "branch code" : "كود الفرع");
   const activity = clean(v["einvoice.activity_code"]);
   if (!(asciiDigits(activity) && activity.length === 4)) {
-    missing.push(/[\u0660-\u0669\u06F0-\u06F9]/.test(activity) ? "كود النشاط (اكتبه بأرقام إنجليزية 0-9، 4 أرقام)" : "كود النشاط (4 أرقام)");
+    missing.push(/[\u0660-\u0669\u06F0-\u06F9]/.test(activity) ? en ? "activity code (write it with English digits 0-9, 4 digits)" : "كود النشاط (اكتبه بأرقام إنجليزية 0-9، 4 أرقام)" : en ? "activity code (4 digits)" : "كود النشاط (4 أرقام)");
   }
-  if (!clean(v["einvoice.branch_governate"])) missing.push("المحافظة");
-  if (!clean(v["einvoice.branch_region_city"])) missing.push("المدينة أو المنطقة");
-  if (!clean(v["einvoice.branch_street"])) missing.push("الشارع");
-  if (!clean(v["einvoice.branch_building_number"])) missing.push("رقم المبنى");
+  if (!clean(v["einvoice.branch_governate"])) missing.push(en ? "governorate" : "المحافظة");
+  if (!clean(v["einvoice.branch_region_city"])) missing.push(en ? "city or district" : "المدينة أو المنطقة");
+  if (!clean(v["einvoice.branch_street"])) missing.push(en ? "street" : "الشارع");
+  if (!clean(v["einvoice.branch_building_number"])) missing.push(en ? "building number" : "رقم المبنى");
 
   const reasons = [];
-  if (!v["einvoice.settings_confirmed"]) reasons.push("لم تؤكد بعد إعدادات الأسعار والضريبة والدفع. أكّدها ليبدأ الإيصال.");
-  if (missing.length) reasons.push(`بيانات ناقصة أو غلط: ${missing.join("، ")}.`);
+  if (!v["einvoice.settings_confirmed"]) reasons.push(en ? "You have not confirmed the pricing, tax, and payment settings yet. Confirm them so receipts can start." : "لم تؤكد بعد إعدادات الأسعار والضريبة والدفع. أكّدها ليبدأ الإيصال.");
+  if (missing.length) reasons.push(en ? `Missing or incorrect details: ${missing.join(", ")}.` : `بيانات ناقصة أو غلط: ${missing.join("، ")}.`);
   return reasons.length ? { state: "blocked", missing, reasons } : { state: "running", missing: [], reasons: [] };
 }
