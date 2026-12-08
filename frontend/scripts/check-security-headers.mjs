@@ -76,3 +76,26 @@ assert.equal(
 );
 
 console.log("Vercel security headers and production/preview API isolation are valid.");
+
+// Hashed build assets are immutable by construction (content hash in the
+// file name): they must carry a year-long immutable cache, and the HTML
+// shell that names them must revalidate so deploys are picked up.
+const assetRule = production.headers?.find((rule) => rule.source === "/assets/(.*)");
+assert.ok(assetRule, "Vercel must cache hashed /assets/* immutably");
+assert.equal(
+  assetRule.headers.find((h) => h.key === "Cache-Control")?.value,
+  "public, max-age=31536000, immutable",
+);
+const shellRule = production.headers?.find((rule) => rule.source === "/index.html");
+assert.ok(shellRule, "index.html must revalidate");
+assert.equal(
+  shellRule.headers.find((h) => h.key === "Cache-Control")?.value,
+  "public, max-age=0, must-revalidate",
+);
+// The SPA rewrite must never swallow asset misses: a purged chunk must 404
+// as a chunk, not answer 200 with index.html (HTML parse error in disguise).
+assert.equal(
+  production.rewrites.some((rule) => rule.source.includes("assets")),
+  false,
+  "No rewrite may match /assets/*",
+);

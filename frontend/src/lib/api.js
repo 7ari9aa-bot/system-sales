@@ -482,7 +482,7 @@ const cache = new Map(); // path -> { data, at }
 const inflight = new Map(); // path -> Promise
 let cacheGeneration = 0;
 
-export const DEFAULT_TTL_MS = 20_000;
+export const DEFAULT_TTL_MS = 30_000;
 
 /** Which failures does the owner need to see?
  *  - Any method: the network is down, the request timed out, or the SERVER failed (5xx).
@@ -581,9 +581,30 @@ export function apiCached(path, { ttlMs = DEFAULT_TTL_MS } = {}) {
   const hit = cache.get(path);
   const fresh = hit && Date.now() - hit.at < ttlMs;
 
-  // Do not start a background request for a cache hit: callers receive the
-  // cached value immediately and otherwise cannot observe that revalidation.
   if (fresh) return Promise.resolve(hit.data);
+  // Stale-while-revalidate (site-speed round): a stale hit paints instantly
+  // and refreshes behind the caller's back, instead of every navigation
+  // past the TTL waiting a full API round trip (through the Vercel proxy)
+  // for data that is seconds old. The refreshed value lands in the cache
+  // for the next read. Mutations clear the whole cache (see api()), so a
+  // post-mutation read never serves the pre-mutation value. Callers that
+  // explicitly pass ttlMs:0 are asking for the network answer and keep
+  // awaiting it — reload buttons and money-adjacent reads stay exact.
+  if (hit && ttlMs > 0) {
+    if (!inflight.has(path)) {
+      const generation = cacheGeneration;
+      const promise = (async () => {
+        const data = await api(path);
+        if (generation === cacheGeneration) cache.set(path, { data, at: Date.now() });
+        return data;
+      })();
+      inflight.set(path, promise);
+      promise.finally(() => {
+        if (inflight.get(path) === promise) inflight.delete(path);
+      }).catch((err) => reportBackgroundFailure(path, err));
+    }
+    return Promise.resolve(hit.data);
+  }
   if (inflight.has(path)) return inflight.get(path);
 
   const generation = cacheGeneration;
