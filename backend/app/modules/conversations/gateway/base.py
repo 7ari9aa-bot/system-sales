@@ -62,8 +62,8 @@ def provider_error_text(context: str, status: int, data: object) -> str:
             if error.get(key) is not None
         }
         message = str(error.get("message") or "")[:160]
-        return f"{context} failed: {status} {json.dumps({'error': compact})} {message}".strip()
-    return f"{context} failed: {status} {str(data)[:200]}"
+        return f"{context} failed: HTTP {status} {json.dumps({'error': compact})} {message}".strip()
+    return f"{context} failed: HTTP {status} {str(data)[:200]}"
 
 
 @dataclass
