@@ -38,6 +38,14 @@ export function planDisplayName(code, locale) {
   return PLAN_NAMES[code]?.[locale === "en" ? "en" : "ar"] || code;
 }
 
+/** Display name for a subscription plan row ({code, name}): the Arabic
+ * catalogue name for a known code, else the server's own name verbatim. */
+export function planNameFor(plan, locale) {
+  if (!plan) return "";
+  const code = plan.code || String(plan.name || "").toLowerCase();
+  return PLAN_NAMES[code] ? planDisplayName(code, locale) : plan.name || code;
+}
+
 export function planEnglishName(code) {
   return PLAN_NAMES[code]?.en || code;
 }

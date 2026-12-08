@@ -12,7 +12,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.core.audit import write_audit_row
 from app.modules.errors import NotFoundError, PermissionDeniedError, ValidationError
@@ -312,6 +312,54 @@ async def reset_workspace_setting(
     return {"deleted": deleted}
 
 
+async def _actor_names(session, user_ids) -> dict:
+    """Display names for history actors, via raw SQL (settings must not
+    import identity — same SCC rule as workspace_service.workspace_id)."""
+    ids = [u for u in dict.fromkeys(user_ids) if u is not None]
+    if not ids:
+        return {}
+    rows = (
+        await session.execute(
+            text("SELECT id, full_name, email FROM users WHERE id = ANY(:ids)"),
+            {"ids": ids},
+        )
+    ).all()
+    out = {}
+    for r in rows:
+        name = (r.full_name or "").strip()
+        out[r.id] = name or (r.email or "").split("@")[0] or None
+    return out
+
+
+def _history_out(r, *, scope, scope_id, can_read, actor_names) -> SettingHistoryOut:
+    try:
+        defn = get_definition(r.key)
+    except KeyError:
+        defn = None
+    old_raw = r.old_value.get("v") if isinstance(r.old_value, dict) else r.old_value
+    new_raw = r.new_value.get("v") if isinstance(r.new_value, dict) else r.new_value
+    if defn is not None:
+        old_val = _mask_if_sensitive(defn, old_raw, can_read)
+        new_val = _mask_if_sensitive(defn, new_raw, can_read)
+    else:
+        old_val, new_val = old_raw, new_raw
+    return SettingHistoryOut(
+        id=r.id,
+        setting_id=r.setting_id,
+        key=r.key,
+        scope=scope,
+        scope_id=scope_id,
+        old_value=old_val,
+        new_value=new_val,
+        action=r.action,
+        changed_by=r.changed_by,
+        changed_by_name=actor_names.get(r.changed_by),
+        change_reason=r.change_reason,
+        source=r.source,
+        created_at=r.created_at.isoformat() if r.created_at else "",
+    )
+
+
 @router.get("/workspace/history", response_model=list[SettingHistoryOut])
 async def get_workspace_settings_history(
     ctx: SettingsReadCtx,
@@ -320,39 +368,52 @@ async def get_workspace_settings_history(
 ) -> list[SettingHistoryOut]:
     """The workspace's audit trail, newest first, optionally for one key."""
     svc = WorkspaceSettingsService(ctx.session, ctx.tenant_id)
-    rows = await svc.history(key=key)
+    rows = (await svc.history(key=key))[:limit]
     ws_id = await svc.workspace_id()
     can_read = _can_read_sensitive(ctx)
-    out = []
-    for r in rows[:limit]:
-        try:
-            defn = get_definition(r.key)
-        except KeyError:
-            defn = None
-        old_raw = r.old_value.get("v") if isinstance(r.old_value, dict) else r.old_value
-        new_raw = r.new_value.get("v") if isinstance(r.new_value, dict) else r.new_value
-        if defn is not None:
-            old_val = _mask_if_sensitive(defn, old_raw, can_read)
-            new_val = _mask_if_sensitive(defn, new_raw, can_read)
-        else:
-            old_val, new_val = old_raw, new_raw
-        out.append(
-            SettingHistoryOut(
-                id=r.id,
-                setting_id=r.setting_id,
-                key=r.key,
-                scope=Scope.WORKSPACE.value,
-                scope_id=ws_id,
-                old_value=old_val,
-                new_value=new_val,
-                action=r.action,
-                changed_by=r.changed_by,
-                change_reason=r.change_reason,
-                source=r.source,
-                created_at=r.created_at.isoformat() if r.created_at else "",
-            )
+    names = await _actor_names(ctx.session, [r.changed_by for r in rows])
+    return [
+        _history_out(
+            r, scope=Scope.WORKSPACE.value, scope_id=ws_id, can_read=can_read, actor_names=names
         )
-    return out
+        for r in rows
+    ]
+
+
+@router.get("/history", response_model=list[SettingHistoryOut])
+async def get_settings_history(
+    ctx: SettingsReadCtx,
+    key: Annotated[str | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[SettingHistoryOut]:
+    """The shop's settings-change log, newest first — tenant AND workspace.
+
+    The redesign pages write tenant-scope keys through POST /settings/bulk,
+    which appends to tenant_settings_history; only four workspace keys land
+    in workspace_settings_history. The activity page used to read the
+    workspace trail alone, so it showed "no activity yet" after a whole
+    session of real changes. This endpoint merges both trails (the write
+    side always recorded; the read side looked in the wrong table).
+    """
+    tenant_rows = await SettingsService(ctx.session, ctx.tenant_id).history(key=key, limit=limit)
+    ws_svc = WorkspaceSettingsService(ctx.session, ctx.tenant_id)
+    ws_rows = (await ws_svc.history(key=key))[:limit]
+    ws_id = await ws_svc.workspace_id() if ws_rows else None
+    can_read = _can_read_sensitive(ctx)
+    names = await _actor_names(
+        ctx.session, [r.changed_by for r in tenant_rows] + [r.changed_by for r in ws_rows]
+    )
+    merged = [
+        _history_out(r, scope=r.scope, scope_id=r.scope_id, can_read=can_read, actor_names=names)
+        for r in tenant_rows
+    ] + [
+        _history_out(
+            r, scope=Scope.WORKSPACE.value, scope_id=ws_id, can_read=can_read, actor_names=names
+        )
+        for r in ws_rows
+    ]
+    merged.sort(key=lambda row: row.created_at, reverse=True)
+    return merged[:limit]
 
 
 # ---------------------------------------------------------------------------

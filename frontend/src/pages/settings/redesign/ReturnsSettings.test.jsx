@@ -189,3 +189,97 @@ describe("ReturnsSettings", () => {
     expect(screen.queryByText("سجّل العميل في الولاء تلقائياً عند أول شراء")).toBeNull();
   });
 });
+
+describe("ReturnsSettings owner-facing Arabic (settings-quality slice C)", () => {
+  it("built-in return reason codes read in Arabic, never raw English", async () => {
+    apiMock.mockImplementation(async (path, opts) => {
+      if (path.startsWith("/settings/effective")) {
+        return {
+          ...EFFECTIVE,
+          "pos.return_reasons": { value: ["size", "defect", "changed_mind", "wrong_item", "لون مختلف"] },
+        };
+      }
+      if (path === "/pricing/discount-rules" && !opts?.method) return RULES;
+      if (path === "/ai/store-policies") return { items: [] };
+      return {};
+    });
+    const { container } = renderPage();
+    expect(await screen.findByText("المقاس")).toBeTruthy();
+    expect(screen.getByText("عيب في القطعة")).toBeTruthy();
+    expect(screen.getByText("غيّر العميل رأيه")).toBeTruthy();
+    expect(screen.getByText("قطعة خطأ")).toBeTruthy();
+    expect(screen.getByText("لون مختلف")).toBeTruthy();
+    for (const code of ["size", "defect", "changed_mind", "wrong_item"]) {
+      expect(container.textContent).not.toContain(code);
+    }
+    expect(screen.getByLabelText("حذف سبب المقاس")).toBeTruthy();
+  });
+
+  it("discount percent is bidi-isolated and the end date reads in Arabic", async () => {
+    apiMock.mockImplementation(async (path, opts) => {
+      if (path.startsWith("/settings/effective")) return EFFECTIVE;
+      if (path === "/pricing/discount-rules" && !opts?.method) {
+        return [{ ...RULES[0], value: "5.00", ends_on: "2026-12-31" }];
+      }
+      if (path === "/ai/store-policies") return { items: [] };
+      return {};
+    });
+    const { container } = renderPage();
+    await screen.findByText("خصم الفساتين");
+    // ⁦5%⁩ as one isolated token: reads «خصم 5%», never «خصم %5».
+    expect(container.textContent).toContain("خصم ⁦5%⁩");
+    expect(container.textContent).toContain("حتى 31 ديسمبر 2026");
+    expect(container.textContent).not.toContain("2026-12-31");
+  });
+
+  it("the status message follows the discount: stopping it clears the «شغال» claim", async () => {
+    let rules = [];
+    apiMock.mockImplementation(async (path, opts) => {
+      if (path.startsWith("/settings/effective")) return EFFECTIVE;
+      if (path === "/pricing/discount-rules" && !opts?.method) return rules;
+      if (path === "/pricing/discount-rules" && opts?.method === "POST") {
+        rules = [{ ...RULES[0], id: "r9", name: "خصم اختبار", value: "5.00" }];
+        return rules[0];
+      }
+      if (path === "/pricing/discount-rules/r9/status") {
+        rules = [{ ...rules[0], status: "archived" }];
+        return {};
+      }
+      if (path === "/ai/store-policies") return { items: [] };
+      return {};
+    });
+    const { container } = renderPage();
+    fireEvent.change(await screen.findByPlaceholderText("اسم الخصم — مثلاً: خصم العيد"), {
+      target: { value: "خصم اختبار" },
+    });
+    fireEvent.change(screen.getByLabelText("نسبة الخصم %"), { target: { value: "5" } });
+    fireEvent.click(screen.getByText("إضافة خصم"));
+    expect(await screen.findByText(/بقى شغال عند الكاشير/)).toBeTruthy();
+
+    fireEvent.click(await screen.findByLabelText("إيقاف خصم اختبار"));
+    expect(await screen.findByText(/اتوقف/)).toBeTruthy();
+    expect(container.textContent).not.toContain("بقى شغال عند الكاشير فوراً");
+  });
+
+  it("loyalty is an honest coming-soon section with no fake controls", async () => {
+    setupApi();
+    const { container } = renderPage();
+    await screen.findByText("خصم الفساتين");
+    expect(screen.getByText("نقاط الولاء")).toBeTruthy();
+    expect(screen.getByText("قريباً")).toBeTruthy();
+    expect(container.textContent).not.toContain("لسه مش موجودة في النظام");
+    const loyalty = container.querySelector("#loyalty");
+    expect(loyalty).toBeTruthy();
+    expect(loyalty.querySelectorAll("button, input, select, textarea").length).toBe(0);
+  });
+
+  it("picking an end date echoes it back in Arabic beside the field", async () => {
+    setupApi();
+    const { container } = renderPage();
+    await screen.findByText("خصم الفساتين");
+    fireEvent.change(screen.getByLabelText("تاريخ انتهاء الخصم"), {
+      target: { value: "2026-12-31" },
+    });
+    expect(container.textContent).toContain("ينتهي 31 ديسمبر 2026");
+  });
+});

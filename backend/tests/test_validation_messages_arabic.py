@@ -17,12 +17,42 @@ from app.main import _arabic_validation_message, _field_error_message
 _ARABIC = re.compile(r"[\u0600-\u06FF]")
 
 
-def test_a_required_field_says_so_in_arabic_and_keeps_the_field_name() -> None:
+def test_a_required_field_says_so_in_arabic_with_an_arabic_field_name() -> None:
     message = _field_error_message([{"loc": ("body", "name"), "msg": "Field required"}])
 
     assert _ARABIC.search(message), message
-    assert "name" in message, "اسم الحقل عقد API لازم يفضل زي ما هو"
+    assert "الاسم" in message
+    assert "name" not in message, "raw English field names never reach the owner"
     assert "Field required" not in message
+
+
+def test_an_invalid_email_names_the_field_in_arabic() -> None:
+    # The live finding: «حقل email: قيمة غير مقبولة».
+    message = _field_error_message(
+        [{"loc": ("body", "email"), "msg": "Input should be a valid email address"}]
+    )
+    assert message == "حقل البريد الإلكتروني: قيمة غير مقبولة", message
+
+
+def test_an_unknown_field_never_leaks_its_raw_name() -> None:
+    message = _field_error_message(
+        [{"loc": ("body", "some_internal_field"), "msg": "Field required"}]
+    )
+    assert "some_internal_field" not in message
+    assert _ARABIC.search(message)
+
+
+def test_nested_hours_errors_name_the_day_in_arabic() -> None:
+    message = _field_error_message(
+        [
+            {
+                "loc": ("body", "hours", "sat"),
+                "msg": "Value error, اليوم المفتوح يحتاج وقت فتح ووقت إغلاق معًا",
+            }
+        ]
+    )
+    assert "ساعات العمل" in message and "يوم السبت" in message
+    assert "sat" not in message and "hours" not in message
 
 
 def test_a_bad_integer_names_the_parameter_and_the_reason_in_arabic() -> None:
@@ -35,7 +65,7 @@ def test_a_bad_integer_names_the_parameter_and_the_reason_in_arabic() -> None:
         ]
     )
 
-    assert "limit" in message
+    assert "limit" not in message
     assert "عددًا صحيحًا" in message
     assert "Input should" not in message
 
@@ -48,7 +78,8 @@ def test_several_field_errors_read_as_one_arabic_sentence() -> None:
         ]
     )
 
-    assert "category_id" in message and "amount" in message
+    assert "category_id" not in message and "amount" not in message
+    assert "الفئة" in message and "المبلغ" in message
     assert message.count("؛") >= 1, message
 
 

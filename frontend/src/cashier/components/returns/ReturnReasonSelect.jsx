@@ -1,13 +1,8 @@
 // اختيار سبب المرتجع من القائمة التي ضبطها صاحب المتجر. اختياري، ويُسجَّل على كل قطعة مرتجعة.
 // لا تظهر القائمة إذا لم يحدد المحل أسبابًا، فلا نعرض اختيارًا فارغًا.
-const LABELS = {
-  size: "المقاس",
-  defect: "عيب في القطعة",
-  changed_mind: "غيّر العميل رأيه",
-  wrong_item: "قطعة خطأ",
-};
+import { returnReasonLabel } from "@/lib/returnReasons";
 
-export const reasonLabel = (r) => LABELS[r] ?? r;
+export const reasonLabel = returnReasonLabel;
 
 export default function ReturnReasonSelect({ reasons, value, onChange }) {
   if (!reasons?.length) return null;

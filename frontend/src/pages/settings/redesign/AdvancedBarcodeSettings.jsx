@@ -1,5 +1,5 @@
 /**
- * Advanced — barcode (الباركود والطابعة).
+ * Advanced — barcode (الباركود وأجهزة الكاشير).
  *
  * Only what the backend has: the barcode format (print.barcode_format)
  * and auto-generating a barcode for a new product

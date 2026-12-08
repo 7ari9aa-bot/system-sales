@@ -143,7 +143,7 @@ export function publishProblem(files, caption = "", lang = "ar") {
   if (files.length > PUBLISH_LIMITS.maxPictures) return ar ? "الحد الأقصى 10 صور في المنشور" : "A post holds at most 10 pictures";
   for (let i = 0; i < files.length; i += 1) {
     const f = files[i];
-    if (!/^image\/jpe?g$/i.test(f.type || "")) return ar ? `الصورة ${i + 1} ليست JPEG. إنستغرام يقبل JPEG فقط` : `Picture ${i + 1} is not a JPEG. Instagram accepts JPEG only`;
+    if (!/^image\/jpe?g$/i.test(f.type || "")) return ar ? `الصورة ${i + 1} ليست JPEG. إنستجرام يقبل JPEG فقط` : `Picture ${i + 1} is not a JPEG. Instagram accepts JPEG only`;
     if (f.size > PUBLISH_LIMITS.maxBytes) return ar ? `الصورة ${i + 1} أكبر من 8 ميغابايت` : `Picture ${i + 1} is larger than 8 MB`;
   }
   if ((caption || "").length > PUBLISH_LIMITS.maxCaption) return ar ? "النص أطول من 2200 حرف" : "The caption is longer than 2,200 characters";
@@ -170,7 +170,7 @@ export const REEL_LIMITS = { maxBytes: 100 * 1024 * 1024, maxCaption: 2200 };
 export function reelProblem(file, caption = "", lang = "ar") {
   const ar = lang === "ar";
   if (!file) return ar ? "اختر فيديو للريل" : "Choose a video for the Reel";
-  if (!/^video\/(mp4|quicktime)$/i.test(file.type || "")) return ar ? "يجب أن يكون الريل فيديو MP4 أو MOV. وإنستغرام يقبل هذين النوعين فقط" : "A Reel must be an MP4 or MOV video. Instagram accepts those only";
+  if (!/^video\/(mp4|quicktime)$/i.test(file.type || "")) return ar ? "يجب أن يكون الريل فيديو MP4 أو MOV. وإنستجرام يقبل هذين النوعين فقط" : "A Reel must be an MP4 or MOV video. Instagram accepts those only";
   if (file.size > REEL_LIMITS.maxBytes) return ar ? "الفيديو أكبر من 100 ميغابايت" : "The video is larger than 100 MB";
   if ((caption || "").length > REEL_LIMITS.maxCaption) return ar ? "النص أطول من 2200 حرف" : "The caption is longer than 2,200 characters";
   return "";

@@ -25,10 +25,12 @@ import React from "react";
 import { api } from "@/lib/api";
 import { useOptionalAuth } from "@/lib/AuthContext";
 import { activeTenantId } from "@/lib/activeTenant";
+import { brandNameOf } from "@/lib/accountDisplay";
+import { formatPercent } from "@/lib/regional";
 import {
   PAYMENT_METHODS,
-  currencyLabel,
-  formatTaxAmount,
+  effectivePaymentMethods,
+  formatReceiptMoney,
   receiptTax,
   useBulkSettings,
 } from "./redesignSettings";
@@ -80,62 +82,105 @@ const EXAMPLE_LINES = [
   { name: "بلوزة قطن — مقاس L", price: 250 },
 ];
 
-function ReceiptPreview({ values, currency }) {
+const PAPER_WIDTH_CLASS = {
+  "58mm": "max-w-[240px]",
+  "80mm": "max-w-[300px]",
+  a4: "max-w-[300px]",
+};
+const PAPER_LABEL = { "58mm": "58 مم", "80mm": "80 مم", a4: "A4" };
+
+/**
+ * The live preview. EVERY control on the page is reflected here — header and
+ * footer lines, logo, copies, invoice prefix, paper width, tax rate /
+ * inclusive / show-detail, payment methods, sale on account — because a
+ * preview that updates for some controls and not others teaches the owner
+ * not to trust it (the header line used to be silently ignored). The
+ * enumeration test in ReceiptSettings.test.jsx pins each control.
+ */
+function ReceiptPreview({ values, currency, shopName }) {
   const rate = Number(values["catalog.default_tax_rate"]) || 0;
   const inclusive = Boolean(values["einvoice.prices_include_vat"]);
   const showTax = Boolean(values["print.show_tax_detail"]);
   const tax = receiptTax({ total: 700, rate, inclusive });
-  const methods = Array.isArray(values["pos.payment_methods"]) ? values["pos.payment_methods"] : [];
+  const methods = effectivePaymentMethods(values["pos.payment_methods"]);
   const methodLabels = methods
     .map((m) => PAYMENT_METHODS.find((p) => p.value === m)?.label || m)
     .join(" / ");
-  const cur = currencyLabel(currency);
+  const header = String(values["print.header_text"] || "").trim();
+  const footer = String(values["print.footer_text"] || "").trim();
+  const prefix = String(values["print.invoice_prefix"] || "").trim() || "POS";
+  const paper = PAPER_WIDTH_CLASS[values["print.paper_width"]] ? values["print.paper_width"] : "80mm";
+  const copies = Number(values["print.copies"]) >= 2 ? 2 : 1;
   return (
-    <div className="mx-auto max-w-[300px] rounded-md border border-border bg-white px-4 py-4 text-[13px] text-neutral-800 shadow-sm">
-      <p className="text-center text-[16px] font-bold">{values["business.trade_name"] || "—"}</p>
-      <p className="text-center text-[12px] text-neutral-500" dir="ltr">
-        {values["business.phone"] || ""}
-      </p>
-      <div className="my-2 border-t border-dashed border-neutral-300" />
-      <table className="w-full">
-        <tbody>
-          {EXAMPLE_LINES.map((l) => (
-            <tr key={l.name}>
-              <td>{l.name}</td>
+    <div>
+      <div
+        data-testid="receipt-preview"
+        className={`mx-auto ${PAPER_WIDTH_CLASS[paper]} rounded-md border border-border bg-white px-4 py-4 text-[13px] text-neutral-800 shadow-sm`}
+      >
+        {values["print.show_logo"] ? (
+          <p className="mx-auto mb-2 flex h-12 w-24 items-center justify-center rounded border border-dashed border-neutral-300 text-center text-[11px] leading-tight text-neutral-400">
+            مكان الشعار
+          </p>
+        ) : null}
+        <p className="text-center text-[16px] font-bold">{shopName}</p>
+        {values["business.phone"] ? (
+          <p className="text-center text-[12px] text-neutral-500" dir="ltr">
+            {values["business.phone"]}
+          </p>
+        ) : null}
+        {header ? <p className="mt-1 text-center text-[12.5px] text-neutral-600">{header}</p> : null}
+        <p className="mt-1 text-center text-[11.5px] text-neutral-400">
+          فاتورة <bdi dir="ltr">{prefix}-0001</bdi>
+        </p>
+        <div className="my-2 border-t border-dashed border-neutral-300" />
+        <table className="w-full">
+          <tbody>
+            {EXAMPLE_LINES.map((l) => (
+              <tr key={l.name}>
+                <td>{l.name}</td>
+                <td className="whitespace-nowrap text-left tabular-nums">
+                  <bdi>{formatReceiptMoney(l.price, currency)}</bdi>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="my-2 border-t border-dashed border-neutral-300" />
+        <table className="w-full">
+          <tbody>
+            <tr className="text-[14.5px] font-bold">
+              <td>الإجمالي</td>
               <td className="whitespace-nowrap text-left tabular-nums">
-                {l.price} {cur}
+                <bdi>{formatReceiptMoney(tax.total, currency)}</bdi>
               </td>
             </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="my-2 border-t border-dashed border-neutral-300" />
-      <table className="w-full">
-        <tbody>
-          <tr className="text-[14.5px] font-bold">
-            <td>الإجمالي</td>
-            <td className="whitespace-nowrap text-left tabular-nums">
-              {formatTaxAmount(tax.total)} {cur}
-            </td>
-          </tr>
-          {showTax ? (
+            {showTax ? (
+              <tr className="text-[12px] text-neutral-600">
+                <td colSpan={2}>
+                  {rate === 0
+                    ? "غير شامل ضريبة (غير مسجل ضريبياً)"
+                    : inclusive
+                      ? `شامل ضريبة ${formatPercent(rate)}: ${formatReceiptMoney(tax.tax, currency)}`
+                      : `ضريبة ${formatPercent(rate)}: ${formatReceiptMoney(tax.tax, currency)}`}
+                </td>
+              </tr>
+            ) : null}
             <tr className="text-[12px] text-neutral-600">
-              <td colSpan={2}>
-                {rate === 0
-                  ? "غير شامل ضريبة (غير مسجل ضريبياً)"
-                  : inclusive
-                    ? `شامل ضريبة ${rate}%: ${formatTaxAmount(tax.tax)} ${cur}`
-                    : `ضريبة ${rate}%: ${formatTaxAmount(tax.tax)} ${cur}`}
-              </td>
+              <td colSpan={2}>الدفع: {methodLabels}</td>
             </tr>
-          ) : null}
-          <tr className="text-[12px] text-neutral-600">
-            <td colSpan={2}>الدفع: {methodLabels || "—"}</td>
-          </tr>
-        </tbody>
-      </table>
-      <div className="my-2 border-t border-dashed border-neutral-300" />
-      <p className="text-center text-[12px] text-neutral-600">{values["print.footer_text"] || ""}</p>
+            {values["pos.allow_sale_on_account"] ? (
+              <tr className="text-[12px] text-neutral-600">
+                <td colSpan={2}>متاح البيع بالآجل على حساب العميل</td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+        <div className="my-2 border-t border-dashed border-neutral-300" />
+        {footer ? <p className="text-center text-[12px] text-neutral-600">{footer}</p> : null}
+      </div>
+      <p className="mt-2 text-center text-[12px] text-muted-foreground">
+        ورق {PAPER_LABEL[paper]} · {copies === 2 ? "هتتطبع نسختين" : "نسخة واحدة"}
+      </p>
     </div>
   );
 }
@@ -146,6 +191,7 @@ export function ReceiptSettings() {
   const tenantId = activeTenantId(user);
   const [currency, setCurrency] = React.useState("EGP");
   const [saving, setSaving] = React.useState(false);
+  const [payNotice, setPayNotice] = React.useState("");
 
   // The preview's currency symbol comes from the tenant's stored currency;
   // the shop page owns changing it, so this read is best-effort (EGP stays
@@ -165,15 +211,26 @@ export function ReceiptSettings() {
 
   if (s.loading) {
     return (
-      <RedesignPage title="الفاتورة والضريبة" sub="إيه اللي يظهر في الفاتورة، والضريبة بتتحسب إزاي. جرّب التغيير وهتشوف الفاتورة بتتحدث قدامك — وبعدين احفظ.">
+      <RedesignPage title="الفاتورة والضريبة" sub="إيه اللي يظهر في الفاتورة، والضريبة بتتحسب إزاي. جرّب التغيير وشوف المعاينة — وبعدين احفظ.">
         <p className="py-6 text-[13px] text-muted-foreground">جارٍ التحميل…</p>
       </RedesignPage>
     );
   }
 
-  const methods = Array.isArray(s.values["pos.payment_methods"]) ? s.values["pos.payment_methods"] : [];
+  // The shop's name on the receipt: the trade name when set, otherwise the
+  // brand name the owner registered with — never «—» while a name exists.
+  const shopName =
+    String(s.values["business.trade_name"] || "").trim() || brandNameOf(user) || "اسم المحل";
+  // Empty list = unconfigured: the till takes cash (see
+  // effectivePaymentMethods), so the toggles start from that reality.
+  const methods = effectivePaymentMethods(s.values["pos.payment_methods"]);
   const toggleMethod = (value) => {
     const next = methods.includes(value) ? methods.filter((m) => m !== value) : [...methods, value];
+    if (next.length === 0) {
+      setPayNotice("لازم طريقة دفع واحدة على الأقل تبقى شغالة عند الكاشير.");
+      return;
+    }
+    setPayNotice("");
     s.setValue("pos.payment_methods", next);
   };
   const twoCopies = Number(s.values["print.copies"]) >= 2;
@@ -198,24 +255,23 @@ export function ReceiptSettings() {
     <RedesignPage
       columns={false}
       title="الفاتورة والضريبة"
-      sub="إيه اللي يظهر في الفاتورة، والضريبة بتتحسب إزاي. جرّب التغيير وهتشوف الفاتورة بتتحدث قدامك — وبعدين احفظ."
+      sub="إيه اللي يظهر في الفاتورة، والضريبة بتتحسب إزاي. جرّب التغيير وشوف المعاينة — وبعدين احفظ."
     >
       <SavedLine saved={s.saved} error={s.error} />
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <div>
-          <div className="rs-receipt-groups">
+      <div data-testid="receipt-page-grid" className="grid items-start gap-5 pb-24 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="rs-receipt-groups">
           <DenseGroup title="ماذا يظهر في الفاتورة؟">
             <DrillRow
               label="اسم المحل في الفاتورة"
               helper="بيتعدّل من صفحة المحل."
-              value={s.values["business.trade_name"] || "—"}
+              value={shopName}
               to="/settings/shop"
             />
             <DrillRow
               label="رقم التليفون في الفاتورة"
               helper="بيتعدّل من صفحة المحل."
-              value={s.values["business.phone"] || "—"}
+              value={s.values["business.phone"] || "لسه ما اتكتبش"}
               to="/settings/shop"
             />
             <RowText
@@ -232,6 +288,7 @@ export function ReceiptSettings() {
             />
             <RowToggle
               label="إظهار الشعار في الفاتورة"
+              helper="رفع الشعار لسه مش متاح — أول ما يبقى متاح هيظهر في المعاينة وفي الفاتورة."
               controlId="receipt-logo"
               checked={Boolean(s.values["print.show_logo"])}
               onChange={(v) => s.setValue("print.show_logo", v)}
@@ -273,7 +330,7 @@ export function ReceiptSettings() {
             />
             <RowSelect
               label="نسبة الضريبة"
-              helper="مصر 14% والسعودية 15% (حتى أكتوبر 2026). تأكد من النسبة مع محاسبك — دي مش استشارة ضريبية."
+              helper={`مصر ${formatPercent(14)} والسعودية ${formatPercent(15)} (حتى أكتوبر 2026). تأكد من النسبة مع محاسبك — دي مش استشارة ضريبية.`}
               controlId="receipt-tax-rate"
               value={String(Number(s.values["catalog.default_tax_rate"]) || 0)}
               onChange={(v) => s.setValue("catalog.default_tax_rate", Number(v))}
@@ -305,8 +362,13 @@ export function ReceiptSettings() {
               />
             ))}
             <p className="px-4 py-2 text-[12.5px] text-muted-foreground">
-              لو مفيش ولا طريقة متعلمة، الكاشير بيرجع لوسائل ملف الكاشير نفسه.
+              الكاش شغال افتراضياً. القائمة اللي تعلّم عليها هنا هي اللي الكاشير هيمشي عليها.
             </p>
+            {payNotice ? (
+              <p role="alert" className="px-4 pb-2 text-[12.5px] font-semibold text-destructive">
+                {payNotice}
+              </p>
+            ) : null}
             <RowToggle
               label="البيع بالآجل على حساب العميل"
               helper="يحتاج تحديد العميل صراحةً."
@@ -316,15 +378,14 @@ export function ReceiptSettings() {
             />
           </DenseGroup>
 
-          </div>
           {dirtyCount > 0 ? (
-            <div className="sticky bottom-3 flex items-center gap-2 rounded-xl bg-neutral-900 px-4 py-2.5 text-white shadow-lg">
+            <div className="sticky bottom-3 flex flex-wrap min-[1440px]:col-span-2 items-center gap-2 rounded-xl bg-neutral-900 px-4 py-2.5 text-white shadow-lg">
               <span className="text-[13.5px] font-semibold">عندك تغييرات في الفاتورة والضريبة لم تُحفظ.</span>
               <span className="flex-1" />
               <button
                 type="button"
                 onClick={() => s.reset()}
-                className="h-9 rounded-lg border border-white/40 px-3 text-[13px] font-semibold"
+                className="h-9 shrink-0 whitespace-nowrap rounded-lg border border-white/40 px-3 text-[13px] font-semibold"
               >
                 تجاهل
               </button>
@@ -332,7 +393,7 @@ export function ReceiptSettings() {
                 type="button"
                 onClick={() => void save()}
                 disabled={saving}
-                className="h-9 rounded-lg bg-emerald-600 px-4 text-[13px] font-semibold text-white disabled:opacity-40"
+                className="h-9 shrink-0 whitespace-nowrap rounded-lg bg-emerald-600 px-4 text-[13px] font-semibold text-white disabled:opacity-40"
               >
                 حفظ التغييرات
               </button>
@@ -342,7 +403,7 @@ export function ReceiptSettings() {
 
         <div className="lg:sticky lg:top-[124px]">
           <p className="mb-2 text-[13px] font-semibold text-muted-foreground">معاينة حية — الفاتورة هتتطبع كده</p>
-          <ReceiptPreview values={s.values} currency={currency} />
+          <ReceiptPreview values={s.values} currency={currency} shopName={shopName} />
         </div>
       </div>
     </RedesignPage>

@@ -288,7 +288,8 @@ export default function DevicesSection() {
                         <div className="flex items-center justify-between">
                           <div>
                             <div className="text-[13.5px] font-medium">
-                              {p.name} <span className="text-muted-foreground" dir="ltr">({p.code})</span>
+                              <bdi>{p.name}</bdi>{" "}
+                              <span className="text-muted-foreground" dir="ltr">({p.code})</span>
                             </div>
                             <div className="text-[12px] text-muted-foreground">
                               {t("posSettings.warehouse", "Warehouse")}: {whName(p.warehouse_id)} ·{" "}
@@ -336,6 +337,11 @@ export default function DevicesSection() {
                             </li>
                           ))}
                         </ul>
+                        {members.filter((m) => !(p._grantees || []).some((g) => g.user_id === m.id)).length === 0 ? (
+                          <p className="text-[12px] text-muted-foreground" data-testid="pos-no-members">
+                            {t("posSettings.noMembersToGrant", "No other team members yet — add one from team settings first.")}
+                          </p>
+                        ) : (
                         <div className="flex gap-2">
                           <div className="min-w-0 flex-1">
                             <SettingsSelect
@@ -365,6 +371,7 @@ export default function DevicesSection() {
                             {t("posSettings.grant", "Grant")}
                           </SettingsButton>
                         </div>
+                        )}
                       </>
                     )}
                   </div>
@@ -445,13 +452,18 @@ export default function DevicesSection() {
                     />
                   </div>
                 </div>
-                <SettingsButton
-                  type="button"
-                  onClick={() => void createProfile()}
-                  disabled={!profileForm.name || !profileForm.code || !profileForm.warehouse_id}
-                >
-                  {t("posSettings.create", "Create profile")}
-                </SettingsButton>
+                <div className="flex flex-wrap items-center gap-2">
+                  <SettingsButton
+                    type="button"
+                    onClick={() => void createProfile()}
+                    disabled={!profileForm.name || !profileForm.code || !profileForm.warehouse_id}
+                  >
+                    {t("posSettings.create", "Create profile")}
+                  </SettingsButton>
+                  {(!profileForm.name || !profileForm.code || !profileForm.warehouse_id) && (
+                    <span className="text-[12px] text-muted-foreground">{t("posSettings.createHint", "Fill in the name, code and warehouse first.")}</span>
+                  )}
+                </div>
               </div>
             )}
           </>
@@ -472,7 +484,8 @@ export default function DevicesSection() {
           {registers.map((r) => (
             <li key={r.id} className="flex items-center justify-between border-b border-[var(--st-border)] py-2 text-[13px]">
               <span>
-                {r.name} <span className="text-muted-foreground" dir="ltr">({r.code})</span>
+                <bdi>{r.name}</bdi>{" "}
+                <span className="text-muted-foreground" dir="ltr">({r.code})</span>
               </span>
               <span className="text-[12px] text-muted-foreground">
                 {whName(r.warehouse_id)}
@@ -524,15 +537,19 @@ export default function DevicesSection() {
             />
           </Field>
         </div>
-        <SettingsButton
-          type="button"
-          onClick={() => void createRegister()}
-          disabled={!registerForm.name || !registerForm.code || !registerForm.warehouse_id}
-          className="mt-2"
-        >
-          <ScanLine className="h-4 w-4" />
-          {t("posSettings.createRegister", "Create register")}
-        </SettingsButton>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <SettingsButton
+            type="button"
+            onClick={() => void createRegister()}
+            disabled={!registerForm.name || !registerForm.code || !registerForm.warehouse_id}
+          >
+            <ScanLine className="h-4 w-4" />
+            {t("posSettings.createRegister", "Create register")}
+          </SettingsButton>
+          {(!registerForm.name || !registerForm.code || !registerForm.warehouse_id) && (
+            <span className="text-[12px] text-muted-foreground">{t("posSettings.createHint", "Fill in the name, code and warehouse first.")}</span>
+          )}
+        </div>
       </SettingCard>
     </>
   );

@@ -212,7 +212,7 @@ async def test_location_crud_under_workspace(db: AsyncSession, tenant_ctx) -> No
         # body pydantic could not parse into the schema. A week whose Saturday
         # closes before it opens parses fine and is refused by the rule below it,
         # so it is a 400 — the same shape the other 60-odd domain refusals use.
-        assert backwards.status_code == 400, backwards.text
+        assert backwards.status_code == 422, backwards.text
         assert backwards.json()["error"]["code"] == "validation_error"
 
         # A day that is neither closed nor given times is incomplete, not midnight-to-midnight.
@@ -225,7 +225,7 @@ async def test_location_crud_under_workspace(db: AsyncSession, tenant_ctx) -> No
         # exactly that — a body pydantic could not parse. The backwards week parses and is then
         # refused by the ordering rule, which is the 400 case.
         assert half.status_code == 422, half.text
-        assert half.json()["detail"][0]["msg"].startswith("Value error, a trading day needs both")
+        assert "وقت فتح ووقت إغلاق" in half.json()["detail"][0]["msg"]
         assert half.json()["error"]["code"] == "validation_error"
 
         # Clearing goes back to following the store, and {} is the same statement as null.

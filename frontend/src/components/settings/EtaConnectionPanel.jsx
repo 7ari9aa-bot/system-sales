@@ -74,7 +74,7 @@ export function StatusCard({ status, t }) {
         <p className="mt-0.5 text-[12.5px]">{t("settings.einvoice.connection.offBody")}</p>
       )}
       {status.reasons?.length > 0 && (
-        <ul className="mt-1 list-disc space-y-0.5 pe-4 text-[12.5px]">
+        <ul className="mt-1 list-disc space-y-0.5 break-words pe-4 text-[12.5px] leading-6">
           {status.reasons.map((r) =>
             r === "noTill" ? (
               <li key={r}>{t("settings.einvoice.connection.noTill")}</li>
@@ -101,7 +101,7 @@ export function TillsTable({ tills, t }) {
             {till.device_serial}
           </span>
           <span className="text-muted-foreground">
-            {t("settings.einvoice.tills.status")}: {till.status}
+            {t("settings.einvoice.tills.status")}: {t(`settings.einvoice.tills.status.${till.status}`, till.status)}
           </span>
           <span className="text-muted-foreground">
             {t("settings.einvoice.tills.environment")}:{" "}

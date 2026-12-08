@@ -23,6 +23,8 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
 import { activeTenant, activeTenantId } from "@/lib/activeTenant";
 import { loadShopBranches, useBulkSettings } from "./redesignSettings";
+import { WeekHoursEditor } from "./WeekHoursEditor";
+import { blankWeek, formatHoursText, parseHoursText, validateWeek } from "./workingHours";
 import {
   DenseGroup,
   RedesignPage,
@@ -75,11 +77,13 @@ export function ShopSettings() {
   const [addingBranch, setAddingBranch] = React.useState(false);
   const [branchNotice, setBranchNotice] = React.useState("");
 
-  const [hoursDraft, setHoursDraft] = React.useState("");
+  const [hoursWeek, setHoursWeek] = React.useState(blankWeek);
+  const [legacyHours, setLegacyHours] = React.useState("");
   const [hoursSaved, setHoursSaved] = React.useState("");
   const [hoursSaving, setHoursSaving] = React.useState(false);
   const [hoursError, setHoursError] = React.useState("");
   const [hoursLoaded, setHoursLoaded] = React.useState(false);
+  const seededName = React.useRef(false);
 
   React.useEffect(() => {
     let alive = true;
@@ -112,7 +116,11 @@ export function ShopSettings() {
       .then((res) => {
         if (!alive) return;
         const row = (Array.isArray(res?.items) ? res.items : []).find((p) => p.key === "hours");
-        setHoursDraft(row?.content || "");
+        const { week, parsed } = parseHoursText(row?.content || "");
+        setHoursWeek(week);
+        // Unreadable legacy text is preserved verbatim until the owner
+        // replaces it with structured hours — never silently dropped.
+        if (!parsed) setLegacyHours(row.content);
         setHoursLoaded(true);
       })
       .catch(() => alive && setHoursLoaded(true));
@@ -120,6 +128,26 @@ export function ShopSettings() {
       alive = false;
     };
   }, []);
+
+  // Hydration: shops created before signup seeded business.trade_name open
+  // with an empty name though the tenant (brand) name exists. Fill it once
+  // from that known name — the owner can still edit it like any field.
+  const tenantName = activeTenant(user)?.name || "";
+  React.useEffect(() => {
+    if (s.loading || seededName.current) return;
+    if (!s.values["business.trade_name"] && tenantName) {
+      seededName.current = true;
+      void s.saveKey("business.trade_name", tenantName);
+    }
+  }, [s.loading, s.values, tenantName]);
+
+  const missingProfile = [
+    ["اسم المحل", s.values["business.trade_name"] || tenantName],
+    ["رقم تليفون المحل", s.values["business.phone"]],
+    ["عنوان المحل", s.values["business.address.line1"]],
+    ["المدينة", s.values["business.address.city"]],
+    ["البريد الإلكتروني", s.values["business.email"]],
+  ].filter(([, v]) => !String(v || "").trim()).map(([label]) => label);
 
   const saveIfChanged = (key) => {
     if (s.values[key] !== s.original[key]) void s.saveKey(key, s.values[key]);
@@ -181,11 +209,21 @@ export function ShopSettings() {
   }
 
   async function saveHours() {
+    const errors = validateWeek(hoursWeek);
+    if (errors.length) {
+      setHoursError(errors.join(" "));
+      setHoursSaved("");
+      return;
+    }
     setHoursSaving(true);
     setHoursError("");
     setHoursSaved("");
     try {
-      await api("/ai/store-policies/hours", { method: "PUT", body: { content: hoursDraft } });
+      await api("/ai/store-policies/hours", {
+        method: "PUT",
+        body: { content: formatHoursText(hoursWeek) },
+      });
+      setLegacyHours("");
       setHoursSaved("✓ تم الحفظ");
     } catch (e) {
       setHoursError(e?.message || "تعذّر حفظ ساعات العمل.");
@@ -208,6 +246,12 @@ export function ShopSettings() {
       sub="بيانات محلك وفروعك. أي تعديل هنا بيتحفظ فوراً وبيظهر في الفواتير والمحادثات."
     >
       <SavedLine saved={s.saved} error={s.error} />
+      {missingProfile.length ? (
+        <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] leading-relaxed text-amber-900">
+          <p className="font-semibold">بيانات محلك لسه ناقصة: {missingProfile.join("، ")}.</p>
+          <p>البيانات دي بتظهر للعملاء في الفاتورة والمحادثات — كمّلها من تحت عشان العميل يعرف يوصلك.</p>
+        </div>
+      ) : null}
 
       <DenseGroup title="بيانات المحل">
         <RowText
@@ -293,42 +337,35 @@ export function ShopSettings() {
         ) : null}
       </DenseGroup>
 
-      <DenseGroup title="ساعات العمل">
-        <div className="px-4 py-2">
-          <label htmlFor="shop-hours" className="block text-[14px] font-medium leading-5">
-            ساعات العمل
-          </label>
-          <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted-foreground">
-            بتتستخدم في رسالة «خارج أوقات العمل» وملخص نهاية اليوم.
-          </p>
-          <textarea
-            id="shop-hours"
-            value={hoursDraft}
-            disabled={!hoursLoaded}
-            onChange={(e) => setHoursDraft(e.target.value)}
-            rows={2}
-            className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-[14px]"
-          />
-          <div className="mt-2 flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => void saveHours()}
-              disabled={hoursSaving || !hoursLoaded}
-              className="h-9 rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"
-            >
-              {hoursSaving ? "جارٍ الحفظ…" : "حفظ ساعات العمل"}
-            </button>
-            {hoursSaved ? (
-              <span role="status" className="text-[13px] font-semibold text-emerald-700">
-                {hoursSaved}
-              </span>
-            ) : null}
-            {hoursError ? (
-              <span role="alert" className="text-[13px] text-destructive">
-                {hoursError}
-              </span>
-            ) : null}
+      <DenseGroup title="ساعات العمل" id="shop-hours">
+        <p className="border-b border-border px-4 py-2 text-[12.5px] text-muted-foreground">
+          بتتستخدم في رسالة «خارج أوقات العمل» وملخص نهاية اليوم.
+        </p>
+        {legacyHours ? (
+          <div className="border-b border-border px-4 py-3 text-[13px] leading-relaxed">
+            <p className="font-semibold">ساعاتك المكتوبة قبل كده:</p>
+            <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{legacyHours}</p>
+            <p className="mt-1 text-muted-foreground">
+              حدّد المواعيد من تحت واضغط حفظ عشان تتحول لمواعيد منظمة — النص القديم هيفضل شغال لحد ما تحفظ.
+            </p>
           </div>
+        ) : null}
+        <WeekHoursEditor week={hoursWeek} onChange={setHoursWeek} idPrefix="shop-hours" />
+        <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+          <button
+            type="button"
+            onClick={() => void saveHours()}
+            disabled={hoursSaving || !hoursLoaded}
+            className="h-9 rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"
+          >
+            {hoursSaving ? "جارٍ الحفظ…" : "حفظ ساعات العمل"}
+          </button>
+          {hoursSaved ? (
+            <span role="status" className="text-[13px] font-semibold text-emerald-700">{hoursSaved}</span>
+          ) : null}
+          {hoursError ? (
+            <span role="alert" className="text-[13px] text-destructive">{hoursError}</span>
+          ) : null}
         </div>
       </DenseGroup>
 

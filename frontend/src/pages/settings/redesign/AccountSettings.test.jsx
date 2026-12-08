@@ -142,6 +142,31 @@ describe("AccountSettings (redesign)", () => {
   });
 });
 
+describe("account quality guards (2026-12-08 browse)", () => {
+  test("email change is collapsed until opened — no autofilled form on load", () => {
+    const html = render();
+    expect(html).toContain('data-testid="rd-email-change-open"');
+    expect(html).not.toContain('name="new-email"');
+    expect(html).not.toMatch(/مقفل للتعديل من هنا|read-only here/);
+  });
+
+  test("screen lock is a live control, not a dead disabled section", () => {
+    const html = render();
+    const lock = html.match(/<select[^>]*data-testid="rd-screen-lock"[^>]*>/);
+    expect(lock).toBeTruthy();
+    expect(lock[0]).not.toContain("disabled");
+  });
+
+  test("phone placeholder reads as an example and save buttons are labelled", () => {
+    user = { ...ownerUser, phone: "" };
+    const html = render();
+    expect(html).toContain("مثال:");
+    expect(html).not.toContain('placeholder="+20');
+    const phoneSave = html.match(/data-testid="rd-account-phone-save"[\s\S]*?<\/button>/);
+    expect(phoneSave[0]).toMatch(/حفظ|Save/);
+  });
+});
+
 describe("screen lock options", () => {
   test("5/10/15 minutes, and never (0 = no limit, the key's own meaning)", () => {
     expect(SCREEN_LOCK_OPTIONS).toEqual([

@@ -23,6 +23,8 @@ import {
   renewalValue,
 } from "@/components/settings/BillingPanels";
 import { formatMoney, formatDay } from "@/components/settings/ui/humanize";
+import { planNameFor } from "@/lib/planCatalogue";
+import { useAuth } from "@/lib/AuthContext";
 
 /** The plan-context rows from a GET /billing/subscription response, in
  * display order — the same shape SubscriptionPanel reads (body.plan.name /
@@ -35,11 +37,13 @@ export function planContextRows(subscription, t, lang) {
     ? formatDay(subscription.current_period_end, isAr ? "ar" : "en")
     : "—";
   return [
-    { label: t("settings.billing.plan.name"), value: plan ? plan.name : t("settings.billing.plan.unknown") },
+    { label: t("settings.billing.plan.name"), value: plan ? planNameFor(plan, lang) : t("settings.billing.plan.unknown") },
     {
       label: t("settings.billing.plan.price"),
       value: plan
-        ? `${formatMoney(plan.price, plan.currency)} / ${plan.interval === "year" ? t("settings.billing.plan.year") : t("settings.billing.plan.month")}`
+        ? Number(plan.price) === 0
+          ? t("rd.billing.free")
+          : `${formatMoney(plan.price, plan.currency, lang)} / ${plan.interval === "year" ? t("settings.billing.plan.year") : t("settings.billing.plan.month")}`
         : "—",
     },
     {
@@ -68,6 +72,7 @@ export function planContextRows(subscription, t, lang) {
 export function AdvancedBillingSettings() {
   const t = useT();
   const { access } = useSettingsAccess();
+  const { user } = useAuth();
   const [subscription, setSubscription] = React.useState(null);
   const [error, setError] = React.useState("");
 
@@ -136,8 +141,8 @@ export function AdvancedBillingSettings() {
       {isOwner ? (
         <div data-testid="rd-billing-plan-change">
           <PlanChangeRequest
-            planName={subscription?.plan_name}
-            user={null}
+            planName={subscription?.plan?.name || subscription?.plan_name}
+            user={user}
           />
         </div>
       ) : (

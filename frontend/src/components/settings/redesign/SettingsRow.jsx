@@ -45,13 +45,13 @@ export function SettingsRow({ id, label, helper, value, onClick, children }) {
   );
   if (onClick) {
     return (
-      <button type="button" id={id} className="rs-row rs-row-drill" onClick={onClick}>
+      <button type="button" id={id} data-search-highlight-target="true" className="rs-row rs-row-drill" onClick={onClick}>
         {body}
       </button>
     );
   }
   return (
-    <div id={id} className="rs-row">
+    <div id={id} data-search-highlight-target="true" className="rs-row">
       {body}
     </div>
   );
@@ -60,7 +60,7 @@ export function SettingsRow({ id, label, helper, value, onClick, children }) {
 /** One row with an inline switch (autosave: the change saves itself, quietly). */
 export function SettingsToggleRow({ id, label, helper, checked, onChange, disabled }) {
   return (
-    <div id={id} className="rs-row">
+    <div id={id} data-search-highlight-target="true" className="rs-row">
       <span className="rs-row-label">
         <span className="rs-row-label-text">{label}</span>
         {helper && <span className="rs-row-helper">{helper}</span>}
@@ -70,6 +70,8 @@ export function SettingsToggleRow({ id, label, helper, checked, onChange, disabl
           <input
             type="checkbox"
             role="switch"
+            aria-checked={Boolean(checked)}
+            data-state={checked ? "checked" : "unchecked"}
             aria-label={typeof label === "string" ? label : undefined}
             checked={Boolean(checked)}
             onChange={(event) => onChange?.(event.target.checked)}

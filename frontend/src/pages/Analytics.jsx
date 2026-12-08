@@ -481,7 +481,7 @@ export default function Analytics() {
         <div className="space-y-6">
           <SectionCard
             title={isAr ? "مقارنة المبيعات والتحويل عبر القنوات" : "Channels & Conversion Overview"}
-            description={isAr ? "مقارنة دقيقة بين الواتساب والإنستغرام والماسنجر والتليجرام مقابل الكاشير المباشر." : "Performance comparison across omnichannel touchpoints."}
+            description={isAr ? "مقارنة دقيقة بين الواتساب والإنستجرام والماسنجر والتليجرام مقابل الكاشير المباشر." : "Performance comparison across omnichannel touchpoints."}
           >
             <div className="overflow-x-auto">
               <table className="w-full text-start">

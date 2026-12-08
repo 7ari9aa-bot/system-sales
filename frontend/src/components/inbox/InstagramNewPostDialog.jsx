@@ -51,7 +51,7 @@ export default function InstagramNewPostDialog({ lang = "ar", onPublish, onClose
       await onPublish(files, caption, kind, { shareToFeed });
       onClose();
     } catch (e) {
-      setError(e?.message || (ar ? "تعذّر النشر على إنستغرام. حاول مرة أخرى" : "Instagram could not publish this. Try again"));
+      setError(e?.message || (ar ? "تعذّر النشر على إنستجرام. حاول مرة أخرى" : "Instagram could not publish this. Try again"));
     } finally {
       setBusy(false);
     }
@@ -108,7 +108,7 @@ export default function InstagramNewPostDialog({ lang = "ar", onPublish, onClose
           )}
 
           {kind === "story" ? (
-            <p className="mt-4 text-[12px] text-[#737373]">{ar ? "الستوري بدون نص: لا يوجد في إنستغرام حقل نص للستوري" : "A story has no caption: Instagram has no field for one"}</p>
+            <p className="mt-4 text-[12px] text-[#737373]">{ar ? "الستوري بدون نص: لا يوجد في إنستجرام حقل نص للستوري" : "A story has no caption: Instagram has no field for one"}</p>
           ) : (
           <label className="mt-4 block">
             <span className="sr-only">{ar ? "النص" : "Caption"}</span>

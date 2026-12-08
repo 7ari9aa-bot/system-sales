@@ -149,9 +149,30 @@ export function isMetaSignupMessage(event) {
   return self === null || source !== self;
 }
 
-/** Map channel connect or OAuth error strings to actionable sentences. */
+/** Map channel connect or OAuth error strings to actionable sentences.
+ *
+ * Settings-quality D23: the owner must never read raw backend English
+ * ("Messenger is not connected" in red). Known states get their own Arabic
+ * sentence; Arabic backend wording passes through; anything else in an
+ * Arabic UI becomes one honest generic sentence instead of leaking English.
+ * The 24-hour-window and token-expiry wordings match friendlySendError. */
 export function friendlyChannelError(raw, isAr) {
   const detail = String(raw || "");
+  if (/is not connected|not connected|no .* integration/i.test(detail)) {
+    return isAr
+      ? "القناة دي مش مربوطة لسه — اربطها الأول من الزر اللي فوق، وبعدين ارجع عدّل هنا."
+      : "This channel is not connected yet — connect it first, then come back to edit this.";
+  }
+  if (/\b190\b|token.*expir|expir.*token|session has expired/i.test(detail)) {
+    return isAr
+      ? "انتهت صلاحية الاتصال بالقناة — أعد الربط من الإعدادات ثم أعد المحاولة."
+      : "The channel connection expired — reconnect it in Settings, then retry.";
+  }
+  if (/24.?hour|outside.*window|131047|131030/i.test(detail)) {
+    return isAr
+      ? "مرّت أكثر من ٢٤ ساعة على آخر رسالة من العميل — أرسل قالبًا معتمدًا بدل الرسالة العادية."
+      : "More than 24 hours passed since the customer's last message — send an approved template instead.";
+  }
   if (detail.includes("plan does not include this channel")) {
     return isAr
       ? "باقتك السابقة لم تكن تشمل هذه القناة (باقة Starter تشمل واتساب وشات الموقع فقط). تم ترقية باقتك إلى Enterprise بنجاح — أعد المحاولة الآن وسيتم الربط."
@@ -172,7 +193,11 @@ export function friendlyChannelError(raw, isAr) {
       ? "تعذر الاتصال بخوادم تيليجرام للتحقق من الاتصال. يرجى إعادة المحاولة."
       : "Could not reach Telegram to verify the connection. Please try again.";
   }
-  return friendlyMetaError(detail, isAr);
+  const mapped = friendlyMetaError(detail, isAr);
+  if (isAr && mapped === detail && detail && !/[\u0600-\u06FF]/.test(detail)) {
+    return "حصلت مشكلة في القناة — أعد المحاولة، وإن تكررت تواصل مع الدعم.";
+  }
+  return mapped;
 }
 
 export function isMetaOAuthPopupMessage(event, popup, origin) {

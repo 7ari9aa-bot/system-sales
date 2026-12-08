@@ -20,10 +20,25 @@
  * What is NOT in the sidebar: /settings/agents (still linked from /sales-assistant)
  * and /settings/all (unlisted, as before). Both render inside this chrome.
  *
- * The voice circle/panel is untouched: it lives at the app root (VoiceProvider), not
- * in this layout, and the PR #168 layering rule is not referenced here.
+ * The voice circle/panel lives at the app root (VoiceProvider) and the
+ * PR #168 layering rule is not referenced here — but this layout reserves
+ * its safe-area gutter in the content column (`.rs-settings-main` in
+ * redesign.css): the idle circle's default corner is the physical right,
+ * which in RTL is exactly where titles and labels start, so without a
+ * gutter it sat on top of them (settings browse 2026-12-08).
+ *
+ * One title per page: the PAGE owns the visible h1 (RedesignPage /
+ * SettingsShell). The header used to repeat the nav label as a second h1
+ * above it. The route title still exists for the transition skeleton, so
+ * a loading page is titled correctly and never shows the previous page's
+ * title. Transitions suspend HERE (nested Suspense around the Outlet),
+ * not at the app root: the old root-only Suspense unmounted this whole
+ * shell — sidebar, search, access provider — on every lazy navigation,
+ * then re-fetched access before the page could fetch its data (the
+ * 3–6s white page). Page chunks preload on sidebar hover/focus and at
+ * idle, so most navigations never suspend at all.
  */
-import React, { useState } from "react";
+import React, { Suspense, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Menu } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
@@ -39,6 +54,9 @@ import SettingsRedesignSidebar, {
   REDESIGN_NAV_ITEMS,
 } from "./SettingsRedesignSidebar";
 import SettingsSearch, { consumePendingSearchHighlight } from "./SettingsSearch";
+import SettingsPageSkeleton from "./SettingsPageSkeleton";
+import { SettingsSaveFeedbackProvider } from "./SettingsSaveFeedback";
+import { preloadAllRedesignRoutes } from "./settingsRedesignRoutes";
 
 /**
  * The virtual section a redesign route answers as, for the route guard.
@@ -85,7 +103,9 @@ export function redesignTitleForPath(pathname, t) {
 export default function SettingsRedesignLayout() {
   return (
     <SettingsAccessProvider>
-      <SettingsRedesignLayoutBody />
+      <SettingsSaveFeedbackProvider>
+        <SettingsRedesignLayoutBody />
+      </SettingsSaveFeedbackProvider>
     </SettingsAccessProvider>
   );
 }
@@ -100,11 +120,26 @@ export function SettingsRedesignLayoutBody() {
   const [loggingOut, setLoggingOut] = useState(false);
   const { access, canSee, loading: accessLoading } = useSettingsAccess();
 
-  // A search selection queues its control to flash; consume it once the new page
-  // has rendered (the target control belongs to the page, not to this shell).
+  // A search selection queues its control to flash. Consuming starts a
+  // waiter: the lazy chunk and the page's data render the control AFTER
+  // this effect runs, and the old one-shot consume deleted the queue
+  // before the control existed (landing at the page top, no highlight).
   React.useEffect(() => {
     consumePendingSearchHighlight();
   }, [pathname]);
+
+  // Warm every settings page chunk at idle: 2–27K each, and a warmed
+  // chunk turns the next navigation into a render, not a waterfall.
+  React.useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const warm = () => preloadAllRedesignRoutes();
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(warm, { timeout: 3000 });
+      return () => window.cancelIdleCallback?.(id);
+    }
+    const id = window.setTimeout(warm, 1200);
+    return () => window.clearTimeout(id);
+  }, []);
 
   const section = sectionByPath(pathname) || redesignSectionForPath(pathname);
   const maySeeSection = section ? canSee(section) : true;
@@ -135,7 +170,7 @@ export function SettingsRedesignLayoutBody() {
       />
 
       <div className="lg:pl-[272px] min-w-0" dir={lang === "ar" ? "rtl" : "ltr"} data-settings-content>
-        <header className="sticky top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border px-4 sm:px-6 pt-3 pb-2">
+        <header className="sticky top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border px-4 sm:px-6 py-2.5">
           <div className="rs-settings-content flex items-center gap-3">
             <button
               className="lg:hidden h-9 w-9 grid place-items-center rounded-lg border border-border hover:bg-surface text-muted-foreground shrink-0"
@@ -144,21 +179,17 @@ export function SettingsRedesignLayoutBody() {
             >
               <Menu className="h-5 w-5" />
             </button>
-            <h1 className="font-display text-[16px] font-semibold whitespace-nowrap truncate min-w-0">
-              {redesignTitleForPath(pathname, t)}
-            </h1>
+            {/* No page title here: the page owns the one visible h1. */}
+            <div className="min-w-0 flex-1">
+              <SettingsSearch />
+            </div>
             <ScopeBadge scope={scopeForPath(pathname)} />
           </div>
-          <div className="rs-settings-content">
-            <SettingsSearch />
-          </div>
         </header>
-        <main className="w-full px-4 pb-24 pt-3 sm:px-6 lg:px-6">
+        <main className="rs-settings-main w-full px-4 pb-24 pt-3 sm:px-6 lg:px-6">
           <div className="rs-settings-content">
             {accessLoading && section ? (
-              <p className="px-1 py-8 text-[13px] text-muted-foreground" aria-busy="true">
-                {t("settings.access.checking")}
-              </p>
+              <SettingsPageSkeleton title={redesignTitleForPath(pathname, t)} />
             ) : maySeeSection === false ? (
               <div className="max-w-lg rounded-[var(--st-radius-card,10px)] border border-[var(--st-border)] bg-[var(--st-surface)] p-6 shadow-[var(--st-shadow-card)]">
                 <h1 className="font-display text-[18px] font-semibold">{t("settings.access.denied.title")}</h1>
@@ -176,7 +207,16 @@ export function SettingsRedesignLayoutBody() {
                 </Link>
               </div>
             ) : (
-              <Outlet />
+              // Nested Suspense: a lazy page chunk suspends only the
+              // content column — sidebar, search and the access answer
+              // stay mounted. Keyed by pathname so the previous page's
+              // content/title can never linger over the new route.
+              <Suspense
+                key={pathname}
+                fallback={<SettingsPageSkeleton title={redesignTitleForPath(pathname, t)} />}
+              >
+                <Outlet />
+              </Suspense>
             )}
           </div>
         </main>

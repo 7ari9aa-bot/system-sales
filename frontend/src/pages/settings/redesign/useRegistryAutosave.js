@@ -10,6 +10,7 @@
  */
 import React from "react";
 import { api } from "@/lib/api";
+import { useSaveFeedback } from "@/components/settings/redesign/SettingsSaveFeedback";
 
 /** The registry keys the redesign pages write. Kept in one place so a new
  * control cannot silently add a key without a backend reader. */
@@ -57,7 +58,19 @@ export async function saveRegistryKey(apiFn, key, value) {
  * `saveKey` writes through the bulk endpoint and only then updates the
  * local value, so the screen never shows a value the server refused.
  */
+/**
+ * The owner-facing save error: the server's Arabic message when it sent
+ * one, otherwise a plain Arabic retry line — never raw English, never
+ * silent (finding 6).
+ */
+export function saveErrorMessage(err) {
+  const message = String(err?.message || "").trim();
+  if (/[\u0600-\u06FF]/.test(message)) return message;
+  return "ما اتحفظش. جرّب تاني، ولو استمرت المشكلة كلّم الدعم.";
+}
+
 export function useRegistryAutosave(keys) {
+  const { notifySaved, notifySaveError } = useSaveFeedback();
   // Memoize on the joined string: callers pass inline array literals, and
   // re-loading the effective values on every render would loop forever.
   const keyString = (keys || []).join(",");
@@ -99,13 +112,17 @@ export function useRegistryAutosave(keys) {
       await saveRegistryKey(api, key, value);
       setValues((prev) => ({ ...prev, [key]: value }));
       setSavedKey(key);
+      // Visible from any scroll position — the page-top notice alone
+      // confirmed saves the owner never saw.
+      notifySaved();
     } catch (err) {
-      setError(err?.message || "");
+      setError(saveErrorMessage(err));
+      notifySaveError(saveErrorMessage(err));
       throw err;
     } finally {
       setSavingKey("");
     }
-  }, []);
+  }, [notifySaved, notifySaveError]);
 
   const setLocal = React.useCallback((key, value) => {
     setValues((prev) => ({ ...prev, [key]: value }));

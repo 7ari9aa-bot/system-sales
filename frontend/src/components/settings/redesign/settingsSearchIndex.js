@@ -127,7 +127,11 @@ export function searchSettingsEntries(entries, query, { limit = 8 } = {}) {
     let score = 0;
     let matched = true;
     for (const token of tokens) {
-      if (label.includes(token)) score += 10;
+      // An exact synonym («كاشير» for staff) is a deliberate alias and
+      // outranks a label that merely contains the word («الباركود
+      // وأجهزة الكاشير»).
+      if ((entry.synonyms || []).some((syn) => normalizeArabic(syn) === token)) score += 12;
+      else if (label.includes(token)) score += 10;
       else if (synonyms.includes(token)) score += 6;
       else if (text.includes(token)) score += 3;
       else if (fuzzyWordMatch(token, text)) score += 2;
@@ -176,15 +180,15 @@ export function closestSettingsEntries(entries, query, count = 3) {
 const FRAGMENT_BREADCRUMBS = {
   "/settings/shop": "الإعدادات / المحل والفروع",
   "/settings/shop/branches/:branchId": "الإعدادات / المحل والفروع / الفرع",
-  "/settings/staff": "الإعدادات / الكاشير والموظفون",
+  "/settings/staff": "الإعدادات / الموظفون",
   "/settings/receipt": "الإعدادات / الفاتورة والضريبة",
   "/settings/returns": "الإعدادات / المرتجعات والخصومات والولاء",
   "/settings/channels": "الإعدادات / القنوات والرسائل",
   "/settings/notifications": "الإعدادات / التنبيهات",
   "/settings/account": "الإعدادات / حسابي",
   "/settings/advanced/billing": "الإعدادات / إعدادات متقدمة / الخطة والفوترة",
-  "/settings/advanced/einvoice": "الإعدادات / إعدادات متقدمة / الفوترة الإلكترونية",
-  "/settings/advanced/barcode": "الإعدادات / إعدادات متقدمة / الباركود",
+  "/settings/advanced/einvoice": "الإعدادات / إعدادات متقدمة / الفاتورة الإلكترونية",
+  "/settings/advanced/barcode": "الإعدادات / إعدادات متقدمة / الباركود وأجهزة الكاشير",
   "/settings/advanced/activity": "الإعدادات / إعدادات متقدمة / النشاط",
 };
 
@@ -206,12 +210,12 @@ export const settingsSearchEntries = [
   },
   {
     id: "staff",
-    label: "الكاشير والموظفون",
+    label: "الموظفون",
     helper: "دعوة الكاشيرين، والرقم السري للمالك، وماذا يستطيع الكاشير أن يفعل",
     synonyms: ["كاشير", "رقم سري", "PIN", "pin", "باسورد", "كلمة سر", "موظف", "موظفون", "staff", "cashier", "password"],
     route: "/settings/staff",
     controlId: "staff-pin",
-    breadcrumb: "الإعدادات / الكاشير والموظفون",
+    breadcrumb: "الإعدادات / الموظفون",
   },
   {
     id: "receipt",
@@ -269,21 +273,21 @@ export const settingsSearchEntries = [
   },
   {
     id: "advanced-einvoice",
-    label: "الفوترة الإلكترونية",
-    helper: "ربط الفوترة الإلكترونية للفواتير الضريبية",
+    label: "الفاتورة الإلكترونية",
+    helper: "ربط الفاتورة الإلكترونية بمصلحة الضرائب",
     synonyms: ["فاتورة إلكترونية", "فاتوره الكترونيه", "ZATCA", "zatca", "هيئة الزكاة", "e-invoice", "einvoice"],
     route: "/settings/advanced/einvoice",
     controlId: "rd-einvoice-connect",
-    breadcrumb: "الإعدادات / إعدادات متقدمة / الفوترة الإلكترونية",
+    breadcrumb: "الإعدادات / إعدادات متقدمة / الفاتورة الإلكترونية",
   },
   {
     id: "advanced-barcode",
-    label: "الباركود والطابعة",
-    helper: "الباركود وأجهزة الكاشير والطابعة",
+    label: "الباركود وأجهزة الكاشير",
+    helper: "صيغة الباركود وبروفايلات وأجهزة الكاشير",
     synonyms: ["باركود", "barcode", "طابعة", "printer", "جهاز", "أجهزة", "scanner"],
     route: "/settings/advanced/barcode",
     controlId: "rd-barcode-format",
-    breadcrumb: "الإعدادات / إعدادات متقدمة / الباركود والطابعة",
+    breadcrumb: "الإعدادات / إعدادات متقدمة / الباركود وأجهزة الكاشير",
   },
   {
     id: "advanced-activity",
@@ -295,10 +299,19 @@ export const settingsSearchEntries = [
     breadcrumb: "الإعدادات / إعدادات متقدمة / النشاط",
   },
   {
+    id: "agents",
+    label: "المساعد الذكي",
+    helper: "اسم المساعد وشخصيته وصوته وحدود تكلفته",
+    synonyms: ["مساعد", "وكيل", "وكلاء", "ذكاء اصطناعي", "agent", "agents", "صوت المساعد"],
+    route: "/settings/agents",
+    controlId: null,
+    breadcrumb: "الإعدادات / المساعد الذكي",
+  },
+  {
     id: "sizes",
     label: "المقاسات والألوان",
-    helper: "المقاسات والألوان تُضاف مع المنتج نفسه، وليست إعداداً",
-    synonyms: ["مقاس", "مقاسات", "لون", "ألوان", "size", "sizes", "colour", "color", "colors"],
+    helper: "المقاسات والألوان بتتضاف من صفحة المنتج نفسه — اضغط وهيفتح لك إضافة منتج",
+    synonyms: ["مقاس", "مقاسات", "جدول المقاسات", "دليل المقاسات", "لون", "ألوان", "size", "sizes", "colour", "color", "colors"],
     route: "/cashier/products/new",
     controlId: null,
     breadcrumb: "المنتجات / إضافة منتج",

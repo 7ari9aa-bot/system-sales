@@ -46,14 +46,14 @@ export function checkFile(file, { lang = "en" } = {}) {
   const kind = KIND_BY_MIME[mime];
   if (!kind) {
     return { ok: false, error: ar
-      ? "إنستغرام يقبل فقط صور JPG وPNG وفيديو MP4 وMOV وWebM وصوت AAC وM4A وWAV وملفات PDF."
+      ? "إنستجرام يقبل فقط صور JPG وPNG وفيديو MP4 وMOV وWebM وصوت AAC وM4A وWAV وملفات PDF."
       : "Instagram accepts only JPG and PNG images, MP4, MOV and WebM video, AAC, M4A and WAV audio, and PDF files." };
   }
   if (!file.size) return { ok: false, error: ar ? "الملف فارغ." : "The file is empty." };
   if (file.size > MAX_BYTES[kind]) {
     const mb = MAX_BYTES[kind] / MB;
     return { ok: false, error: ar
-      ? `الحد الأقصى لحجم ${LABEL.ar[kind]} على إنستغرام ${mb} ميجابايت.`
+      ? `الحد الأقصى لحجم ${LABEL.ar[kind]} على إنستجرام ${mb} ميجابايت.`
       : `A ${LABEL.en[kind]} can be at most ${mb} MB on Instagram.` };
   }
   return { ok: true, kind, mime };

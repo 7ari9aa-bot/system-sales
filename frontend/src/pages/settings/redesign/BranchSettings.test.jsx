@@ -77,6 +77,8 @@ describe("BranchSettings", () => {
       ),
     );
     expect(await screen.findByText("✓ تم الحفظ")).toBeTruthy();
+    // Title follows the rename immediately (same source as the field).
+    expect(screen.getByText("بيانات الفرع — فرع مدينة نصر")).toBeTruthy();
   });
 
   it("shows the stored week and saves Monday's new hours", async () => {
@@ -99,10 +101,14 @@ describe("BranchSettings", () => {
     );
   });
 
-  it("clearing the branch hours sends {} — follows the store", async () => {
+  it("switching to inherit and saving sends {} — follows the store", async () => {
     setupApi();
     renderPage();
-    fireEvent.click(await screen.findByText("مسح ساعات الفرع (يتبع ساعات المحل)"));
+    fireEvent.click(await screen.findByRole("radio", { name: "يتبع ساعات المحل" }));
+    // Inherit and the day rows are mutually exclusive — no all-closed
+    // contradiction under a "follows the shop" line.
+    expect(screen.queryByLabelText("الاثنين — وقت الفتح")).toBeNull();
+    fireEvent.click(screen.getByText("حفظ ساعات الفرع"));
     await waitFor(() =>
       expect(apiMock).toHaveBeenCalledWith("/hierarchy/locations/b1", {
         method: "PATCH",
@@ -116,17 +122,32 @@ describe("BranchSettings", () => {
     renderPage();
     const stop = await screen.findByRole("button", { name: "إيقاف الفرع" });
     fireEvent.click(stop);
-    // First click only arms; nothing is sent yet.
+    // First click opens the confirmation dialog; nothing is sent yet.
+    expect(await screen.findByRole("dialog")).toBeTruthy();
     expect(apiMock).not.toHaveBeenCalledWith(
       "/hierarchy/locations/b1",
       expect.objectContaining({ body: expect.objectContaining({ is_active: false }) }),
     );
-    fireEvent.click(await screen.findByText("متأكد؟ اضغط تاني عشان توقّف الفرع"));
+    fireEvent.click(await screen.findByText("أيوه، أوقف الفرع"));
     await waitFor(() =>
       expect(apiMock).toHaveBeenCalledWith("/hierarchy/locations/b1", {
         method: "PATCH",
         body: { is_active: false },
       }),
+    );
+  });
+
+  it("opening Saturday without times errors by name and sends nothing (silent-loss guard)", async () => {
+    setupApi();
+    renderPage();
+    const satClosed = await screen.findByLabelText(/مغلق/, { selector: "#branch-hours-sat-closed" }).catch(() => null);
+    const checkbox = satClosed || document.getElementById("branch-hours-sat-closed");
+    fireEvent.click(checkbox);
+    fireEvent.click(screen.getByText("حفظ ساعات الفرع"));
+    expect(await screen.findByText(/يوم السبت مفتوح من غير مواعيد/)).toBeTruthy();
+    expect(apiMock).not.toHaveBeenCalledWith(
+      "/hierarchy/locations/b1",
+      expect.objectContaining({ body: expect.objectContaining({ hours: expect.anything() }) }),
     );
   });
 

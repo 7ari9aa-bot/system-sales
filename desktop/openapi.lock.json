@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 778,
-    "sha256": "0df24d70609fcb1d15afd22c46324fc2a8287eb139b2de995a85176f9a7fdfd0",
-    "typed_operations": 432
+    "operations": 779,
+    "sha256": "7999846b2bdc54bcaf0a1db9c2b1f316a7088643ef2d1767b913599928013dc1",
+    "typed_operations": 433
   },
   "spec": {
     "components": {
@@ -24363,6 +24363,17 @@
                 }
               ],
               "title": "Changed By"
+            },
+            "changed_by_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Changed By Name"
             },
             "created_at": {
               "title": "Created At",
@@ -100880,6 +100891,136 @@
             }
           },
           "summary": "Resolve Effective Setting",
+          "tags": [
+            "settings"
+          ]
+        }
+      },
+      "/api/v1/settings/history": {
+        "get": {
+          "description": "The shop's settings-change log, newest first — tenant AND workspace.\n\nThe redesign pages write tenant-scope keys through POST /settings/bulk,\nwhich appends to tenant_settings_history; only four workspace keys land\nin workspace_settings_history. The activity page used to read the\nworkspace trail alone, so it showed \"no activity yet\" after a whole\nsession of real changes. This endpoint merges both trails (the write\nside always recorded; the read side looked in the wrong table).",
+          "operationId": "get_settings_history_api_v1_settings_history_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "key",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Key"
+              }
+            },
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 50,
+                "maximum": 200,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "items": {
+                      "$ref": "#/components/schemas/SettingHistoryOut"
+                    },
+                    "title": "Response Get Settings History Api V1 Settings History Get",
+                    "type": "array"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Get Settings History",
           "tags": [
             "settings"
           ]

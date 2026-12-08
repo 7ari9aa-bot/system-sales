@@ -180,7 +180,8 @@ describe("sibling pages load lazily and tolerate absence", () => {
         ),
       ),
     );
-    expect(html).toMatch(/قيد التجهيز/);
+    expect(html).toMatch(/مش متاحة دلوقتي/);
+    expect(html).not.toMatch(/قيد التجهيز/);
   });
 
   test("the lazy page map covers every new route's page", () => {

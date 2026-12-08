@@ -135,8 +135,9 @@ export default function AgentSettings() {
   // The sections render only once the agents load, so this waits for them.
   React.useEffect(() => {
     if (agents === null) return;
-    if (window.location.hash !== "#analytics-agent") return;
-    document.getElementById("analytics-agent")?.scrollIntoView();
+    if (window.location.hash === "#customer-agent") setTab("reply");
+    if (!["#analytics-agent", "#customer-agent"].includes(window.location.hash)) return;
+    document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
   }, [agents]);
 
   const canSave = agents !== null && supportsAgentConfig(agents);
@@ -218,6 +219,9 @@ export default function AgentSettings() {
   return (
     <div data-testid="agent-settings" className="mx-auto w-full max-w-3xl space-y-4 pb-10">
       <header>
+        <Link to="/settings/account" data-testid="agents-back-to-settings" className="mb-2 inline-block text-[12.5px] font-medium text-primary hover:underline">
+          ← {t("rd.agents.backToSettings", "Back to settings")}
+        </Link>
         <h1 className="flex items-center gap-2 text-[19px] font-semibold">
           <Sparkles className="h-5 w-5 text-primary" />
           {t("settings.nav.aiAgents")}
@@ -226,7 +230,7 @@ export default function AgentSettings() {
       </header>
 
       {agents === null ? (
-        <p role="status" className="py-8 text-center text-[13px] text-muted-foreground">
+        <p role="status" className="break-words px-4 py-8 text-center text-[13px] leading-6 text-muted-foreground">
           {t("settings.agents.loading")}
         </p>
       ) : loadError ? (
@@ -321,12 +325,15 @@ export default function AgentSettings() {
                   saves through the settings API, not the agent PATCH, so it is not
                   gated by canSave. */}
               <RecordingSection onDirtyChange={reportDirty} />
-              <div id="customer-agent">
-                <CustomerAgentSection onDirtyChange={reportDirty} />
-              </div>
-              <div id="analytics-agent">
-                <AnalyticsAgentSection onDirtyChange={reportDirty} />
-              </div>
+              {tab === "reply" ? (
+                <div id="customer-agent">
+                  <CustomerAgentSection onDirtyChange={reportDirty} />
+                </div>
+              ) : (
+                <div id="analytics-agent">
+                  <AnalyticsAgentSection onDirtyChange={reportDirty} />
+                </div>
+              )}
               <CostCapsSection agent={agent} onDirtyChange={reportDirty} />
               <AdvancedSection />
             </>

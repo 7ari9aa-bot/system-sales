@@ -49,9 +49,11 @@
 /* ===== Dense rows ===== */
 .rs-group-wrap { margin-bottom: 16px; }
 .rs-group-title {
-  font-size: 13px; font-weight: 700;
+  font-size: 13px; font-weight: 700; line-height: 1.6;
   color: var(--st-text-muted, #5b6a64);
   margin: 0 2px 8px;
+  /* Never slide under the sticky header when scrolled to. */
+  scroll-margin-top: 84px;
 }
 .rs-group {
   background: var(--st-surface, #fff);
@@ -82,17 +84,25 @@
 
 /* ===== Switch (prototype geometry: 48x28, knob slides toward the inline-start) ===== */
 .rs-switch { position: relative; width: 48px; height: 28px; flex: none; display: inline-block; }
+/* One switch geometry everywhere in settings (RowToggle, Radix Switch and
+   this CSS switch): physical, off = knob left on a clearly visible grey
+   track, on = knob right on the accent. The old off track was near-white
+   (--muted 90-95% lightness) so an off toggle read as an empty white dot,
+   and this switch flipped the opposite way to RowToggle in RTL. */
 .rs-switch input {
   -webkit-appearance: none; appearance: none; display: block;
   width: 48px; height: 28px; margin: 0; cursor: pointer; position: relative;
-  background: #c3cdc8; border-radius: 99px; transition: background .18s;
+  background: #8fa39a; border: 1px solid rgba(24,36,32,.25);
+  border-radius: 99px; transition: background .18s;
 }
 .rs-switch input::after {
-  content: ""; position: absolute; top: 3px; inset-inline-start: 3px; width: 22px; height: 22px;
-  background: #fff; border-radius: 50%; transition: transform .18s; box-shadow: 0 1px 3px rgba(0,0,0,.25);
+  content: ""; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px;
+  background: #fff; border-radius: 50%; transition: transform .18s;
+  box-shadow: 0 1px 3px rgba(0,0,0,.35); border: 1px solid rgba(24,36,32,.18);
 }
-.rs-switch input:checked { background: var(--st-accent, #0b7a68); }
-.rs-switch input:checked::after { transform: translateX(-20px); }
+.rs-switch input:checked { background: var(--st-accent, #0b7a68); border-color: var(--st-accent, #0b7a68); }
+.rs-switch input:checked::after { transform: translateX(20px); }
+.rs-switch input:focus-visible { outline: 2px solid var(--st-accent, #0b7a68); outline-offset: 2px; }
 .rs-switch input:disabled { opacity: .4; cursor: default; }
 .rs-switch-track { display: none; }
 
@@ -166,10 +176,20 @@
 .rs-search-support:hover { text-decoration: underline; }
 
 /* ===== Search-jump highlight: the control flashes amber, then settles ===== */
-.settings-search-flash { animation: rs-flash 1.8s ease; }
+.settings-search-flash {
+  animation: rs-flash 2.4s ease;
+  scroll-margin-top: 84px;
+  border-radius: 10px;
+}
 @keyframes rs-flash {
-  0%, 60% { background: var(--st-warning-soft, #faf0d7); }
-  100% { background: transparent; }
+  0%, 65% {
+    background: var(--st-warning-soft, #faf0d7);
+    box-shadow: 0 0 0 2px var(--st-warning, #b7791f) inset;
+  }
+  100% { background: transparent; box-shadow: 0 0 0 2px transparent inset; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-search-flash { animation: none; background: var(--st-warning-soft, #faf0d7); }
 }
 
 /* ===== Redesign sidebar (physically LEFT in RTL) ===== */
@@ -218,3 +238,48 @@
 .rs-adv-item:hover { background: var(--st-surface-muted, #eef2f0); }
 .rs-adv-item.on { background: var(--st-accent-soft, #e2f2ee); color: var(--st-accent, #0b7a68); font-weight: 600; }
 .rs-adv-item svg { width: 20px; height: 20px; flex: none; }
+
+/* ===== Voice-circle safe area =====
+   The idle circle's default corner is bottom-right (bottom-24 end-5);
+   settings content is RTL, so titles/labels start at that same right
+   edge and the circle covered them. Reserve the gutter it sits in:
+   inline-start padding (the right in RTL) on desktop. On mobile the
+   gutter would eat the form, so instead the page gets bottom padding —
+   scrolling always reveals what the circle covers. A position the owner
+   dragged to is theirs and is not moved. */
+.rs-settings-main { padding-bottom: 128px; }
+@media (min-width: 1024px) {
+  .rs-settings-main { padding-inline-start: 84px; padding-bottom: 96px; }
+}
+
+/* ===== Page skeleton (transition shape = dense-row shape) ===== */
+.rs-skeleton {
+  background: var(--st-surface-muted, #eef2f0);
+  border-radius: 6px;
+  animation: rs-skeleton-pulse 1.4s ease-in-out infinite;
+}
+@keyframes rs-skeleton-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .rs-skeleton { animation: none; } }
+.rs-skeleton-subtitle { width: min(420px, 80%); height: 14px; margin-top: 10px; }
+.rs-skeleton-group-title { width: 120px; height: 14px; margin: 0 2px 8px; }
+.rs-skeleton-label { width: 180px; max-width: 60%; height: 14px; }
+.rs-skeleton-helper { width: 260px; max-width: 85%; height: 11px; margin-top: 6px; }
+.rs-skeleton-control { width: 48px; height: 28px; border-radius: 99px; flex: none; }
+
+/* ===== Save feedback pill (the one instant-save confirmation) =====
+   Fixed at the bottom centre: visible from any scroll position, clear of
+   the voice circle's right gutter and of the sticky save bar's column. */
+.rs-save-feedback {
+  position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+  z-index: 60; display: inline-flex; align-items: center; gap: 8px;
+  max-width: min(92vw, 520px);
+  background: var(--st-text, #182420); color: #fff;
+  border-radius: 99px; padding: 9px 16px;
+  font-size: 13.5px; font-weight: 600;
+  box-shadow: 0 10px 30px rgba(24,36,32,.25);
+}
+.rs-save-feedback-error { background: #b3261e; border-radius: 14px; }
+.rs-save-feedback-close {
+  background: none; border: 0; color: inherit; cursor: pointer;
+  font-size: 13px; padding: 2px 4px; font-family: inherit;
+}

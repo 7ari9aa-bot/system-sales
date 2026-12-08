@@ -117,9 +117,10 @@ describe("search entries resolve to real controls", () => {
     for (const entry of settingsSearchEntries) {
       const key = routeToModuleKey[entry.route];
       if (!key) {
-        // The only non-settings destination: sizes/colours live on the
-        // product screen (route exists in cashier/CashierApp.jsx).
-        expect(entry.route, entry.id).toBe("/cashier/products/new");
+        // Non-redesign destinations: sizes/colours live on the product
+        // screen (route exists in cashier/CashierApp.jsx); the agent page
+        // is a real settings-adjacent page outside the redesign shell.
+        expect(["/cashier/products/new", "/settings/agents"], entry.id).toContain(entry.route);
       }
     }
     // Load every redesign route module, not only routes search happens to
