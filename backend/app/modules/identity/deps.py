@@ -20,6 +20,7 @@ from sqlalchemy import event, select
 from sqlalchemy import text as sa_text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.client_ip import client_ip, ip_in_allowlist
 from app.core.db import bind_scope, bind_tenant
 from app.core.errors import (
     AccountInactiveError,
@@ -167,6 +168,22 @@ def _extract_access_token(request: Request, authorization: str | None) -> tuple[
     raise UnauthenticatedError("missing bearer token")
 
 
+async def _assert_ip_allowed(session: AsyncSession, request: Request, tenant_id) -> None:
+    """security.ip_allowlist for ONE tenant, against the real client IP.
+
+    Entries are IP-or-CIDR (the registry validator allows both), and the
+    client is the proxy-aware address — comparing the proxy's own IP by
+    exact string both locked owners out and let the list be bypassed by
+    naming another tenant in X-Tenant-Id (checked in get_tenant_ctx).
+    Empty / missing = allow all.
+    """
+    from app.core.settings_read import resolve_setting
+
+    allowlist = await resolve_setting(session, tenant_id, "security.ip_allowlist")
+    if allowlist and not ip_in_allowlist(client_ip(request), list(allowlist)):
+        raise PermissionDeniedError("this IP address is not allowed for this workspace")
+
+
 async def get_current_user(
     request: Request,
     session: DbSession,
@@ -211,13 +228,7 @@ async def get_current_user(
         # to avoid the import cycle (identity → settings). Empty / missing = allow all.
         tenant_id = uuid.UUID(payload["tenant_id"]) if payload.get("tenant_id") else None
         if tenant_id is not None:
-            from app.core.settings_read import resolve_setting
-
-            allowlist = await resolve_setting(session, tenant_id, "security.ip_allowlist")
-            if allowlist and request.client:
-                client_ip = request.client.host
-                if client_ip not in allowlist:
-                    raise PermissionDeniedError("this IP address is not allowed for this workspace")
+            await _assert_ip_allowed(session, request, tenant_id)
         return AuthedUser(
             id=user_id,
             tenant_id=tenant_id,
@@ -424,6 +435,32 @@ async def resolve_effective_membership(
     return None, None, False
 
 
+async def actor_may_write_settings(
+    session: AsyncSession, *, user_id: uuid.UUID, tenant_id: uuid.UUID
+) -> bool:
+    """Still-active member holding settings:write in this tenant, NOW.
+
+    For bearer-state callbacks (Meta OAuth): the state was minted to a
+    settings:write holder minutes ago, but a demotion/removal/deactivation
+    in between must stop the connect — the callback re-asks instead of
+    trusting the mint-time check for the state's whole TTL.
+    """
+    await session.execute(
+        sa.text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user_id)}
+    )
+    active = (
+        await session.execute(select(User.is_active).where(User.id == user_id))
+    ).scalar_one_or_none()
+    if not active:
+        return False
+    role_id, _code, is_member = await resolve_effective_membership(
+        session, user_id=user_id, tenant_id=tenant_id
+    )
+    if not is_member or role_id is None:
+        return False
+    return "settings:write" in await _role_permissions(session, role_id)
+
+
 async def tenant_ids_for_user(session: AsyncSession, *, user_id: uuid.UUID) -> list[uuid.UUID]:
     """Every tenant this user can enter.
 
@@ -516,6 +553,11 @@ async def get_tenant_ctx(
             raise PermissionDeniedError("invalid tenant header") from exc
     if tenant_id is None:
         raise PermissionDeniedError("no active tenant — switch or pick a tenant")
+    if tenant_id != user.tenant_id:
+        # get_current_user checked the JWT tenant's allowlist; a caller who
+        # names a DIFFERENT tenant in X-Tenant-Id must pass THAT tenant's
+        # list too, or the header is an allowlist bypass.
+        await _assert_ip_allowed(session, request, tenant_id)
 
     # §151 — the scope headers are only parsed here; whether the caller may USE
     # the scope is decided by resolve_scope() after the tenant GUC is bound.
@@ -734,4 +776,5 @@ __all__ = [
     "require_platform_admin",
     "tenant_ids_for_user",
     "NotFoundError",
+    "ip_in_allowlist",
 ]

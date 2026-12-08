@@ -134,7 +134,7 @@ class TenantService:
         if not inviter_is_platform_admin:
             inviter_rank = TenantService._ROLE_RANK.get(inviter_role_code or "")
             invited_rank = TenantService._ROLE_RANK.get(role_code)
-            if inviter_rank is None or inviter_rank <= invited_rank:
+            if inviter_rank is None or invited_rank is None or inviter_rank <= invited_rank:
                 raise PermissionDeniedError(
                     f"a {inviter_role_code or 'unknown'} role cannot invite a {role_code}"
                 )
@@ -385,6 +385,15 @@ class TenantService:
         if membership is None:
             raise NotFoundError("that person is not a member of this workspace")
         membership_row, current_code = membership
+        # Guard on the EFFECTIVE role (workspace grant wins), like
+        # set_member_role: a diverged legacy row must not let a manager
+        # remove someone who effectively outranks them — or the owner.
+        from app.modules.identity.deps import resolve_effective_membership
+
+        _eff_id, effective_code, _is_member = await resolve_effective_membership(
+            session, user_id=user_id, tenant_id=tenant_id
+        )
+        current_code = effective_code or current_code
         if current_code == "owner":
             raise PermissionDeniedError("the workspace owner cannot be removed")
         if not actor_is_platform_admin:

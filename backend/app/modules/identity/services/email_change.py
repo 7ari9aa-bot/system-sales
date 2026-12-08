@@ -35,6 +35,40 @@ CHANGE_TTL = timedelta(minutes=10)
 SIDES = ("old", "new")
 
 
+async def _fresh_code_pair(session) -> tuple[str, str]:
+    """Two codes whose hashes clash with no existing row and not each other.
+
+    token_hash is unique across every change ever issued; a 6-digit draw
+    collides by birthday long before a million users, and the loser used
+    to get a 500 (or a code that confirmed someone else's side). Redraw
+    like queue_email_verification does.
+    """
+    from app.modules.identity.services.verification_codes import (
+        generate_verification_code,
+        hash_verification_code,
+    )
+
+    codes: list[str] = []
+    for _ in SIDES:
+        for _attempt in range(10):
+            code = generate_verification_code()
+            if code in codes:
+                continue
+            clash = (
+                await session.execute(
+                    select(EmailChangeToken.id)
+                    .where(EmailChangeToken.token_hash == hash_verification_code(code))
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if clash is None:
+                codes.append(code)
+                break
+        else:
+            raise ValidationError("could not issue a confirmation code, try again")
+    return codes[0], codes[1]
+
+
 class EmailChangeService:
     @staticmethod
     async def request(
@@ -74,14 +108,11 @@ class EmailChangeService:
         )
 
         from app.core.secrets import get_envelope_store
-        from app.modules.identity.services.verification_codes import (
-            generate_verification_code,
-            hash_verification_code,
-        )
+        from app.modules.identity.services.verification_codes import hash_verification_code
 
         store = get_envelope_store()
-        for side in SIDES:
-            code = generate_verification_code()
+        pair = await _fresh_code_pair(session)
+        for side, code in zip(SIDES, pair, strict=True):
             session.add(
                 EmailChangeToken(
                     user_id=user.id,
@@ -113,7 +144,6 @@ class EmailChangeService:
         """
         from app.modules.identity.services.verification_codes import (
             VERIFICATION_CODE_RESEND_COOLDOWN_SECONDS,
-            generate_verification_code,
             hash_verification_code,
         )
 
@@ -158,8 +188,8 @@ class EmailChangeService:
         from app.core.secrets import get_envelope_store
 
         store = get_envelope_store()
-        for side in SIDES:
-            code = generate_verification_code()
+        pair = await _fresh_code_pair(session)
+        for side, code in zip(SIDES, pair, strict=True):
             session.add(
                 EmailChangeToken(
                     user_id=user.id,
@@ -176,7 +206,9 @@ class EmailChangeService:
         return True
 
     @staticmethod
-    async def confirm(session, *, code: str, email: str | None = None) -> str:
+    async def confirm(
+        session, *, code: str, email: str | None = None, ip: str | None = None
+    ) -> str:
         """Confirm one side. Returns 'old', 'new', or 'applied' when the swap ran.
 
         ``email`` is the inbox the code arrived in: the old side's code goes
@@ -197,6 +229,15 @@ class EmailChangeService:
 
         now = _now()
         inbox = email.strip().lower() if email else None
+        # Code-only confirms name no inbox, so a wrong guess used to record
+        # NO failure — the per-account 5-try budget was bypassed by simply
+        # omitting the email. Unattributed guesses are budgeted per client
+        # IP instead (the route always passes it), same limits.
+        ip_key = f"ip:{ip}" if ip else None
+        if inbox is None and ip_key is not None:
+            status = await verification_code_status(ip_key)
+            if status is not None and status.locked:
+                raise VerificationCodeLockedError(retry_after_seconds=status.retry_after_seconds)
         if inbox is not None:
             # The strict path: a locked inbox answers locked before any
             # code is even looked at, so it cannot be probed during a
@@ -213,8 +254,9 @@ class EmailChangeService:
         ).scalar_one_or_none()
         if row is None:
             # No live row carries this code: a wrong guess.
-            if inbox is not None:
-                status = await record_verification_failure(inbox)
+            budget_key = inbox or ip_key
+            if budget_key is not None:
+                status = await record_verification_failure(budget_key)
                 if status is not None and status.locked:
                     raise VerificationCodeLockedError(
                         retry_after_seconds=status.retry_after_seconds
@@ -279,6 +321,6 @@ class EmailChangeService:
         await session.execute(
             sa.update(RefreshToken)
             .where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
-            .values(revoked_at=now)
+            .values(revoked_at=now, expires_at=now)
         )
         return "applied"

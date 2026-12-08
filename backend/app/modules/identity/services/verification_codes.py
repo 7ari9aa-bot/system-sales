@@ -97,6 +97,10 @@ def _get_redis():
 
 
 async def verification_code_status(email: str) -> auth_lockout.LockoutStatus | None:
+    return await _status_for_key(email)
+
+
+async def _status_for_key(key: str) -> auth_lockout.LockoutStatus | None:
     """The account's code-guess budget, or None when Redis is unavailable.
 
     None means "proceed": a cache outage must not take verification down
@@ -107,13 +111,17 @@ async def verification_code_status(email: str) -> auth_lockout.LockoutStatus | N
     if redis is None:
         return None
     try:
-        return await auth_lockout.check(redis, ip="", email=email, prefix=_CODE_NAMESPACE)
+        return await auth_lockout.check(redis, ip="", email=key, prefix=_CODE_NAMESPACE)
     except Exception:  # noqa: BLE001 — any Redis failure means "skip the layer"
         logger.warning("auth.verification_code_lockout_unreachable", exc_info=True)
         return None
 
 
 async def record_verification_failure(email: str) -> auth_lockout.LockoutStatus | None:
+    return await _record_failure_for_key(email)
+
+
+async def _record_failure_for_key(key: str) -> auth_lockout.LockoutStatus | None:
     """Record one wrong code for the account; None when Redis is unavailable."""
     redis = _get_redis()
     if redis is None:
@@ -122,7 +130,7 @@ async def record_verification_failure(email: str) -> auth_lockout.LockoutStatus 
         return await auth_lockout.record_failure(
             redis,
             ip="",
-            email=email,
+            email=key,
             threshold=VERIFICATION_CODE_MAX_ATTEMPTS,
             base_lock_seconds=VERIFICATION_CODE_LOCKOUT_SECONDS,
             max_lock_seconds=24 * 60 * 60.0,

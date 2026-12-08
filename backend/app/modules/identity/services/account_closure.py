@@ -273,7 +273,7 @@ class AccountClosureService:
             await session.execute(
                 sa.update(RefreshToken)
                 .where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
-                .values(revoked_at=moment)
+                .values(revoked_at=moment, expires_at=moment)
             )
             AccountClosureService.apply_execution(user, request, moment)
             executed += 1

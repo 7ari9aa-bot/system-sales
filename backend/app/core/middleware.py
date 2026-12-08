@@ -148,35 +148,11 @@ _ID_SEGMENT = re.compile(r"^[0-9a-fA-F-]{16,}$|^\d+$")
 
 
 def _client_ip(request: Request, *, trusted_proxy_count: int | None = None) -> str:
-    """Client IP that an attacker cannot freely rotate.
+    """Proxy-aware client IP; the one implementation lives in core.client_ip
+    so the lockout, allowlist and audit trail name the same client."""
+    from app.core.client_ip import client_ip
 
-    Each of the TRUSTED_PROXY_COUNT proxies in front of this process APPENDS
-    the peer it received the connection from, so the chain is::
-
-        [attacker-injectable prefix ..., real-client, P1 ... P(N-1)]
-
-    and the real client sits exactly N entries from the RIGHT. Anything
-    further left was injected before the first trusted proxy saw the request;
-    a chain SHORTER than N carries no trusted signature at all. In both cases
-    the socket peer wins.
-
-    Taking the LAST entry (the previous behaviour) keyed every user behind a
-    proxy CHAIN (e.g. Cloudflare → Vercel → app) to the inner proxy's edge IP
-    and mass-throttled them; TRUSTED_PROXY_COUNT selects the correct hop.
-    ``trusted_proxy_count`` overrides the setting (test injection point).
-    """
-    forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        trusted = (
-            get_settings().trusted_proxy_count
-            if trusted_proxy_count is None
-            else trusted_proxy_count
-        )
-        if trusted >= 1:
-            hops = [h.strip() for h in forwarded.split(",") if h.strip()]
-            if len(hops) >= trusted and hops[-trusted]:
-                return hops[-trusted]
-    return request.client.host if request.client else "unknown"
+    return client_ip(request, trusted_proxy_count=trusted_proxy_count)
 
 
 def _bucket_for(path: str) -> tuple[str, int]:

@@ -137,7 +137,7 @@ async def _revoke_family_on_reuse(user_id: uuid.UUID) -> None:
                         RefreshToken.user_id == user_id,
                         RefreshToken.revoked_at.is_(None),
                     )
-                    .values(revoked_at=_now())
+                    .values(revoked_at=_now(), expires_at=_now())
                 )
     except Exception:  # noqa: BLE001 — revocation must not mask the 401 it accompanies
         logger.error("auth.reuse_revocation_failed user=%s", user_id, exc_info=True)

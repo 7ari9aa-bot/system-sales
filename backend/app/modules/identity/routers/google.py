@@ -21,6 +21,8 @@ the step, and a Google sign-up with no store name is refused the same way.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import logging
 import re
 from urllib.parse import parse_qsl, quote, urlencode, urlparse
@@ -51,6 +53,19 @@ _DEFAULT_LANDING = "/dashboard"
 _VISITOR_ID = re.compile(r"[A-Za-z0-9_-]{8,64}")
 # Same shape as RegisterRequest.plan_code: a malformed code is dropped.
 _PLAN_CODE_RE = re.compile(r"[a-z0-9-]{1,31}")
+# Browser binding for the OAuth state (RFC 9700 §4.7): the signed state
+# alone is a bearer claim ticket — an attacker who starts a flow can hand
+# the callback URL to a victim and sign the victim's browser into the
+# ATTACKER's account (login CSRF). The authorize redirect therefore also
+# sets an HttpOnly cookie holding only the state's hash; the callback
+# must present the same browser. Lax: the callback is a top-level GET
+# from Google, which Lax allows, while cross-site POSTs never carry it.
+_STATE_COOKIE = "oauth_state_google"
+_STATE_COOKIE_PATH = "/api/v1/auth/google"
+
+
+def _state_cookie_value(state: str) -> str:
+    return hashlib.sha256(state.encode("utf-8")).hexdigest()
 
 
 def _google_config() -> tuple[str, str]:
@@ -194,7 +209,18 @@ async def google_authorize(
             "prompt": "select_account",
         }
     )
-    return RedirectResponse(url=f"{_GOOGLE_AUTH_URL}?{query}", status_code=302)
+    response = RedirectResponse(url=f"{_GOOGLE_AUTH_URL}?{query}", status_code=302)
+    response.set_cookie(
+        _STATE_COOKIE,
+        _state_cookie_value(state),
+        max_age=600,
+        path=_STATE_COOKIE_PATH,
+        httponly=True,
+        secure=cookies._secure_flag(),
+        samesite="lax",
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @router.get("/auth/google/callback")
@@ -215,6 +241,11 @@ async def google_callback(
     except Exception:
         return _login_error("google_invalid_state")
     if claims.get("type") != "oauth_state" or claims.get("provider") != _PROVIDER:
+        return _login_error("google_invalid_state")
+    bound = request.cookies.get(_STATE_COOKIE, "")
+    if not hmac.compare_digest(bound.encode(), _state_cookie_value(state).encode()):
+        # A state minted for another browser: login CSRF, refused before
+        # the code is exchanged.
         return _login_error("google_invalid_state")
 
     client_id, client_secret = _google_config()
@@ -308,5 +339,8 @@ async def google_callback(
         url=_with_google_marker(safe_return_to(claims.get("return_to"))), status_code=302
     )
     cookies.set_auth_cookies(response, pair.access_token, pair.refresh_token)
+    response.delete_cookie(
+        _STATE_COOKIE, path=_STATE_COOKIE_PATH, secure=cookies._secure_flag(), samesite="lax"
+    )
     response.headers["Cache-Control"] = "no-store"
     return response

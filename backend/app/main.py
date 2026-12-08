@@ -541,7 +541,25 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=[o.strip() for o in settings.cors_origins.split(",")],
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "If-Match"],
+        # Every header the first-party frontend actually sends; a missing
+        # entry fails the cross-origin preflight before the request runs
+        # (the cookie + X-CSRF-Token flow included).
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "If-Match",
+            "X-CSRF-Token",
+            "X-Tenant-Id",
+            "X-Workspace-Id",
+            "X-Location-Id",
+            "Idempotency-Key",
+            "X-Manager-PIN-Grant",
+            "X-Filename",
+            "X-Title",
+            "X-Description",
+            "X-Schedule-At",
+            "X-As-Sticker",
+        ],
     )
     app.add_middleware(SecurityHeadersMiddleware)
 

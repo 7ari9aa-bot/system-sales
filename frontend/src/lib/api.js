@@ -307,7 +307,11 @@ async function refreshTokens() {
       res = await fetchWithTimeout(apiUrl("/auth/refresh"), {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          // Cookie-sourced rotation owes the double-submit header too.
+          ...(csrfToken() ? { "X-CSRF-Token": csrfToken() } : {}),
+        },
         body: JSON.stringify({}), // الكوكي هو اللي بيمرر التوكن
       });
     } catch (error) {

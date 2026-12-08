@@ -232,6 +232,13 @@ async def refresh(
     refresh_token = body.refresh_token or request.cookies.get(cookies.REFRESH_COOKIE)
     if not refresh_token:
         raise UnauthenticatedError("no refresh token supplied")
+    if not body.refresh_token and not cookies.csrf_satisfied(request, cookie_authenticated=True):
+        # Cookie-sourced rotation is a mutating cookie call like any other:
+        # SameSite=None cookies ride cross-site POSTs, so without the
+        # double-submit header any site could rotate (and strand) the
+        # victim's session. A body token is exempt — it cannot be forged
+        # cross-site.
+        raise PermissionDeniedError("missing or mismatched csrf token")
     pair, _user, _tenant_id = await service.AuthService.refresh(
         session, refresh_token=refresh_token, user_agent=user_agent, ip=ip
     )
@@ -244,6 +251,12 @@ async def logout(
     body: schemas.RefreshRequest, request: Request, session: DbSession, response: Response
 ):
     refresh_token = body.refresh_token or request.cookies.get(cookies.REFRESH_COOKIE)
+    if (
+        refresh_token
+        and not body.refresh_token
+        and not cookies.csrf_satisfied(request, cookie_authenticated=True)
+    ):
+        raise PermissionDeniedError("missing or mismatched csrf token")
     if refresh_token:
         await service.AuthService.logout(session, refresh_token=refresh_token)
     cookies.clear_auth_cookies(response)
@@ -552,13 +565,16 @@ async def request_email_change(
 
 @router.post("/auth/email-change/confirm")
 async def confirm_email_change(
-    body: schemas.EmailChangeConfirm, session: DbSession, response: Response
+    body: schemas.EmailChangeConfirm, request: Request, session: DbSession, response: Response
 ):
     """Confirm one side with the code that inbox received; the swap runs when
     the other side is already confirmed. ``email`` is optional — the code
     alone suffices, because each side's code is its own row."""
     status = await service.EmailChangeService.confirm(
-        session, code=body.code, email=str(body.email) if body.email else None
+        session,
+        code=body.code,
+        email=str(body.email) if body.email else None,
+        ip=_client_meta(request)[1],
     )
     response.headers["Cache-Control"] = "no-store"
     return {"status": status}

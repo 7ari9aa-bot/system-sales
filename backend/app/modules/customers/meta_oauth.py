@@ -1448,6 +1448,20 @@ async def meta_oauth_callback(
     if provider not in _OAUTH_PROVIDERS:
         return await _refuse("invalid_provider", "unknown_provider")
 
+    # The state is a bearer ticket minted minutes ago: re-ask whether its
+    # actor may still write this tenant's settings before exchanging the
+    # code, so a demoted/removed/deactivated operator cannot finish a
+    # connect they no longer have the right to make.
+    try:
+        _actor_id = uuid.UUID(str(payload.get("sub")))
+        _tenant_id = uuid.UUID(str(payload.get("tenant_id")))
+    except (ValueError, TypeError):
+        return await _refuse("invalid_state", "bad_actor", provider)
+    from app.modules.identity.deps import actor_may_write_settings
+
+    if not await actor_may_write_settings(session, user_id=_actor_id, tenant_id=_tenant_id):
+        return await _refuse("invalid_state", "actor_no_longer_authorized", provider)
+
     if provider == _INSTAGRAM_LOGIN_PROVIDER:
         return await _instagram_login_callback(
             session=session, code=code, payload=payload, frontend=frontend, back=_back, flag=_flag

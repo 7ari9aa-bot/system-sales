@@ -655,7 +655,7 @@ def _presents_service_token(authorization: str | None, token: str) -> bool:
     if not token or not authorization:
         return False
     scheme, _, presented = authorization.partition(" ")
-    return scheme.lower() == "bearer" and hmac.compare_digest(presented, token)
+    return scheme.lower() == "bearer" and hmac.compare_digest(presented.encode(), token.encode())
 
 
 metrics_router = APIRouter(tags=["ops"])

@@ -154,4 +154,10 @@ def csrf_satisfied(request: Request, *, cookie_authenticated: bool) -> bool:
         return True
     supplied = request.headers.get("x-csrf-token")
     stored = request.cookies.get(CSRF_COOKIE)
-    return bool(supplied and stored and secrets.compare_digest(supplied, stored))
+    return bool(
+        supplied
+        and stored
+        # Bytes: compare_digest on str raises TypeError for non-ASCII
+        # header bytes, turning a bad token into a 500.
+        and secrets.compare_digest(supplied.encode(), stored.encode())
+    )

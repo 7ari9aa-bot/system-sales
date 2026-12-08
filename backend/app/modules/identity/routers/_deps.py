@@ -8,7 +8,12 @@ _CLIENT_TTL = 60 * 60 * 24 * 30  # refresh cookie life if cookie mode used
 
 
 def _client_meta(request: Request) -> tuple[str | None, str | None]:
-    return request.headers.get("user-agent"), request.client.host if request.client else None
+    # Proxy-aware: request.client.host is the fronting proxy's address, so
+    # keying the login lockout / turnstile / audit IP on it keyed EVERY
+    # user to one proxy IP — an attacker could lock a victim out for all.
+    from app.core.client_ip import client_ip
+
+    return request.headers.get("user-agent"), client_ip(request)
 
 
 async def bind_tenant_user(session, user_id) -> None:

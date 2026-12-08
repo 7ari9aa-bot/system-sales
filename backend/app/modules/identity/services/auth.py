@@ -1582,7 +1582,9 @@ class AuthService:
                 RefreshToken.user_id == user.id,
                 RefreshToken.revoked_at.is_(None),
             )
-            .values(revoked_at=now)
+            # expires_at too: a merely-revoked row mints inside the 45s
+            # reuse grace, so a stolen token could outlive the reset.
+            .values(revoked_at=now, expires_at=now)
         )
         await session.execute(
             sa.update(PasswordResetToken)
@@ -1651,7 +1653,7 @@ class AuthService:
         if keep_token_hash:
             conditions.append(RefreshToken.token_hash != keep_token_hash)
         result = await session.execute(
-            sa.update(RefreshToken).where(*conditions).values(revoked_at=now)
+            sa.update(RefreshToken).where(*conditions).values(revoked_at=now, expires_at=now)
         )
         await session.flush()
 
