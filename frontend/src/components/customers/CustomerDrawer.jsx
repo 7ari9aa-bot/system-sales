@@ -105,7 +105,6 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
       document.removeEventListener("keydown", onKey);
       if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [customer?.id]);
 
   useEffect(() => {
