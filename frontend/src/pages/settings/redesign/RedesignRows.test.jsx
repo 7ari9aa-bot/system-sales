@@ -40,7 +40,7 @@ describe("RedesignPage density", () => {
     expect(html).toContain("rs-page-groups");
   });
 
-  test("single-line rows are compact but keep a 48px touch floor", () => {
+  test("single-line rows are compact ~46px (v2 prototype)", () => {
     const html = renderToString(
       <MemoryRouter>
         <DenseRow label="اسم المحل" controlId="x">
@@ -49,7 +49,7 @@ describe("RedesignPage density", () => {
         <DrillRow label="الفرع" value="الرئيسي" to="/settings/shop" />
       </MemoryRouter>,
     );
-    expect(html).toContain("min-h-[48px]");
+    expect(html).toContain("min-h-[46px]");
     expect(html).not.toContain("min-h-[56px]");
     expect(html).not.toContain("py-3");
   });
@@ -93,12 +93,12 @@ describe("settings density source guard", () => {
     }
   });
 
-  test("the shared density CSS defines wide columns and compact rows", () => {
+  test("v2 CSS: one rail+card system, no stretched multi-column groups", () => {
     const css = read("../../../components/settings/redesign/redesign.css");
     expect(css).toContain(".rs-page-groups");
-    expect(css).toContain("grid-template-columns: repeat(2, minmax(0, 1fr))");
+    expect(css).toMatch(/\.rs-section-rail\s*\{[^}]*grid-template-columns:\s*150px/);
     expect(css).toContain("align-items: start");
-    expect(css).toMatch(/\.rs-row\s*\{[^}]*min-height:\s*48px/);
+    expect(css).toMatch(/\.rs-row\s*\{[^}]*min-height:\s*46px/);
     expect(css).not.toContain("max-width: 1060px");
   });
 });

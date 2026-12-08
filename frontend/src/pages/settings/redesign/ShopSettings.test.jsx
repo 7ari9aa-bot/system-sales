@@ -252,3 +252,34 @@ describe("ShopSettings", () => {
     expect(await screen.findByText("تعذّر الحفظ — جرّب تاني.")).toBeTruthy();
   });
 });
+
+describe("ShopSettings v2 completeness (audit)", () => {
+  it("tenant rename is distinct from trade_name; brand_color saves", async () => {
+    setupApi();
+    renderPage();
+    const brand = await screen.findByLabelText("اسم النشاط في النظام");
+    fireEvent.change(brand, { target: { value: "نور جروب" } });
+    fireEvent.blur(brand);
+    await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/tenants/tenant-1/name", { method: "PUT", body: { name: "نور جروب" } }));
+    const color = screen.getByLabelText("لون العلامة التجارية");
+    fireEvent.change(color, { target: { value: "#0b7a68" } });
+    fireEvent.blur(color);
+    await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/settings/bulk", expect.objectContaining({ body: expect.objectContaining({ settings: { "organization.brand_color": "#0b7a68" } }) })));
+  });
+
+  it("folded inventory/purchasing/catalog sections save registry keys; policies + honest notes", async () => {
+    setupApi();
+    renderPage();
+    await screen.findByLabelText("اسم المحل");
+    fireEvent.click(screen.getAllByRole("button", { name: /المخزون والطلبات/ }).at(-1));
+    fireEvent.click(screen.getByLabelText("حجز تلقائي للطلبات"));
+    await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/settings/bulk", expect.objectContaining({ body: expect.objectContaining({ settings: { "inventory.auto_reserve": false } }) })));
+    fireEvent.click(screen.getAllByRole("button", { name: /سياسات المحل/ }).at(-1));
+    const warranty = await screen.findByLabelText("ماذا نقول عن الضمان؟");
+    fireEvent.change(warranty, { target: { value: "الضمان 30 يوم" } });
+    fireEvent.click(screen.getByText("حفظ سياسة الضمان"));
+    await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/ai/store-policies/warranty", { method: "PUT", body: { content: "الضمان 30 يوم" } }));
+    expect(screen.getByText(/مناطق الشحن وأسعاره لسه مش متاحة/)).toBeTruthy();
+    expect(screen.getByText(/رفع الشعار لسه مش متاح/)).toBeTruthy();
+  });
+});

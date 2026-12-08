@@ -181,8 +181,8 @@ export default function VoiceSection({ agent, voices, voicesFromServer, canSave,
   const save = async () => {
     const result = await onSave({ voice_id: voiceId, voice_settings: settings });
     if (!result?.unstored?.length) {
-      markVoiceSaved();
-      markSettingsSaved();
+      markVoiceSaved(voiceId);
+      markSettingsSaved(settings);
     }
     return result;
   };
@@ -208,6 +208,8 @@ export default function VoiceSection({ agent, voices, voicesFromServer, canSave,
 
   return (
     <AgentSection
+      id="agent-voice"
+      draftKey={`${voiceId}|${JSON.stringify(settings)}`}
       testId="agent-voice"
       title={t("agentSettings.sections.voice")}
       desc={t("agentSettings.voice.desc")}

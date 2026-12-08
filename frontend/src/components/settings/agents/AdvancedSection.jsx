@@ -16,7 +16,7 @@ export default function AdvancedSection() {
   const t = useT();
   const [open, setOpen] = React.useState(false);
   return (
-    <section data-testid="agent-advanced" className="rounded-2xl border border-border bg-card">
+    <section id="agent-advanced" data-testid="agent-advanced" className="scroll-mt-24 rounded-xl border border-border bg-card shadow-sm">
       <button
         type="button"
         aria-expanded={open}

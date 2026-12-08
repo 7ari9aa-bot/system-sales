@@ -4,7 +4,7 @@
  * recovery paths must never dead-end a non-technical owner.
  *
  * - Dashboard cards must not link to "/ai": that path redirects OUT of the
- *   app to the marketing /assistant page. Approvals live at /settings/ai,
+ *   app to the marketing /assistant page. Approvals live at /settings/agents,
  *   the AI-orders card at /sales-assistant (landed destinations).
  * - A login refused as unverified / unknown must offer the next step
  *   (enter the code / create an account), not just a sentence.
@@ -27,9 +27,9 @@ describe("dashboard destinations stay inside the app", () => {
     "components/dashboard/sections/BusinessPulse.jsx",
   ])("%s does not link to the marketing /ai redirect", (file) => {
     expect(src(file)).not.toMatch(/to[=:]\s*["']\/ai["']/);
-    // Landed in-app destinations: approvals /settings/ai, AI orders
+    // Landed in-app destinations: approvals /settings/agents, AI orders
     // /sales-assistant — either is inside the app, /ai is not.
-    expect(src(file)).toMatch(/\/settings\/ai|\/sales-assistant/);
+    expect(src(file)).toMatch(/\/settings\/agents|\/sales-assistant/);
   });
 });
 

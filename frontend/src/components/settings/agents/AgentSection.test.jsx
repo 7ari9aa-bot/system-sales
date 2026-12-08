@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /** M1/M9 helpers: "not stored" names the fields, save errors are translated.
  *
  *  The helpers take the translator as an argument, so they are tested through

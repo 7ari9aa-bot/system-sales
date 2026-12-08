@@ -27,7 +27,7 @@ import React from "react";
 import { BellOff, Loader2, Mail, Smartphone, Sparkles } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
-import SettingsShell, { SettingRow } from "@/components/settings/SettingsShell";
+import SettingsShell from "@/components/settings/SettingsShell";
 import { SettingsNotice, SettingsTextInput } from "@/components/settings/ui";
 import { Switch } from "@/components/ui/switch";
 import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
@@ -55,6 +55,40 @@ const STORE_KEYS = [
 ];
 
 const DIGEST_OPTIONS = ["realtime", "hourly", "daily"];
+
+/** v2 card: white bordered surface, one job per card, ~20px between cards
+ * (SettingsShell space-y). Rows inside are dense (~46px) with the control
+ * next to its label — never stretched across the card. */
+function Card({ title, "data-testid": testId, children }) {
+  return (
+    <section
+      data-testid={testId}
+      className="rounded-xl border border-[var(--st-border)] bg-[var(--st-surface,#fff)] px-4 py-3"
+    >
+      <h2 className="mb-1 text-[13.5px] font-semibold text-[var(--st-text)]">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function SettingRow({ label, desc, children, last }) {
+  return (
+    <div
+      className={`grid min-h-[46px] items-center gap-x-6 gap-y-1 py-2 sm:grid-cols-[minmax(200px,340px)_auto] sm:justify-start ${
+        last ? "" : "border-b border-[var(--st-border)]"
+      }`}
+    >
+      <div className="min-w-0">
+        <div className="text-[13px] font-medium leading-5 text-[var(--st-text)]">{label}</div>
+        {desc && (
+          <div className="mt-0.5 text-[12px] leading-relaxed text-[var(--st-text-muted)]">{desc}</div>
+        )}
+      </div>
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
 
 /** Write the person's own notification settings. */
 export async function saveNotificationPref(apiFn, body) {
@@ -235,8 +269,8 @@ export function NotificationsSettings() {
         </div>
       )}
 
-      <div className="mb-1 text-[13px] font-semibold">{t("rd.notif.events.title")}</div>
-      <div className="grid border-b border-border xl:grid-cols-2 xl:gap-x-8">
+      <Card title={t("rd.notif.events.title")} data-testid="rd-notif-card-events">
+      <div>
         <SettingRow label={t("rd.notif.events.order")} desc={t("rd.notif.events.order.desc")}>
           <Switch
             aria-label={t("rd.notif.events.order")}
@@ -306,13 +340,14 @@ export function NotificationsSettings() {
           </select>
         </SettingRow>
       </div>
+      </Card>
 
       {/* D25: ONE channels section. The store master and the personal
           switch for the same channel live in the same row, labelled
           «للمحل كله» / «ليّا أنا», so the two layers can never read as a
           contradiction (email on+disabled here, off over there). */}
-      <div className="mb-2 mt-6 text-[13px] font-semibold">{t("rd.notif.channels.title")}</div>
-      <div className="grid border-b border-border xl:grid-cols-2 xl:gap-x-8">
+      <Card title={t("rd.notif.channels.title")} data-testid="rd-notif-card-channels">
+      <div>
         {channels.map((channel, index) => {
           const Icon = CHANNEL_ICON[channel.channel] || BellOff;
           const masterKey =
@@ -383,18 +418,23 @@ export function NotificationsSettings() {
       {!mayWrite && (
         <p className="mt-2 text-[12.5px] text-muted-foreground">{t("rd.notif.channels.readOnlyStore")}</p>
       )}
+      </Card>
 
-      <div className="mb-1 mt-4 text-[13px] font-semibold">{t("rd.notif.sounds.title")}</div>
+      <Card title={t("rd.notif.sounds.title")} data-testid="rd-notif-card-sounds">
       <div data-testid="rd-sound-picker">
         <NotificationSoundPicker
           choices={sounds.prefs}
           onChoiceChange={(channel, toneId) => void saveSoundChoice(SOUND_KEYS[channel], toneId)}
         />
       </div>
+      <p data-testid="rd-sounds-honest-note" className="mt-2 max-w-2xl text-[12px] leading-relaxed text-muted-foreground">
+        {t("rd.notif.sounds.honest")}
+      </p>
+      </Card>
 
-      <div className="mb-1 mt-4 text-[13px] font-semibold">{t("rd.notif.quiet.title")}</div>
-      <div className="grid border-b border-border xl:grid-cols-2 xl:gap-x-8">
-        <SettingRow label={t("notif.quiet.enable")} desc={t("notif.quiet.enable.desc")}>
+      <Card title={t("rd.notif.quiet.title")} data-testid="rd-notif-card-quiet">
+      <div data-testid="rd-quiet-line" className="flex min-h-[46px] flex-wrap items-center gap-x-4 gap-y-2 py-2">
+        <span className="flex items-center gap-2">
           <Switch
             aria-label={t("notif.quiet.enable")}
             data-testid="rd-quiet-toggle"
@@ -407,9 +447,9 @@ export function NotificationsSettings() {
               )
             }
           />
-        </SettingRow>
-        <SettingRow label={t("notif.quiet.start")} desc={t("notif.quiet.start.desc")}>
-          <span className="flex items-center gap-2">
+          <span className="text-[13px] font-medium">{t("notif.quiet.enable")}</span>
+        </span>
+        <span className="flex items-center gap-2">
           <SettingsTextInput
             type="time"
             value={quiet.start || "22:00"}
@@ -420,15 +460,7 @@ export function NotificationsSettings() {
             dir="ltr"
             width="sm"
           />
-          <span className="text-[12px] text-muted-foreground">{formatQuietTime(quiet.start || "22:00", isAr)}</span>
-          </span>
-        </SettingRow>
-        <SettingRow
-          label={t("notif.quiet.end")}
-          desc={t("notif.quiet.timezone", { zone: quietZoneLabel(state?.timezone, t) })}
-          last
-        >
-          <span className="flex items-center gap-2">
+          <span aria-hidden="true" className="text-muted-foreground">–</span>
           <SettingsTextInput
             type="time"
             value={quiet.end || "07:00"}
@@ -439,10 +471,17 @@ export function NotificationsSettings() {
             dir="ltr"
             width="sm"
           />
-          <span className="text-[12px] text-muted-foreground">{formatQuietTime(quiet.end || "07:00", isAr)}</span>
-          </span>
-        </SettingRow>
+        </span>
+        <span className="text-[12px] text-muted-foreground">
+          {t("rd.notif.quiet.line", {
+            start: formatQuietTime(quiet.start || "22:00", isAr),
+            end: formatQuietTime(quiet.end || "07:00", isAr),
+            zone: quietZoneLabel(state?.timezone, t),
+          })}
+        </span>
       </div>
+      <p className="text-[12px] leading-relaxed text-muted-foreground">{t("notif.quiet.enable.desc")}</p>
+      </Card>
 
       <div className="mt-4 flex flex-wrap gap-2">
         <button
@@ -471,7 +510,7 @@ export function NotificationsSettings() {
           </p>
         )}
         {quiet.active_now && (
-          <SettingsNotice tone="info" testId="notif-quiet-active">
+          <SettingsNotice tone="info" data-testid="notif-quiet-active">
             <span className="inline-flex items-center gap-2">
               <BellOff className="h-3.5 w-3.5" />
               {t("notif.quiet.activeNow")}
@@ -480,7 +519,7 @@ export function NotificationsSettings() {
         )}
         {error && <SettingsNotice tone="error">{error}</SettingsNotice>}
         {notice && !error && (
-          <SettingsNotice tone="success" testId="notif-notice">
+          <SettingsNotice tone="success" data-testid="notif-notice">
             <span className="inline-flex items-center gap-2">
               <Sparkles className="h-3.5 w-3.5" />
               {notice}

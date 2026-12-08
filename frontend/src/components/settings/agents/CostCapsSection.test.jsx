@@ -82,13 +82,13 @@ describe("cost caps section", () => {
     expect(out).not.toContain("$12.50");
   });
 
-  it("renders the cap fields with the saved values and a save button", () => {
+  it("renders the cap fields with the saved values (instant save, no button)", () => {
     const out = html();
     expect(out).toContain('id="agent-cost-hard-cap"');
     expect(out).toContain('value="50"');
     expect(out).toContain('id="agent-cost-soft-cap"');
     expect(out).toContain('value="40"');
-    expect(out).toContain("حفظ");
+    expect(out).not.toContain(">حفظ<");
   });
 });
 

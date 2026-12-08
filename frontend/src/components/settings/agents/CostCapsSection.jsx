@@ -168,11 +168,13 @@ export default function CostCapsSection({ agent, onDirtyChange, initialPolicy = 
 
   return (
     <AgentSection
+      id="agent-costs"
+      draftKey={JSON.stringify([hardCap,softCap,warnThreshold,onExceed,gatingEnabled,allowedAliases])}
       testId="agent-cost-caps"
       title={t("agentSettings.sections.costs")}
       desc={t("agentSettings.costs.desc")}
       onSave={save}
-      saveDisabled={forbidden || !policy || !models}
+      saveDisabled={forbidden || !policy || !models || !(Number(hardCap) > 0) || (softCap.trim() !== "" && !(Number(softCap) > 0))}
       dirty={Boolean(dirty)}
     >
       {forbidden ? (

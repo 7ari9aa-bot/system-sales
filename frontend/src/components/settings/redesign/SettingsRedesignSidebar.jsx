@@ -16,6 +16,8 @@ import {
   Activity,
   ArrowLeft,
   Bell,
+  Bot,
+  ListTree,
   ChevronDown,
   ChevronLeft,
   Landmark,
@@ -35,22 +37,28 @@ import { cn } from "@/lib/utils";
 import { accountPrimaryName } from "@/lib/accountDisplay";
 import { preloadRedesignRoute } from "./settingsRedesignRoutes";
 
-/** The 6 prototype items, in order, on the new routes. */
+/** v2 top-level items (HAMED 2026-12-08): الوكيل and الخطة والفوترة are
+ * top-level, not buried. Plan keeps its /settings/advanced/billing route
+ * (no route churn); only its nav home moved. */
 export const REDESIGN_NAV_ITEMS = [
   { id: "shop", to: "/settings/shop", labelKey: "settings.redesign.nav.shop", icon: Store },
   { id: "staff", to: "/settings/staff", labelKey: "settings.redesign.nav.staff", icon: Users },
   { id: "receipt", to: "/settings/receipt", labelKey: "settings.redesign.nav.receipt", icon: Receipt },
   { id: "returns", to: "/settings/returns", labelKey: "settings.redesign.nav.returns", icon: Undo2 },
   { id: "channels", to: "/settings/channels", labelKey: "settings.redesign.nav.channels", icon: MessageSquare },
+  { id: "agent", to: "/settings/agents", labelKey: "settings.redesign.nav.agent", icon: Bot },
   { id: "notifications", to: "/settings/notifications", labelKey: "settings.redesign.nav.notifications", icon: Bell },
+  { id: "plan", to: "/settings/advanced/billing", labelKey: "settings.redesign.nav.plan", icon: Wallet },
 ];
 
-/** Advanced items, in the coordinator's label order (billing first). */
+/** Advanced (collapsed, owner-only): einvoice, barcode/devices, activity,
+ * and كل الإعدادات — the safety page where every registry key stays
+ * reachable with scope overrides + change-request approval. */
 export const REDESIGN_ADVANCED_ITEMS = [
-  { id: "billing", to: "/settings/advanced/billing", labelKey: "settings.redesign.nav.advancedBilling", icon: Wallet },
   { id: "einvoice", to: "/settings/advanced/einvoice", labelKey: "settings.redesign.nav.advancedEinvoice", icon: Landmark },
   { id: "barcode", to: "/settings/advanced/barcode", labelKey: "settings.redesign.nav.advancedBarcode", icon: ScanLine },
   { id: "activity", to: "/settings/advanced/activity", labelKey: "settings.redesign.nav.advancedActivity", icon: Activity },
+  { id: "all", to: "/settings/all", labelKey: "settings.redesign.nav.all", icon: ListTree },
 ];
 
 /** Only the owner sees Advanced. Anything else — manager, cashier, unknown — hides it. */

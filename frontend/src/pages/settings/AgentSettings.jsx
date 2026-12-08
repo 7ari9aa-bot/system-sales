@@ -69,6 +69,9 @@ import CustomerAgentSection from "@/components/settings/agents/CustomerAgentSect
 import CostCapsSection from "@/components/settings/agents/CostCapsSection";
 import RecordingSection from "@/components/settings/agents/RecordingSection";
 import AdvancedSection from "@/components/settings/agents/AdvancedSection";
+import ConsoleSection from "@/components/settings/agents/ConsoleSection";
+import KnowledgeSection from "@/components/settings/agents/KnowledgeSection";
+import DialectCard from "@/components/settings/DialectCard";
 
 export default function AgentSettings() {
   const t = useT();
@@ -217,16 +220,16 @@ export default function AgentSettings() {
   };
 
   return (
-    <div data-testid="agent-settings" className="mx-auto w-full max-w-3xl space-y-4 pb-10">
+    <div data-testid="agent-settings" className="w-full space-y-4 pb-10">
       <header>
         <Link to="/settings/account" data-testid="agents-back-to-settings" className="mb-2 inline-block text-[12.5px] font-medium text-primary hover:underline">
           ← {t("rd.agents.backToSettings", "Back to settings")}
         </Link>
         <h1 className="flex items-center gap-2 text-[19px] font-semibold">
           <Sparkles className="h-5 w-5 text-primary" />
-          {t("settings.nav.aiAgents")}
+          {t("settings.redesign.nav.agent")}
         </h1>
-        <p className="mt-1 text-[13px] leading-6 text-muted-foreground">{t("settings.agents.desc")}</p>
+        <p className="mt-1 text-[13px] leading-6 text-muted-foreground">{t("settings.agents.desc")} {t("agentSettings.instantSave")}</p>
       </header>
 
       {agents === null ? (
@@ -284,14 +287,49 @@ export default function AgentSettings() {
             })}
           </div>
 
+          <div className="grid items-start gap-5 lg:grid-cols-[150px_minmax(0,1fr)]">
+            {/* Section rail (settings v2): ~150px, sticky on desktop,
+                horizontal chips on mobile — never a horizontal page scroll. */}
+            <nav
+              data-testid="agent-section-rail"
+              aria-label={t("settings.nav.aiAgents")}
+              className="flex gap-1 overflow-x-auto pb-1 lg:sticky lg:top-24 lg:flex-col lg:overflow-visible lg:pb-0"
+            >
+              {[
+                ["agent-identity", "agentSettings.sections.identity"],
+                ["agent-personality", "agentSettings.sections.personality"],
+                ["agent-voice", "agentSettings.sections.voice"],
+                ["agent-memory", "agentSettings.sections.memory"],
+                ["agent-behaviour", "agentSettings.sections.behaviour"],
+                ["agent-channels", "agentSettings.sections.channels"],
+                ["agent-dialect", "agentSettings.sections.dialect"],
+                ["agent-knowledge", "agentSettings.sections.knowledge"],
+                ["agent-recording", "agentSettings.sections.recording"],
+                tab === "reply"
+                  ? ["customer-agent", "agentSettings.customer.title"]
+                  : ["analytics-agent", "agentSettings.analytics.title"],
+                ["agent-costs", "agentSettings.sections.costs"],
+                ["agent-console", "agentSettings.sections.console"],
+                ["agent-advanced", "agentSettings.sections.advanced"],
+              ].map(([anchor, labelKey]) => (
+                <a
+                  key={anchor}
+                  href={`#${anchor}`}
+                  className="shrink-0 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium text-muted-foreground hover:bg-surface hover:text-foreground"
+                >
+                  {t(labelKey)}
+                </a>
+              ))}
+            </nav>
+            <div className="min-w-0 space-y-4">
           {!agent ? (
-            <div className="rounded-2xl border border-border bg-card p-6 text-center">
-              <p className="text-[13.5px] font-medium">{t("settings.agents.missingAgent")}</p>
-              <p className="mt-1 text-[12.5px] text-muted-foreground">{t("settings.agents.missingAgentHint")}</p>
-              <Link to="/settings/ai" className="mt-3 inline-block text-[13px] font-medium text-primary hover:underline">
-                {t("settings.agents.goToConsole")}
-              </Link>
-            </div>
+            <>
+              <div className="rounded-xl border border-border bg-card p-6 text-center shadow-sm">
+                <p className="text-[13.5px] font-medium">{t("settings.agents.missingAgent")}</p>
+                <p className="mt-1 text-[12.5px] text-muted-foreground">{t("settings.agents.missingAgentHint")}</p>
+              </div>
+              <ConsoleSection agents={agents ?? []} onAgentsChange={load} />
+            </>
           ) : (
             <>
               <PublishBar
@@ -321,29 +359,26 @@ export default function AgentSettings() {
               <MemorySection agent={agent} canSave={canSave} onSave={saveSection} onDirtyChange={reportDirty} />
               <BehaviourSection agent={agent} canSave={canSave} onSave={saveSection} onDirtyChange={reportDirty} />
               <ChannelsSection agent={agent} canSave={canSave} onSave={saveSection} onDirtyChange={reportDirty} />
+              {/* Tenant-wide, not per-agent: dialect (moved from /settings/ai)
+                  and knowledge sit on both tabs as the same blocks. */}
+              <DialectCard />
+              <KnowledgeSection />
               {/* G9: tenant-level, not per-agent — the same block on both tabs. It
                   saves through the settings API, not the agent PATCH, so it is not
                   gated by canSave. */}
               <RecordingSection onDirtyChange={reportDirty} />
               {tab === "reply" ? (
-                <div id="customer-agent">
-                  <CustomerAgentSection onDirtyChange={reportDirty} />
-                </div>
+                <CustomerAgentSection onDirtyChange={reportDirty} />
               ) : (
-                <div id="analytics-agent">
-                  <AnalyticsAgentSection onDirtyChange={reportDirty} />
-                </div>
+                <AnalyticsAgentSection onDirtyChange={reportDirty} />
               )}
               <CostCapsSection agent={agent} onDirtyChange={reportDirty} />
+              <ConsoleSection agents={agents ?? []} onAgentsChange={load} />
               <AdvancedSection />
             </>
           )}
-
-          <p className="pt-2 text-center text-[12px] text-muted-foreground">
-            <Link to="/settings/ai" className="text-primary hover:underline">
-              {t("settings.agents.governanceLink")}
-            </Link>
-          </p>
+            </div>
+          </div>
         </>
       )}
     </div>

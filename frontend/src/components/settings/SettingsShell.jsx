@@ -17,7 +17,7 @@ import SettingsCard from "@/components/settings/ui/SettingsCard";
 
 export default function SettingsShell({ title, subtitle, children, actions }) {
   return (
-    <div className="rs-shell-page w-full space-y-3 animate-fade-in">
+    <div className="rs-shell-page w-full animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div className="min-w-0">
           <h1 className="font-display text-[20px] font-semibold leading-[1.35] tracking-tight text-[var(--st-text)]">
@@ -31,7 +31,7 @@ export default function SettingsShell({ title, subtitle, children, actions }) {
         </div>
         {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
       </div>
-      {children}
+      <div className="rs-section-stack mt-4">{children}</div>
     </div>
   );
 }
@@ -52,7 +52,7 @@ export function SettingRow({ label, desc, children, last, stretch }) {
   return (
     <div
       className={cn(
-        "flex flex-col sm:flex-row sm:items-center sm:justify-between gap-x-4 gap-y-1 py-2 min-h-[48px]",
+        "flex flex-col sm:flex-row sm:items-center sm:justify-between gap-x-4 gap-y-1 px-4 py-2 min-h-[46px]",
         !last && "border-b border-[var(--st-border)]"
       )}
     >

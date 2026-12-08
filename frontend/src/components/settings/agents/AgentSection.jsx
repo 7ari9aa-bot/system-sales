@@ -1,5 +1,7 @@
-/** One section of the Agent Settings page: title, description, fields, and a
- *  single Save button with honest feedback.
+/** One section of the Agent Settings page (settings v2): a white bordered
+ *  card, dense rows, and INSTANT save — an edit saves itself (debounced so
+ *  typing is one save, not twenty) and confirms with the settings pill;
+ *  publishing stays the explicit step that makes saved settings live.
  *
  *  Save feedback has three states, and the difference matters: "saved" means the
  *  server sent the values back on re-read; "not stored" names the fields the
@@ -12,6 +14,7 @@
 import React from "react";
 import { Check, TriangleAlert } from "lucide-react";
 import { useT } from "@/lib/i18n";
+import { useSaveFeedback } from "@/components/settings/redesign/SettingsSaveFeedback";
 
 /** The field names the save-verification reports, in the owner's words.
  *  A field the server never returns (a future one, or a rename) falls back to
@@ -47,81 +50,107 @@ export function saveErrorText(err, t) {
   return message ? `${t("agentSettings.saveError")} — ${message}` : t("agentSettings.saveError");
 }
 
+export const AGENT_AUTOSAVE_DEBOUNCE_MS = 900;
+
 export default function AgentSection({
+  id,
   title,
   desc,
   children,
   onSave,
   saveDisabled = false,
-  saveLabel,
   testId,
-  saveTestId,
   dirty = false,
+  // Changes on every edit (sections pass their draft): resets the debounce
+  // so a burst of typing/toggling is one save with the final value.
+  draftKey = "",
 }) {
   const t = useT();
+  const { notifySaved, notifySaveError } = useSaveFeedback();
   const [status, setStatus] = React.useState({ kind: "idle" }); // idle | saving | saved | partial | error
+  const [savedDraftKey, setSavedDraftKey] = React.useState(null);
+  const savingRef = React.useRef(false);
+  const queuedRef = React.useRef(false);
+  const saveRef = React.useRef(null);
 
   const save = async () => {
+    if (savingRef.current) {
+      queuedRef.current = true;
+      return;
+    }
+    savingRef.current = true;
     setStatus({ kind: "saving" });
     try {
       const result = await onSave();
       if (result?.unstored?.length) {
         setStatus({ kind: "partial", unstored: result.unstored });
+        notifySaveError(notStoredText(result.unstored, t));
       } else {
         setStatus({ kind: "saved" });
+        setSavedDraftKey(draftKey);
+        notifySaved();
       }
     } catch (err) {
       setStatus({ kind: "error", error: err });
+      notifySaveError(saveErrorText(err, t));
+    } finally {
+      savingRef.current = false;
+      if (queuedRef.current) {
+        queuedRef.current = false;
+        saveRef.current?.();
+      }
     }
   };
+  // onSave closes over the section's current draft; saveRef always points at
+  // the latest render's save, so the debounce never sends a stale draft.
+  saveRef.current = save;
+
+  React.useEffect(() => {
+    if (!dirty || saveDisabled) return undefined;
+    const timer = window.setTimeout(() => saveRef.current?.(), AGENT_AUTOSAVE_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [dirty, saveDisabled, draftKey]);
 
   return (
     <section
+      id={id}
       data-testid={testId}
-      className="rounded-2xl border border-border bg-card p-4 sm:p-5"
+      className="scroll-mt-24 rounded-xl border border-border bg-card p-4 shadow-sm sm:p-5"
     >
-      <h2 className="text-[15px] font-semibold">
-        {title}
-        {dirty ? (
-          <span
-            data-testid={`${testId}-dirty`}
-            className="ms-2 inline-flex items-center gap-1 align-middle text-[12px] font-normal text-warning"
-          >
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-[15px] font-semibold">{title}</h2>
+        {status.kind === "saving" ? (
+          <span data-testid={`${testId}-saving`} role="status" className="text-[12px] text-muted-foreground">
+            {t("agentSettings.saving")}
+          </span>
+        ) : status.kind === "saved" && savedDraftKey === draftKey ? (
+          <span data-testid={`${testId}-saved`} role="status" className="flex items-center gap-1 text-[12px] font-medium text-success">
+            <Check className="h-3.5 w-3.5" />
+            {t("agentSettings.saved")}
+          </span>
+        ) : dirty ? (
+          <span data-testid={`${testId}-dirty`} className="inline-flex items-center gap-1 text-[12px] text-warning">
             <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full bg-warning" />
             {t("agentSettings.unsaved")}
           </span>
         ) : null}
-      </h2>
-      {desc ? <p className="mt-1 text-[12.5px] leading-6 text-muted-foreground">{desc}</p> : null}
-      <div className="mt-4 space-y-4">{children}</div>
-      <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-border pt-4">
-        <button
-          type="button"
-          data-testid={saveTestId}
-          onClick={save}
-          disabled={saveDisabled || status.kind === "saving"}
-          className="rounded-lg bg-primary px-4 py-2 text-[13px] font-medium text-primary-foreground disabled:opacity-50"
-        >
-          {status.kind === "saving" ? t("agentSettings.saving") : (saveLabel ?? t("agentSettings.save"))}
-        </button>
-        {status.kind === "saved" ? (
-          <span data-testid={`${testId}-saved`} className="flex items-center gap-1.5 text-[12.5px] text-success">
-            <Check className="h-4 w-4" />
-            {t("agentSettings.saved")}
-          </span>
-        ) : null}
-        {status.kind === "partial" ? (
-          <span data-testid={`${testId}-not-stored`} className="flex items-center gap-1.5 text-[12.5px] text-warning">
-            <TriangleAlert className="h-4 w-4" />
-            {notStoredText(status.unstored, t)}
-          </span>
-        ) : null}
-        {status.kind === "error" ? (
-          <span data-testid={`${testId}-error`} role="alert" className="text-[12.5px] text-destructive">
-            {saveErrorText(status.error, t)}
-          </span>
-        ) : null}
       </div>
+      {desc ? <p className="mt-0.5 text-[12.5px] leading-6 text-muted-foreground">{desc}</p> : null}
+      <div className="mt-3 space-y-3">{children}</div>
+      {status.kind === "partial" ? (
+        <p data-testid={`${testId}-not-stored`} role="alert" className="mt-3 flex items-center gap-1.5 text-[12.5px] text-warning">
+          <TriangleAlert className="h-4 w-4 shrink-0" />
+          {notStoredText(status.unstored, t)}
+        </p>
+      ) : null}
+      {status.kind === "error" ? (
+        <p data-testid={`${testId}-error`} role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-[12.5px] text-destructive">
+          {saveErrorText(status.error, t)}
+          <button type="button" onClick={() => saveRef.current?.()} className="font-medium underline">
+            {t("agentSettings.retry")}
+          </button>
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -131,10 +160,12 @@ export default function AgentSection({
  *  announces them together. */
 export function Field({ label, hint, htmlFor, children }) {
   return (
-    <div>
-      <label htmlFor={htmlFor} className="block text-[13px] font-medium">{label}</label>
-      {hint ? <p className="mt-0.5 text-[12px] text-muted-foreground">{hint}</p> : null}
-      <div className="mt-2">{children}</div>
+    <div className="grid gap-1.5 sm:grid-cols-[190px_minmax(0,1fr)] sm:gap-4">
+      <div className="min-w-0">
+        <label htmlFor={htmlFor} className="block text-[13px] font-medium">{label}</label>
+        {hint ? <p className="mt-0.5 text-[12px] leading-5 text-muted-foreground">{hint}</p> : null}
+      </div>
+      <div className="min-w-0">{children}</div>
     </div>
   );
 }
@@ -166,7 +197,7 @@ export function Segmented({ value, options, onChange, ariaLabel }) {
 /** A single on/off row. */
 export function ToggleRow({ label, hint, checked, onChange }) {
   return (
-    <label className="flex cursor-pointer items-start justify-between gap-3 select-none">
+    <label className="flex max-w-[640px] cursor-pointer items-start justify-between gap-4 select-none">
       <span>
         <span className="block text-[13px] font-medium">{label}</span>
         {hint ? <span className="mt-0.5 block text-[12px] text-muted-foreground">{hint}</span> : null}

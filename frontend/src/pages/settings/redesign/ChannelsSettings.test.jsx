@@ -17,7 +17,11 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, test, vi, beforeEach } from "vitest";
 import { I18nProvider } from "@/lib/i18n";
 import ChannelsSettings, {
+  createWebchatChannel,
   loadMessengerGreeting,
+  manualConnectPayload,
+  messengerProfilePayload,
+  parseMessengerProfile,
   saveMessengerGreeting,
 } from "./ChannelsSettings";
 
@@ -26,7 +30,8 @@ const CHANNELS = [
   { id: "messenger", connected: true, status: "connected", integrationId: "i-ms", credentialsVerified: true, displayName: "Messenger" },
   { id: "instagram", connected: false, status: "disconnected", integrationId: null, displayName: "Instagram" },
   { id: "telegram", connected: false, status: "disconnected", integrationId: null, displayName: "Telegram" },
-  { id: "webchat", connected: false, status: "disconnected", integrationId: null, displayName: "Webchat", publicKey: "pk_test_123" },
+  { id: "webchat", connected: false, status: "not_connected", integrationId: null, displayName: "Webchat", publicKey: null },
+  { id: "facebook", connected: false, status: "not_connected", integrationId: null, displayName: "Facebook" },
 ];
 
 let connectState;
@@ -96,15 +101,45 @@ describe("ChannelsSettings (redesign)", () => {
     expect(html).toContain('data-testid="rd-connect-telegram"');
   });
 
-  test("the 5 dead manual credential fields never render", () => {
+  test("manual Meta credentials live in one folded advanced section, not in the rows", () => {
     const html = render();
-    expect(html).not.toContain('name="page_id"');
-    expect(html).not.toContain('name="page_access_token"');
-    expect(html).not.toContain('name="account_id"');
-    // The messenger token field shared the api_key name with nothing else live;
-    // telegram's live field is bot_token, webchat's key is read-only.
-    expect(html).not.toContain("page_access_token");
-    expect(html).not.toContain("account_id");
+    expect(html).toContain('data-testid="rd-manual-meta"');
+    expect(html).toContain("<details");
+    // Default manual channel is Facebook: its two fields, inside the fold.
+    expect(html).toContain('name="page_id"');
+    expect(html).toContain('name="page_access_token"');
+    expect(html).toContain('data-testid="rd-manual-channel"');
+  });
+
+  test("all six channels render; Facebook is labelled posts/comments, not DMs", () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter><I18nProvider forceLang="ar"><ChannelsSettings /></I18nProvider></MemoryRouter>
+    );
+    for (const id of ["facebook", "messenger", "whatsapp", "instagram", "telegram", "webchat"]) {
+      expect(html).toContain(`data-testid="rd-channel-${id}"`);
+    }
+    expect(html).toContain("منشورات وتعليقات صفحتك");
+    expect(html).toContain("مش رسائل خاصة");
+    expect(html).not.toContain("رسائل صفحتك على فيسبوك توصل هنا");
+  });
+
+  test("webchat without a key offers creation; the missing embed widget is honest", () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter><I18nProvider forceLang="ar"><ChannelsSettings /></I18nProvider></MemoryRouter>
+    );
+    expect(html).toContain('data-testid="rd-connect-webchat"');
+    expect(html).toContain('data-testid="rd-webchat-widget-note"');
+    expect(html).toContain("ويدجت التضمين");
+  });
+
+  test("messenger extras + instagram ice-breakers + whatsapp templates/flows are surfaced", () => {
+    const html = render();
+    expect(html).toContain('data-testid="rd-messenger-extras"');
+    expect(html).toContain('data-testid="rd-ms-get-started"');
+    expect(html).toContain('data-testid="rd-ms-ice-breakers"');
+    expect(html).toContain('data-testid="rd-ms-menu"');
+    expect(html).toContain('href="/instagram/settings"');
+    expect(html).toContain('data-testid="rd-wa-templates-flows"');
   });
 
   test("the live Telegram token form opens from the Telegram row (and only its field)", () => {
@@ -116,9 +151,6 @@ describe("ChannelsSettings (redesign)", () => {
       </MemoryRouter>
     );
     expect(html).toContain('name="bot_token"');
-    expect(html).not.toContain('name="page_id"');
-    expect(html).not.toContain('name="page_access_token"');
-    expect(html).not.toContain('name="account_id"');
   });
 
   test("the Messenger greeting section is present (the only real greeting)", () => {
@@ -143,9 +175,9 @@ describe("ChannelsSettings (redesign)", () => {
     const html = renderToStaticMarkup(
       <MemoryRouter><I18nProvider forceLang="ar"><ChannelsSettings /></I18nProvider></MemoryRouter>
     );
-    // 3 disconnected channels in the fixture -> exactly 3 badges saying it
+    // 2 disconnected channels in the fixture -> exactly 2 badges saying it
     // (their status is "disconnected", which reads as needs-attention).
-    expect(html.split("محتاج تدخّل منك").length - 1).toBe(3);
+    expect(html.split("محتاج تدخّل منك").length - 1).toBe(2);
     expect(html).toContain("رسائل عملاءك على ماسنجر توصل هنا");
     expect(html).toContain("رسائل عملاءك على إنستجرام توصل هنا");
     expect(html).not.toContain("إنستغرام");
@@ -197,5 +229,66 @@ describe("messenger greeting helpers", () => {
       method: "PUT",
       body: { text: "أهلاً بيك في محلنا", locale: "default" },
     });
+  });
+});
+
+describe("webchat creation + manual payloads (audit fixes)", () => {
+  test("createWebchatChannel POSTs the generic connect the backend mints a key from", async () => {
+    const api = vi.fn(() => Promise.resolve({ provider: "webchat" }));
+    await createWebchatChannel(api);
+    expect(api).toHaveBeenCalledWith("/integrations/connect", {
+      method: "POST",
+      body: { provider: "webchat", credentials: {}, config: {} },
+    });
+  });
+
+  test("manualConnectPayload matches each backend channel spec", () => {
+    expect(manualConnectPayload("facebook", { page_id: " 123 ", page_access_token: " tok " })).toEqual({
+      provider: "facebook",
+      credentials: { page_access_token: "tok" },
+      config: { page_id: "123" },
+    });
+    expect(manualConnectPayload("messenger", { api_key: " tok " })).toEqual({
+      provider: "messenger",
+      credentials: { api_key: "tok" },
+      config: {},
+    });
+    expect(manualConnectPayload("instagram", { account_id: " 1784 ", api_key: " tok " })).toEqual({
+      provider: "instagram",
+      credentials: { api_key: "tok" },
+      config: { account_id: "1784" },
+    });
+    // WhatsApp has no manual door (Embedded Signup only) — never a payload.
+    expect(manualConnectPayload("whatsapp", { api_key: "x" })).toBeNull();
+  });
+
+  test("messenger profile parse + payloads match Meta shapes the router validates", () => {
+    const parsed = parseMessengerProfile({
+      settings: {
+        greeting: [{ locale: "default", text: "أهلاً" }],
+        get_started: { payload: "GET_STARTED" },
+        ice_breakers: [{ locale: "default", call_to_actions: [{ question: "الأسعار؟", payload: "ICE_1" }] }],
+        persistent_menu: [{ locale: "default", call_to_actions: [{ type: "postback", title: "المنتجات", payload: "MENU_1" }] }],
+      },
+    });
+    expect(parsed).toEqual({
+      greeting: "أهلاً",
+      getStarted: true,
+      iceBreakers: ["الأسعار؟"],
+      menuTitles: ["المنتجات"],
+    });
+    expect(messengerProfilePayload("ice_breakers", ["أ؟", "ب؟"])).toEqual({
+      questions: [
+        { question: "أ؟", payload: "ICE_1" },
+        { question: "ب؟", payload: "ICE_2" },
+      ],
+      locale: "default",
+    });
+    expect(messengerProfilePayload("persistent_menu", ["المنتجات"])).toEqual({
+      items: [{ type: "postback", title: "المنتجات", payload: "MENU_1" }],
+      locale: "default",
+      composer_input_disabled: false,
+    });
+    expect(messengerProfilePayload("get_started", true)).toEqual({ payload: "GET_STARTED" });
   });
 });

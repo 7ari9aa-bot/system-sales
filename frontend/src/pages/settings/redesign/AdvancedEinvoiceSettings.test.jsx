@@ -86,7 +86,7 @@ describe("AdvancedEinvoiceSettings (redesign)", () => {
     expect(html).toContain('data-testid="rd-einvoice-warn_hours"');
   });
 
-  test("links the receipts queue as an operations link, it is not a setting here", () => {
+  test("receipts queue is a folded section here (identity too), not a dead link", () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <I18nProvider forceLang="ar">
@@ -94,8 +94,11 @@ describe("AdvancedEinvoiceSettings (redesign)", () => {
         </I18nProvider>
       </MemoryRouter>
     );
-    expect(html).toContain('href="/settings/einvoice/receipts"');
     expect(html).toMatch(/قائمة الإيصالات/);
+    expect(html).toMatch(/بيانات المنشأة عند المصلحة/);
+    expect(html).toContain('data-testid="rd-einvoice-settings_confirmed"');
+    // Folded: panels mount (and fetch) only when opened.
+    expect(html).not.toContain('data-testid="rd-einvoice-receipts"');
   });
 });
 

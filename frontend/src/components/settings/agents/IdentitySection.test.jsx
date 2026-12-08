@@ -22,16 +22,16 @@ describe("identity section", () => {
     expect(out).toContain('id="agent-name"');
   });
 
-  it("says where language and dialect are set, with a link to the AI console (M6)", () => {
+  it("points at the dialect section on this page (settings v2)", () => {
     const out = html();
-    expect(out).toContain("اللغة واللهجة تُضبطان من وحدة تحكم الذكاء الاصطناعي");
-    expect(out).toContain('href="/settings/ai"');
+    expect(out).toContain("اللهجة إعداد للمحل كله");
+    expect(out).toContain('href="#agent-dialect"');
   });
 
   it("blocks an empty name with a message instead of silently restoring the old one (L3)", () => {
     const out = html({ agent: { ...agent, name: "" } });
     expect(out).toContain("الاسم مطلوب");
-    expect(out).toContain("disabled");
+    expect(out).not.toContain(">حفظ<");
   });
 
   it("shows the translated kind label while the name is still the English registry default", () => {

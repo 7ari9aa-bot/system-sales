@@ -30,7 +30,7 @@ export default function ApparelNeedsAttention() {
       title: isRtl ? `${pending} موافقة معلقة على خصومات أو تصفيات` : `${pending} pending seasonal discounts`,
       detail: isRtl ? "مراجعة وتأكيد أسعار التخفيضات وموافقات الكاشير" : "Review cashier discount overrides and markdown requests",
       action: isRtl ? "مراجعة الموافقات" : "Review approvals",
-      to: "/settings/ai",
+      to: "/settings/agents",
     });
   }
 

@@ -39,23 +39,25 @@ const renderSidebar = ({ access = OWNER, path = "/settings/shop", ...props } = {
   );
 
 describe("REDESIGN_NAV_ITEMS", () => {
-  test("exactly the 6 prototype items, in order, on the new routes", () => {
+  test("v2: 8 top-level items — agent + plan promoted out of Advanced", () => {
     expect(REDESIGN_NAV_ITEMS.map((item) => item.to)).toEqual([
       "/settings/shop",
       "/settings/staff",
       "/settings/receipt",
       "/settings/returns",
       "/settings/channels",
+      "/settings/agents",
       "/settings/notifications",
+      "/settings/advanced/billing",
     ]);
   });
 
-  test("Advanced holds billing + einvoice + barcode + activity", () => {
+  test("Advanced holds einvoice + barcode + activity + all-settings", () => {
     expect(REDESIGN_ADVANCED_ITEMS.map((item) => item.to)).toEqual([
-      "/settings/advanced/billing",
       "/settings/advanced/einvoice",
       "/settings/advanced/barcode",
       "/settings/advanced/activity",
+      "/settings/all",
     ]);
   });
 });
@@ -99,15 +101,17 @@ describe("SettingsRedesignSidebar", () => {
     expect(html).not.toContain("ybsbys43@gmail.com");
   });
 
-  test("renders all 6 nav items with their Arabic labels", () => {
+  test("renders all 8 nav items with their Arabic labels", () => {
     const html = renderSidebar();
     for (const label of [
       "المحل والفروع",
-      "الموظفون",
+      "الموظفون والكاشير",
       "الفاتورة والضريبة",
-      "المرتجعات والخصومات والولاء",
+      "المرتجعات والخصومات",
       "القنوات والرسائل",
+      "الوكيل",
       "التنبيهات",
+      "الخطة والفوترة",
     ]) {
       expect(html).toContain(label);
     }
@@ -134,16 +138,16 @@ describe("SettingsRedesignSidebar", () => {
     expect(html).toContain('aria-expanded="false"');
     // Collapsed: the Advanced items are not in the markup at all.
     expect(html).not.toContain("الربط البرمجي (للمطوّر)");
-    expect(html).not.toContain("الباركود وأجهزة الكاشير");
+    expect(html).not.toContain("الباركود والأجهزة");
   });
 
   test("Advanced items render when opened", () => {
     const html = renderSidebar({ initialAdvancedOpen: true });
     expect(html).toContain('aria-expanded="true"');
-    expect(html).toContain("الخطة والفوترة");
     expect(html).toContain("الفاتورة الإلكترونية");
-    expect(html).toContain("الباركود وأجهزة الكاشير");
-    expect(html).toContain("النشاط");
+    expect(html).toContain("الباركود والأجهزة");
+    expect(html).toContain("سجل النشاط");
+    expect(html).toContain("كل الإعدادات");
     // No API item: there is no key-issuance backend, so the page was removed
     // from the product surface entirely (never a placeholder dead end).
     expect(html).not.toContain("الربط البرمجي");
@@ -152,8 +156,10 @@ describe("SettingsRedesignSidebar", () => {
   test("Advanced is hidden ENTIRELY for a manager — no toggle, no items, no disabled row", () => {
     const html = renderSidebar({ access: MANAGER });
     expect(html).not.toContain("إعدادات متقدمة");
-    expect(html).not.toContain("الخطة والفوترة");
+    // الخطة والفوترة is top-level in v2 — visible; Advanced items are not.
+    expect(html).toContain("الخطة والفوترة");
     expect(html).not.toContain("الفاتورة الإلكترونية");
+    expect(html).not.toContain("كل الإعدادات");
     expect(html).not.toContain("الربط البرمجي");
     expect(html).not.toContain("disabled");
   });
@@ -163,7 +169,7 @@ describe("SettingsRedesignSidebar", () => {
     expect(html).not.toContain("إعدادات متقدمة");
   });
 
-  test("the 6 items still render for a non-owner (only Advanced is hidden)", () => {
+  test("the top-level items still render for a non-owner (only Advanced is hidden)", () => {
     const html = renderSidebar({ access: MANAGER });
     expect(html).toContain("المحل والفروع");
     expect(html).toContain("التنبيهات");

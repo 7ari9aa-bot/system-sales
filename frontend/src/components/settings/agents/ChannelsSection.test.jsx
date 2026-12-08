@@ -61,3 +61,15 @@ describe("channels section", () => {
     expect(out).not.toContain("si_finance");
   });
 });
+
+describe("facebook is not silently dropped (audit)", () => {
+  it("reply tab shows the five reply chips and names Facebook with the reason it has no toggle", () => {
+    const out = html({ agent: { ...reply, channels: [] } });
+    for (const label of ["واتساب", "ماسنجر", "إنستجرام", "تيليغرام", "محادثة الموقع"]) {
+      expect(out).toContain(label);
+    }
+    expect(out).toContain('data-testid="agent-facebook-note"');
+    expect(out).toContain("فيسبوك");
+    expect(out).toContain("مش رسائل خاصة");
+  });
+});

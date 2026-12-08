@@ -59,10 +59,13 @@ export function createDraftStore() {
       if (!drafts.has(agentId)) return false;
       return !deepEqual(drafts.get(agentId), seeds.get(agentId));
     },
-    /** A save succeeded: the draft IS the saved row now, so it is clean
-     *  until the next edit. */
-    markSaved(agentId) {
-      if (drafts.has(agentId)) seeds.set(agentId, drafts.get(agentId));
+    /** A save succeeded: the SENT value is the saved row now. Edits made
+     *  while the save was in flight stay dirty (instant save makes that
+     *  race real), instead of being marked clean without ever being sent. */
+    markSaved(agentId, sentValue) {
+      if (drafts.has(agentId)) {
+        seeds.set(agentId, sentValue === undefined ? drafts.get(agentId) : sentValue);
+      }
     },
   };
 }
@@ -90,8 +93,8 @@ export function useAgentDraft(agentId, init) {
     },
     [agentId],
   );
-  const markSaved = React.useCallback(() => {
-    store.markSaved(agentId);
+  const markSaved = React.useCallback((sentValue) => {
+    store.markSaved(agentId, sentValue);
     setDirtyTick((tick) => tick + 1);
   }, [agentId]);
   return [value, setValue, store.isDirty(agentId), markSaved];

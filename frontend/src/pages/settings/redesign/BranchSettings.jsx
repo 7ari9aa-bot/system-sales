@@ -15,6 +15,7 @@ import { WeekHoursEditor } from "./WeekHoursEditor";
 import { blankWeek, branchHoursPayload, validateWeek, weekFromBranchHours } from "./workingHours";
 import { loadShopBranches } from "./redesignSettings";
 import { DenseGroup, RedesignPage, RowToggle, SavedLine } from "./RedesignRows";
+import { V2Layout } from "./V2Sections";
 
 
 export function BranchSettings() {
@@ -134,13 +135,19 @@ export function BranchSettings() {
   };
 
   return (
-    <RedesignPage title={`بيانات الفرع — ${form?.name || branch.name}`} sub="بيانات الفرع ده بس. التعديل بيتحفظ فوراً وبيأثر على الفرع ده بس.">
+    <div className="v2-page">
+    <RedesignPage columns={false} title={`بيانات الفرع — ${form?.name || branch.name}`} sub="بيانات الفرع ده بس. التعديل بيتحفظ فوراً وبيأثر على الفرع ده بس.">
+      <V2Layout sections={[
+        { id: "branch-data", label: "بيانات الفرع" },
+        { id: "branch-hours", label: "ساعات العمل" },
+        { id: "branch-danger", label: "منطقة الخطر" },
+      ]}>
       <Link to="/settings/shop" className="rs-page-message block text-[13px] font-semibold text-primary">
         ‹ رجوع للمحل والفروع
       </Link>
       <SavedLine saved={saved} error={error} />
 
-      <DenseGroup title="بيانات الفرع">
+      <DenseGroup title="بيانات الفرع" id="branch-data">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border px-4 py-2 min-h-[48px]">
           <div className="min-w-0 flex-1">
             <label htmlFor="branch-name" className="block text-[14px] font-medium leading-5">
@@ -226,7 +233,7 @@ export function BranchSettings() {
         </div>
       </DenseGroup>
 
-      <DenseGroup title="منطقة الخطر">
+      <DenseGroup title="منطقة الخطر" id="branch-danger">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 min-h-[48px]">
           <div className="min-w-0 flex-1">
             <p className="text-[14px] font-medium leading-5 text-destructive">إيقاف الفرع</p>
@@ -264,7 +271,9 @@ export function BranchSettings() {
           </div>
         </div>
       ) : null}
+      </V2Layout>
     </RedesignPage>
+    </div>
   );
 }
 

@@ -44,12 +44,14 @@ export default function ChannelsSection({ agent, canSave, onSave, onDirtyChange 
 
   const save = async () => {
     const result = await onSave({ channels });
-    if (!result?.unstored?.length) markSaved();
+    if (!result?.unstored?.length) markSaved(channels);
     return result;
   };
 
   return (
     <AgentSection
+      id="agent-channels"
+      draftKey={channels.join(',')}
       testId="agent-channels"
       title={t("agentSettings.sections.channels")}
       desc={t("agentSettings.channels.desc")}
@@ -83,6 +85,12 @@ export default function ChannelsSection({ agent, canSave, onSave, onDirtyChange 
               );
             })}
           </div>
+          {/* Facebook is named, not silently dropped: it is the Page
+              posts/comments channel, not DMs, so there is no reply toggle
+              for it — the Page's private messages are Messenger above. */}
+          <p data-testid="agent-facebook-note" className="mt-2 max-w-xl text-[12px] leading-6 text-muted-foreground">
+            {t("agentSettings.channels.facebookNote")}
+          </p>
         </Field>
       )}
       <Field label={t("agentSettings.channels.tools")} hint={t("agentSettings.channels.toolsHint")}>

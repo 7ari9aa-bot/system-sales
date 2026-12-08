@@ -16,21 +16,17 @@
  */
 
 /* ===== Wide-screen density: use the monitor, never strand a form ===== */
-.rs-settings-content { width: 100%; max-width: var(--st-content-max, 1680px); margin-inline: auto; }
+.rs-settings-content { width: 100%; max-width: var(--st-content-max, 1180px); margin-inline: auto; }
 .rs-page, .rs-shell-page { width: 100%; }
 /* Setting groups sit side by side on wide screens. A grid (not CSS multicol)
    keeps DOM/tab order identical to the visual row order and never splits a
    group; items-start means a short group does not stretch to its neighbour. */
 .rs-page-groups, .rs-settings-columns {
-  display: grid; align-items: start; gap: 16px 20px;
+  display: grid; align-items: start; gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
 }
 .rs-page-groups > .rs-page-message, .rs-settings-columns > .rs-page-message { grid-column: 1 / -1; }
-@media (min-width: 1280px) {
-  .rs-page-groups, .rs-settings-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (min-width: 2200px) {
-  .rs-page-groups, .rs-settings-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
+/* v2: no multi-column groups — rail+card is the one system. */
 /* Receipt form groups sit beside a live preview, so they pair up later. */
 .rs-receipt-groups { display: grid; align-items: start; gap: 16px 20px; }
 @media (min-width: 1440px) {
@@ -65,7 +61,7 @@
   display: flex; align-items: center; gap: 14px;
   padding: 9px 16px;
   border-bottom: 1px solid var(--st-border, #dde4e0);
-  min-height: 48px;
+  min-height: 46px;
 }
 .rs-row:last-child { border-bottom: 0; }
 .rs-row-drill {
@@ -140,7 +136,7 @@
   color: var(--st-text-muted, #5b6a64); width: 19px; height: 19px; pointer-events: none;
 }
 .rs-search-input {
-  width: 100%; height: 46px; border: 1px solid var(--st-border, #dde4e0); border-radius: 11px;
+  width: 100%; height: 38px; border: 1px solid var(--st-border, #e3e3e6); border-radius: 9px;
   background: var(--st-surface, #fff); padding: 0 42px 0 14px; font-size: 15px; font-family: inherit;
   color: var(--st-text, #182420);
 }
@@ -282,4 +278,48 @@
 .rs-save-feedback-close {
   background: none; border: 0; color: inherit; cursor: pointer;
   font-size: 13px; padding: 2px 4px; font-family: inherit;
+}
+
+/* ===== v2 section rail + card (the ONE system) ===== */
+.rs-section-stack { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+.rs-section-rail {
+  display: grid; align-items: start; gap: 8px 20px;
+  grid-template-columns: 150px minmax(0, 1fr);
+}
+.rs-section-rail-head { min-width: 0; padding-top: 4px; }
+.rs-section-rail-title {
+  font-size: 14px; font-weight: 700; line-height: 1.5; margin: 0;
+  color: var(--st-text, #182420); scroll-margin-top: 24px;
+}
+.rs-section-rail-desc {
+  font-size: 12.5px; line-height: 1.6; margin: 2px 0 0;
+  color: var(--st-text-muted, #5b6a64);
+}
+.rs-section-card {
+  background: var(--st-surface, #ffffff);
+  border: 1px solid var(--st-border, #e3e3e6);
+  border-radius: 12px; overflow: hidden; min-width: 0;
+}
+.rs-section-card > .rs-row, .rs-section-card .rs-row { padding-inline: 16px; }
+.rs-fold-toggle {
+  display: inline-flex; align-items: center; gap: 6px; background: none;
+  border: 0; padding: 0; cursor: pointer; font-family: inherit; text-align: right;
+}
+.rs-fold-chevron { width: 16px; height: 16px; color: var(--st-text-muted, #5b6a64); transition: transform .18s; }
+.rs-fold-chevron-open { transform: rotate(180deg); }
+.rs-fold-closed { min-height: 46px; border-style: dashed; background: transparent; }
+.rs-paired-fields {
+  display: grid; gap: 12px 16px; padding: 14px 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.rs-labeled-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.rs-labeled-field-label { font-size: 13px; font-weight: 600; }
+.rs-labeled-field-hint { font-size: 12px; color: var(--st-text-muted, #5b6a64); }
+.rs-empty-state { padding: 28px 16px; text-align: center; }
+.rs-empty-state-title { font-size: 14px; font-weight: 600; margin: 0; }
+.rs-empty-state-desc { font-size: 13px; color: var(--st-text-muted, #5b6a64); margin: 4px 0 0; }
+@media (max-width: 860px) {
+  .rs-section-rail { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .rs-paired-fields { grid-template-columns: minmax(0, 1fr); }
+  .rs-row { flex-wrap: wrap; }
 }
