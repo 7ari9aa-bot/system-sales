@@ -13,7 +13,6 @@ import {
   Settings,
   ShieldCheck,
   Camera,
-  MessageSquare,
   ChevronDown,
   Loader2,
 } from "lucide-react";
@@ -150,10 +149,10 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
       items: [
         { to: "/inbox", also: ["/instagram", "/facebook"], label: t("nav.inbox"), icon: Inbox, badge: unread },
         { to: "/customers", label: t("nav.customers"), icon: Users },
-        // Channels (WhatsApp/Messenger/Instagram connection) is where owners
-        // look first when messages stop — a standalone entry, not buried
-        // three levels into Settings. Lands on the real channels page.
-        { to: "/settings/channels", label: t("nav.channels"), icon: MessageSquare },
+        // No «القنوات» entry here (HAMED, 2026-12-08): channel connection
+        // is a settings page (/settings/channels, reached from Settings),
+        // and the main sidebar must not duplicate a settings page. The
+        // daily operational surface is الرسائل (/inbox) above.
       ],
     },
     ...toCashierNav().map((group) => ({
@@ -223,10 +222,6 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
             <PanelLeft className={cn("h-[18px] w-[18px] transition-transform", collapsed && "rotate-180")} />
           </button>
         </div>
-
-        {/* The app switcher — always visible, above the nav: the app you
-            are in, one click to another, never a logout (design §3). */}
-        <AppSwitcher collapsed={collapsed} />
 
         {/* Nav */}
         {/* The shell stays on the left in both languages (the middle-direction
@@ -349,7 +344,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
               side={collapsed ? "right" : "top"}
               align="start"
               sideOffset={10}
-              className="w-72 rounded-2xl border border-border bg-card p-3 shadow-2xl text-foreground animate-in fade-in-50 zoom-in-95"
+              className="max-h-[calc(100dvh-6rem)] w-72 overflow-y-auto rounded-2xl border border-border bg-card p-3 shadow-2xl text-foreground animate-in fade-in-50 zoom-in-95"
             >
               {/* Identity — the account's own values, never a placeholder */}
               <div className="flex items-center gap-2.5 px-1 py-1">
@@ -359,6 +354,11 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
                   <div className="text-[11.5px] text-muted-foreground truncate" dir="ltr">{userEmail}</div>
                 </div>
               </div>
+
+              {/* App switching lives in the profile card (HAMED,
+                  2026-12-08) — no standalone pill in the sidebar body.
+                  One click, never a logout, «+ new app» preserved. */}
+              <AppSwitcher onNavigate={onClose} />
 
               {/* Profile picture — an action, so it is a menu item */}
               <DropdownMenuSeparator className="my-2" />

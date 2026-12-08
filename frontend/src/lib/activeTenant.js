@@ -5,7 +5,7 @@ import { activeApp } from "@/lib/apps";
  *
  * One answer, or none. Auth lives in an httpOnly session cookie now, so the JWT claim is read
  * only when the tokens are actually exposed (kept for the desktop shell); otherwise the answer is
- * the active app — the app the sidebar switcher / the last-used app resolved (lib/apps.js) —
+ * the active app — the app the profile-card switcher / the last-used app resolved (lib/apps.js) —
  * and, for a single-membership account, that one membership. With more than one membership and
  * no active app the screens get `null` and disable their writes rather than guess — writing a
  * shop name, a currency or an offboarding export into the WRONG shop is not a mistake anyone

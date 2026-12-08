@@ -44,7 +44,7 @@ describe("activeTenant", () => {
 });
 
 // Sign-in/apps layer: a multi-tenant account is no longer read-degraded.
-// When an app is active (the sidebar switcher / the last-used app), the
+// When an app is active (the profile-card switcher / the last-used app), the
 // settings screens resolve THAT tenant and their writes stay enabled.
 describe("activeTenant with a chosen app", () => {
   const two = {
