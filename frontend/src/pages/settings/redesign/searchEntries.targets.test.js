@@ -120,11 +120,13 @@ describe("search entries resolve to real controls", () => {
         // The only non-settings destination: sizes/colours live on the
         // product screen (route exists in cashier/CashierApp.jsx).
         expect(entry.route, entry.id).toBe("/cashier/products/new");
-        continue;
       }
-      if (checked.has(key)) continue;
+    }
+    // Load every redesign route module, not only routes search happens to
+    // cover today: a mapping typo must fail here even for an unsearched page.
+    for (const [route, key] of Object.entries(routeToModuleKey)) {
       checked.add(key);
-      toLoad.push([entry.route, REDESIGN_PAGE_MODULES[key]]);
+      toLoad.push([route, REDESIGN_PAGE_MODULES[key]]);
     }
     const mods = await Promise.all(toLoad.map(([, fileName]) => loadRedesignPageModule(fileName)));
     toLoad.forEach(([route], i) => {

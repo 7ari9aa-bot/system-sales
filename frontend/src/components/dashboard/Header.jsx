@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, Bell, CircleHelp, Menu, BookOpen, LifeBuoy, Settings2 } from "lucide-react";
+import { Search, Bell, CircleHelp, Menu, BookOpen, Keyboard, LifeBuoy, Settings2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
 import { accountPrimaryName } from "@/lib/accountDisplay";
@@ -27,9 +27,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-// Only destinations that exist and match their label: there is no docs
-// page and no shortcuts page, so neither is promised here. Support is
-// email (support@fihrist.world) — the label says contact, the action mails.
+// Only destinations that exist and match their label: docs opens the
+// support page, shortcuts opens the list below (never general settings),
+// and support is email (support@fihrist.world).
 const HELP_ITEMS = [
   { id: "docs", to: "/support", icon: BookOpen },
   { id: "shortcuts", icon: Keyboard },
