@@ -555,10 +555,10 @@ async def confirm_email_change(
     body: schemas.EmailChangeConfirm, session: DbSession, response: Response
 ):
     """Confirm one side with the code that inbox received; the swap runs when
-    the other side is already confirmed. ``email`` is optional — the code
-    alone suffices, because each side's code is its own row."""
+    the other side is already confirmed. ``email`` names the inbox — a
+    code alone is never accepted (it would be a guessing oracle)."""
     status = await service.EmailChangeService.confirm(
-        session, code=body.code, email=str(body.email) if body.email else None
+        session, code=body.code, email=str(body.email)
     )
     response.headers["Cache-Control"] = "no-store"
     return {"status": status}

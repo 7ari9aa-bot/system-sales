@@ -134,8 +134,9 @@ def test_the_stored_hash_is_keyed_not_a_plain_sha256() -> None:
     brute-forceable offline from a database leak. The stored hash is an HMAC
     with the server secret, so the row alone proves nothing."""
     code = "123456"
-    assert hash_verification_code(code) != hashlib.sha256(code.encode()).hexdigest()
-    assert hash_verification_code(code) == hash_verification_code(code)
+    bound = dict(purpose="email_verify", user_id=uuid.uuid4(), email="a@test.local")
+    assert hash_verification_code(code, **bound) != hashlib.sha256(code.encode()).hexdigest()
+    assert hash_verification_code(code, **bound) == hash_verification_code(code, **bound)
 
 
 # ── the signup code flow ─────────────────────────────────────────────────────
@@ -147,7 +148,9 @@ async def test_signup_queues_a_code_not_a_link(db) -> None:
     row = await _live_code_row(db, user.id)
     code = _raw_code(row)
     assert len(code) == 6 and code.isdigit()
-    assert row.token_hash == hash_verification_code(code)
+    assert row.token_hash == hash_verification_code(
+        code, purpose="email_verify", user_id=user.id, email=email
+    )
     assert row.expires_at - row.requested_at == VERIFICATION_CODE_TTL
 
 
@@ -367,7 +370,14 @@ async def test_change_email_uses_two_codes_not_two_links(db, tenant_ctx) -> None
     codes = {r.side: _raw_code(r) for r in rows}
     assert all(len(c) == 6 and c.isdigit() for c in codes.values())
     for r in rows:
-        assert r.token_hash == hash_verification_code(codes[r.side])
+        inbox = user.email if r.side == "old" else r.new_email
+        assert r.token_hash == hash_verification_code(
+            codes[r.side],
+            purpose="email_change",
+            user_id=user.id,
+            email=inbox,
+            side=r.side,
+        )
         assert r.expires_at - r.requested_at == timedelta(minutes=10)
 
 
@@ -460,14 +470,17 @@ async def test_change_email_delivery_sends_a_code_not_a_link(monkeypatch) -> Non
 # ── frontend alignment (Worker 2 contracts) ──────────────────────────────────
 
 
-async def test_change_email_confirm_works_without_the_inbox(db, tenant_ctx) -> None:
-    """The frontend sends ``email`` only when the page knows it
-    (emailVerification.js): the code alone suffices, because each side's
-    code is its own row and the side is read off the matching row."""
+async def test_change_email_confirm_requires_the_inbox(db, tenant_ctx) -> None:
+    """Review team 3 (S3-SEC-1): a code alone is a guessing oracle checked
+    against every live change while charging no budget, so the inbox is
+    required at the schema AND the service."""
+    from pydantic import ValidationError as PydanticError
+
+    from app.core.errors import ValidationError
     from app.modules.identity.schemas import EmailChangeConfirm
 
-    body = EmailChangeConfirm(code="123456")
-    assert body.email is None
+    with pytest.raises(PydanticError):
+        EmailChangeConfirm(code="123456")
 
     user = tenant_ctx.user
     await EmailChangeService.request(
@@ -479,8 +492,13 @@ async def test_change_email_confirm_works_without_the_inbox(db, tenant_ctx) -> N
         .all()
     )
     codes = {r.side: _raw_code(r) for r in rows}
-    assert await EmailChangeService.confirm(db, code=codes["old"]) == "old"
-    assert await EmailChangeService.confirm(db, code=codes["new"]) == "applied"
+    with pytest.raises(ValidationError):
+        await EmailChangeService.confirm(db, code=codes["old"])
+    assert await EmailChangeService.confirm(db, code=codes["old"], email=user.email) == "old"
+    assert (
+        await EmailChangeService.confirm(db, code=codes["new"], email="solo@example.dev")
+        == "applied"
+    )
     reloaded = (await db.execute(select(User).where(User.id == user.id))).scalar_one()
     assert reloaded.email == "solo@example.dev"
 
@@ -539,7 +557,7 @@ async def test_change_email_resend_issues_fresh_codes_for_both_sides(db, tenant_
     # The retired codes no longer confirm — they are spent, so they read
     # as expired (ask for a fresh code), not as a wrong guess.
     with pytest.raises(VerificationTokenInvalidError):
-        await EmailChangeService.confirm(db, code=old_codes["old"])
+        await EmailChangeService.confirm(db, code=old_codes["old"], email=user.email)
     assert await EmailChangeService.confirm(db, code=fresh_codes["old"], email=user.email) == "old"
     assert (
         await EmailChangeService.confirm(db, code=fresh_codes["new"], email="moved2@example.dev")

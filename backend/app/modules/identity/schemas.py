@@ -595,16 +595,15 @@ class EmailChangeConfirm(BaseModel):
     """Confirm one side of an address change with the code that inbox got.
 
     ``email`` is the inbox the code arrived in — the current address for the
-    "old" side, the new address for the "new" side — and is sent when the
-    page knows it, so the server can tell the two sides apart. It is
-    OPTIONAL (frontend ``emailVerification.js``): the code alone suffices,
-    because each side's code is its own row and the side is read off the
-    matching row. A code alone cannot name the account (a million values
-    shared by every change in flight) — the row it matches names it.
+    "old" side, the new address for the "new" side — and it is REQUIRED:
+    a code alone cannot name the account (a million values shared by every
+    change in flight), and accepting it alone turned this endpoint into a
+    guessing oracle checked against every live code while charging no
+    account's attempt budget (review team 3, S3-SEC-1).
     """
 
     code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
-    email: EmailStr | None = None
+    email: EmailStr
 
 
 class EmailChangeResendRequest(BaseModel):
