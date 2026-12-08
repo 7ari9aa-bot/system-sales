@@ -271,7 +271,11 @@ def test_service_refusals_become_a_readable_login_error(
         "/api/v1/auth/google/callback", params={"code": "c", "state": _bound_state(app_client)}
     )
     assert res.headers["location"] == f"/{page}?error={expected}"
-    assert not res.headers.get_list("set-cookie")
+    # No session cookie; the only Set-Cookie is the single-use binding clear.
+    assert not any(
+        c.startswith(("access_token=", "refresh_token="))
+        for c in res.headers.get_list("set-cookie")
+    )
 
 
 # ------------------------------------------------- redirect URI (must equal Google Cloud's)
@@ -538,7 +542,10 @@ def test_an_unexpected_error_sends_the_person_back_to_login_and_rolls_back(monke
         )
     assert res.status_code == 302
     assert res.headers["location"] == "/login?error=google_failed"
-    assert not res.headers.get_list("set-cookie"), "no session may be issued on a failure"
+    assert not any(
+        c.startswith(("access_token=", "refresh_token="))
+        for c in res.headers.get_list("set-cookie")
+    ), "no session may be issued on a failure"
     assert session.rolled_back == 1, "get_db commits on a normal return: roll back first"
     logged = [r for r in caplog.records if r.getMessage() == "unhandled_error"]
     assert logged and logged[0].error == "RuntimeError"

@@ -641,6 +641,8 @@ export function AccountSettings() {
               value={String(lockValue)}
               disabled={lock.loading || Boolean(lock.savingKey)}
               onChange={(event) => void lock.saveKey("team.session_timeout_minutes", Number(event.target.value)).catch(() => {})}
+              // The failure is rendered below from lock.error — the catch only
+              // keeps the rejected promise from going unhandled.
               className="rounded-lg border border-border bg-surface px-3 py-1.5 text-[13px]"
             >
               {SCREEN_LOCK_OPTIONS.map((opt) => (
@@ -650,7 +652,11 @@ export function AccountSettings() {
               ))}
             </select>
           </SettingRow>
-          {lock.error && <SettingsNotice tone="error" className="my-2">{lock.error}</SettingsNotice>}
+          {lock.error && (
+            <SettingsNotice tone="error" testId="rd-screen-lock-error" className="my-2">
+              {lock.error}
+            </SettingsNotice>
+          )}
           {!lock.error && lock.savedKey === "team.session_timeout_minutes" && (
             <SettingsNotice tone="success" className="my-2">{t("notif.saved")}</SettingsNotice>
           )}

@@ -65,3 +65,35 @@ def test_existing_database_url_lines_are_replaced_and_others_kept(tmp_path):
     assert lines["DATABASE_URL"].startswith("postgresql+asyncpg://sales_app:")
     assert lines["OTHER_KEY"] == "keep"
     assert "old-host" not in env.read_text()
+
+
+def test_rls_statements_resolve_live_schema():
+    """Provision RLS must qualify apparel tables as apparel, not public.
+
+    Qualifying every statement public.<table> crashed a production
+    provision run mid-way (commerce tables live in apparel there).
+    """
+    stmts = provision._rls_statements({"products": "apparel"})
+    assert any("ALTER TABLE apparel.products ENABLE ROW LEVEL SECURITY" in s for s in stmts)
+    assert not any("public.products" in s for s in stmts)
+    # Default (fresh database) keeps the public spelling.
+    fresh = provision._rls_statements()
+    assert any("ALTER TABLE public.products ENABLE ROW LEVEL SECURITY" in s for s in fresh)
+
+
+def test_refreeze_covers_grant_hardened_tables():
+    """The blanket grant must not re-open the fe2026120803 revokes."""
+    joined = "\n".join(provision.PRIVILEGE_REFREEZE)
+    for name in (
+        "order_status_history",
+        "purchase_order_lines",
+        "stocktake_lines",
+        "stocktakes",
+        "supplier_payments",
+        "supplier_return_lines",
+        "variant_cost_history",
+        "variant_stock_settings",
+    ):
+        assert f"public.{name}" in joined, name
+        # Apparel mirror: named in the apparel DO block's table arrays.
+        assert f"'{name}'" in joined, name

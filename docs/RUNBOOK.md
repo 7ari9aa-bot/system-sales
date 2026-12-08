@@ -7,11 +7,76 @@
 | local      | docker-compose pgvector (pg 17)      | docker-compose redis 7 | uvicorn       |
 | production | Supabase `iixxqitfopsgvaheedlg` (eu-west-1, FREE plan — no PITR) | Redis (streams/cache must stay separate instances) | Northflank (`system-sales` API + `system-workers`), frontend Vercel `sales-os` |
 
-## Deploy
+## Deploy (current production: Northflank + Vercel)
 
-- Frontend: Vercel via the dashboard (Root Directory = `frontend`). The
-  `/api/v1` → Northflank rewrites live in `frontend/vercel.json` — changing the
-  backend domain means updating that file, and it deploys with the next push.
+Railway is **historical** — see the last subsection. Do not follow any
+Railway instruction for a production deploy.
+
+- Frontend: Vercel project `sales-os`, built from `main` (root `frontend`,
+  output `dist`). The `/api/v1` → Northflank rewrites live in
+  `frontend/vercel.json` — changing the backend domain means updating that
+  file, and it deploys with the next push.
+- Backend: Northflank project `Default`, two services, both auto-deploying
+  (CD) on every merge to `main`:
+  - `system-sales` (API) — **migrates in the start command**:
+    `alembic upgrade head && uvicorn app.main:app --port 8000`.
+    **Migrations therefore run automatically on every API deploy.** There
+    is no manual migration release step; applying one by hand as well
+    would double-apply. A migration that fails puts the API in a crash
+    loop (the old container is already replaced — there is no pre-deploy
+    gate), so migrations must be expand/contract only (additive first,
+    destructive in a later deploy), backward-compatible with the previous
+    release and with the workers build still running during the rollout,
+    and tested against a production-shaped database before merge.
+  - `system-workers` — `python -m app.workers.run` (outbox relay + every
+    pool). No migration here (two concurrent alembic runs would race);
+    it refuses to boot on a schema behind head (`app.core.schema_guard`),
+    so a workers deploy landing first crash-loops loudly instead of
+    running new code on an old schema. Without this service nothing is
+    sent or processed — messages die in the outbox. Worker liveness: each
+    pool beats a Redis key (`worker:heartbeat:<pool>`, read by
+    `/platform/health`) and touches a heartbeat file
+    (`WORKER_HEARTBEAT_DIR`, default `/tmp/fihrist-workers/<pool>.heartbeat`);
+    a stale beat/file means a wedged pool, not a dead process.
+- Deploy order is whatever CD does on merge (API and workers in
+  parallel); the schema gate + expand/contract migrations are what make
+  that safe. Rollback = redeploy the previous commit; that does NOT undo
+  a migration (no down-migration runs automatically, and Supabase FREE
+  has no PITR — see Backups & DR), so the previous build must tolerate
+  the new schema (the expand/contract rule again).
+- CI (`.github/workflows/ci.yml`) runs on push to `main` in parallel with
+  CD; nothing in-repo gates the deploy on CI green. Requiring CI before
+  merge (branch protection) is an owner decision, recorded as open —
+  until then, merge only verified branches.
+- Verify a deploy: Northflank service state + `GET /healthz` (reports
+  `version` = `BUILD_SHA` when set at deploy time, else `unknown`) +
+  `GET /readyz` (database/redis checks, each bounded at 2s).
+- Historical note: before the start-command migration existed, main
+  shipped code querying tables the database did not have yet. Consequence
+  measured 2026-11-27: main shipped code that queried `teams`,
+  `price_lists` and `discount_rules` while the database still sat on
+  `fe2026112608`, so those screens failed in production for days while
+  every CI job was green (CI migrates its own throwaway Postgres).
+  - Offline SQL through the Supabase Management API is the path that
+    works from a sandbox (no 5432/6543 egress) when a manual apply is
+    genuinely needed: `alembic upgrade <current>:head --sql` with
+    `ENVIRONMENT=local JWT_SECRET=<32+ bytes>` and a dummy
+    `DATABASE_URL`, then POST the script to
+    `https://api.supabase.com/v1/projects/<ref>/database/query` with the
+    `SUPABASE_ACCESS_TOKEN`. Verify afterwards: `select version_num from
+    alembic_version` equals head, and every new table answers
+    `relrowsecurity = relforcerowsecurity = true` with one
+    `tenant_isolation` policy.
+  - Migrations with live-row Python (a `select` inside the migration)
+    cannot be rendered offline; those need a real connection or the
+    project's admin URL.
+
+### Railway (historical — declared alternate, NOT production)
+
+The Railway topology (`.railway/railway.ts`) is a declared alternate, not
+production; the root `railway.json` config-as-code is deleted. Kept for
+reference if that topology is ever revived:
+
 - Backend: Railway IaC in `.railway/railway.ts` (replaces the root
   `railway.json`, which was deleted — Railway retires config-as-code
   `railway.json`/`railway.toml` on 2026-12-01). The IaC CLI needs the SDK at
@@ -32,37 +97,6 @@
     the outbox. No healthcheck (no HTTP server to probe) and no pre-deploy
     (two concurrent alembic runs would race). Restart ON_FAILURE max 5
     (declared; the dashboard default is ON_FAILURE max 10).
-- **Northflank (current production) migrates in the API start command.**
-  `system-sales` starts with `alembic upgrade head && uvicorn ... --port 8000`;
-  `system-workers` starts `python -m app.workers.run` and refuses to boot on a
-  schema behind head (`app.core.schema_guard`), so a workers deploy landing
-  first crash-loops loudly instead of running new code on an old schema.
-  CD auto-deploys BOTH services on every merge to main. Consequences an
-  operator must know: a migration that fails puts the API in a crash loop
-  (the old container is already replaced — there is no pre-deploy gate), so
-  migrations must be backward-compatible with the previous release and tested
-  against a production-shaped database before merge; rollback is redeploying
-  the previous commit, which does NOT undo a migration (no down-migration is
-  run automatically, and Supabase FREE has no PITR — see Backups & DR).
-  The Railway topology above (`.railway/railway.ts`) is a declared alternate,
-  NOT production; the root `railway.json` config-as-code is deleted.
-  Historical note: before the start-command migration existed, main shipped
-  code querying tables the database did not have yet. Consequence measured 2026-11-27: main shipped code that queried
-  `teams`, `price_lists` and `discount_rules` while the database still sat on
-  `fe2026112608`, so those screens failed in production for days while every CI
-  job was green (CI migrates its own throwaway Postgres).
-  - Offline SQL through the Supabase
-    Management API is the path that works from a sandbox (no 5432/6543 egress):
-    `alembic upgrade <current>:head --sql` with `ENVIRONMENT=local
-    JWT_SECRET=<32+ bytes>` and a dummy `DATABASE_URL`, then POST the script to
-    `https://api.supabase.com/v1/projects/<ref>/database/query` with the
-    `SUPABASE_ACCESS_TOKEN`. Verify afterwards: `select version_num from
-    alembic_version` equals head, and every new table answers
-    `relrowsecurity = relforcerowsecurity = true` with one `tenant_isolation`
-    policy.
-  - Migrations with live-row Python (a `select` inside the migration) cannot be
-    rendered offline; those need a real connection or the project's admin URL.
-
 - Dockerfile-path migration bug: when Railway migrates a service from
   config-as-code to IaC, a CUSTOM dockerfilePath can be IGNORED and the build
   falls back to the repo root — where no Dockerfile exists here. The IaC
@@ -107,8 +141,8 @@
   command; declaring it as a Railway `redis()` database would change the
   product. Its variables (`REDIS_PASSWORD`, `REDIS_URL`) are preserved by not
   touching the service.
-- Deploy order: api (its pre-deploy runs `alembic upgrade head`) -> workers ->
-  frontend.
+- Railway deploy order (historical): api (its pre-deploy runs
+  `alembic upgrade head`) -> workers -> frontend.
 
 ## Database roles
 
@@ -239,7 +273,7 @@ prompt on purpose must not be silently overwritten.
 
 Both features are built and fail CLOSED on a missing credential. At startup the
 API now logs a WARNING per dark feature (`ai.readiness`) naming the exact env
-var — grep Railway logs for `multimodal_readiness` after any deploy.
+var — grep the Northflank service logs for `multimodal_readiness` after any deploy.
 
 **Voice-in (customer sends a note, agent answers in TEXT):**
 

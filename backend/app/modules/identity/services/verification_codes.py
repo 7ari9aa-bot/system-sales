@@ -70,15 +70,29 @@ def generate_verification_code() -> str:
     return f"{secrets.randbelow(10**VERIFICATION_CODE_LENGTH):0{VERIFICATION_CODE_LENGTH}d}"
 
 
-def hash_verification_code(code: str) -> str:
-    """The keyed hash stored in ``token_hash``.
+def hash_verification_code(
+    code: str,
+    *,
+    purpose: str,
+    user_id: object,
+    email: str,
+    side: str = "",
+) -> str:
+    """The keyed hash stored in ``token_hash``, BOUND to its context.
 
-    HMAC-SHA256 with the server secret (``jwt_secret``): the row alone can
-    never be brute-forced back to the code, and a rotated secret invalidates
-    only codes younger than ten minutes.
+    HMAC-SHA256 with the server secret (``jwt_secret``) over
+    ``purpose|user_id|email|side|code``: the row alone can never be
+    brute-forced back to the code, a rotated secret invalidates only codes
+    younger than ten minutes, and — the review-team-3 fix — the same six
+    digits issued to two accounts (or to both sides of one email change)
+    hash differently, so a code can only ever match the account, purpose
+    and inbox it was issued for. Before the binding, lookups were global
+    by hash alone: collisions 500'd on ``scalar_one_or_none`` and a guess
+    was checked against every live code in the system.
     """
     secret = get_settings().jwt_secret.encode("utf-8")
-    return hmac.new(secret, code.encode("utf-8"), hashlib.sha256).hexdigest()
+    bound = f"{purpose}|{user_id}|{email.strip().lower()}|{side}|{code}"
+    return hmac.new(secret, bound.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 def lockout_key_for_email(email: str) -> str:

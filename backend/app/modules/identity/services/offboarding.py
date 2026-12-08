@@ -92,6 +92,23 @@ _GUARDED_TABLES: frozenset[str] = frozenset(
         "effect_ledger",
         "security_events",
         "setting_migration_log",
+        # Production grant hardening (read-only census 2026-12-08): DELETE
+        # is revoked from sales_app on these eight apparel tables (UPDATE
+        # too on the four history/ledger-shaped ones), but no repo
+        # migration/provision statement owned that hardening, so the
+        # generic passes died on privilege even for zero rows and tenant
+        # deletion could never complete on production. They are guarded
+        # like the tables above; migration fe2026120803 teaches the
+        # guarded function to remove them and codifies the revokes so a
+        # fresh database converges to the same state.
+        "order_status_history",
+        "purchase_order_lines",
+        "stocktake_lines",
+        "stocktakes",
+        "supplier_payments",
+        "supplier_return_lines",
+        "variant_cost_history",
+        "variant_stock_settings",
     }
 )
 _SKIPPED_TABLES: frozenset[str] = frozenset(
@@ -272,7 +289,7 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.notification_preferences", "delete"),
     ("public.notifications", "delete"),
     ("public.order_items", "delete"),
-    ("public.order_status_history", "delete"),
+    ("public.order_status_history", "guarded"),
     ("public.owner_memories", "delete"),
     ("public.owner_memory_settings", "delete"),
     ("public.page_activity", "delete"),
@@ -317,10 +334,10 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.social_posts", "delete"),
     ("public.source_of_truth_policies", "delete"),
     ("public.stocktake_assignments", "delete"),
-    ("public.stocktake_lines", "delete"),
+    ("public.stocktake_lines", "guarded"),
     ("public.subscription_items", "delete"),
-    ("public.supplier_payments", "delete"),
-    ("public.supplier_return_lines", "delete"),
+    ("public.supplier_payments", "guarded"),
+    ("public.supplier_return_lines", "guarded"),
     ("public.support_playbooks", "delete"),
     ("public.tags", "delete"),
     ("public.tasks", "delete"),
@@ -332,9 +349,9 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.tenant_users", "delete"),
     ("public.tool_calls", "delete"),
     ("public.usage_records", "delete"),
-    ("public.variant_cost_history", "delete"),
+    ("public.variant_cost_history", "guarded"),
     ("public.variant_costs", "delete"),
-    ("public.variant_stock_settings", "delete"),
+    ("public.variant_stock_settings", "guarded"),
     ("public.variant_tracking_policies", "delete"),
     ("public.voice_turns", "delete"),
     ("public.webhook_events", "delete"),
@@ -356,7 +373,7 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.expense_categories", "delete"),
     ("public.financial_transactions", "delete"),
     ("public.chart_of_accounts", "delete"),
-    ("public.purchase_order_lines", "delete"),
+    ("public.purchase_order_lines", "guarded"),
     ("public.goods_receipts", "delete"),
     ("public.import_sessions", "delete"),
     ("public.inventory_quality_inspections", "delete"),
@@ -372,7 +389,7 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.order_payments", "delete"),
     ("public.sla_policies", "delete"),
     ("public.warehouse_locations", "delete"),
-    ("public.stocktakes", "delete"),
+    ("public.stocktakes", "guarded"),
     ("public.subscriptions", "delete"),
     ("public.supplier_returns", "delete"),
     ("public.teams", "delete"),

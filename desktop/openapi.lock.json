@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 779,
-    "sha256": "7999846b2bdc54bcaf0a1db9c2b1f316a7088643ef2d1767b913599928013dc1",
+    "sha256": "e64f8bfd19ab8f044579f4947c0d8d9b3d487e697fae542c0aa367c8ffcd1cf0",
     "typed_operations": 433
   },
   "spec": {
@@ -43576,7 +43576,6 @@
       },
       "/api/v1/auth/google/callback": {
         "get": {
-          "description": "Handle Google's redirect: exchange the code, then sign in through the service.",
           "operationId": "google_callback_api_v1_auth_google_callback_get",
           "parameters": [
             {

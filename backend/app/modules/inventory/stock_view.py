@@ -244,7 +244,16 @@ class VoidGateway:
         from app.modules.inventory.service import InventoryService
         from app.modules.inventory.services.valuation import ValuationService
 
+        # One variant may sit on several lines of the sale (orders/exchange
+        # allow it; the till does not), while convert aggregates its demand
+        # into ONE sale movement. Restoring per line read that same movement
+        # once per line and booked its cost layer once per line — the shelf
+        # came back worth twice what it cost. Aggregate first, restore once.
+        wanted: dict[UUID, int] = {}
         for variant_id, quantity in lines:
+            if int(quantity) > 0:
+                wanted[variant_id] = wanted.get(variant_id, 0) + int(quantity)
+        for variant_id, quantity in sorted(wanted.items()):
             await InventoryService.move(
                 session,
                 tenant_id,
@@ -257,28 +266,39 @@ class VoidGateway:
                 reference_id=order_id,
                 actor_user_id=actor_user_id,
             )
-            sold = (
+            sold_rows = (
                 await session.execute(
-                    select(InventoryMovement.cost_value).where(
+                    select(
+                        func.sum(InventoryMovement.quantity),
+                        func.sum(InventoryMovement.cost_value),
+                        func.count(InventoryMovement.cost_value),
+                        func.count(InventoryMovement.id),
+                    ).where(
                         InventoryMovement.tenant_id == tenant_id,
                         InventoryMovement.variant_id == variant_id,
+                        InventoryMovement.warehouse_id == warehouse_id,
                         InventoryMovement.reference_type == "order",
                         InventoryMovement.reference_id == order_id,
                         InventoryMovement.direction == "out",
                         InventoryMovement.reason == "sale",
                     )
                 )
-            ).first()
-            sold_cost = Decimal(str(sold[0])) if sold is not None and sold[0] is not None else None
-            if sold_cost is None or not quantity:
+            ).one()
+            sold_qty, sold_cost, costed_rows, sale_rows = sold_rows
+            # The cost is only known when every sale movement carried one;
+            # a partial sum would price the restored shelf below its cost.
+            if not sale_rows or costed_rows != sale_rows or sold_cost is None or not sold_qty:
                 continue
+            unit_cost = (Decimal(str(sold_cost)) / Decimal(int(sold_qty))).quantize(
+                Decimal("0.0001")
+            )
             await ValuationService.create_cost_layer(
                 session,
                 tenant_id,
                 variant_id=variant_id,
                 warehouse_id=warehouse_id,
                 quantity=int(quantity),
-                unit_cost=(sold_cost / Decimal(int(quantity))).quantize(Decimal("0.0001")),
+                unit_cost=unit_cost,
                 source_type="void",
                 source_id=order_id,
             )

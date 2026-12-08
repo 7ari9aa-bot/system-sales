@@ -57,6 +57,7 @@ async def test_the_decrypted_secrets_are_merged_over_the_stored_settings(
             tenant_id=tenant_ctx.tenant_id,
             provider="whatsapp",
             kind="channel",
+            status="active",
             config={"phone_number_id": "from-config", "waba_id": "W1"},
         )
     )

@@ -21,6 +21,7 @@ from app.core.db import bind_tenant
 from app.core.errors import (
     AccountInactiveError,
     PermissionDeniedError,
+    RateLimitExceededError,
     SessionRevokedError,
     UnauthenticatedError,
     ValidationError,
@@ -96,6 +97,13 @@ def account_locked_error(status: auth_lockout.LockoutStatus) -> AccountLockedErr
 
 
 logger = logging.getLogger(__name__)
+
+#: Abuse ceiling on "+ new app" provisioning per account per day
+#: (review team 3, S3-SEC-6). This is NOT a pricing cap — how many apps
+#: an account may own, and whether later apps get trials, is HAMED's
+#: product decision. Five creations a day is far above any real owner
+#: adding shops, and far below trial-farming / provisioning churn.
+APP_CREATE_DAILY_LIMIT = 5
 
 
 def _get_state_policies():
@@ -710,6 +718,31 @@ class AuthService:
         return tenant, workspace
 
     @staticmethod
+    async def _assert_app_create_budget(user_id: uuid.UUID) -> None:
+        """Per-account daily ceiling on app provisioning (S3-SEC-6).
+
+        Redis counter, fail-open on outage like the other account budgets
+        — the strict auth bucket in front of POST /apps is the backstop
+        that fails closed. The counter is charged before provisioning so
+        a creation that dies halfway still counts against churn.
+        """
+        from app.modules.identity.services.verification_codes import _get_redis
+
+        redis = _get_redis()
+        if redis is None:
+            return
+        try:
+            key = f"app_create:{user_id}"
+            count = await redis.incr(key)
+            if count == 1:
+                await redis.expire(key, 24 * 60 * 60)
+        except Exception:  # noqa: BLE001 — a cache outage must not block owners
+            logger.warning("auth.app_create_budget_unreachable", exc_info=True)
+            return
+        if count > APP_CREATE_DAILY_LIMIT:
+            raise RateLimitExceededError("too many apps created today — please try again tomorrow")
+
+    @staticmethod
     async def create_app(
         session,
         *,
@@ -760,6 +793,7 @@ class AuthService:
         normalized = normalize_vertical(vertical)
         if normalized is None:
             raise ValidationError(f"vertical is not live yet: {vertical}")
+        await AuthService._assert_app_create_budget(user.id)
         tenant, workspace = await AuthService._create_tenant_for_user(
             session,
             user=user,
@@ -1113,6 +1147,32 @@ class AuthService:
             )
 
     @staticmethod
+    async def _assert_2fa_policy(
+        session, *, user_id: uuid.UUID, tenant_id: uuid.UUID | None
+    ) -> None:
+        """team.require_2fa, enforced on EVERY pair-issuing path.
+
+        It used to be checked only on password login to the default
+        tenant, so a member of a require-2FA tenant who also belonged to
+        a lax one (or used Google) walked in without enrolling — the
+        policy was decorative for exactly the multi-app population the
+        sign-in layer creates (review team 3, S3-SEC-3). Reads via
+        app.core.settings_read to avoid the import cycle.
+        """
+        if tenant_id is None:
+            return
+        from app.core.mfa import is_mfa_enabled
+        from app.core.settings_read import setting_bool
+
+        if not await setting_bool(session, tenant_id, "team.require_2fa"):
+            return
+        if await is_mfa_enabled(session, user_id=user_id):
+            return
+        raise PermissionDeniedError(
+            "two-factor authentication is required — please enroll before signing in"
+        )
+
+    @staticmethod
     async def recent_login_failures(*, ip: str | None, email: str) -> int:
         """Consecutive failed sign-ins for this (ip, email); 0 if Redis is down.
 
@@ -1227,17 +1287,8 @@ class AuthService:
         from app.core.mfa import MfaRequiredError, is_mfa_enabled, start_challenge
 
         mfa_enabled = await is_mfa_enabled(session, user_id=user.id)
-        if not mfa_enabled and tenant_id is not None:
-            # team.require_2fa: a tenant that requires 2FA blocks login until the
-            # member enrolls. Reads via app.core.settings_read to avoid the
-            # import cycle (identity → settings would grow the cyclic SCC).
-            from app.core.settings_read import setting_bool
-
-            require_2fa = await setting_bool(session, tenant_id, "team.require_2fa")
-            if require_2fa:
-                raise PermissionDeniedError(
-                    "two-factor authentication is required — please enroll before signing in"
-                )
+        if not mfa_enabled:
+            await AuthService._assert_2fa_policy(session, user_id=user.id, tenant_id=tenant_id)
         if mfa_enabled:
             challenge_id = await start_challenge(
                 user.id, tenant_id, auth_version=getattr(user, "auth_version", 0)
@@ -1361,6 +1412,7 @@ class AuthService:
                 # A redirect flow has no place to ask for the code. Send them
                 # to the password + MFA form rather than skipping the factor.
                 raise GoogleMfaRequired("mfa enabled: sign in with password")
+            await AuthService._assert_2fa_policy(session, user_id=user.id, tenant_id=tenant_id)
 
         if tenant_id is not None:
             # The audit row below names this tenant, and audit_logs only accepts a row whose
@@ -1424,7 +1476,15 @@ class AuthService:
             raise SessionRevokedError("invalid refresh token")
         if row.revoked_at is not None:
             age_seconds = (_now() - row.revoked_at).total_seconds()
-            if age_seconds > _REFRESH_REUSE_GRACE_SECONDS:
+            # Grace is ONE redemption, not a 45-second minting window: the
+            # racing tab gets its pair and the row is expired in the same
+            # locked update, so a second presentation of the same token —
+            # by a thief replaying it or a third tab — is reuse, and reuse
+            # revokes the family (RFC 9700 §4.14). Logout already expires
+            # its row the same way, which is what keeps a logged-out token
+            # out of the grace path entirely.
+            grace_spent = row.expires_at <= _now()
+            if age_seconds > _REFRESH_REUSE_GRACE_SECONDS or grace_spent:
                 await _revoke_family_on_reuse(row.user_id)
                 await _record_security_event(
                     "token_reuse_detected",
@@ -1450,8 +1510,13 @@ class AuthService:
         await AuthService._assert_tenant_allows_login(
             session, row.tenant_id, user_id=user.id, ip=ip
         )
+        # A policy switched on after sign-in bites at the next refresh;
+        # the still-valid access token is the enrollment window.
+        await AuthService._assert_2fa_policy(session, user_id=user.id, tenant_id=row.tenant_id)
         if row.revoked_at is None:
             row.revoked_at = _now()  # rotation
+        else:
+            row.expires_at = _now()  # grace redeemed: never again
         pair = AuthService._issue_pair(
             session,
             user,
@@ -1790,22 +1855,25 @@ class AuthService:
 
         from app.core.secrets import get_envelope_store
 
+        def _bound(candidate: str) -> str:
+            return hash_verification_code(
+                candidate, purpose="email_verify", user_id=user.id, email=user.email
+            )
+
         code = generate_verification_code()
         for _attempt in range(5):
-            # A 6-digit code has a million values and token_hash is unique
-            # across ALL rows, consumed history included: two owners can
-            # draw the same code, and a spent row carrying this hash
-            # collides exactly like a live one, so any row carrying it
-            # means redraw instead of failing the signup on the unique
-            # constraint. (The constraint stays as the backstop; the
-            # residual race — two signups drawing the same code in the
-            # same instant — is left to it, because recovering from a
-            # failed flush would need a rollback, and services never own
-            # the transaction.)
+            # The hash is bound to this account, so another owner drawing
+            # the same six digits no longer collides. token_hash is still
+            # unique across ALL rows (consumed ones keep theirs), so this
+            # account redrawing a code it was issued before would clash —
+            # redraw instead of failing the signup. (The unique constraint
+            # stays as the backstop for the residual same-instant race,
+            # because recovering from a failed flush would need a rollback,
+            # and services never own the transaction.)
             clash = (
                 await session.execute(
                     select(EmailVerificationToken.id)
-                    .where(EmailVerificationToken.token_hash == hash_verification_code(code))
+                    .where(EmailVerificationToken.token_hash == _bound(code))
                     .limit(1)
                 )
             ).scalar_one_or_none()
@@ -1817,7 +1885,7 @@ class AuthService:
         session.add(
             EmailVerificationToken(
                 user_id=user.id,
-                token_hash=hash_verification_code(code),
+                token_hash=_bound(code),
                 encrypted_token=get_envelope_store().encrypt(code),
                 requested_at=now,
                 expires_at=now + VERIFICATION_CODE_TTL,
@@ -1860,17 +1928,36 @@ class AuthService:
         if status is not None and status.locked:
             raise VerificationCodeLockedError(retry_after_seconds=status.retry_after_seconds)
         now = _now()
-        row = (
-            await session.execute(
-                select(EmailVerificationToken)
-                .where(EmailVerificationToken.token_hash == hash_verification_code(code))
-                .with_for_update()
-            )
-        ).scalar_one_or_none()
+        # Resolve the ACCOUNT first and scope the lookup to it: the hash is
+        # bound to (purpose, user, email), so a code issued to someone else
+        # can never match this account's row, and two accounts holding the
+        # same six digits verify independently. The old global lookup also
+        # 500'd when two live rows shared a code value.
+        # Plain SELECT, no FOR UPDATE: users' UPDATE policy is self/token
+        # scoped pre-GUC, so a locking read can silently match nothing
+        # (the trap request_password_reset documents). The row lock is
+        # taken below, once the code has proven possession.
+        user = (await session.execute(select(User).where(User.email == email))).scalar_one_or_none()
+        row = None
+        if user is not None:
+            row = (
+                await session.execute(
+                    select(EmailVerificationToken)
+                    .where(
+                        EmailVerificationToken.user_id == user.id,
+                        EmailVerificationToken.token_hash
+                        == hash_verification_code(
+                            code, purpose="email_verify", user_id=user.id, email=email
+                        ),
+                    )
+                    .with_for_update()
+                )
+            ).scalar_one_or_none()
         if row is None:
-            # No live row carries this code at all: a wrong guess. The
-            # frontend reads this as "wrong — try again", not "expired —
-            # ask for a fresh code" (see VerificationCodeInvalidError).
+            # This account has no such code: a wrong guess, charged to this
+            # account's budget. The frontend reads this as "wrong — try
+            # again", not "expired — ask for a fresh code" (see
+            # VerificationCodeInvalidError).
             status = await record_verification_failure(email)
             if status is not None and status.locked:
                 raise VerificationCodeLockedError(retry_after_seconds=status.retry_after_seconds)
@@ -1945,15 +2032,19 @@ class AuthService:
                 )
                 raise PermissionDeniedError("not a member of this tenant")
         await AuthService._assert_tenant_allows_login(session, tenant_id, user_id=user.id)
+        await AuthService._assert_2fa_policy(session, user_id=user.id, tenant_id=tenant_id)
         if not refresh_token:
             raise UnauthenticatedError("no refresh token supplied")
         old_hash = _hash_token(refresh_token)
         now = _now()
+        # FOR UPDATE, like refresh: without the lock, a concurrent
+        # switch+refresh (or two switches) both read the token as live
+        # and both spend it.
         row = (
             await session.execute(
-                select(RefreshToken).where(
-                    RefreshToken.token_hash == old_hash, RefreshToken.user_id == user.id
-                )
+                select(RefreshToken)
+                .where(RefreshToken.token_hash == old_hash, RefreshToken.user_id == user.id)
+                .with_for_update()
             )
         ).scalar_one_or_none()
         if row is None or row.revoked_at is not None or row.expires_at <= now:
@@ -2022,7 +2113,10 @@ class AuthService:
         return TokenPair(
             access_token=access,
             refresh_token=refresh,
-            expires_in=settings.access_token_ttl_seconds,
+            # The TTL the access token was actually minted with (a
+            # per-tenant session timeout may have shortened it), so the
+            # client's refresh timing is honest.
+            expires_in=access_ttl_seconds or settings.access_token_ttl_seconds,
         )
 
     @staticmethod

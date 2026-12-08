@@ -106,19 +106,11 @@ class NotificationAggregator:
         if priority == "critical":
             return True
 
-        # Check user-level quiet hours first
+        # One quiet-hours rule everywhere (see quiet_hours_active): the
+        # person's own window replaces the workspace fallback.
         pref = await NotificationAggregator._get_preference(session, tenant_id, user_id)
-        if pref and pref.quiet_start is not None:
-            from app.modules.notifications.service import person_local_time
-
-            local_now = await person_local_time(session, tenant_id, user_id)
-            if NotificationAggregator._in_quiet_hours(pref, now_time=local_now):
-                return False
-
-        # Tenant-level quiet hours fallback (notifications.quiet_hours_start/end)
-        if pref is None or not pref.quiet_start:
-            if await NotificationAggregator._tenant_quiet_hours_active(session, tenant_id):
-                return False
+        if await NotificationAggregator.quiet_hours_active(session, tenant_id, user_id, pref):
+            return False
 
         # NOTE: there is no per-person "digest enabled" flag. The table has three
         # channel switches and a quiet-hours window, nothing else; an earlier
@@ -143,8 +135,76 @@ class NotificationAggregator:
         return True
 
     @staticmethod
-    async def _tenant_quiet_hours_active(session: AsyncSession, tenant_id: uuid.UUID) -> bool:
-        """Check tenant-level quiet hours settings as a fallback."""
+    async def quiet_hours_active(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        user_id: uuid.UUID,
+        pref: NotificationPreference | None,
+    ) -> bool:
+        """Is this person quiet right now? The ONE precedence rule.
+
+        A personal window REPLACES the workspace window; the workspace
+        ``notifications.quiet_hours_*`` settings are only the fallback for a
+        person who never set their own. ``_route_external`` used to OR the
+        two, so a personal 23:00-07:00 in a 22:00-06:00 workspace still
+        muted from 22:00, while ``should_send_immediately`` already treated
+        the personal window as the replacement — the same notification was
+        quiet or not depending on which door it came through.
+        """
+        if pref is not None and pref.quiet_start is not None and pref.quiet_end is not None:
+            from app.modules.notifications.service import person_local_time
+
+            local_now = await person_local_time(session, tenant_id, user_id)
+            return NotificationAggregator._in_quiet_hours(pref, now_time=local_now)
+        return await NotificationAggregator._tenant_quiet_hours_active(session, tenant_id, user_id)
+
+    @staticmethod
+    def _parse_hhmm(value: object) -> time | None:
+        """A strict ``HH:MM`` tenant setting, or None when it cannot be read.
+
+        The registry stores the window as a free string, so ``99:99`` and
+        ``9:00`` are storable. Parsing them with fixed slices raised
+        ValueError out of the digest sweep, wedging every pending digest
+        behind one bad setting; an unreadable window is no window.
+        """
+        if not isinstance(value, str):
+            return None
+        parts = value.strip().split(":")
+        if len(parts) != 2 or len(parts[0]) != 2 or len(parts[1]) != 2:
+            return None
+        try:
+            return time(int(parts[0]), int(parts[1]))
+        except ValueError:
+            return None
+
+    @staticmethod
+    def _in_window(start: time, end: time, moment: time) -> bool:
+        """``start`` inclusive, ``end`` exclusive; equal times are no window.
+
+        The end-exclusive rule matches the frontend's ``inQuietHours`` and
+        the personal write path, which refuses equal times outright.
+        """
+        if start == end:
+            return False
+        if start < end:
+            return start <= moment < end
+        return moment >= start or moment < end
+
+    @staticmethod
+    async def _tenant_quiet_hours_active(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        user_id: uuid.UUID | None = None,
+    ) -> bool:
+        """Check tenant-level quiet hours settings as a fallback.
+
+        The window is a LOCAL time of day — the store's clock, not UTC.
+        Comparing it against UTC ran an Egyptian store's 22:00-06:00 as
+        00:00-08:00 local. The zone resolves exactly as the personal path
+        resolves it (the person's own, else the workspace's).
+        """
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
         from app.core.settings_read import resolve_settings
 
         settings = await resolve_settings(
@@ -152,35 +212,28 @@ class NotificationAggregator:
             tenant_id,
             ["notifications.quiet_hours_start", "notifications.quiet_hours_end"],
         )
-        start = settings["notifications.quiet_hours_start"]
-        end = settings["notifications.quiet_hours_end"]
-        if not start or not end:
+        start = NotificationAggregator._parse_hhmm(settings.get("notifications.quiet_hours_start"))
+        end = NotificationAggregator._parse_hhmm(settings.get("notifications.quiet_hours_end"))
+        if start is None or end is None:
             return False
-        # The window is the SHOP's local time. Comparing it to UTC made
-        # quiet hours start/end 2-3 hours off for Egypt/Saudi shops — the
-        # person-level path already resolves the local clock; this fallback
-        # was the one still reading UTC.
-        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+        if user_id is not None:
+            from app.modules.notifications.service import person_timezone
 
-        zone = (
-            await session.execute(
-                text("SELECT timezone FROM tenants WHERE id = :tenant_id"),
-                {"tenant_id": tenant_id},
-            )
-        ).scalar_one_or_none()
+            zone = await person_timezone(session, tenant_id, user_id)
+        else:
+            from sqlalchemy import text as _text
+
+            zone = (
+                await session.execute(
+                    _text("SELECT timezone FROM tenants WHERE id = :tenant_id"),
+                    {"tenant_id": tenant_id},
+                )
+            ).scalar_one_or_none() or "UTC"
         try:
-            now_time = datetime.now(ZoneInfo(zone or "UTC")).time().replace(tzinfo=None)
+            local_now = datetime.now(UTC).astimezone(ZoneInfo(zone)).time().replace(tzinfo=None)
         except (ZoneInfoNotFoundError, ValueError):
-            now_time = datetime.now(UTC).time()
-        from datetime import time as _time
-
-        h1, m1 = int(start[:2]), int(start[3:5])
-        h2, m2 = int(end[:2]), int(end[3:5])
-        t_start = _time(h1, m1)
-        t_end = _time(h2, m2)
-        if t_start <= t_end:
-            return t_start <= now_time <= t_end
-        return now_time >= t_start or now_time <= t_end
+            local_now = datetime.now(UTC).time()
+        return NotificationAggregator._in_window(start, end, local_now)
 
     @staticmethod
     async def add_to_digest(
@@ -267,7 +320,4 @@ class NotificationAggregator:
         if pref.quiet_start is None or pref.quiet_end is None:
             return False
         moment = now_time or datetime.now(UTC).time()
-        if pref.quiet_start <= pref.quiet_end:
-            return pref.quiet_start <= moment <= pref.quiet_end
-        # Overnight window (e.g. 22:00 → 06:00)
-        return moment >= pref.quiet_start or moment <= pref.quiet_end
+        return NotificationAggregator._in_window(pref.quiet_start, pref.quiet_end, moment)

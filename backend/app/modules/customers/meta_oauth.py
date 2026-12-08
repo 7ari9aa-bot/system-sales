@@ -1429,7 +1429,14 @@ async def meta_oauth_callback(
             result["error"] = value
         if extra:
             result.update(extra)
-        return _popup_response(result, frontend)
+        response = _popup_response(result, frontend)
+        # Single-use state (review team 3, S3-SEC-2): every callback
+        # outcome clears the binding cookie, so code+state cannot be
+        # replayed in this browser.
+        from app.core import oauth_cookie as _oauth_cookie
+
+        _oauth_cookie.clear_oauth_state_cookie(response, path="/api/v1/integrations/meta/oauth")
+        return response
 
     # Meta redirects here with error params when the DIALOG failed
     if (error or error_code or error_message) and not code:

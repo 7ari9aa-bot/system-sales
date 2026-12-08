@@ -16,7 +16,10 @@ from app.core.redis import close_redis, get_redis
 
 
 async def _run(stream: str, *, execute: bool, batch_size: int) -> None:
-    bus = RedisStreamsBus(get_redis())
+    from app.core.config import get_settings
+
+    # Review-3 F9: same configured cap as the live workers.
+    bus = RedisStreamsBus(get_redis(), maxlen=get_settings().stream_maxlen)
     try:
         result = await replay_unprocessed_published(
             bus, stream, execute=execute, batch_size=batch_size

@@ -200,4 +200,9 @@ describe("account save helpers", () => {
     ).rejects.toThrow(/8/);
     expect(api).toHaveBeenCalledTimes(1);
   });
+
+  test("a failed screen-lock save is shown, not swallowed (Review Team 3)", () => {
+    registryState = { ...registryState, error: "تعذر حفظ قفل الشاشة" };
+    expect(render()).toContain("تعذر حفظ قفل الشاشة");
+  });
 });

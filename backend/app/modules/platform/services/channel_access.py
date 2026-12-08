@@ -166,6 +166,15 @@ async def channel_credentials_config(
     ).scalar_one_or_none()
     if integration is None:
         return None
+    # A dead channel's retained token is not a licence to keep acting as the
+    # business. This returned decrypted credentials for a row in ANY status,
+    # so after an owner disconnected a channel the read-signal, profile and
+    # template paths kept calling Meta with it. ``restricted`` stays usable
+    # (Meta limited the account; the credential is still the store's and
+    # template/profile reads are how it recovers) — the send worker applies
+    # its own stricter active/connected gate before anything is sent.
+    if integration.status not in ("active", "connected", "restricted"):
+        return None
     config = dict(integration.config or {})
     config.update(await IntegrationCredentialsService.decrypt(session, integration))
     return config

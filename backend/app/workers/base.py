@@ -183,6 +183,11 @@ class StreamWorker:
         if now - self._last_heartbeat_at < 30.0 and self._last_heartbeat_at:
             return
         self._last_heartbeat_at = now
+        # Review-3 F12: also touch a heartbeat FILE, so an external checker
+        # (platform probe / operator) can see a wedged pool without Redis.
+        from app.workers.heartbeat import write_heartbeat
+
+        write_heartbeat(self.name)
         beat = getattr(self._bus, "heartbeat", None)
         if beat is None:
             return
@@ -351,7 +356,24 @@ class StreamWorker:
         # crash-reclaim re-publishes); the bus-generated per-XADD uuid would
         # make every redelivery look new.
         dedupe_id = str(envelope_meta.get("outbox_id") or event.id)
-        attempts = int(envelope_meta.get(ATTEMPTS_META_KEY, 0)) + 1
+        try:
+            attempts = int(envelope_meta.get(ATTEMPTS_META_KEY, 0)) + 1
+            if attempts < 1:
+                raise ValueError("negative attempts")
+        except (TypeError, ValueError):
+            # Review-3 F5: malformed retry metadata is a poison entry.
+            # Dead-letter + ack; raising here crash-looped the pool on
+            # every PEL reclaim.
+            logger.error(
+                "worker.malformed_attempts stream=%s id=%s value=%r",
+                self.stream,
+                dedupe_id,
+                envelope_meta.get(ATTEMPTS_META_KEY),
+            )
+            await self._count("dead_lettered")
+            await self._bus.send_to_dlq(self.stream, event, "malformed attempts metadata")
+            await self._bus.ack(self.stream, self.group, event)
+            return
 
         # §127, hardened per ADR-058: the consumer inbox is a CLAIM, not a
         # read-then-act. One transaction takes a pg_try_advisory_xact_lock on
@@ -396,6 +418,9 @@ class StreamWorker:
                 return
             if state == _INBOX_CLAIMED:
                 claim = (session, tx)
+            elif state == _INBOX_UNAVAILABLE:
+                # Review-3 F6: fail-open dedupe must be counted, not silent.
+                await self._count("inbox_unavailable")
 
         effect_ran = False
         try:
@@ -445,7 +470,8 @@ class StreamWorker:
                 return _INBOX_SEEN, None, None
             return _INBOX_CLAIMED, session, tx
         except Exception:
-            logger.debug(
+            # Review-3 F6: fail-open runs the handler with no dedupe — WARNING.
+            logger.warning(
                 "worker.idempotency_check_failed stream=%s id=%s",
                 self.stream,
                 dedupe_id,
@@ -488,12 +514,16 @@ class StreamWorker:
                 )
             await tx.commit()
         except Exception:
-            logger.debug(
+            # Review-3 F6: effect done but dedupe marker lost — a redelivery
+            # re-runs the effect. Loud and counted, never DEBUG.
+            logger.warning(
                 "worker.idempotency_write_failed stream=%s id=%s",
                 self.stream,
                 dedupe_id,
                 exc_info=True,
             )
+            if marker:
+                await self._count("inbox_marker_failed")
             with suppress(Exception):
                 await tx.rollback()
         finally:
@@ -568,14 +598,12 @@ class StreamWorker:
                     attempts,
                 )
                 await self._count("dead_lettered")
-                await self._on_dead_letter(event, exc)
-                await self._bus.send_to_dlq(self.stream, event, "permanent failure")
+                await self._dead_letter(event, exc, "permanent failure")
                 await self._bus.ack(self.stream, self.group, event)
                 return False
             if attempts >= settings.worker_max_attempts:
                 await self._count("dead_lettered")
-                await self._on_dead_letter(event, exc)
-                await self._bus.send_to_dlq(self.stream, event, "max attempts exceeded")
+                await self._dead_letter(event, exc, "max attempts exceeded")
                 await self._bus.ack(self.stream, self.group, event)
                 return False
             meta = {**event.meta, ATTEMPTS_META_KEY: attempts}
@@ -594,6 +622,20 @@ class StreamWorker:
             await self._bus.ack(self.stream, self.group, event)
             return False
         return True
+
+    async def _dead_letter(self, event: Event, exc: Exception, reason: str) -> None:
+        """Run the last-will hook, then route to the DLQ — hook failure or not.
+
+        Review-3 F6: a raising _on_dead_letter used to skip both the DLQ and
+        the ack, so reclaim re-ran handle() at the same attempts forever.
+        """
+        try:
+            await self._on_dead_letter(event, exc)
+        except Exception:  # noqa: BLE001 — the DLQ routing must still happen
+            logger.exception(
+                "worker.dead_letter_hook_failed stream=%s id=%s", self.stream, event.id
+            )
+        await self._bus.send_to_dlq(self.stream, event, reason)
 
     async def _republish_after(self, event: Event, meta: dict, delay: float) -> bool:
         """Durable retry: stage the event as an outbox row with not_before.

@@ -20,6 +20,7 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [needsVerify, setNeedsVerify] = useState(false);
+  const [needsRegister, setNeedsRegister] = useState(false);
   const [error, setError] = useState(() => googleErrorMessage(window.location.search, (() => { try { return window.localStorage.getItem("fh_locale") === "en" ? "en" : "ar" } catch { return "ar" } })()));
   const [challengeId, setChallengeId] = useState("");
   const [mfaCode, setMfaCode] = useState("");
@@ -60,6 +61,7 @@ export default function Login() {
         setError(tx(c("أكمل التحقق الأمني ثم حاول مرة أخرى", "Complete the security check, then try again"), locale));
       } else {
         setNeedsVerify(err?.code === "email_not_verified");
+        setNeedsRegister(err?.code === "account_not_found");
         setError(authErrorText(err, c("بريد إلكتروني أو كلمة مرور غير صحيحة", "Invalid email or password"), locale));
       }
       // A token is spent by the attempt that used it.
@@ -83,7 +85,19 @@ export default function Login() {
         </>
       }
     >
-      {error && <div className="auth-error" dir="auto">{error}</div>}
+      {error && <div className="auth-error" role="alert" dir="auto">{error}</div>}
+      {needsRegister && (
+        <p className="text-[12.5px]" dir="auto">
+          {/* Recovery must be one click, not just a sentence telling the
+              owner to create an account (Review Team 3). */}
+          <Link
+            to={"/register" + (returnTo !== "/" ? "?returnTo=" + encodeURIComponent(returnTo) : "")}
+            className="auth-link"
+          >
+            {tx(c("أنشئ حساب متجرك", "Create your store account"), locale)}
+          </Link>
+        </p>
+      )}
       {needsVerify && (
         <p className="text-[12.5px]" dir="auto">
           <Link

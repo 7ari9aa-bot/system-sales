@@ -297,9 +297,12 @@ class OpenAITTSProvider:
                     if "format" in (getattr(resp, "text", "") or "").lower():
                         continue
                 resp.raise_for_status()
-                audio = base64.b64decode(resp.json()["audio"])
-                if not audio:
-                    raise RuntimeError("gateway speech-model returned no audio")
+                audio = base64.b64decode(resp.json()["audio"], validate=True)
+                # Silence is not a sample: all-zero PCM wrapped in a WAV
+                # header reads as success and plays as nothing.
+                pcm = audio[44:] if audio[:4] == b"RIFF" else audio
+                if not pcm or not any(pcm):
+                    raise RuntimeError("gateway speech-model returned silence")
                 if audio[:4] == b"RIFF":
                     return audio, "audio/wav"
                 return _pcm16_to_wav(audio), "audio/wav"

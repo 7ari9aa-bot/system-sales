@@ -601,6 +601,9 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[o.strip() for o in settings.cors_origins.split(",")],
+        # Credentials make the HttpOnly-cookie path usable cross-origin
+        # (S3-SEC-9); origins stay an explicit allowlist, never "*".
+        allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         # The headers the first-party frontend actually sends (api.js
         # double-submit + scope headers, the POS manager-PIN grant, raw
@@ -710,7 +713,13 @@ def create_app() -> FastAPI:
 
     @app.get("/healthz", tags=["ops"])
     async def healthz() -> dict[str, str]:
-        return {"status": "ok", "environment": settings.environment}
+        # Review-3 F12: build identity, so "what is deployed?" is answerable
+        # from the probe. "unknown" when BUILD_SHA was not set at deploy.
+        return {
+            "status": "ok",
+            "environment": settings.environment,
+            "version": settings.build_sha or "unknown",
+        }
 
     @app.get("/readyz", tags=["ops"])
     async def readyz() -> JSONResponse:

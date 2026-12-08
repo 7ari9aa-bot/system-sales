@@ -33,11 +33,12 @@ from app.core.settings_read import setting_bool
 from app.modules.notifications.providers import (
     EmailProvider,
     FCMPushProvider,
+    PermanentDeliveryError,
     PushProvider,
     PushTokenInvalidError,
     ResendEmailProvider,
 )
-from app.workers.base import StreamWorker
+from app.workers.base import PermanentError, StreamWorker
 
 logger = logging.getLogger(__name__)
 
@@ -142,12 +143,17 @@ class NotificationDeliveryWorker(StreamWorker):
         # Stable across retries of this event (outbox id survives relay
         # re-publish), so Resend dedupes a crash-after-accept retry.
         dedupe = str(envelope.meta.get("outbox_id") or envelope.id)
-        await self._email_provider.send(
-            to=to,
-            subject=subject,
-            body=body,
-            idempotency_key=f"notification-email:{dedupe}",
-        )
+        try:
+            await self._email_provider.send(
+                to=to,
+                subject=subject,
+                body=body,
+                idempotency_key=f"notification-email:{dedupe}",
+            )
+        except PermanentDeliveryError as exc:
+            # Review-3 F8: a permanent provider rejection dead-letters
+            # immediately instead of burning the retry budget.
+            raise PermanentError(str(exc)) from exc
 
     async def _handle_push(self, envelope) -> None:
         payload = envelope.payload
@@ -199,17 +205,27 @@ class NotificationDeliveryWorker(StreamWorker):
         # re-push to tokens that already succeeded — removing that needs a
         # per-token delivery record (with the push-token migration).
         first_error: Exception | None = None
+        permanent = 0
         for token in tokens:
             try:
                 await self._push_provider.send(token=token, title=title, body=body, sound=sound)
             except PushTokenInvalidError:
+                # Dead token: prune and move on — NOT a delivery failure
+                # (landed Review-2 semantics; retrying can never succeed
+                # and dead-lettering the event would only add noise).
                 logger.info("notification.push pruning dead token tenant=%s", envelope.tenant_id)
                 try:
                     await self._token_pruner(envelope.tenant_id, token)
                 except Exception:  # noqa: BLE001 — prune is best-effort
                     logger.warning("notification.push prune_failed", exc_info=True)
+            except PermanentDeliveryError:
+                # Review-3 F8: permanent for this token (bad payload etc.),
+                # but other tokens may still succeed — collect, don't abort.
+                permanent += 1
             except Exception as exc:  # noqa: BLE001 — collected, raised below
                 if first_error is None:
                     first_error = exc
         if first_error is not None:
             raise first_error
+        if permanent and permanent == len(tokens):
+            raise PermanentError("push permanently rejected for every device token")
