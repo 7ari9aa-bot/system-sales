@@ -156,10 +156,39 @@ _SELF_REF_COLUMNS: dict[str, str] = {
 #: match execution — the manifest order is the FK order for the
 #: tenant-scoped tables, and the tenant row / workspace backstop are
 #: the two documented exceptions to it.
+
+#: Manifest tables that exist only on the production database (legacy
+#: tables no repo migration creates: agent_profiles et al., verified by
+#: read-only census 2026-12-08). These six entries are OPTIONAL: resolved_manifest
+#: skips them when the live census cannot see them (fresh/CI databases),
+#: and deletes them child-first where they do exist (production), instead
+#: of delete_tenant refusing outright. Their tenant FKs are ON DELETE
+#: CASCADE and their other parents (agents, users) sit later in the
+#: manifest, so the early placement is FK-safe. Removing the tables
+#: themselves (vs covering them here) remains the owner's decision.
+OPTIONAL_MANIFEST_TABLES: frozenset[str] = frozenset(
+    {
+        "agent_profile_versions",
+        "agent_profiles",
+        "eval_cases",
+        "onboarding_steps",
+        "sales_targets",
+        "seasonal_events",
+    }
+)
+
 DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.refresh_tokens", "revoke_then_delete"),
     ("public.outbox_events", "indirect"),
     ("public.addresses", "delete"),
+    ("public.agent_profile_versions", "delete"),
+    ("public.agent_profiles", "delete"),
+    ("public.eval_cases", "delete"),
+    ("public.manager_pins", "delete"),
+    ("public.onboarding_steps", "delete"),
+    ("public.sales_targets", "delete"),
+    ("public.seasonal_events", "delete"),
+    ("public.size_charts", "delete"),
     ("public.agent_deployments", "delete"),
     ("public.ai_budget_policies", "delete"),
     ("public.ai_budget_reservations", "delete"),
@@ -168,11 +197,6 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.ai_provider_policies", "delete"),
     ("public.ai_sessions", "delete"),
     ("public.ai_usage", "delete"),
-    ("public.ai_usage_2026_12", "delete"),
-    ("public.ai_usage_2027_01", "delete"),
-    ("public.ai_usage_2027_02", "delete"),
-    ("public.ai_usage_2027_03", "delete"),
-    ("public.ai_usage_default", "delete"),
     ("public.ai_usage_pre_partition", "delete"),
     ("public.analysis_findings", "delete"),
     ("public.approval_requests", "delete"),
@@ -419,10 +443,21 @@ async def tenant_scoped_tables(session: AsyncSession) -> list[tuple[str, str]]:
         await session.execute(
             sa.text(
                 """
-                SELECT table_schema, table_name
+                SELECT tables.table_schema, tables.table_name
                 FROM information_schema.tables
-                WHERE table_schema IN ('apparel', 'public')
-                  AND table_type = 'BASE TABLE'
+                JOIN pg_namespace n ON n.nspname = tables.table_schema
+                JOIN pg_class c
+                  ON c.relnamespace = n.oid AND c.relname = tables.table_name
+                WHERE tables.table_schema IN ('apparel', 'public')
+                  AND tables.table_type = 'BASE TABLE'
+                  -- Partition CHILDREN are not separate tenant tables:
+                  -- DELETE on the partitioned parent (ai_usage) removes
+                  -- rows from every monthly child, present and future.
+                  -- Listing children here made delete_tenant refuse on
+                  -- production (2026_09/10/11 partitions predated the
+                  -- manifest) and would refuse again every month the
+                  -- partition-maintenance job pre-creates a new one.
+                  AND NOT c.relispartition
                   AND EXISTS (
                       SELECT 1 FROM information_schema.columns c
                       WHERE c.table_schema = tables.table_schema
@@ -465,6 +500,8 @@ async def resolved_manifest(
     resolved: list[tuple[str, str, str]] = []
     for qualified, handling in DELETION_MANIFEST:
         declared_schema, table = qualified.split(".", 1)
+        if table not in live_schema and table in OPTIONAL_MANIFEST_TABLES:
+            continue  # production-only legacy table, absent here
         resolved.append((live_schema.get(table, declared_schema), table, handling))
     return resolved
 
@@ -919,6 +956,7 @@ async def verify_no_orphans(session: AsyncSession, tenant_id: uuid.UUID) -> dict
 
 __all__ = [
     "DELETION_MANIFEST",
+    "OPTIONAL_MANIFEST_TABLES",
     "delete_order",
     "delete_tenant",
     "record_data_export",

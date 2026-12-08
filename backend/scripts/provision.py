@@ -842,18 +842,39 @@ async def setup_app_role(conn: asyncpg.Connection, password: str) -> None:
     # Supabase, pgvector lives there, and the memory/knowledge cosine queries
     # fail to resolve `extensions.vector <=> unknown` without it — aborting
     # the whole worker transaction (the Oct-19 telegram silence).
-    await conn.execute('ALTER ROLE sales_app SET search_path = "$user", public, extensions')
+    # Two-schema production keeps commerce in `apparel` and owner-console
+    # objects in `platform`, and sales_app's live search_path is
+    # `apparel, platform, public`. The old unconditional
+    # `"$user", public, extensions` here would clobber that on any
+    # re-run against production and break bare-name resolution for every
+    # apparel table (review team 1, 2026-12-08). Preserve the app path
+    # when those schemas exist; fresh databases keep the old value.
+    # `extensions` stays last either way for pgvector (see above).
+    has_apparel = await conn.fetchval(
+        "SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'apparel')"
+    )
+    if has_apparel:
+        await conn.execute(
+            "ALTER ROLE sales_app SET search_path = apparel, platform, public, extensions"
+        )
+    else:
+        await conn.execute('ALTER ROLE sales_app SET search_path = "$user", public, extensions')
     grants = [
         "GRANT USAGE ON SCHEMA public TO sales_app",
         (
-            "DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'extensions') "
-            "THEN GRANT USAGE ON SCHEMA extensions TO sales_app; END IF; END $$;"
+            "DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'apparel') "
+            "THEN GRANT USAGE ON SCHEMA apparel TO sales_app; "
+            "GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA apparel TO sales_app; "
+            "GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA apparel TO sales_app; "
+            "END IF; END $$;"
         ),
         (
-            "DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sales_app') AND "
-            "EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'extensions') THEN "
-            'ALTER ROLE sales_app SET search_path = "$user", public, extensions; '
-            "END IF; END $$;"
+            "DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'platform') "
+            "THEN GRANT USAGE ON SCHEMA platform TO sales_app; END IF; END $$;"
+        ),
+        (
+            "DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'extensions') "
+            "THEN GRANT USAGE ON SCHEMA extensions TO sales_app; END IF; END $$;"
         ),
         "GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO sales_app",
         "GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO sales_app",
