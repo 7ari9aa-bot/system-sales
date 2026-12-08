@@ -41,6 +41,25 @@ describe("boot shell", () => {
     const withoutNoscript = html.replace(/<noscript>[\s\S]*?<\/noscript>/g, "");
     expect(withoutNoscript).not.toMatch(/<link href="https:\/\/fonts\.googleapis\.com[^>]*rel="stylesheet" \/>/);
     expect(html).toContain('<script async src="/dict-preload.js"></script>');
+    // Live-review round 2: the boot script INSERTS the fonts stylesheet
+    // into <head> before <body> exists. As a plain stylesheet that is
+    // render-blocking in engines honouring script-inserted sheets, so
+    // it must start media="print" and flip to "all" on load — the same
+    // async pattern as the entry CSS. The noscript twin stays for no-JS.
+    expect(html).toContain("f.media='print'");
+    expect(html).toContain("f.onload=function(){f.media='all'}");
+    expect(html).toMatch(/<noscript><link href="https:\/\/fonts\.googleapis\.com/);
+    // No other defer/async regression: seo fallback stays deferred.
+    expect(html).toContain('<script defer src="/seo-fallback.js"></script>');
+  });
+
+  it("canvas and body margin are inline, so no pre-shell frame is white", () => {
+    expect(html).toContain("html.boot-app.dark{background:");
+    expect(html).toContain("html.boot-marketing{background:#0a0b0c}");
+    expect(html).toContain("body{margin:0}");
+    // The shell names itself: a brand wordmark, not anonymous bars that
+    // read as a blank white page at a glance.
+    expect(html).toContain('class="boot-bar boot-logo">FIHRIST<');
   });
 
   it("entry CSS does not block first paint (round 4 white screen)", () => {
@@ -58,5 +77,33 @@ describe("boot shell", () => {
   it("main.jsx removes the shell and primes the session check early", () => {
     expect(main).toContain("boot-shell");
     expect(main).toContain("primeSessionCheck()");
+  });
+
+  it("paints a pseudo-shell before the shell markup streams in", () => {
+    // #boot-shell markup arrives after the whole ~15k head; a document
+    // stalling mid-head painted nothing (white hard refresh). The
+    // inline style's html::before/::after paint from ~2k in, under the
+    // real shell, and main.jsx retires them with it (.boot-done).
+    expect(html).toContain("html.boot-app::before");
+    expect(html).toContain("html.boot-app::after");
+    expect(html).toContain("html.boot-done::before,html.boot-done::after{display:none}");
+    expect(main).toContain("classList.add('boot-done')");
+    // Viewport is an early essential, ahead of the boot style.
+    expect(html.indexOf('name="viewport"')).toBeLessThan(html.indexOf("#boot-shell{display"));
+  });
+
+  it("shell is the first body element, ahead of preloads and JSON-LD", () => {
+    // A browser paints nothing from a head-only document: everything
+    // non-essential that used to precede the shell in <head> now
+    // follows it, and the build relocates Vite's injected entry tags
+    // after it too. SEO essentials stay in the lean head.
+    const shellAt = html.indexOf('id="boot-shell"');
+    expect(shellAt).toBeGreaterThan(html.indexOf("</head>"));
+    expect(shellAt).toBeLessThan(html.indexOf('<script async src="/dict-preload.js">'));
+    expect(shellAt).toBeLessThan(html.indexOf('type="application/ld+json"'));
+    expect(html.indexOf("<title>")).toBeLessThan(html.indexOf("</head>"));
+    expect(html.indexOf('property="og:title"')).toBeLessThan(html.indexOf("</head>"));
+    expect(vite).toContain("modulepreload");
+    expect(vite).toContain("injected.join");
   });
 });

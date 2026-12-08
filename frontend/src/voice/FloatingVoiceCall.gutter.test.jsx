@@ -12,9 +12,11 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  SAFE_GUTTER,
   TITLE_GUTTER_TOP,
   clampCirclePosition,
   floatingWidgetPlacement,
+  snapCircleToSafeZone,
 } from "./FloatingVoiceCall";
 
 describe("floating voice circle — page-title gutter", () => {
@@ -50,5 +52,55 @@ describe("floating voice circle — page-title gutter", () => {
   it("a viewport too short for the gutter still keeps the circle on-screen", () => {
     // 100px tall: maxY = 100 - 44 - 16 = 40 < gutter; on-screen wins.
     expect(clampCirclePosition({ x: 100, y: 0 }, 800, 100).y).toBe(40);
+  });
+});
+
+/** Live-review round 2: the bottom band alone still let a persisted
+ *  mid-content circle cover the English staff table's right edge and
+ *  crowd Arabic rail descriptions, and the settings gutter was on the
+ *  wrong (inline-start) side in English. The resting circle now docks
+ *  in the physical-right SAFE_GUTTER strip that settings + dashboard
+ *  reserve in both languages. Failing-first: snapCircleToSafeZone and
+ *  SAFE_GUTTER do not exist on unfixed code. */
+describe("floating voice circle — content-safe dock", () => {
+  it("reserves a gutter that fits circle + badge + margins", () => {
+    // 44 circle + 8 badge + 16 scrollbar-side margin + >=16 content gap.
+    expect(SAFE_GUTTER).toBeGreaterThanOrEqual(44 + 8 + 16 + 16);
+  });
+
+  it.each([1920, 1536, 1366])(
+    "docks a persisted mid-content position clear of content at %ipx",
+    (vw) => {
+      const vh = 900;
+      for (const saved of [
+        { x: 300, y: 700 },
+        { x: vw / 2, y: 100 },
+        { x: 16, y: 850 },
+        { x: vw - 200, y: 640 },
+      ]) {
+        const p = snapCircleToSafeZone(saved, vw, vh);
+        // Content ends SAFE_GUTTER from the physical right edge; the
+        // circle starts at least 16px right of that, in both languages
+        // (the gutter is physical, not inline-start/end).
+        expect(p.x).toBeGreaterThanOrEqual(vw - SAFE_GUTTER + 16);
+        // Badge (8px past the circle) stays 16px clear of the visible
+        // edge — never under a classic scrollbar.
+        expect(p.x + 44 + 8).toBeLessThanOrEqual(vw - 16);
+        // Still in the bottom band, whatever was saved.
+        expect(p.y).toBeGreaterThanOrEqual(vh - 280);
+        expect(p.y + 44).toBeLessThanOrEqual(vh - 16);
+      }
+    },
+  );
+
+  it("keeps the owner's vertical choice inside the band", () => {
+    expect(snapCircleToSafeZone({ x: 1400, y: 700 }, 1536, 900).y).toBe(700);
+    expect(snapCircleToSafeZone({ x: 1400, y: 820 }, 1536, 900).y).toBe(820);
+  });
+
+  it("a narrow viewport still docks on-screen", () => {
+    const p = snapCircleToSafeZone({ x: 10, y: 700 }, 390, 800);
+    expect(p.x + 44 + 8).toBeLessThanOrEqual(390 - 16);
+    expect(p.x).toBeGreaterThanOrEqual(16);
   });
 });

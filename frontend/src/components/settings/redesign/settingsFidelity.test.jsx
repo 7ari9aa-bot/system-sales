@@ -91,8 +91,11 @@ describe("settings fidelity root-cause guards", () => {
     expect(css).toContain(".rs-agent-fields > fieldset");
     expect(css).toMatch(/\.rs-card-inner \.rs-dense-row \.flex\s*\{[^}]*flex-wrap:\s*wrap/);
     expect(css).toContain('max-width: none');
-    // Voice-circle gutter reserves the full circle strip at scaled widths.
-    expect(css).toMatch(/padding-inline-start:\s*88px/);
+    // Voice-circle safe gutter: physical right 96px in BOTH languages
+    // (live-review round 2 — inline-start put it on the left in English,
+    // under the staff table's right edge; 88px crowded Arabic rail text).
+    expect(css).toMatch(/\.rs-settings-main, \.rs-settings-header \{ padding-right: 96px; \}/);
+    expect(css).not.toMatch(/padding-inline-start:\s*(88|96)px/);
     const field = read("../SettingField.jsx");
     expect(field).toContain("flex flex-wrap items-center gap-2");
     const agent = read("../agents/AgentSection.jsx");

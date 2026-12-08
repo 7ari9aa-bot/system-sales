@@ -161,7 +161,7 @@ describe("floating panel placement — live call at the right edge", () => {
   });
 });
 
-describe("floating panel placement — live call at the left edge", () => {
+describe("floating panel placement — saved position at the left edge (docks right)", () => {
   it("keeps the whole panel inside the viewport (it opens to the right)", () => {
     setSavedPosition({ x: 8, y: 600 });
     mockVoice.calling = true;
@@ -176,13 +176,17 @@ describe("floating panel placement — live call at the left edge", () => {
     expect(style.left + style.width).toBeLessThanOrEqual(1024);
   });
 
-  it("keeps the circle exactly where it was dragged when the panel opens", () => {
+  it("docks a saved left-edge position into the safe gutter, circle stable when the panel opens", () => {
+    // Live-review round 2: a persisted position is restored into the
+    // physical-right safe gutter, never verbatim over content/sidebar.
+    // 1024 viewport: dock x range is [1024-96+16, 1024-44-16-8] =
+    // [944, 956]; the panel then opens left, fully inside.
     setSavedPosition({ x: 8, y: 600 });
     mockVoice.calling = true;
     mockVoice.callState = "live";
     mockVoice.elapsedSeconds = 27;
     renderWidget();
-    expect(circleScreenX()).toBe(16);
+    expect(circleScreenX()).toBe(944);
   });
 });
 

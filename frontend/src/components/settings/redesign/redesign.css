@@ -235,7 +235,7 @@
    Fidelity fix: the old 84px inline-start gutter shifted the whole main
    column 30px away from the header column and compressed every page —
    the prototype has no such gutter. Bottom padding keeps the last
-   controls scrollable clear of the idle circle (bottom-24 end-5) and the
+   controls scrollable clear of the idle circle (bottom-24 right-6, docked in the 96px right gutter) and the
    sticky save bar; at wide widths the centred 1180px column already
    leaves the circle's corner clear. A dragged position is the owner's. */
 .rs-settings-main { padding-bottom: 128px; }
@@ -371,9 +371,16 @@
 .rs-avatar { width: 36px; height: 36px; font-size: 15px; }
 .rs-sidebar-profile { padding: 6px 8px; }
 @media (min-width: 1280px) {
-  /* Voice-circle gutter on the inline-start (title) side: the idle circle
-     defaults to the physical right, exactly where RTL titles/labels start. */
-  .rs-settings-main, .rs-settings-header { padding-inline-start: 88px; }
+  /* Voice-circle safe gutter: PHYSICAL right, both languages
+     (live-review round 2). The idle circle docks at the physical right
+     (SAFE_GUTTER=96 in FloatingVoiceCall.jsx). The old
+     padding-inline-start put this gutter on the right in Arabic but on
+     the LEFT in English, so the English staff table's right edge
+     (Owner/Active/Name) ran under the circle; at 88px the Arabic rail
+     descriptions were also crowded at 1366px. 96px = circle 44 +
+     badge 8 + edge margin 16 + >=16px gap to content, with room to
+     spare. Header and main share it so their columns stay aligned. */
+  .rs-settings-main, .rs-settings-header { padding-right: 96px; }
 }
 @media (max-width: 860px) {
   .rs-section-rail { grid-template-columns: minmax(0, 1fr); }
