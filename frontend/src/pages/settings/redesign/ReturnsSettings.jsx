@@ -235,7 +235,7 @@ export function ReturnsSettings() {
       <DenseGroup title="المرتجعات">
         <RowStepper
           label="المرتجع خلال كم يوم؟"
-          helper="بعد المدة دي الكاشير مش هيقدر يعمل مرتجع إلا برقمك السري."
+          helper="بعد المدة دي المرتجع بيترفض في الكاشير. صفر يعني المرتجع في نفس يوم البيع بس."
           controlId="return-days"
           value={returnDays}
           unit="يوم"

@@ -198,7 +198,7 @@ export const shopStaffSearchEntries = [
   {
     id: "return-days",
     label: "المرتجع خلال كم يوم؟",
-    helper: "بعد المدة دي الكاشير مش هيقدر يعمل مرتجع إلا برقمك السري.",
+    helper: "بعد المدة دي المرتجع بيترفض في الكاشير.",
     synonyms: ["مرتجع", "إرجاع", "استرجاع", "المرتجع", "return", "refund", "فلوس راجعة"],
     route: "/settings/returns",
     controlId: "return-days",
