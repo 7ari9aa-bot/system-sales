@@ -47,6 +47,8 @@ READS = [
     ("si_shop", "view", "chat", {"query": "سارة"}, "conversations:read"),
     ("si_shop", "view", "team", {}, "settings:read"),
     ("si_shop", "view", "discounts", {}, "products:read"),
+    # live channel state is the channels settings page's own fact
+    ("si_shop", "view", "channels", {}, "settings:read"),
 ]
 EVERY_CODE = {
     "finance:read",

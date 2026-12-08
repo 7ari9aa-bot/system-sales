@@ -151,6 +151,51 @@ def _fact_window(fact: dict) -> str:
     return ""
 
 
+def _card_facts(facts: list[dict]) -> list[dict]:
+    """The facts that may become cards: labelled, relevant, non-contradictory.
+
+    Live 2026-12-08 the cards under one answer contradicted each other
+    (two customers named أحمد, 0/0 beside 560/2 under identical labels —
+    the card carries no entity, so a repeated metric with two values is
+    ambiguous by construction), six zero cards titled «رقم» rode a
+    reply-agent answer, and generic inventory totals stood in for the
+    product asked about. Rules, in order:
+
+    * a metric measured more than once with DIFFERENT values in the same
+      window is dropped entirely — the text answer names the entity, the
+      card cannot;
+    * identical repeats collapse to one;
+    * zero facts are filler beside real numbers, and an all-zero set is
+      no cards at all (the explicit zero belongs in the sentence);
+    * at most four cards.
+    """
+    from decimal import Decimal, InvalidOperation
+
+    def is_zero(fact: dict) -> bool:
+        try:
+            return Decimal(str(fact.get("value", ""))) == 0
+        except InvalidOperation:
+            return False
+
+    by_key: dict[tuple, dict] = {}
+    contradictory: set[tuple] = set()
+    for fact in facts:
+        metric = str(fact.get("metric", "")).strip()
+        if not metric:
+            continue
+        key = (metric, _fact_window(fact))
+        if key in by_key:
+            if str(by_key[key].get("value")) != str(fact.get("value")):
+                contradictory.add(key)
+            continue
+        by_key[key] = fact
+    kept = [fact for key, fact in by_key.items() if key not in contradictory]
+    nonzero = [fact for fact in kept if not is_zero(fact)]
+    if not nonzero:
+        return []
+    return nonzero[:4]
+
+
 def build_structured_blocks(result) -> list[dict]:
     """Server-built render blocks from a validated AnalysisResult.
 
@@ -160,7 +205,10 @@ def build_structured_blocks(result) -> list[dict]:
     blocks: list[dict] = []
     if result.answer:
         blocks.append({"type": "text", "body": result.answer})
-    for f in result.facts[:8]:
+    # Cards only when figures were asked for: a how-to answer must not drag
+    # a KPI card behind it just because a read happened on the way.
+    show_cards = getattr(result, "show_kpi_cards", True)
+    for f in _card_facts(result.facts) if show_cards else []:
         blocks.append(
             {
                 "type": "kpi",
@@ -171,7 +219,7 @@ def build_structured_blocks(result) -> list[dict]:
                 "window": _fact_window(f),
             }
         )
-    if result.findings:
+    if result.findings and show_cards:
         blocks.append(
             {
                 "type": "findings",

@@ -377,7 +377,11 @@ def render_context(
         lines = [
             "FIHRIST knowledge for this question (the system as it really is; "
             "answer how-to questions from this, step by step, naming the "
-            "path; a feature not named here does not exist yet):"
+            "path; a feature not named here does not exist yet). Quote every "
+            "page, section and button label EXACTLY as written here, in "
+            "«quotes», with its full path — never shorten, paraphrase or "
+            "rename a label («المرتجع» is not «المرتجعات», «القنوات "
+            "والرسائل» is not «القنوات»):"
         ]
         used = 0
         carried: list[Chunk] = []

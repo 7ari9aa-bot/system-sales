@@ -237,6 +237,34 @@ async def get_assistant_reply_for(session, ctx, thread, *, user_seq: int):
     ).scalar_one_or_none()
 
 
+async def replay_is_retryable(session, ctx, thread, *, user_row, reply) -> bool:
+    """A replayed idempotency key whose turn FAILED is a retry, not a replay.
+
+    Returning the failed row verbatim (the old behaviour) made the banner's
+    own instruction — «اضغط إرسال مرة أخرى» — a no-op: the same key came
+    back, the failed row was handed over as success, and the question could
+    never be answered in that thread (live 2026-12-08, «بعت بكام النهارده؟»
+    failed three times). Only the LATEST question can be re-run, because
+    the turn executor answers the latest user row; an older failed slot
+    stays a record, never a reason to re-answer a newer question.
+    """
+    if reply is None or reply.status != "failed":
+        return False
+    latest = (
+        await session.execute(
+            select(AIChatMessage.sequence_no)
+            .where(
+                AIChatMessage.tenant_id == ctx.tenant_id,
+                AIChatMessage.thread_id == thread.id,
+                AIChatMessage.role == "user",
+            )
+            .order_by(AIChatMessage.sequence_no.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    return latest == user_row.sequence_no
+
+
 async def timing_report(session, ctx, *, days: int = 7):
     """Where the assistant's time went over the last ``days``, for the answers this caller may see.
 

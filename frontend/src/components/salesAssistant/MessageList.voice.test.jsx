@@ -140,3 +140,23 @@ describe("turnErrorText (H4)", () => {
     expect(turnErrorText(undefined, t)).toBe("salesAssistant.turnError.run_failed");
   });
 });
+
+describe("failed turn retry (live 2026-12-08: the button looked like a no-op)", () => {
+  const failed = [
+    { id: "m1", role: "user", status: "completed", sequence_no: 1, content: "بعت بكام النهارده؟", created_at: "2026-12-08T20:24:00Z" },
+    { id: "m2", role: "assistant", status: "failed", sequence_no: 2, error_code: "run_failed", content: "", created_at: "2026-12-08T20:24:05Z" },
+  ];
+
+  it("retry is enabled and labelled when idle", () => {
+    const out = html({ messages: failed, onRetry: () => {} });
+    expect(out).toContain('data-testid="assistant-retry"');
+    expect(out).toContain("إعادة المحاولة");
+    expect(out).not.toContain("جارٍ إعادة المحاولة");
+  });
+
+  it("retry shows its pending state and disables while running", () => {
+    const out = html({ messages: failed, onRetry: () => {}, retrying: true });
+    expect(out).toContain("جارٍ إعادة المحاولة…");
+    expect(out).toContain("disabled");
+  });
+});

@@ -21,6 +21,7 @@ number — they only narrow what is said.
 from __future__ import annotations
 
 import logging
+import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -125,6 +126,10 @@ class AnalysisResult:
     model_version: str | None = None
     agent_version: int = 1
     prompt_version: str | None = "1"
+    # KPI/findings cards ride only when figures were asked for. A how-to
+    # answer («أعمل مرتجع ازاي؟») that happened to read returns carried an
+    # unrequested returns card (live 2026-12-08); the text is the answer.
+    show_kpi_cards: bool = True
 
 
 class AnalysisRequest(BaseModel):
@@ -558,6 +563,11 @@ async def run_sales_analysis(
     # server-generated text, so it joins the system directive next to the
     # dialect. A knowledge failure must never cost the owner an answer.
     knowledge_chunks: list = []
+    # Figures asked in so many words, even inside a how-to («أعمل مرتجع
+    # ازاي ومرتجعات الشهر كام؟»): cards stay relevant then.
+    _figures_asked = bool(
+        re.search(r"كام|بكام|قد ايه|قد إيه|عدد|إجمالي|اجمالي|صافي|how (?:much|many)", question)
+    )
     try:
         from app.modules.ai.system_knowledge import render_context
 
@@ -878,6 +888,7 @@ async def run_sales_analysis(
         model_version=getattr(result, "model_name", None),
         agent_version=agent_ver,
         prompt_version=str(agent_ver),
+        show_kpi_cards=not knowledge_chunks or _figures_asked,
     )
 
 
