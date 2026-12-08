@@ -96,7 +96,7 @@ export default function AccountClosureCard({ state, busy, error, notice, onOpen,
                 </p>
               </div>
             </div>
-            <ul className="ms-6 list-disc text-[12.5px] text-foreground">
+            <ul className="list-inside list-disc ps-1 text-start text-[12.5px] text-foreground">
               {blockers.map((blocker) => (
                 <li key={blocker.tenant_id} data-testid="closure-blocker">
                   {blocker.tenant_name}

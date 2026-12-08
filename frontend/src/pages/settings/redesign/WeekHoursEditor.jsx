@@ -27,13 +27,16 @@ export function WeekHoursEditor({ week, onChange, idPrefix }) {
           className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2.5 text-[13px] last:border-b-0"
         >
           <span className="w-16 shrink-0 font-medium">{d.ar}</span>
-          <label className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
-            <input
-              type="checkbox"
-              id={`${idPrefix}-${d.key}-closed`}
-              checked={week[d.key].closed}
-              onChange={(e) => setDay(d.key, { closed: e.target.checked })}
-            />
+          <label className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
+            <span className="rs-switch">
+              <input
+                type="checkbox"
+                role="switch"
+                id={`${idPrefix}-${d.key}-closed`}
+                checked={week[d.key].closed}
+                onChange={(e) => setDay(d.key, { closed: e.target.checked })}
+              />
+            </span>
             مغلق
           </label>
           {!week[d.key].closed && (

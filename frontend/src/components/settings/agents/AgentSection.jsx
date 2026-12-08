@@ -173,7 +173,7 @@ export function AgentRailSection({ id, title, desc, testId, children }) {
  *  announces them together. */
 export function Field({ label, hint, htmlFor, children }) {
   return (
-    <div className="rs-agent-field grid gap-1.5 sm:grid-cols-[minmax(180px,240px)_minmax(0,1fr)] sm:justify-start sm:gap-6">
+    <div className="rs-agent-field grid gap-1.5 sm:grid-cols-[minmax(0,240px)_minmax(0,1fr)] sm:justify-start sm:gap-6">
       <div className="min-w-0">
         <label htmlFor={htmlFor} className="block text-[13px] font-medium">{label}</label>
         {hint ? <p className="mt-0.5 text-[12px] leading-5 text-muted-foreground">{hint}</p> : null}
@@ -210,7 +210,7 @@ export function Segmented({ value, options, onChange, ariaLabel }) {
 /** A single on/off row. */
 export function ToggleRow({ label, hint, checked, onChange }) {
   return (
-    <label className="grid cursor-pointer items-center gap-6 select-none sm:grid-cols-[minmax(180px,1fr)_auto]">
+    <label className="grid cursor-pointer items-center gap-6 select-none sm:grid-cols-[minmax(0,1fr)_auto]">
       <span>
         <span className="block text-[13px] font-medium">{label}</span>
         {hint ? <span className="mt-0.5 block text-[12px] text-muted-foreground">{hint}</span> : null}

@@ -65,6 +65,35 @@ const AGENTS = [
   },
 ];
 
+
+// Round 3: realistic registry shape. Round 2 mocked ONE definition, so
+// كل الإعدادات/agent cards never rendered production rows and overlap
+// shipped. These mirror backend registry labels/descriptions/types.
+const DEFINITIONS = [
+  ["customer_agent.enabled","bool","تفعيل وكيل خدمة العملاء","تفعيل الرد التلقائي على رسائل العملاء عبر القنوات.",true],
+  ["customer_agent.formality","enum","درجة الرسمية","مستوى الرسمية في ردود الوكيل.","friendly",["formal","friendly","casual"]],
+  ["customer_agent.response_language","enum","لغة الرد","لغة الرد على العملاء: عربي، إنجليزي، أو تلقائي حسب رسالتهم.","ar",["ar","en","auto"]],
+  ["customer_agent.handoff_enabled","bool","التحويل لموظف","السماح بتحويل المحادثة لموظف بشري عند الحاجة.",true],
+  ["customer_agent.max_turns_before_handoff","number","أقصى عدد رسائل قبل التحويل","بعد هذا العدد من تبادل الرسائل دون حل، يحوّل الوكيل المحادثة لموظف.",5],
+  ["customer_agent.show_prices","bool","إظهار الأسعار","هل يجيب الوكيل عن أسعار المنتجات عند السؤال عنها؟",true],
+  ["customer_agent.show_stock","bool","إظهار المخزون","هل يجيب الوكيل عن توفر المنتجات في المخزون؟",true],
+  ["analytics_agent.enabled","bool","تفعيل وكيل التحليلات","تفعيل الإجابة على أسئلة المالك حول المبيعات والأداء.",true],
+  ["analytics_agent.default_period","enum","الفترة الافتراضية","الفترة الزمنية الافتراضية للتقارير عند عدم تحديدها.","30d",["7d","30d","90d","ytd","all"]],
+  ["analytics_agent.include_branches","list","الفروع المشمولة","قائمة معرفات الفروع التي يحق للوكيل تحليل بياناتها. فارغة = جميع الفروع.",[]],
+  ["analytics_agent.min_confidence","number","الحد الأدنى للثقة","أدنى مستوى ثقة لتقديم توصية. أقل من ذلك يُعرض كاقتراح فقط.",0.7],
+  ["inventory.low_stock_threshold","number","حد تنبيه نقص المخزون","عندما يصل مخزون صنف إلى هذا الرقم أو أقل يصلك تنبيه لإعادة الطلب قبل النفاد.",3],
+  ["inventory.auto_reserve","bool","حجز تلقائي للطلبات","حجز كمية الطلب من المخزون فور تأكيده حتى لا تُباع لعميل آخر.",true],
+  ["pricing.max_order_discount_pct","number","أقصى خصم على الطلب","أعلى نسبة خصم يمكن تطبيقها على طلب واحد دون اعتماد المالك.",25],
+  ["security.ip_allowlist","list","عناوين IP المسموح بها","قائمة العناوين المسموح لها بالدخول. فارغة تعني السماح للجميع.",[]],
+  ["team.require_2fa","bool","إلزام المصادقة الثنائية","إلزام كل أعضاء الفريق بتفعيل المصادقة الثنائية عند تسجيل الدخول.",false],
+  ["organization.multi_branch","bool","تفعيل الفروع المتعددة","تشغيل إدارة أكثر من فرع بمخزون وورديات مستقلة لكل فرع.",true],
+  ["business.trade_name","string","اسم المحل","الاسم التجاري الذي يظهر للعملاء على الفواتير والرسائل.","بوتيك النور"],
+].map(([key,type,label_ar,description_ar,def,allowed]) => ({
+  key, domain:key.split(".")[0], label_ar, label_en:key, description_ar,
+  description_en:"", type, default:def, allowed_values:allowed,
+  enforced:true, permission:"settings:write", apply_mode:"validated",
+}));
+
 function payload(url, method) {
   const p = url.pathname.replace(/^\/api\/v1/, "");
   if (p === "/auth/me") {
@@ -75,16 +104,10 @@ function payload(url, method) {
     };
   }
   if (p === "/roles/me") return { role_code: "owner", permissions: ["settings:read", "settings:write", "settings:read_sensitive", "settings:branch_write"] };
-  if (p === "/settings/definitions") {
-    return [{
-      key: "analytics_agent.enabled", domain: "analytics_agent", label_ar: "تفعيل وكيل التحليلات",
-      description_ar: "إعداد يتحكم في سلوك المحل اليومي.", type: "bool", default: true,
-      enforced: true, permission: "settings:write",
-    }];
-  }
+  if (p === "/settings/definitions") return DEFINITIONS;
   if (p === "/settings/effective") {
     const keys = url.searchParams.get("keys")?.split(",").filter(Boolean) || Object.keys(VALUES);
-    return Object.fromEntries(keys.map((key) => [key, { value: valueFor(key), scope: "tenant", is_default: false }]));
+    return Object.fromEntries(keys.map((key) => [key, { value: DEFINITIONS.find((d) => d.key === key)?.default ?? valueFor(key), scope: "tenant", is_default: false }]));
   }
   if (p === "/settings/change-requests" || p === "/settings/history") return [];
   if (p === "/hierarchy/workspaces") return { items: [{ id: "w1", name: "بوتيك النور" }] };
@@ -137,7 +160,6 @@ async function openSettings(page, route) {
   await page.context().addCookies([{ name: "csrf_token", value: "ui-test", url: new URL(ORIGIN).origin }]);
   await page.addInitScript(() => {
     localStorage.setItem("salesos.lang", "ar");
-    sessionStorage.setItem("fihrist:voice-circle-dismissed", "1");
   });
   await page.route("**/api/v1/**", (r) => {
     const url = new URL(r.request().url());
@@ -175,11 +197,51 @@ async function geometry(page) {
       .map((el) => Math.round(el.getBoundingClientRect().height)).filter((h) => h > 0).sort((a, b) => a - b);
     const foldedEmpty = [...document.querySelectorAll(".rs-fold-closed")]
       .filter((el) => !el.innerText.trim()).length;
+    // Round 3 guards: text/control overlap, folded title duplication,
+    // per-row left void (max, not median), voice-circle coverage.
+    const leaves = [...document.querySelectorAll("main label, main p, main span, main h1, main h2, main h3, main button, main input, main select, main textarea, main a")]
+      .filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight
+          && (el.children.length === 0 || /INPUT|SELECT|TEXTAREA/.test(el.tagName));
+      });
+    let overlaps = 0; const overlapSamples = [];
+    for (let i = 0; i < leaves.length; i++) {
+      const a = leaves[i].getBoundingClientRect();
+      for (let j = i + 1; j < leaves.length; j++) {
+        if (leaves[i].contains(leaves[j]) || leaves[j].contains(leaves[i])) continue;
+        if (leaves[i].closest("button,label") && leaves[i].closest("button,label") === leaves[j].closest("button,label")) continue;
+        const b = leaves[j].getBoundingClientRect();
+        const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (ox > 4 && oy > 4) { overlaps++; if (overlapSamples.length < 6) overlapSamples.push([leaves[i].textContent.trim().slice(0,30), leaves[j].textContent.trim().slice(0,30)]); }
+      }
+    }
+    const foldedDup = [...document.querySelectorAll(".rs-folded-section")].filter((sec) => {
+      const title = sec.querySelector(".rs-fold-title")?.textContent.trim();
+      return title && sec.querySelectorAll(".rs-fold-title").length > 1;
+    }).length;
+    const rowVoids = [...document.querySelectorAll("main .rs-dense-row, main .rs-row")]
+      .map((row) => {
+        const rr = row.getBoundingClientRect(); if (rr.width < 600) return null;
+        const kids = [...row.querySelectorAll("label,button,input,select,textarea,p,span")]
+          .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
+        if (!kids.length) return null;
+        return Math.round(Math.min(...kids.map((el) => el.getBoundingClientRect().x)) - rr.x);
+      }).filter((v) => v !== null);
+    const circle = document.querySelector("[data-testid='floating-voice-circle']");
+    const contentEl = document.querySelector(".rs-settings-content");
+    const circleOverlap = circle && contentEl
+      ? Math.max(0, Math.round(contentEl.getBoundingClientRect().right - circle.getBoundingClientRect().left))
+      : 0;
     const content = document.querySelector(".rs-settings-content");
     return {
       contentWidth: content ? Math.round(content.getBoundingClientRect().width) : null,
       sidebarWidth: sidebar ? Math.round(sidebar.getBoundingClientRect().width) : null,
       voidMedian: voids.length ? voids[Math.floor(voids.length / 2)] : null,
+      voidMax: voids.length ? voids[voids.length - 1] : null,
+      rowVoidMax: rowVoids.length ? Math.max(...rowVoids) : null,
+      overlaps, overlapSamples, foldedDup, circleOverlap,
       rowMedian: rowHeights.length ? rowHeights[Math.floor(rowHeights.length / 2)] : null,
       foldedEmpty,
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -207,7 +269,7 @@ const PAGES = [
   "/settings/all",
 ];
 
-for (const [name, width, height] of [["wide", 1920, 1080], ["laptop", 1366, 900], ["mobile", 390, 844]]) {
+for (const [name, width, height] of [["wide", 1920, 1080], ["scaled", 1536, 864], ["laptop", 1366, 900], ["mobile", 390, 844]]) {
   for (const route of PAGES) {
     test(`${route} matches the prototype geometry at ${name} ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height });
@@ -232,6 +294,12 @@ for (const [name, width, height] of [["wide", 1920, 1080], ["laptop", 1366, 900]
           expect(g.rowMedian, `${route} median row height`).toBeLessThanOrEqual(width >= 1600 ? 82 : 105);
         }
         expect(g.foldedEmpty, `${route} empty folded rectangles`).toBe(0);
+        expect(g.overlaps, `${route} text/control overlaps ${JSON.stringify(g.overlapSamples)}`).toBe(0);
+        expect(g.foldedDup, `${route} folded title duplicated`).toBe(0);
+        expect(g.circleOverlap, `${route} voice circle covers content`).toBe(0);
+        if (g.rowVoidMax !== null) {
+          expect(g.rowVoidMax, `${route} per-row left void`).toBeLessThanOrEqual(130);
+        }
       }
       expect(g.minCardWidth, `${route} narrowest section card`).toBeGreaterThanOrEqual(width < 500 ? 300 : 430);
       expect(g.narrowTextCount, `${route} word-by-word wrapped text`).toBe(0);

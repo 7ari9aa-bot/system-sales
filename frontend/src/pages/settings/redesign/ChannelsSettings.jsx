@@ -795,9 +795,12 @@ export function ChannelsSettings({ openChannel } = {}) {
       </Card>
 
       <Card title={t("rd.channels.instagram.ice")} desc={t("rd.channels.instagram.ice.desc")} data-testid="rd-instagram-ice">
-        <Link to="/instagram/settings" className="text-[13px] font-medium text-[var(--st-accent)] hover:underline">
-          {t("rd.channels.instagram.ice.link")}
-        </Link>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="min-w-0 flex-1 text-[12.5px] leading-relaxed text-muted-foreground">{t("rd.channels.instagram.ice.desc")}</p>
+          <Link to="/instagram/settings" className="shrink-0 text-[13px] font-medium text-[var(--st-accent)] hover:underline">
+            {t("rd.channels.instagram.ice.link")} ‹
+          </Link>
+        </div>
       </Card>
 
       <Card title={t("rd.channels.whatsapp.templates.title")} desc={t("rd.channels.whatsapp.templates.desc")} data-testid="rd-wa-templates-flows">

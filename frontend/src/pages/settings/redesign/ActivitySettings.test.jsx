@@ -78,12 +78,13 @@ describe("activitySentence", () => {
     expect(text).toMatch(/رجّع|revert|default/i);
   });
 
-  test("an unknown key never renders blank — the key itself is the label", () => {
+  test("an unknown key never renders blank or raw English — Arabic fallback label", () => {
     const text = activitySentence(
       { key: "some.unknown_key", old_value: "a", new_value: "b", action: "set" },
       null
     );
-    expect(text).toContain("some.unknown_key");
+    expect(text).toContain("إعداد في النظام");
+    expect(text).not.toContain("some.unknown_key");
   });
 });
 

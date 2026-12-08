@@ -362,7 +362,7 @@
   font-size: 14px; font-weight: 600; color: var(--st-text, #182420);
 }
 .rs-fold-closed-row:hover { background: var(--st-surface-muted, #f4f6f5); }
-.rs-fold-closed-hint { margin-inline-start: auto; font-size: 12.5px; font-weight: 400; color: var(--st-text-muted, #5b6a64); }
+.rs-fold-closed-hint { font-size: 12.5px; font-weight: 400; color: var(--st-text-muted, #5b6a64); }
 .rs-fold-closed { border-style: solid; background: var(--st-surface, #fff); }
 .rs-nav-item { min-height: 38px; padding: 7px 10px; font-size: 14px; }
 .rs-adv-item { min-height: 36px; padding: 6px 10px; }
@@ -373,7 +373,7 @@
 @media (min-width: 1280px) {
   /* Voice-circle gutter on the inline-start (title) side: the idle circle
      defaults to the physical right, exactly where RTL titles/labels start. */
-  .rs-settings-main, .rs-settings-header { padding-inline-start: 64px; }
+  .rs-settings-main, .rs-settings-header { padding-inline-start: 88px; }
 }
 @media (max-width: 860px) {
   .rs-section-rail { grid-template-columns: minmax(0, 1fr); }
@@ -410,4 +410,118 @@
   .rs-agent-fields > * { min-width: 0; margin-top: 0 !important; }
   .rs-agent-fields > *:has(textarea) { grid-column: 1 / -1; }
   .rs-agent-fields .rs-agent-field { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
+
+/* ===== Fidelity round 3 (Luna live review after PR #188) =====
+   Round 2 verification passed mocked data and failed production:
+   nested two-column grids squeezed rows below their min-content (text
+   overlap), folded sections duplicated their title, the void metric
+   hid per-row emptiness, and the voice gutter was too small at real
+   (scaled) viewports. Fixes are systemic, in the shared primitives. */
+
+/* Folded = collapsed row INSIDE one card: title once, chevron + hint +
+   desc adjacent to it, never stranded at the far edge. Consecutive
+   folded sections sit tight like rows of one list. */
+.rs-fold-header {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  min-height: 50px; padding: 8px 16px; background: var(--st-surface, #fff);
+  border: 0; cursor: pointer; font-family: inherit; text-align: right;
+  color: var(--st-text, #182420);
+}
+.rs-fold-header:hover { background: var(--st-surface-muted, #f4f6f5); }
+.rs-fold-title { font-size: 14px; font-weight: 700; flex: none; }
+.rs-fold-desc {
+  font-size: 12.5px; color: var(--st-text-muted, #5b6a64);
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rs-folded-section[data-open="true"] .rs-fold-header {
+  border-bottom: 1px solid var(--st-border, #e3e3e6);
+}
+.rs-section-stack > .rs-folded-section + .rs-folded-section { margin-top: -14px; }
+
+/* Two-column row flow must never squeeze a row below its content:
+   controls shrink/wrap inside their cell instead of overflowing into
+   the neighbouring column (the كل الإعدادات overlap). */
+.rs-card-inner .rs-dense-row > *, .rs-notif-card-body .rs-dense-row > * { min-width: 0; }
+.rs-card-inner .rs-dense-row input, .rs-card-inner .rs-dense-row select,
+.rs-card-inner .rs-dense-row textarea, .rs-card-inner .rs-dense-row button,
+.rs-notif-card-body .rs-dense-row input, .rs-notif-card-body .rs-dense-row select {
+  max-width: 100%;
+}
+.rs-card-inner .rs-dense-row .flex { flex-wrap: wrap; }
+
+/* A lone/odd-last dense row spans the card and its control column
+   widens — no half-card void under a single toggle (shop multi-branch,
+   staff PIN, billing values). */
+@container (min-width: 840px) {
+  .rs-card-inner > .rs-dense-row:only-child,
+  .rs-card-inner > .rs-dense-row:last-child:nth-child(odd),
+  .rs-card-inner > * > .rs-dense-row:only-child,
+  .rs-card-inner > * > .rs-dense-row:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(170px, 280px) minmax(0, 1fr);
+  }
+  .rs-card-inner > .rs-dense-row:only-child > :last-child,
+  .rs-card-inner > * > .rs-dense-row:only-child > :last-child { justify-self: end; }
+  .rs-card-inner > .rs-dense-row:only-child > .rs-dense-control-wide { justify-self: stretch; }
+}
+
+/* Agent cards: a fieldset/form already lays out its own two columns —
+   it spans the card instead of being squeezed into one agent-fields
+   column (the customer-agent overlap: grid inside grid inside grid). */
+@container (min-width: 840px) {
+  .rs-agent-fields > fieldset, .rs-agent-fields > form { grid-column: 1 / -1; }
+}
+.rs-agent-fields fieldset { min-width: 0; }
+.rs-agent-field > *, .rs-agent-fields label > * { min-width: 0; }
+
+/* Wide cards fill: bounded max-w forms/boxes (560/576px) inside a 990px
+   card stranded the left half empty (channels Messenger/templates,
+   account email, agent inputs). Inside a wide card they use the card. */
+@container (min-width: 840px) {
+  .rs-section-card [class*="max-w-"] { max-width: none; }
+  .rs-section-card form.grid, .rs-section-card div.grid[class*="max-w-"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 20px;
+  }
+  .rs-section-card form.grid > *, .rs-section-card div.grid[class*="max-w-"] > * { min-width: 0; }
+  .rs-section-card form.grid > div:has(> button),
+  .rs-section-card form.grid > [role="alert"] { grid-column: 1 / -1; }
+}
+
+/* Row fill (round 3): the label/description column stretches and the
+   control sits at the row's inline-end edge — a bounded 280px label +
+   bounded control stranded 250–650px of void on full-width rows and
+   ~157px inside every two-column half-row. */
+@media (min-width: 640px) {
+  .rs-dense-row {
+    grid-template-columns: minmax(170px, 1fr) minmax(0, 400px);
+    justify-content: stretch;
+  }
+  .rs-dense-row > :last-child { justify-self: end; }
+  .rs-dense-row > .rs-dense-control-wide,
+  .rs-dense-row > .rs-setting-control-wide { justify-self: stretch; }
+  /* Hand-built label+control rows with bounded minmax columns. */
+  .rs-section-card .grid[class*="sm:grid-cols-[minmax"] {
+    grid-template-columns: minmax(0, 1fr) auto;
+    justify-content: stretch;
+  }
+  .rs-section-card [class*="w-[min(420px"] { width: auto; flex: 1 1 auto; }
+}
+@container (min-width: 840px) {
+  .rs-card-inner > .rs-dense-row, .rs-card-inner > * > .rs-dense-row,
+  .rs-notif-card-body .rs-dense-row {
+    grid-template-columns: minmax(130px, 1fr) minmax(0, 190px);
+  }
+  /* Agent single/odd-last field spans the card (memory, dialect). */
+  .rs-agent-fields > :only-child,
+  .rs-agent-fields > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+/* Rows with no control (current device, read-only values): label spans. */
+.rs-dense-row:has(> :last-child:empty) { grid-template-columns: minmax(0, 1fr); }
+.rs-dense-row > :last-child:empty { display: none; }
+.rs-fold-closed-hint { flex: none; white-space: nowrap; }
+.rs-dense-row:has(#receipt-header) { grid-template-columns: minmax(150px, 1fr) minmax(260px, 400px); }
+@media (max-width: 639px) {
+  [data-testid="rd-notif-card-test"] .rs-card-inner > .flex { flex-direction: column; align-items: stretch; }
 }

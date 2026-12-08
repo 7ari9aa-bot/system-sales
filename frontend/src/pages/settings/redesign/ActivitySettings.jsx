@@ -36,17 +36,35 @@ export function humanizeHistoryValue(value) {
   if (typeof value === "object") {
     const parts = Object.entries(value)
       .filter(([, v]) => v !== null && v !== undefined && v !== "")
-      .map(([k, v]) => `${k}: ${humanizeHistoryValue(v)}`);
+      .map(([k, v]) => `${activityKeyLabel(k)}: ${humanizeHistoryValue(v)}`);
     return parts.length ? parts.join("، ") : "—";
   }
   if (typeof value === "number") return String(Number(value.toFixed(4)));
   return String(value);
 }
 
+const KEY_PREFIX_LABELS_AR = [
+  ["settings.agents", "إعدادات الوكيل"],
+  ["settings.analytics", "إعدادات وكيل التحليلات"],
+  ["customer_agent", "وكيل العملاء"],
+  ["analytics_agent", "وكيل التحليلات"],
+  ["agent", "الوكيل"],
+  ["voice", "الصوت"],
+  ["notifications", "التنبيهات"],
+];
+
+/** Arabic name for a history key with no registry definition — never a
+ * raw English code in the owner's log (Luna live review). */
+export function activityKeyLabel(key) {
+  if (!key) return "—";
+  const hit = KEY_PREFIX_LABELS_AR.find(([prefix]) => key === prefix || key.startsWith(`${prefix}.`));
+  return hit ? hit[1] : "إعداد في النظام";
+}
+
 /** One history row as a plain sentence. `labelAr` is the registry's Arabic
  * label for the key (null when the key has no definition). */
 export function activitySentence(entry, labelAr) {
-  const label = labelAr || entry?.key || "—";
+  const label = labelAr || activityKeyLabel(entry?.key);
   const oldValue = humanizeHistoryValue(entry?.old_value);
   const newValue = humanizeHistoryValue(entry?.new_value);
   const actor = entry?.changed_by_name ? `${entry.changed_by_name}: ` : "";
@@ -123,7 +141,7 @@ export function ActivitySettings() {
           ) : (
             <ul className="divide-y divide-border">
               {rows.map((row) => (
-                <li key={row.id || `${row.key}-${row.created_at}`} className="grid items-baseline gap-x-6 gap-y-0.5 px-4 py-2 min-h-[46px] sm:grid-cols-[minmax(0,640px)_auto] sm:justify-start">
+                <li key={row.id || `${row.key}-${row.created_at}`} className="grid items-baseline gap-x-6 gap-y-0.5 px-4 py-2 min-h-[46px] sm:grid-cols-[minmax(0,1fr)_auto] sm:justify-start">
                   <p className="text-[13.5px] leading-6">
                     {activitySentence(row, labels[row.key])}
                   </p>
