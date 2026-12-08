@@ -137,9 +137,10 @@ export const ARABIC_CURRENCY_LABELS = Object.freeze({
 
 function uiIsArabic() {
   if (typeof document !== "undefined") {
+    const root = document.documentElement;
     const lang =
-      document.documentElement.getAttribute("data-lang") ||
-      document.documentElement.lang ||
+      (typeof root?.getAttribute === "function" ? root.getAttribute("data-lang") : "") ||
+      root?.lang ||
       "";
     if (lang) return lang.startsWith("ar");
   }
@@ -218,9 +219,10 @@ export function formatPercent(n) {
 // via setDateLocale / setRegionalConfig — is the fallback.
 function uiDateLocale() {
   if (typeof document !== "undefined") {
+    const root = document.documentElement;
     const lang =
-      document.documentElement.getAttribute("data-lang") ||
-      document.documentElement.lang ||
+      (typeof root?.getAttribute === "function" ? root.getAttribute("data-lang") : "") ||
+      root?.lang ||
       "";
     if (lang.startsWith("ar")) return "ar-EG-u-nu-latn";
     if (lang) return activeLocale;

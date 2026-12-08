@@ -93,7 +93,7 @@ describe("the products page is a catalogue, not the add form", () => {
     const html = draw();
     expect(html).toContain("لا توجد منتجات في الكتالوج بعد");
     expect(html).toContain("إضافة منتج");
-    expect(html).toContain("استيراد من Excel");
+    expect(html).toContain("استيراد من ملف Excel");
     expect(html).toContain("/inventory/import");
   });
 });
