@@ -646,6 +646,217 @@ def measured_facts_text(facts: list[dict] | None, *, currency: str | None = None
     return "واللي قدرنا نقيسه من بياناتك دلوقتي:\n" + "\n".join(lines)
 
 
+def _currency_word(currency: str | None) -> str:
+    return _CURRENCY_WORDS.get((currency or "EGP").upper(), currency or "EGP")
+
+
+def _window_word(window: object) -> str:
+    match = re.fullmatch(r"(\d+)d", str(window or "").strip())
+    if not match:
+        return ""
+    days = int(match.group(1))
+    if days == 1:
+        return "النهارده"
+    if days >= 365:
+        return "في آخر سنة"
+    return f"في آخر {_days_word(days)}"
+
+
+def _fact_map(facts: list[dict] | None) -> dict[str, dict]:
+    out: dict[str, dict] = {}
+    for fact in facts or []:
+        if isinstance(fact, dict) and fact.get("metric"):
+            out.setdefault(str(fact["metric"]), fact)
+    return out
+
+
+def _money(value: object, currency: str | None) -> str | None:
+    text = _fact_value_text(value)
+    return f"{text} {_currency_word(currency)}" if text is not None else None
+
+
+_CHANNEL_WORDS = {
+    "whatsapp": ("واتساب", "whatsapp"),
+    "instagram": ("إنستجرام", "انستجرام", "instagram"),
+    "messenger": ("ماسنجر", "messenger"),
+    "facebook": ("فيسبوك", "facebook"),
+    "telegram": ("تيليجرام", "telegram"),
+    "webchat": ("ويب شات", "web chat", "webchat"),
+}
+_CHANNEL_LABELS = {
+    "whatsapp": "واتساب",
+    "instagram": "إنستجرام",
+    "messenger": "ماسنجر",
+    "facebook": "فيسبوك",
+    "telegram": "تيليجرام",
+    "webchat": "ويب شات",
+}
+
+
+def grounded_floor(
+    question: str,
+    *,
+    facts: list[dict] | None = None,
+    tool_results: list[dict] | None = None,
+    knowledge_chunks: list | None = None,
+    currency: str | None = None,
+) -> str | None:
+    """A real deterministic answer from what was measured/retrieved, or None.
+
+    Reliability round 2 (live 2026-12-08): after the runner's one retry, an
+    empty/failed model reply must still answer first try when the server
+    already holds the proof — the measured facts, the routed read's summary,
+    or the knowledge chunk (return steps, plan price). This is that answer:
+    plain shop Arabic, no failure preamble («الرد رجع فاضي» is not an
+    answer), only figures the tools/chunk stated, money always with its
+    currency. ``None`` means nothing grounded can be said and the caller
+    keeps the honest failure floor.
+    """
+    q = question or ""
+    results = [r for r in (tool_results or []) if isinstance(r, dict)]
+    by_capability = {str(r.get("capability") or ""): r for r in results}
+    fact_map = _fact_map(facts)
+
+    # Live channel state beats the manual: «ليه واتساب مش شغال؟» is answered
+    # by the connection row, not by generic causes.
+    channels_result = by_capability.get("channels")
+    if channels_result:
+        rows = (channels_result.get("summary") or {}).get("channels") or []
+        for provider, words in _CHANNEL_WORDS.items():
+            if not any(word in q for word in words):
+                continue
+            row = next((r for r in rows if r.get("channel") == provider), None)
+            if row is None:
+                continue
+            label = _CHANNEL_LABELS[provider]
+            if row.get("connected"):
+                return (
+                    f"{label} مربوط وشغال عندك. لو الرسائل مش واصلة، افتح "
+                    "«الإعدادات ← القنوات والرسائل» وشوف حالة القناة من هناك."
+                )
+            if row.get("status") == "reauth_required":
+                return (
+                    f"{label} كان مربوط بس الربط انتهى ومحتاج تسجيل دخول تاني. "
+                    "ادخل «الإعدادات ← القنوات والرسائل» واربطه من جديد."
+                )
+            return (
+                f"{label} مش مربوط أصلاً عندك، فعشان كده مش شغال. اربطه من "
+                "«الإعدادات ← القنوات والرسائل» وهيبدأ يستقبل الرسائل."
+            )
+
+    # One product's stock: the available count, with its unit, nothing else.
+    product = by_capability.get("product_detail")
+    if product and product.get("matches"):
+        lines = []
+        for match in product["matches"][:3]:
+            title = str(match.get("title") or "").strip()
+            available = _fact_value_text(match.get("available_total"))
+            if title and available is not None:
+                lines.append(f"«{title}» فاضل منه {available} قطعة متاحة.")
+        if lines:
+            return " ".join(lines)
+    if product and product.get("status") == "no_match":
+        return "مش لاقي المنتج ده في منتجات محلك. اتأكد من الاسم واسألني تاني."
+
+    # One customer by phone/name: who they are and what they bought.
+    customer = by_capability.get("find_customer")
+    if customer and customer.get("matches"):
+        match = customer["matches"][0]
+        name = str(match.get("name") or "").strip() or "العميل ده"
+        orders = _fact_value_text(match.get("order_count"))
+        spent = _money(match.get("total_spent"), currency)
+        if orders is not None and spent:
+            return f"ده {name}: اشترى {orders} أوردر بإجمالي {spent}."
+    if customer and customer.get("status") == "no_match":
+        return "مش لاقي عميل بالرقم أو الاسم ده في سجلات محلك."
+
+    # Reply-agent activity in the window the question named.
+    reply = by_capability.get("reply_agent_oversight")
+    if reply:
+        summary = reply.get("summary") or {}
+        window = _window_word(f"{summary.get('window_days')}d") or "في الفترة دي"
+        runs_fact = fact_map.get("reply_agent_runs") or {}
+        runs = _fact_value_text(runs_fact.get("value"))
+        if summary.get("agent") is None:
+            return f"إيجنت العملاء لسه مش متفعل عندك، فمفيش نشاط ليه {window}."
+        if runs is not None:
+            failed = _fact_value_text((fact_map.get("reply_agent_failed_runs") or {}).get("value"))
+            text = f"إيجنت العملاء اشتغل {runs} مرة {window}"
+            if failed and failed != "0":
+                text += f"، منها {failed} مرة فشلت"
+            return text + "."
+
+    # Supplier purchases: the amount with its currency, one on-topic sentence.
+    purchases = by_capability.get("purchases")
+    if purchases and purchases.get("status") == "ok":
+        summary = purchases.get("summary") or {}
+        total = _money(summary.get("purchased_total"), currency)
+        if total:
+            supplier = str(summary.get("supplier") or "").strip()
+            window = _window_word(f"{summary.get('window_days')}d")
+            subject = f"من {supplier}" if supplier else "من الموردين"
+            return f"اشترينا {subject} بـ{total}" + (f" {window}." if window else ".")
+
+    # Knowledge how-to / plan price: the chunk IS the grounded answer. The
+    # body already carries literal labels and (for plans) the VAT note.
+    for chunk in knowledge_chunks or []:
+        body = str(getattr(chunk, "body", "") or "").strip()
+        if not body:
+            continue
+        path = str(getattr(chunk, "path", "") or "").strip()
+        if getattr(chunk, "kind", "") == "plan":
+            title = str(getattr(chunk, "title", "") or "").strip()
+            return f"{title}: {body}" if title else body
+        if path and path not in body:
+            return f"{body} (المسار: «{path}»)"
+        return body
+
+    # Measured metric sentence: «بعت النهارده بـ560 ج.م إجمالي، وصافي بعد
+    # المرتجعات 450 ج.م.» — gross and net when both were measured.
+    gross_fact = next(
+        (
+            fact_map[name]
+            for name in ("delivered_revenue", "pos_sales_total", "collected_revenue")
+            if name in fact_map
+        ),
+        None,
+    )
+    if gross_fact is not None:
+        gross = _money(gross_fact.get("value"), currency)
+        window = _window_word(gross_fact.get("window")) or "في الفترة دي"
+        if gross:
+            net_fact = next(
+                (
+                    fact_map[name]
+                    for name in ("net_revenue", "pos_net_sales", "refund_net_after_returns")
+                    if name in fact_map
+                ),
+                None,
+            )
+            net = _money(net_fact.get("value"), currency) if net_fact else None
+            if net is None and "refund_amount" in fact_map:
+                # Code computes the net from two measured components
+                # (delivered - processed refunds); the model never does.
+                try:
+                    net_value = Decimal(str(gross_fact.get("value"))) - Decimal(
+                        str(fact_map["refund_amount"].get("value"))
+                    )
+                except (InvalidOperation, ValueError):
+                    net_value = None
+                if net_value is not None:
+                    net = _money(net_value, currency)
+            if net and net != gross:
+                return f"بعت {window} بـ{gross} إجمالي، وصافي بعد المرتجعات {net}."
+            return f"بعت {window} بـ{gross}."
+
+    # Any other measured facts with owner words: state them plainly, still
+    # without the failure preamble.
+    measured = measured_facts_text(facts, currency=currency)
+    if measured:
+        return measured.removeprefix("واللي قدرنا نقيسه من بياناتك دلوقتي:\n")
+    return None
+
+
 def failure_floor(
     reason: str | None,
     findings: list[Finding],

@@ -705,7 +705,17 @@ _MAX_METRICS_PER_CALL = 6
 # in `value` or `compare` returns all three for that window in the same call: the extra reads cost
 # about 0.2 s of SQL each, a model round to ask for them costs 6 to 10 s. They are all sales
 # figures, so no permission is crossed, and each is the same tested read.
-_CORE_SALES_METRICS = ("orders_placed", "delivered_revenue", "collected_revenue")
+# refund_amount rides along (reliability round 2): «بعت بكام النهارده؟»
+# must be able to say gross AND net after returns from measured facts —
+# net_revenue itself is a composite the compiler refuses to compute
+# directly, so the measured refund is what lets code (and the gate) state
+# delivered - refund instead of refusing the net figure outright.
+_CORE_SALES_METRICS = (
+    "orders_placed",
+    "delivered_revenue",
+    "collected_revenue",
+    "refund_amount",
+)
 _BUNDLED_MODES = ("value", "compare")
 
 
@@ -4338,12 +4348,18 @@ def _fa_body(body: str | None, sender_type: str | None) -> tuple[str | None, boo
     return body[:1200], False
 
 
-async def _fa_facts(session, tenant_id, source: str, numbers) -> list[dict]:
+async def _fa_facts(session, tenant_id, source: str, numbers, *, period=None) -> list[dict]:
     numbers = [n for n in numbers if n[1] is not None]
     if not numbers:
         return []
+    # A windowed read stamps its OWN window: reply-agent activity measured
+    # for today carried the 366-day lookup window on its facts/cards, so
+    # the answer mixed «النهارده» with a year (live 2026-12-08).
     return _typed_facts(
-        _evidence_store(), await _lookup_window(session, tenant_id), source, numbers
+        _evidence_store(),
+        period or await _lookup_window(session, tenant_id),
+        source,
+        numbers,
     )
 
 
@@ -5069,7 +5085,9 @@ async def _si_reply_agent(
         "status": "ok" if agent is not None else "no_data",
         "summary": summary,
         "limitations": limitations,
-        "facts": await _fa_facts(session, tenant_id, "reply_agent_oversight", numbers),
+        "facts": await _fa_facts(
+            session, tenant_id, "reply_agent_oversight", numbers, period=window
+        ),
     }
 
 
@@ -5384,7 +5402,8 @@ async def _si_purchases(
                     },
                     "limitations": [
                         f"no purchases from this supplier in the last {days} days: "
-                        "state the amount explicitly as 0.00, in one on-topic sentence",
+                        "state the amount explicitly as 0.00 with the shop currency "
+                        "word (ج.م for EGP, ر.س for SAR), in one on-topic sentence",
                     ],
                     "facts": _typed_facts(
                         _evidence_store(),
@@ -5529,6 +5548,9 @@ async def _si_purchases(
             "purchased_total counts non-cancelled purchase orders dated in the window"
             + (" for the supplier asked about" if terms else ""),
             f"showing at most {limit} purchase orders, newest first",
+            "state purchased_total with the shop currency word (ج.م for EGP, "
+            "ر.س for SAR) in one on-topic sentence; do not add product or "
+            "line details unless the owner asked for them",
         ],
         "facts": _typed_facts(_evidence_store(), window, "purchases", numbers),
     }

@@ -1214,6 +1214,66 @@ class AgentRunner:
         # floor instead of failing the whole turn (live 2026-12-08:
         # «بعت بكام النهارده؟» 409'd three times while the till held the number).
         provider_failed_after_prefetch = False
+        # ONE automatic retry per run for an empty/failed model reply
+        # (reliability round 2, live 2026-12-08): an empty completion used to
+        # be accepted as the final answer, and routed questions run on the
+        # `fallback` alias — the one alias the gateway never fails over from
+        # — so a single provider hiccup reached the owner as «الرد رجع فاضي»
+        # even when the read had already measured the answer. The retry runs
+        # on a DIFFERENT alias with reasoning off (an empty reply is often a
+        # reasoning pass that ate the output budget), inside the same wall
+        # clock, before any failure floor is shown.
+        empty_retry_used = False
+
+        async def _retry_answer(*, failed_alias, msgs, tools, timeout, on_delta=None):
+            nonlocal empty_retry_used
+            if empty_retry_used or customer_audio_part or timeout < 3:
+                return None
+            empty_retry_used = True
+            agent_alias = self._alias_for(agent)
+            if failed_alias == "fallback":
+                retry_alias = agent_alias if agent_alias != "fallback" else "fast"
+            else:
+                retry_alias = "fallback"
+            if retry_alias == failed_alias:
+                retry_alias = "fast" if failed_alias != "fast" else "fallback"
+            logger.warning(
+                "ai.empty_reply_retry run=%s from_alias=%s to_alias=%s",
+                run.id,
+                failed_alias,
+                retry_alias,
+            )
+            try:
+                return await asyncio.wait_for(
+                    self.gateway.chat(
+                        session,
+                        tenant_id,
+                        alias=retry_alias,
+                        messages=[
+                            *msgs,
+                            {
+                                "role": "system",
+                                "content": (
+                                    "الرد السابق رجع فاضي. جاوب دلوقتي مباشرة وباختصار "
+                                    "من النتائج والمعلومات اللي عندك، من غير ما تطلب "
+                                    "توضيح ومن غير ما تذكر إن الرد السابق كان فاضي."
+                                ),
+                            },
+                        ],
+                        tools=tools,
+                        on_delta=on_delta,
+                        temperature=min(float(agent.temperature), 0.3),
+                        max_tokens=agent.max_output_tokens,
+                        disable_reasoning=True,
+                        agent_id=agent.id,
+                        run_id=run.id,
+                    ),
+                    timeout=timeout,
+                )
+            except Exception:  # noqa: BLE001 — a failed retry keeps the floor path
+                logger.warning("ai.empty_reply_retry_failed run=%s", run.id, exc_info=True)
+                return None
+
         # Prefetch: the question's shape was already decided in code, so its reads run NOW and
         # the model's first turn is the answer turn — the tool-selection round is gone.
         # OpenAI's latency guide (developers.openai.com/api/docs/guides/latency-optimization):
@@ -1351,18 +1411,32 @@ class AgentRunner:
                 hit_limit = "max_wall_time"
                 break
             except ExternalProviderError:
-                if not (prefetched_ok and tool_calls_made):
-                    raise
-                provider_failed_after_prefetch = True
-                exhausted = False
-                content = None
-                logger.warning(
-                    "ai.provider_failed_after_prefetch run=%s alias=%s",
-                    run.id,
-                    chat_alias,
-                    exc_info=True,
+                # One retry on a different alias before the owner sees a
+                # failure (the gateway's own failover skips `fallback`,
+                # which is exactly the routed-answer alias).
+                retry_result = await _retry_answer(
+                    failed_alias=chat_alias,
+                    msgs=messages,
+                    tools=None if final_step else tools_schema,
+                    timeout=max(
+                        0.0, (max_wall_time - (datetime.now(UTC) - started_at)).total_seconds()
+                    ),
+                    on_delta=on_delta if final_step else None,
                 )
-                break
+                if retry_result is None:
+                    if not (prefetched_ok and tool_calls_made):
+                        raise
+                    provider_failed_after_prefetch = True
+                    exhausted = False
+                    content = None
+                    logger.warning(
+                        "ai.provider_failed_after_prefetch run=%s alias=%s",
+                        run.id,
+                        chat_alias,
+                        exc_info=True,
+                    )
+                    break
+                chat_result = retry_result
             except AIBudgetFallbackRequested:
                 # Direct audio contains the customer's actual voice and must
                 # not be sent to the text-only cheap fallback. Fail closed:
@@ -1417,6 +1491,26 @@ class AgentRunner:
             # because ai_usage was written only on the success path.
             run.tokens_in = tokens_in
             run.tokens_out = tokens_out
+
+            if not chat_result.tool_calls and not (chat_result.content or "").strip():
+                # An empty completion is not an answer. Retry once on a
+                # different alias before the floor (reliability round 2).
+                retry_result = await _retry_answer(
+                    failed_alias=chat_alias,
+                    msgs=messages,
+                    tools=None if final_step else tools_schema,
+                    timeout=max(
+                        0.0, (max_wall_time - (datetime.now(UTC) - started_at)).total_seconds()
+                    ),
+                    on_delta=on_delta if final_step else None,
+                )
+                if retry_result is not None:
+                    tokens_in += retry_result.tokens_in
+                    tokens_out += retry_result.tokens_out
+                    run.tokens_in = tokens_in
+                    run.tokens_out = tokens_out
+                    raw_model_name = retry_result.raw_model or raw_model_name
+                    chat_result = retry_result
 
             if final_step and chat_result.tool_calls:
                 # Some providers still emit a tool call on the answer step although no tools
@@ -1473,18 +1567,29 @@ class AgentRunner:
                     hit_limit = "max_wall_time"
                     break
                 except ExternalProviderError:
-                    if not (prefetched_ok and tool_calls_made):
-                        raise
-                    provider_failed_after_prefetch = True
-                    exhausted = False
-                    content = None
-                    logger.warning(
-                        "ai.provider_failed_after_prefetch run=%s alias=%s",
-                        run.id,
-                        chat_alias,
-                        exc_info=True,
+                    retry_result = await _retry_answer(
+                        failed_alias=chat_alias,
+                        msgs=flat,
+                        tools=None,
+                        timeout=max(
+                            0.0,
+                            (max_wall_time - (datetime.now(UTC) - started_at)).total_seconds(),
+                        ),
                     )
-                    break
+                    if retry_result is None:
+                        if not (prefetched_ok and tool_calls_made):
+                            raise
+                        provider_failed_after_prefetch = True
+                        exhausted = False
+                        content = None
+                        logger.warning(
+                            "ai.provider_failed_after_prefetch run=%s alias=%s",
+                            run.id,
+                            chat_alias,
+                            exc_info=True,
+                        )
+                        break
+                    chat_result = retry_result
                 tokens_in += chat_result.tokens_in
                 tokens_out += chat_result.tokens_out
                 # Text only from here: whatever it still tries to call is discarded.

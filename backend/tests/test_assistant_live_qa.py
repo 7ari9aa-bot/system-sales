@@ -165,7 +165,10 @@ async def test_provider_failure_after_the_read_answers_with_measured_figures(
         actor_permissions={"analytics:read", "finance:read", "orders:read"},
     )
     assert "560" in result.answer, result.answer
-    assert result.guardrail_reason == "model_failed"
+    # Reliability round 2: the measured floor is a real answer now, not a
+    # failure notice with numbers under it.
+    assert "الرد رجع فاضي" not in result.answer, result.answer
+    assert result.guardrail_reason is None
 
 
 # ── #1c: re-sending a failed turn re-runs it ─────────────────────────────

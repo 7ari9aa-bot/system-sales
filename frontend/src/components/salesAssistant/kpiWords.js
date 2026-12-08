@@ -147,6 +147,11 @@ export function unitLabel(unit, lang) {
   if (!u) return "";
   if (/^(money|count|orders|number|amount|currency|ratio)$/i.test(u)) return "";
   if (/^pct$/i.test(u)) return lang === "ar" ? "٪" : "%";
+  // A money card says the shop's currency in the owner's word; a stock
+  // count says pieces. The server sends the code, never a guessed symbol.
+  if (/^EGP$/i.test(u)) return lang === "ar" ? "ج.م" : "EGP";
+  if (/^SAR$/i.test(u)) return lang === "ar" ? "ر.س" : "SAR";
+  if (/^pieces$/i.test(u)) return lang === "ar" ? "قطعة" : "pcs";
   if (/^days$/i.test(u)) return lang === "ar" ? "يوم" : "days";
   return u;
 }
@@ -175,6 +180,7 @@ export function windowLabel(window, t) {
   const days = Number(m[1]);
   if (days === 0) return t("kpi.window.today");
   if (days === 1) return t("kpi.window.one_day");
+  if (days >= 365) return t("kpi.window.year");
   return t("kpi.window.days", { n: days });
 }
 

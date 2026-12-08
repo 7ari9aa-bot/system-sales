@@ -640,7 +640,16 @@ def _supplier_purchases_route(text: str, *, today: date, default_days: int) -> l
     ]
 
 
-_REPLY_AGENT_WORDS = ("وكيل الرد", "وكيل الردود", "الوكيل بيرد", "وكيل بيرد", "reply agent")
+_REPLY_AGENT_WORDS = (
+    "وكيل الرد",
+    "وكيل الردود",
+    "الوكيل بيرد",
+    "وكيل بيرد",
+    "إيجنت العملاء",
+    "ايجنت العملاء",
+    "وكيل العملاء",
+    "reply agent",
+)
 _REPLY_AGENT_ASK = ("عمل", "رد", "نشاط", "اشتغل", "بيعمل", "اخبار", "أخبار", "حاله", "حالة")
 
 

@@ -56,6 +56,7 @@ from app.modules.ai.agents.sales_intelligence.prompts import (  # noqa: F401,E40
 from app.modules.ai.agents.sales_intelligence.response import (
     allowed_numbers_from_facts,
     failure_floor,
+    grounded_floor,
     item_only_numbers,
     note_for_the_model,
     period_dates_from_evidence,
@@ -130,6 +131,12 @@ class AnalysisResult:
     # answer («أعمل مرتجع ازاي؟») that happened to read returns carried an
     # unrequested returns card (live 2026-12-08); the text is the answer.
     show_kpi_cards: bool = True
+    # The facts that may become evidence cards, when the question's shape
+    # decides them (stock ask → the available count, never the price card
+    # beside it). None keeps every fact under the card rules in chat/turns.
+    card_facts: list[dict] | None = None
+    # The shop's currency, so a money card can say ج.م instead of nothing.
+    currency: str = "EGP"
 
 
 class AnalysisRequest(BaseModel):
@@ -460,6 +467,93 @@ async def _book_regen_usage(session, tenant_id, agent_id, result, regen_tokens) 
     )
 
 
+def _card_facts_for(
+    question: str, facts: list[dict], tool_results: list[dict]
+) -> list[dict] | None:
+    """The facts that prove THIS answer, when the read's shape decides them.
+
+    Live 2026-12-08: «القميص الكتان فاضل منه كام؟» carried a price card
+    (450, window 366d) beside the stock answer, and a supplier answer
+    dragged per-order totals behind it. A card is evidence for the answer
+    given, so a stock ask cards the available count only, a supplier ask
+    the purchased total only, a sales ask gross/net only. ``None`` (no
+    shape matched) keeps every fact under the generic card rules.
+    """
+    capabilities = {str(r.get("capability") or "") for r in tool_results if isinstance(r, dict)}
+    q = question or ""
+
+    def only(*metrics: str) -> list[dict]:
+        return [f for f in facts if str(f.get("metric") or "") in metrics]
+
+    if "channels" in capabilities:
+        return []  # connection state is the answer; a count card proves nothing
+    if "product_detail" in capabilities:
+        stock_ask = any(w in q for w in ("فاضل", "متبقي", "باقي", "مخزون", "متاح", "left"))
+        price_ask = any(w in q for w in ("بكام", "سعر", "price"))
+        if stock_ask and not price_ask:
+            # One card with the product's total available — per-variant
+            # facts with different values would read as a contradiction and
+            # the card rules would drop the very number asked for.
+            for result in tool_results:
+                matches = result.get("matches") or [] if isinstance(result, dict) else []
+                if len(matches) == 1 and matches[0].get("available_total") is not None:
+                    return [
+                        {
+                            "metric": "variant_available",
+                            "value": str(matches[0]["available_total"]),
+                            "unit": "count",
+                            "window": "",
+                        }
+                    ]
+            return only("variant_available", "stock_available")
+        if price_ask and not stock_ask:
+            return only("variant_price")
+        return only("variant_available", "variant_price")
+    if "purchases" in capabilities:
+        return only("purchased_total")
+    if "find_customer" in capabilities:
+        return only("customer_total_spent", "customer_order_count")
+    if "reply_agent_oversight" in capabilities:
+        return only(
+            "reply_agent_runs",
+            "reply_agent_failed_runs",
+            "reply_agent_open_escalations",
+            "reply_agent_pending_approvals",
+        )
+    metrics = {str(f.get("metric") or "") for f in facts}
+    if metrics & {"delivered_revenue", "pos_sales_total", "net_revenue", "pos_net_sales"}:
+        keep = ["delivered_revenue", "pos_sales_total", "net_revenue", "pos_net_sales"]
+        if any(w in q for w in ("أوردر", "اوردر", "فاتورة", "عدد", "orders")):
+            keep.append("orders_placed")
+        if any(w in q for w in ("اتحصل", "تحصيل", "collected")):
+            keep.append("collected_revenue")
+        chosen = only(*keep)
+        # The net card: code computes delivered - refund from the measured
+        # components when no net fact rode along (net_revenue is a composite
+        # the compiler will not compute directly).
+        by_metric = {str(f.get("metric") or ""): f for f in facts}
+        if "net_revenue" not in by_metric and {"delivered_revenue", "refund_amount"} <= set(
+            by_metric
+        ):
+            try:
+                net = Decimal(str(by_metric["delivered_revenue"]["value"])) - Decimal(
+                    str(by_metric["refund_amount"]["value"])
+                )
+            except Exception:  # noqa: BLE001 — a card is evidence, never a guess
+                net = None
+            if net is not None and net != Decimal(str(by_metric["delivered_revenue"]["value"])):
+                chosen.append(
+                    {
+                        "metric": "net_revenue",
+                        "value": format(net.normalize(), "f"),
+                        "unit": "money",
+                        "window": by_metric["delivered_revenue"].get("window", ""),
+                    }
+                )
+        return chosen
+    return None
+
+
 async def run_sales_analysis(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -712,6 +806,20 @@ async def run_sales_analysis(
     _min_level = 3 if min_confidence >= 0.8 else (2 if min_confidence >= 0.5 else 1)
     findings = [f for f in findings if _conf_order.get(f.confidence, 0) >= _min_level]
     allowed = allowed_numbers_from_facts(evidence, findings)
+    # The net-after-returns figure code derives from two measured components
+    # (delivered - processed refunds) is a proven number like any fact:
+    # without it the gate refused «صافي 450» over a till that recorded
+    # gross 560 and returns 110 (live 2026-12-08).
+    _by_metric = {str(f.get("metric") or ""): f for f in payloads if isinstance(f, dict)}
+    if {"delivered_revenue", "refund_amount"} <= set(_by_metric):
+        try:
+            _net = Decimal(str(_by_metric["delivered_revenue"]["value"])) - Decimal(
+                str(_by_metric["refund_amount"]["value"])
+            )
+            allowed.add(format(_net.normalize(), "f"))
+            allowed.add(str(_net))
+        except Exception:  # noqa: BLE001 — no derived number on a parse failure
+            pass
     # A figure the carried knowledge itself states (a plan price, a limit)
     # is proven exactly like a tool result; only this turn's chunks count.
     if knowledge_chunks:
@@ -804,13 +912,26 @@ async def run_sales_analysis(
             if rewrite_tokens is not None:
                 await _book_regen_usage(session, tenant_id, agent_id, result, rewrite_tokens)
         if problems and rewritten is None:
-            outcome = Outcome.NO_CLEAR_EXPLANATION if findings else Outcome.INSUFFICIENT_DATA
-            guardrail_reason = "si_response_invalid"
-            answer = plain_words(
-                failure_floor(
-                    guardrail_reason, findings, facts=payloads, currency=merchant_currency
-                )
+            # A rejected draft still answers from the proof in hand when it
+            # can (measured facts / knowledge chunk), as a real answer.
+            grounded = grounded_floor(
+                question,
+                facts=payloads,
+                tool_results=evidence["tool_results"],
+                knowledge_chunks=knowledge_chunks,
+                currency=merchant_currency,
             )
+            if grounded:
+                outcome = Outcome.ANSWERED
+                answer = plain_words(grounded)
+            else:
+                outcome = Outcome.NO_CLEAR_EXPLANATION if findings else Outcome.INSUFFICIENT_DATA
+                guardrail_reason = "si_response_invalid"
+                answer = plain_words(
+                    failure_floor(
+                        guardrail_reason, findings, facts=payloads, currency=merchant_currency
+                    )
+                )
             safe_resp = True
         elif rewritten is not None:
             outcome = Outcome.ANSWERED
@@ -820,16 +941,39 @@ async def run_sales_analysis(
             # numbers are already proven above; only the words are touched here
             answer = plain_words(result.content)
     else:
-        outcome = Outcome.NO_CLEAR_EXPLANATION if findings else Outcome.INSUFFICIENT_DATA
-        # why the owner's message was held decides the floor; why the model then failed (an empty
-        # reply is itself reported as a reason) does not
-        guardrail_reason = (held.reason if note else None) or result.guardrail_reason
-        # The model answered a held message in its own words (the branch above). Reaching here
-        # means it could not: the call failed, came back empty, or its reply was stopped. Only
-        # then is the owner shown the plain floor, never "no clear result, we need more time".
-        answer = plain_words(
-            failure_floor(guardrail_reason, findings, facts=payloads, currency=merchant_currency)
+        # The runner already retried once on another alias. When the server
+        # holds the proof (measured facts, the routed read, the knowledge
+        # chunk), the owner gets that answer — not a failure notice with
+        # numbers under it (reliability round 2). A held message keeps its
+        # own floor: the grounded answer must never answer what was held.
+        grounded = (
+            None
+            if note
+            else grounded_floor(
+                question,
+                facts=payloads,
+                tool_results=evidence["tool_results"],
+                knowledge_chunks=knowledge_chunks,
+                currency=merchant_currency,
+            )
         )
+        if grounded:
+            outcome = Outcome.ANSWERED
+            answer = plain_words(grounded)
+        else:
+            outcome = Outcome.NO_CLEAR_EXPLANATION if findings else Outcome.INSUFFICIENT_DATA
+            # why the owner's message was held decides the floor; why the model
+            # then failed (an empty reply is itself reported as a reason) does not
+            guardrail_reason = (held.reason if note else None) or result.guardrail_reason
+            # The model answered a held message in its own words (the branch
+            # above). Reaching here means it could not: the call failed, came
+            # back empty, or its reply was stopped. Only then is the owner
+            # shown the plain floor, never "no clear result, we need more time".
+            answer = plain_words(
+                failure_floor(
+                    guardrail_reason, findings, facts=payloads, currency=merchant_currency
+                )
+            )
 
     _t_span = _note_span(_t_span, "number_gate")
     saved_evidence_id = None
@@ -889,6 +1033,8 @@ async def run_sales_analysis(
         agent_version=agent_ver,
         prompt_version=str(agent_ver),
         show_kpi_cards=not knowledge_chunks or _figures_asked,
+        card_facts=_card_facts_for(question, payloads, evidence["tool_results"]),
+        currency=merchant_currency,
     )
 
 
