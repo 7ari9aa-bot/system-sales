@@ -10,6 +10,7 @@ import {
   ORB_BOX,
   STAGE_PALETTE,
   STAGE_TINT,
+  stageAccent,
   stageBands,
   stageEnergy,
 } from "./VoiceStage";
@@ -84,6 +85,20 @@ describe("اللوحة والمكان", () => {
 
   it("الكرة تحت النص شوية مش في النص بالحرف", () => {
     expect(Number.parseFloat(ORB_BOX.centerY)).toBeGreaterThan(50);
+  });
+});
+
+describe("stageAccent", () => {
+  it("بيمرّر ثلاثي RGB سليم وبيقصّ برّه المدى", () => {
+    expect(stageAccent([79, 185, 170])).toEqual([79, 185, 170]);
+    expect(stageAccent([300, -5, 12])).toEqual([255, 0, 12]);
+  });
+
+  it("أي حاجة مش ثلاثي أرقام معناها مفيش تظليل", () => {
+    expect(stageAccent(null)).toBeNull();
+    expect(stageAccent(undefined)).toBeNull();
+    expect(stageAccent([1, 2])).toBeNull();
+    expect(stageAccent("teal")).toBeNull();
   });
 });
 
