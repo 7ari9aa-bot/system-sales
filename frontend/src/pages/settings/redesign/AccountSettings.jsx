@@ -388,7 +388,7 @@ export function AccountSettings() {
         <SectionRail title="بياناتي" desc="اسمك وبيانات التواصل ولغة التطبيق.">
         <div className="flex flex-col gap-3 px-4 pb-3 pt-3 sm:flex-row sm:items-center">
           <AccountAvatar user={user} size="lg" />
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 w-[min(420px,100%)]">
             {/* Identity leads with the brand (accountPrimaryName, PR #174) —
                 the same name as the sidebar pill. The person's own name is
                 the secondary line (and stays editable in the field below);
@@ -511,7 +511,7 @@ export function AccountSettings() {
             data-testid="rd-account-language"
             value={lang}
             onChange={(event) => setLang(event.target.value)}
-            className="rounded-lg border border-border bg-surface px-3 py-1.5 text-[13px]"
+            className="h-[38px] rounded-lg border border-border bg-background px-3 text-[13px]"
           >
             <option value="ar">{t("appearance.language.ar")}</option>
             <option value="en">{t("appearance.language.en")}</option>
@@ -650,7 +650,7 @@ export function AccountSettings() {
               onChange={(event) => void lock.saveKey("team.session_timeout_minutes", Number(event.target.value)).catch(() => {})}
               // The failure is rendered below from lock.error — the catch only
               // keeps the rejected promise from going unhandled.
-              className="rounded-lg border border-border bg-surface px-3 py-1.5 text-[13px]"
+              className="h-[38px] rounded-lg border border-border bg-background px-3 text-[13px]"
             >
               {SCREEN_LOCK_OPTIONS.map((opt) => (
                 <option key={opt.minutes} value={String(opt.minutes)}>
@@ -787,11 +787,11 @@ export function CustomerPrivacySummary() {
   }
   return (
     <div data-testid="rd-customer-privacy">
-      <div className="flex items-center justify-between border-b border-border px-4 py-2 min-h-[46px]">
+      <div className="grid items-center gap-x-6 border-b border-border px-4 py-2 min-h-[46px] sm:grid-cols-[minmax(180px,300px)_auto] sm:justify-start">
         <span className="text-[14px] font-medium">موافقات مسجلة</span>
         <span className="text-[13px] text-muted-foreground">{state.consents}</span>
       </div>
-      <div className="flex items-center justify-between px-4 py-2 min-h-[46px]">
+      <div className="grid items-center gap-x-6 px-4 py-2 min-h-[46px] sm:grid-cols-[minmax(180px,300px)_auto] sm:justify-start">
         <span className="text-[14px] font-medium">طلبات بيانات لسه شغالة</span>
         <span className="text-[13px] text-muted-foreground">{state.pending}</span>
       </div>

@@ -100,7 +100,7 @@ function profileToDraft(profile) {
   return draft;
 }
 
-export default function EtaIdentityPanel() {
+export default function EtaIdentityPanel({ plain = false } = {}) {
   const t = useT();
   const [loading, setLoading] = React.useState(true);
   const [loadError, setLoadError] = React.useState("");
@@ -182,7 +182,7 @@ export default function EtaIdentityPanel() {
 
   return (
     <div className="space-y-3">
-      <SettingCard title={t("settings.einvoice.identity.title")} desc={t("settings.einvoice.identity.desc")}>
+      <SettingCard plain={plain} title={t("settings.einvoice.identity.title")} desc={t("settings.einvoice.identity.desc")}>
         {missingList.length > 0 && (
           <div className="mb-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -250,6 +250,7 @@ export default function EtaIdentityPanel() {
         </p>
       ) : (
         <SettingCard
+          plain={plain}
           title={t("settings.einvoice.identity.divergenceTitle")}
           desc={t("settings.einvoice.identity.divergenceBody")}
         >

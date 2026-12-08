@@ -122,7 +122,7 @@ export function ActivitySettings() {
           ) : (
             <ul className="divide-y divide-border">
               {rows.map((row) => (
-                <li key={row.id || `${row.key}-${row.created_at}`} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-0.5 px-4 py-2 min-h-[46px]">
+                <li key={row.id || `${row.key}-${row.created_at}`} className="grid items-baseline gap-x-6 gap-y-0.5 px-4 py-2 min-h-[46px] sm:grid-cols-[minmax(0,640px)_auto] sm:justify-start">
                   <p className="text-[13.5px] leading-6">
                     {activitySentence(row, labels[row.key])}
                   </p>

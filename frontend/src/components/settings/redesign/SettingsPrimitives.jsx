@@ -15,9 +15,9 @@ import React from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export function SectionRail({ title, desc, id, children, bare = false, className }) {
+export function SectionRail({ title, desc, id, children, bare = false, className, testId }) {
   return (
-    <section id={id} className={cn("rs-section-rail scroll-mt-24", className)}>
+    <section id={id} data-testid={testId} className={cn("rs-section-rail scroll-mt-24", className)}>
       <div className="rs-section-rail-head">
         {title ? <h2 className="rs-section-rail-title leading-6 scroll-mt-24">{title}</h2> : null}
         {desc ? <p className="rs-section-rail-desc">{desc}</p> : null}
@@ -31,10 +31,10 @@ export function SectionRail({ title, desc, id, children, bare = false, className
   );
 }
 
-export function FoldedSection({ title, desc, id, defaultOpen = false, children, bare = false }) {
+export function FoldedSection({ title, desc, id, defaultOpen = false, children, bare = false, testId }) {
   const [open, setOpen] = React.useState(defaultOpen);
   return (
-    <section id={id} className="rs-section-rail scroll-mt-24">
+    <section id={id} data-testid={testId} className="rs-section-rail scroll-mt-24">
       <div className="rs-section-rail-head">
         <button
           type="button"
@@ -68,13 +68,13 @@ export function PairedFields({ children, className }) {
   return <div className={cn("rs-paired-fields", className)}>{children}</div>;
 }
 
-export function LabeledField({ label, hint, htmlFor, children }) {
+export function LabeledField({ label, hint, htmlFor, children, className }) {
   return (
-    <label htmlFor={htmlFor} className="rs-labeled-field">
-      <span className="rs-labeled-field-label">{label}</span>
+    <div className={cn("rs-labeled-field", className)}>
+      <label htmlFor={htmlFor} className="rs-labeled-field-label">{label}</label>
       {children}
       {hint ? <span className="rs-labeled-field-hint">{hint}</span> : null}
-    </label>
+    </div>
   );
 }
 

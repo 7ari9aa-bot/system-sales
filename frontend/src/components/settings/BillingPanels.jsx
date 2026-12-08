@@ -49,10 +49,10 @@ function useJson(path) {
   return state;
 }
 
-function Frame({ title, desc, state, children, testId }) {
+function Frame({ title, desc, state, children, testId, plain }) {
   const t = useT();
   return (
-    <SettingCard title={title} desc={desc}>
+    <SettingCard title={plain ? undefined : title} desc={plain ? undefined : desc} plain={plain}>
       {state.loading ? (
         <div className="flex items-center gap-2 py-4 text-[13px] text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" /> {t("settings.data.loading")}
@@ -73,8 +73,8 @@ function Row({ label, value, last = false }) {
     <div
       className={
         last
-          ? "flex items-center justify-between gap-4 py-2.5"
-          : "flex items-center justify-between gap-4 border-b border-border py-2.5"
+          ? "grid items-center gap-x-6 py-2.5 sm:grid-cols-[minmax(180px,300px)_auto] sm:justify-start"
+          : "grid items-center gap-x-6 border-b border-border py-2.5 sm:grid-cols-[minmax(180px,300px)_auto] sm:justify-start"
       }
     >
       <span className="text-[12.5px] text-muted-foreground">{label}</span>
@@ -514,7 +514,7 @@ export function invoiceRow(row, formatDayFn = (iso) => formatDay(iso, "en"), lan
   return pairs.filter(([, value]) => value !== null && value !== undefined && value !== "");
 }
 
-export function InvoicesPanel() {
+export function InvoicesPanel({ plain = false } = {}) {
   const t = useT();
   const { lang } = useI18n();
   const state = useJson("/billing/invoices");
@@ -526,6 +526,7 @@ export function InvoicesPanel() {
       desc={t("settings.billing.invoices.desc")}
       state={state}
       testId="invoices-panel"
+      plain={plain}
     >
       {rows.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">{t("settings.billing.invoices.empty")}</p>

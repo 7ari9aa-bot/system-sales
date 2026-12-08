@@ -1,0 +1,77 @@
+/**
+ * Settings v2 fidelity guards (HAMED live verdict on PR #184, 2026-12-08).
+ *
+ * The first v2 build passed 5303 tests while production did not match the
+ * approved prototype: warm beige sidebar/inputs, a giant search bar, a
+ * double section rail, and receipt cards squeezed to 163px. Those tests
+ * asserted token strings and class names, never rendered geometry or
+ * colours. These guards pin the root causes; e2e/settings-fidelity.spec.js
+ * measures the rendered pages at real viewport widths.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, test } from "vitest";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const read = (rel) => fs.readFileSync(path.join(here, rel), "utf-8");
+
+describe("settings fidelity root-cause guards", () => {
+  test("settings theme is neutral including sidebar and inputs, not warm dashboard", () => {
+    const tokens = read("../ui/tokens.css");
+    expect(tokens).toContain(":root:has([data-settings-ui])");
+    expect(tokens).toMatch(/--sidebar-background:\s*240 5% 96%/);
+    expect(tokens).toMatch(/--background:\s*0 0% 100%/);
+    expect(tokens).toMatch(/--surface:\s*240 5% 95%/);
+    const layout = read("SettingsRedesignLayout.jsx");
+    expect(layout).not.toContain("data-dashboard-theme-scope");
+  });
+
+  test("search is compact, never a full-width bar", () => {
+    const css = read("redesign.css");
+    expect(css).toMatch(/\.rs-search-shell\s*\{[^}]*width:\s*min\(420px, 100%\)/);
+    const layout = read("SettingsRedesignLayout.jsx");
+    expect(layout).toContain("rs-search-shell");
+    expect(layout).not.toMatch(/min-w-0 flex-1">\s*<SettingsSearch/);
+  });
+
+  test("one rail system: no second page-nav rail in front of section rails", () => {
+    const v2 = read("../../../pages/settings/redesign/V2Sections.jsx");
+    expect(v2).not.toContain("v2-rail");
+    expect(v2).not.toContain("v2-layout");
+    const agent = read("../../../pages/settings/AgentSettings.jsx");
+    expect(agent).not.toContain("agent-section-rail");
+    expect(agent).not.toContain("lg:grid-cols-[150px_minmax(0,1fr)]");
+  });
+
+  test("receipt options never squeeze into viewport-based columns", () => {
+    const css = read("redesign.css");
+    expect(css).toMatch(/\.rs-receipt-groups\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
+    expect(css).not.toMatch(/rs-receipt-groups[^}]*repeat\(2/);
+  });
+
+  test("rows put the control in the adjacent bounded column", () => {
+    const rows = read("../../../pages/settings/redesign/RedesignRows.jsx");
+    expect(rows).toContain("sm:grid-cols-[minmax(180px,300px)_minmax(0,420px)]");
+    const shell = read("../SettingsShell.jsx");
+    expect(shell).toContain("sm:grid-cols-[minmax(180px,300px)_minmax(0,420px)]");
+  });
+
+  test("brand colour is a colour picker, not a raw hex text row", () => {
+    const shop = read("../../../pages/settings/redesign/ShopSettings.jsx");
+    expect(shop).toContain('id="shop-brand-color"');
+    expect(shop).toContain('type="color"');
+    expect(shop).toContain("PairedFields");
+  });
+
+  test("channels, notifications and agent sections use the rail system", () => {
+    for (const rel of [
+      "../../../pages/settings/redesign/ChannelsSettings.jsx",
+      "../../../pages/settings/redesign/NotificationsSettings.jsx",
+      "../agents/AgentSection.jsx",
+    ]) {
+      const source = read(rel);
+      expect(source, rel).toMatch(/SectionRail|rs-section-rail/);
+    }
+  });
+});

@@ -322,7 +322,7 @@ export function StaffSettings() {
       ]}>
       <SavedLine saved={s.saved} error={s.error} />
 
-      <DenseGroup title="الموظفون" id="staff-list">
+      <DenseGroup title="الموظفون" desc="فريق المحل وأدوارهم وحالة كل واحد." id="staff-list">
         {membersLoading ? (
           <p className="px-4 py-2 text-[13px] text-muted-foreground">جارٍ تحميل الموظفين…</p>
         ) : cashiers.length === 0 ? (
@@ -333,7 +333,7 @@ export function StaffSettings() {
               key={m.id}
               className="flex items-center gap-x-4 border-b border-border px-4 py-2 last:border-b-0 min-h-[48px]"
             >
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 w-[min(420px,100%)]">
                 <p className="text-[14px] font-medium leading-5">{m.full_name || m.email}</p>
                 <p className="mt-0.5 text-[12.5px] text-muted-foreground">{m.email}</p>
               </div>
@@ -373,13 +373,13 @@ export function StaffSettings() {
             placeholder="بريد الموظف الجديد (كاشير)"
             inputMode="email"
             dir="ltr"
-            className="h-10 min-w-[140px] flex-1 rounded-lg border border-border bg-background px-3 text-[14px]"
+            className="h-[38px] w-[min(340px,100%)] min-w-[140px] rounded-lg border border-border bg-background px-3 text-[14px]"
           />
           <select
             aria-label="دور الموظف الجديد"
             value={effectiveInviteRole}
             onChange={(e) => setInviteRole(e.target.value)}
-            className="h-10 shrink-0 rounded-lg border border-border bg-background px-2 text-[13px]"
+            className="h-[38px] shrink-0 rounded-lg border border-border bg-background px-2 text-[13px]"
           >
             {INVITABLE_ROLES.map((r) => (
               <option key={r} value={r}>{ROLE_LABELS[r]}</option>
@@ -390,7 +390,7 @@ export function StaffSettings() {
             id="staff-invite"
             onClick={() => void invite()}
             disabled={inviting || !inviteEmail.trim() || !tenantId}
-            className="h-10 rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"
+            className="h-[38px] rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"
           >
             إرسال الدعوة
           </button>
@@ -416,7 +416,7 @@ export function StaffSettings() {
             <p className="px-4 pt-3 text-[13px] font-semibold text-muted-foreground">دعوات لسه ما اتقبلتش</p>
             {pendingInvitations.map((inv) => (
               <div key={inv.id} className="flex items-center gap-x-4 px-4 py-2 min-h-[46px]">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 w-[min(420px,100%)]">
                   <p className="truncate text-[14px] font-medium leading-5">{inv.email}</p>
                   <p className="mt-0.5 text-[12.5px] text-muted-foreground">{ROLE_LABELS[inv.role_code] || inv.role_code} — مستنية القبول</p>
                 </div>
@@ -440,7 +440,7 @@ export function StaffSettings() {
         ) : null}
       </DenseGroup>
 
-      <DenseGroup title="الرقم السري للمالك" id="staff-pin-section">
+      <DenseGroup title="الرقم السري للمالك" desc="رقم اعتماد العمليات الحساسة عند الكاشير." id="staff-pin-section">
         <DenseRow
           label="الرقم السري للمالك"
           helper={
@@ -481,7 +481,7 @@ export function StaffSettings() {
         />
       ) : null}
 
-      <DenseGroup title="ماذا يستطيع الكاشير أن يفعل؟" id="staff-permissions">
+      <DenseGroup title="ماذا يستطيع الكاشير أن يفعل؟" desc="صلاحيات الكاشير في الخصم والبيع والمرتجع." id="staff-permissions">
         <p className="border-b border-border px-4 py-2 text-[12.5px] text-muted-foreground">
           الكاشير يستطيع البيع وتحصيل الفلوس دائماً. اختر ما يستطيع فعله أيضاً.
         </p>
@@ -523,7 +523,7 @@ export function StaffSettings() {
         />
       </DenseGroup>
 
-      <DenseGroup title="إغلاق الوردية والنقدية">
+      <DenseGroup title="إغلاق الوردية والنقدية" desc="حدود النقدية واعتماد فروق الوردية.">
         <RowToggle
           label="سبب الفرق مطلوب عند إغلاق الوردية"
           controlId="staff-variance-reason"
@@ -553,7 +553,7 @@ export function StaffSettings() {
         />
       </DenseGroup>
 
-      <DenseGroup title="سياسة الفريق والورديات" id="staff-policy">
+      <DenseGroup title="سياسة الفريق والورديات" desc="قواعد الفريق والورديات اللي الوكيل بيجاوب منها." id="staff-policy">
         <RegistryRows fields={STAFF_POLICY} store={s} />
       </DenseGroup>
       </V2Layout>

@@ -175,7 +175,7 @@ export function ReceiptsView({ summary, receipts, total, group, onGroup, t }) {
   );
 }
 
-export default function EtaReceiptsPanel() {
+export default function EtaReceiptsPanel({ plain = false } = {}) {
   const t = useT();
   const [group, setGroup] = React.useState("");
   const [summary, setSummary] = React.useState(null);
@@ -205,7 +205,7 @@ export default function EtaReceiptsPanel() {
   const loading = receipts === null && !error;
 
   return (
-    <SettingCard title={t("settings.einvoice.receipts.title")} desc={t("settings.einvoice.receipts.desc")}>
+    <SettingCard plain={plain} title={t("settings.einvoice.receipts.title")} desc={t("settings.einvoice.receipts.desc")}>
       {loading ? (
         <div className="flex items-center gap-2 py-4 text-[13px] text-muted-foreground" role="status">
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{" "}

@@ -288,9 +288,9 @@ export function ReceiptSettings() {
       ]}>
       <SavedLine saved={s.saved} error={s.error} />
 
-      <div data-testid="receipt-page-grid" className="grid items-start gap-5 pb-24 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div data-testid="receipt-page-grid" className="grid items-start gap-5 pb-24 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="rs-receipt-groups">
-          <DenseGroup title="ماذا يظهر في الفاتورة؟" id="receipt-content-section">
+          <DenseGroup title="ماذا يظهر في الفاتورة؟" desc="البيانات والنصوص اللي بتطبع على الفاتورة." id="receipt-content-section">
             <DrillRow
               label="اسم المحل في الفاتورة"
               helper="بيتعدّل من صفحة المحل."
@@ -349,7 +349,7 @@ export function ReceiptSettings() {
             />
           </DenseGroup>
 
-          <DenseGroup title="الضريبة في الفاتورة" id="receipt-tax-section">
+          <DenseGroup title="الضريبة في الفاتورة" desc="إظهار الضريبة ونسبتها في الفاتورة." id="receipt-tax-section">
             <RowToggle
               label="السعر المعروض شامل الضريبة؟"
               helper="الأفضل «نعم» — السعر اللي العميل شايفه هو اللي هيدفعه، وهنظهر مبلغ الضريبة في الفاتورة تلقائياً."
@@ -377,7 +377,7 @@ export function ReceiptSettings() {
             />
           </DenseGroup>
 
-          <DenseGroup title="طرق الدفع اللي بتقبلها" id="receipt-payments">
+          <DenseGroup title="طرق الدفع اللي بتقبلها" desc="وسائل الدفع المتاحة عند الكاشير." id="receipt-payments">
             {PAYMENT_METHODS.map((m) => (
               <RowToggle
                 key={m.value}
@@ -435,7 +435,7 @@ export function ReceiptSettings() {
           </DenseGroup>
 
           {dirtyCount > 0 ? (
-            <div className="sticky bottom-3 flex flex-wrap min-[1440px]:col-span-2 items-center gap-2 rounded-xl bg-neutral-900 px-4 py-2.5 text-white shadow-lg">
+            <div className="sticky bottom-3 flex flex-wrap items-center gap-2 rounded-xl bg-neutral-900 px-4 py-2.5 text-white shadow-lg">
               <span className="text-[13.5px] font-semibold">عندك تغييرات في الفاتورة والضريبة لم تُحفظ.</span>
               <span className="flex-1" />
               <button
@@ -457,7 +457,7 @@ export function ReceiptSettings() {
           ) : null}
         </div>
 
-        <div className="lg:sticky lg:top-[124px]">
+        <div className="min-w-0 xl:sticky xl:top-6">
           <p className="mb-2 text-[13px] font-semibold text-muted-foreground">معاينة حية — الفاتورة هتتطبع كده</p>
           <ReceiptPreview values={s.values} currency={currency} shopName={shopName} />
         </div>

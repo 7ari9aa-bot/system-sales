@@ -158,7 +158,7 @@ export function SettingsRedesignLayoutBody() {
   }
 
   return (
-    <div data-dashboard-theme-scope data-settings-ui className="min-h-screen" style={{ background: "var(--st-bg, #f6f6f7)" }}>
+    <div data-settings-ui className="min-h-screen" style={{ background: "var(--st-bg, #f6f6f7)" }}>
       {open && (
         <div className="fixed inset-0 z-30 bg-foreground/20 backdrop-blur-sm lg:hidden" onClick={() => setOpen(false)} />
       )}
@@ -182,7 +182,7 @@ export function SettingsRedesignLayoutBody() {
               <Menu className="h-5 w-5" />
             </button>
             {/* No page title here: the page owns the one visible h1. */}
-            <div className="min-w-0 flex-1">
+            <div className="rs-search-shell min-w-0">
               <SettingsSearch />
             </div>
             <ScopeBadge scope={scopeForPath(pathname)} />

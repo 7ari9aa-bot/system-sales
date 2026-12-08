@@ -120,7 +120,7 @@ export function AdvancedBillingSettings() {
                 <div
                   key={row.label}
                   data-testid={index === rows.length - 4 ? "rd-billing-renewal" : undefined}
-                  className="flex items-center justify-between gap-3 border-t border-border py-2 min-h-[46px]"
+                  className="grid items-center gap-x-6 border-t border-border py-2 min-h-[46px] sm:grid-cols-[minmax(180px,300px)_auto] sm:justify-start"
                 >
                   <span className="text-[14px] font-medium">{row.label}</span>
                   <span className="text-[13px] text-muted-foreground">{row.value}</span>
@@ -148,7 +148,7 @@ export function AdvancedBillingSettings() {
       </FoldedSection>
 
       <SectionRail title="السنة المالية" desc="الشهر اللي بتبدأ فيه سنتك المالية في التقارير السنوية.">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2 min-h-[46px]">
+        <div className="grid items-center gap-x-6 gap-y-1 px-4 py-2 min-h-[46px] sm:grid-cols-[minmax(180px,300px)_minmax(0,420px)] sm:justify-start">
           <label htmlFor="rd-fiscal-month" className="text-[14px] font-medium">بداية السنة المالية</label>
           <select
             id="rd-fiscal-month"
@@ -168,7 +168,7 @@ export function AdvancedBillingSettings() {
 
       <SectionRail title={t("rd.billing.invoices.title")} desc="فواتير اشتراكك السابقة.">
         <div data-testid="rd-billing-invoices" className="px-4 py-2">
-          <InvoicesPanel />
+          <InvoicesPanel plain />
         </div>
       </SectionRail>
 

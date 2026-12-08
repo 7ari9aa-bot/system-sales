@@ -271,13 +271,19 @@ export default function UnifiedSettings() {
       )}
 
       {/* Change-request approval: sensitive changes wait here. */}
-      <SectionRail title={isAr ? "طلبات التغيير" : "Change requests"} desc={isAr ? "التغييرات الحساسة بتتنفذ بعد اعتمادها هنا." : "Sensitive changes apply after approval here."} bare>
-      <ChangeRequestList
-        changeRequests={s.changeRequests}
-        onApprove={(id) => s.approveChangeRequest(id)}
-        onReject={(id) => s.rejectChangeRequest(id)}
-        isAr={isAr}
-      />
+      <SectionRail title={isAr ? "طلبات التغيير" : "Change requests"} desc={isAr ? "التغييرات الحساسة بتتنفذ بعد اعتمادها هنا." : "Sensitive changes apply after approval here."}>
+      {(s.changeRequests?.length ?? 0) === 0 ? (
+        <p className="px-4 py-3 text-[13px] text-muted-foreground">{isAr ? "مفيش طلبات تغيير مستنية اعتماد دلوقتي." : "No change requests are waiting for approval."}</p>
+      ) : (
+        <div className="px-4 py-3">
+          <ChangeRequestList
+            changeRequests={s.changeRequests}
+            onApprove={(id) => s.approveChangeRequest(id)}
+            onReject={(id) => s.rejectChangeRequest(id)}
+            isAr={isAr}
+          />
+        </div>
+      )}
       </SectionRail>
 
       {domains.map((dom, index) => {

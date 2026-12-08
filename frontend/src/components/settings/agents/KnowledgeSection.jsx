@@ -8,7 +8,7 @@ import React from "react";
 import { Link } from "react-router-dom";
 import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
-import { Field } from "./AgentSection";
+import { AgentRailSection, Field } from "./AgentSection";
 
 export default function KnowledgeSection() {
   const t = useT();
@@ -57,15 +57,7 @@ export default function KnowledgeSection() {
   }
 
   return (
-    <section
-      id="agent-knowledge"
-      data-testid="agent-knowledge"
-      className="scroll-mt-24 rounded-xl border border-border bg-card p-4 shadow-sm sm:p-5"
-    >
-      <h2 className="text-[15px] font-semibold">{t("agentSettings.sections.knowledge")}</h2>
-      <p className="mt-0.5 text-[12.5px] leading-6 text-muted-foreground">
-        {t("agentSettings.knowledge.desc")}
-      </p>
+    <AgentRailSection id="agent-knowledge" testId="agent-knowledge" title={t("agentSettings.sections.knowledge")} desc={t("agentSettings.knowledge.desc")}>
       <p className="mt-2 rounded-lg bg-surface px-3 py-2 text-[12.5px] leading-6 text-muted-foreground">
         {t("agentSettings.knowledge.liveNote")}
       </p>
@@ -142,6 +134,6 @@ export default function KnowledgeSection() {
           ) : null}
         </div>
       </div>
-    </section>
+    </AgentRailSection>
   );
 }

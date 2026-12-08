@@ -26,21 +26,15 @@
   grid-template-columns: minmax(0, 1fr);
 }
 .rs-page-groups > .rs-page-message, .rs-settings-columns > .rs-page-message { grid-column: 1 / -1; }
-/* v2: no multi-column groups — rail+card is the one system. */
-/* Receipt form groups sit beside a live preview, so they pair up later. */
-.rs-receipt-groups { display: grid; align-items: start; gap: 16px 20px; }
-@media (min-width: 1440px) {
-  .rs-receipt-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-/* Text/select controls fill a sensible share of their row instead of floating
-   as a small box opposite the label; full width when the row wraps (mobile). */
-.rs-dense-control-wide, .rs-setting-control-wide { width: 100%; }
-@media (min-width: 480px) {
-  .rs-dense-control-wide { width: min(340px, 52%); flex: none; }
-}
-@media (min-width: 640px) {
-  .rs-setting-control-wide { width: min(420px, 46%); flex: none; }
-}
+/* v2 fidelity: no multi-column groups — rail+card is the one system.
+   Receipt options are ONE stack beside the sticky preview. The old
+   viewport-based two-column receipt grid ignored the sidebar, page rail,
+   section rail and preview already consuming width, squeezing cards to
+   163px and wrapping Arabic word-by-word at 1920px (HAMED screenshot). */
+.rs-receipt-groups { display: grid; align-items: start; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+/* Controls live in the adjacent grid column (see DenseRow/SettingRow);
+   they fill that bounded column, never stretch across the card. */
+.rs-dense-control-wide, .rs-setting-control-wide { width: 100%; min-width: 0; }
 
 /* ===== Dense rows ===== */
 .rs-group-wrap { margin-bottom: 16px; }
@@ -130,6 +124,7 @@
 .rs-savebar .rs-btn-primary { background: var(--st-accent, #0b7a68); border-color: var(--st-accent, #0b7a68); color: #fff; }
 
 /* ===== Search (top of settings, every screen) ===== */
+.rs-search-shell { width: min(420px, 100%); flex: 0 1 420px; }
 .rs-search-wrap { position: relative; width: 100%; margin: 8px 0 2px; }
 .rs-search-icon {
   position: absolute; inset-inline-start: 12px; top: 50%; transform: translateY(-50%);
@@ -142,7 +137,8 @@
 }
 .rs-search-input::placeholder { color: var(--st-text-muted, #84938c); }
 .rs-search-results {
-  position: absolute; top: calc(100% + 6px); inset-inline: 0; z-index: 40;
+  position: absolute; top: calc(100% + 6px); inset-inline-start: 0;
+  width: min(520px, calc(100vw - 32px)); z-index: 40;
   background: var(--st-surface, #fff); border: 1px solid var(--st-border, #dde4e0);
   border-radius: 12px; box-shadow: 0 10px 30px rgba(24,36,32,.14); overflow: hidden;
 }
@@ -236,17 +232,13 @@
 .rs-adv-item svg { width: 20px; height: 20px; flex: none; }
 
 /* ===== Voice-circle safe area =====
-   The idle circle's default corner is bottom-right (bottom-24 end-5);
-   settings content is RTL, so titles/labels start at that same right
-   edge and the circle covered them. Reserve the gutter it sits in:
-   inline-start padding (the right in RTL) on desktop. On mobile the
-   gutter would eat the form, so instead the page gets bottom padding —
-   scrolling always reveals what the circle covers. A position the owner
-   dragged to is theirs and is not moved. */
+   Fidelity fix: the old 84px inline-start gutter shifted the whole main
+   column 30px away from the header column and compressed every page —
+   the prototype has no such gutter. Bottom padding keeps the last
+   controls scrollable clear of the idle circle (bottom-24 end-5) and the
+   sticky save bar; at wide widths the centred 1180px column already
+   leaves the circle's corner clear. A dragged position is the owner's. */
 .rs-settings-main { padding-bottom: 128px; }
-@media (min-width: 1024px) {
-  .rs-settings-main { padding-inline-start: 84px; padding-bottom: 96px; }
-}
 
 /* ===== Page skeleton (transition shape = dense-row shape) ===== */
 .rs-skeleton {
@@ -286,13 +278,13 @@
   display: grid; align-items: start; gap: 8px 20px;
   grid-template-columns: 150px minmax(0, 1fr);
 }
-.rs-section-rail-head { min-width: 0; padding-top: 4px; }
+.rs-section-rail-head { min-width: 0; padding-top: 2px; padding-inline-end: 2px; }
 .rs-section-rail-title {
-  font-size: 14px; font-weight: 700; line-height: 1.5; margin: 0;
+  font-size: 14px; font-weight: 700; line-height: 1.65; margin: 0; padding-inline-end: 2px;
   color: var(--st-text, #182420); scroll-margin-top: 24px;
 }
 .rs-section-rail-desc {
-  font-size: 12.5px; line-height: 1.6; margin: 2px 0 0;
+  font-size: 12.5px; line-height: 1.55; margin: 2px 0 0; padding-inline-end: 2px;
   color: var(--st-text-muted, #5b6a64);
 }
 .rs-section-card {
@@ -313,6 +305,13 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .rs-labeled-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.rs-labeled-field input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+.rs-labeled-field select, .rs-labeled-field textarea {
+  min-height: 38px; width: 100%; min-width: 0; border: 1px solid var(--st-border, #e3e3e6);
+  border-radius: 8px; background: var(--st-surface, #fff); padding-inline: 12px;
+  font-size: 14px; color: var(--st-text, #18181b);
+}
+.rs-labeled-field textarea { padding-block: 8px; }
 .rs-labeled-field-label { font-size: 13px; font-weight: 600; }
 .rs-labeled-field-hint { font-size: 12px; color: var(--st-text-muted, #5b6a64); }
 .rs-empty-state { padding: 28px 16px; text-align: center; }
@@ -323,3 +322,9 @@
   .rs-paired-fields { grid-template-columns: minmax(0, 1fr); }
   .rs-row { flex-wrap: wrap; }
 }
+
+/* No card-in-card: a legacy panel card embedded in a rail card flattens. */
+.rs-section-card .settings-card {
+  border: 0; box-shadow: none; border-radius: 0; background: transparent;
+}
+.rs-section-card .settings-card > div { padding-inline: 0; }

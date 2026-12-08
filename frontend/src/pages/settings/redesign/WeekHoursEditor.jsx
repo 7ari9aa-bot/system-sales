@@ -20,7 +20,7 @@ export function WeekHoursEditor({ week, onChange, idPrefix }) {
   };
 
   return (
-    <div>
+    <div className="grid lg:grid-cols-2">
       {WEEK_DAYS.map((d) => (
         <div
           key={d.key}
@@ -44,7 +44,7 @@ export function WeekHoursEditor({ week, onChange, idPrefix }) {
                 aria-label={`${d.ar} — وقت الفتح`}
                 value={week[d.key].open}
                 onChange={(e) => setDay(d.key, { open: e.target.value })}
-                className="rounded-md border border-border bg-background px-1.5 py-1 text-[12.5px]"
+                className="h-[34px] rounded-md border border-border bg-background px-1.5 text-[12.5px]"
               />
               <span className="text-muted-foreground">إلى</span>
               <input
@@ -53,14 +53,14 @@ export function WeekHoursEditor({ week, onChange, idPrefix }) {
                 aria-label={`${d.ar} — وقت الإغلاق`}
                 value={week[d.key].close}
                 onChange={(e) => setDay(d.key, { close: e.target.value })}
-                className="rounded-md border border-border bg-background px-1.5 py-1 text-[12.5px]"
+                className="h-[34px] rounded-md border border-border bg-background px-1.5 text-[12.5px]"
               />
             </>
           )}
         </div>
       ))}
       {firstOpen ? (
-        <div className="px-4 py-2">
+        <div className="px-4 py-2 lg:col-span-2">
           <button
             type="button"
             onClick={copyToAll}

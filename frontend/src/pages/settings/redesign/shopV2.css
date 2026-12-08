@@ -7,31 +7,20 @@
  * ~20px, controls near labels, no card-in-card, mobile no h-scroll.
  */
 .v2-page { padding-bottom: 8px; }
-.v2-layout { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 20px; align-items: start; margin-top: 16px; }
-.v2-rail { position: sticky; top: 96px; display: flex; flex-direction: column; gap: 2px; }
-.v2-rail button { text-align: right; background: none; border: 0; border-radius: 8px; padding: 8px 10px; font-size: 13.5px; color: var(--st-text-muted, #444); cursor: pointer; font-family: inherit; min-height: 38px; }
-.v2-rail button:hover { background: var(--st-surface-muted, #ececee); color: var(--st-text, #111); }
+/* One stack of rail+card sections — no second page-nav rail. */
 .v2-main { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .v2-main > section, .v2-main > div { min-width: 0; }
-/* White bordered cards: DenseGroup already renders one; keep its title inside
-   the card rhythm instead of floating on beige. */
 .v2-page .rs-page-groups { display: flex; flex-direction: column; gap: 20px; }
-.v2-folded { background: var(--st-surface, #fff); border: 1px solid var(--st-border, #e3e3e6); border-radius: 12px; overflow: hidden; scroll-margin-top: 96px; }
-.v2-folded-head { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 10px 16px; background: none; border: 0; cursor: pointer; font-family: inherit; text-align: right; }
-.v2-folded-head:hover { background: var(--st-surface-muted, #fafafa); }
-.v2-folded-title { font-size: 14px; font-weight: 600; color: var(--st-text, #171717); }
-.v2-folded-sub { font-size: 12.5px; color: var(--st-text-muted, #737373); }
-.v2-folded-chev { margin-inline-start: auto; color: #a3a3a3; transition: transform .15s; flex: none; }
-.v2-folded[data-open="true"] .v2-folded-chev { transform: rotate(180deg); }
-.v2-folded-body { border-top: 1px solid var(--st-border, #eee); }
 /* Flatten any embedded legacy card (DepositPolicySettings) — no card-in-card. */
-.v2-folded-body > div > section { border: 0 !important; box-shadow: none !important; border-radius: 0 !important; }
+.rs-section-card > div > section { border: 0 !important; box-shadow: none !important; border-radius: 0 !important; }
 .v2-note { padding: 12px 16px; font-size: 13px; line-height: 1.7; color: var(--st-text-muted, #525252); }
 .v2-empty { padding: 20px 16px; text-align: center; color: var(--st-text-muted, #737373); font-size: 13.5px; }
-.v2-paired { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 12px 16px; padding: 12px 16px; }
-.v2-field label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 4px; }
+.v2-paired { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; padding: 14px 16px; }
+.v2-field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.v2-field input, .v2-field select, .v2-field textarea {
+  min-height: 38px; width: 100%; min-width: 0; border: 1px solid var(--st-border, #e3e3e6);
+  border-radius: 8px; background: var(--st-surface, #fff); padding-inline: 12px; font-size: 14px;
+}
 @media (max-width: 760px) {
-  .v2-layout { grid-template-columns: minmax(0, 1fr); }
-  .v2-rail { position: static; flex-direction: row; overflow-x: auto; padding-bottom: 4px; }
-  .v2-rail button { white-space: nowrap; }
+  .v2-paired { grid-template-columns: minmax(0, 1fr); }
 }

@@ -111,7 +111,7 @@ export default function NotificationSoundPicker({ choices, onChoiceChange }) {
         // to silence — the same guarantee the bell gives.
         const current = toneIdForChannel(channel, choices, library.tones);
         return (
-          <div key={channel} className="mb-3">
+          <div key={channel} className="mb-3 min-w-0">
             <div className="py-2 text-[13px] font-medium">
               {t(`notif.sound.channel.${channel}`)}
             </div>
@@ -144,7 +144,7 @@ export default function NotificationSoundPicker({ choices, onChoiceChange }) {
         );
       })}
       {(tonesByChannel.shared || []).length > 0 && (
-        <div className="mb-3">
+        <div className="mb-3 min-w-0 xl:col-span-3">
           <div className="py-2 text-[13px] font-medium">
             {t("notif.sound.channel.shared")}
             <span className="block text-[12px] font-normal text-muted-foreground">

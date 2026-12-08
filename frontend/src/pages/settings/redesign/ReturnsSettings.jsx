@@ -110,7 +110,7 @@ function PolicyText({ policyKey, label, helper, saveLabel }) {
         disabled={!loaded}
         onChange={(e) => setDraft(e.target.value)}
         rows={2}
-        className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-[14px]"
+        className="mt-2 w-full max-w-[700px] rounded-lg border border-border bg-background px-3 py-2 text-[14px]"
       />
       <div className="mt-2 flex items-center gap-3">
         <button
@@ -267,7 +267,7 @@ export function ReturnsSettings() {
       ]}>
       <SavedLine saved={s.saved} error={s.error} />
 
-      <DenseGroup title="المرتجعات" id="returns-section">
+      <DenseGroup title="المرتجعات" desc="مهلة الاسترجاع والاستبدال وأسبابهم." id="returns-section">
         <RowStepper
           label="المرتجع خلال كم يوم؟"
           helper="بعد المدة دي المرتجع بيترفض في الكاشير. صفر يعني المرتجع في نفس يوم البيع بس."
@@ -335,13 +335,13 @@ export function ReturnsSettings() {
               value={newReason}
               onChange={(e) => setNewReason(e.target.value)}
               placeholder="سبب جديد — مثلاً: خامة غير مناسبة"
-              className="h-10 min-w-[140px] flex-1 rounded-lg border border-border bg-background px-3 text-[14px]"
+              className="h-[38px] w-[min(340px,100%)] min-w-[140px] rounded-lg border border-border bg-background px-3 text-[14px]"
             />
             <button
               type="button"
               onClick={() => void addReason()}
               disabled={!newReason.trim()}
-              className="h-10 rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"
+              className="h-[38px] rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"
             >
               إضافة سبب
             </button>
@@ -361,7 +361,7 @@ export function ReturnsSettings() {
         />
       </DenseGroup>
 
-      <DenseGroup title="الخصومات" id="discount-list">
+      <DenseGroup title="الخصومات" desc="قواعد الخصم اللي بتتطبق في المحل." id="discount-list">
         {rulesLoading ? (
           <p className="px-4 py-2 text-[13px] text-muted-foreground">جارٍ تحميل الخصومات…</p>
         ) : rules.length === 0 ? (
@@ -372,7 +372,7 @@ export function ReturnsSettings() {
               key={r.id}
               className="flex items-center gap-x-4 border-b border-border px-4 py-2 last:border-b-0 min-h-[48px]"
             >
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 w-[min(420px,100%)]">
                 <p className="text-[14px] font-medium leading-5">{r.name}</p>
                 <p className="mt-0.5 text-[12.5px] text-muted-foreground">
                   {r.kind === "percent" ? `خصم ${formatPercent(Number(r.value))} — ` : ""}
@@ -407,9 +407,9 @@ export function ReturnsSettings() {
             value={ruleName}
             onChange={(e) => setRuleName(e.target.value)}
             placeholder="اسم الخصم — مثلاً: خصم العيد"
-            className="h-10 min-w-[140px] flex-1 rounded-lg border border-border bg-background px-3 text-[14px]"
+            className="h-[38px] w-[min(340px,100%)] min-w-[140px] rounded-lg border border-border bg-background px-3 text-[14px]"
           />
-          <label className="flex h-10 items-center overflow-hidden rounded-lg border border-border bg-background text-[13px]" dir="ltr">
+          <label className="flex h-[38px] items-center overflow-hidden rounded-lg border border-border bg-background text-[13px]" dir="ltr">
             <input
               aria-label="نسبة الخصم %"
               type="number"
@@ -429,7 +429,7 @@ export function ReturnsSettings() {
               type="date" lang="ar-EG" dir="ltr"
               value={ruleEnds}
               onChange={(e) => setRuleEnds(e.target.value)}
-              className="h-10 rounded-lg border border-border bg-background px-2 text-[13px]"
+              className="h-[38px] rounded-lg border border-border bg-background px-2 text-[13px]"
             />
           </label>
           {ruleEnds ? (
@@ -442,7 +442,7 @@ export function ReturnsSettings() {
             id="discount-add"
             onClick={() => void addRule()}
             disabled={ruleBusy || !ruleName.trim() || !Number(rulePct)}
-            className="h-10 rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"
+            className="h-[38px] rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"
           >
             إضافة خصم
           </button>
@@ -493,12 +493,12 @@ export function ReturnsSettings() {
       {/* Deposit policy home (audit A2): the real editor, embedded — its
           legacy card is flattened by shopV2.css (no card-in-card). */}
       <FoldedSection id="returns-deposit" title="العربون" sub="مقدم الحجز على الطلبات" lazy>
-        <DepositPolicySettings />
+        <DepositPolicySettings plain />
       </FoldedSection>
 
-      <DenseGroup title="نقاط الولاء" id="loyalty">
+      <DenseGroup title="نقاط الولاء" desc="حالة نقاط الولاء في محلك." id="loyalty">
         <div className="flex items-start gap-3 px-4 py-3">
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 w-[min(420px,100%)]">
             <p className="text-[14px] font-medium leading-5">
               العميل يجمع نقاط مع كل عملية شراء ويبدّلها بخصم
             </p>

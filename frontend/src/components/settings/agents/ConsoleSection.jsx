@@ -11,6 +11,7 @@ import useApprovals from "@/hooks/useApprovals";
 import useUsageSummary from "@/hooks/useUsageSummary";
 import { approvalEntityLabel, approvalPayloadLines, approvalRiskLabel } from "@/lib/approvalPayload";
 import { formatCurrency } from "@/lib/regional";
+import { AgentRailSection } from "./AgentSection";
 import { isDefaultAgentName } from "@/lib/agentSettings";
 
 const KIND_LABEL_KEY = {
@@ -96,15 +97,7 @@ export default function ConsoleSection({ agents, onAgentsChange }) {
     });
 
   return (
-    <section
-      id="agent-console"
-      data-testid="agent-console"
-      className="scroll-mt-24 rounded-xl border border-border bg-card p-4 shadow-sm sm:p-5"
-    >
-      <h2 className="text-[15px] font-semibold">{t("agentSettings.sections.console")}</h2>
-      <p className="mt-0.5 text-[12.5px] leading-6 text-muted-foreground">
-        {t("agentSettings.console.desc")}
-      </p>
+    <AgentRailSection id="agent-console" testId="agent-console" title={t("agentSettings.sections.console")} desc={t("agentSettings.console.desc")}>
 
       {error ? (
         <p role="alert" className="mt-3 rounded-lg bg-destructive/10 px-3 py-2 text-[12.5px] text-destructive">
@@ -115,7 +108,7 @@ export default function ConsoleSection({ agents, onAgentsChange }) {
       <ul className="mt-3 divide-y divide-border">
         {(agents ?? []).map((agent) => (
           <li key={agent.id} className="flex flex-wrap items-center gap-3 py-2.5">
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0 w-[min(420px,100%)]">
               <span className="block truncate text-[13.5px] font-medium">{nameOf(agent)}</span>
               <span className="text-[12px] text-muted-foreground">
                 {agent.is_active ? t("agentSettings.console.active") : t("agentSettings.console.inactive")}
@@ -136,7 +129,7 @@ export default function ConsoleSection({ agents, onAgentsChange }) {
         ))}
         {missing.map((kindDef) => (
           <li key={kindDef.kind} className="flex flex-wrap items-center gap-3 py-2.5">
-            <span className="min-w-0 flex-1 text-[13.5px] font-medium">
+            <span className="min-w-0 w-[min(420px,100%)] text-[13.5px] font-medium">
               {t(KIND_LABEL_KEY[kindDef.kind] ?? "settings.agents.replyAgent")}
             </span>
             <button
@@ -230,6 +223,6 @@ export default function ConsoleSection({ agents, onAgentsChange }) {
           {cost == null ? "—" : formatCurrency(Number(cost), false, "USD")}
         </p>
       )}
-    </section>
+    </AgentRailSection>
   );
 }
