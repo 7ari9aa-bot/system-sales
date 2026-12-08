@@ -280,6 +280,14 @@ def classify_instagram_error(error: Any) -> InstagramFailure:
     if code in _CODES:
         kind, retryable, message = _CODES[code]
         return InstagramFailure(kind, retryable, code, subcode, message)
+    if code is not None and 200 <= code <= 299:
+        # The whole 200-299 family is "permission not granted", not just the
+        # two endpoints of it that were listed.
+        kind, retryable, message = _CODES[200]
+        return InstagramFailure(kind, retryable, code, subcode, message)
+    if code == 80007:
+        kind, retryable, message = _CODES[4]
+        return InstagramFailure(kind, retryable, code, subcode, message)
 
     http = _HTTP_IN_TEXT.search(text)
     status = int(http.group(1)) if http else None

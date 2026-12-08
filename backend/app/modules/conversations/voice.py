@@ -262,6 +262,8 @@ class OpenAITTSProvider:
                 },
             )
             resp.raise_for_status()
+            if not resp.content:
+                raise RuntimeError("TTS provider returned no audio")
             return resp.content, "audio/mpeg"
 
     async def _synthesize_via_gateway(
@@ -296,6 +298,8 @@ class OpenAITTSProvider:
                         continue
                 resp.raise_for_status()
                 audio = base64.b64decode(resp.json()["audio"])
+                if not audio:
+                    raise RuntimeError("gateway speech-model returned no audio")
                 if audio[:4] == b"RIFF":
                     return audio, "audio/wav"
                 return _pcm16_to_wav(audio), "audio/wav"
@@ -469,6 +473,12 @@ class VoiceService:
         """
         if not text or not text.strip():
             raise ValidationError("text must not be empty")
+
+        if tts_provider is None:
+            # §36: try the configured default before giving up, exactly as
+            # transcribe() does for STT. Without this a caller passing no
+            # provider got silence even on a fully configured deployment.
+            tts_provider = get_default_tts_provider()
 
         if tts_provider is None:
             logger.warning(

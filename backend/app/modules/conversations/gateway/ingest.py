@@ -181,6 +181,17 @@ class IngestService:
         # first writer wins, so the victim's real message was then silently
         # dropped as a duplicate.
         scope = f"{idempotency_scope}:{tenant_id}"
+        if message.channel_message_id:
+            # Atomic dedupe: check-then-insert let two concurrent deliveries
+            # of the same message (overlapping Meta batches, live + history)
+            # both pass, and the loser died on the unique constraint —
+            # rolling back its whole webhook batch into a retry poison. The
+            # transaction-scoped advisory lock serialises THIS message only;
+            # the second delivery then sees the first one's key and returns.
+            await session.execute(
+                text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
+                {"k": f"ingest:{scope}:{message.channel_message_id}"},
+            )
         if await cls.already_processed(session, scope, message.channel_message_id):
             return None
 
@@ -256,16 +267,20 @@ class IngestService:
         # has no response payload — it is a pure existence check.
         from app.modules.platform.models import InboundMessageDedupe
 
-        existing_dedupe = (
-            await session.execute(
-                select(InboundMessageDedupe).where(
-                    InboundMessageDedupe.tenant_id == tenant_id,
-                    InboundMessageDedupe.channel_account_id == message.customer_ref,
-                    InboundMessageDedupe.external_message_id == message.channel_message_id,
+        # A message with no provider id has nothing to dedupe on: recording
+        # it wrote NULL into a NOT NULL column and poisoned the whole batch.
+        existing_dedupe = None
+        if message.channel_message_id:
+            existing_dedupe = (
+                await session.execute(
+                    select(InboundMessageDedupe).where(
+                        InboundMessageDedupe.tenant_id == tenant_id,
+                        InboundMessageDedupe.channel_account_id == message.customer_ref,
+                        InboundMessageDedupe.external_message_id == message.channel_message_id,
+                    )
                 )
-            )
-        ).scalar_one_or_none()
-        if existing_dedupe is None:
+            ).scalar_one_or_none()
+        if message.channel_message_id and existing_dedupe is None:
             session.add(
                 InboundMessageDedupe(
                     tenant_id=tenant_id,
@@ -1421,7 +1436,11 @@ class IngestService:
             "sent": ("queued", "sending", "unknown"),
             "delivered": ("queued", "sending", "unknown", "sent"),
             "read": ("queued", "sending", "unknown", "sent", "delivered"),
-            "failed": ("queued", "sending", "unknown"),
+            # WhatsApp accepts, then fails asynchronously (window, payment,
+            # restriction): failed after sent is a real forward step, and
+            # dropping it left the merchant staring at "sent" forever.
+            # Delivered/read still never regress to failed.
+            "failed": ("queued", "sending", "unknown", "sent"),
         }
 
         for receipt in updates:

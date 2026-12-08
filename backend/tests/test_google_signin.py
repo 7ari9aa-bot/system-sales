@@ -166,6 +166,17 @@ def _valid_state(**extra):
     return create_oauth_state_token("google", claims)
 
 
+def _bound_state(client, **extra):
+    """A state bound to this client's browser, as /authorize would leave it.
+
+    Review team 1's binding (kept at integration): the signed state carries
+    a nonce and the browser holds it in the oauth_state_nonce cookie —
+    _valid_state already carries "test-nonce".
+    """
+    client.cookies.set("oauth_state_nonce", "test-nonce")
+    return _valid_state(**extra)
+
+
 def test_callback_passes_google_proof_and_visitor_to_the_service(app_client, monkeypatch):
     _fake_google(monkeypatch, {"email": "New@Shop.com", "email_verified": True, "name": "Nora"})
     seen = {}
@@ -177,7 +188,7 @@ def test_callback_passes_google_proof_and_visitor_to_the_service(app_client, mon
 
     monkeypatch.setattr(AuthService, "login_with_google", staticmethod(fake_login))
     res = app_client.get(
-        "/api/v1/auth/google/callback", params={"code": "c", "state": _valid_state()}
+        "/api/v1/auth/google/callback", params={"code": "c", "state": _bound_state(app_client)}
     )
     assert res.status_code == 302
     # Success carries the one-time google_signed_in=1 proof on the landing
@@ -203,7 +214,7 @@ def test_callback_marker_appends_to_an_existing_query(app_client, monkeypatch):
     monkeypatch.setattr(AuthService, "login_with_google", staticmethod(fake_login))
     res = app_client.get(
         "/api/v1/auth/google/callback",
-        params={"code": "c", "state": _valid_state(return_to="/orders?tab=open")},
+        params={"code": "c", "state": _bound_state(app_client, return_to="/orders?tab=open")},
     )
     assert res.status_code == 302
     assert res.headers["location"] == "/orders?tab=open&google_signed_in=1"
@@ -223,7 +234,7 @@ def test_only_an_explicit_true_counts_as_verified(app_client, monkeypatch, flag)
 
     monkeypatch.setattr(AuthService, "login_with_google", staticmethod(fake_login))
     res = app_client.get(
-        "/api/v1/auth/google/callback", params={"code": "c", "state": _valid_state()}
+        "/api/v1/auth/google/callback", params={"code": "c", "state": _bound_state(app_client)}
     )
     assert seen["email_verified"] is False
     assert res.headers["location"] == "/login?error=google_email_unverified"
@@ -257,7 +268,7 @@ def test_service_refusals_become_a_readable_login_error(
 
     monkeypatch.setattr(AuthService, "login_with_google", staticmethod(fake_login))
     res = app_client.get(
-        "/api/v1/auth/google/callback", params={"code": "c", "state": _valid_state()}
+        "/api/v1/auth/google/callback", params={"code": "c", "state": _bound_state(app_client)}
     )
     assert res.headers["location"] == f"/{page}?error={expected}"
     assert not res.headers.get_list("set-cookie")
@@ -520,9 +531,10 @@ def test_an_unexpected_error_sends_the_person_back_to_login_and_rolls_back(monke
         raise RuntimeError('relation "x" does not exist')
 
     monkeypatch.setattr(AuthService, "login_with_google", staticmethod(broken))
+    client = _client_with(session, monkeypatch)
     with caplog.at_level("ERROR"):
-        res = _client_with(session, monkeypatch).get(
-            "/api/v1/auth/google/callback", params={"code": "c", "state": _valid_state()}
+        res = client.get(
+            "/api/v1/auth/google/callback", params={"code": "c", "state": _bound_state(client)}
         )
     assert res.status_code == 302
     assert res.headers["location"] == "/login?error=google_failed"
@@ -546,8 +558,9 @@ def test_a_failing_google_network_call_is_a_retry_not_a_server_error(monkeypatch
             raise httpx.ConnectTimeout("google is unreachable")
 
     monkeypatch.setattr(google_router.httpx, "AsyncClient", _Down)
-    res = _client_with(_WatchedSession(), monkeypatch).get(
-        "/api/v1/auth/google/callback", params={"code": "c", "state": _valid_state()}
+    client = _client_with(_WatchedSession(), monkeypatch)
+    res = client.get(
+        "/api/v1/auth/google/callback", params={"code": "c", "state": _bound_state(client)}
     )
     assert res.status_code == 302
     assert res.headers["location"] == "/login?error=google_token_exchange"
@@ -562,8 +575,9 @@ def test_the_known_refusals_do_not_roll_back_or_change(monkeypatch):
         raise GoogleMfaRequired("mfa")
 
     monkeypatch.setattr(AuthService, "login_with_google", staticmethod(mfa))
-    res = _client_with(session, monkeypatch).get(
-        "/api/v1/auth/google/callback", params={"code": "c", "state": _valid_state()}
+    client = _client_with(session, monkeypatch)
+    res = client.get(
+        "/api/v1/auth/google/callback", params={"code": "c", "state": _bound_state(client)}
     )
     assert res.headers["location"] == "/login?error=google_mfa_required"
     assert session.rolled_back == 0
@@ -617,9 +631,10 @@ async def test_a_failing_tenant_created_hook_does_not_fail_google_signup(db, mon
             # The state carries the store name (typed on the sign-up page before
             # the Google round trip), so the signup reaches the failing hook
             # instead of being refused up front for a missing store name.
+            state = _valid_state(shop_name="Hook Failure Store")
             res = await client.get(
                 "/api/v1/auth/google/callback",
-                params={"code": "c", "state": _valid_state(shop_name="Hook Failure Store")},
+                params={"code": "c", "state": state},
             )
     # The signup SUCCEEDED despite the dead hook: the owner lands in the
     # app (the state's return_to, /inbox, plus the one-time Google proof),

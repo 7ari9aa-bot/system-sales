@@ -121,7 +121,14 @@ def to_money(value: object, field: str = "amount", quantum: Decimal = MONEY_QUAN
     # than leaking a driver-level error out of the service.
     if not amount.is_finite():
         raise ValueError(f"{field} must be a finite number")
-    return amount.quantize(quantum, rounding=ROUND_HALF_UP)
+    try:
+        return amount.quantize(quantum, rounding=ROUND_HALF_UP)
+    except InvalidOperation as exc:
+        # A huge exponent (``1E+999``) is finite but cannot be quantized at
+        # this scale — and cannot be stored. That is the caller's bad input,
+        # so it leaves as the documented ValueError (a 422), never as a
+        # decimal error escaping into a 500.
+        raise ValueError(f"{field} is too large") from exc
 
 
 def positive_money(value: object, field: str = "amount") -> Decimal:
@@ -152,12 +159,14 @@ def exact_money(value: object, field: str = "amount") -> Decimal:
         raise ValueError(f"{field} must be a valid number") from exc
     if not amount.is_finite():
         raise ValueError(f"{field} must be a finite number")
-    if amount != amount.quantize(MONEY_QUANTUM):
-        raise ValueError(f"{field} must have at most 2 decimal places")
+    # Bounds BEFORE quantize: quantizing ``1E+30`` raises InvalidOperation,
+    # which would escape as a 500 instead of this function's ValueError.
     if amount <= 0:
         raise ValueError(f"{field} must be greater than zero")
     if amount > _MAX_EXACT_AMOUNT:
         raise ValueError(f"{field} is too large")
+    if amount != amount.quantize(MONEY_QUANTUM):
+        raise ValueError(f"{field} must have at most 2 decimal places")
     return amount.quantize(MONEY_QUANTUM)
 
 
@@ -248,7 +257,7 @@ def compute_totals(
         ),
         "tax_total": Decimal("0.00") if tax is None else to_money(tax, "tax_total"),
     }
-    for field in ("discount_total", "shipping_total", "tax_total"):
+    for field in ("subtotal", "discount_total", "shipping_total", "tax_total"):
         if parts[field] < 0:
             raise ValueError(f"{field} must not be negative")
 

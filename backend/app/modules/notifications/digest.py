@@ -28,6 +28,7 @@ from sqlalchemy import (
     String,
     func,
     select,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -155,7 +156,22 @@ class NotificationAggregator:
         end = settings["notifications.quiet_hours_end"]
         if not start or not end:
             return False
-        now_time = datetime.now(UTC).time()
+        # The window is the SHOP's local time. Comparing it to UTC made
+        # quiet hours start/end 2-3 hours off for Egypt/Saudi shops — the
+        # person-level path already resolves the local clock; this fallback
+        # was the one still reading UTC.
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+        zone = (
+            await session.execute(
+                text("SELECT timezone FROM tenants WHERE id = :tenant_id"),
+                {"tenant_id": tenant_id},
+            )
+        ).scalar_one_or_none()
+        try:
+            now_time = datetime.now(ZoneInfo(zone or "UTC")).time().replace(tzinfo=None)
+        except (ZoneInfoNotFoundError, ValueError):
+            now_time = datetime.now(UTC).time()
         from datetime import time as _time
 
         h1, m1 = int(start[:2]), int(start[3:5])
@@ -177,16 +193,31 @@ class NotificationAggregator:
         channels: dict,
     ) -> NotificationDigest:
         """Add a notification to a digest (or create one)."""
+        # Serialise per recipient+key: check-then-insert with no pending
+        # unique constraint created two pending groups under concurrency,
+        # and every later add died on scalar_one_or_none (swallowed by the
+        # best-effort router, so the digest silently stopped growing).
+        await session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
+            {"k": f"digest:{tenant_id}:{user_id}:{dedupe_key}"},
+        )
         existing = (
-            await session.execute(
-                select(NotificationDigest).where(
-                    NotificationDigest.tenant_id == tenant_id,
-                    NotificationDigest.user_id == user_id,
-                    NotificationDigest.dedupe_key == dedupe_key,
-                    NotificationDigest.status == "pending",
+            (
+                await session.execute(
+                    select(NotificationDigest)
+                    .where(
+                        NotificationDigest.tenant_id == tenant_id,
+                        NotificationDigest.user_id == user_id,
+                        NotificationDigest.dedupe_key == dedupe_key,
+                        NotificationDigest.status == "pending",
+                    )
+                    .order_by(NotificationDigest.first_at)
+                    .limit(1)
                 )
             )
-        ).scalar_one_or_none()
+            .scalars()
+            .first()
+        )
 
         if existing:
             existing.count += 1

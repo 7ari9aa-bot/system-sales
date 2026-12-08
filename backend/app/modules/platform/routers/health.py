@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter
 from sqlalchemy import func, select, text
 
+from app.core.metrics import POOL_DLQ_STREAMS, WORKER_HEARTBEAT_PREFIX, WORKER_POOL_NAMES
 from app.core.redis import get_redis
 from app.modules.platform import schemas
 from app.modules.platform.dr import DRService
@@ -29,12 +30,12 @@ DLQ_DEPTH_DEGRADED = 1
 DLQ_DEPTH_DOWN = 50
 
 # The DLQ stream for each worker: `<source stream>.dlq` (see DLQ_SUFFIX).
-DLQ_STREAMS = (
-    "message.events.dlq",
-    "notification.events.dlq",
-    "webhook.events.dlq",
-    "platform.events.dlq",
-)
+# Review-2 MED-1: derived from the single pool-stream registry
+# (app.core.metrics.POOL_STREAMS) — the old hand-written tuple missed
+# campaign_run/pos_session/settings, so those DLQs were invisible here.
+# A guard test pins DLQ_STREAMS == POOL_DLQ_STREAMS and every shipped
+# pool's stream ∈ POOL_STREAMS.
+DLQ_STREAMS = POOL_DLQ_STREAMS
 
 
 def subsystem(name: str, status: str, detail: str | None = None) -> dict:
@@ -203,6 +204,43 @@ async def _dlq_subsystem() -> dict:
     return subsystem("dlq", status, f"{depth} dead-lettered events")
 
 
+#: A pool beats every ≤30s from its run loop; two minutes without a beat
+#: means wedged (handler past timeout stops the loop) or dead.
+WORKER_HEARTBEAT_STALE_SECONDS = 120
+
+
+async def _workers_subsystem() -> dict:
+    """Worker-pool liveness from heartbeat keys (Review-2 HIGH-2).
+
+    Before this, /platform/health could read healthy while every pool was
+    wedged or the workers process was down — outbox lag was the only, late,
+    signal. Missing/stale beats degrade (not down: the API itself serves).
+    """
+    import time
+
+    try:
+        keys = [f"{WORKER_HEARTBEAT_PREFIX}{name}" for name in WORKER_POOL_NAMES]
+        values = await get_redis().mget(keys)
+    except Exception as exc:  # noqa: BLE001
+        return subsystem("workers", "degraded", f"unknown ({type(exc).__name__})")
+    now = time.time()
+    stale = 0
+    for value in values:
+        try:
+            beat = float(value) if value is not None else None
+        except (TypeError, ValueError):
+            beat = None
+        if beat is None or now - beat > WORKER_HEARTBEAT_STALE_SECONDS:
+            stale += 1
+    if stale:
+        return subsystem(
+            "workers",
+            "degraded",
+            f"{stale} of {len(WORKER_POOL_NAMES)} worker pools have no fresh heartbeat",
+        )
+    return subsystem("workers", "healthy", f"{len(WORKER_POOL_NAMES)} worker pools beating")
+
+
 _WEBHOOK_PROVIDERS = frozenset({"whatsapp", "messenger", "facebook", "instagram", "telegram"})
 
 
@@ -308,6 +346,7 @@ async def health(ctx: TenantCtxDep):
         await _redis_subsystem(),
         await _outbox_subsystem(ctx),
         await _dlq_subsystem(),
+        await _workers_subsystem(),
         await _integrations_subsystem(ctx),
         await _dr_subsystem(ctx),
     ]

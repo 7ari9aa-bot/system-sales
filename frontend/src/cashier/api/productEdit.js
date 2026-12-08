@@ -37,11 +37,28 @@ function optionPatch(row, old) {
 }
 
 /** A backend product (with its variants and barcodes) as the editor form's `product`. */
+/**
+ * Real on-hand per variant, summed across warehouses, from /pos/stock rows.
+ * Only the wanted variants are kept. Reserved units are still on the shelf,
+ * so they count toward عدد القطع (the inventory total), unlike the till's
+ * sellable figure.
+ */
+export function stockByVariantFromRows(rows, variantIds) {
+  const wanted = new Set(variantIds ?? []);
+  const out = {};
+  for (const id of wanted) out[id] = 0;
+  for (const row of rows ?? []) {
+    if (wanted.has(row?.variant_id)) out[row.variant_id] += Number(row.on_hand) || 0;
+  }
+  return out;
+}
+
 export function productToForm(
   product,
   identifiersByVariant = {},
   identifierIdsByVariant = {},
   reorderByVariant = {},
+  stockByVariant = null,
 ) {
   const variants = (product.variants ?? []).map((v) => ({
     id: v.id,
@@ -53,11 +70,13 @@ export function productToForm(
     barcodeId: identifierIdsByVariant[v.id] ?? "",
     isActive: v.is_active !== false,
     unitCost: v.unit_cost != null ? String(v.unit_cost) : "",
-    // الرصيد الحالي للتركيبة: من غيره شاشة التعديل فتحت على صفر قطعة
-    // والمنتج عنده 4 في المخزون (UX pass part 2, finding 5).
-    stock: Number(v.stock ?? 0) || 0,
     // حد التنبيه بيتحمّل مع التركيبة: من غيره الشاشة كانت بتفتح على صفر وتحفظ صفر.
     reorderLevel: String(reorderByVariant[v.id] ?? 0),
+    // الرصيد الحالي للتركيبة: the stock read summed across warehouses when
+    // it succeeded, else the server read-model's per-variant stock, else
+    // null = unknown — never a made-up 0 (عدد القطع showed 0 for a
+    // stocked product; review team 2 + UX pass part 2, finding 5).
+    stock: stockByVariant ? Number(stockByVariant[v.id] ?? 0) : (v.stock ?? null),
   }));
   const uniq = (xs) => [...new Set(xs.filter(Boolean))];
   const firstCost = variants.find((v) => v.unitCost !== "")?.unitCost;

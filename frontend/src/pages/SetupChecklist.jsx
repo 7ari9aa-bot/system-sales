@@ -1,6 +1,6 @@
 import React from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { PackagePlus, Palette, MessageCircle, KeyRound, Receipt, ArrowLeft } from "lucide-react";
+import { PackagePlus, Palette, MessageCircle, KeyRound, Receipt, ArrowRight } from "lucide-react";
 import { resolveReturnTo } from "@/lib/authReturnTo";
 
 const c = (ar, en) => ({ ar, en });
@@ -51,7 +51,7 @@ export default function SetupChecklist() {
               <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[11.5px] font-medium text-muted-foreground" dir="auto">
                 {locale === "en" ? step.minutesEn : step.minutesAr}
               </span>
-              <ArrowLeft className="h-4 w-4 shrink-0 text-muted-foreground rtl:rotate-180" aria-hidden="true" />
+              <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground rtl:rotate-180" aria-hidden="true" />
             </Link>
           );
         })}

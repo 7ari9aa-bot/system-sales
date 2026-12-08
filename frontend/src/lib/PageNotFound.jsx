@@ -46,6 +46,10 @@ export default function PageNotFound() {
   // English links. (Same literals as i18n "notfound.title"/"notfound.back".)
   const title = isEn ? "Page not found" : "هذه الصفحة غير موجودة";
   const back = isEn ? "Back home" : "ارجع للرئيسية";
+  // A signed-in owner who mistyped a dashboard address should land back in
+  // their shop, not on the marketing home. The session cookie's presence is
+  // the signal (its value is never read).
+  const signedIn = typeof document !== "undefined" && /(?:^|;\s*)csrf_token=/.test(document.cookie);
   const pick = (link) => (isEn ? link.en : link.ar);
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
@@ -80,9 +84,16 @@ export default function PageNotFound() {
             className="w-full rounded-full border border-white/20 bg-white/5 px-4 py-2.5 text-sm text-white placeholder:text-white/50"
           />
         </div>
-        <Link to={homeHref} className="mt-6 inline-flex rounded-full bg-[#4F6B5E] px-6 py-3 text-sm font-medium text-white hover:bg-[#3B5347]">
-          {back}
-        </Link>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          {signedIn && (
+            <Link to="/dashboard" className="inline-flex rounded-full bg-[#4F6B5E] px-6 py-3 text-sm font-medium text-white hover:bg-[#3B5347]">
+              {isEn ? "Back to my shop" : "ارجع لمحلك"}
+            </Link>
+          )}
+          <Link to={homeHref} className="inline-flex rounded-full border border-white/20 px-6 py-3 text-sm font-medium text-white hover:border-white/50">
+            {back}
+          </Link>
+        </div>
         <div className="mx-auto mt-14 max-w-2xl">
           <p className="text-sm text-[#A8D8C0]">{isEn ? "Popular pages" : "صفحات شائعة"}</p>
           {links.length === 0 ? (

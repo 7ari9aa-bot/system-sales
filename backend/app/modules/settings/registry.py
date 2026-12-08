@@ -453,6 +453,14 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         "team.default_role",  # identity/services/tenant.py::TenantService.invite
         "notifications.email_enabled",  # notifications/service.py::dispatch + delivery worker
         "notifications.push_enabled",  # notifications/service.py::dispatch + delivery worker
+        # notifications/push_tokens.py::resolve_push_sound (per-channel tone,
+        # master switch, urgent repeat) — added by the notifications layer,
+        # listed here by Review Team 2 (they were read but not marked).
+        "notifications.sound.whatsapp",
+        "notifications.sound.messenger",
+        "notifications.sound.instagram",
+        "notifications.sound.enabled",
+        "notifications.sound.repeat_urgent",
     }
 )
 

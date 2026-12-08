@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { editLoadProblem, planProductEdit, productToForm, shouldRetryEditLoad } from "./productEdit";
+import { editLoadProblem, planProductEdit, productToForm, shouldRetryEditLoad, stockByVariantFromRows } from "./productEdit";
 
 const backend = {
   id: "p1", title: "فستان", description: "وصف", category_id: "c1", brand_id: null,
@@ -324,5 +324,25 @@ describe("productToForm third axis (G12)", () => {
       size: "L",
       الطول: "30",
     });
+  });
+});
+
+describe("product-edit quantity (review team 2: عدد القطع showed 0 for a 100-piece product)", () => {
+  it("sums on_hand across warehouses per variant, ignoring other variants", () => {
+    const rows = [
+      { variant_id: "v1", warehouse_id: "w1", on_hand: 60, reserved: 5 },
+      { variant_id: "v1", warehouse_id: "w2", on_hand: 40, reserved: 0 },
+      { variant_id: "v2", warehouse_id: "w1", on_hand: 3, reserved: 0 },
+      { variant_id: "other", warehouse_id: "w1", on_hand: 999, reserved: 0 },
+    ];
+    expect(stockByVariantFromRows(rows, ["v1", "v2"])).toEqual({ v1: 100, v2: 3 });
+  });
+  it("hydrates each variant's real stock into the form", () => {
+    const f = productToForm(backend, {}, {}, {}, { v1: 100, v2: 0 });
+    expect(f.variants.map((v) => v.stock)).toEqual([100, 0]);
+  });
+  it("unknown stock stays null, never a made-up zero", () => {
+    const f = productToForm(backend, {}, {}, {}, null);
+    expect(f.variants.map((v) => v.stock)).toEqual([null, null]);
   });
 });

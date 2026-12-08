@@ -153,10 +153,43 @@ class StreamWorker:
     stream: str = ""
     group: str = ""
     name: str = "stream-worker"
+    # Review-2 HIGH-2: per-pool handler bound. None = the
+    # ``worker_handler_timeout_seconds`` setting. A pool whose handlers
+    # legitimately run longer overrides this; expiry is a retryable failure
+    # (backoff, then DLQ), never a silent pool wedge.
+    handler_timeout_seconds: float | None = None
 
     def __init__(self, bus: EventBus) -> None:
         self._bus = bus
         self._running = False
+        self._last_heartbeat_at = 0.0
+
+    def _handler_timeout(self) -> float:
+        if self.handler_timeout_seconds is not None:
+            return float(self.handler_timeout_seconds)
+        return float(get_settings().worker_handler_timeout_seconds)
+
+    async def _heartbeat(self) -> None:
+        """Beat this pool's liveness key, throttled to once per 30s.
+
+        Best-effort: a Redis hiccup must not kill the pool, and a fake bus
+        without ``heartbeat`` (tests) is simply skipped. The beat is driven
+        from the run loop, so a handler wedged past its timeout — or a dead
+        process — stops beating and /platform/health degrades the pool.
+        """
+        import time
+
+        now = time.monotonic()
+        if now - self._last_heartbeat_at < 30.0 and self._last_heartbeat_at:
+            return
+        self._last_heartbeat_at = now
+        beat = getattr(self._bus, "heartbeat", None)
+        if beat is None:
+            return
+        try:
+            await beat(self.name)
+        except Exception:  # noqa: BLE001 — liveness reporting never breaks work
+            logger.debug("worker.heartbeat_failed name=%s", self.name, exc_info=True)
 
     async def handle(self, event: Event) -> None:  # pragma: no cover - abstract by design
         raise NotImplementedError
@@ -195,6 +228,7 @@ class StreamWorker:
             consumer,
         )
         while self._running:
+            await self._heartbeat()
             try:
                 # Reclaim entries stranded by crashed workers (§128-style PEL
                 # takeover) at most once a minute. A reclaim that hands a
@@ -489,7 +523,13 @@ class StreamWorker:
         _audit_token = credentials_audit_contextvar.set(set())
         try:
             try:
-                await self.handle(event)
+                # Review-2 HIGH-2: bound the handler. TimeoutError falls into
+                # the generic failure path below (retry with backoff, then
+                # DLQ). Cancelling a handler with external side effects can
+                # duplicate them on retry — the inbox claim keeps the DB
+                # effect atomic, and external sends carry provider
+                # idempotency keys where the provider supports them (MED-3).
+                await asyncio.wait_for(self.handle(event), timeout=self._handler_timeout())
             finally:
                 correlation_id_contextvar.reset(_cor_token)
                 actor_kind_contextvar.reset(_kind_token)

@@ -1667,6 +1667,8 @@ export default {
   "inbox.noMessages": "لا توجد رسائل في هذه المحادثة بعد.",
   "notifications.loadError": "تعذّر تحميل الإشعارات. جرّب تاني.",
   "search.loadError": "تعذّر البحث دلوقتي.",
+  "common.close": "إغلاق",
+  "nav.toggleLang": "تبديل اللغة",
   "ls.close": "إغلاق",
 "inventory.balances": "أرصدة المخزون",
   "inventory.onHandTotal": "إجمالي المتاح",

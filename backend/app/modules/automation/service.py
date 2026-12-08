@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import (
@@ -236,16 +236,29 @@ class WorkflowService:
         )
         executions: list[WorkflowExecution] = []
         for workflow in workflows:
+            # At-least-once event delivery must not stage the same workflow
+            # twice for one trigger: each duplicate execution rings its own
+            # bell (the notify dedup key carries the execution id). The
+            # advisory lock serialises this (workflow, event) pair; the
+            # second delivery then finds the first execution and reuses it.
+            await session.execute(
+                text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
+                {"k": f"automation:{tenant_id}:{workflow.id}:{event_id}"},
+            )
             existing = (
-                await session.execute(
-                    select(WorkflowExecution).where(
-                        WorkflowExecution.tenant_id == tenant_id,
-                        WorkflowExecution.workflow_id == workflow.id,
-                        WorkflowExecution.trigger_event_type == event_type,
-                        WorkflowExecution.trigger_event_id == event_id,
+                (
+                    await session.execute(
+                        select(WorkflowExecution).where(
+                            WorkflowExecution.tenant_id == tenant_id,
+                            WorkflowExecution.workflow_id == workflow.id,
+                            WorkflowExecution.trigger_event_type == event_type,
+                            WorkflowExecution.trigger_event_id == event_id,
+                        )
                     )
                 )
-            ).scalar_one_or_none()
+                .scalars()
+                .first()
+            )
             if existing is not None:
                 executions.append(existing)
                 continue

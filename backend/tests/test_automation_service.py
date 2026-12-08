@@ -69,6 +69,9 @@ class _Result:
     def all(self) -> list:
         return list(self._rows)
 
+    def first(self):
+        return self._rows[0] if self._rows else None
+
     def scalar_one_or_none(self):
         if self._scalar is not ...:
             return self._scalar
@@ -117,6 +120,8 @@ class FakeSession:
         self.bound.append(bound)
 
         low = " ".join(sql.split()).lower()
+        if "pg_advisory_xact_lock" in low:
+            return _Result()
         if low.startswith("update"):
             return _Result(scalar=self.update_returns)
         if low.startswith("insert"):

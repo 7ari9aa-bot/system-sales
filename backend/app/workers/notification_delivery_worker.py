@@ -34,6 +34,7 @@ from app.modules.notifications.providers import (
     EmailProvider,
     FCMPushProvider,
     PushProvider,
+    PushTokenInvalidError,
     ResendEmailProvider,
 )
 from app.workers.base import StreamWorker
@@ -53,6 +54,9 @@ SettingsChecker = Callable[[uuid.UUID, str], Awaitable[bool]]
 #: ``token = None``, but now with a real lookup behind it.
 TokenResolver = Callable[[uuid.UUID, uuid.UUID], Awaitable[list[str]]]
 
+#: (tenant_id, token) -> prune a token FCM reported dead.
+TokenPruner = Callable[[uuid.UUID, str], Awaitable[None]]
+
 
 async def _default_email_enabled(tenant_id: uuid.UUID, key: str) -> bool:
     async with SessionLocal() as session:
@@ -70,6 +74,15 @@ async def _default_token_resolver(tenant_id: uuid.UUID, user_id: uuid.UUID) -> l
             return await resolve_push_tokens(session, tenant_id, user_id)
 
 
+async def _default_token_pruner(tenant_id: uuid.UUID, token: str) -> None:
+    from app.modules.notifications.push_tokens import prune_push_token
+
+    async with SessionLocal() as session:
+        async with session.begin():
+            await bind_tenant(session, tenant_id)
+            await prune_push_token(session, tenant_id, token)
+
+
 class NotificationDeliveryWorker(StreamWorker):
     """Drains ``notification.email`` and ``notification.push`` from the outbox."""
 
@@ -85,12 +98,14 @@ class NotificationDeliveryWorker(StreamWorker):
         push_provider: PushProvider | None = None,
         settings_checker: SettingsChecker | None = None,
         token_resolver: TokenResolver | None = None,
+        token_pruner: TokenPruner | None = None,
     ) -> None:
         super().__init__(bus)
         self._email_provider = email_provider or ResendEmailProvider()
         self._push_provider = push_provider or FCMPushProvider()
         self._settings_checker = settings_checker or _default_email_enabled
         self._token_resolver = token_resolver or _default_token_resolver
+        self._token_pruner = token_pruner or _default_token_pruner
 
     async def handle(self, event: Event) -> None:
         try:
@@ -124,7 +139,15 @@ class NotificationDeliveryWorker(StreamWorker):
             )
             return
 
-        await self._email_provider.send(to=to, subject=subject, body=body)
+        # Stable across retries of this event (outbox id survives relay
+        # re-publish), so Resend dedupes a crash-after-accept retry.
+        dedupe = str(envelope.meta.get("outbox_id") or envelope.id)
+        await self._email_provider.send(
+            to=to,
+            subject=subject,
+            body=body,
+            idempotency_key=f"notification-email:{dedupe}",
+        )
 
     async def _handle_push(self, envelope) -> None:
         payload = envelope.payload
@@ -168,5 +191,25 @@ class NotificationDeliveryWorker(StreamWorker):
             )
             return
 
+        # Per-token isolation (Review-2 MED-3): one token's failure must not
+        # abort the rest. A dead token (UNREGISTERED) is pruned and is NOT
+        # a failure — retrying it would only dead-letter the whole event.
+        # A transient failure is raised after every token was attempted, so
+        # the event retries; FCM has no idempotency key, so a retry may
+        # re-push to tokens that already succeeded — removing that needs a
+        # per-token delivery record (with the push-token migration).
+        first_error: Exception | None = None
         for token in tokens:
-            await self._push_provider.send(token=token, title=title, body=body, sound=sound)
+            try:
+                await self._push_provider.send(token=token, title=title, body=body, sound=sound)
+            except PushTokenInvalidError:
+                logger.info("notification.push pruning dead token tenant=%s", envelope.tenant_id)
+                try:
+                    await self._token_pruner(envelope.tenant_id, token)
+                except Exception:  # noqa: BLE001 — prune is best-effort
+                    logger.warning("notification.push prune_failed", exc_info=True)
+            except Exception as exc:  # noqa: BLE001 — collected, raised below
+                if first_error is None:
+                    first_error = exc
+        if first_error is not None:
+            raise first_error

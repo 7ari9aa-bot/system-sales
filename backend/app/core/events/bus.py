@@ -80,9 +80,40 @@ class RedisStreamsBus:
         )
         return entry_id
 
-    async def _ensure_group(self, stream: str, group: str) -> None:
+    async def heartbeat(self, name: str) -> None:
+        """Stamp a pool's liveness key (Review-2 HIGH-2).
+
+        The value is the epoch second of the beat; /platform/health reads it
+        back and degrades when a pool's beat is missing or stale, so a wedged
+        handler (which stops the loop that beats) is visible instead of the
+        surface reading healthy. TTL is a backstop only — staleness is judged
+        from the timestamp, not from key existence.
+        """
+        from app.core.metrics import WORKER_HEARTBEAT_PREFIX
+
+        await self._client.set(f"{WORKER_HEARTBEAT_PREFIX}{name}", str(time.time()), ex=600)
+
+    async def ensure_group(self, stream: str, group: str) -> None:
+        """Create the consumer group at the tail if it does not exist yet.
+
+        Called by the worker entrypoint BEFORE the outbox relay starts
+        publishing (Review-2 MED-2): with groups created at ``$``, the relay
+        must not publish into a stream whose group does not exist yet, or
+        those entries would sit before the group's start and never deliver.
+        """
+        await self._ensure_group(stream, group)
+
+    async def _ensure_group(self, stream: str, group: str, *, replay: bool = False) -> None:
+        # Review-2 MED-2: a NEW group starts at the tail ("$"), never at
+        # "0". Creating a group at "0" on an existing stream replays up to
+        # maxlen (100k) historical entries, and inbox dedupe is per consumer
+        # name — a new consumer has no markers, so old email/push/message
+        # effects would re-fire. Full-history replay stays available only as
+        # an explicit opt-in for a deliberate backfill.
         try:
-            await self._client.xgroup_create(stream, group, id="0", mkstream=True)
+            await self._client.xgroup_create(
+                stream, group, id="0" if replay else "$", mkstream=True
+            )
         except ResponseError as exc:
             if "BUSYGROUP" not in str(exc):
                 raise

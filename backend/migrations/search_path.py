@@ -36,15 +36,19 @@ from __future__ import annotations
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
-#: The application's search_path, verbatim: ``ALTER DATABASE postgres SET
-#: search_path`` and ``ALTER ROLE sales_app SET search_path`` both read
-#: ``apparel, platform, public`` on production (census 2026-12-06).
-#: ``apparel`` first: it is the current schema, where bare CREATE TABLE
-#: lands. ``platform`` second (owner-console/admin objects, mostly views),
-#: ``public`` last (identity/platform tables). Keep this in step with the
-#: application's connection — if the app's path ever changes, this value
-#: changes with it.
-MIGRATION_SEARCH_PATH = "apparel, platform, public"
+#: The application's search_path: ``apparel, platform, public`` on
+#: production (census 2026-12-06), plus ``extensions`` last since
+#: fe2026120802 — pgvector lives in ``extensions`` on Supabase, and without
+#: it the ``vector`` type and ``<=>`` operator do not resolve for the app
+#: role (the Oct-19 telegram silence; provision.py's comment has the
+#: history). ``apparel`` first: it is the current schema, where bare
+#: CREATE TABLE lands. ``platform`` second (owner-console/admin objects,
+#: mostly views), ``public`` third (identity/platform tables),
+#: ``extensions`` last so it can never shadow an application table, and
+#: silently skipped where it does not exist (fresh databases). Keep this
+#: in step with the application's connection — if the app's path ever
+#: changes, this value changes with it.
+MIGRATION_SEARCH_PATH = "apparel, platform, public, extensions"
 
 #: Where the version table lives, always. Production's ``alembic_version``
 #: is in ``public``; pinning it here keeps every fresh database consistent

@@ -22,6 +22,7 @@ from app.modules.conversations.gateway.base import (
     ProviderCredentials,
     StatusUpdate,
     parse_provider_body,
+    provider_error_text,
 )
 from app.modules.conversations.gateway.whatsapp_coexistence import (
     extract_content,
@@ -495,13 +496,21 @@ class WhatsAppAdapter(ChannelAdapter):
             # answering 500 to every call was recorded as a SUCCESS and the breaker
             # never opened — the single case it exists for.
             if response.status_code >= 400:
+                try:
+                    refusal = response.json()
+                except ValueError:
+                    refusal = response.text[:200]
                 raise ExternalProviderError(
-                    f"whatsapp send failed: {response.status_code} {response.text[:200]}"
+                    provider_error_text("whatsapp send", response.status_code, refusal)
                 )
             # A 2xx is not proof of acceptance either: Graph answers 200 with an
             # `error` object, and an intermediary can answer 200 with HTML. Both
             # must be raised here too, or they count as breaker SUCCESSES.
             data = parse_provider_body(response, "whatsapp send")
+            if isinstance(data.get("error"), dict):
+                raise ExternalProviderError(
+                    provider_error_text("whatsapp send", response.status_code, data)
+                )
             try:
                 message_id = data["messages"][0]["id"]
             except (KeyError, IndexError, TypeError) as exc:
@@ -568,8 +577,12 @@ class WhatsAppAdapter(ChannelAdapter):
                 async with httpx.AsyncClient(timeout=10) as client:
                     response = await client.post(url, headers=headers, json=body_payload)
             if response.status_code >= 400:
+                try:
+                    refusal = response.json()
+                except ValueError:
+                    refusal = response.text[:200]
                 raise ExternalProviderError(
-                    f"whatsapp read signal failed: {response.status_code} {response.text[:200]}"
+                    provider_error_text("whatsapp read signal", response.status_code, refusal)
                 )
             data = parse_provider_body(response, "whatsapp read signal")
             if data.get("success") is not True:

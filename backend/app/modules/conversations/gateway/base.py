@@ -42,6 +42,30 @@ def parse_provider_body(response: httpx.Response, context: str) -> dict[str, Any
     return data
 
 
+def provider_error_text(context: str, status: int, data: object) -> str:
+    """A refusal sentence that keeps Meta's code where classifiers can read it.
+
+    Graph puts a long human ``message`` BEFORE ``code`` in its error object,
+    so ``str(body)[:200]`` cut the code off entirely whenever the message was
+    long — and the code is the only thing the retry table, the reconnect
+    flag and the Arabic inbox copy classify on. The code, subcode and
+    ``is_transient`` flag are re-emitted first, in JSON shape, and only the
+    prose is truncated.
+    """
+    error = data.get("error") if isinstance(data, dict) else None
+    if isinstance(error, dict) and error.get("code") is not None:
+        import json
+
+        compact = {
+            key: error[key]
+            for key in ("code", "error_subcode", "is_transient")
+            if error.get(key) is not None
+        }
+        message = str(error.get("message") or "")[:160]
+        return f"{context} failed: HTTP {status} {json.dumps({'error': compact})} {message}".strip()
+    return f"{context} failed: HTTP {status} {str(data)[:200]}"
+
+
 @dataclass
 class InboundMessage:
     """Normalized inbound message — identical shape for every channel."""

@@ -65,7 +65,6 @@ import asyncio
 import logging
 import uuid
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -136,75 +135,6 @@ def failure_status(attempts: int, max_attempts: int) -> str:
     Pure and session-free so the retry rule is testable without a database.
     """
     return "failed" if attempts >= max_attempts else "retrying"
-
-
-#: How long a claimed job may sit in ``processing`` with no write before its
-#: worker is presumed dead. The claim commits separately from execution, so a
-#: crash/OOM/deploy mid-handler otherwise left the row ``processing`` forever:
-#: claimable statuses are only queued/retrying and nothing ever looked again.
-#: Generous on purpose — imports and deep analysis legitimately run for
-#: minutes, and progress writes refresh ``updated_at`` (TimestampMixin
-#: onupdate), so only a job with NO write for the whole lease is reclaimed.
-STALE_PROCESSING_LEASE_SECONDS = 1800.0
-
-
-def stale_processing_status(attempts: int, max_attempts: int) -> str:
-    """Outcome for a reclaimed stale-processing job (pure, DB-free)."""
-    return "failed" if attempts >= max_attempts else "retrying"
-
-
-async def reclaim_stale_processing(
-    session: AsyncSession,
-    tenant_id: uuid.UUID,
-    *,
-    lease_seconds: float = STALE_PROCESSING_LEASE_SECONDS,
-) -> int:
-    """Requeue/fail this tenant's jobs stuck in ``processing`` past the lease.
-
-    Conditional UPDATEs only (status + updated_at re-checked in the WHERE),
-    so a job whose worker is alive and writing is never stolen; a cancelled
-    job is never resurrected. Returns how many rows were reclaimed.
-    """
-    cutoff = datetime.now(UTC) - timedelta(seconds=lease_seconds)
-    reclaimed = 0
-    for status, attempts_filter in (
-        ("retrying", Job.attempts < Job.max_attempts),
-        ("failed", Job.attempts >= Job.max_attempts),
-    ):
-        ids = (
-            (
-                await session.execute(
-                    update(Job)
-                    .where(
-                        Job.tenant_id == tenant_id,
-                        Job.status == "processing",
-                        Job.updated_at < cutoff,
-                        attempts_filter,
-                    )
-                    .values(
-                        status=status,
-                        last_error=(
-                            "worker died or stalled mid-job "
-                            f"(no write for {int(lease_seconds)}s); reclaimed"
-                        ),
-                        updated_at=func.now(),
-                    )
-                    .returning(Job.id)
-                    .execution_options(synchronize_session=False)
-                )
-            )
-            .scalars()
-            .all()
-        )
-        reclaimed += len(ids)
-        for job_id in ids:
-            logger.warning(
-                "job_runner.stale_processing_reclaimed job=%s tenant=%s -> %s",
-                job_id,
-                tenant_id,
-                status,
-            )
-    return reclaimed
 
 
 def error_text(exc: BaseException) -> str:
@@ -340,6 +270,84 @@ async def _si_deep_analysis(session: AsyncSession, job: Job) -> dict:
 # -------------------------------------------------------------- claiming ----
 
 
+async def reclaim_stale_jobs(
+    session: AsyncSession, tenant_id: uuid.UUID, *, lease_seconds: float
+) -> int:
+    """Reclaim ``processing`` rows whose worker died (Review-2 HIGH-1).
+
+    The claim commits separately from execution, so a crash/OOM/deploy-drain
+    mid-job used to strand the row in ``processing`` forever — claimable was
+    only queued/retrying and nothing ever revisited it. This is the
+    visibility-timeout pattern (SQS) / reserved-at reclaim (Sidekiq): a row
+    with no write for longer than the lease belongs to a dead worker. It
+    goes back to ``retrying`` (the crashed attempt already counted against
+    the budget at claim time), or ``failed`` when the budget is spent.
+    ``cancelled``/terminal rows are never touched — the predicate is
+    ``status='processing'`` only, re-checked in each UPDATE.
+    """
+    from datetime import UTC, datetime, timedelta
+
+    # Conditional UPDATEs only (status + updated_at re-checked in the
+    # WHERE), so a job whose worker is alive and writing is never stolen
+    # and a cancelled job is never resurrected (review team 1's shape,
+    # kept at integration over a select-then-update).
+    cutoff = datetime.now(UTC) - timedelta(seconds=lease_seconds)
+    reclaimed = 0
+    for status, attempts_filter in (
+        ("retrying", Job.attempts < Job.max_attempts),
+        ("failed", Job.attempts >= Job.max_attempts),
+    ):
+        ids = (
+            (
+                await session.execute(
+                    update(Job)
+                    .where(
+                        Job.tenant_id == tenant_id,
+                        Job.status == "processing",
+                        Job.updated_at < cutoff,
+                        attempts_filter,
+                    )
+                    .values(
+                        status=status,
+                        last_error="worker lost (lease expired) — job reclaimed",
+                        updated_at=func.now(),
+                    )
+                    .returning(Job.id)
+                    .execution_options(synchronize_session=False)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        reclaimed += len(ids)
+        for job_id in ids:
+            logger.warning(
+                "job_runner.stale_reclaimed job=%s tenant=%s to=%s",
+                job_id,
+                tenant_id,
+                status,
+            )
+    return reclaimed
+
+
+#: Review team 1 spelled the same reclaim this way; one implementation.
+STALE_PROCESSING_LEASE_SECONDS = 1800.0
+
+
+def stale_processing_status(attempts: int, max_attempts: int) -> str:
+    """Outcome for a reclaimed stale-processing job (pure, DB-free)."""
+    return failure_status(attempts, max_attempts)
+
+
+async def reclaim_stale_processing(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    lease_seconds: float = STALE_PROCESSING_LEASE_SECONDS,
+) -> int:
+    return await reclaim_stale_jobs(session, tenant_id, lease_seconds=lease_seconds)
+
+
 async def claim_jobs(session: AsyncSession, tenant_id: uuid.UUID, limit: int) -> list[Job]:
     """Atomically claim up to ``limit`` claimable jobs for one tenant.
 
@@ -464,6 +472,7 @@ class JobRunner(StreamWorker):
         logger.info("job_runner.started consumer=%s", self.name)
         self._running = True
         while self._running:
+            await self._heartbeat()
             try:
                 processed = await self.poll_once()
             except Exception:  # noqa: BLE001 — the runner must survive anything
@@ -483,10 +492,17 @@ class JobRunner(StreamWorker):
         for tenant_id in await self._active_tenant_ids():
             if not self._running:
                 break
-            for job_id in await self._claim_phase(tenant_id):
+            # Claim ONE at a time (Review-2 HIGH-1): claiming a batch of
+            # batch_size up front meant a crash stranded every claimed-but-
+            # not-yet-executed job in ``processing`` until lease reclaim.
+            # Claim → execute → claim strands at most the in-flight job.
+            for _ in range(self.batch_size):
                 if not self._running:
                     break
-                if await self._execute_phase(tenant_id, job_id):
+                claimed = await self._claim_phase(tenant_id, limit=1)
+                if not claimed:
+                    break
+                if await self._execute_phase(tenant_id, claimed[0]):
                     processed += 1
         return processed
 
@@ -503,12 +519,12 @@ class JobRunner(StreamWorker):
             rows = await session.execute(select(Tenant.id).where(Tenant.is_active))
             return list(rows.scalars().all())
 
-    async def _claim_phase(self, tenant_id: uuid.UUID) -> list[uuid.UUID]:
-        """Claim a batch in its own short transaction; commit, return the ids."""
+    async def _claim_phase(self, tenant_id: uuid.UUID, limit: int = 10) -> list[uuid.UUID]:
+        """Claim in its own short transaction; commit, return the ids."""
         async with SessionLocal() as session:
             async with session.begin():
                 await bind_tenant(session, tenant_id)
-                jobs = await self.claim_for_tenant(session, tenant_id)
+                jobs = await self.claim_for_tenant(session, tenant_id, limit=limit)
                 return [job.id for job in jobs]
 
     async def _execute_phase(self, tenant_id: uuid.UUID, job_id: uuid.UUID) -> bool:
@@ -518,11 +534,15 @@ class JobRunner(StreamWorker):
                 await bind_tenant(session, tenant_id)
                 return await self.execute_claimed(session, tenant_id, job_id)
 
-    async def claim_for_tenant(self, session: AsyncSession, tenant_id: uuid.UUID) -> list[Job]:
-        """Claim this tenant's next batch, or nothing when the tenant is deferred.
+    async def claim_for_tenant(
+        self, session: AsyncSession, tenant_id: uuid.UUID, limit: int | None = None
+    ) -> list[Job]:
+        """Claim this tenant's next jobs, or nothing when the tenant is deferred.
 
         Runs in the caller's transaction (mirrors ``RetentionWorker.run_once``),
-        so the transactional-session tests can drive it directly.
+        so the transactional-session tests can drive it directly. Stale
+        ``processing`` rows are reclaimed first (same transaction), so a
+        reclaimed job can be re-claimed in this very pass.
         """
         try:
             await defer_unless_tenant_allows(session, tenant_id, _REQUIRED_CAPABILITY)
@@ -530,8 +550,10 @@ class JobRunner(StreamWorker):
             # Not a failure: the jobs stay queued and resume on reactivation.
             logger.info("job_runner.tenant_deferred tenant=%s reason=%s", tenant_id, exc)
             return []
-        await reclaim_stale_processing(session, tenant_id)
-        return await claim_jobs(session, tenant_id, self.batch_size)
+        from app.core.config import get_settings
+
+        await reclaim_stale_jobs(session, tenant_id, lease_seconds=get_settings().job_lease_seconds)
+        return await claim_jobs(session, tenant_id, self.batch_size if limit is None else limit)
 
     async def execute_claimed(
         self, session: AsyncSession, tenant_id: uuid.UUID, job_id: uuid.UUID
@@ -576,7 +598,13 @@ class JobRunner(StreamWorker):
 
         try:
             async with session.begin_nested():
-                result = await handler(session, job)
+                # Review-2 HIGH-2: bound the handler (default 15m, safely
+                # under the 30m claim lease so reclaim cannot race a live
+                # handler). TimeoutError is recorded like any failure:
+                # retrying while budget remains, then failed.
+                result = await asyncio.wait_for(
+                    handler(session, job), timeout=self._handler_timeout()
+                )
         except Exception as exc:  # noqa: BLE001 — recorded, never swallowed
             logger.exception(
                 "job_runner.handler_failed job=%s kind=%s attempt=%s",

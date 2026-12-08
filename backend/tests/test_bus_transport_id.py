@@ -34,6 +34,10 @@ async def test_publish_writes_transport_id_not_id(bus):
 
 
 async def test_consume_maps_transport_id_to_event_id(bus):
+    # Review-2 MED-2: groups are created at the tail ("$"), so the group
+    # must exist before publishing (the worker entrypoint ensures groups
+    # before starting the relay for exactly this reason).
+    await bus.ensure_group("test.events", "g1")
     await bus.publish("test.events", {"a": 1}, {"tenant_id": "t"})
     events = []
     async for event in bus.consume("test.events", "g1", "c1", block_ms=1):
@@ -45,6 +49,7 @@ async def test_consume_maps_transport_id_to_event_id(bus):
 
 
 async def test_consume_still_reads_a_pre_rename_entry(bus):
+    await bus.ensure_group("legacy.events", "g1")
     await bus._client.xadd(
         "legacy.events",
         {"id": "legacy-uuid", "payload": "{}", "meta": "{}"},

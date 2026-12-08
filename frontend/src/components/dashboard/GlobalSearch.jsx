@@ -7,11 +7,18 @@ import { cn } from "@/lib/utils";
 
 const ENTITY_ICONS = { customer: Users, order: ShoppingBag, product: Package };
 
-const HREF_BY_TYPE = {
-  customer: "/customers",
-  order: "/cashier/pos",
-  product: "/cashier/inventory",
-};
+/**
+ * A result opens the entity itself, not the unfiltered list it came from
+ * (review team 2: a product hit landed on inventory, a customer hit on the
+ * customers list, and the searched-for row had to be found again).
+ * The backend search returns customers and products only.
+ */
+export function hrefForHit(item) {
+  const id = encodeURIComponent(String(item?.entity_id ?? ""));
+  if (item?.entity_type === "product" && id) return `/cashier/products/${id}/edit`;
+  if (item?.entity_type === "customer" && id) return `/customers?customer=${id}`;
+  return "/dashboard";
+}
 
 /** البحث الشامل — بحث الـbackend الحقيقي (GET /search) بدل البحث
  *  المحلي في نسخ الكيانات. النتيجة بتفتح الشاشة المناسبة. */
@@ -73,7 +80,7 @@ export default function GlobalSearch({ autoFocus, className, onPick }) {
   const flat = useMemo(() => hits ?? [], [hits]);
 
   function pick(item) {
-    navigate(HREF_BY_TYPE[item.entity_type] ?? "/dashboard");
+    navigate(hrefForHit(item));
     setOpen(false);
     setQ("");
     setActive(0);

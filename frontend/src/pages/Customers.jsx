@@ -13,7 +13,7 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { PageHeader, Badge } from "@/components/dashboard/ui";
 import { formatCurrency } from "@/lib/dashboardData";
 import { api } from "@/lib/api";
@@ -26,6 +26,7 @@ export default function Customers() {
   const { lang } = useI18n();
   const isAr = lang === "ar";
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [query, setQuery] = useState("");
   const [filterSegment, setFilterSegment] = useState("all"); // all | vip | active | blocked | has_phone
@@ -47,6 +48,22 @@ export default function Customers() {
   const [newEmail, setNewEmail] = useState("");
   const [savingCustomer, setSavingCustomer] = useState(false);
   const [addError, setAddError] = useState(null);
+
+  // Escape closes the add-customer dialog (unless a save is in flight, same
+  // rule as the backdrop click).
+  useEffect(() => {
+    if (!showAddForm) return undefined;
+    const onKey = (event) => { if (event.key === "Escape" && !savingCustomer) setShowAddForm(false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [showAddForm, savingCustomer]);
+
+  // Global search deep-links a customer as /customers?customer=<id>: open
+  // that customer's drawer (the drawer loads the 360 record by id).
+  const customerParam = searchParams.get("customer");
+  useEffect(() => {
+    if (customerParam) setSelected((prev) => (prev?.id === customerParam ? prev : { id: customerParam }));
+  }, [customerParam]);
 
   async function handleAddCustomer(e) {
     e.preventDefault();
@@ -175,7 +192,7 @@ export default function Customers() {
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader
-        title={isAr ? "قاعدة العملاء" : t("customers.title")}
+        title={isAr ? "العملاء" : t("customers.title")}
         subtitle={isAr ? "سجل شامل لكل من تواصل واشترى من متجرك عبر الكاشير والقنوات." : t("customers.subtitle")}
         actions={
           <button
@@ -208,7 +225,7 @@ export default function Customers() {
             <Sparkles className="h-5 w-5" />
           </span>
           <div className="min-w-0">
-            <div className="text-[12px] text-muted-foreground">{isAr ? "عملاء VIP" : "VIP Spenders"}</div>
+            <div className="text-[12px] text-muted-foreground">{isAr ? "كبار العملاء" : "Top customers"}</div>
             <div className="font-display text-[22px] font-bold text-foreground tabular-nums mt-0.5">
               {metrics.vips}
             </div>
@@ -220,7 +237,7 @@ export default function Customers() {
             <TrendingUp className="h-5 w-5" />
           </span>
           <div className="min-w-0">
-            <div className="text-[12px] text-muted-foreground">{isAr ? "إجمالي إنفاق العميل" : "Total LTV"}</div>
+            <div className="text-[12px] text-muted-foreground">{isAr ? "إجمالي مشترياتهم" : "Total spent"}</div>
             <div className="font-display text-[20px] font-bold text-foreground tabular-nums mt-0.5">
               {formatCurrency(metrics.totalLtv)}
             </div>
@@ -232,7 +249,7 @@ export default function Customers() {
             <CreditCard className="h-5 w-5" />
           </span>
           <div className="min-w-0">
-            <div className="text-[12px] text-muted-foreground">{isAr ? "متوسط قيمة العميل" : "Avg LTV"}</div>
+            <div className="text-[12px] text-muted-foreground">{isAr ? "متوسط قيمة العميل" : "Avg spent"}</div>
             <div className="font-display text-[20px] font-bold text-foreground tabular-nums mt-0.5">
               {formatCurrency(metrics.avgLtv)}
             </div>
@@ -263,7 +280,7 @@ export default function Customers() {
               onChange={(e) => setSortBy(e.target.value)}
               className="h-9 rounded-xl border border-border bg-surface px-3 text-[12.5px] font-medium text-foreground outline-none focus:ring-2 focus:ring-primary/30"
             >
-              <option value="ltv_desc">{isAr ? "الأعلى إنفاقاً أولاً" : "Highest LTV"}</option>
+              <option value="ltv_desc">{isAr ? "الأعلى إنفاقاً أولاً" : "Highest spenders first"}</option>
               <option value="newest">{isAr ? "الأحدث تسجيلاً" : "Newest"}</option>
               <option value="name_asc">{isAr ? "الترتيب الأبجدي (أ - ي)" : "Name (A - Z)"}</option>
             </select>
@@ -278,7 +295,7 @@ export default function Customers() {
           </span>
           {[
             { id: "all", label: isAr ? "جميع العملاء" : "All" },
-            { id: "vip", label: isAr ? "⭐ كبار العملاء (VIP)" : "⭐ VIP" },
+            { id: "vip", label: isAr ? "⭐ كبار العملاء" : "⭐ Top customers" },
             { id: "active", label: isAr ? "النشطين" : "Active" },
             { id: "blocked", label: isAr ? "المحظورين" : "Blocked" },
             { id: "has_phone", label: isAr ? "لديهم هاتف مسجل" : "With Phone" },
@@ -360,7 +377,7 @@ export default function Customers() {
                               {customer.name || (isAr ? "عميل بدون اسم" : "Unnamed")}
                             </span>
                             {isVipCust && (
-                              <span title="VIP Customer" className="text-amber-500 shrink-0 text-[11px]">★</span>
+                              <span title={isAr ? "عميل كبير" : "Top customer"} className="text-amber-500 shrink-0 text-[11px]">★</span>
                             )}
                           </div>
                           <div className="text-[11.5px] text-muted-foreground flex items-center gap-2 mt-0.5">
@@ -566,7 +583,14 @@ export default function Customers() {
       {/* Customer 360 Drawer */}
       <CustomerDrawer
         customer={selected}
-        onClose={() => setSelected(null)}
+        onClose={() => {
+          setSelected(null);
+          if (searchParams.has("customer")) {
+            const next = new URLSearchParams(searchParams);
+            next.delete("customer");
+            setSearchParams(next, { replace: true });
+          }
+        }}
         onCustomerUpdated={handleCustomerUpdated}
       />
     </div>

@@ -4,7 +4,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { UserPlus, Mail, Lock, Loader2, User, CheckCircle2, ArrowRight, Eye, EyeOff } from "lucide-react";
+import { UserPlus, Mail, Lock, Loader2, User, CheckCircle2, ArrowLeft, Eye, EyeOff } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
 import Turnstile, { turnstileEnabled } from "@/components/Turnstile";
 import VerticalCardGrid from "@/components/auth/VerticalCardGrid";
@@ -133,6 +133,12 @@ export default function Register() {
 
   const handleGoogleSignup = (e) => {
     e.preventDefault();
+    // Google creates the same account, so it needs the same agreement the
+    // form enforces — the checkbox is not decoration for one path only.
+    if (!terms) {
+      setError(tx(c("وافق على شروط الاستخدام وسياسة الخصوصية أولاً", "Please agree to the terms of use and privacy policy first"), locale));
+      return;
+    }
     // The store name travels with the Google round trip (signed OAuth state)
     // so the new account's store is named after it. A Google sign-up with no
     // store name is refused server-side rather than named after the email,
@@ -312,7 +318,7 @@ export default function Register() {
           )}
           <div className="flex gap-2">
             <Button type="button" variant="outline" className="h-11" onClick={() => setStep(1)}>
-              <ArrowRight className="w-4 h-4 ml-1 rtl:rotate-180" aria-hidden="true" />
+              <ArrowLeft className="w-4 h-4 ml-1 rtl:rotate-180" aria-hidden="true" />
               {tx(c("رجوع", "Back"), locale)}
             </Button>
             <Button type="button" className="auth-btn-primary flex-1 h-11 text-sm font-bold" disabled={!vertical} onClick={() => setStep(3)}>
@@ -327,7 +333,7 @@ export default function Register() {
           <ShopDataForm vertical={vertical} values={shopData} onChange={(next) => { setShopData(next); clearFieldError("shopName"); clearFieldError("phone"); }} locale={locale} errors={fieldErrors} />
           <div className="flex gap-2">
             <Button type="button" variant="outline" className="h-11" onClick={() => setStep(2)}>
-              <ArrowRight className="w-4 h-4 ml-1 rtl:rotate-180" aria-hidden="true" />
+              <ArrowLeft className="w-4 h-4 ml-1 rtl:rotate-180" aria-hidden="true" />
               {tx(c("رجوع", "Back"), locale)}
             </Button>
             <Button type="submit" className="auth-btn-primary flex-1 h-11 text-sm font-bold">
@@ -367,7 +373,7 @@ export default function Register() {
 
           <div className="flex gap-2">
             <Button type="button" variant="outline" className="h-11" onClick={() => setStep(3)}>
-              <ArrowRight className="w-4 h-4 ml-1 rtl:rotate-180" aria-hidden="true" />
+              <ArrowLeft className="w-4 h-4 ml-1 rtl:rotate-180" aria-hidden="true" />
               {tx(c("رجوع", "Back"), locale)}
             </Button>
             <Button type="submit" className="auth-btn-primary flex-1 h-11 text-sm font-bold" disabled={loading || (turnstileEnabled() && !captchaToken)}>

@@ -29,7 +29,7 @@ export default function NeedsAttention() {
       id: "ap1", type: "approval", tone: "primary",
       title: t("home.attention.approvals.title", { n: approvals?.truncated ? `${pending}+` : pending }),
       detailKey: t("home.attention.approvals.detail"),
-      actionKey: t("home.attention.approvals.action"), to: "/ai",
+      actionKey: t("home.attention.approvals.action"), to: "/settings/ai",
     });
   }
   const unread = live?.unread ?? 0;
