@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, clearStoredScope, getTokens, setTokens, setWorkspaceScope, prefetchDashboard, ApiError } from "@/lib/api";
+import { api, clearStoredScope, consumePrimedSessionCheck, getTokens, setTokens, setWorkspaceScope, prefetchDashboard, ApiError } from "@/lib/api";
 import { activeApp, rememberLastApp, forgetLastApp, userApps } from "@/lib/apps";
 import { consumeGoogleSignInMarker } from "@/lib/googleAuth";
 import { queryClientInstance } from "@/lib/query-client";
@@ -85,7 +85,7 @@ export function AuthProvider({ children }) {
     }
     setLoadingAuth(true);
     try {
-      const me = await api("/auth/me");
+      const me = await (consumePrimedSessionCheck() ?? api("/auth/me"));
       setUser(me);
       setAuthError(null);
       noteActiveApp(me);
@@ -93,7 +93,11 @@ export function AuthProvider({ children }) {
         // The Google sign-in is proven by the session just confirmed.
         clearStoredScope();
       }
-      prefetchDashboard(); // بيانات الداشبورد تتجهز أول ما الجلسة تفتح
+      // Dashboard data only warms where the dashboard is actually next —
+      // a signed-in visitor reading marketing pages should not pull it.
+      if (/^\/(dashboard|login|register|choose-app|apps|setup)(\/|$)/.test(window.location.pathname)) {
+        prefetchDashboard();
+      }
       return true;
     } catch (error) {
       setUser(null);

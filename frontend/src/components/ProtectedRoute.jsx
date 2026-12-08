@@ -4,12 +4,11 @@ import { useAuth } from '@/lib/AuthContext';
 import { needsAppChoice } from '@/lib/apps';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 import { useT } from '@/lib/i18n';
+import AppShellSkeleton from '@/components/AppShellSkeleton';
 
-const DefaultFallback = () => (
-  <div className="fixed inset-0 flex items-center justify-center">
-    <div className="w-8 h-8 border-4 border-slate-200 border-t-slate-800 rounded-full animate-spin"></div>
-  </div>
-);
+// Same geometry as index.html's boot shell: the session check must not
+// flash a white spinner between the boot shell and the real shell.
+const DefaultFallback = () => <AppShellSkeleton />;
 
 export default function ProtectedRoute({ fallback = <DefaultFallback />, unauthenticatedElement }) {
   const { user, isAuthenticated, isLoadingAuth, authChecked, authError, checkUserAuth } = useAuth();

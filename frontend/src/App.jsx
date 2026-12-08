@@ -13,6 +13,7 @@ import { I18nProvider } from '@/lib/i18n';
 import { RegionalProvider } from '@/lib/regional';
 import { CountryProvider } from '@/lib/CountryContext';
 import ProtectedRoute from '@/components/ProtectedRoute';
+import AppShellSkeleton from '@/components/AppShellSkeleton';
 import VisitorTracker from '@/components/VisitorTracker';
 import { ALL_LOCALIZED_ROUTES } from '@/lib/public-seo-routes.mjs';
 const Fihrist = lazy(() => import('@/pages/Fihrist'));
@@ -314,7 +315,7 @@ function App() {
                     keep running while the owner works elsewhere in the dashboard. */}
                 <VoiceProvider>
                   <ScrollToTop />
-                  <Suspense fallback={<div role="status" aria-label="جارٍ التحميل" className="grid min-h-screen place-items-center bg-[#0A0B0C]"><div className="flex flex-col items-center gap-4"><div className="h-10 w-10 animate-pulse rounded-full bg-[#4F6B5E]" /><div className="h-3 w-40 animate-pulse rounded-full bg-white/20" /><div className="h-3 w-28 animate-pulse rounded-full bg-white/10" /></div></div>}>
+                  <Suspense fallback={<BootFallback />}>
                     <PathRouter />
                   </Suspense>
                   <Toaster />
@@ -326,6 +327,29 @@ function App() {
       </AuthProvider>
     </Router>
   )
+}
+
+/** Root Suspense fallback, shaped like the screen that is coming: the app
+ * shell for dashboard/auth routes (matching index.html's boot shell), the
+ * dark hero skeleton for marketing. A dark flash on /dashboard and a white
+ * flash on the homepage were both this one-size fallback. */
+function BootFallback() {
+  const { pathname } = useLocation();
+  if (/^\/(dashboard|inbox|instagram|facebook|customers|products|inventory|pos|cashier|sales-assistant|marketing|analytics|owner|usage|website|settings|choose-app|apps|setup|orders)(\/|$)/.test(pathname)) {
+    return <AppShellSkeleton />;
+  }
+  if (/^\/(login|register|forgot-password|reset-password|verify-email|accept-invitation|confirm-email-change)(\/|$)/.test(pathname)) {
+    return <AppShellSkeleton variant="auth" />;
+  }
+  return (
+    <div role="status" aria-label="جارٍ التحميل" className="grid min-h-screen place-items-center bg-[#0A0B0C]">
+      <div className="flex flex-col items-center gap-4">
+        <div className="h-10 w-10 animate-pulse rounded-full bg-[#4F6B5E]" />
+        <div className="h-3 w-40 animate-pulse rounded-full bg-white/20" />
+        <div className="h-3 w-28 animate-pulse rounded-full bg-white/10" />
+      </div>
+    </div>
+  );
 }
 
 /** التوجيه حسب المسار: مسارات الداشبورد محمية، الباقي عام.
