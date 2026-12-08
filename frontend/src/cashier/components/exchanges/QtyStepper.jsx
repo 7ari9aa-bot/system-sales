@@ -1,6 +1,7 @@
 import { Minus, Plus } from "lucide-react";
 import { Button } from "@/cashier/components/ui/button";
 import { cn } from "@/cashier/lib/utils";
+import { useOptionalT } from "@/lib/i18n";
 
 const NO_SPINNER =
   "[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
@@ -8,6 +9,7 @@ const QTY_BTN = "h-5 w-5 shrink-0 text-muted-foreground hover:bg-accent hover:te
 
 // خانة كمية موحّدة: الكتابة المباشرة هي الأساس، وزرّا التقليل/الزيادة مساعدة سريعة.
 export default function QtyStepper({ value, onChange, onStep, max, disabled, label }) {
+  const t = useOptionalT();
   return (
     <div className="flex items-center justify-center gap-0.5">
       <Button
@@ -17,7 +19,7 @@ export default function QtyStepper({ value, onChange, onStep, max, disabled, lab
         className={QTY_BTN}
         disabled={disabled}
         onClick={() => onStep(-1)}
-        aria-label={`تقليل كمية ${label}`}
+        aria-label={t("cashier.shared.qtyDecrease", { label, _fallback: "تقليل كمية {label}" })}
       >
         <Minus className="h-3 w-3" />
       </Button>
@@ -32,7 +34,7 @@ export default function QtyStepper({ value, onChange, onStep, max, disabled, lab
           "num h-6 w-8 rounded-md border border-input bg-background text-center text-[13px] font-bold outline-none focus:border-ring focus:ring-1 focus:ring-ring disabled:opacity-40",
           NO_SPINNER,
         )}
-        aria-label={`كمية ${label}`}
+        aria-label={t("cashier.shared.qtyOf", { label, _fallback: "كمية {label}" })}
       />
       <Button
         type="button"
@@ -41,7 +43,7 @@ export default function QtyStepper({ value, onChange, onStep, max, disabled, lab
         className={QTY_BTN}
         disabled={disabled}
         onClick={() => onStep(1)}
-        aria-label={`زيادة كمية ${label}`}
+        aria-label={t("cashier.shared.qtyIncrease", { label, _fallback: "زيادة كمية {label}" })}
       >
         <Plus className="h-3 w-3" />
       </Button>

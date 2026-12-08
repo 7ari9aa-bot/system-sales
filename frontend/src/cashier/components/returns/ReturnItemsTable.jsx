@@ -1,7 +1,8 @@
 import { Trash2 } from "lucide-react";
 import { Button } from "@/cashier/components/ui/button";
 import QtyStepper from "@/cashier/components/exchanges/QtyStepper";
-import { CONDITIONS, conditionEffect } from "@/cashier/api/returnPlan";
+import { CONDITIONS, conditionEffect, conditionLabel } from "@/cashier/api/returnPlan";
+import { useOptionalLang, useOptionalT } from "@/lib/i18n";
 import ColorSwatch from "@/cashier/components/ui-kit/ColorSwatch";
 import { fmtInt, fmtMoney } from "@/cashier/lib/format";
 import { cn } from "@/cashier/lib/utils";
@@ -12,14 +13,16 @@ const CELL = "border border-border px-1.5 py-0.5";
 
 // جدول أصناف المرتجع: القطع المنقولة من الفاتورة الأصلية مع تعديل الكمية أو حذف البند.
 export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRemove, onCondition, minRows = RETURNS_VISIBLE_ROWS }) {
+  const t = useOptionalT();
+  const lang = useOptionalLang();
   const rows = Array.from({ length: Math.max(minRows, lines.length) }, (_, index) => lines[index] ?? null);
 
   return (
     <div className="flex min-h-0 max-h-full flex-col overflow-hidden rounded-lg border border-border bg-card">
       <div className="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-2.5 py-1.5">
-        <p className="font-heading text-[13px] font-bold">أصناف المرتجع</p>
+        <p className="font-heading text-[13px] font-bold">{t("cashier.returns.itemsTitle", "أصناف المرتجع")}</p>
         <p className="text-[11px] text-muted-foreground">
-          {lines.length > 0 ? `القطع المنقولة من الفاتورة: ${fmtInt(totals.pieces)}` : "انقل القطع من جدول الفاتورة بزر الإرجاع"}
+          {lines.length > 0 ? t("cashier.returns.movedPieces", { n: fmtInt(totals.pieces), _fallback: "القطع المنقولة من الفاتورة: {n}" }) : t("cashier.returns.moveHint", "انقل القطع من جدول الفاتورة بزر الإرجاع")}
         </p>
       </div>
 
@@ -43,16 +46,16 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
 
           <thead className="sticky top-0 z-10">
             <tr className="h-8 font-bold">
-              <th className={cn(HCELL, "text-center")}>م</th>
-              <th className={cn(HCELL, "text-center")}>كود الصنف</th>
-              <th className={cn(HCELL, "text-start")}>اسم المنتج</th>
-              <th className={cn(HCELL, "text-center")}>المقاس</th>
-              <th className={cn(HCELL, "text-center")}>اللون</th>
-              <th className={cn(HCELL, "text-center")}>الكمية</th>
-              <th className={cn(HCELL, "text-center")}>السعر</th>
-              <th className={cn(HCELL, "text-center")}>حالة القطعة</th>
-              <th className={cn(HCELL, "text-center")}>الإجمالي</th>
-              <th className={cn(HCELL, "text-center")}>حذف</th>
+              <th className={cn(HCELL, "text-center")}>{t("cashier.returns.colIndex", "م")}</th>
+              <th className={cn(HCELL, "text-center")}>{t("cashier.returns.colCode", "كود الصنف")}</th>
+              <th className={cn(HCELL, "text-start")}>{t("cashier.returns.colProduct", "اسم المنتج")}</th>
+              <th className={cn(HCELL, "text-center")}>{t("cashier.returns.colSize", "المقاس")}</th>
+              <th className={cn(HCELL, "text-center")}>{t("cashier.returns.colColor", "اللون")}</th>
+              <th className={cn(HCELL, "text-center")}>{t("cashier.returns.colQty", "الكمية")}</th>
+              <th className={cn(HCELL, "text-center")}>{t("cashier.returns.colPrice", "السعر")}</th>
+              <th className={cn(HCELL, "text-center")}>{t("cashier.returns.colCondition", "حالة القطعة")}</th>
+              <th className={cn(HCELL, "text-center")}>{t("cashier.returns.colTotal", "الإجمالي")}</th>
+              <th className={cn(HCELL, "text-center")}>{t("cashier.returns.colDelete", "حذف")}</th>
             </tr>
           </thead>
 
@@ -97,12 +100,12 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
                       <select
                         className="h-7 w-full rounded-md border border-border bg-card px-1 text-[11px]"
                         value={line.condition ?? "sellable"}
-                        title={conditionEffect(line.condition)}
-                        aria-label={`حالة القطعة ${line.name}`}
+                        title={conditionEffect(line.condition, lang)}
+                        aria-label={t("cashier.returns.conditionOf", { name: line.name, _fallback: "حالة القطعة {name}" })}
                         onChange={(e) => onCondition?.(line.key, e.target.value)}
                       >
                         {CONDITIONS.map((c) => (
-                          <option key={c.value} value={c.value}>{c.label}</option>
+                          <option key={c.value} value={c.value}>{conditionLabel(c.value, lang)}</option>
                         ))}
                       </select>
                     ) : (
@@ -117,7 +120,7 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
                       size="icon"
                       className="h-6 w-6 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
                       onClick={() => onRemove(line)}
-                      aria-label={`حذف ${line.name}`}
+                      aria-label={t("cashier.returns.deleteOf", { name: line.name, _fallback: "حذف {name}" })}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
@@ -130,7 +133,7 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
           <tfoot className="sticky bottom-0 z-10">
             <tr className="h-8 font-bold">
               <td colSpan={5} className={cn(HCELL, "text-start")}>
-                إجمالي الأصناف المرتجعة
+                {t("cashier.returns.itemsTotal", "إجمالي الأصناف المرتجعة")}
               </td>
               <td className={cn(HCELL, "num text-center")}>{fmtInt(totals.pieces)}</td>
               <td className={HCELL} />

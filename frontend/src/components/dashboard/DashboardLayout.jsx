@@ -65,13 +65,19 @@ export default function DashboardLayout() {
           "w-full min-w-0",
           (isInbox || isAssistant) && "h-[calc(100dvh-48px)] overflow-hidden p-0 lg:h-dvh",
           isCashierWorkSurface && "h-[calc(100dvh-48px)] overflow-hidden px-2 py-2 sm:px-3 lg:h-dvh",
-          // Voice-circle safe gutter (live-review round 2): at >=1280px
-          // the main column reserves the physical-right 96px strip the
-          // idle circle docks in (SAFE_GUTTER in FloatingVoiceCall.jsx),
-          // both languages — same rule as the settings shell. Full-height
-          // work surfaces (inbox/assistant/cashier) keep their edge-to-edge
+          // Voice-circle safe gutter (live-review rounds 2-3): the main
+          // column reserves the physical-right 96px strip the idle
+          // circle docks in (SAFE_GUTTER in FloatingVoiceCall.jsx), both
+          // languages — same rule as the settings shell. Round 2 gated
+          // it at >=1280px, so a narrower window (or browser zoom on a
+          // wide monitor) put the circle over the dashboard's
+          // bottom-right "Print Size Barcode Labels" button; the gutter
+          // now starts where the sidebar layout does (lg, 1024px).
+          // Bottom padding (144px > the circle's 140px top edge) lets
+          // the last row scroll clear at every width. Full-height work
+          // surfaces (inbox/assistant/cashier) keep their edge-to-edge
           // geometry; the circle's bottom-24 dock sits above their bars.
-          !isFullHeight && "px-4 py-5 sm:px-6 lg:px-8 lg:py-6 min-[1280px]:pr-24"
+          !isFullHeight && "px-4 pt-5 pb-36 sm:px-6 lg:px-8 lg:pt-6 lg:pr-24"
         )}>
           {/* The shell (sidebar/header) never unmounts for a route chunk:
               only the content area shows a skeleton while the page code

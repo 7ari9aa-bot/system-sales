@@ -3,11 +3,11 @@ import { CELL_ACCENT, CELL_MAIN, CELL_NUM, CELL_SUB, TD, TH } from "@/cashier/co
 import { fmtDateTime, fmtInt, fmtMoney } from "@/cashier/lib/format";
 
 // أعمدة سجل المرتجعات: ما يسجله الخادم فقط (الرقم والتاريخ، الفاتورة الأصلية، الكمية، القيمة).
-export default function returnLogColumns() {
+export default function returnLogColumns(t = (key, fallback) => fallback) {
   return [
     {
       key: "number",
-      header: "رقم المرتجع",
+      header: t("cashier.returns.numberLabel", "رقم المرتجع"),
       headerClassName: TH,
       className: TD,
       render: (r) => (
@@ -19,7 +19,7 @@ export default function returnLogColumns() {
     },
     {
       key: "invoiceNumber",
-      header: "الفاتورة الأصلية",
+      header: t("cashier.returns.originalInvoice", "الفاتورة الأصلية"),
       headerClassName: TH,
       className: TD,
       render: (r) => (
@@ -28,7 +28,7 @@ export default function returnLogColumns() {
         </Link>
       ),
     },
-    { key: "qty", header: "الكمية", headerClassName: TH, className: TD, align: "center", render: (r) => <span className={`${CELL_NUM} font-semibold`}>{fmtInt(r.qty)}</span> },
-    { key: "amount", header: "قيمة المرتجع", headerClassName: TH, className: TD, align: "end", render: (r) => <span className={`${CELL_ACCENT} font-bold`}>{fmtMoney(r.amount)}</span> },
+    { key: "qty", header: t("cashier.returns.colQty", "الكمية"), headerClassName: TH, className: TD, align: "center", render: (r) => <span className={`${CELL_NUM} font-semibold`}>{fmtInt(r.qty)}</span> },
+    { key: "amount", header: t("cashier.returns.log.colValue", "قيمة المرتجع"), headerClassName: TH, className: TD, align: "end", render: (r) => <span className={`${CELL_ACCENT} font-bold`}>{fmtMoney(r.amount)}</span> },
   ];
 }

@@ -116,7 +116,7 @@ describe("voice circle safe area (finding 2)", () => {
       path.join(path.dirname(fileURLToPath(import.meta.url)), "redesign.css"),
       "utf-8",
     );
-    expect(css).toMatch(/\.rs-settings-main\s*\{[^}]*padding-bottom:\s*128px/);
+    expect(css).toMatch(/\.rs-settings-main\s*\{[^}]*padding-bottom:\s*144px/);
     // Fidelity fix: the old inline-start gutter misaligned header/main and
     // compressed every page away from the approved prototype.
     expect(css).not.toMatch(/\.rs-settings-main\s*\{[^}]*padding-inline-start/);

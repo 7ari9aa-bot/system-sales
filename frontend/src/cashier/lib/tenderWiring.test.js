@@ -100,7 +100,8 @@ describe("the shop's currency reaches every amount", () => {
   });
 
   it("amounts are written with the sign that was set, not a literal", () => {
-    expect(format).toMatch(/\$\{CURRENCY\}/);
+    // Round 3: the sign is resolved per UI language, not frozen at sign-in.
+    expect(format).toMatch(/\$\{currencySign\(\)\}/);
     expect(format.match(/ج\.م/g)?.length).toBe(1);
   });
 });

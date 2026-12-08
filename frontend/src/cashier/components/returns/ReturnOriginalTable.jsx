@@ -5,6 +5,7 @@ import ColorSwatch from "@/cashier/components/ui-kit/ColorSwatch";
 import { fmtInt, fmtMoney } from "@/cashier/lib/format";
 import { cn } from "@/cashier/lib/utils";
 import { lineRestock } from "@/cashier/api/returnPlan";
+import { useOptionalT } from "@/lib/i18n";
 import { RETURNS_VISIBLE_ROWS, RETURN_TABLE_SCROLL_MAX_HEIGHT_PX } from "./returnTableLayout";
 
 const HCELL = "border border-slate-700 bg-slate-800 px-1.5 py-1.5 text-[12px] text-slate-50";
@@ -12,6 +13,7 @@ const CELL = "border border-border px-1.5 py-0.5";
 
 // جدول الفاتورة الأصلية: المباع وما سبق استرجاعه والمتاح، مع عمود «إرجاع» لنقل القطعة إلى جدول المرتجع.
 export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, onQtyStep, onCancel, onRestock, wholeRestock = true, totals, minRows = RETURNS_VISIBLE_ROWS }) {
+  const t = useOptionalT();
   const rows = Array.from({ length: Math.max(minRows, lines.length) }, (_, index) => lines[index] ?? null);
   const pickedCount = lines.filter((l) => l.returnQty > 0).length;
 
@@ -19,13 +21,13 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
     <div className="flex min-h-0 max-h-full flex-col overflow-hidden rounded-lg border border-border bg-card">
       <div className="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-2.5 py-1.5">
         <p className="font-heading text-[13px] font-bold">
-          الفاتورة الأصلية
+          {t("cashier.returns.originalInvoice", "الفاتورة الأصلية")}
           {invoice ? <span className="num ms-1.5 text-muted-foreground">{invoice.number}</span> : null}
         </p>
         <p className="text-[11px] text-muted-foreground">
           {invoice
-            ? `اضغط زر الإرجاع لنقل القطعة إلى جدول المرتجع (${fmtInt(pickedCount)} بند)`
-            : "ابحث عن الفاتورة الأصلية بالأعلى لعرض أصنافها"}
+            ? t("cashier.returns.pickHint", { n: fmtInt(pickedCount), _fallback: "اضغط زر الإرجاع لنقل القطعة إلى جدول المرتجع ({n} بند)" })
+            : t("cashier.returns.searchFirstHint", "ابحث عن الفاتورة الأصلية بالأعلى لعرض أصنافها")}
         </p>
       </div>
 
@@ -48,15 +50,15 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
 
           <thead className="sticky top-0 z-10">
             <tr className="h-8 font-bold">
-              <th className={cn(HCELL, "text-center")}>م</th>
-              <th className={cn(HCELL, "text-center")}>كود الصنف</th>
-              <th className={cn(HCELL, "text-start")}>اسم المنتج</th>
-              <th className={cn(HCELL, "text-center")}>المقاس</th>
-              <th className={cn(HCELL, "text-center")}>اللون</th>
-              <th className={cn(HCELL, "text-center")}>الكمية</th>
-              <th className={cn(HCELL, "text-center")}>السعر</th>
-              <th className={cn(HCELL, "text-center")}>الإجمالي</th>
-              <th className={cn(HCELL, "text-center")}>إرجاع</th>
+              <th className={cn(HCELL, "text-center")}>{t("cashier.returns.colIndex", "م")}</th>
+              <th className={cn(HCELL, "text-center")}>{t("cashier.returns.colCode", "كود الصنف")}</th>
+              <th className={cn(HCELL, "text-start")}>{t("cashier.returns.colProduct", "اسم المنتج")}</th>
+              <th className={cn(HCELL, "text-center")}>{t("cashier.returns.colSize", "المقاس")}</th>
+              <th className={cn(HCELL, "text-center")}>{t("cashier.returns.colColor", "اللون")}</th>
+              <th className={cn(HCELL, "text-center")}>{t("cashier.returns.colQty", "الكمية")}</th>
+              <th className={cn(HCELL, "text-center")}>{t("cashier.returns.colPrice", "السعر")}</th>
+              <th className={cn(HCELL, "text-center")}>{t("cashier.returns.colTotal", "الإجمالي")}</th>
+              <th className={cn(HCELL, "text-center")}>{t("cashier.returns.colReturn", "إرجاع")}</th>
             </tr>
           </thead>
 
@@ -105,8 +107,8 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
                   <td className={cn(CELL, "num text-center")}>
                     {fmtInt(line.qty)}
                     {line.alreadyReturned > 0 && (
-                      <span className="block text-[10px] text-rose-600" title="المتاح للاسترجاع بعد ما سبق">
-                        متاح {fmtInt(line.maxQty)}
+                      <span className="block text-[10px] text-rose-600" title={t("cashier.returns.availableTitle", "المتاح للاسترجاع بعد ما سبق")}>
+                        {t("cashier.returns.available", { n: fmtInt(line.maxQty), _fallback: "متاح {n}" })}
                       </span>
                     )}
                   </td>
@@ -114,7 +116,7 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
                   <td className={cn(CELL, "num text-center font-bold")}>{fmtMoney(line.total)}</td>
                   <td className={cn(CELL, "text-center")}>
                     {line.maxQty === 0 ? (
-                      <span className="text-[10px] font-semibold text-muted-foreground">سبق استرجاعه</span>
+                      <span className="text-[10px] font-semibold text-muted-foreground">{t("cashier.returns.alreadyReturned", "سبق استرجاعه")}</span>
                     ) : line.returnQty === 0 ? (
                       <div className="flex items-center justify-center gap-1">
                         <Button
@@ -123,11 +125,11 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
                           size="icon"
                           className="h-6 w-6 border-primary/40 text-primary hover:bg-accent hover:text-accent-foreground"
                           onClick={() => onStart(line.key)}
-                          aria-label={`إرجاع ${line.name}`}
+                          aria-label={t("cashier.returns.returnOf", { name: line.name, _fallback: "إرجاع {name}" })}
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
                         </Button>
-                        <span className="num text-[10px] text-muted-foreground">متاح {fmtInt(line.maxQty)}</span>
+                        <span className="num text-[10px] text-muted-foreground">{t("cashier.returns.available", { n: fmtInt(line.maxQty), _fallback: "متاح {n}" })}</span>
                       </div>
                     ) : (
                       <div className="flex flex-col items-center gap-0.5">
@@ -145,7 +147,7 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
                             size="icon"
                             className="h-5 w-5 text-muted-foreground hover:text-destructive"
                             onClick={() => onCancel(line.key)}
-                            aria-label={`إلغاء إرجاع ${line.name}`}
+                            aria-label={t("cashier.returns.cancelReturnOf", { name: line.name, _fallback: "إلغاء إرجاع {name}" })}
                           >
                             <X className="h-3 w-3" />
                           </Button>
@@ -160,10 +162,10 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
                               type="checkbox"
                               checked={lineRestock(line, wholeRestock)}
                               onChange={(e) => onRestock(line.key, e.target.checked)}
-                              aria-label={`إرجاع ${line.name} للرف`}
+                              aria-label={t("cashier.returns.restockOf", { name: line.name, _fallback: "إرجاع {name} للرف" })}
                               className="h-3 w-3 accent-[#F97316]"
                             />
-                            للرف
+                            {t("cashier.returns.toShelf", "للرف")}
                           </label>
                         )}
                       </div>
@@ -178,7 +180,7 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
           <tfoot className="sticky bottom-0 z-10">
             <tr className="h-8 font-bold">
               <td colSpan={5} className={cn(HCELL, "text-start")}>
-                إجمالي قيمة المرتجع
+                {t("cashier.returns.totalValue", "إجمالي قيمة المرتجع")}
               </td>
               <td className={cn(HCELL, "num text-center")}>{fmtInt(totals.pieces)}</td>
               <td className={HCELL} />

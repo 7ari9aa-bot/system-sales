@@ -10,6 +10,7 @@
  *  Failing-first: on unfixed code clampCirclePosition({x,y:8}) returns
  *  y=8 and TITLE_GUTTER_TOP does not exist.
  */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   SAFE_GUTTER,
@@ -102,5 +103,34 @@ describe("floating voice circle — content-safe dock", () => {
     const p = snapCircleToSafeZone({ x: 10, y: 700 }, 390, 800);
     expect(p.x + 44 + 8).toBeLessThanOrEqual(390 - 16);
     expect(p.x).toBeGreaterThanOrEqual(16);
+  });
+});
+
+/** Live-review round 3: the gutter existed only at >=1280px, so a
+ *  narrower window (or browser zoom on a wide monitor) put the idle
+ *  circle over the dashboard's bottom-right barcode-labels button.
+ *  The reservation must start at lg (1024px) in BOTH shells, and the
+ *  dashboard main must carry bottom padding past the circle's top
+ *  edge (bottom-24 + 44 = 140px) so the last row scrolls clear. */
+describe("voice-circle gutter reservation (round 3)", () => {
+  const dashboard = readFileSync(
+    new URL("../components/dashboard/DashboardLayout.jsx", import.meta.url),
+    "utf8",
+  );
+  const settingsCss = readFileSync(
+    new URL("../components/settings/redesign/redesign.css", import.meta.url),
+    "utf8",
+  );
+
+  it("dashboard reserves the gutter from lg and pads the bottom clear", () => {
+    expect(dashboard).toContain("lg:pr-24");
+    expect(dashboard).not.toContain("min-[1280px]:pr-24");
+    expect(dashboard).toContain("pb-36");
+  });
+
+  it("settings reserves the same gutter from 1024px", () => {
+    expect(settingsCss).toContain("@media (min-width: 1024px)");
+    expect(settingsCss).toContain("padding-right: 96px");
+    expect(settingsCss).toContain("padding-bottom: 144px");
   });
 });

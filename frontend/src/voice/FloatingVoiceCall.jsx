@@ -227,7 +227,7 @@ export const BOTTOM_BAND = 280;
 /** Width of the content-safe gutter reserved at the PHYSICAL right edge
  *  (live-review round 2). The settings shell (redesign.css) and the
  *  dashboard main column (DashboardLayout) both reserve this strip at
- *  >=1280px, in BOTH languages: the old settings gutter was
+ *  >=1024px (round 3; 1280 left zoomed/narrower windows uncovered), in BOTH languages: the old settings gutter was
  *  `padding-inline-start`, which is the right in Arabic but the LEFT in
  *  English — so the English staff table's Owner/Active/Name edge ran
  *  under the circle while a useless gutter sat on the other side, and
