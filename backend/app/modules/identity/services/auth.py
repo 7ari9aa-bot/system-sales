@@ -1109,6 +1109,32 @@ class AuthService:
             )
 
     @staticmethod
+    async def _assert_2fa_policy(
+        session, *, user_id: uuid.UUID, tenant_id: uuid.UUID | None
+    ) -> None:
+        """team.require_2fa, enforced on EVERY pair-issuing path.
+
+        It used to be checked only on password login to the default
+        tenant, so a member of a require-2FA tenant who also belonged to
+        a lax one (or used Google) walked in without enrolling — the
+        policy was decorative for exactly the multi-app population the
+        sign-in layer creates (review team 3, S3-SEC-3). Reads via
+        app.core.settings_read to avoid the import cycle.
+        """
+        if tenant_id is None:
+            return
+        from app.core.mfa import is_mfa_enabled
+        from app.core.settings_read import setting_bool
+
+        if not await setting_bool(session, tenant_id, "team.require_2fa"):
+            return
+        if await is_mfa_enabled(session, user_id=user_id):
+            return
+        raise PermissionDeniedError(
+            "two-factor authentication is required — please enroll before signing in"
+        )
+
+    @staticmethod
     async def recent_login_failures(*, ip: str | None, email: str) -> int:
         """Consecutive failed sign-ins for this (ip, email); 0 if Redis is down.
 
@@ -1223,17 +1249,8 @@ class AuthService:
         from app.core.mfa import MfaRequiredError, is_mfa_enabled, start_challenge
 
         mfa_enabled = await is_mfa_enabled(session, user_id=user.id)
-        if not mfa_enabled and tenant_id is not None:
-            # team.require_2fa: a tenant that requires 2FA blocks login until the
-            # member enrolls. Reads via app.core.settings_read to avoid the
-            # import cycle (identity → settings would grow the cyclic SCC).
-            from app.core.settings_read import setting_bool
-
-            require_2fa = await setting_bool(session, tenant_id, "team.require_2fa")
-            if require_2fa:
-                raise PermissionDeniedError(
-                    "two-factor authentication is required — please enroll before signing in"
-                )
+        if not mfa_enabled:
+            await AuthService._assert_2fa_policy(session, user_id=user.id, tenant_id=tenant_id)
         if mfa_enabled:
             challenge_id = await start_challenge(
                 user.id, tenant_id, auth_version=getattr(user, "auth_version", 0)
@@ -1357,6 +1374,7 @@ class AuthService:
                 # A redirect flow has no place to ask for the code. Send them
                 # to the password + MFA form rather than skipping the factor.
                 raise GoogleMfaRequired("mfa enabled: sign in with password")
+            await AuthService._assert_2fa_policy(session, user_id=user.id, tenant_id=tenant_id)
 
         if tenant_id is not None:
             # The audit row below names this tenant, and audit_logs only accepts a row whose
@@ -1420,7 +1438,15 @@ class AuthService:
             raise SessionRevokedError("invalid refresh token")
         if row.revoked_at is not None:
             age_seconds = (_now() - row.revoked_at).total_seconds()
-            if age_seconds > _REFRESH_REUSE_GRACE_SECONDS:
+            # Grace is ONE redemption, not a 45-second minting window: the
+            # racing tab gets its pair and the row is expired in the same
+            # locked update, so a second presentation of the same token —
+            # by a thief replaying it or a third tab — is reuse, and reuse
+            # revokes the family (RFC 9700 §4.14). Logout already expires
+            # its row the same way, which is what keeps a logged-out token
+            # out of the grace path entirely.
+            grace_spent = row.expires_at <= _now()
+            if age_seconds > _REFRESH_REUSE_GRACE_SECONDS or grace_spent:
                 await _revoke_family_on_reuse(row.user_id)
                 await _record_security_event(
                     "token_reuse_detected",
@@ -1446,8 +1472,13 @@ class AuthService:
         await AuthService._assert_tenant_allows_login(
             session, row.tenant_id, user_id=user.id, ip=ip
         )
+        # A policy switched on after sign-in bites at the next refresh;
+        # the still-valid access token is the enrollment window.
+        await AuthService._assert_2fa_policy(session, user_id=user.id, tenant_id=row.tenant_id)
         if row.revoked_at is None:
             row.revoked_at = _now()  # rotation
+        else:
+            row.expires_at = _now()  # grace redeemed: never again
         pair = AuthService._issue_pair(
             session,
             user,
@@ -1961,15 +1992,19 @@ class AuthService:
                 )
                 raise PermissionDeniedError("not a member of this tenant")
         await AuthService._assert_tenant_allows_login(session, tenant_id, user_id=user.id)
+        await AuthService._assert_2fa_policy(session, user_id=user.id, tenant_id=tenant_id)
         if not refresh_token:
             raise UnauthenticatedError("no refresh token supplied")
         old_hash = _hash_token(refresh_token)
         now = _now()
+        # FOR UPDATE, like refresh: without the lock, a concurrent
+        # switch+refresh (or two switches) both read the token as live
+        # and both spend it.
         row = (
             await session.execute(
-                select(RefreshToken).where(
-                    RefreshToken.token_hash == old_hash, RefreshToken.user_id == user.id
-                )
+                select(RefreshToken)
+                .where(RefreshToken.token_hash == old_hash, RefreshToken.user_id == user.id)
+                .with_for_update()
             )
         ).scalar_one_or_none()
         if row is None or row.revoked_at is not None or row.expires_at <= now:
