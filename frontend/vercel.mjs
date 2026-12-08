@@ -102,7 +102,7 @@ export function createVercelConfig({
         headers: [
           {
             key: "Content-Security-Policy",
-            value: `default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'sha256-MWRkQnUjqd7OWXmhT00KwC5xMgt+nQhuqCAnYfDF9Xw=' 'sha256-O3KSovTp802wyVkGB0ZRAXDOFzDfliJyb72dZ3RckUQ=' https://connect.facebook.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src ${connectSources}; frame-src 'self' https://www.facebook.com https://web.facebook.com; worker-src 'self' blob:; upgrade-insecure-requests`,
+            value: `default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'sha256-MWRkQnUjqd7OWXmhT00KwC5xMgt+nQhuqCAnYfDF9Xw=' 'sha256-nPs4Lvylc2EBYC/mP9roxKBeA06VvWbayIZPgl0vF/c=' https://connect.facebook.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src ${connectSources}; frame-src 'self' https://www.facebook.com https://web.facebook.com; worker-src 'self' blob:; upgrade-insecure-requests`,
           },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Content-Type-Options", value: "nosniff" },
@@ -124,12 +124,24 @@ export function createVercelConfig({
           { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
         ],
       },
-      // The HTML shell names the current hashed assets, so it must always
-      // revalidate or a deploy would keep pointing at purged chunks.
+      // The HTML shell names the current hashed assets. It used to be
+      // max-age=0 + must-revalidate, so every repeat hard refresh
+      // white-waited on the revalidation round trip before first paint
+      // (live-review round 3: white flash 3/3, TTFB 0.4-1.1s measured).
+      // stale-while-revalidate paints the cached shell instantly and
+      // revalidates in the background, so the NEXT navigation has the
+      // fresh shell. The stale-shell risk (pointing at purged hashed
+      // assets after a deploy) is covered in index.html: the boot
+      // script watches for /assets/* load failures, vite:preloadError
+      // and a shell still up after 20s, and forces one
+      // cache-bypassing reload (60s loop guard). must-revalidate must
+      // NOT come back here: it forbids serving stale and reinstates
+      // the white wait. The shell carries no per-user data (auth is
+      // API-side), so serving it stale leaks nothing.
       {
         source: "/index.html",
         headers: [
-          { key: "Cache-Control", value: "public, max-age=0, must-revalidate" },
+          { key: "Cache-Control", value: "public, max-age=0, stale-while-revalidate=86400" },
         ],
       },
       // Plain-text and Markdown files for AI assistants: explicit UTF-8 so Arabic

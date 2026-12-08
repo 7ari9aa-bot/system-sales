@@ -92,6 +92,18 @@ describe("boot shell", () => {
     expect(html.indexOf('name="viewport"')).toBeLessThan(html.indexOf("#boot-shell{display"));
   });
 
+  it("shell HTML is stale-while-revalidate with a stale-shell recovery (round 3)", () => {
+    // must-revalidate made every repeat hard refresh white-wait on the
+    // revalidation TTFB before first paint (white flash 3/3 live).
+    // SWR paints the cached shell instantly; the boot script must keep
+    // the recovery that makes a stale shell safe after a deploy.
+    expect(vercel).toContain("public, max-age=0, stale-while-revalidate=86400");
+    expect(html).toContain("vite:preloadError");
+    expect(html).toContain("fihrist:boot-retry");
+    expect(html).toContain("cache:'reload'");
+    expect(html).toContain("boot-done");
+  });
+
   it("shell is the first body element, ahead of preloads and JSON-LD", () => {
     // A browser paints nothing from a head-only document: everything
     // non-essential that used to precede the shell in <head> now

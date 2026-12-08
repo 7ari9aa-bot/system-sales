@@ -87,10 +87,14 @@ assert.equal(
   "public, max-age=31536000, immutable",
 );
 const shellRule = production.headers?.find((rule) => rule.source === "/index.html");
-assert.ok(shellRule, "index.html must revalidate");
+assert.ok(shellRule, "index.html must carry a cache rule");
+// Live-review round 3: stale-while-revalidate so repeat hard refreshes
+// paint the cached shell instantly instead of white-waiting on
+// revalidation; the boot script's stale-shell recovery covers the
+// purged-asset risk. must-revalidate would reinstate the white flash.
 assert.equal(
   shellRule.headers.find((h) => h.key === "Cache-Control")?.value,
-  "public, max-age=0, must-revalidate",
+  "public, max-age=0, stale-while-revalidate=86400",
 );
 // The SPA rewrite must never swallow asset misses: a purged chunk must 404
 // as a chunk, not answer 200 with index.html (HTML parse error in disguise).
