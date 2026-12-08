@@ -71,12 +71,16 @@ export default function Header({ onMenu }) {
   const prevRef = useRef(null);
   const announceRef = useRef(() => {});
 
+  // A kind the dictionaries do not know reads as a plain "notification",
+  // never as its raw internal name (pos.sale on a tab, live 2026-12-08).
+  const kindLabel = (kind) => t(`notifications.kind.${kind}`, t("notifications.kind.unknown"));
+
   // What one arrival does: toast it, play its channel's sound, and — for an
   // urgent kind with repeat on — replay the sound until it is read. The sound
   // itself decides about the master switch and quiet hours; the toast is
   // visual and always shows, the row having arrived either way.
   const announce = (notification) => {
-    const title = (isAr && notification.title_ar) || notification.title || notification.kind;
+    const title = (isAr && notification.title_ar) || notification.title || kindLabel(notification.kind);
     const description = (isAr && notification.body_ar) || notification.body || "";
     toast({
       title,
@@ -118,19 +122,21 @@ export default function Header({ onMenu }) {
       setNotifications(rows);
       fresh.forEach((n) => announceRef.current(n));
     } else {
-      errors.push(listResult.reason?.message || "Could not load notifications");
+      // The server's error text is for logs, not the owner: live it read
+      // "Check the notifications RLS policy or the notifications table schema."
+      errors.push(t("notifications.loadError"));
     }
     if (countResult.status === "fulfilled") {
       setUnreadCount(Number(countResult.value?.count) || 0);
     } else {
-      errors.push(countResult.reason?.message || "Could not load unread count");
+      errors.push(t("notifications.loadError"));
     }
     // The summary and the digest label the tabs and the collapsed view; a
     // failure there must not break the bell, so they fail silent.
     if (summaryResult.status === "fulfilled") setSummary(summaryResult.value);
     if (digestResult.status === "fulfilled") setDigest(digestResult.value);
-    setNotificationError(errors.join(" · "));
-  }, []);
+    setNotificationError([...new Set(errors)].join(" · "));
+  }, [t]);
 
   useEffect(() => {
     void loadNotifications();
@@ -161,8 +167,8 @@ export default function Header({ onMenu }) {
       setNotifications((rows) => (rows || []).map((item) => ({ ...item, read_at: item.read_at || readAt })));
       setUnreadCount(0);
       sounds.stopAllRepeats();
-    } catch (error) {
-      setNotificationError(error?.message || "Unable to update notifications");
+    } catch {
+      setNotificationError(t("notifications.updateError"));
     } finally {
       setUpdatingNotifications(false);
     }
@@ -175,14 +181,13 @@ export default function Header({ onMenu }) {
         setNotifications((rows) => (rows || []).map((item) => item.id === notification.id ? updated : item));
         setUnreadCount((count) => count == null ? count : Math.max(0, count - 1));
         sounds.stopRepeat(notification.id);
-      } catch (error) {
-        setNotificationError(error?.message || "Unable to update notification");
+      } catch {
+        setNotificationError(t("notifications.updateError"));
       }
     }
     if (notification.action_url) navigate(notification.action_url);
   }
 
-  const kindLabel = (kind) => t(`notifications.kind.${kind}`, kind);
   const visibleNotifications = (notifications || []).filter(
     (n) => kindFilter === "all" || n.kind === kindFilter,
   );
@@ -321,7 +326,7 @@ export default function Header({ onMenu }) {
                         {/* MEDIUM-4: the bell renders the Arabic copy when the
                             UI is Arabic and the row carries one; otherwise the
                             English copy — a row with no Arabic text still reads. */}
-                        <div className="text-[12.5px] font-medium leading-snug">{(isAr && n.title_ar) || n.title || n.kind}</div>
+                        <div className="text-[12.5px] font-medium leading-snug">{(isAr && n.title_ar) || n.title || kindLabel(n.kind)}</div>
                         <div className="text-[11.5px] text-muted-foreground leading-snug">{(isAr && n.body_ar) || n.body}</div>
                       </div>
                     </button>

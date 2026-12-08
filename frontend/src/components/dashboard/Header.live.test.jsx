@@ -203,4 +203,39 @@ describe("the live bell", () => {
     expect(within(menu).queryByText("New order #1001")).toBeNull();
     expect(within(menu).getByText("Low stock alert")).toBeTruthy();
   });
+
+  test("a failed list never shows the server's internal error, and raw kinds read as words", async () => {
+    // Live 2026-12-08: badge 4, list dead with "Failed to load notifications.
+    // Check the notifications RLS policy or the notifications table schema."
+    // and tabs labelled pos.sale / pos.return / pos.shift.
+    const kinds = ["pos.sale", "pos.return", "pos.shift", "low_stock"];
+    summaryResponse = {
+      total: 4,
+      unread: 4,
+      by_kind: kinds.map((kind) => ({ kind, total: 1, unread: 1 })),
+    };
+    digestResponse = {
+      total_unread: 4,
+      groups: kinds.map((kind) => ({ kind, count: 1, latest_at: "2026-12-08T10:00:00Z" })),
+    };
+    apiMock.mockImplementation(async (path) => {
+      if (path === "/notifications?limit=50") {
+        throw new Error(
+          "Failed to load notifications. Check the notifications RLS policy or the notifications table schema.",
+        );
+      }
+      if (path === "/notifications/unread-count") return { count: 4 };
+      if (path === "/notifications/summary") return summaryResponse;
+      if (path === "/notifications/digest") return digestResponse;
+      return null;
+    });
+    renderHeader();
+    await openBell();
+
+    const menu = await screen.findByRole("menu");
+    await waitFor(() => expect(within(menu).getAllByText(/could not load/i).length).toBeGreaterThan(0));
+    expect(menu.textContent).not.toMatch(/RLS|table schema|pos\.sale|pos\.return|pos\.shift/);
+    expect(within(menu).getByTestId("notif-tab-pos.sale").textContent).toMatch(/till sale/i);
+    expect(screen.getByRole("button", { name: /Notifications \(4\)/, hidden: true })).toBeTruthy();
+  });
 });

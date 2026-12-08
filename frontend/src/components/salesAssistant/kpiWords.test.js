@@ -37,8 +37,13 @@ describe("metricLabel", () => {
     expect(metricLabel("orders_placed", tAr)).toBe("عدد الأوردرات");
     expect(metricLabel("collected_revenue", tAr)).toBe("الفلوس المتحصّلة");
   });
-  it("never leaks an unknown identifier: underscores become spaces", () => {
-    expect(metricLabel("new_metric_x", tAr)).toBe("new metric x");
+  it("never leaks an unknown identifier on an Arabic surface", () => {
+    expect(metricLabel("new_metric_x", tAr, "ar")).toBe("");
+    expect(metricLabel("new_metric_x", tEn, "en")).toBe("new metric x");
+  });
+  it("names the till return rate in both languages", () => {
+    expect(metricLabel("pos_return_rate_pct", tAr, "ar")).toMatch(/[\u0600-\u06FF]/);
+    expect(metricLabel("pos_return_rate_pct", tEn, "en")).not.toMatch(/_|pct/);
   });
   it("copes with empty and non-string input", () => {
     for (const bad of ["", "  ", null, undefined, 5, {}]) expect(metricLabel(bad, tAr)).toBe("");
@@ -52,6 +57,13 @@ describe("unitLabel", () => {
   it("keeps a real currency", () => {
     expect(unitLabel("EGP")).toBe("EGP");
     expect(unitLabel(" SAR ")).toBe("SAR");
+  });
+  it("turns internal units into the owner's symbols, never pct/ratio/days", () => {
+    expect(unitLabel("pct", "ar")).toBe("٪");
+    expect(unitLabel("pct", "en")).toBe("%");
+    expect(unitLabel("ratio", "ar")).toBe("");
+    expect(unitLabel("days", "ar")).toMatch(/[\u0600-\u06FF]/);
+    expect(unitLabel("days", "en")).toBe("days");
   });
   it("copes with empty input", () => {
     for (const bad of ["", null, undefined, 3]) expect(unitLabel(bad)).toBe("");
@@ -79,7 +91,11 @@ describe("every metric the server can send has a plain word", () => {
   // The server's own list, read from the file that builds the cards. A new metric added there
   // without a word here fails this test, instead of showing the owner an internal name.
   const SERVER = readFileSync("../backend/app/modules/ai/agents/sales_intelligence/tools.py", "utf8");
-  const sent = [...SERVER.matchAll(/^\s+\("([a-z_]+)", [^\n]*"(?:money|count)", \{\}\),?$/gm)].map((m) => m[1]);
+  // Every unit the tools emit, not just money/count: pos_return_rate_pct rides
+  // unit "pct" and slipped this guard, so the card read "100.0pct pos return
+  // rate pct" live. Conditional tuples (`+ ([("x", v, "pct", {})] if ...)`)
+  // count too, so the anchor is the tuple shape, not the line start.
+  const sent = [...SERVER.matchAll(/\("([a-z_]+)", [^,\n]+, "(?:money|count|pct|ratio|days)",/g)].map((m) => m[1]);
   it("finds the metrics in the server file (guards the guard)", () => {
     expect(sent.length).toBeGreaterThan(20);
     expect(sent).toContain("pos_sales_total");

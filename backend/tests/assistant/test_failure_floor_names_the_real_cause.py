@@ -81,5 +81,5 @@ def test_the_answer_path_uses_the_floor_and_not_the_bare_summary() -> None:
     from app.modules.ai.agents.sales_intelligence import agent as agent_module
 
     source = inspect.getsource(agent_module.run_sales_analysis)
-    assert source.count("failure_floor(guardrail_reason, findings)") == 2
+    assert source.count("facts=payloads, currency=merchant_currency") == 2
     assert "safe_response(findings" not in source

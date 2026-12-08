@@ -54,7 +54,7 @@ function KpiCard({ block }) {
   const t = useT();
   const { lang } = useI18n();
   const Icon = metricIcon(block.metric);
-  const unit = unitLabel(block.unit);
+  const unit = unitLabel(block.unit, lang);
   const windowText = windowLabel(block.window, t);
   return (
     <div className="rounded-2xl bg-card border border-border p-3.5 hover:border-primary/30 transition-colors">
@@ -69,7 +69,7 @@ function KpiCard({ block }) {
         {unit ? <span className="text-[12px] font-medium text-muted-foreground"> {unit}</span> : null}
       </div>
       <div className="mt-1.5 text-[11.5px] text-muted-foreground leading-tight truncate">
-        {metricLabel(block.metric, t) || labelLabel(block.label, lang) || t("kpi.metric.unnamed")}
+        {metricLabel(block.metric, t, lang) || labelLabel(block.label, lang) || t("kpi.metric.unnamed")}
       </div>
     </div>
   );

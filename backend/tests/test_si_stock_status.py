@@ -423,3 +423,24 @@ async def test_the_gate_accepts_the_total_the_tool_measured_and_still_refuses_a_
     allowed = allowed_numbers_from_facts(result["facts"], [])
     assert validate_answer("عندك 200 قطعة، المتاح منها 195.", allowed, []) == []
     assert validate_answer("عندك 250 قطعة.", allowed, []) == ["free number in answer: 250"]
+
+
+async def test_a_named_product_query_answers_that_products_stock(db, tenant_ctx):
+    """«قميص اختبار UX فاضل منه كام؟» — the read must answer the named item,
+    with its total as a measured fact, not only out/low/stagnant buckets."""
+    t = tenant_ctx.tenant_id
+    wh = await _warehouse(db, t)
+    shirt = await _variant(db, t, "قميص اختبار UX")
+    await _stock(db, t, wh, shirt, on_hand=5, reserved=1)
+    other = await _variant(db, t, "بنطلون")
+    await _stock(db, t, wh, other, on_hand=9)
+    result = await _run(db, t, query="قميص اختبار")
+    matched = result["summary"]["matched"]
+    assert [row["title"] for row in matched["items"]] == ["قميص اختبار UX"]
+    assert matched["total_available"] == 4
+    scoped = [
+        f
+        for f in result["facts"]
+        if f["metric"] == "stock_total_available" and (f.get("filters") or {}).get("title")
+    ]
+    assert [f["value"] for f in scoped] == ["4"]

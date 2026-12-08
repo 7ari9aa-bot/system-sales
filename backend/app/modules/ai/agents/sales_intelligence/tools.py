@@ -988,7 +988,8 @@ class SIShopArgs(BaseModel):
     days: int = Field(default=30, ge=1, le=366)
     # the biggest items to list; each view keeps its own default and ceiling
     limit: int | None = Field(default=None, ge=1, le=25)
-    # order and customer only: the name, number or phone to look for
+    # order and customer: the name, number or phone to look for.
+    # stock: the product name or SKU the owner asked about («فاضل كام من القميص؟»).
     query: str | None = Field(default=None, max_length=120)
     # stock only: an item that has not sold for this many days counts as stagnant
     stagnant_days: int = Field(default=30, ge=7, le=365)
@@ -1040,7 +1041,12 @@ async def _si_shop(
         )
     if view == "stock":
         return await _si_stock_status(
-            session, tenant_id, limit=limit, stagnant_days=stagnant_days, season=season
+            session,
+            tenant_id,
+            limit=limit,
+            stagnant_days=stagnant_days,
+            season=season,
+            query=query,
         )
     if view == "inventory_health":
         return await _si_inventory_health(session, tenant_id, limit=limit)
@@ -2117,13 +2123,20 @@ async def _si_stock_status(
     limit: int = 10,
     stagnant_days: int = 30,
     season: str | None = None,
+    query: str | None = None,
     context: dict | None = None,
 ) -> dict:
     """What is left in the shop: out, running low, sitting unsold, and not tracked at all.
 
     Read-only. Every figure is computed in SQL; "running low" is the shop's OWN reorder level (0 =
     the owner set none, so never called low), and an item with no balance row is "not tracked",
-    never "sold out"."""
+    never "sold out".
+
+    ``query`` names the product (or SKU) the owner asked about. Without it the
+    read could only list out/low/stagnant buckets, so «قميص اختبار UX فاضل منه
+    كام؟» — a basic question with 4 pieces on the shelf — had no read that
+    could answer it (live 2026-12-08). The match is a plain substring over the
+    rows already read; its total rides as a measured fact scoped by title."""
     window = await _resolve_window(session, tenant_id, 1)
     since = datetime.now(UTC) - timedelta(days=stagnant_days)
     wanted_season = (season or "").strip() or None
@@ -2157,6 +2170,29 @@ async def _si_stock_status(
     shown_stagnant, shown_untracked = stagnant[:limit], not_tracked[:limit]
     shown_items = sorted(items, key=lambda x: x["available"])[:limit]
 
+    # The named product the owner asked about, matched over every row read
+    # (tracked or not: an untracked match is "not tracked", never zero).
+    wanted_query = (query or "").strip()
+    matched_rows: list[dict] = []
+    if wanted_query:
+        needle = wanted_query.casefold()
+        matched_rows = [
+            _stock_row(r)
+            for r in rows
+            if needle in str(r.product_title or "").casefold()
+            or needle in str(r.variant_title or "").casefold()
+            or needle in str(r.sku or "").casefold()
+        ]
+    tracked_ids = {item["variant_id"] for item in items}
+    matched_tracked = [row for row in matched_rows if row["variant_id"] in tracked_ids]
+    matched = {
+        "query": wanted_query,
+        "items": matched_rows[:limit],
+        "total_available": sum(row["available"] for row in matched_tracked),
+        "total_on_hand": sum(row["on_hand"] for row in matched_tracked),
+        "tracked_variants": len(matched_tracked),
+    }
+
     limitations = []
     if wanted_season:
         seasons = await _shop_seasons(session, tenant_id)
@@ -2173,6 +2209,16 @@ async def _si_stock_status(
         f"unsold = no non-cancelled sale in the last {stagnant_days} days; "
         "running low = at or under the shop's own reorder level (not set = never low)"
     )
+    if wanted_query and not matched_rows:
+        limitations.append(
+            f"no active product matches {wanted_query!r}: say it was not found, "
+            "never that its stock is zero"
+        )
+    elif wanted_query and not matched_tracked:
+        limitations.append(
+            f"{wanted_query!r} matches a product whose stock is not tracked: "
+            "its quantity is unknown, not zero"
+        )
 
     store = _evidence_store()
     facts = _typed_facts(
@@ -2196,6 +2242,26 @@ async def _si_stock_status(
                 )
                 for r in shown_items + shown_low + shown_stagnant
             ),
+            # The named product's own total, scoped by its title so the gate
+            # never reads it as the whole shop's stock.
+            *(
+                [
+                    (
+                        "stock_total_available",
+                        matched["total_available"],
+                        "count",
+                        {"title": wanted_query},
+                    ),
+                    (
+                        "stock_total_on_hand",
+                        matched["total_on_hand"],
+                        "count",
+                        {"title": wanted_query},
+                    ),
+                ]
+                if wanted_query and matched_tracked
+                else []
+            ),
         ],
     )
     return {
@@ -2209,6 +2275,7 @@ async def _si_stock_status(
             "out_of_stock": shown_out,
             "stagnant": shown_stagnant,
             "not_tracked": shown_untracked,
+            **({"matched": matched} if wanted_query else {}),
         },
         "limitations": limitations,
         "facts": facts,
@@ -4147,7 +4214,8 @@ def register_si_tools() -> None:
                 "products = best sellers with units, revenue, options chosen "
                 "(days max 90, limit max 20; season narrows it to one season label); "
                 "stock = what is out, low or unsold (stagnant_days, limit max 25; season filters "
-                "it to one season label the shop uses, e.g. SS26); "
+                "it to one season label the shop uses, e.g. SS26; query = the product name or SKU "
+                "the owner asked about, for 'how many are left of X'); "
                 "inventory_health = stock value per warehouse, dead stock and its tied-up capital, "
                 "low stock, expiring lots, reorders (limit max 25); "
                 "branches = the same balance as one row per branch (limit max 25); "
@@ -4169,7 +4237,10 @@ def register_si_tools() -> None:
                 "still the default (query narrows, limit max 60). "
                 "For order and customer the query must be one the owner typed or an earlier "
                 "result showed: never guess one, never try letters or digits to see what comes "
-                "back. 'Best customer' is top_customers: si_metric mode=activity "
+                "back. A question with two subjects (one product's stock AND the till's net) "
+                "needs both reads in the SAME round: call them together, because the round "
+                "after a tool result only writes the answer. 'Best customer' is top_customers: "
+                "si_metric mode=activity "
                 "view=customers lists who MESSAGED the shop, not who bought. "
                 "Read-only."
             ),

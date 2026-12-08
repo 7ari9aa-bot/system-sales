@@ -295,3 +295,33 @@ async def test_create_relies_on_the_channel_server_default(db: AsyncSession, ten
         await db.execute(select(Notification.channel).where(Notification.id == notif.id))
     ).scalar_one()
     assert stored == "inapp"
+
+
+async def test_list_renders_arabic_copy_from_a_fresh_read(db: AsyncSession, tenant_ctx):
+    """The production shape: the row was written by another request, so this
+    session's identity map holds nothing and the list projection is all
+    ``from_row`` may touch. Before the fix title_ar/body_ar were deferred
+    and rendering the list lazy-loaded (MissingGreenlet / UndefinedColumn)
+    while the unread count kept working — badge 4, list dead."""
+    from app.modules.notifications.schemas import NotificationOut
+
+    tenant_id, user_id = tenant_ctx.tenant_id, tenant_ctx.user.id
+    notif = Notification(
+        tenant_id=tenant_id,
+        user_id=user_id,
+        kind="pos.sale",
+        title="Till sale",
+        title_ar="عملية بيع من الكاشير",
+        body="Sold for 110.",
+        body_ar="اتباعت بـ110.",
+        created_at=_at(10),
+    )
+    db.add(notif)
+    await db.flush()
+    db.expunge_all()
+
+    rows = await NotificationService.list_for_user(db, tenant_id, user_id)
+    rendered = [NotificationOut.from_row(row) for row in rows]
+    assert [r.title_ar for r in rendered] == ["عملية بيع من الكاشير"]
+    assert [r.body_ar for r in rendered] == ["اتباعت بـ110."]
+    assert await NotificationService.unread_count(db, tenant_id, user_id) == 1
