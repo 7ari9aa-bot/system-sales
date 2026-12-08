@@ -162,7 +162,7 @@ export default function ProductsCatalogPage() {
               <input
                 value={filters.term}
                 onChange={(e) => patch({ term: e.target.value })}
-                placeholder="ابحث بالاسم أو الكود أو SKU"
+                placeholder="ابحث بالاسم أو كود الصنف أو الباركود"
                 className={`${FIELD} w-full pr-9`}
                 aria-label="بحث في المنتجات"
               />

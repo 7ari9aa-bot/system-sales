@@ -265,8 +265,7 @@ export function BranchSettings() {
           <div className="min-w-0 flex-1">
             <p className="text-[14px] font-medium leading-5 text-destructive">إيقاف الفرع</p>
             <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted-foreground">
-              الفرع هيتوقف عن البيع ومش هيظهر للكاشير. بيانات الفروع التانية مش هتتأثر. الحذف النهائي لسه
-              مش متاح — الإيقاف هو اللي بيقفل الفرع.
+              الفرع هيتوقف عن البيع ومش هيظهر للكاشير، وبياناته ومبيعاته القديمة بتفضل محفوظة. تقدر ترجّعه شغال في أي وقت من زرار «الفرع شغال» فوق.
             </p>
           </div>
           <button
@@ -275,7 +274,7 @@ export function BranchSettings() {
             disabled={saving || form?.is_active === false}
             className="h-10 shrink-0 rounded-lg border border-destructive/40 bg-background px-4 text-[13px] font-semibold text-destructive disabled:opacity-40"
           >
-            {armed ? "متأكد؟ اضغط تاني للإيقاف النهائي" : "إيقاف الفرع"}
+            {armed ? "متأكد؟ اضغط تاني عشان توقّف الفرع" : "إيقاف الفرع"}
           </button>
         </div>
       </DenseGroup>

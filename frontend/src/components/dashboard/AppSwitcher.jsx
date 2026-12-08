@@ -70,6 +70,8 @@ export default function AppSwitcher({ collapsed = false }) {
                     ? tx(c("تطبيق مطعم", "Restaurant app"), locale)
                     : current.vertical === "pharmacy"
                       ? tx(c("تطبيق صيدلية", "Pharmacy app"), locale)
+                      : current.vertical === "shoes"
+                      ? tx(c("تطبيق أحذية", "Shoes app"), locale)
                       : current.vertical === "retail"
                         ? tx(c("تطبيق تجارة عامة", "Retail app"), locale)
                         : tx(c("تطبيق", "App"), locale)}

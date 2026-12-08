@@ -18,7 +18,7 @@ describe("variants list fits a narrow card without sideways scrolling", () => {
     const cards = h.split("data-variant-card").slice(1).map((c) => c.slice(0, c.indexOf("</li>")));
     expect(cards).toHaveLength(rows.length);
     for (const card of cards) {
-      for (const label of ["SKU", "الباركود", "سعر البيع", "رصيد افتتاحي"]) {
+      for (const label of ["كود الصنف", "الباركود", "سعر البيع", "رصيد افتتاحي"]) {
         expect(card).toContain(`>${label}</span>`);
       }
       expect((card.match(/<input/g) ?? []).length).toBe(4);

@@ -14,6 +14,7 @@ import { googleAuthorizeUrl, googleErrorMessage } from "@/lib/googleAuth";
 import { COUNTRIES, registerPayload } from "@/lib/registerPayload";
 import { fetchVerticals, isVerticalAvailable, normaliseVerticalId } from "@/lib/apps";
 import { authErrorText } from "@/lib/errorMessages";
+import { fetchPlanPrices, planPriceLine } from "@/lib/planPrices";
 
 const c = (ar, en) => ({ ar, en });
 const tx = (copy, locale) => copy[locale];
@@ -92,6 +93,16 @@ export default function Register() {
 
   // Step 4 — plan (shown AFTER the customer sees what they get, not before).
   const [plan, setPlan] = useState(PLAN_NAMES[planFromUrl] ? planFromUrl : "starter");
+  // The monthly price of each plan for the shop's country, from the public
+  // catalogue — choosing a plan without its price is a billing surprise.
+  // Null while loading / unreachable: the card then links to /pricing
+  // instead of inventing a number.
+  const [planPrices, setPlanPrices] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    fetchPlanPrices(shopData.country).then((prices) => { if (alive) setPlanPrices(prices); });
+    return () => { alive = false; };
+  }, [shopData.country]);
   const [terms, setTerms] = useState(false);
   const { register } = useAuth();
   const [loading, setLoading] = useState(false);
@@ -230,7 +241,7 @@ export default function Register() {
       {step === 1 && (
         <form onSubmit={(e) => { e.preventDefault(); nextFromIdentity(); }} className="space-y-3.5">
           <div className="space-y-1.5">
-            <Label htmlFor="full-name" dir="auto" className="text-xs font-semibold">{tx(c("اسم العميل / صاحب النشاط", "Full Name"), locale)}</Label>
+            <Label htmlFor="full-name" dir="auto" className="text-xs font-semibold">{tx(c("اسمك (اختياري)", "Your name (optional)"), locale)}</Label>
             <div className="relative">
               <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
               <Input id="full-name" type="text" autoComplete="name" autoFocus placeholder={tx(c("مثال: أحمد محمود", "e.g. Ahmed Mahmoud"), locale)} value={fullName} onChange={(e) => setFullName(e.target.value)} className="auth-input pl-9 text-xs sm:text-sm h-10" />
@@ -324,18 +335,27 @@ export default function Register() {
                 <span>
                   <span className="block text-sm font-bold" dir="auto">{PLAN_NAMES[code]}</span>
                   <span className="block text-[11.5px] text-muted-foreground" dir="auto">{tx(PLAN_DESCRIPTIONS[code], locale)}</span>
+                  <span className="block text-[12px] font-semibold" dir="auto">
+                    {planPriceLine(planPrices, code, locale) || tx(c("السعر الشهري في صفحة الأسعار", "Monthly price on the pricing page"), locale)}
+                  </span>
                 </span>
                 {plan === code && <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />}
               </button>
             ))}
           </div>
           <p className="text-[11.5px] leading-relaxed text-muted-foreground" dir="auto">
-            {tx(c("ستبدأ بتجربة مجانية على الباقة المختارة — ويمكنك تغييرها لاحقاً من الإعدادات.", "You'll start with a free trial on the chosen plan — you can change it later from Settings."), locale)}
+            {tx(c("ستبدأ بتجربة مجانية 14 يوماً على الباقة المختارة، من غير بطاقة بنكية — ومفيش خصم تلقائي لما تخلص. بعدها تختار تكمل بالسعر الشهري اللي فوق أو توقف. تقدر تغيّر الباقة لاحقاً من الإعدادات.", "You'll start with a 14-day free trial on the chosen plan, no card needed — and no automatic charge when it ends. Then you choose whether to continue at the monthly price above. You can change plans later from Settings."), locale)}{" "}
+            <Link to="/pricing" target="_blank" rel="noreferrer" className="auth-link">{tx(c("كل الأسعار", "All prices"), locale)}</Link>
           </p>
 
           <label className="flex items-start gap-2 text-xs pt-1" htmlFor="terms">
             <input id="terms" type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} className="mt-0.5" />
-            <span dir="auto">{tx(c("أوافق على شروط الاستخدام وسياسة الخصوصية", "I agree to the terms of use and privacy policy"), locale)}</span>
+            <span dir="auto">
+              {tx(c("أوافق على ", "I agree to the "), locale)}
+              <Link to="/terms" target="_blank" rel="noreferrer" className="auth-link">{tx(c("شروط الاستخدام", "terms of use"), locale)}</Link>
+              {tx(c(" و", " and "), locale)}
+              <Link to="/privacy" target="_blank" rel="noreferrer" className="auth-link">{tx(c("سياسة الخصوصية", "privacy policy"), locale)}</Link>
+            </span>
           </label>
 
           <Turnstile onToken={setCaptchaToken} resetKey={captchaReset} action="register" />

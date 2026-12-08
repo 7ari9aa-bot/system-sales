@@ -98,7 +98,7 @@ export function VariantsMatrixBody({
       <EmptyState
         icon={Wand2}
         title="لم يتم توليد التركيبات بعد"
-        description="اختر الألوان والمقاسات ثم اضغط «توليد جدول المتغيرات» لعرض كل تركيبة بباركودها ورصيدها، أو أضف تركيبة خاصة مباشرة."
+        description="اختر الألوان والمقاسات ثم اضغط «توليد جدول المقاسات والألوان» لعرض كل تركيبة بباركودها ورصيدها، أو أضف تركيبة خاصة مباشرة."
       />
     );
   }
@@ -236,7 +236,7 @@ export function VariantsMatrixBody({
             </div>
             <div className="grid grid-cols-2 gap-2">
               <label className="col-span-2 space-y-1">
-                <span className="text-[11px] font-semibold text-muted-foreground">SKU</span>
+                <span className="text-[11px] font-semibold text-muted-foreground">كود الصنف</span>
                 <Input value={row.sku} onChange={(e) => onChange(row.id, { sku: e.target.value })} className="num h-8 w-full text-xs" />
               </label>
               <label className="col-span-2 space-y-1">
@@ -280,7 +280,7 @@ export function VariantsMatrixBody({
               <th className="px-3 py-2 text-start font-semibold">اللون</th>
               <th className="px-3 py-2 text-center font-semibold">المقاس</th>
               {hasThird && <th className="px-3 py-2 text-center font-semibold">{thirdAxisName}</th>}
-              <th className="px-3 py-2 text-start font-semibold">SKU</th>
+              <th className="px-3 py-2 text-start font-semibold">كود الصنف</th>
               <th className="px-3 py-2 text-start font-semibold">الباركود</th>
               <th className="px-3 py-2 text-start font-semibold">سعر البيع</th>
               <th className="px-3 py-2 text-center font-semibold">رصيد افتتاحي</th>

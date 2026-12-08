@@ -125,7 +125,12 @@ export function ShopSettings() {
   };
 
   async function saveCurrency(next) {
-    if (!tenantId || currencyBusy) return;
+    if (!tenantId || currencyBusy || next === currency) return;
+    // Changing the currency relabels every price; it does NOT convert
+    // amounts (a 500 EGP dress stays "500", now in riyals) and it also
+    // moves the shop timezone. That must be said before, not discovered.
+    const name = next === "SAR" ? "ريال سعودي" : "جنيه مصري";
+    if (!window.confirm(`هتغيّر عملة المحل إلى ${name}؟ الأسعار والمبالغ المسجّلة مش هتتحوّل — الرقم نفسه هيتقرأ بالعملة الجديدة، وتوقيت المحل هيتظبط على بلد العملة. اعمل ده بس لو العملة كانت غلط من الأول.`)) return;
     setCurrencyBusy(true);
     setCurrencyError("");
     setCurrencySaved("");
@@ -166,7 +171,7 @@ export function ShopSettings() {
       setNewBranchName("");
       setNewBranchCode("");
       setBranches(await loadShopBranches());
-      setBranchNotice(`اتضاف «${name}» — كمّل عنوانه وساعاته من صفحته`);
+      setBranchNotice(`اتضاف «${name}» — افتحه من القائمة عشان تظبط ساعات عمله`);
     } catch (e) {
       setBranchesError(e?.message || "تعذّر إضافة الفرع.");
     } finally {
@@ -264,7 +269,7 @@ export function ShopSettings() {
         />
         <RowSelect
           label="العملة: جنيه مصري / ريال سعودي"
-          helper="اتحددت من بلد المحل اللي اخترته في البداية، وتقدر تغيّرها."
+          helper="اتحددت من بلد المحل اللي اخترته في البداية. تغييرها بيغيّر اسم العملة بس، مش بيحوّل الأسعار."
           controlId="shop-currency"
           value={currency}
           onChange={(v) => void saveCurrency(v)}

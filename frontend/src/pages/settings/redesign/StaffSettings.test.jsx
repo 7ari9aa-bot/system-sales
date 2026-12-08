@@ -110,7 +110,9 @@ describe("StaffSettings", () => {
     setupApi();
     renderPage();
     await screen.findByText("أحمد سامي");
-    fireEvent.click(screen.getAllByLabelText("حذف الكاشير")[0]);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    fireEvent.click(screen.getByLabelText("إلغاء دخول أحمد سامي"));
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("هتلغي دخول"));
     await waitFor(() =>
       expect(apiMock).toHaveBeenCalledWith("/tenants/tenant-1/members/u1", { method: "DELETE" }),
     );

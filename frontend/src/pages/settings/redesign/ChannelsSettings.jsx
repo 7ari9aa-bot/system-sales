@@ -362,19 +362,17 @@ export function ChannelsSettings({ openChannel } = {}) {
                           {t("channels.verify")}
                         </SettingsButton>
                       )}
-                      {(channel.publicKey || channel.webhookUrl) && (
+                      {channel.publicKey && (
                         <SettingsButton
                           type="button"
                           variant="secondary"
                           size="sm"
-                          onClick={() => copyValue(channel.webhookUrl || channel.publicKey, channel.id)}
+                          onClick={() => copyValue(channel.publicKey, channel.id)}
                         >
                           <Copy className="h-3.5 w-3.5" />
                           {copiedTarget === channel.id
                             ? t("channels.copied")
-                            : channel.webhookUrl
-                              ? t("channels.copyWebhook")
-                              : t("channels.copyWidgetKey")}
+                            : t("channels.copyWidgetKey")}
                         </SettingsButton>
                       )}
                       {channel.integrationId && channel.status !== "disconnected" && (

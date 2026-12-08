@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, Bell, CircleHelp, Menu, BookOpen, LifeBuoy, Keyboard, Settings2 } from "lucide-react";
+import { Search, Bell, CircleHelp, Menu, BookOpen, LifeBuoy, Settings2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
 import { accountPrimaryName } from "@/lib/accountDisplay";
@@ -21,10 +21,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
+// Only destinations that exist and match their label: there is no docs
+// page and no shortcuts page, so neither is promised here. Support is
+// email (support@fihrist.world) — the label says contact, the action mails.
 const HELP_ITEMS = [
-  { id: "docs", to: "/settings", icon: BookOpen },
-  { id: "shortcuts", to: "/settings", icon: Keyboard },
-  { id: "support", to: "/settings/security", icon: LifeBuoy },
+  { id: "docs", to: "/support", icon: BookOpen },
+  { id: "support", href: "mailto:support@fihrist.world", icon: LifeBuoy },
   { id: "settings", to: "/settings", icon: Settings2 },
 ];
 
@@ -343,8 +345,8 @@ export default function Header({ onMenu }) {
             <DropdownMenuContent align="end" className="w-56 rounded-xl border border-border bg-popover shadow-lg p-1.5 animate-fade-in">
               {HELP_ITEMS.map((h) => (
                 <DropdownMenuItem
-                  key={h.to}
-                  onSelect={() => navigate(h.to)}
+                  key={h.id}
+                  onSelect={() => (h.href ? window.location.assign(h.href) : navigate(h.to))}
                   className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] hover:bg-surface cursor-pointer"
                 >
                   <h.icon className="h-4 w-4 text-muted-foreground" />
