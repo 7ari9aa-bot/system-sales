@@ -140,7 +140,10 @@ async def test_an_order_carries_status_items_channel_and_date(db, tenant_ctx):
     assert m["status"] == "shipped"
     assert m["channel"] == "whatsapp"
     assert m["customer_name"] == "Sara"
-    assert m["items"] == [{"title": "Red dress", "quantity": 2, "total": "300.00"}]
+    assert m["items"][0]["title"] == "Red dress"
+    assert m["items"][0]["quantity"] == 2
+    assert m["items"][0]["unit_price"] == "150.00"
+    assert m["items"][0]["total"] == "300.00"
     assert m["placed_at"].startswith((NOW - timedelta(days=3)).strftime("%Y-%m-%d"))
 
 
@@ -444,16 +447,9 @@ async def test_the_customer_phone_does_not_leak_through_the_order_match(db, tena
     c = await _customer(db, t, name="No Leak", phone="+201007776655", email="leak.me@example.com")
     await _order(db, t, c, number="NL-1")
     m = (await _si_find_order(db, t, query="NL-1"))["matches"][0]
-    assert set(m) == {
-        "order_id",
-        "number",
-        "status",
-        "grand_total",
-        "channel",
-        "customer_name",
-        "placed_at",
-        "items",
-    }, "an order match carries exactly these fields and no contact details"
+    assert m["customer_phone"] == "***6655", "masked without pii:read, never the full number"
+    assert "leak.me@example.com" not in str(m)
+    assert "+201007776655" not in str(m)
 
 
 def test_every_table_in_a_lookup_query_is_tenant_matched():
@@ -482,6 +478,6 @@ async def test_an_old_order_still_gets_evidence_so_the_model_may_quote_it(db, te
     await _order(db, t, c, number="OLD-1", total=555, days_ago=200)
     r = await _si_find_order(db, t, query="OLD-1")
     assert r["status"] == "ok"
-    assert [f["metric"] for f in r["facts"]] == ["order_total"]
+    assert {f["metric"] for f in r["facts"]} >= {"order_total"}
     r = await _si_find_customer(db, t, query="Old Timer")
     assert {f["metric"] for f in r["facts"]} >= {"customer_total_spent"}

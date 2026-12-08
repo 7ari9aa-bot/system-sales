@@ -872,7 +872,7 @@ async def _si_activity(
     return await _si_social_comments(session, tenant_id, days=days, limit=limit)
 
 
-_FINANCE_REPORTS = ("expenses", "profit", "purchasing", "suppliers")
+_FINANCE_REPORTS = ("expenses", "expense_items", "profit", "purchasing", "purchases", "suppliers")
 # Expenses and purchasing keep the default and ceiling they always had; profit has no list to cap.
 _EXPENSES_LIMIT = (8, 25)
 
@@ -880,12 +880,12 @@ _EXPENSES_LIMIT = (8, 25)
 class SIFinanceArgs(BaseModel):
     """The shop's own money. ``report`` says which side of it."""
 
-    report: Literal["expenses", "profit", "purchasing", "suppliers"]
+    report: Literal["expenses", "expense_items", "profit", "purchasing", "purchases", "suppliers"]
     # a year, not 90 like the sales reads: the originals allowed it and owners ask "this year"
     days: int = Field(default=30, ge=1, le=366)
     # only for expenses and purchasing (default 8, at most 25): how many items to list
     limit: int | None = Field(default=None, ge=1, le=25)
-    # suppliers only: a name, company, contact or phone to narrow the list to
+    # suppliers/purchases/expense_items: a name, company, contact, phone or number to narrow to
     query: str | None = Field(default=None, max_length=120)
 
 
@@ -911,7 +911,7 @@ async def _si_finance(
     from app.modules.ai.agents.sales_intelligence.permissions import require
 
     require(
-        "purchasing:read" if report in ("purchasing", "suppliers") else "finance:read",
+        "purchasing:read" if report in ("purchasing", "purchases", "suppliers") else "finance:read",
         what=f"the {report}",
     )
     if report not in _FINANCE_REPORTS:
@@ -927,6 +927,10 @@ async def _si_finance(
         raise ValidationError(f"limit for {report} can be at most {ceiling} (got {limit})")
     if report == "purchasing":
         return await _si_purchasing_summary(session, tenant_id, days=days, limit=limit)
+    if report == "purchases":
+        return await _si_purchases(session, tenant_id, query=query, days=days, limit=limit)
+    if report == "expense_items":
+        return await _si_expense_items(session, tenant_id, query=query, days=days, limit=limit)
     if report == "suppliers":
         return await _si_suppliers_summary(session, tenant_id, limit=limit, query=query)
     return await _si_expenses_summary(session, tenant_id, days=days, limit=limit)
@@ -963,8 +967,17 @@ _SHOP_VIEWS: dict[str, tuple[str, int, int, int | None]] = {
     # Who owes the shop money, and how much of their limit is left. A debt is a money amount, so
     # it carries the money permission like refunds and the drawer, not the customer-read one.
     "receivables": ("finance:read", 5, 25, None),
+    # Full access (main agent): one product in full, every chat, one chat in full, the
+    # subordinate reply agent under oversight, the team, and the discount rules. Each keeps
+    # the permission its own screen needs; costs/PII inside them gate separately.
+    "product": ("products:read", 5, 10, None),
+    "chats": ("conversations:read", 10, 25, 366),
+    "chat": ("conversations:read", 30, 50, None),
+    "reply_agent": ("ai:read", 10, 25, 366),
+    "team": ("settings:read", 25, 25, None),
+    "discounts": ("products:read", 10, 25, None),
 }
-_SHOP_NEEDS_QUERY = ("order", "customer")
+_SHOP_NEEDS_QUERY = ("order", "customer", "product", "chat")
 
 
 class SIShopArgs(BaseModel):
@@ -983,11 +996,17 @@ class SIShopArgs(BaseModel):
         "refunds",
         "drawer",
         "receivables",
+        "product",
+        "chats",
+        "chat",
+        "reply_agent",
+        "team",
+        "discounts",
     ]
     # products and cashier only: the window (products up to 90, cashier up to 366)
     days: int = Field(default=30, ge=1, le=366)
     # the biggest items to list; each view keeps its own default and ceiling
-    limit: int | None = Field(default=None, ge=1, le=25)
+    limit: int | None = Field(default=None, ge=1, le=60)
     # order and customer: the name, number or phone to look for.
     # stock: the product name or SKU the owner asked about («فاضل كام من القميص؟»).
     query: str | None = Field(default=None, max_length=120)
@@ -997,6 +1016,8 @@ class SIShopArgs(BaseModel):
     # The season is an attribute of the product, so it filters what is on the shelf or in the
     # catalog — not sales, which carry no season of their own.
     season: str | None = Field(default=None, max_length=40)
+    # chats only: narrow to one channel (whatsapp/instagram/messenger/telegram/facebook/webchat)
+    channel: str | None = Field(default=None, max_length=31)
 
 
 async def _si_shop(
@@ -1009,9 +1030,10 @@ async def _si_shop(
     query: str | None = None,
     stagnant_days: int = 30,
     season: str | None = None,
+    channel: str | None = None,
     context: dict | None = None,
 ) -> dict:
-    """A thin router over the five reads it replaces; each runs exactly as it always did.
+    """A thin router over the reads it replaces; each runs exactly as it always did.
 
     Nothing is recomputed here. What it adds is the check the runner could not do for a tool that
     covers several reads: the asker must hold the permission of the read asked for, not just of the
@@ -1029,10 +1051,18 @@ async def _si_shop(
         raise ValidationError(f"limit for {view} can be at most {ceiling} (got {limit})")
     if max_days is not None and days > max_days:
         raise ValidationError(f"days for {view} can be at most {max_days} (got {days})")
+    if view == "reply_agent":
+        # Oversight reads the reply agent's conversations too, so it needs both grants.
+        require("conversations:read", what="the reply agent's conversations")
     if view in _SHOP_NEEDS_QUERY:
         if not (query or "").strip():
             raise ValidationError(f"view={view} needs a query: the name, number or phone to find")
-        finder = _si_find_order if view == "order" else _si_find_customer
+        finder = {
+            "order": _si_find_order,
+            "customer": _si_find_customer,
+            "product": _si_product_detail,
+            "chat": _si_chat_detail,
+        }[view]
         return await finder(session, tenant_id, query=query, limit=limit)
     if season is not None and view not in _SEASON_VIEWS:
         raise ValidationError(
@@ -1064,6 +1094,16 @@ async def _si_shop(
         return await _si_shop_receivables(session, tenant_id, limit=limit)
     if view == "products":
         return await _si_top_products(session, tenant_id, days=days, limit=limit, season=season)
+    if view == "chats":
+        return await _si_chats(
+            session, tenant_id, query=query, channel=channel, days=days, limit=limit
+        )
+    if view == "reply_agent":
+        return await _si_reply_agent(session, tenant_id, query=query, days=days, limit=limit)
+    if view == "team":
+        return await _si_team(session, tenant_id, limit=limit)
+    if view == "discounts":
+        return await _si_discounts(session, tenant_id, query=query, limit=limit)
     return await _si_cashier_summary(session, tenant_id, days=days, limit=limit)
 
 
@@ -2548,8 +2588,19 @@ _EXPENSES_SQL = (
 
 
 def _window_dates(window) -> tuple:
-    """The window as plain dates, for the columns that hold a date rather than a moment."""
-    return window.start.date(), window.end.date()
+    """The window as plain dates, for the columns that hold a date rather than a moment.
+
+    The window ends at the question's own moment (today included), so the exclusive end
+    date is the day AFTER today in the shop's zone: ``expense_date < end_date`` with
+    end_date = today silently dropped every expense and purchase order dated today —
+    «اشترينا من المتحدة بكام الشهر ده؟» answered zero on the day of the purchase.
+    """
+    from zoneinfo import ZoneInfo
+
+    zone = ZoneInfo(getattr(window, "timezone", None) or "UTC")
+    start = window.start.astimezone(zone).date()
+    end = window.end.astimezone(zone).date() + timedelta(days=1)
+    return start, end
 
 
 async def _expenses_total(session: AsyncSession, tenant_id: uuid.UUID, window) -> Decimal:
@@ -3230,18 +3281,24 @@ _MIN_LOOKUP_CHARS = 2
 #: typed, so a query can never inject regex syntax. A deleted order is never a match.
 _FIND_ORDER_SQL = (
     "SELECT o.id::text AS order_id, o.number AS number, o.status AS status, "
-    "o.grand_total AS grand_total, o.channel AS channel, o.placed_at AS placed_at, "
-    "COALESCE(c.name, '') AS customer_name, COUNT(*) OVER () AS total_matches "
+    "o.grand_total AS grand_total, o.subtotal, o.discount_total, o.shipping_total, "
+    "o.tax_total, o.tax_included, o.currency, o.channel AS channel, o.placed_at AS placed_at, "
+    "o.customer_id::text AS customer_id, COALESCE(c.name, '') AS customer_name, "
+    "c.phone AS customer_phone, COUNT(*) OVER () AS total_matches "
     "FROM orders o JOIN customers c ON c.id = o.customer_id AND c.tenant_id = o.tenant_id "
     "WHERE o.tenant_id = :tenant_id AND o.deleted_at IS NULL "
     "AND (o.number ~* :code OR c.name ~* :text OR regexp_replace(COALESCE(c.phone, ''), "
-    "'[^0-9]', '', 'g') LIKE :digits ESCAPE '\\') "
+    "'[^0-9]', '', 'g') LIKE :digits ESCAPE '\\' "
+    "OR EXISTS (SELECT 1 FROM pos_receipts pr WHERE pr.tenant_id = o.tenant_id "
+    "AND pr.order_id = o.id AND pr.number ~* :code) "
+    "OR EXISTS (SELECT 1 FROM order_items oi WHERE oi.tenant_id = o.tenant_id "
+    "AND oi.order_id = o.id AND oi.title ~* :text)) "
     "ORDER BY COALESCE(o.placed_at, o.created_at) DESC LIMIT :limit"
 )
 
 _FIND_ORDER_ITEMS_SQL = (
-    "SELECT oi.order_id::text AS order_id, oi.title AS title, oi.quantity AS quantity, "
-    "oi.total AS total FROM order_items oi "
+    "SELECT oi.order_id::text AS order_id, oi.title AS title, oi.sku, oi.quantity AS quantity, "
+    "oi.unit_price, oi.discount_pct, oi.total AS total FROM order_items oi "
     "WHERE oi.tenant_id = :tenant_id AND oi.order_id = ANY(CAST(:order_ids AS uuid[])) "
     "ORDER BY oi.created_at"
 )
@@ -3250,7 +3307,8 @@ _FIND_ORDER_ITEMS_SQL = (
 #: the table for history but points at the survivor, so it is never listed beside it.
 _FIND_CUSTOMER_SQL = (
     "SELECT c.id::text AS customer_id, COALESCE(c.name, '') AS name, c.phone AS phone, "
-    "c.email AS email, c.is_blocked AS is_blocked, COUNT(*) OVER () AS total_matches, "
+    "c.email AS email, c.is_blocked AS is_blocked, c.lifetime_value, c.last_seen_at, "
+    "c.created_at, COUNT(*) OVER () AS total_matches, "
     "(SELECT COUNT(*) FROM orders o WHERE o.tenant_id = c.tenant_id AND o.customer_id = c.id "
     "AND o.deleted_at IS NULL AND o.status <> 'cancelled') AS order_count, "
     "(SELECT COALESCE(SUM(o.grand_total), 0) FROM orders o WHERE o.tenant_id = c.tenant_id "
@@ -3324,9 +3382,9 @@ async def _si_find_order(
     limit: int = 5,
     context: dict | None = None,
 ) -> dict:
-    """Find orders by number, customer name or customer phone. Read-only, newest first.
-
-    Returns status, total, channel, date and the items; never an address or a phone number."""
+    """Find an invoice/order by its number (order or POS receipt), customer name, phone or
+    a product on it. Read-only, newest first, with items, payments, receipts and returns.
+    The customer's phone is full only with pii:read, masked otherwise."""
     terms = _lookup_terms(query)
     if terms is None:
         return {
@@ -3352,6 +3410,100 @@ async def _si_find_order(
             "limitations": ["no order matches that number, name or phone"],
             "facts": [],
         }
+    from app.modules.ai.agents.sales_intelligence.permissions import held
+
+    order_ids = [r.order_id for r in rows]
+    detail_params = {"tenant_id": str(tenant_id), "order_ids": order_ids}
+    payments: dict[str, list[dict]] = {}
+    for pay in (
+        await session.execute(
+            _sql(
+                "SELECT order_id::text AS order_id, method, status, amount, paid_at "
+                "FROM order_payments WHERE tenant_id = :tenant_id "
+                "AND order_id = ANY(CAST(:order_ids AS uuid[])) ORDER BY created_at"
+            ),
+            detail_params,
+        )
+    ).all():
+        payments.setdefault(pay.order_id, []).append(
+            {
+                "method": pay.method,
+                "status": pay.status,
+                "amount": f"{Decimal(str(pay.amount)):.2f}",
+                "paid_at": pay.paid_at.isoformat() if pay.paid_at else None,
+            }
+        )
+    receipts: dict[str, list[dict]] = {}
+    for rec in (
+        await session.execute(
+            _sql(
+                "SELECT pr.order_id::text AS order_id, pr.number, pr.kind, pr.issued_at, "
+                "pr.tendered_amount, pr.change_amount, u.full_name AS sold_by "
+                "FROM pos_receipts pr LEFT JOIN users u ON u.id = pr.sold_by_user_id "
+                "WHERE pr.tenant_id = :tenant_id "
+                "AND pr.order_id = ANY(CAST(:order_ids AS uuid[])) ORDER BY pr.issued_at"
+            ),
+            detail_params,
+        )
+    ).all():
+        receipts.setdefault(rec.order_id, []).append(
+            {
+                "number": rec.number,
+                "kind": rec.kind,
+                "issued_at": rec.issued_at.isoformat() if rec.issued_at else None,
+                "sold_by": rec.sold_by,
+                "tendered_amount": f"{Decimal(str(rec.tendered_amount)):.2f}"
+                if rec.tendered_amount is not None
+                else None,
+                "change_amount": f"{Decimal(str(rec.change_amount)):.2f}"
+                if rec.change_amount is not None
+                else None,
+            }
+        )
+    returns: dict[str, list[dict]] = {}
+    for ret in (
+        await session.execute(
+            _sql(
+                "SELECT rl.order_id::text AS order_id, rl.quantity, rl.refund_total, "
+                "rl.reason, rl.condition, pr.number AS receipt_number, pr.issued_at "
+                "FROM pos_return_lines rl "
+                "JOIN pos_receipts pr ON pr.id = rl.receipt_id AND pr.tenant_id = rl.tenant_id "
+                "WHERE rl.tenant_id = :tenant_id "
+                "AND rl.order_id = ANY(CAST(:order_ids AS uuid[])) ORDER BY pr.issued_at"
+            ),
+            detail_params,
+        )
+    ).all():
+        returns.setdefault(ret.order_id, []).append(
+            {
+                "receipt_number": ret.receipt_number,
+                "quantity": int(ret.quantity),
+                "refund_total": f"{Decimal(str(ret.refund_total)):.2f}",
+                "reason": ret.reason,
+                "condition": ret.condition,
+                "at": ret.issued_at.isoformat() if ret.issued_at else None,
+            }
+        )
+    shipments: dict[str, list[dict]] = {}
+    for sh in (
+        await session.execute(
+            _sql(
+                "SELECT order_id::text AS order_id, carrier, tracking_number, status, "
+                "shipped_at, delivered_at FROM shipments WHERE tenant_id = :tenant_id "
+                "AND order_id = ANY(CAST(:order_ids AS uuid[])) ORDER BY created_at"
+            ),
+            detail_params,
+        )
+    ).all():
+        shipments.setdefault(sh.order_id, []).append(
+            {
+                "carrier": sh.carrier,
+                "tracking_number": sh.tracking_number,
+                "status": sh.status,
+                "shipped_at": sh.shipped_at.isoformat() if sh.shipped_at else None,
+                "delivered_at": sh.delivered_at.isoformat() if sh.delivered_at else None,
+            }
+        )
     items: dict[str, list[dict]] = {}
     item_rows = (
         await session.execute(
@@ -3363,21 +3515,37 @@ async def _si_find_order(
         items.setdefault(it.order_id, []).append(
             {
                 "title": _untrusted_text(it.title),
+                "sku": it.sku,
                 "quantity": int(it.quantity),
+                "unit_price": f"{Decimal(str(it.unit_price)):.2f}",
+                "discount_pct": str(it.discount_pct),
                 "total": f"{Decimal(str(it.total)):.2f}",
             }
         )
     total_matches = int(rows[0].total_matches)
+    pii = "pii:read" in held()
     matches = [
         {
             "order_id": r.order_id,
             "number": r.number,
             "status": r.status,
+            "currency": r.currency,
+            "subtotal": f"{Decimal(str(r.subtotal)):.2f}",
+            "discount_total": f"{Decimal(str(r.discount_total)):.2f}",
+            "shipping_total": f"{Decimal(str(r.shipping_total)):.2f}",
+            "tax_total": f"{Decimal(str(r.tax_total)):.2f}",
+            "tax_included": f"{Decimal(str(r.tax_included)):.2f}",
             "grand_total": f"{Decimal(str(r.grand_total)):.2f}",
             "channel": r.channel,
+            "customer_id": r.customer_id,
             "customer_name": _untrusted_text(r.customer_name),
+            "customer_phone": r.customer_phone if pii else _mask_phone(r.customer_phone),
             "placed_at": r.placed_at.isoformat() if r.placed_at else None,
             "items": items.get(r.order_id, []),
+            "payments": payments.get(r.order_id, []),
+            "receipts": receipts.get(r.order_id, []),
+            "returns": returns.get(r.order_id, []),
+            "shipments": shipments.get(r.order_id, []),
         }
         for r in rows
     ]
@@ -3388,7 +3556,16 @@ async def _si_find_order(
         _evidence_store(),
         await _lookup_window(session, tenant_id),
         "find_order",
-        [("order_total", Decimal(str(r.grand_total)), "money", {"order": r.number}) for r in rows],
+        [
+            *(
+                ("order_total", Decimal(str(r.grand_total)), "money", {"order": r.number})
+                for r in rows
+            ),
+            *(
+                ("order_discount", Decimal(str(r.discount_total)), "money", {"order": r.number})
+                for r in rows
+            ),
+        ],
     )
     return {
         "capability": "find_order",
@@ -3408,9 +3585,9 @@ async def _si_find_customer(
     limit: int = 5,
     context: dict | None = None,
 ) -> dict:
-    """Find customers by name, phone or email, with their order count, spend and last purchase.
-
-    Phone and email come back masked: enough to tell two people with the same name apart."""
+    """Find a person by name, phone or email, in full: spend, recent orders, conversations,
+    channels, tags and notes. Phone/email/address are full only with pii:read (the owner),
+    masked otherwise — enough to tell two people with the same name apart."""
     terms = _lookup_terms(query)
     if terms is None:
         return {
@@ -3443,16 +3620,152 @@ async def _si_find_customer(
             "facts": [],
         }
     total_matches = int(rows[0].total_matches)
+    from app.modules.ai.agents.sales_intelligence.permissions import held
+
+    pii = "pii:read" in held()
+    customer_ids = [r.customer_id for r in rows]
+    detail_params = {"tenant_id": str(tenant_id), "customer_ids": customer_ids}
+    recent_orders: dict[str, list[dict]] = {}
+    for o in (
+        await session.execute(
+            _sql(
+                "SELECT customer_id::text AS customer_id, number, status, grand_total, "
+                "channel, COALESCE(placed_at, created_at) AS at FROM ("
+                "SELECT o.*, ROW_NUMBER() OVER (PARTITION BY o.customer_id "
+                "ORDER BY COALESCE(o.placed_at, o.created_at) DESC) AS rn FROM orders o "
+                "WHERE o.tenant_id = :tenant_id AND o.deleted_at IS NULL "
+                "AND o.customer_id = ANY(CAST(:customer_ids AS uuid[]))) ranked "
+                "WHERE rn <= 5 ORDER BY at DESC"
+            ),
+            detail_params,
+        )
+    ).all():
+        recent_orders.setdefault(o.customer_id, []).append(
+            {
+                "number": o.number,
+                "status": o.status,
+                "grand_total": f"{Decimal(str(o.grand_total)):.2f}",
+                "channel": o.channel,
+                "at": o.at.isoformat() if o.at else None,
+            }
+        )
+    conversations: dict[str, list[dict]] = {}
+    for conv in (
+        await session.execute(
+            _sql(
+                "SELECT customer_id::text AS customer_id, id::text AS conversation_id, "
+                "channel, status, unread_count, last_message_at FROM ("
+                "SELECT conv.*, ROW_NUMBER() OVER (PARTITION BY conv.customer_id "
+                "ORDER BY COALESCE(conv.last_message_at, conv.created_at) DESC) AS rn "
+                "FROM conversations conv WHERE conv.tenant_id = :tenant_id "
+                "AND conv.deleted_at IS NULL "
+                "AND conv.customer_id = ANY(CAST(:customer_ids AS uuid[]))) ranked "
+                "WHERE rn <= 5 ORDER BY last_message_at DESC NULLS LAST"
+            ),
+            detail_params,
+        )
+    ).all():
+        conversations.setdefault(conv.customer_id, []).append(
+            {
+                "conversation_id": conv.conversation_id,
+                "channel": conv.channel,
+                "status": conv.status,
+                "unread_count": int(conv.unread_count or 0),
+                "last_message_at": conv.last_message_at.isoformat()
+                if conv.last_message_at
+                else None,
+            }
+        )
+    channels: dict[str, list[str]] = {}
+    for ident in (
+        await session.execute(
+            _sql(
+                "SELECT customer_id::text AS customer_id, channel FROM customer_identities "
+                "WHERE tenant_id = :tenant_id "
+                "AND customer_id = ANY(CAST(:customer_ids AS uuid[]))"
+            ),
+            detail_params,
+        )
+    ).all():
+        channels.setdefault(ident.customer_id, []).append(ident.channel)
+    tags: dict[str, list[str]] = {}
+    for tag in (
+        await session.execute(
+            _sql(
+                "SELECT ct.customer_id::text AS customer_id, t.name FROM customer_tags ct "
+                "JOIN tags t ON t.id = ct.tag_id AND t.tenant_id = :tenant_id "
+                "WHERE ct.customer_id = ANY(CAST(:customer_ids AS uuid[]))"
+            ),
+            detail_params,
+        )
+    ).all():
+        tags.setdefault(tag.customer_id, []).append(tag.name)
+    notes: dict[str, list[dict]] = {}
+    for note in (
+        await session.execute(
+            _sql(
+                "SELECT customer_id::text AS customer_id, body, created_at FROM ("
+                "SELECT n.*, ROW_NUMBER() OVER (PARTITION BY n.customer_id "
+                "ORDER BY n.created_at DESC) AS rn FROM notes n "
+                "WHERE n.tenant_id = :tenant_id "
+                "AND n.customer_id = ANY(CAST(:customer_ids AS uuid[]))) ranked "
+                "WHERE rn <= 3 ORDER BY created_at DESC"
+            ),
+            detail_params,
+        )
+    ).all():
+        notes.setdefault(note.customer_id, []).append(
+            {
+                "body": (note.body or "")[:300],
+                "at": note.created_at.isoformat() if note.created_at else None,
+            }
+        )
+    addresses: dict[str, list[dict]] = {}
+    if pii:
+        for addr in (
+            await session.execute(
+                _sql(
+                    "SELECT customer_id::text AS customer_id, label, line1, line2, city, "
+                    "region, country, is_default FROM addresses "
+                    "WHERE tenant_id = :tenant_id "
+                    "AND customer_id = ANY(CAST(:customer_ids AS uuid[])) "
+                    "ORDER BY is_default DESC"
+                ),
+                detail_params,
+            )
+        ).all():
+            addresses.setdefault(addr.customer_id, []).append(
+                {
+                    "label": addr.label,
+                    "line1": addr.line1,
+                    "line2": addr.line2,
+                    "city": addr.city,
+                    "region": addr.region,
+                    "country": addr.country,
+                    "is_default": bool(addr.is_default),
+                }
+            )
     matches = [
         {
             "customer_id": r.customer_id,
             "name": _untrusted_text(r.name),
+            "phone": r.phone if pii else None,
             "phone_hint": _mask_phone(r.phone),
+            "email": r.email if pii else None,
             "email_hint": _mask_email(r.email),
             "is_blocked": bool(r.is_blocked),
+            "lifetime_value": f"{Decimal(str(r.lifetime_value or 0)):.2f}",
+            "last_seen_at": r.last_seen_at.isoformat() if r.last_seen_at else None,
+            "customer_since": r.created_at.isoformat() if r.created_at else None,
             "order_count": int(r.order_count),
             "total_spent": f"{Decimal(str(r.spent)):.2f}",
             "last_order_at": r.last_order_at.isoformat() if r.last_order_at else None,
+            "recent_orders": recent_orders.get(r.customer_id, []),
+            "conversations": conversations.get(r.customer_id, []),
+            "channels": channels.get(r.customer_id, []),
+            "tags": tags.get(r.customer_id, []),
+            "notes": notes.get(r.customer_id, []),
+            "addresses": addresses.get(r.customer_id, []),
         }
         for r in rows
     ]
@@ -3945,6 +4258,1189 @@ async def _si_social_comments(
     }
 
 
+# --------------------------------------------------------------------------------------
+# Full access (HAMED, 2026-12-08): the store assistant IS the main agent. It reads every
+# record of the shop — products with variants/prices/stock per branch, every chat on every
+# channel with its messages, the customer (reply) agent's conversations, actions,
+# escalations and settings, the team, discounts, purchases and expense items — and finds a
+# person by name or phone and an invoice by its number as first-class queries. Every read
+# below is tenant-scoped in SQL and gated per read in _si_shop/_si_finance (owner holds
+# every code; staff keep their gates, costs need purchasing:read, full phone/email/address
+# need pii:read). Read-only: no handler here writes.
+# --------------------------------------------------------------------------------------
+
+_CHANNELS = ("whatsapp", "instagram", "messenger", "telegram", "facebook", "webchat")
+
+
+def _fa_money(value) -> str:
+    return f"{Decimal(str(value or 0)):.2f}"
+
+
+def _fa_iso(value) -> str | None:
+    return value.isoformat() if value is not None else None
+
+
+def _fa_body(body: str | None, sender_type: str | None) -> tuple[str | None, bool]:
+    """A message body for the main agent, and whether screening withheld it.
+
+    The customer's own words are untrusted text riding the model context, so they pass the
+    same inbound screen social comments pass: an instruction-override or cross-tenant probe
+    is withheld (and counted, so the owner hears it happened), ordinary prose is shown.
+    Staff and reply-agent words are the shop's own record — showing them is the oversight
+    the owner asked for. Bodies are capped so one chat cannot flood the turn.
+    """
+    if not body:
+        return None, False
+    if sender_type == "customer" and screen_inbound(body).decision != "allow":
+        return None, True
+    return body[:1200], False
+
+
+async def _fa_facts(session, tenant_id, source: str, numbers) -> list[dict]:
+    numbers = [n for n in numbers if n[1] is not None]
+    if not numbers:
+        return []
+    return _typed_facts(
+        _evidence_store(), await _lookup_window(session, tenant_id), source, numbers
+    )
+
+
+def _fa_no_match(capability: str, what: str) -> dict:
+    return {
+        "capability": capability,
+        "status": "no_match",
+        "matches": [],
+        "total_matches": 0,
+        "limitations": [f"no {what} matches that in this shop's records"],
+        "facts": [],
+    }
+
+
+async def _si_product_detail(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    query: str,
+    limit: int = 5,
+    context: dict | None = None,
+) -> dict:
+    """One product (or the few matching) in full: variants, prices, stock per branch, sales.
+
+    Cost is money the till role must not extract, so avg_cost rides only when the asker
+    holds purchasing:read; without it the field is absent, never zero.
+    """
+    from app.modules.ai.agents.sales_intelligence.permissions import held
+
+    terms = _lookup_terms(query)
+    if terms is None:
+        return _fa_no_match("product_detail", "product")
+    rows = (
+        await session.execute(
+            _sql(
+                "SELECT p.id::text AS product_id, p.title, p.slug, p.description, p.status, "
+                "p.season, p.material, p.attributes, c.name AS category, b.name AS brand, "
+                "COUNT(*) OVER () AS total_matches "
+                "FROM products p "
+                "LEFT JOIN categories c ON c.id = p.category_id AND c.tenant_id = p.tenant_id "
+                "LEFT JOIN brands b ON b.id = p.brand_id AND b.tenant_id = p.tenant_id "
+                "WHERE p.tenant_id = :tenant_id AND (p.title ~* :text OR p.slug ~* :code "
+                "OR EXISTS (SELECT 1 FROM product_variants v WHERE v.tenant_id = p.tenant_id "
+                "AND v.product_id = p.id AND (v.sku ~* :code OR v.title ~* :text))) "
+                "ORDER BY (p.status = 'active') DESC, p.title LIMIT :limit"
+            ),
+            {"tenant_id": str(tenant_id), **terms, "limit": limit},
+        )
+    ).all()
+    if not rows:
+        return _fa_no_match("product_detail", "product")
+    product_ids = [r.product_id for r in rows]
+    may_cost = "purchasing:read" in held()
+    variants = (
+        await session.execute(
+            _sql(
+                "SELECT v.id::text AS variant_id, v.product_id::text AS product_id, v.sku, "
+                "v.title, v.option_values, v.price, v.compare_at_price, v.is_active, "
+                "vc.avg_cost AS avg_cost, "
+                "COALESCE((SELECT SUM(oi.quantity) FROM order_items oi "
+                "JOIN orders o ON o.id = oi.order_id AND o.tenant_id = oi.tenant_id "
+                "WHERE oi.tenant_id = v.tenant_id AND oi.variant_id = v.id "
+                "AND o.deleted_at IS NULL AND o.status <> 'cancelled'), 0) AS sold_total, "
+                "COALESCE((SELECT SUM(oi.quantity) FROM order_items oi "
+                "JOIN orders o ON o.id = oi.order_id AND o.tenant_id = oi.tenant_id "
+                "WHERE oi.tenant_id = v.tenant_id AND oi.variant_id = v.id "
+                "AND o.deleted_at IS NULL AND o.status <> 'cancelled' "
+                "AND COALESCE(o.placed_at, o.created_at) >= now() - interval '30 days'), 0) "
+                "AS sold_30d "
+                "FROM product_variants v "
+                "LEFT JOIN variant_costs vc ON vc.variant_id = v.id AND vc.tenant_id = v.tenant_id "
+                "WHERE v.tenant_id = :tenant_id "
+                "AND v.product_id = ANY(CAST(:product_ids AS uuid[])) "
+                "ORDER BY v.is_active DESC, v.title, v.sku"
+            ),
+            {"tenant_id": str(tenant_id), "product_ids": product_ids},
+        )
+    ).all()
+    stock = (
+        await session.execute(
+            _sql(
+                "SELECT b.variant_id::text AS variant_id, w.name AS branch, b.on_hand, "
+                "b.reserved, COALESCE(b.quarantined, 0) AS quarantined "
+                "FROM inventory_balances b "
+                "JOIN warehouses w ON w.id = b.warehouse_id AND w.tenant_id = b.tenant_id "
+                "WHERE b.tenant_id = :tenant_id "
+                "AND b.variant_id = ANY(CAST(:variant_ids AS uuid[])) ORDER BY w.name"
+            ),
+            {
+                "tenant_id": str(tenant_id),
+                "variant_ids": [v.variant_id for v in variants] or product_ids,
+            },
+        )
+    ).all()
+    stock_by_variant: dict[str, list[dict]] = {}
+    for s in stock:
+        stock_by_variant.setdefault(s.variant_id, []).append(
+            {
+                "branch": s.branch,
+                "on_hand": int(s.on_hand),
+                "reserved": int(s.reserved),
+                "quarantined": int(s.quarantined),
+                "available": max(0, int(s.on_hand) - int(s.quarantined) - int(s.reserved)),
+            }
+        )
+    variants_by_product: dict[str, list[dict]] = {}
+    numbers: list = []
+    for v in variants:
+        branches = stock_by_variant.get(v.variant_id, [])
+        entry = {
+            "variant_id": v.variant_id,
+            "sku": v.sku,
+            "title": v.title,
+            "options": v.option_values or {},
+            "price": _fa_money(v.price),
+            "compare_at_price": _fa_money(v.compare_at_price)
+            if v.compare_at_price is not None
+            else None,
+            "is_active": bool(v.is_active),
+            "stock_by_branch": branches,
+            "available_total": sum(b["available"] for b in branches),
+            "sold_total": int(v.sold_total),
+            "sold_30d": int(v.sold_30d),
+        }
+        if may_cost:
+            entry["avg_cost"] = _fa_money(v.avg_cost) if v.avg_cost is not None else None
+        variants_by_product.setdefault(v.product_id, []).append(entry)
+        numbers.append(("variant_price", Decimal(str(v.price)), "money", {"sku": v.sku or ""}))
+        numbers.append(
+            ("variant_available", entry["available_total"], "count", {"sku": v.sku or ""})
+        )
+        numbers.append(("variant_sold_total", int(v.sold_total), "count", {"sku": v.sku or ""}))
+    matches = []
+    for r in rows:
+        vs = variants_by_product.get(r.product_id, [])
+        matches.append(
+            {
+                "product_id": r.product_id,
+                "title": r.title,
+                "status": r.status,
+                "category": r.category,
+                "brand": r.brand,
+                "season": r.season,
+                "material": r.material,
+                "description": _untrusted_text((r.description or "")[:500]) or None,
+                "variants": vs,
+                "available_total": sum(v["available_total"] for v in vs),
+                "sold_total": sum(v["sold_total"] for v in vs),
+                "sold_30d": sum(v["sold_30d"] for v in vs),
+            }
+        )
+    limitations = ["available = on hand - quarantined - reserved, per branch"]
+    if not may_cost:
+        limitations.append("cost is not shown: it needs the purchasing:read permission")
+    total_matches = int(rows[0].total_matches)
+    if total_matches > len(matches):
+        limitations.append(f"showing {len(matches)} of {total_matches} matching products")
+    return {
+        "capability": "product_detail",
+        "status": "ok",
+        "matches": matches,
+        "total_matches": total_matches,
+        "limitations": limitations,
+        "facts": await _fa_facts(session, tenant_id, "product_detail", numbers),
+    }
+
+
+def _fa_person_match_sql(alias_customer: str = "c") -> str:
+    return (
+        f"({alias_customer}.name ~* :text OR {alias_customer}.email ILIKE :email ESCAPE '\\' "
+        f"OR regexp_replace(COALESCE({alias_customer}.phone, ''), '[^0-9]', '', 'g') "
+        "LIKE :digits ESCAPE '\\')"
+    )
+
+
+async def _si_chats(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    query: str | None = None,
+    channel: str | None = None,
+    days: int = 30,
+    limit: int = 10,
+    context: dict | None = None,
+) -> dict:
+    """Every inbox conversation, searchable by person name, phone, email or message text.
+
+    With a query the whole record is searched (a chat from last year is still the chat the
+    owner means); without one, the window lists the most recent conversations.
+    """
+    from app.modules.ai.agents.sales_intelligence.permissions import held
+
+    if channel is not None and channel not in _CHANNELS:
+        raise ValidationError(f"channel must be one of: {', '.join(_CHANNELS)} (got {channel!r})")
+    terms = _lookup_terms(query) if (query or "").strip() else None
+    if (query or "").strip() and terms is None:
+        return _fa_no_match("chats", "conversation")
+    window = await _resolve_window(session, tenant_id, days)
+    params: dict = {
+        "tenant_id": str(tenant_id),
+        "channel": channel,
+        "start": window.start,
+        "end": window.end,
+        "has_query": terms is not None,
+        "limit": limit,
+        **(terms or {"code": "", "text": "", "email": "", "digits": ""}),
+    }
+    rows = (
+        await session.execute(
+            _sql(
+                "SELECT conv.id::text AS conversation_id, conv.channel, conv.status, "
+                "conv.unread_count, conv.last_message_at, conv.created_at, "
+                "c.id::text AS customer_id, COALESCE(c.name, '') AS customer_name, "
+                "c.phone AS customer_phone, u.full_name AS assignee, "
+                "COUNT(m.id) AS messages, "
+                "COUNT(m.id) FILTER (WHERE m.direction = 'inbound') AS inbound, "
+                "COUNT(m.id) FILTER (WHERE m.sender_type = 'ai') AS ai_replies, "
+                "COUNT(m.id) FILTER (WHERE m.sender_type = 'agent') AS staff_replies, "
+                "(SELECT m2.body FROM messages m2 WHERE m2.tenant_id = conv.tenant_id "
+                "AND m2.conversation_id = conv.id AND m2.deleted_at IS NULL "
+                "ORDER BY m2.created_at DESC LIMIT 1) AS last_body, "
+                "(SELECT m2.sender_type FROM messages m2 WHERE m2.tenant_id = conv.tenant_id "
+                "AND m2.conversation_id = conv.id AND m2.deleted_at IS NULL "
+                "ORDER BY m2.created_at DESC LIMIT 1) AS last_sender, "
+                "COUNT(*) OVER () AS total_matches "
+                "FROM conversations conv "
+                "JOIN customers c ON c.id = conv.customer_id AND c.tenant_id = conv.tenant_id "
+                "LEFT JOIN users u ON u.id = conv.assignee_user_id "
+                "LEFT JOIN messages m ON m.conversation_id = conv.id "
+                "AND m.tenant_id = conv.tenant_id AND m.deleted_at IS NULL "
+                "WHERE conv.tenant_id = :tenant_id AND conv.deleted_at IS NULL "
+                "AND (CAST(:channel AS text) IS NULL OR conv.channel = :channel) "
+                "AND ((NOT :has_query "
+                "AND COALESCE(conv.last_message_at, conv.created_at) >= :start "
+                "AND COALESCE(conv.last_message_at, conv.created_at) < :end) "
+                "OR (:has_query AND (" + _fa_person_match_sql() + " "
+                "OR EXISTS (SELECT 1 FROM messages mx WHERE mx.tenant_id = conv.tenant_id "
+                "AND mx.conversation_id = conv.id AND mx.deleted_at IS NULL "
+                "AND mx.body ~* :text)))) "
+                "GROUP BY conv.id, c.id, u.full_name "
+                "ORDER BY COALESCE(conv.last_message_at, conv.created_at) DESC LIMIT :limit"
+            ),
+            params,
+        )
+    ).all()
+    if not rows:
+        return _fa_no_match("chats", "conversation")
+    pii = "pii:read" in held()
+    matches = []
+    withheld = 0
+    for r in rows:
+        body, was_withheld = _fa_body(r.last_body, r.last_sender)
+        withheld += int(was_withheld)
+        matches.append(
+            {
+                "conversation_id": r.conversation_id,
+                "channel": r.channel,
+                "status": r.status,
+                "customer_id": r.customer_id,
+                "customer_name": _untrusted_text(r.customer_name),
+                "customer_phone": r.customer_phone if pii else _mask_phone(r.customer_phone),
+                "assignee": r.assignee,
+                "unread_count": int(r.unread_count or 0),
+                "messages": int(r.messages),
+                "inbound": int(r.inbound),
+                "ai_replies": int(r.ai_replies),
+                "staff_replies": int(r.staff_replies),
+                "last_message_at": _fa_iso(r.last_message_at),
+                "last_message_preview": (body or "")[:200] or None,
+                "last_sender": r.last_sender,
+            }
+        )
+    total_matches = int(rows[0].total_matches)
+    limitations = [
+        "read one in full with view=chat and the person's name, phone or conversation_id"
+    ]
+    if total_matches > len(matches):
+        limitations.append(f"showing the newest {len(matches)} of {total_matches} conversations")
+    if withheld:
+        limitations.append(f"{withheld} preview(s) withheld by inbound screening")
+    numbers = [("conversations_matched", total_matches, "count", {})]
+    numbers += [
+        ("conversation_messages", m["messages"], "count", {"channel": m["channel"]})
+        for m in matches
+    ]
+    return {
+        "capability": "chats",
+        "status": "ok",
+        "matches": matches,
+        "total_matches": total_matches,
+        "limitations": limitations,
+        "facts": await _fa_facts(session, tenant_id, "chats", numbers),
+    }
+
+
+async def _si_chat_detail(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    query: str,
+    limit: int = 30,
+    context: dict | None = None,
+) -> dict:
+    """One conversation in full: who, which channel, every message in order.
+
+    The query is a person (name/phone/email — their most recent conversation) or a
+    conversation_id from view=chats. The customer's other conversations are listed so the
+    owner can ask for another channel next.
+    """
+    from app.modules.ai.agents.sales_intelligence.permissions import held
+
+    conv_id: str | None = None
+    try:
+        conv_id = str(uuid.UUID(query.strip()))
+    except (ValueError, AttributeError):
+        conv_id = None
+    terms = _lookup_terms(query) if conv_id is None else None
+    if conv_id is None and terms is None:
+        return _fa_no_match("chat_detail", "conversation")
+    params: dict = {
+        "tenant_id": str(tenant_id),
+        "conv_id": conv_id,
+        **(terms or {"code": "", "text": "", "email": "", "digits": ""}),
+    }
+    head = (
+        await session.execute(
+            _sql(
+                "SELECT conv.id::text AS conversation_id, conv.channel, conv.status, "
+                "conv.unread_count, conv.last_message_at, conv.created_at, "
+                "c.id::text AS customer_id, COALESCE(c.name, '') AS customer_name, "
+                "c.phone AS customer_phone, c.email AS customer_email, "
+                "u.full_name AS assignee "
+                "FROM conversations conv "
+                "JOIN customers c ON c.id = conv.customer_id AND c.tenant_id = conv.tenant_id "
+                "LEFT JOIN users u ON u.id = conv.assignee_user_id "
+                "WHERE conv.tenant_id = :tenant_id AND conv.deleted_at IS NULL "
+                "AND ((CAST(:conv_id AS text) IS NOT NULL "
+                "AND conv.id = CAST(:conv_id AS uuid)) "
+                "OR (CAST(:conv_id AS text) IS NULL AND " + _fa_person_match_sql() + ")) "
+                "ORDER BY COALESCE(conv.last_message_at, conv.created_at) DESC LIMIT 1"
+            ),
+            params,
+        )
+    ).first()
+    if head is None:
+        return _fa_no_match("chat_detail", "conversation")
+    msg_rows = (
+        await session.execute(
+            _sql(
+                "SELECT m.direction, m.sender_type, m.body, m.content_type, m.status, "
+                "m.created_at, m.error, u.full_name AS sender_name, "
+                "COUNT(*) OVER () AS total_messages "
+                "FROM messages m LEFT JOIN users u ON u.id = m.sender_user_id "
+                "WHERE m.tenant_id = :tenant_id "
+                "AND m.conversation_id = CAST(:conversation_id AS uuid) "
+                "AND m.deleted_at IS NULL "
+                "ORDER BY m.created_at DESC LIMIT :limit"
+            ),
+            {
+                "tenant_id": str(tenant_id),
+                "conversation_id": head.conversation_id,
+                "limit": limit,
+            },
+        )
+    ).all()
+    others = (
+        await session.execute(
+            _sql(
+                "SELECT conv.id::text AS conversation_id, conv.channel, conv.status, "
+                "conv.last_message_at FROM conversations conv "
+                "WHERE conv.tenant_id = :tenant_id AND conv.deleted_at IS NULL "
+                "AND conv.customer_id = CAST(:customer_id AS uuid) "
+                "AND conv.id <> CAST(:conversation_id AS uuid) "
+                "ORDER BY COALESCE(conv.last_message_at, conv.created_at) DESC LIMIT 10"
+            ),
+            {
+                "tenant_id": str(tenant_id),
+                "customer_id": head.customer_id,
+                "conversation_id": head.conversation_id,
+            },
+        )
+    ).all()
+    messages = []
+    withheld = 0
+    for m in reversed(msg_rows):
+        body, was_withheld = _fa_body(m.body, m.sender_type)
+        withheld += int(was_withheld)
+        messages.append(
+            {
+                "at": _fa_iso(m.created_at),
+                "direction": m.direction,
+                "sender_type": m.sender_type,
+                "sender_name": m.sender_name,
+                "content_type": m.content_type,
+                "status": m.status,
+                "body": body,
+                "error": m.error,
+            }
+        )
+    total_messages = int(msg_rows[0].total_messages) if msg_rows else 0
+    pii = "pii:read" in held()
+    limitations = ["messages are oldest first; sender_type ai is the customer reply agent"]
+    if total_messages > len(messages):
+        limitations.append(f"showing the newest {len(messages)} of {total_messages} messages")
+    if withheld:
+        limitations.append(f"{withheld} customer message(s) withheld by inbound screening")
+    numbers = [
+        ("conversation_messages", total_messages, "count", {}),
+        (
+            "conversation_ai_replies",
+            sum(1 for m in messages if m["sender_type"] == "ai"),
+            "count",
+            {},
+        ),
+    ]
+    return {
+        "capability": "chat_detail",
+        "status": "ok",
+        "summary": {
+            "conversation_id": head.conversation_id,
+            "channel": head.channel,
+            "status": head.status,
+            "customer_id": head.customer_id,
+            "customer_name": _untrusted_text(head.customer_name),
+            "customer_phone": head.customer_phone if pii else _mask_phone(head.customer_phone),
+            "customer_email": head.customer_email if pii else _mask_email(head.customer_email),
+            "assignee": head.assignee,
+            "unread_count": int(head.unread_count or 0),
+            "total_messages": total_messages,
+            "messages": messages,
+            "other_conversations": [
+                {
+                    "conversation_id": o.conversation_id,
+                    "channel": o.channel,
+                    "status": o.status,
+                    "last_message_at": _fa_iso(o.last_message_at),
+                }
+                for o in others
+            ],
+        },
+        "limitations": limitations,
+        "facts": await _fa_facts(session, tenant_id, "chat_detail", numbers),
+    }
+
+
+async def _si_reply_agent(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    query: str | None = None,
+    days: int = 30,
+    limit: int = 10,
+    context: dict | None = None,
+) -> dict:
+    """Main-agent oversight of the subordinate customer reply agent.
+
+    What it runs under (name, active, channels, personality, autonomy, handoff rules,
+    tools), what it did in the window (runs, tool calls, replies), what needs a human
+    (escalations, pending approvals, failed/queued replies, waiting conversations), and —
+    with a person's name or phone — exactly what it said to that person.
+    """
+    from app.modules.ai.agents.sales_intelligence.permissions import held
+
+    window = await _resolve_window(session, tenant_id, days)
+    params = {"tenant_id": str(tenant_id), "start": window.start, "end": window.end}
+    agent = (
+        await session.execute(
+            _sql(
+                "SELECT id::text AS agent_id, name, model, is_active, channels, personality, "
+                "autonomy, handoff_rules, persona_prompt, voice_id, "
+                "(system_prompt IS NOT NULL AND system_prompt <> '') AS has_system_prompt "
+                "FROM agents WHERE tenant_id = :tenant_id AND kind = 'customer' LIMIT 1"
+            ),
+            params,
+        )
+    ).first()
+    terms = _lookup_terms(query) if (query or "").strip() else None
+    person_params = {
+        **params,
+        "has_query": terms is not None,
+        **(terms or {"code": "", "text": "", "email": "", "digits": ""}),
+        "limit": limit,
+    }
+    run_rows = (
+        await session.execute(
+            _sql(
+                "SELECT r.status, COUNT(*) AS n FROM agent_runs r "
+                "JOIN agents a ON a.id = r.agent_id AND a.tenant_id = r.tenant_id "
+                "WHERE r.tenant_id = :tenant_id AND a.kind = 'customer' "
+                "AND r.created_at >= :start AND r.created_at < :end GROUP BY r.status"
+            ),
+            params,
+        )
+    ).all()
+    tool_rows = (
+        await session.execute(
+            _sql(
+                "SELECT tc.name, tc.status, COUNT(*) AS n FROM tool_calls tc "
+                "JOIN agent_runs r ON r.id = tc.run_id AND r.tenant_id = tc.tenant_id "
+                "JOIN agents a ON a.id = r.agent_id AND a.tenant_id = r.tenant_id "
+                "WHERE tc.tenant_id = :tenant_id AND a.kind = 'customer' "
+                "AND tc.created_at >= :start AND tc.created_at < :end "
+                "GROUP BY tc.name, tc.status ORDER BY n DESC"
+            ),
+            params,
+        )
+    ).all()
+    handover_rows = (
+        await session.execute(
+            _sql(
+                "SELECT h.status, h.reason, COUNT(*) AS n FROM ai_handovers h "
+                "WHERE h.tenant_id = :tenant_id AND h.created_at >= :start "
+                "AND h.created_at < :end GROUP BY h.status, h.reason"
+            ),
+            params,
+        )
+    ).all()
+    escalations = (
+        await session.execute(
+            _sql(
+                "SELECT h.status, h.reason, h.note, h.created_at, conv.channel, "
+                "COALESCE(c.name, '') AS customer_name, "
+                "conv.id::text AS conversation_id "
+                "FROM ai_handovers h "
+                "JOIN conversations conv ON conv.id = h.conversation_id "
+                "AND conv.tenant_id = h.tenant_id "
+                "JOIN customers c ON c.id = conv.customer_id AND c.tenant_id = conv.tenant_id "
+                "WHERE h.tenant_id = :tenant_id AND h.status <> 'resolved' "
+                "AND (NOT :has_query OR " + _fa_person_match_sql() + ") "
+                "ORDER BY h.created_at DESC LIMIT :limit"
+            ),
+            person_params,
+        )
+    ).all()
+    approvals = (
+        await session.execute(
+            _sql(
+                "SELECT action, risk_level, status, created_at, expires_at "
+                "FROM approval_requests WHERE tenant_id = :tenant_id AND status = 'PENDING' "
+                "ORDER BY created_at DESC LIMIT :limit"
+            ),
+            person_params,
+        )
+    ).all()
+    reply_rows = (
+        await session.execute(
+            _sql(
+                "SELECT m.body, m.status, m.error, m.created_at, conv.channel, "
+                "COALESCE(c.name, '') AS customer_name, "
+                "conv.id::text AS conversation_id "
+                "FROM messages m "
+                "JOIN conversations conv ON conv.id = m.conversation_id "
+                "AND conv.tenant_id = m.tenant_id "
+                "JOIN customers c ON c.id = conv.customer_id AND c.tenant_id = conv.tenant_id "
+                "WHERE m.tenant_id = :tenant_id AND m.sender_type = 'ai' "
+                "AND m.deleted_at IS NULL "
+                "AND ((NOT :has_query AND m.created_at >= :start AND m.created_at < :end) "
+                "OR (:has_query AND " + _fa_person_match_sql() + ")) "
+                "ORDER BY m.created_at DESC LIMIT :limit"
+            ),
+            person_params,
+        )
+    ).all()
+    problem_rows = (
+        await session.execute(
+            _sql(
+                "SELECT m.status, COUNT(*) AS n FROM messages m "
+                "WHERE m.tenant_id = :tenant_id AND m.sender_type = 'ai' "
+                "AND m.deleted_at IS NULL AND m.status IN ('failed', 'queued', 'sending') "
+                "GROUP BY m.status"
+            ),
+            params,
+        )
+    ).all()
+    waiting_rows = (
+        await session.execute(
+            _sql(
+                "SELECT status, COUNT(*) AS n FROM conversations "
+                "WHERE tenant_id = :tenant_id AND deleted_at IS NULL "
+                "AND status IN ('waiting_human', 'waiting_ai', 'paused') GROUP BY status"
+            ),
+            params,
+        )
+    ).all()
+    tools_active: list[str] = []
+    if agent is not None:
+        tools_active = [
+            r.name
+            for r in (
+                await session.execute(
+                    _sql(
+                        "SELECT name FROM agent_tools WHERE tenant_id = :tenant_id "
+                        "AND agent_id = CAST(:agent_id AS uuid) AND is_active ORDER BY name"
+                    ),
+                    {"tenant_id": str(tenant_id), "agent_id": agent.agent_id},
+                )
+            ).all()
+        ]
+    runs = {r.status: int(r.n) for r in run_rows}
+    handovers = [{"status": h.status, "reason": h.reason, "count": int(h.n)} for h in handover_rows]
+    problems = {r.status: int(r.n) for r in problem_rows}
+    waiting = {r.status: int(r.n) for r in waiting_rows}
+    summary: dict = {
+        "agent": None
+        if agent is None
+        else {
+            "agent_id": agent.agent_id,
+            "name": agent.name,
+            "is_active": bool(agent.is_active),
+            "model": agent.model,
+            "channels": agent.channels,
+            "personality": agent.personality or {},
+            "autonomy": agent.autonomy or {},
+            "handoff_rules": (agent.handoff_rules or "")[:1000] or None,
+            "persona_prompt": (agent.persona_prompt or "")[:500] or None,
+            "has_system_prompt": bool(agent.has_system_prompt),
+            "voice_id": agent.voice_id,
+            "tools": tools_active,
+        },
+        "window_days": days,
+        "runs_by_status": runs,
+        "tool_calls": [{"name": t.name, "status": t.status, "count": int(t.n)} for t in tool_rows],
+        "handovers": handovers,
+        "open_escalations": [
+            {
+                "customer_name": _untrusted_text(e.customer_name),
+                "channel": e.channel,
+                "status": e.status,
+                "reason": e.reason,
+                "note": _untrusted_text((e.note or "")[:300]) or None,
+                "at": _fa_iso(e.created_at),
+                "conversation_id": e.conversation_id,
+            }
+            for e in escalations
+        ],
+        "pending_approvals": [
+            {
+                "action": a.action,
+                "risk_level": a.risk_level,
+                "at": _fa_iso(a.created_at),
+                "expires_at": _fa_iso(a.expires_at),
+            }
+            for a in approvals
+        ],
+        "reply_problems": problems,
+        "waiting_conversations": waiting,
+        "recent_ai_replies": [
+            {
+                "customer_name": _untrusted_text(r.customer_name),
+                "channel": r.channel,
+                "status": r.status,
+                "at": _fa_iso(r.created_at),
+                "body": _fa_body(r.body, "ai")[0],
+                "error": r.error,
+                "conversation_id": r.conversation_id,
+            }
+            for r in reply_rows
+        ],
+    }
+    limitations = [
+        "the customer reply agent is subordinate: this read oversees it, it changes nothing",
+        "recent_ai_replies are newest first"
+        + (" for the person asked about" if terms else " in the window"),
+    ]
+    if agent is None:
+        limitations.append("no customer reply agent is provisioned for this shop yet")
+    if "settings:read" not in held():
+        # Personality/autonomy are settings; without the settings grant the activity is
+        # still overseen, the configuration is not disclosed.
+        if summary["agent"] is not None:
+            for key in ("personality", "autonomy", "handoff_rules", "persona_prompt", "model"):
+                summary["agent"][key] = None
+        limitations.append("agent settings need the settings:read permission")
+    numbers = [
+        ("reply_agent_runs", sum(runs.values()), "count", {}),
+        ("reply_agent_failed_runs", runs.get("failed", 0), "count", {}),
+        ("reply_agent_open_escalations", len(escalations), "count", {}),
+        ("reply_agent_pending_approvals", len(approvals), "count", {}),
+        ("reply_agent_failed_replies", problems.get("failed", 0), "count", {}),
+        ("waiting_human_conversations", waiting.get("waiting_human", 0), "count", {}),
+    ]
+    return {
+        "capability": "reply_agent_oversight",
+        "status": "ok" if agent is not None else "no_data",
+        "summary": summary,
+        "limitations": limitations,
+        "facts": await _fa_facts(session, tenant_id, "reply_agent_oversight", numbers),
+    }
+
+
+async def _si_team(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    limit: int = 25,
+    context: dict | None = None,
+) -> dict:
+    """Who works in the shop: members with roles, pending invitations, branches."""
+    from app.modules.ai.agents.sales_intelligence.permissions import held
+
+    member_rows = (
+        await session.execute(
+            _sql(
+                "SELECT u.id::text AS user_id, u.full_name, u.email, u.phone, u.job_title, "
+                "u.is_active, r.code AS role FROM workspace_memberships wm "
+                "JOIN users u ON u.id = wm.user_id "
+                "LEFT JOIN roles r ON r.id = wm.role_id "
+                "WHERE wm.tenant_id = :tenant_id "
+                "UNION "
+                "SELECT u.id::text, u.full_name, u.email, u.phone, u.job_title, "
+                "u.is_active, r.code FROM tenant_users tu "
+                "JOIN users u ON u.id = tu.user_id "
+                "LEFT JOIN roles r ON r.id = tu.role_id "
+                "WHERE tu.tenant_id = :tenant_id"
+            ),
+            {"tenant_id": str(tenant_id)},
+        )
+    ).all()
+    invite_rows = (
+        await session.execute(
+            _sql(
+                "SELECT i.email, i.status, i.expires_at, r.code AS role FROM invitations i "
+                "LEFT JOIN roles r ON r.id = i.role_id "
+                "WHERE i.tenant_id = :tenant_id AND i.status = 'pending' "
+                "ORDER BY i.created_at DESC LIMIT :limit"
+            ),
+            {"tenant_id": str(tenant_id), "limit": limit},
+        )
+    ).all()
+    location_rows = (
+        await session.execute(
+            _sql(
+                "SELECT name, code, is_active FROM locations "
+                "WHERE tenant_id = :tenant_id ORDER BY name LIMIT :limit"
+            ),
+            {"tenant_id": str(tenant_id), "limit": limit},
+        )
+    ).all()
+    pii = "pii:read" in held()
+    seen: set[tuple] = set()
+    members = []
+    for r in member_rows:
+        key = (r.user_id, r.role)
+        if key in seen:
+            continue
+        seen.add(key)
+        members.append(
+            {
+                "name": r.full_name,
+                "email": r.email if pii else _mask_email(r.email),
+                "phone": r.phone if pii else _mask_phone(r.phone),
+                "job_title": r.job_title,
+                "role": r.role,
+                "is_active": bool(r.is_active),
+            }
+        )
+    members.sort(key=lambda m: (m["role"] != "owner", m["name"] or ""))
+    numbers = [
+        ("team_members", len(members), "count", {}),
+        ("pending_invitations", len(invite_rows), "count", {}),
+        ("branches", len(location_rows), "count", {}),
+    ]
+    return {
+        "capability": "team",
+        "status": "ok",
+        "summary": {
+            "members": members[:limit],
+            "pending_invitations": [
+                {
+                    "email": i.email if pii else _mask_email(i.email),
+                    "role": i.role,
+                    "expires_at": _fa_iso(i.expires_at),
+                }
+                for i in invite_rows
+            ],
+            "branches": [
+                {"name": loc.name, "code": loc.code, "is_active": bool(loc.is_active)}
+                for loc in location_rows
+            ],
+        },
+        "limitations": [f"showing at most {limit} members, invitations and branches"],
+        "facts": await _fa_facts(session, tenant_id, "team", numbers),
+    }
+
+
+async def _si_discounts(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    query: str | None = None,
+    limit: int = 10,
+    context: dict | None = None,
+) -> dict:
+    """The shop's discount rules: what each takes off, its code, scope and window."""
+    terms = _lookup_terms(query) if (query or "").strip() else None
+    rows = (
+        await session.execute(
+            _sql(
+                "SELECT name, code, kind, value, scope, min_subtotal, max_discount, "
+                "requires_code, status, starts_on, ends_on, COUNT(*) OVER () AS total_matches "
+                "FROM discount_rules WHERE tenant_id = :tenant_id "
+                "AND (NOT :has_query OR name ~* :text OR code ~* :code) "
+                "ORDER BY (status = 'active') DESC, priority DESC, name LIMIT :limit"
+            ),
+            {
+                "tenant_id": str(tenant_id),
+                "has_query": terms is not None,
+                **(terms or {"code": "", "text": "", "email": "", "digits": ""}),
+                "limit": limit,
+            },
+        )
+    ).all()
+    if not rows:
+        return {
+            "capability": "discounts",
+            "status": "no_data",
+            "summary": {"discounts": []},
+            "limitations": ["no discount rules match in this shop"],
+            "facts": [],
+        }
+    discounts = [
+        {
+            "name": r.name,
+            "code": r.code,
+            "kind": r.kind,
+            "value": _fa_money(r.value),
+            "scope": r.scope,
+            "min_subtotal": _fa_money(r.min_subtotal) if r.min_subtotal is not None else None,
+            "max_discount": _fa_money(r.max_discount) if r.max_discount is not None else None,
+            "requires_code": bool(r.requires_code),
+            "status": r.status,
+            "starts_on": _fa_iso(r.starts_on),
+            "ends_on": _fa_iso(r.ends_on),
+        }
+        for r in rows
+    ]
+    numbers = [("discount_rules", int(rows[0].total_matches), "count", {})]
+    numbers += [
+        ("discount_value", Decimal(d["value"]), "money", {"name": d["name"]}) for d in discounts
+    ]
+    return {
+        "capability": "discounts",
+        "status": "ok",
+        "summary": {"discounts": discounts},
+        "limitations": [f"showing at most {limit} discount rules, active first"],
+        "facts": await _fa_facts(session, tenant_id, "discounts", numbers),
+    }
+
+
+async def _si_purchases(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    query: str | None = None,
+    days: int = 30,
+    limit: int = 10,
+    context: dict | None = None,
+) -> dict:
+    """Purchases in detail: orders to suppliers, their lines, payments and returns.
+
+    With a supplier name («اشترينا من المتحدة بكام الشهر ده؟») the totals are that
+    supplier's in the window; a purchase-order number finds that one order whenever it was.
+    """
+    terms = _lookup_terms(query) if (query or "").strip() else None
+    window = await _resolve_window(session, tenant_id, days)
+    start_date, end_date = _window_dates(window)
+    params = {
+        "tenant_id": str(tenant_id),
+        "has_query": terms is not None,
+        **(terms or {"code": "", "text": "", "email": "", "digits": ""}),
+        "start_date": start_date,
+        "end_date": end_date,
+        "limit": limit,
+    }
+    match_sql = (
+        "(NOT :has_query OR s.name ~* :text OR s.company ~* :text OR s.contact_name ~* :text "
+        "OR po.number ~* :code OR regexp_replace(COALESCE(s.phone, ''), '[^0-9]', '', 'g') "
+        "LIKE :digits ESCAPE '\\')"
+    )
+    rows = (
+        await session.execute(
+            _sql(
+                "SELECT po.id::text AS purchase_order_id, po.number, po.status, po.total, "
+                "po.order_date, po.expected_at, po.received_at, po.note, "
+                "s.id::text AS supplier_id, s.name AS supplier, w.name AS warehouse, "
+                "COUNT(*) OVER () AS total_matches "
+                "FROM purchase_orders po "
+                "JOIN suppliers s ON s.id = po.supplier_id AND s.tenant_id = po.tenant_id "
+                "LEFT JOIN warehouses w ON w.id = po.warehouse_id AND w.tenant_id = po.tenant_id "
+                "WHERE po.tenant_id = :tenant_id AND " + match_sql + " "
+                "AND (:has_query OR (po.order_date >= :start_date AND po.order_date < :end_date)) "
+                "ORDER BY po.order_date DESC, po.created_at DESC LIMIT :limit"
+            ),
+            params,
+        )
+    ).all()
+    totals = (
+        await session.execute(
+            _sql(
+                "SELECT COALESCE(SUM(po.total) FILTER (WHERE po.status <> 'cancelled'), 0) "
+                "AS purchased, COUNT(*) FILTER (WHERE po.status <> 'cancelled') AS orders, "
+                "COUNT(*) FILTER (WHERE po.status IN ('draft', 'approved', 'sent', "
+                "'partially_received')) AS pending "
+                "FROM purchase_orders po "
+                "JOIN suppliers s ON s.id = po.supplier_id AND s.tenant_id = po.tenant_id "
+                "WHERE po.tenant_id = :tenant_id AND " + match_sql + " "
+                "AND po.order_date >= :start_date AND po.order_date < :end_date"
+            ),
+            params,
+        )
+    ).one()
+    if not rows and int(totals.orders or 0) == 0:
+        return _fa_no_match("purchases", "purchase")
+    lines_by_po: dict[str, list[dict]] = {}
+    if rows:
+        line_rows = (
+            await session.execute(
+                _sql(
+                    "SELECT pol.purchase_order_id::text AS purchase_order_id, pol.quantity, "
+                    "pol.quantity_received, pol.unit_cost, pol.line_total, "
+                    "p.title AS product, v.title AS variant, v.sku "
+                    "FROM purchase_order_lines pol "
+                    "JOIN product_variants v ON v.id = pol.variant_id "
+                    "AND v.tenant_id = pol.tenant_id "
+                    "JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id "
+                    "WHERE pol.tenant_id = :tenant_id "
+                    "AND pol.purchase_order_id = ANY(CAST(:po_ids AS uuid[])) "
+                    "ORDER BY pol.position"
+                ),
+                {
+                    "tenant_id": str(tenant_id),
+                    "po_ids": [r.purchase_order_id for r in rows],
+                },
+            )
+        ).all()
+        for ln in line_rows:
+            lines_by_po.setdefault(ln.purchase_order_id, []).append(
+                {
+                    "product": ln.product,
+                    "variant": ln.variant,
+                    "sku": ln.sku,
+                    "quantity": int(ln.quantity),
+                    "quantity_received": int(ln.quantity_received),
+                    "unit_cost": _fa_money(ln.unit_cost),
+                    "line_total": _fa_money(ln.line_total),
+                }
+            )
+    supplier_ids = sorted({r.supplier_id for r in rows})
+    payments = []
+    returns = []
+    if supplier_ids:
+        payments = [
+            {
+                "supplier": p.supplier,
+                "amount": _fa_money(p.amount),
+                "method": p.method,
+                "at": _fa_iso(p.paid_on),
+            }
+            for p in (
+                await session.execute(
+                    _sql(
+                        "SELECT sp.amount, sp.method, sp.paid_on, s.name AS supplier "
+                        "FROM supplier_payments sp "
+                        "JOIN suppliers s ON s.id = sp.supplier_id AND s.tenant_id = sp.tenant_id "
+                        "WHERE sp.tenant_id = :tenant_id "
+                        "AND sp.supplier_id = ANY(CAST(:supplier_ids AS uuid[])) "
+                        "AND sp.reverses_payment_id IS NULL "
+                        "ORDER BY sp.paid_on DESC LIMIT :limit"
+                    ),
+                    {
+                        "tenant_id": str(tenant_id),
+                        "supplier_ids": supplier_ids,
+                        "limit": limit,
+                    },
+                )
+            ).all()
+        ]
+        returns = [
+            {
+                "supplier": r.supplier,
+                "number": r.number,
+                "total": _fa_money(r.total),
+                "status": r.status,
+                "at": _fa_iso(r.created_at),
+            }
+            for r in (
+                await session.execute(
+                    _sql(
+                        "SELECT sr.number, sr.total, sr.status, sr.created_at, "
+                        "s.name AS supplier FROM supplier_returns sr "
+                        "JOIN suppliers s ON s.id = sr.supplier_id AND s.tenant_id = sr.tenant_id "
+                        "WHERE sr.tenant_id = :tenant_id "
+                        "AND sr.supplier_id = ANY(CAST(:supplier_ids AS uuid[])) "
+                        "ORDER BY sr.created_at DESC LIMIT :limit"
+                    ),
+                    {
+                        "tenant_id": str(tenant_id),
+                        "supplier_ids": supplier_ids,
+                        "limit": limit,
+                    },
+                )
+            ).all()
+        ]
+    matches = [
+        {
+            "purchase_order_id": r.purchase_order_id,
+            "number": r.number,
+            "supplier": r.supplier,
+            "status": r.status,
+            "total": _fa_money(r.total),
+            "order_date": _fa_iso(r.order_date),
+            "expected_at": _fa_iso(r.expected_at),
+            "received_at": _fa_iso(r.received_at),
+            "warehouse": r.warehouse,
+            "note": _untrusted_text(r.note),
+            "lines": lines_by_po.get(r.purchase_order_id, []),
+        }
+        for r in rows
+    ]
+    purchased = Decimal(str(totals.purchased or 0))
+    numbers = [
+        ("purchased_total", purchased, "money", {}),
+        ("purchase_orders", int(totals.orders or 0), "count", {}),
+        ("pending_purchase_orders", int(totals.pending or 0), "count", {}),
+    ]
+    numbers += [
+        ("purchase_order_total", Decimal(m["total"]), "money", {"number": m["number"]})
+        for m in matches
+    ]
+    return {
+        "capability": "purchases",
+        "status": "ok",
+        "summary": {
+            "window_days": days,
+            "purchased_total": _fa_money(purchased),
+            "purchase_orders": int(totals.orders or 0),
+            "pending_orders": int(totals.pending or 0),
+            "orders": matches,
+            "recent_payments": payments,
+            "recent_returns": returns,
+        },
+        "limitations": [
+            "purchased_total counts non-cancelled purchase orders dated in the window"
+            + (" for the supplier asked about" if terms else ""),
+            f"showing at most {limit} purchase orders, newest first",
+        ],
+        "facts": _typed_facts(_evidence_store(), window, "purchases", numbers),
+    }
+
+
+async def _si_expense_items(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    query: str | None = None,
+    days: int = 30,
+    limit: int = 10,
+    context: dict | None = None,
+) -> dict:
+    """Individual expenses, searchable by description, category or expense number."""
+    terms = _lookup_terms(query) if (query or "").strip() else None
+    window = await _resolve_window(session, tenant_id, days)
+    start_date, end_date = _window_dates(window)
+    rows = (
+        await session.execute(
+            _sql(
+                "SELECT e.number, e.description, e.amount, e.payment_method, e.expense_date, "
+                "e.status, c.name AS category, u.full_name AS created_by, "
+                "COUNT(*) OVER () AS total_matches, "
+                "SUM(e.amount) OVER () AS matched_total "
+                "FROM expenses e "
+                "JOIN expense_categories c ON c.id = e.category_id AND c.tenant_id = e.tenant_id "
+                "LEFT JOIN users u ON u.id = e.created_by_user_id "
+                "WHERE e.tenant_id = :tenant_id AND e.status = 'posted' "
+                "AND e.expense_date >= :start_date AND e.expense_date < :end_date "
+                "AND (NOT :has_query OR e.description ~* :text OR c.name ~* :text "
+                "OR e.number ~* :code) "
+                "ORDER BY e.expense_date DESC, e.amount DESC LIMIT :limit"
+            ),
+            {
+                "tenant_id": str(tenant_id),
+                "has_query": terms is not None,
+                **(terms or {"code": "", "text": "", "email": "", "digits": ""}),
+                "start_date": start_date,
+                "end_date": end_date,
+                "limit": limit,
+            },
+        )
+    ).all()
+    if not rows:
+        return {
+            "capability": "expense_items",
+            "status": "no_data",
+            "summary": {"expenses": [], "total": "0.00", "count": 0},
+            "limitations": ["no posted expenses match in the window"],
+            "facts": _typed_facts(
+                _evidence_store(),
+                window,
+                "expense_items",
+                [("expenses_total", Decimal(0), "money", {}), ("expenses_count", 0, "count", {})],
+            ),
+        }
+    expenses = [
+        {
+            "number": r.number,
+            "description": r.description,
+            "category": r.category,
+            "amount": _fa_money(r.amount),
+            "payment_method": r.payment_method,
+            "date": _fa_iso(r.expense_date),
+            "created_by": r.created_by,
+        }
+        for r in rows
+    ]
+    total = Decimal(str(rows[0].matched_total or 0))
+    numbers = [
+        ("expenses_total", total, "money", {}),
+        ("expenses_count", int(rows[0].total_matches), "count", {}),
+    ]
+    numbers += [
+        ("expense_amount", Decimal(e["amount"]), "money", {"number": e["number"]}) for e in expenses
+    ]
+    return {
+        "capability": "expense_items",
+        "status": "ok",
+        "summary": {
+            "window_days": days,
+            "total": _fa_money(total),
+            "count": int(rows[0].total_matches),
+            "expenses": expenses,
+        },
+        "limitations": [
+            "only posted expenses; the total covers every match in the window, "
+            f"the list shows at most {limit}"
+        ],
+        "facts": _typed_facts(_evidence_store(), window, "expense_items", numbers),
+    }
+
+
 #: The SI tool names in one place — the configure script and the orchestrator
 #: read this tuple instead of re-listing them.
 SI_TOOLS: tuple[str, ...] = (
@@ -4228,9 +5724,25 @@ def register_si_tools() -> None:
                 "receivables = who owes the shop money: each debtor, what they owe, their credit "
                 "limit and what is left of it, and how many are over the limit (limit max 25; "
                 "supplier balances live in a different ledger, never here); "
-                "order = ONE order by number, customer name or phone (needs query); "
-                "customer = ONE customer by name, phone or email (needs query; phone, email "
-                "masked); "
+                "order = ONE invoice/order in full by order number, POS receipt number, "
+                "customer name, phone or a product on it (needs query; items, discount, "
+                "payments, receipts, returns, shipment); "
+                "customer = ONE person in full by name, phone or email (needs query; spend, "
+                "recent orders, conversations, channels, notes); "
+                "product = ONE product in full by name or SKU (needs query; variants, prices, "
+                "stock per branch, sold; cost only with purchasing permission); "
+                "chats = search ALL inbox conversations on every channel by person name, "
+                "phone, email or words in the messages (query optional, channel narrows, "
+                "days max 366, limit max 25); "
+                "chat = ONE conversation in full, every message in order, by person name, "
+                "phone or conversation_id (needs query, limit = messages max 50) — use it "
+                "for 'what did X say / what was said to X', then summarise; "
+                "reply_agent = oversight of the customer reply agent under you: its settings "
+                "and personality, runs, tool calls, escalations, pending approvals, "
+                "failed/queued replies, waiting conversations and its recent replies "
+                "(query = a person for exactly what it said to them, days max 366); "
+                "team = members with roles, pending invitations and branches; "
+                "discounts = discount rules with codes, scope and windows (query narrows); "
                 "top_customers = who spent the most, with orders and spend "
                 "(days max 366, limit max 20); "
                 "settings = the shop's own settings and policies, each value and whether it is "
@@ -4259,7 +5771,12 @@ def register_si_tools() -> None:
                 "no profit figure and says how much is uncosted; "
                 "purchasing = what it bought and what it owes each supplier; "
                 "suppliers = the supplier record: contact, phone, city, active or not, last "
-                "purchase, and what each owes (query narrows). "
+                "purchase, and what each owes (query narrows); "
+                "purchases = purchase orders in detail with lines, payments and returns "
+                "(query = supplier name/phone or purchase-order number, e.g. what was bought "
+                "from one supplier this month: days=30 with their name); "
+                "expense_items = individual expenses searchable by description, category or "
+                "number (query narrows). "
                 "days 1-366, default 30. limit: expenses, purchasing and suppliers "
                 "(default 8, max 25). Sales revenue is not here: use si_metric. Read-only."
             ),

@@ -55,6 +55,8 @@ STEP_TEXT: dict[str, str] = {
     "settings": "بقرا إعدادات المحل",
     "returns": "بشوف المرتجعات",
     "drawer": "بقرا عدّ الخزنة",
+    "chats": "بقرا المحادثات",
+    "reply_agent": "بشوف إيجنت العملاء",
 }
 
 # The owner assistant's tools, by the step each one is. One tool now covers several reads, so the
@@ -90,6 +92,12 @@ TOOL_STEP_BY: dict[str, tuple[str, dict[str, str]]] = {
             "drawer": "drawer",
             # Money customers owe the shop: a money read like the finance reports.
             "receivables": "finance",
+            "product": "stock",
+            "chats": "chats",
+            "chat": "chats",
+            "reply_agent": "reply_agent",
+            "team": "settings",
+            "discounts": "settings",
         },
     ),
     "si_finance": (
@@ -99,6 +107,8 @@ TOOL_STEP_BY: dict[str, tuple[str, dict[str, str]]] = {
             "profit": "finance",
             "purchasing": "purchasing",
             "suppliers": "purchasing",
+            "purchases": "purchasing",
+            "expense_items": "finance",
         },
     ),
 }
