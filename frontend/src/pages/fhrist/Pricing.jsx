@@ -44,14 +44,16 @@ const AI_AGENTS_COUNT = {
 }
 
 // The catalogue API carries one (English) plan name; the Arabic page shows
-// the Arabic name for the known plan codes and falls back to the catalogue
+// the Arabic name for the known plan codes (same wording as the signup
+// wizard's lib/planCatalogue — one Arabic name per plan on both surfaces;
+// pinned by marketing-ux-pass.test.jsx) and falls back to the catalogue
 // name for any future code, so a new plan never renders blank.
 const PLAN_NAMES_AR = {
   starter: 'البداية',
   basic: 'الأساسية',
   pro: 'الاحترافية',
   business: 'الأعمال',
-  enterprise: 'المؤسسات',
+  enterprise: 'الشركات الكبيرة',
 }
 export function planDisplayName(plan, locale) {
   if (locale === 'ar' && PLAN_NAMES_AR[plan?.code]) return PLAN_NAMES_AR[plan.code]

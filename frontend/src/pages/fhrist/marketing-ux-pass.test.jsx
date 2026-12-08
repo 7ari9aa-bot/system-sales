@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { formatMarketPrice } from '@/lib/markets'
 import { planDisplayName } from './Pricing.jsx'
+import { PLAN_CODES, planDisplayName as wizardPlanDisplayName } from '@/lib/planCatalogue'
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
 const pricingSrc = read('./Pricing.jsx')
@@ -43,11 +44,15 @@ describe('plain Arabic on the marketing surface (finding 10)', () => {
     expect(planDisplayName({ code: 'basic', name: 'Basic' }, 'ar')).toBe('الأساسية')
     expect(planDisplayName({ code: 'pro', name: 'Pro' }, 'ar')).toBe('الاحترافية')
     expect(planDisplayName({ code: 'business', name: 'Business' }, 'ar')).toBe('الأعمال')
-    expect(planDisplayName({ code: 'enterprise', name: 'Enterprise' }, 'ar')).toBe('المؤسسات')
+    expect(planDisplayName({ code: 'enterprise', name: 'Enterprise' }, 'ar')).toBe('الشركات الكبيرة')
     expect(planDisplayName({ code: 'pro', name: 'Pro' }, 'en')).toBe('Pro')
     // Unknown future plan: fall back to the catalogue name, never blank.
     expect(planDisplayName({ code: 'new', name: 'New' }, 'ar')).toBe('New')
     expect(pricingSrc).toMatch(/planDisplayName\(plan, locale\)/)
+    // One Arabic name per plan across pricing page and signup wizard.
+    for (const code of PLAN_CODES) {
+      expect(planDisplayName({ code, name: code }, 'ar')).toBe(wizardPlanDisplayName(code, 'ar'))
+    }
   })
 
   it('no raw English tech terms in Arabic marketing copy', () => {
