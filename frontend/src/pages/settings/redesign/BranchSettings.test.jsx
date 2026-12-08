@@ -11,6 +11,7 @@
  */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { I18nProvider } from "@/lib/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.setConfig({ testTimeout: 120000 });
@@ -51,11 +52,13 @@ afterEach(() => {
 
 function renderPage() {
   return render(
-    <MemoryRouter initialEntries={["/settings/shop/branches/b1"]}>
-      <Routes>
-        <Route path="/settings/shop/branches/:branchId" element={<BranchSettings />} />
-      </Routes>
-    </MemoryRouter>,
+    <I18nProvider forceLang="ar">
+  <MemoryRouter initialEntries={["/settings/shop/branches/b1"]}>
+        <Routes>
+          <Route path="/settings/shop/branches/:branchId" element={<BranchSettings />} />
+        </Routes>
+      </MemoryRouter>
+    </I18nProvider>,
   );
 }
 
@@ -154,11 +157,13 @@ describe("BranchSettings", () => {
   it("an unknown branch id explains itself instead of rendering an empty form", async () => {
     setupApi();
     render(
-      <MemoryRouter initialEntries={["/settings/shop/branches/nope"]}>
-        <Routes>
-          <Route path="/settings/shop/branches/:branchId" element={<BranchSettings />} />
-        </Routes>
-      </MemoryRouter>,
+      <I18nProvider forceLang="ar">
+  <MemoryRouter initialEntries={["/settings/shop/branches/nope"]}>
+          <Routes>
+            <Route path="/settings/shop/branches/:branchId" element={<BranchSettings />} />
+          </Routes>
+        </MemoryRouter>
+    </I18nProvider>,
     );
     expect(await screen.findByText("الفرع ده مش موجود.")).toBeTruthy();
   });

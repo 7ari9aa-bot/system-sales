@@ -17,6 +17,7 @@
 import { SettingsContentSkeleton } from "@/components/settings/redesign/SettingsPageSkeleton";
 import React from "react";
 import { api } from "@/lib/api";
+import { useI18n, useT } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
 import { activeTenant, activeTenantId } from "@/lib/activeTenant";
 import { managerPins } from "@/cashier/api/managerPins";
@@ -44,7 +45,14 @@ const STAFF_KEYS = [
   ...clusterKeys(STAFF_POLICY),
 ];
 
-const ROLE_LABELS = { owner: "المالك", manager: "مشرف", staff: "موظف", cashier: "كاشير", admin: "مدير" };
+const ROLE_LABEL_KEYS = {
+  owner: "rd.staff.roleOwner",
+  manager: "rd.reg.team.default_role.option.manager",
+  staff: "rd.reg.team.default_role.option.staff",
+  cashier: "rd.reg.team.default_role.option.cashier",
+  admin: "rd.staff.roleAdmin",
+};
+const roleLabel = (t, code) => (ROLE_LABEL_KEYS[code] ? t(ROLE_LABEL_KEYS[code]) : code);
 const INVITABLE_ROLES = ["cashier", "staff", "manager"];
 
 const STAFF_DEFAULTS = {
@@ -60,6 +68,7 @@ const STAFF_DEFAULTS = {
 };
 
 function PinPad({ hasPin, onClose, onSaved }) {
+  const t = useT();
   const [currentPin, setCurrentPin] = React.useState("");
   const [pin, setPin] = React.useState("");
   const [error, setError] = React.useState("");
@@ -79,7 +88,7 @@ function PinPad({ hasPin, onClose, onSaved }) {
       await managerPins.setPin({ pin, currentPin: hasPin ? currentPin : undefined });
       onSaved();
     } catch (e) {
-      setError(e?.message || "تعذّر حفظ الرقم السري — جرّب تاني.");
+      setError(e?.message || t("rd.staff.pinSaveError"));
     } finally {
       setSaving(false);
     }
@@ -89,14 +98,14 @@ function PinPad({ hasPin, onClose, onSaved }) {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="pin-title">
       <div className="w-full max-w-[360px] rounded-2xl bg-background p-5 shadow-xl">
         <h3 id="pin-title" className="text-[17px] font-semibold">
-          {hasPin ? "تغيير الرقم السري للمالك" : "تعيين الرقم السري للمالك"}
+          {hasPin ? t("rd.staff.pinChange") : t("rd.staff.pinSet")}
         </h3>
         <p className="mt-1 text-[13px] text-muted-foreground">
-          اكتب {hasPin ? "الرقم السري الجديد" : "رقماً سرياً"} (4–8 أرقام). الكاشير بيطلبه منك عند الخصم الكبير أو المرتجع الكبير — الرقم ده بتاعك أنت، ما تديهوش للكاشير.
+          {hasPin ? t("rd.staff.pinIntroChange") : t("rd.staff.pinIntroNew")}
         </p>
         {hasPin ? (
           <label className="mt-3 block text-[13px] font-medium">
-            الرقم السري الحالي
+            {t("rd.staff.pinCurrent")}
             <input
               type="password"
               inputMode="numeric"
@@ -108,7 +117,7 @@ function PinPad({ hasPin, onClose, onSaved }) {
             />
           </label>
         ) : null}
-        <div className="mt-3 flex justify-center gap-2" dir="ltr" aria-label={`الرقم السري الجديد — اتكتب ${pin.length} من 4–8 أرقام`}>
+        <div className="mt-3 flex justify-center gap-2" dir="ltr" aria-label={t("rd.staff.pinDotsLabel", { n: pin.length })}>
           {Array.from({ length: Math.max(4, pin.length) }).map((_, i) => (
             <span
               key={i}
@@ -118,7 +127,7 @@ function PinPad({ hasPin, onClose, onSaved }) {
           ))}
         </div>
         <p className="mt-1 text-center text-[12px] text-muted-foreground">
-          {pin.length < 4 ? `لسه ${4 - pin.length} أرقام على الأقل` : "جاهز للحفظ — تقدر تزود لحد 8 أرقام"}
+          {pin.length < 4 ? t("rd.staff.pinRemaining", { n: 4 - pin.length }) : t("rd.staff.pinReady")}
         </p>
         <div className="mt-4 grid grid-cols-3 gap-2" dir="ltr">
           {["1", "2", "3", "4", "5", "6", "7", "8", "9", "c", "0", "b"].map((k) => (
@@ -128,7 +137,7 @@ function PinPad({ hasPin, onClose, onSaved }) {
               onClick={() => press(k)}
               className="h-[52px] rounded-xl border border-border bg-background text-[19px] font-semibold hover:bg-muted/60"
             >
-              {k === "c" ? "مسح الكل" : k === "b" ? "حذف رقم" : k}
+              {k === "c" ? t("rd.staff.pinClear") : k === "b" ? t("rd.staff.pinDeleteDigit") : k}
             </button>
           ))}
         </div>
@@ -143,7 +152,7 @@ function PinPad({ hasPin, onClose, onSaved }) {
             onClick={onClose}
             className="h-10 flex-1 rounded-lg border border-border bg-background text-[14px] font-semibold"
           >
-            إلغاء
+            {t("rd.staff.cancel")}
           </button>
           <button
             type="button"
@@ -151,7 +160,7 @@ function PinPad({ hasPin, onClose, onSaved }) {
             disabled={pin.length < 4 || saving || (hasPin && currentPin.length < 4)}
             className="h-10 flex-1 rounded-lg bg-primary text-[14px] font-semibold text-primary-foreground disabled:opacity-40"
           >
-            {hasPin ? "حفظ الرقم الجديد" : "حفظ الرقم السري"}
+            {hasPin ? t("rd.staff.pinSaveNew") : t("rd.staff.pinSave")}
           </button>
         </div>
       </div>
@@ -160,11 +169,13 @@ function PinPad({ hasPin, onClose, onSaved }) {
 }
 
 export function StaffSettings() {
+  const t = useT();
+  const { lang } = useI18n();
   const { user } = useAuth();
   const tenantId = activeTenantId(user);
   // Money units follow the shop's own currency — a Saudi shop must not
   // read its shift-variance limit in Egyptian pounds.
-  const moneyUnit = currencyLabel(activeTenant(user)?.currency);
+  const moneyUnit = currencyLabel(activeTenant(user)?.currency, lang);
   const s = useBulkSettings(STAFF_KEYS, STAFF_DEFAULTS);
 
   const [members, setMembers] = React.useState([]);
@@ -193,7 +204,7 @@ export function StaffSettings() {
       if (rows.status === "rejected") throw rows.reason;
       setMembersError("");
     } catch (e) {
-      setMembersError(e?.message || "تعذّر تحميل الموظفين.");
+      setMembersError(e?.message || t("rd.staff.membersLoadError"));
     } finally {
       setMembersLoading(false);
     }
@@ -208,7 +219,7 @@ export function StaffSettings() {
     managerPins
       .getMe()
       .then((res) => alive && setHasPin(Boolean(res?.has_pin)))
-      .catch((e) => alive && setPinError(e?.message || "تعذّر قراءة حالة الرقم السري."));
+      .catch((e) => alive && setPinError(e?.message || t("rd.staff.pinStatusError")));
     return () => {
       alive = false;
     };
@@ -238,10 +249,10 @@ export function StaffSettings() {
           url: `${window.location.origin}/accept-invitation?token=${invitation.token}`,
         });
       }
-      setInviteNotice(`اتبعتت دعوة لـ${email} — هيبقى ${ROLE_LABELS[effectiveInviteRole] || effectiveInviteRole} لما يقبلها.`);
+      setInviteNotice(t("rd.staff.inviteSent", { email, role: roleLabel(t, effectiveInviteRole) }));
       await loadMembers();
     } catch (e) {
-      setMembersError(e?.message || "تعذّرت الدعوة — جرّب تاني.");
+      setMembersError(e?.message || t("rd.staff.inviteError"));
     } finally {
       setInviting(false);
     }
@@ -250,13 +261,13 @@ export function StaffSettings() {
   async function removeMember(member) {
     if (!tenantId || busyMember) return;
     const who = member.full_name || member.email;
-    if (!window.confirm(`هتلغي دخول «${who}» للمحل؟ مش هيقدر يدخل ولا يبيع بعد كده، وتقدر تدعوه تاني لو احتجته.`)) return;
+    if (!window.confirm(t("rd.staff.revokeConfirm", { who }))) return;
     setBusyMember(member.id);
     try {
       await api(`/tenants/${tenantId}/members/${member.id}`, { method: "DELETE" });
       await loadMembers();
     } catch (e) {
-      setMembersError(e?.message || "تعذّر إلغاء دخول الموظف — جرّب تاني.");
+      setMembersError(e?.message || t("rd.staff.revokeError"));
     } finally {
       setBusyMember("");
     }
@@ -269,20 +280,20 @@ export function StaffSettings() {
       await api(`/tenants/${tenantId}/members/${member.id}`, { method: "PUT", body: { role_code: nextRole } });
       await loadMembers();
     } catch (e) {
-      setMembersError(e?.message || "تعذّر تغيير الدور — جرّب تاني.");
+      setMembersError(e?.message || t("rd.staff.roleChangeError"));
     } finally {
       setBusyMember("");
     }
   }
 
   async function revokeInvitation(invitation) {
-    if (!window.confirm(`هتلغي دعوة «${invitation.email}»؟ الرابط اللي اتبعت مش هيشتغل بعد كده.`)) return;
+    if (!window.confirm(t("rd.staff.inviteCancelConfirm", { email: invitation.email }))) return;
     setRevoking(invitation.id);
     try {
       await api(`/invitations/${invitation.id}`, { method: "DELETE" });
       await loadMembers();
     } catch (e) {
-      setMembersError(e?.message || "تعذّر إلغاء الدعوة — جرّب تاني.");
+      setMembersError(e?.message || t("rd.staff.inviteCancelError"));
     } finally {
       setRevoking("");
     }
@@ -291,9 +302,9 @@ export function StaffSettings() {
   async function copyInviteLink() {
     try {
       await navigator.clipboard.writeText(createdInvite.url);
-      setInviteNotice(`اتنسخ رابط دعوة ${createdInvite.email} — ابعتهوله في أي مكان.`);
+      setInviteNotice(t("rd.staff.inviteLinkCopied", { email: createdInvite.email }));
     } catch {
-      setMembersError("تعذّر نسخ الرابط — انسخه يدوياً من المتصفح.");
+      setMembersError(t("rd.staff.copyLinkError"));
     }
   }
 
@@ -302,7 +313,7 @@ export function StaffSettings() {
 
   if (s.loading) {
     return (
-      <RedesignPage title="الموظفون" sub="موظفوك اللي بيبيعوا في المحل. من هنا تدعو كاشير جديد، وتسجّل رقمك السري كمالك، وتحدد إيه اللي يقدر الكاشير يعمله زيادة.">
+      <RedesignPage title={t("rd.staff.titleShort")} sub={t("rd.staff.descLoading")}>
         <SettingsContentSkeleton />
       </RedesignPage>
     );
@@ -312,22 +323,22 @@ export function StaffSettings() {
     <div className="v2-page">
     <RedesignPage
       columns={false}
-      title="الموظفون والكاشير"
-      sub="موظفوك اللي بيبيعوا في المحل. من هنا تدعو موظفاً جديداً بدوره، وتسجّل رقمك السري كمالك، وتحدد إيه اللي يقدر الكاشير يعمله زيادة."
+      title={t("rd.staff.title")}
+      sub={t("rd.staff.desc")}
     >
       <V2Layout sections={[
-        { id: "staff-list", label: "الموظفون" },
-        { id: "staff-pin-section", label: "الرقم السري" },
-        { id: "staff-permissions", label: "صلاحيات الكاشير" },
-        { id: "staff-policy", label: "سياسة الفريق" },
+        { id: "staff-list", label: t("rd.staff.titleShort") },
+        { id: "staff-pin-section", label: t("rd.staff.pinSection") },
+        { id: "staff-permissions", label: t("rd.staff.permissions") },
+        { id: "staff-policy", label: t("rd.staff.policy") },
       ]}>
       <SavedLine saved={s.saved} error={s.error} />
 
-      <DenseGroup title="الموظفون" desc="فريق المحل وأدوارهم وحالة كل واحد." id="staff-list">
+      <DenseGroup title={t("rd.staff.titleShort")} desc={t("rd.staff.membersDesc")} id="staff-list">
         {membersLoading ? (
-          <p className="px-4 py-2 text-[13px] text-muted-foreground">جارٍ تحميل الموظفين…</p>
+          <p className="px-4 py-2 text-[13px] text-muted-foreground">{t("rd.staff.membersLoading")}</p>
         ) : cashiers.length === 0 ? (
-          <p className="px-4 py-2 text-[13px] text-muted-foreground">لسه مفيش موظفين — ابعت أول دعوة من تحت.</p>
+          <p className="px-4 py-2 text-[13px] text-muted-foreground">{t("rd.staff.membersEmpty")}</p>
         ) : (
           cashiers.map((m) => (
             <div
@@ -339,28 +350,28 @@ export function StaffSettings() {
                 <p className="mt-0.5 text-[12.5px] text-muted-foreground">{m.email}</p>
               </div>
               {m.role_code === "owner" ? (
-                <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[12px] font-semibold">المالك</span>
+                <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[12px] font-semibold">{t("rd.staff.roleOwner")}</span>
               ) : (
                 <>
                   <select
-                    aria-label={`دور ${m.full_name || m.email}`}
+                    aria-label={t("rd.staff.roleOf", { who: m.full_name || m.email })}
                     value={INVITABLE_ROLES.includes(m.role_code) ? m.role_code : "staff"}
                     disabled={busyMember === m.id}
                     onChange={(e) => void changeRole(m, e.target.value)}
                     className="h-9 shrink-0 rounded-lg border border-border bg-background px-2 text-[13px]"
                   >
                     {INVITABLE_ROLES.map((r) => (
-                      <option key={r} value={r}>{ROLE_LABELS[r]}</option>
+                      <option key={r} value={r}>{roleLabel(t, r)}</option>
                     ))}
                   </select>
                   <button
                     type="button"
-                    aria-label={`إلغاء دخول ${m.full_name || m.email}`}
+                    aria-label={t("rd.staff.revokeOf", { who: m.full_name || m.email })}
                     onClick={() => void removeMember(m)}
                     disabled={busyMember === m.id}
                     className="h-9 shrink-0 rounded-lg border border-border px-3 text-[13px] font-semibold text-destructive disabled:opacity-40"
                   >
-                    إلغاء الدخول
+                    {t("rd.staff.revoke")}
                   </button>
                 </>
               )}
@@ -371,19 +382,19 @@ export function StaffSettings() {
           <input
             value={inviteEmail}
             onChange={(e) => setInviteEmail(e.target.value)}
-            placeholder="بريد الموظف الجديد (كاشير)"
+            placeholder={t("rd.staff.inviteEmailPlaceholder")}
             inputMode="email"
             dir="ltr"
             className="h-[38px] w-[min(340px,100%)] min-w-[140px] rounded-lg border border-border bg-background px-3 text-[14px]"
           />
           <select
-            aria-label="دور الموظف الجديد"
+            aria-label={t("rd.staff.inviteRoleLabel")}
             value={effectiveInviteRole}
             onChange={(e) => setInviteRole(e.target.value)}
             className="h-[38px] shrink-0 rounded-lg border border-border bg-background px-2 text-[13px]"
           >
             {INVITABLE_ROLES.map((r) => (
-              <option key={r} value={r}>{ROLE_LABELS[r]}</option>
+              <option key={r} value={r}>{roleLabel(t, r)}</option>
             ))}
           </select>
           <button
@@ -393,11 +404,11 @@ export function StaffSettings() {
             disabled={inviting || !inviteEmail.trim() || !tenantId}
             className="h-[38px] rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"
           >
-            إرسال الدعوة
+            {t("rd.staff.inviteSend")}
           </button>
         </div>
         <p className="border-t border-border px-4 py-2 text-[12.5px] text-muted-foreground">
-          الدعوة بتتبعت على البريد بالدور اللي اخترته. الموظف بيقبلها وينشئ حسابه بكلمة سر خاصة بيه — وانت مش محتاج تديله أي رقم سري.
+          {t("rd.staff.inviteNote")}
         </p>
         {inviteNotice ? (
           <p role="status" className="px-4 py-2 text-[13px] font-semibold text-emerald-700">
@@ -406,29 +417,29 @@ export function StaffSettings() {
         ) : null}
         {createdInvite ? (
           <div className="flex flex-wrap items-center gap-2 px-4 py-2">
-            <span className="text-[13px]">رابط دعوة {createdInvite.email} جاهز:</span>
+            <span className="text-[13px]">{t("rd.staff.inviteLinkReady", { email: createdInvite.email })}</span>
             <button type="button" onClick={() => void copyInviteLink()} className="h-9 rounded-lg border border-border px-3 text-[13px] font-semibold">
-              نسخ رابط الدعوة
+              {t("rd.staff.copyInviteLink")}
             </button>
           </div>
         ) : null}
         {pendingInvitations.length ? (
           <div className="border-t border-border">
-            <p className="px-4 pt-3 text-[13px] font-semibold text-muted-foreground">دعوات لسه ما اتقبلتش</p>
+            <p className="px-4 pt-3 text-[13px] font-semibold text-muted-foreground">{t("rd.staff.pendingInvites")}</p>
             {pendingInvitations.map((inv) => (
               <div key={inv.id} className="flex items-center gap-x-4 px-4 py-2 min-h-[46px]">
                 <div className="min-w-0 w-[min(420px,100%)]">
                   <p className="truncate text-[14px] font-medium leading-5">{inv.email}</p>
-                  <p className="mt-0.5 text-[12.5px] text-muted-foreground">{ROLE_LABELS[inv.role_code] || inv.role_code} — مستنية القبول</p>
+                  <p className="mt-0.5 text-[12.5px] text-muted-foreground">{t("rd.staff.pendingInviteState", { role: roleLabel(t, inv.role_code) })}</p>
                 </div>
                 <button
                   type="button"
-                  aria-label={`إلغاء دعوة ${inv.email}`}
+                  aria-label={t("rd.staff.inviteCancelOf", { email: inv.email })}
                   onClick={() => void revokeInvitation(inv)}
                   disabled={revoking === inv.id}
                   className="h-9 shrink-0 rounded-lg border border-border px-3 text-[13px] font-semibold text-destructive disabled:opacity-40"
                 >
-                  إلغاء الدعوة
+                  {t("rd.staff.inviteCancel")}
                 </button>
               </div>
             ))}
@@ -441,13 +452,13 @@ export function StaffSettings() {
         ) : null}
       </DenseGroup>
 
-      <DenseGroup title="الرقم السري للمالك" desc="رقم اعتماد العمليات الحساسة عند الكاشير." id="staff-pin-section">
+      <DenseGroup title={t("rd.staff.pinOwner")} desc={t("rd.staff.pinDesc")} id="staff-pin-section">
         <DenseRow
-          label="الرقم السري للمالك"
+          label={t("rd.staff.pinOwner")}
           helper={
             hasPin
-              ? "متسجّل — الكاشير بيطلبه منك عند الخصم الكبير أو المرتجع الكبير، وبيفضل صالح 10 دقائق."
-              : "لسه متسجّلش — سجّل رقماً من 4–8 أرقام عشان توافق على تجاوزات الكاشير من غير ما تدخل."
+              ? t("rd.staff.pinSetState")
+              : t("rd.staff.pinUnsetState")
           }
         >
           <button
@@ -456,7 +467,7 @@ export function StaffSettings() {
             onClick={() => setPinOpen(true)}
             className="h-9 shrink-0 rounded-lg border border-border bg-background px-3 text-[13px] font-semibold"
           >
-            {hasPin ? "تغيير الرقم السري للمالك" : "تعيين الرقم السري للمالك"}
+            {hasPin ? t("rd.staff.pinChange") : t("rd.staff.pinSet")}
           </button>
         </DenseRow>
         {pinNotice ? (
@@ -477,18 +488,18 @@ export function StaffSettings() {
           onSaved={() => {
             setHasPin(true);
             setPinOpen(false);
-            setPinNotice(hasPin ? "اتغيّر الرقم السري للمالك." : "اتعيّن الرقم السري للمالك.");
+            setPinNotice(hasPin ? t("rd.staff.pinChanged") : t("rd.staff.pinSetDone"));
           }}
         />
       ) : null}
 
-      <DenseGroup title="ماذا يستطيع الكاشير أن يفعل؟" desc="صلاحيات الكاشير في الخصم والبيع والمرتجع." id="staff-permissions">
+      <DenseGroup title={t("rd.staff.cashierCanTitle")} desc={t("rd.staff.cashierCanDesc")} id="staff-permissions">
         <p className="border-b border-border px-4 py-2 text-[12.5px] text-muted-foreground">
-          الكاشير يستطيع البيع وتحصيل الفلوس دائماً. اختر ما يستطيع فعله أيضاً.
+          {t("rd.staff.cashierCanNote")}
         </p>
         <RowStepper
-          label="أقصى خصم يقدر الكاشير يعمله (%)"
-          helper="0 يعني الكاشير لا يعمل خصماً إلا برقمك السري. الخصم الأكبر من الحد يحتاج الرقم السري للمالك."
+          label={t("rd.staff.maxDiscount")}
+          helper={t("rd.staff.maxDiscountHint")}
           controlId="staff-max-discount"
           value={maxDiscountShown}
           unit="%"
@@ -497,42 +508,42 @@ export function StaffSettings() {
           onChange={(v) => void s.saveKey("pos.max_discount_pct", v)}
         />
         <RowToggle
-          label="البيع يحتاج عميل مسجّل"
+          label={t("rd.staff.requireCustomer")}
           controlId="staff-require-customer"
           checked={Boolean(s.values["pos.require_customer"])}
           onChange={(v) => void s.saveKey("pos.require_customer", v)}
         />
         <RowToggle
-          label="يقدر يعلّق سلة ويرجع لها"
+          label={t("rd.staff.holdCart")}
           controlId="staff-hold-cart"
           checked={Boolean(s.values["pos.allow_hold_cart"])}
           onChange={(v) => void s.saveKey("pos.allow_hold_cart", v)}
         />
         <RowToggle
-          label="يقدر يسجّل بيع من غير تحصيل"
-          helper="بيع مسجّل بس — الفلوس لسه ما اتحصّلتش."
+          label={t("rd.staff.recordOnly")}
+          helper={t("rd.staff.recordOnlyHint")}
           controlId="staff-record-only"
           checked={Boolean(s.values["pos.allow_record_only_sales"])}
           onChange={(v) => void s.saveKey("pos.allow_record_only_sales", v)}
         />
         <RowToggle
-          label="تسوية كل وسائل الدفع عند إغلاق الوردية"
-          helper="الكاشير بيعدّ الكاش والكارت والمحفظة فعلياً عند الإغلاق، مش الكاش بس."
+          label={t("rd.staff.settleMethods")}
+          helper={t("rd.staff.settleMethodsHint")}
           controlId="staff-settle"
           checked={Boolean(s.values["pos.settle_payment_methods"])}
           onChange={(v) => void s.saveKey("pos.settle_payment_methods", v)}
         />
       </DenseGroup>
 
-      <DenseGroup title="إغلاق الوردية والنقدية" desc="حدود النقدية واعتماد فروق الوردية.">
+      <DenseGroup title={t("rd.staff.shiftCashTitle")} desc={t("rd.staff.shiftCashDesc")}>
         <RowToggle
-          label="سبب الفرق مطلوب عند إغلاق الوردية"
+          label={t("rd.staff.varianceReason")}
           controlId="staff-variance-reason"
           checked={Boolean(s.values["pos.variance_reason_required"])}
           onChange={(v) => void s.saveKey("pos.variance_reason_required", v)}
         />
         <RowStepper
-          label="فرق أكبر من المبلغ ده يحتاج موافقة"
+          label={t("rd.staff.varianceThreshold")}
           controlId="staff-variance-threshold"
           value={Number(s.values["pos.variance_approval_threshold"]) || 0}
           unit={moneyUnit}
@@ -542,8 +553,8 @@ export function StaffSettings() {
           onChange={(v) => void s.saveKey("pos.variance_approval_threshold", v)}
         />
         <RowStepper
-          label="حد حركة النقدية"
-          helper="أقصى مبلغ لحركة نقدية واحدة (إيداع أو سحب) من الصندوق."
+          label={t("rd.staff.cashMovementLimit")}
+          helper={t("rd.staff.cashMovementLimitHint")}
           controlId="staff-cash-limit"
           value={Number(s.values["pos.cash_movement_limit"]) || 0}
           unit={moneyUnit}
@@ -554,7 +565,7 @@ export function StaffSettings() {
         />
       </DenseGroup>
 
-      <DenseGroup title="سياسة الفريق والورديات" desc="قواعد الفريق والورديات اللي الوكيل بيجاوب منها." id="staff-policy">
+      <DenseGroup title={t("rd.staff.policyTitle")} desc={t("rd.staff.policyDesc")} id="staff-policy">
         <RegistryRows fields={STAFF_POLICY} store={s} />
       </DenseGroup>
       </V2Layout>
