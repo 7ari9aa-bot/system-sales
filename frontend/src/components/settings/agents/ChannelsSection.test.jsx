@@ -61,3 +61,12 @@ describe("channels section", () => {
     expect(out).not.toContain("si_finance");
   });
 });
+
+describe("facebook is not silently dropped (audit)", () => {
+  it("reply tab names Facebook and why it has no reply toggle: page posts/comments, not DMs", () => {
+    const out = html({ agent: reply });
+    expect(out).toContain('data-testid="agent-facebook-note"');
+    expect(out).toContain("فيسبوك");
+    expect(out).toContain("مش رسائل خاصة");
+  });
+});

@@ -46,12 +46,12 @@ const ROUTE_FILES = {
  * Controls rendered from a template, not a literal: the entry's controlId is
  * real only when the interpolated value is one the page can actually render.
  * Channel ids come from frontend/src/lib/channels.js (whatsapp, messenger,
- * instagram, telegram, webchat).
+ * instagram, telegram, webchat, facebook).
  */
 const DYNAMIC_TEMPLATES = [
   {
     // ChannelsSettings.jsx: <div data-testid={`rd-channel-${channel.id}`}>
-    pattern: /^rd-channel-(whatsapp|messenger|instagram|telegram|webchat)$/,
+    pattern: /^rd-channel-(whatsapp|messenger|instagram|telegram|webchat|facebook)$/,
     template: 'data-testid={`rd-channel-${channel.id}`}',
   },
 ];

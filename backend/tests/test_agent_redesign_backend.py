@@ -1604,6 +1604,9 @@ def test_validate_channels_rejects_unknown_slugs_and_dedupes():
     ]
     with pytest.raises(ValidationError, match="unknown channel"):
         validate_channels(["whatsapp", "sms"])
+    # Facebook is Page posts/comments, not DMs — no reply-agent slug for it.
+    with pytest.raises(ValidationError, match="unknown channel"):
+        validate_channels(["facebook"])
     with pytest.raises(ValidationError, match="must be a list"):
         validate_channels("whatsapp")
 

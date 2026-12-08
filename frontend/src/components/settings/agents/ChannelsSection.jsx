@@ -83,6 +83,12 @@ export default function ChannelsSection({ agent, canSave, onSave, onDirtyChange 
               );
             })}
           </div>
+          {/* Facebook is named, not silently dropped: it is the Page
+              posts/comments channel, not DMs, so there is no reply toggle
+              for it — the Page's private messages are Messenger above. */}
+          <p data-testid="agent-facebook-note" className="mt-2 max-w-xl text-[12px] leading-6 text-muted-foreground">
+            {t("agentSettings.channels.facebookNote")}
+          </p>
         </Field>
       )}
       <Field label={t("agentSettings.channels.tools")} hint={t("agentSettings.channels.toolsHint")}>
