@@ -18,9 +18,13 @@
 import React from "react";
 import {
   BarChart3,
+  Camera,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Hash,
   Image as ImageIcon,
+  Images,
   Loader2,
   Package,
   ReceiptText,
@@ -31,18 +35,37 @@ import {
 } from "lucide-react";
 
 import { useOptionalLang, useOptionalT } from "@/lib/i18n";
-import { DECKS, filterCards, loadDeck } from "./decks";
+import {
+  DECKS,
+  NUMBER_DECKS,
+  PRIMARY_DECKS,
+  filterCards,
+  loadDeck,
+  uploadPhoto,
+} from "./decks";
 
 const DECK_ICONS = {
   products: Package,
+  customer_photos: Images,
+  photo: Camera,
   reports: BarChart3,
   expenses: ReceiptText,
   suppliers: Truck,
 };
 
+/** Decks whose card is a photo first: a missing image gets the picture
+ *  placeholder, not the deck glyph. */
+const IMAGE_DECKS = new Set(["products", "customer_photos", "photo"]);
+
+/** Client-side upload guard: the server has the final say, but a 40MB
+ *  video renamed .jpg should fail here with honest words, not hang. */
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+
 /** لون كل deck في المحيط: المحيط بيتلوّن بلون الكارت المركّز بهدوء. */
 export const DECK_ACCENTS = {
   products: [79, 185, 170],
+  customer_photos: [244, 114, 182],
+  photo: [251, 191, 36],
   reports: [101, 210, 210],
   expenses: [235, 144, 112],
   suppliers: [158, 148, 235],
@@ -52,6 +75,34 @@ const GLASS =
   "border border-white/20 bg-gradient-to-b from-white/[0.16] to-white/[0.07] shadow-[0_18px_45px_-18px_rgba(0,0,0,0.65)] backdrop-blur-xl";
 const GLASS_HOVER =
   "transition duration-300 hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 motion-reduce:transition-none";
+
+function RailButton({ deck, label, active, small = false, onClick }) {
+  const Icon = DECK_ICONS[deck];
+  return (
+    <button
+      type="button"
+      data-testid={`voice-visual-${deck}`}
+      aria-pressed={active}
+      aria-label={label}
+      onClick={onClick}
+      className={`flex items-center justify-center gap-2 text-white/90 sm:justify-start ${GLASS} ${GLASS_HOVER} ${
+        small
+          ? "rounded-xl px-2 py-1.5 text-[11px] font-medium sm:px-3 sm:text-xs"
+          : "rounded-2xl px-2.5 py-2.5 text-xs font-medium sm:px-3.5 sm:text-sm"
+      } ${active ? "border-white/45 bg-white/25 text-white" : ""}`}
+      style={
+        active
+          ? {
+              boxShadow: `0 10px 30px -10px rgba(${DECK_ACCENTS[deck].join(",")},0.55), inset 0 0 0 1px rgba(${DECK_ACCENTS[deck].join(",")},0.4)`,
+            }
+          : undefined
+      }
+    >
+      <Icon className={`${small ? "h-3.5 w-3.5" : "h-4 w-4"} shrink-0`} aria-hidden />
+      <span className="hidden sm:inline">{label}</span>
+    </button>
+  );
+}
 
 export default function VisualDecks({
   visible = true,
@@ -64,6 +115,10 @@ export default function VisualDecks({
   const t = useOptionalT();
   const isRtl = useOptionalLang() === "ar";
   const [openDeck, setOpenDeck] = React.useState(null);
+  const [numbersOpen, setNumbersOpen] = React.useState(false);
+  const [uploading, setUploading] = React.useState(false);
+  const [uploadError, setUploadError] = React.useState(false);
+  const uploadInputRef = React.useRef(null);
   const [query, setQuery] = React.useState("");
   const [focusIndex, setFocusIndex] = React.useState(0);
   // Per-deck cache: { status: "loading"|"ready"|"error", cards }
@@ -88,13 +143,26 @@ export default function VisualDecks({
       last30: t("voice.visual.last30", "آخر ٣٠ يوم"),
       owed: t("voice.visual.owed", "المستحق"),
       creditForShop: t("voice.visual.creditForShop", "رصيد لصالح المحل"),
+      customerPhoto: t("voice.visual.customerPhoto", "صورة عميل"),
+      myPhoto: t("voice.visual.photo", "صورة من عندي"),
+      channels: {
+        whatsapp: t("voice.visual.channelWhatsapp", "واتساب"),
+        messenger: t("voice.visual.channelMessenger", "ماسنجر"),
+        instagram: t("voice.visual.channelInstagram", "إنستجرام"),
+        telegram: t("voice.visual.channelTelegram", "تيليجرام"),
+        facebook: t("voice.visual.channelFacebook", "فيسبوك"),
+        webchat: t("voice.visual.channelWebchat", "ويب شات"),
+        web_chat: t("voice.visual.channelWebchat", "ويب شات"),
+      },
     }),
     [t],
   );
 
   const ensureDeck = React.useCallback(
     (deck) => {
-      if (cacheRef.current[deck]) return;
+      // "photo" is the owner's upload, held in cache by the upload flow;
+      // there is no endpoint to load it from.
+      if (deck === "photo" || cacheRef.current[deck]) return;
       setCache((current) =>
         current[deck] ? current : { ...current, [deck]: { status: "loading", cards: [] } },
       );
@@ -111,6 +179,7 @@ export default function VisualDecks({
 
   const open = React.useCallback(
     (deck, itemId = null) => {
+      if (NUMBER_DECKS.includes(deck)) setNumbersOpen(true);
       pendingFocusRef.current = itemId;
       setQuery("");
       setFocusIndex(0);
@@ -134,6 +203,38 @@ export default function VisualDecks({
     [openDeck, close, open],
   );
 
+  // «صورة من عندي»: pick (or shoot) a photo, upload the raw bytes, and
+  // show it as the focused card of the "photo" deck — the visual-focus
+  // effect below then tells the assistant deck="photo" + its id, and the
+  // server resolves the image itself. Any failure is an honest alert;
+  // no card appears for a photo the server never confirmed.
+  const onPhotoPicked = React.useCallback(
+    async (event) => {
+      const file = event.target.files?.[0];
+      event.target.value = ""; // same file can be picked again after a failure
+      if (!file) return;
+      if (!file.type?.startsWith("image/") || file.size > MAX_PHOTO_BYTES) {
+        setUploadError(true);
+        return;
+      }
+      setUploadError(false);
+      setUploading(true);
+      try {
+        const card = await uploadPhoto(file, { apiFn, labels });
+        setCache((current) => ({ ...current, photo: { status: "ready", cards: [card] } }));
+        pendingFocusRef.current = null;
+        setQuery("");
+        setFocusIndex(0);
+        setOpenDeck("photo");
+      } catch {
+        setUploadError(true);
+      } finally {
+        setUploading(false);
+      }
+    },
+    [apiFn, labels],
+  );
+
   // The orb shrinks while a deck is open; VoiceScreen owns the stage.
   React.useEffect(() => {
     onOpenChange?.(Boolean(visible && openDeck));
@@ -144,6 +245,9 @@ export default function VisualDecks({
   // load is ignored gracefully (pending focus just never matches).
   React.useEffect(() => {
     if (!visualFocusRequest || !DECKS.includes(visualFocusRequest.deck)) return;
+    // A "photo" focus can only land on a photo the owner actually
+    // uploaded this call; without one there is nothing honest to show.
+    if (visualFocusRequest.deck === "photo" && !cacheRef.current.photo) return;
     const nonce = visualFocusRequest.nonce ?? null;
     if (nonce != null && nonce === requestNonceRef.current) return;
     requestNonceRef.current = nonce;
@@ -327,7 +431,14 @@ export default function VisualDecks({
   const deckLabel = (deck) =>
     t(
       `voice.visual.${deck}`,
-      { products: "منتجات", reports: "تقارير", expenses: "مصروفات", suppliers: "موردين" }[deck],
+      {
+        products: "منتجات",
+        customer_photos: "صور العملاء",
+        photo: "صورة من عندي",
+        reports: "تقارير",
+        expenses: "مصروفات",
+        suppliers: "موردين",
+      }[deck],
     );
 
   // Empty/loading/error: a small elegant glass card, not a blank slab —
@@ -349,6 +460,14 @@ export default function VisualDecks({
       t("voice.visual.emptySuppliers", "لسه مفيش موردين"),
       t("voice.visual.emptySuppliersHint", "ضيف أول مورد وهتلاقيه هنا."),
     ],
+    customer_photos: [
+      t("voice.visual.emptyCustomerPhotos", "لسه مفيش صور من العملاء"),
+      t("voice.visual.emptyCustomerPhotosHint", "أول ما عميل يبعت صورة موديل، هتلاقيها هنا."),
+    ],
+    photo: [
+      t("voice.visual.emptyPhoto", "لسه ما رفعتش صورة"),
+      t("voice.visual.emptyPhotoHint", "دوس «صورة من عندي» وورّي المساعد الصورة."),
+    ],
   };
   const stateCard = (testid, icon, title, hint) => (
     <div
@@ -369,39 +488,104 @@ export default function VisualDecks({
 
   return (
     <>
-      {/* Rail: physical left, always — HAMED's approved form. */}
+      {/* Rail: physical left, always — HAMED's approved form. Visual-first:
+          products + customer photos + the owner's own photo lead; the
+          numbers decks (easy by voice) sit smaller under «أرقام». */}
       <nav
         data-testid="voice-visual-rail"
         aria-label={t("voice.visual.rail", "عرض بصري")}
         className="absolute left-3 top-1/2 z-20 flex -translate-y-1/2 flex-col gap-2 sm:left-5"
       >
-        {DECKS.map((deck) => {
-          const Icon = DECK_ICONS[deck];
-          const active = openDeck === deck;
-          return (
-            <button
-              key={deck}
-              type="button"
-              data-testid={`voice-visual-${deck}`}
-              aria-pressed={active}
-              aria-label={deckLabel(deck)}
-              onClick={() => toggle(deck)}
-              className={`flex items-center justify-center gap-2 rounded-2xl px-2.5 py-2.5 text-xs font-medium text-white/90 sm:justify-start sm:px-3.5 sm:text-sm ${GLASS} ${GLASS_HOVER} ${
-                active ? "border-white/45 bg-white/25 text-white" : ""
-              }`}
-              style={
-                active
-                  ? {
-                      boxShadow: `0 10px 30px -10px rgba(${DECK_ACCENTS[deck].join(",")},0.55), inset 0 0 0 1px rgba(${DECK_ACCENTS[deck].join(",")},0.4)`,
-                    }
-                  : undefined
-              }
-            >
-              <Icon className="h-4 w-4 shrink-0" aria-hidden />
-              <span className="hidden sm:inline">{deckLabel(deck)}</span>
-            </button>
-          );
-        })}
+        {PRIMARY_DECKS.map((deck) => (
+          <RailButton
+            key={deck}
+            deck={deck}
+            label={deckLabel(deck)}
+            active={openDeck === deck}
+            onClick={() => toggle(deck)}
+          />
+        ))}
+        <button
+          type="button"
+          data-testid="voice-visual-photo"
+          aria-pressed={openDeck === "photo"}
+          aria-label={deckLabel("photo")}
+          disabled={uploading}
+          onClick={() => {
+            if (openDeck === "photo") close();
+            else uploadInputRef.current?.click();
+          }}
+          className={`flex items-center justify-center gap-2 rounded-2xl px-2.5 py-2.5 text-xs font-medium text-white/90 disabled:opacity-60 sm:justify-start sm:px-3.5 sm:text-sm ${GLASS} ${GLASS_HOVER} ${
+            openDeck === "photo" ? "border-white/45 bg-white/25 text-white" : ""
+          }`}
+          style={
+            openDeck === "photo"
+              ? {
+                  boxShadow: `0 10px 30px -10px rgba(${DECK_ACCENTS.photo.join(",")},0.55), inset 0 0 0 1px rgba(${DECK_ACCENTS.photo.join(",")},0.4)`,
+                }
+              : undefined
+          }
+        >
+          {uploading ? (
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden />
+          ) : (
+            <Camera className="h-4 w-4 shrink-0" aria-hidden />
+          )}
+          <span className="hidden sm:inline">
+            {uploading ? t("voice.visual.uploading", "بنرفع الصورة…") : deckLabel("photo")}
+          </span>
+        </button>
+        <input
+          ref={uploadInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          data-testid="voice-visual-upload-input"
+          aria-label={deckLabel("photo")}
+          className="hidden"
+          onChange={onPhotoPicked}
+        />
+        {uploadError ? (
+          <div
+            data-testid="voice-visual-upload-error"
+            role="alert"
+            className={`w-44 rounded-2xl px-3 py-2.5 text-xs leading-relaxed text-white/90 ${GLASS}`}
+          >
+            <span className="font-semibold text-white">
+              {t("voice.visual.uploadError", "معرفناش نرفع الصورة.")}
+            </span>{" "}
+            {t("voice.visual.uploadErrorHint", "جرّب صورة أصغر، أو دوس «صورة من عندي» تاني.")}
+          </div>
+        ) : null}
+        <button
+          type="button"
+          data-testid="voice-visual-numbers"
+          aria-expanded={numbersOpen || NUMBER_DECKS.includes(openDeck)}
+          aria-label={t("voice.visual.numbers", "أرقام")}
+          onClick={() => setNumbersOpen((v) => !v)}
+          className={`mt-1 flex items-center justify-center gap-1.5 rounded-xl px-2 py-1.5 text-[11px] font-medium text-white/70 sm:justify-start sm:px-3 sm:text-xs ${GLASS} ${GLASS_HOVER}`}
+        >
+          <Hash className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          <span className="hidden sm:inline">{t("voice.visual.numbers", "أرقام")}</span>
+          <ChevronDown
+            className={`hidden h-3.5 w-3.5 shrink-0 transition motion-reduce:transition-none sm:block ${
+              numbersOpen || NUMBER_DECKS.includes(openDeck) ? "rotate-180" : ""
+            }`}
+            aria-hidden
+          />
+        </button>
+        {numbersOpen || NUMBER_DECKS.includes(openDeck)
+          ? NUMBER_DECKS.map((deck) => (
+              <RailButton
+                key={deck}
+                deck={deck}
+                label={deckLabel(deck)}
+                active={openDeck === deck}
+                small
+                onClick={() => toggle(deck)}
+              />
+            ))
+          : null}
       </nav>
 
       {openDeck ? (
@@ -515,28 +699,75 @@ export default function VisualDecks({
                                 : null;
                             const body = (
                               <>
-                                {card.imageUrl ? (
+                                {card.imageUrl || IMAGE_DECKS.has(openDeck) ? (
                                   <span className="relative block w-full overflow-hidden rounded-[20px] ring-1 ring-white/25">
-                                    <img
-                                      src={card.imageUrl}
-                                      alt=""
-                                      className={`w-full object-cover object-center ${
-                                        isFocus ? "h-20 sm:h-24" : "h-14 sm:h-[72px]"
-                                      }`}
-                                    />
+                                    {card.imageUrl ? (
+                                      <img
+                                        src={card.imageUrl}
+                                        alt=""
+                                        className={`w-full object-cover object-center ${
+                                          isFocus ? "h-20 sm:h-24" : "h-14 sm:h-[72px]"
+                                        }`}
+                                      />
+                                    ) : (
+                                      <span
+                                        aria-hidden
+                                        className={`grid w-full place-items-center bg-white/10 text-white/45 ${
+                                          isFocus ? "h-20 sm:h-24" : "h-14 sm:h-[72px]"
+                                        }`}
+                                      >
+                                        <ImageIcon className={isFocus ? "h-8 w-8" : "h-6 w-6"} />
+                                      </span>
+                                    )}
                                     <span
                                       aria-hidden
                                       className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent"
                                     />
-                                  </span>
-                                ) : openDeck === "products" ? (
-                                  <span
-                                    aria-hidden
-                                    className={`grid w-full place-items-center rounded-[20px] bg-white/10 text-white/45 ring-1 ring-white/15 ${
-                                      isFocus ? "h-20 sm:h-24" : "h-14 sm:h-[72px]"
-                                    }`}
-                                  >
-                                    <ImageIcon className={isFocus ? "h-8 w-8" : "h-6 w-6"} />
+                                    {/* Colour dots + size chips ride the photo's
+                                        lower edge — the card's size is the
+                                        motion team's, not ours to grow. */}
+                                    {isFocus &&
+                                    (card.colors?.length || card.sizes?.length) ? (
+                                      <span className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 px-2 pb-1.5">
+                                        <span
+                                          data-testid="voice-visual-colors"
+                                          className="flex items-center gap-1"
+                                        >
+                                          {card.colors.slice(0, 6).map((color) => (
+                                            <span
+                                              key={color.name}
+                                              title={color.name}
+                                              aria-label={color.name}
+                                              className="h-3.5 w-3.5 rounded-full ring-1 ring-white/70"
+                                              style={{ backgroundColor: color.hex }}
+                                            />
+                                          ))}
+                                          {card.colors.length > 6 ? (
+                                            <span className="rounded-full bg-black/40 px-1.5 py-px text-[10px] font-semibold text-white backdrop-blur">
+                                              +{card.colors.length - 6}
+                                            </span>
+                                          ) : null}
+                                        </span>
+                                        <span
+                                          data-testid="voice-visual-sizes"
+                                          className="flex items-center gap-1"
+                                        >
+                                          {card.sizes.slice(0, 5).map((size) => (
+                                            <span
+                                              key={size}
+                                              className="rounded-full bg-black/40 px-1.5 py-px text-[10px] font-semibold text-white backdrop-blur"
+                                            >
+                                              {size}
+                                            </span>
+                                          ))}
+                                          {card.sizes.length > 5 ? (
+                                            <span className="rounded-full bg-black/40 px-1.5 py-px text-[10px] font-semibold text-white backdrop-blur">
+                                              +{card.sizes.length - 5}
+                                            </span>
+                                          ) : null}
+                                        </span>
+                                      </span>
+                                    ) : null}
                                   </span>
                                 ) : (
                                   <span
@@ -571,16 +802,28 @@ export default function VisualDecks({
                                     {card.valueLabel}
                                   </span>
                                 ) : null}
-                                <span
-                                  dir="auto"
-                                  className={`truncate font-bold tabular-nums tracking-tight text-white ${
-                                    isFocus
-                                      ? "block text-2xl sm:text-[28px] sm:leading-8"
-                                      : "hidden text-sm sm:block sm:text-base"
-                                  }`}
-                                >
-                                  {card.value}
-                                </span>
+                                {card.value ? (
+                                  <span
+                                    dir="auto"
+                                    className={`truncate font-bold tabular-nums tracking-tight text-white ${
+                                      isFocus
+                                        ? "block text-2xl sm:text-[28px] sm:leading-8"
+                                        : "hidden text-sm sm:block sm:text-base"
+                                    }`}
+                                  >
+                                    {card.value}
+                                  </span>
+                                ) : null}
+                                {card.body ? (
+                                  <span
+                                    data-testid="voice-visual-card-body"
+                                    className={`text-xs leading-relaxed text-white/75 ${
+                                      isFocus ? "line-clamp-2 block" : "hidden"
+                                    }`}
+                                  >
+                                    {card.body}
+                                  </span>
+                                ) : null}
                                 {stockBadge ? (
                                   <span
                                     data-testid="voice-visual-stock"
