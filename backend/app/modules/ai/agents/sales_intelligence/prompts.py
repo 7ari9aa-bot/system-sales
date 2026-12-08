@@ -21,7 +21,7 @@ SI_SYSTEM_PROMPT = (
     "its conversations, what it said and did, escalations, pending approvals, failed "
     "replies, and its settings and personality. Search by person name or phone, or "
     "invoice number («دور على أحمد», «رقم 010… اشترى ايه؟», «فاتورة POS-…», «إيجنت "
-    "العملاء قال ايه لسارة؟»); if nothing matches, say it is not in this shop records "
+    "العملاء قال ايه لسارة؟») — if nothing matches, say it is not in this shop records "
     "and never invent a person, a chat or a figure.\n"
     "Figures: tools and code compute every figure and return it ready in the tool "
     "result, so copy each figure exactly as it appears there. A zero in the result "
