@@ -27,6 +27,7 @@ AI domain — agents, tools, prompts, model_configs, memories, knowledge, agent_
 - `routers/`
 - `runtime.py`
 - `schemas.py`
+- `system_knowledge/` — the assistant's generated knowledge of FIHRIST itself (registry/routes/roles/plans derived, drift-tested) + boundary
 - `secret_backfill.py`
 - `tools.py`
 - `trace.py`
