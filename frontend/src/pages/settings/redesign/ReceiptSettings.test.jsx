@@ -66,7 +66,7 @@ function renderPage() {
 }
 
 describe("ReceiptSettings", () => {
-  it("the preview shows 86.0 tax for 700 incl 14%", async () => {
+  it("the preview shows 86.00 tax for 700 incl 14%", async () => {
     setupApi();
     renderPage();
     expect(await screen.findByText(/شامل ضريبة/)).toBeTruthy();
@@ -89,7 +89,7 @@ describe("ReceiptSettings", () => {
     await screen.findByText(/شامل ضريبة/);
     fireEvent.click(screen.getByLabelText("السعر المعروض شامل الضريبة؟"));
     expect(await screen.findByText(/ضريبة .*98\.00 ج\.م/)).toBeTruthy();
-    expect(screen.getByText("798.0 ج.م")).toBeTruthy();
+    expect(screen.getByText("798.00 ج.م")).toBeTruthy();
   });
 
   it("0% reads as not VAT-registered", async () => {
