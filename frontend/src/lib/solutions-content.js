@@ -83,7 +83,7 @@ export const SOLUTIONS = {
       'مساعد عملاء يجيب اعتمادًا على بيانات متجرك، ومساعد تحليل يشرح أداء المبيعات. فريقك يراجع ويتدخل وقتما أراد.',
       'A customer assistant that answers from your store data and an analysis assistant that explains sales performance. Your team can review and step in anytime.',
     ),
-    kicker: c('مساعد AI', 'AI assistant'),
+    kicker: c('المساعد الذكي', 'AI assistant'),
     h1: c('مساعد ذكي يعتمد على بيانات متجرك.', 'An assistant that works from your store data.'),
     lede: c(
       'يعمل المساعدان على بيانات المتجر المسجلة، لا على التخمين. أحدهما يجيب العملاء عند تفعيله، والآخر يساعدك على قراءة الأداء.',
@@ -156,12 +156,12 @@ export const SOLUTIONS = {
   },
 
   'sales-crm-for-stores': {
-    title: c('CRM للمتاجر يربط العميل بالطلب | FIHRIST', 'Sales CRM for Stores and Shops | FIHRIST'),
+    title: c('إدارة علاقات العملاء (CRM) للمتاجر | FIHRIST', 'Sales CRM for Stores and Shops | FIHRIST'),
     description: c(
       'سجل عميل واحد يجمع محادثاته وطلباته ومنتجاته وخطوته التالية، بدل جداول متفرقة وملاحظات ضائعة.',
       'One customer record that gathers conversations, orders, products, and the next step, instead of scattered sheets and lost notes.',
     ),
-    kicker: c('CRM للمتاجر', 'Sales CRM for stores'),
+    kicker: c('إدارة علاقات العملاء للمتاجر', 'Sales CRM for stores'),
     h1: c('سجل عميل واحد بدل ملفات متفرقة.', 'One customer record instead of scattered files.'),
     lede: c(
       'عندما تتوزع بيانات العميل بين واتساب وإكسل ودفتر ملاحظات، يضيع السياق. يجمعها FIHRIST في سجل واحد قابل للمراجعة.',

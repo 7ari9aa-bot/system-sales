@@ -1,5 +1,6 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
-
+/* Fonts load from the single <link> in index.html. A CSS @import here
+   serialised behind this stylesheet and blocked first paint on a second
+   Google Fonts round-trip (and duplicated the families). */
 @import "tailwindcss" source(none);
 @plugin "tailwindcss-animate";
 @source "../index.html";
@@ -392,7 +393,7 @@
 @media(max-width:950px){.pricing-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:720px){.pricing-grid{grid-template-columns:1fr}}
 .plan-kicker{font:700 11px Inter,sans-serif;color:var(--teal);letter-spacing:.06em;text-transform:uppercase;display:block;margin-bottom:8px}
-.price{font:700 36px var(--display);color:var(--ink);margin:8px 0 16px;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px}
+.price{font:700 36px 'IBM Plex Sans Arabic',var(--display);color:var(--ink);margin:8px 0 16px;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px}
 .price small{font:600 11px Inter,sans-serif;color:var(--muted);font-weight:400}
 .price-card{border:1px solid var(--line);background:rgba(255,255,255,.37);border-radius:10px;padding:28px;display:flex;flex-direction:column}
 .price-card h3{font-size:22px;margin:0 0 4px}
@@ -433,6 +434,12 @@
 .app[data-lang="ar"] :where(h1,h2,h3,h4,p,li,small,b,strong,label,option,.kicker,.eyebrow,.hero-note,.demo-badge,.tag,.score-label,.plan-kicker,.pricing-note,.demo-caption,.command-empty,.command-foot){direction:rtl;unicode-bidi:plaintext}
 html[lang="en"] .app :where(h1,h2,h3,h4,p,li,small,b,strong,label,option,.kicker,.eyebrow,.hero-note,.demo-badge,.tag,.score-label,.plan-kicker,.pricing-note,.demo-caption,.command-empty,.command-foot){direction:ltr;unicode-bidi:plaintext}
 .app{direction:ltr;text-align:left}
+/* Price rows read in the page language: in Arabic the amount comes first
+   (right) and شهرياً after it — the LTR shell otherwise puts the amount at
+   the far left and Arabic-Indic digits read reversed (٥٩٠ as ٠٩٥). */
+.app[data-lang="ar"] .price{direction:rtl}
+.app[data-lang="ar"] .billing-toggle{direction:rtl}
+.price-value{unicode-bidi:isolate}
 .app :is(h1,h2,h3,p){letter-spacing:0}
 .app[data-lang="ar"] :is(h1,h2,h3){letter-spacing:0}
 .kinetic-slot{display:inline-grid}
