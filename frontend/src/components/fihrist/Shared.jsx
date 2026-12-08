@@ -113,7 +113,7 @@ export function ProductFrame({ variant = 'inbox', locale }) {
                     <button key={key} className={filter === key ? 'active' : ''} onClick={() => { setFilter(key); setActiveThread(0) }}>{label}</button>
                   ))}
                 </div>
-                <button className="demo-filter" aria-label={isAr ? 'تصفية' : 'Filter'}><SlidersHorizontal size={13}/></button>
+                <button type="button" className="demo-filter" aria-label={isAr ? 'تصفية' : 'Filter'} onClick={() => { const order = ['all', 'priority', 'unread']; setFilter(order[(order.indexOf(filter) + 1) % order.length]); setActiveThread(0) }}><SlidersHorizontal size={13}/></button>
               </div>
               <div className="inbox-layout">
                 <div className="thread-list">
@@ -158,7 +158,7 @@ export function ProductFrame({ variant = 'inbox', locale }) {
                 </div>
                 <div className="detail-actions">
                   <button onClick={() => setApproved(true)} className={approved ? 'is-approved' : ''}><Check size={14}/> {approved ? (isAr ? 'تمت المراجعة' : 'Reviewed') : (isAr ? 'مراجعة المحادثة' : 'Review conversation')}</button>
-                  <button className="muted">{isAr ? 'تعديل' : 'Edit'}</button>
+                  <button type="button" className="muted" onClick={() => setApproved(false)}>{isAr ? 'تعديل' : 'Edit'}</button>
                 </div>
               </div>
               <div className="score-card">

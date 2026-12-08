@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, Bell, CircleHelp, Menu, BookOpen, LifeBuoy, Keyboard, Settings2 } from "lucide-react";
+import { Search, Bell, CircleHelp, Menu, LifeBuoy, Settings2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
 import { accountPrimaryName } from "@/lib/accountDisplay";
@@ -21,10 +21,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
+// Only destinations that exist: docs/shortcuts had no page and dumped the
+// user on /settings; support is the real support page.
 const HELP_ITEMS = [
-  { id: "docs", to: "/settings", icon: BookOpen },
-  { id: "shortcuts", to: "/settings", icon: Keyboard },
-  { id: "support", to: "/settings/security", icon: LifeBuoy },
+  { id: "support", to: "/support", icon: LifeBuoy },
   { id: "settings", to: "/settings", icon: Settings2 },
 ];
 

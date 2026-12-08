@@ -102,7 +102,7 @@ describe("AppSwitcher — always visible in the sidebar, never a logout", () => 
   const renderSwitcher = () =>
     render(
       <MemoryRouter initialEntries={["/dashboard"]}>
-        <I18nProvider>
+        <I18nProvider forceLang="ar">
           <Routes>
             <Route path="/dashboard" element={<AppSwitcher />} />
             <Route path="/apps/new" element={<div>new app page</div>} />

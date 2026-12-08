@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronDown, Plus, Check } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
+import { useOptionalLang } from "@/lib/i18n";
 import { activeApp, userApps } from "@/lib/apps";
 import { VerticalIcon } from "@/components/auth/VerticalCardGrid";
 import { cn } from "@/lib/utils";
@@ -23,7 +24,17 @@ export default function AppSwitcher({ collapsed = false }) {
   const { user, switchApp } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
-  const locale = (() => { try { return window.localStorage.getItem("fh_locale") === "en" ? "en" : "ar" } catch { return "ar" } })();
+  // Dashboard language (salesos.lang via I18nProvider), not the
+  // marketing locale key — they diverge once language changes in settings.
+  const locale = useOptionalLang("ar") === "en" ? "en" : "ar";
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (event) => { if (event.key === "Escape") setOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
 
   const apps = userApps(user);
   const current = activeApp(user) || apps[0] || null;
@@ -49,6 +60,7 @@ export default function AppSwitcher({ collapsed = false }) {
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
+        aria-haspopup="menu"
         aria-label={tx(c("تغيير التطبيق", "Switch app"), locale)}
         title={collapsed ? current.name : undefined}
         className={cn(
@@ -84,7 +96,8 @@ export default function AppSwitcher({ collapsed = false }) {
         <>
           <button
             type="button"
-            aria-label={tx(c("إغلاق", "Close"), locale)}
+            tabIndex={-1}
+            aria-hidden="true"
             className="fixed inset-0 z-40 cursor-default"
             onClick={() => setOpen(false)}
           />

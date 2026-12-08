@@ -194,7 +194,7 @@ export function NotificationsSettings() {
           <button
             type="button"
             aria-label={t("ls.close")}
-            className="ms-auto text-muted-foreground"
+            className="ms-auto grid min-h-11 min-w-11 place-items-center text-muted-foreground"
             onClick={() => setDemo(null)}
           >
             ✕
