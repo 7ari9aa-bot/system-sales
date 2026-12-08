@@ -33,7 +33,7 @@ export default function ImageZipCard({ busy, error, onUpload }) {
   return (
     <SectionCard
       title="صور المنتجات في ملف مضغوط"
-      description="سمّي كل صورة بالـSKU (TEE-BK-M.jpg)، وإن وُجدت زاوية أخرى أضف -2 أو (1). حتى 10 صور للصنف"
+      description="سمّي كل صورة بكود الصنف (TEE-BK-M.jpg)، وإن وُجدت زاوية أخرى أضف -2 أو (1). حتى 10 صور للصنف"
     >
       <input
         ref={input}

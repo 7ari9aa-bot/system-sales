@@ -42,7 +42,7 @@ export default function SalesLogFilters({ filters, onChange, onReset, activeCoun
         <Label className={LABEL}>الفترة</Label>
         <div className="flex items-center gap-2">
           <Input
-            type="date"
+            type="date" lang="ar-EG"
             value={filters.from}
             onChange={(e) => set({ from: e.target.value })}
             aria-label="من تاريخ"
@@ -50,7 +50,7 @@ export default function SalesLogFilters({ filters, onChange, onReset, activeCoun
           />
           <em className="shrink-0 text-[11px] font-normal not-italic text-[#7a6f61]">إلى</em>
           <Input
-            type="date"
+            type="date" lang="ar-EG"
             value={filters.to}
             onChange={(e) => set({ to: e.target.value })}
             aria-label="إلى تاريخ"

@@ -27,7 +27,12 @@ export function shiftFromApi(session, report = null, { employees = {} } = {}) {
   const known = report != null; // the day's report loaded: its invoices/returns are real figures
   return {
     id: session.id,
-    number: `SH-${String(session.id).slice(0, 8).toUpperCase()}`,
+    // No invented code: the backend session has no human number, and the old
+    // a code sliced from the uuid told the owner nothing (finding 13). A shift is named
+    // by when it opened — the fact the owner actually recognises it by.
+    number: session.opened_at
+      ? `وردية ${new Date(session.opened_at).toLocaleDateString("ar-EG-u-nu-latn", { day: "2-digit", month: "2-digit", year: "numeric" })} ${new Date(session.opened_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`
+      : "وردية",
     date: session.opened_at,
     closedAt: closed ? session.closed_at : null,
     status: closed ? "closed" : "open",

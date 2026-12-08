@@ -24,6 +24,13 @@ describe("voice catalog", () => {
     expect(new Set(VOICE_CATALOG.map((v) => v.id)).size).toBe(38);
   });
 
+  it("carries an Arabic transliteration for every voice name (finding 13)", () => {
+    for (const voice of VOICE_CATALOG) {
+      expect(voice.labelAr, voice.id).toMatch(/[\u0600-\u06FF]/);
+    }
+    expect(voiceById(VOICE_CATALOG, "marin").labelAr).toBe("مارين");
+  });
+
   it("puts the curated shortlist first and never drops the rest", () => {
     const { curated, rest, all } = shortlistFirst(VOICE_CATALOG);
     expect(curated.map((v) => v.id)).toEqual(CURATED_VOICE_IDS);
@@ -43,6 +50,7 @@ describe("voice catalog", () => {
     expect(normalizeVoice({ id: "marin", label: "Marin", language: "English", region: "Neutral", presentation: "feminine" })).toEqual({
       id: "marin",
       label: "Marin",
+      labelAr: "مارين",
       language: "English",
       region: "Neutral",
       presentation: "feminine",

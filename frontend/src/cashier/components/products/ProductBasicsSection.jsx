@@ -21,7 +21,7 @@ export default function ProductBasicsSection({ form, onPatch, sizePreset, onSize
     <div className={SECTION}>
       <div className={SECTION_HEAD}>
         <span className={DOT} />
-        <h2 className={SECTION_TITLE}>بيانات الموديل</h2>
+        <h2 className={SECTION_TITLE}>البيانات الأساسية</h2>
       </div>
 
       <div className={GRID2}>

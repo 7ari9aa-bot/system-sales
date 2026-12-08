@@ -78,7 +78,7 @@ export default function ExpenseDialog({ open, onOpenChange, categories, methods,
           </div>
           <div>
             <Label className="mb-1.5 block text-xs text-muted-foreground">تاريخ المصروف</Label>
-            <Input type="date" value={form.date} onChange={(e) => set("date", e.target.value)} />
+            <Input type="date" lang="ar-EG" value={form.date} onChange={(e) => set("date", e.target.value)} />
           </div>
           <div className="sm:col-span-2">
             <Label className="mb-1.5 block text-xs text-muted-foreground">مصدر الدفع</Label>

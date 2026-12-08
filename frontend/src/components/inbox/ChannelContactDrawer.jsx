@@ -198,7 +198,7 @@ export default function ChannelContactDrawer({
               <div className="flex items-center justify-between">
                 <span className="text-[13px] font-bold text-primary flex items-center gap-1.5">
                   <Sparkles className="h-4 w-4" />
-                  <span>{isAr ? "سجل العميل في المتجر (CRM)" : "Store Customer Profile"}</span>
+                  <span>{isAr ? "سجل العميل في المتجر" : "Store Customer Profile"}</span>
                 </span>
                 <span className="text-[12px] font-semibold tabular-nums text-foreground">
                   {formatCurrency(Number(conversation.lifetime_value || 0))}
@@ -320,7 +320,7 @@ export default function ChannelContactDrawer({
                 className="w-full h-9 rounded-xl border border-primary/30 bg-primary/5 hover:bg-primary/10 text-primary text-[12.5px] font-semibold flex items-center justify-center gap-2 transition-colors"
               >
                 <Sparkles className="h-4 w-4" />
-                <span>{isAr ? "فتح بروفايل العميل الشامل (CRM)" : "Customer 360 Records"}</span>
+                <span>{isAr ? "فتح ملف العميل الشامل" : "Customer 360 Records"}</span>
               </button>
             </div>
           </div>

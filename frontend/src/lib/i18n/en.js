@@ -1505,6 +1505,7 @@ export default {
   "ai.usage.title": "AI usage this cycle",
   "ai.usage.credits": "AI credits",
   "ai.usage.spend": "Spend",
+  "ai.usage.used": "Used",
   "ai.usage.thisCycle": "this cycle",
 
   // Analytics
@@ -1610,6 +1611,12 @@ export default {
   "help.shortcuts": "Keyboard shortcuts",
   "help.support": "Contact support",
   "help.settings": "Settings",
+  "help.shortcuts.title": "Keyboard shortcuts",
+  "help.shortcuts.settings": "Open settings",
+  "help.shortcuts.confirmSale": "Confirm the sale, return or exchange at the till",
+  "help.shortcuts.closeDialog": "Close the open dialog",
+  "help.shortcuts.moveCircle": "Move the voice circle (Shift for a bigger step)",
+  "help.shortcuts.sendMessage": "Send the message in a conversation",
   "home.aiOrders": "AI orders (30d)",
   "home.aiOrdersHint": "Orders created with AI assistance",
   "analytics.topSources": "Top attributed sources",
@@ -2248,6 +2255,7 @@ export default {
   "voice.floating.pillLabel": "Ongoing voice call — use the arrow keys to move the circle",
   "voice.floating.dismiss": "Dismiss",
   "voice.floating.hideCircle": "Hide the voice circle",
+  "voice.floating.showCircle": "Show the voice button",
   "voice.floating.minimize": "Minimize call",
   "voice.floating.reconnect": "Reconnect",
   "voice.floating.retry": "Try again",

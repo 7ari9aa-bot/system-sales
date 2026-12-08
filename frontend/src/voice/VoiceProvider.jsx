@@ -466,6 +466,15 @@ export default function VoiceProvider({ children }) {
     setCircleDismissed(true);
   }, []);
 
+  // The discoverable way back (UX pass part 2, finding 8): the edge tab the
+  // dismissed circle leaves behind calls this. Starting a call and the next
+  // sign-in still restore it too — this only adds the visible path that was
+  // missing, it does not change the sessionStorage dismissal itself.
+  const restoreCircle = React.useCallback(() => {
+    clearCircleDismissed();
+    setCircleDismissed(false);
+  }, []);
+
   const interrupt = React.useCallback(() => {
     controllerRef.current?.interrupt();
     setInterrupted((current) => afterInterrupt(current, INTERRUPT_EVENTS.INTERRUPT));
@@ -509,6 +518,7 @@ export default function VoiceProvider({ children }) {
       callThreadId,
       circleDismissed,
       dismissCircle,
+      restoreCircle,
       micPrompt,
       micError,
       meter: meterRef.current,
@@ -538,6 +548,7 @@ export default function VoiceProvider({ children }) {
       dismissCallFailure,
       circleDismissed,
       dismissCircle,
+      restoreCircle,
       callThreadId,
       micPrompt,
       micError,

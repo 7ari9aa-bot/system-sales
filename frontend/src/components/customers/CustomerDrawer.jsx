@@ -253,7 +253,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                 </h3>
                 {isVip && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-amber-500/15 text-amber-600 border border-amber-500/30">
-                    <Sparkles className="h-3 w-3" /> VIP
+                    <Sparkles className="h-3 w-3" /> عميل مميز
                   </span>
                 )}
                 {isBlocked ? (
@@ -494,7 +494,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                   <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
                     <h4 className="text-[12.5px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
                       <Tag className="h-4 w-4" />
-                      <span>{isAr ? "وسوم العميل (Tags)" : "Customer Tags"}</span>
+                      <span>{isAr ? "وسوم العميل" : "Customer Tags"}</span>
                     </h4>
                     <div className="flex flex-wrap gap-2 pt-1">
                       {tags.map((tag) => (
@@ -522,7 +522,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                       <input
                         value={newTag}
                         onChange={(e) => setNewTag(e.target.value)}
-                        placeholder={isAr ? "أضف وسماً (مثال: جملة، VIP، دفع عند الاستلام)…" : "Add tag (e.g. VIP, Wholesale)…"}
+                        placeholder={isAr ? "أضف وسماً (مثال: جملة، عميل مميز، دفع عند الاستلام)…" : "Add tag (e.g. VIP, Wholesale)…"}
                         className="flex-1 h-8 rounded-lg border border-border bg-surface px-3 text-[12.5px] outline-none focus:ring-2 focus:ring-primary/40"
                       />
                       <button
@@ -750,7 +750,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                     </div>
                     <p className="text-[13px] text-foreground leading-relaxed">
                       {isVip
-                        ? (isAr ? "عميل ذو قيمة عالية (VIP). يكرر الشراء ويفضل التعامل السريع، ولديه متوسط سلة مشتريات ممتاز." : "High-value VIP customer with strong repeat purchases and high average order value.")
+                        ? (isAr ? "عميل مميز ذو قيمة عالية. يكرر الشراء ويفضل التعامل السريع، ولديه متوسط سلة مشتريات ممتاز." : "High-value VIP customer with strong repeat purchases and high average order value.")
                         : ordersCount > 0
                         ? (isAr ? "عميل منتظم لديه طلبات سابقة. يمكن تقديم عروض ترويجية مخصصة لرفع قيمة السلة." : "Regular customer with recorded purchases. Good candidate for loyalty promotions.")
                         : (isAr ? "عميل محتمل أو جهة اتصال جديدة لم تسجل طلبات بعد." : "Prospect or new contact with no completed purchases yet.")}

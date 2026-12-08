@@ -34,7 +34,7 @@ function SheetMapping({ name, sheet, onChange }) {
         <p role="alert" className="mb-2 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
-            العمود {ignoredNow.stock.map((c) => `«${c}»`).join("، ")} لن يُحمَّل كرصيد. الكميات تُستورد فقط من ورقة <b>رصيد أول المدة</b> (أعمدتها: SKU والكمية والمخزن).
+            العمود {ignoredNow.stock.map((c) => `«${c}»`).join("، ")} لن يُحمَّل كرصيد. الكميات تُستورد فقط من ورقة <b>رصيد أول المدة</b> (أعمدتها: كود الصنف والكمية والمخزن).
           </span>
         </p>
       )}
@@ -78,7 +78,7 @@ export default function MappingStep({ session, draft, policy, busy, error, ignor
       {Object.entries(view.sheets).map(([name, sheet]) => (
         <SheetMapping key={name} name={name} sheet={sheet} onChange={onChange} />
       ))}
-      <SectionCard title="لو المنتج موجود عندك بالفعل" description="يُحدَّد الموجود بالـ SKU أو معرّف المنتج">
+      <SectionCard title="لو المنتج موجود عندك بالفعل" description="يُحدَّد الموجود بكود الصنف (SKU) أو معرّف المنتج">
         <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="التعامل مع الموجود">
           {DUPLICATE_CHOICES.map((c) => (
             <label key={c.value} className={`cursor-pointer rounded-lg border px-3 py-2.5 text-[13px] ${shownPolicy(policy) === c.value ? "border-[#A94C08] bg-[#FDF3EA]" : "border-border"}`}>

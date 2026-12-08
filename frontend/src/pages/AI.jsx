@@ -29,6 +29,24 @@ import {
 } from "@/lib/approvalPayload";
 import { api, apiCached, invalidateCache, peekCache } from "@/lib/api";
 import DialectCard from "@/components/settings/DialectCard";
+import { isDefaultAgentName } from "@/lib/agentSettings";
+
+// The registry seeds English default names ("Sales Intelligence Agent") and
+// English kind codes; an Arabic screen shows the Arabic kind label instead
+// (finding 13). A name the owner chose is shown as-is — same rule the agent
+// settings identity section already follows.
+const KIND_LABEL_AR = {
+  sales_intelligence: "مساعد المتجر",
+  customer: "وكيل الرد على العملاء",
+};
+const KIND_DESC_AR = {
+  sales_intelligence: "يحلّل مبيعات المحل ومخزونه ومصروفاته ويجاوب صاحب المحل عن أرقامه.",
+  customer: "يرد على العملاء في المحادثات: المنتجات والأسعار والتوفر وحالة الطلبات.",
+};
+function agentDisplayName(agent, isAr) {
+  if (isAr && isDefaultAgentName(agent)) return KIND_LABEL_AR[agent.kind] ?? agent.name;
+  return agent.name;
+}
 import WorkspaceUnavailableNotice from "@/components/dashboard/WorkspaceUnavailableNotice";
 
 // A list, or nothing. The screen renders "loading"/"empty" from null; it must never hold a
@@ -280,10 +298,12 @@ export default function AI() {
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-2">
                       <div className="flex items-center gap-2">
-                        <span className="font-semibold text-[15px]">{kindDef.name}</span>
-                        <span className="text-[10px] font-mono bg-surface px-1.5 py-0.5 rounded border border-border">
-                          {kindDef.kind}
-                        </span>
+                        <span className="font-semibold text-[15px]">{isAr ? (KIND_LABEL_AR[kindDef.kind] ?? kindDef.name) : kindDef.name}</span>
+                        {!isAr && (
+                          <span className="text-[10px] font-mono bg-surface px-1.5 py-0.5 rounded border border-border">
+                            {kindDef.kind}
+                          </span>
+                        )}
                       </div>
                       <Badge tone={isProvisioned ? "success" : "muted"}>
                         {isProvisioned
@@ -293,7 +313,7 @@ export default function AI() {
                     </div>
 
                     <p className="text-[12px] text-muted-foreground mb-3 leading-relaxed">
-                      {kindDef.description || (isAr ? "لا يوجد وصف متوفر" : "No description")}
+                      {isAr ? (KIND_DESC_AR[kindDef.kind] ?? "لا يوجد وصف متوفر") : (kindDef.description || "No description")}
                     </p>
 
                     <div className="flex flex-wrap gap-1.5 mb-3">
@@ -315,7 +335,7 @@ export default function AI() {
 
                   <div className="pt-2 border-t border-border flex items-center justify-between">
                     <span className="text-[11px] text-muted-foreground">
-                      {kindDef.guardrail_profile ? `Guardrail: ${kindDef.guardrail_profile}` : ""}
+                      {kindDef.guardrail_profile ? (isAr ? "قواعد حماية مفعّلة" : `Guardrail: ${kindDef.guardrail_profile}`) : ""}
                     </span>
                     {isProvisioned ? (
                       <span className="inline-flex items-center gap-1 text-[12px] font-medium text-success">
@@ -374,10 +394,10 @@ export default function AI() {
                   </span>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-[14px] font-semibold truncate">{agent.name}</span>
+                      <span className="text-[14px] font-semibold truncate">{agentDisplayName(agent, isAr)}</span>
                       {agent.kind && (
-                        <span className="text-[10px] font-mono text-muted-foreground bg-surface px-1.5 py-0.5 rounded-md border border-border">
-                          {agent.kind}
+                        <span className="text-[10px] text-muted-foreground bg-surface px-1.5 py-0.5 rounded-md border border-border">
+                          {isAr ? (KIND_LABEL_AR[agent.kind] ?? agent.kind) : agent.kind}
                         </span>
                       )}
                       <Badge tone={agent.is_active ? "success" : "muted"}>
@@ -386,7 +406,7 @@ export default function AI() {
                       </Badge>
                     </div>
                     <div className="text-[12px] text-muted-foreground mt-0.5 truncate">
-                      {agent.description || agent.model || (isAr ? "لا يوجد وصف" : "No description")}
+                      {isAr ? (KIND_DESC_AR[agent.kind] ?? "لا يوجد وصف") : (agent.description || agent.model || "No description")}
                     </div>
                   </div>
                   <button

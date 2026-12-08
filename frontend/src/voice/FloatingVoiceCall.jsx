@@ -9,11 +9,20 @@
  *
  *  Dismiss (HAMED 2026-12-07): the idle circle carries a small × that hides
  *  it for this browser session (sessionStorage, so it is back on the next
- *  sign-in). Hiding never strands the owner: starting a call from anywhere —
- *  the "تحدّث معي" entry on /sales-assistant included — clears the dismissal
- *  and the circle is back, live. The × only shows on the pure idle circle:
- *  never while a call runs (the panel ends it) and never over a reconnect or
- *  failure card (those carry their own ✕).
+ *  sign-in; sessionStorage survives a same-tab reload by design, which the
+ *  UX pass read as "hidden forever"). Hiding never strands the owner: the
+ *  dismissed circle leaves a slim restore tab hugging the end edge at
+ *  mid-height ("إظهار زر الصوت"), and starting a call from anywhere — the
+ *  "تحدّث معي" entry on /sales-assistant included — also clears the
+ *  dismissal. The × only shows on the pure idle circle: never while a call
+ *  runs (the panel ends it) and never over a reconnect or failure card
+ *  (those carry their own ✕).
+ *
+ *  Default placement (UX pass part 2, finding 8): bottom-24, not the
+ *  bottom-5 corner — the corner is where the assistant send button, the
+ *  product save bar, report cards and the barcode actions live, and the
+ *  idle circle sat on top of all of them. 96px clears those bottom bars;
+ *  a position the owner dragged to is still theirs and is not moved.
  *
  *  Size (HAMED 2026-12-07): 44px — visibly smaller than the old 56px, still
  *  exactly the 44pt minimum touch target, so the circle stays comfortably
@@ -420,10 +429,29 @@ export default function FloatingVoiceCall() {
       : { marginRight: "auto" }
     : undefined;
 
-  // Dismissed and idle: the widget is gone entirely — no circle, no cards.
-  // A live call always re-shows it (the provider clears the dismissal when a
-  // call starts), so this branch can only be idle. Placed after every hook.
-  if (voice.circleDismissed && !voice.calling) return null;
+  // Dismissed and idle: no circle, no cards — but never nothing. A slim
+  // restore tab hugs the end edge at mid-height, away from the bottom
+  // primary actions the owner dismissed the circle to uncover, so bringing
+  // it back is discoverable without starting a call or signing in again.
+  // A live call always re-shows the circle (the provider clears the
+  // dismissal when a call starts), so this branch can only be idle.
+  // Placed after every hook.
+  if (voice.circleDismissed && !voice.calling) {
+    const restore = (
+      <button
+        type="button"
+        data-testid="floating-voice-restore"
+        onClick={() => voice.restoreCircle?.()}
+        aria-label={t("voice.floating.showCircle", "إظهار زر الصوت")}
+        title={t("voice.floating.showCircle", "إظهار زر الصوت")}
+        className={`fixed end-0 top-1/2 ${IDLE_Z} grid h-11 w-7 -translate-y-1/2 place-items-center rounded-s-full border border-e-0 border-border bg-card text-muted-foreground shadow-lg transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`}
+      >
+        <Mic className="h-4 w-4" aria-hidden="true" />
+      </button>
+    );
+    if (typeof document === "undefined") return restore;
+    return createPortal(restore, document.body);
+  }
 
   const tree = (
     <div
@@ -438,7 +466,7 @@ export default function FloatingVoiceCall() {
         // column runs in reverse — the circle renders on top, the panel
         // below it. Upward keeps the normal order (panel above the circle).
         placement?.opensDown ? "flex-col-reverse " : ""
-      }${pos ? "" : "bottom-5 end-5"}`}
+      }${pos ? "" : "bottom-24 end-5"}`}
     >
       {voice.inactivePrompt && voice.calling ? (
         <div

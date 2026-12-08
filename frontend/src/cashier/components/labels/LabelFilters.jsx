@@ -24,7 +24,7 @@ export default function LabelFilters({ categories = [], orders = [], term, onTer
           <Input
             value={term}
             onChange={(e) => onTerm(e.target.value)}
-            placeholder="تيشيرت، SKU-0001، 200000001..."
+            placeholder="تيشيرت، كود الصنف، الباركود..."
             className={FIELD}
           />
         </div>

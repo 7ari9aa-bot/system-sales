@@ -20,14 +20,31 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 // Only destinations that exist and match their label: there is no docs
 // page and no shortcuts page, so neither is promised here. Support is
 // email (support@fihrist.world) — the label says contact, the action mails.
 const HELP_ITEMS = [
   { id: "docs", to: "/support", icon: BookOpen },
+  { id: "shortcuts", icon: Keyboard },
   { id: "support", href: "mailto:support@fihrist.world", icon: LifeBuoy },
   { id: "settings", to: "/settings", icon: Settings2 },
+];
+
+// Only shortcuts the app really handles: Ctrl+, (Sidebar), F2 (till confirm),
+// Esc (dialogs), arrows on the voice circle, Enter to send.
+const SHORTCUTS = [
+  { keys: "Ctrl + ,", labelKey: "help.shortcuts.settings" },
+  { keys: "F2", labelKey: "help.shortcuts.confirmSale" },
+  { keys: "Enter", labelKey: "help.shortcuts.sendMessage" },
+  { keys: "← ↑ ↓ →", labelKey: "help.shortcuts.moveCircle" },
+  { keys: "Esc", labelKey: "help.shortcuts.closeDialog" },
 ];
 
 function greeting(t) {
@@ -46,6 +63,7 @@ export default function Header({ onMenu }) {
   const { toast } = useToast();
   const sounds = useNotificationSounds();
   const [searchOpen, setSearchOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   // إشعارات حقيقية من /notifications — live, not load-once.
   //
@@ -351,7 +369,7 @@ export default function Header({ onMenu }) {
               {HELP_ITEMS.map((h) => (
                 <DropdownMenuItem
                   key={h.id}
-                  onSelect={() => (h.href ? window.location.assign(h.href) : navigate(h.to))}
+                  onSelect={() => (h.id === "shortcuts" ? setShortcutsOpen(true) : h.href ? window.location.assign(h.href) : navigate(h.to))}
                   className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] hover:bg-surface cursor-pointer"
                 >
                   <h.icon className="h-4 w-4 text-muted-foreground" />
@@ -365,7 +383,7 @@ export default function Header({ onMenu }) {
         {/* Greeting — far right */}
         <div className="hidden md:block shrink-0 w-[210px] text-right">
           <div className="font-display text-[17px] font-semibold leading-tight whitespace-nowrap truncate">
-            {greeting(t)}{displayName ? `, ${displayName}` : ""}
+            {greeting(t)}{displayName ? `${isAr ? "،" : ","} ${displayName}` : ""}
           </div>
           <div className="text-[12px] text-muted-foreground leading-tight whitespace-nowrap truncate">
             {t("header.greetingUser")}
@@ -377,6 +395,23 @@ export default function Header({ onMenu }) {
           <GlobalSearch autoFocus onPick={() => setSearchOpen(false)} />
         </div>
       )}
+      <Dialog open={shortcutsOpen} onOpenChange={setShortcutsOpen}>
+        <DialogContent className="max-w-sm" dir={isAr ? "rtl" : "ltr"}>
+          <DialogHeader>
+            <DialogTitle>{t("help.shortcuts.title")}</DialogTitle>
+          </DialogHeader>
+          <ul className="space-y-2">
+            {SHORTCUTS.map((s) => (
+              <li key={s.labelKey} className="flex items-center justify-between gap-4 text-[13px]">
+                <span>{t(s.labelKey)}</span>
+                <kbd dir="ltr" className="shrink-0 rounded-md border border-border bg-surface px-2 py-0.5 font-mono text-[11px]">
+                  {s.keys}
+                </kbd>
+              </li>
+            ))}
+          </ul>
+        </DialogContent>
+      </Dialog>
     </header>
   );
 }

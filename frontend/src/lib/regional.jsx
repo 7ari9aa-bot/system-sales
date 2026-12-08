@@ -119,10 +119,47 @@ export function setDateLocale(locale) {
 // Intl's currency style joins code and amount with a non-breaking space
 // ("EGP\u00A00"); a plain space is emitted instead, so the amount reads
 // as "EGP 0" wherever the text is copied, searched or flattened.
+/** The sign an Arabic screen writes beside an amount, per currency code.
+ *  Intl in en-GB writes the ISO code ("EGP 0", "US$0.00") — raw English on an
+ *  Arabic dashboard (UX pass part 2, finding 13). The cashier already writes
+ *  "110.00 ج.م"; the dashboard now writes the same. Unknown codes fall back
+ *  to the code itself rather than inventing a sign. */
+export const ARABIC_CURRENCY_LABELS = Object.freeze({
+  EGP: "ج.م",
+  SAR: "ر.س",
+  AED: "د.إ",
+  KWD: "د.ك",
+  QAR: "ر.ق",
+  JOD: "د.أ",
+  MAD: "د.م.",
+  USD: "دولار",
+});
+
+function uiIsArabic() {
+  if (typeof document !== "undefined") {
+    const lang =
+      document.documentElement.getAttribute("data-lang") ||
+      document.documentElement.lang ||
+      "";
+    if (lang) return lang.startsWith("ar");
+  }
+  return activeDateLocale.startsWith("ar");
+}
+
 export function formatCurrency(n, compact = false, currency = activeCurrency) {
   const opts = compact
     ? { notation: "compact", maximumFractionDigits: 1 }
     : { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 };
+  if (uiIsArabic()) {
+    const label = ARABIC_CURRENCY_LABELS[String(currency).toUpperCase()] || currency;
+    // USD spend is fractional cents the owner is billed for: keep two places
+    // even at zero ("0.00 دولار"), like the US$0.00 it replaces.
+    const amountOpts =
+      String(currency).toUpperCase() === "USD" && !compact
+        ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
+        : opts;
+    return `${new Intl.NumberFormat("en-US", amountOpts).format(n)} ${label}`;
+  }
   try {
     const formatted = new Intl.NumberFormat(activeLocale, {
       style: "currency",

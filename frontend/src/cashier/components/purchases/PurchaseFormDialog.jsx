@@ -116,7 +116,7 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
           </div>
           <div>
             <Label className="mb-1.5 block text-xs text-muted-foreground">تاريخ الفاتورة</Label>
-            <Input type="date" value={form.date} onChange={(e) => set("date", e.target.value)} />
+            <Input type="date" lang="ar-EG" value={form.date} onChange={(e) => set("date", e.target.value)} />
           </div>
         </div>
 

@@ -93,7 +93,7 @@ export default function UploadStep({ busy, error, onFile }) {
       <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-[#7A766C]">
         <Button type="button" variant="outline" size="sm" onClick={getTemplate} disabled={busy || fetching}>
           {fetching ? <Loader2 className="me-1 h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="me-1 h-4 w-4" aria-hidden="true" />}
-          تنزيل قالب Excel جاهز
+          تنزيل قالب ملف Excel جاهز
         </Button>
         <span>أوراق المنتجات والأصناف ورصيد أول المدة والصور بعناوين تُربط تلقائيًا. الأعمدة المطلوبة بلون مختلف.</span>
       </div>

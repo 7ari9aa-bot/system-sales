@@ -84,8 +84,11 @@ export default function ProductImageCard({
             </div>
           </div>
         </div>
-        <span className="num text-xs font-semibold text-[#8a8277]">
-          {total} من {maxImages} صور
+        <span className="num flex items-center gap-1 text-xs font-semibold text-[#8a8277]">
+          <span>{total}</span>
+          <span>من</span>
+          <span>{maxImages}</span>
+          <span>صور</span>
         </span>
       </div>
 

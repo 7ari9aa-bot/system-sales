@@ -110,7 +110,7 @@ export default function ExchangeInvoiceSearch({ term, onTermChange, onSubmit, er
             <span>ابحث برقم الفاتورة أو هاتف العميل أو امسح باركود قطعة من الفاتورة.</span>
             {quickPicks.length > 0 && (
               <span className="flex flex-wrap items-center gap-1">
-                <span className="font-semibold">فواتير جاهزة للتجربة:</span>
+                <span className="font-semibold">فواتير أخيرة جاهزة للإرجاع:</span>
                 {quickPicks.map((inv) => (
                   <button
                     key={inv.id}

@@ -139,7 +139,7 @@ export default function SupplierReturnsPage() {
             }}
           >
             <Download className="h-4 w-4 shrink-0 !text-[#33322E]" />
-            <span className="!text-[#33322E] font-medium">تصدير Excel</span>
+            <span className="!text-[#33322E] font-medium">تصدير ملف Excel</span>
           </Button>
           <Button
             className={BTN_PRIMARY}

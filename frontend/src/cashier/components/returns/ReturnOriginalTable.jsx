@@ -16,7 +16,7 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
   const pickedCount = lines.filter((l) => l.returnQty > 0).length;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card">
+    <div className="flex min-h-0 max-h-full flex-col overflow-hidden rounded-lg border border-border bg-card">
       <div className="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-2.5 py-1.5">
         <p className="font-heading text-[13px] font-bold">
           الفاتورة الأصلية
@@ -29,19 +29,20 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
         </p>
       </div>
 
-      {/* The scroll viewport caps at 10 body rows (see returnTableLayout.js): extra rows scroll
-          inside while the header and the totals footer stay pinned. */}
+      {/* The scroll viewport caps at 6 body rows (see returnTableLayout.js): extra rows scroll
+          inside while the header and the totals footer stay pinned. The table keeps a
+          min-width so a narrow screen scrolls it sideways instead of truncating headers. */}
       <div className="min-h-0 flex-1 overflow-auto scroll-slim" style={{ maxHeight: RETURN_TABLE_SCROLL_MAX_HEIGHT_PX }}>
-        <table className="w-full table-fixed border-collapse text-[13px]">
+        <table className="w-full min-w-[808px] table-fixed border-collapse text-[13px]">
           <colgroup>
             <col className="w-[32px]" />
-            <col className="w-[11%]" />
-            <col />
-            <col className="w-[48px]" />
-            <col className="w-[60px]" />
-            <col className="w-[10%]" />
-            <col className="w-[11%]" />
-            <col className="w-[100px]" />
+            <col className="w-[96px]" />
+            <col className="w-[180px]" />
+            <col className="w-[64px]" />
+            <col className="w-[72px]" />
+            <col className="w-[72px]" />
+            <col className="w-[80px]" />
+            <col className="w-[96px]" />
             <col className="w-[116px]" />
           </colgroup>
 
@@ -62,7 +63,7 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
           <tbody>
             {rows.map((line, index) => {
               if (!line) {
-                // Scaffolding, not a line: it holds the table at 10 rows but carries no
+                // Scaffolding, not a line: it holds the table at 6 rows but carries no
                 // number, so an empty table never reads as ten items.
                 return (
                   <tr key={`empty-${index}`} className={cn("h-8", index % 2 === 1 ? "bg-muted/20" : "bg-card")}>

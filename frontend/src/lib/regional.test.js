@@ -27,6 +27,35 @@ describe("formatCurrency separates code and amount with a plain space", () => {
   });
 });
 
+describe("formatCurrency speaks Arabic under an Arabic UI (finding 13)", () => {
+  const realDocument = globalThis.document;
+  afterEach(() => {
+    if (realDocument === undefined) delete globalThis.document;
+    else globalThis.document = realDocument;
+  });
+  function stubUiLang(lang) {
+    globalThis.document = {
+      documentElement: {
+        getAttribute: (name) => (name === "data-lang" ? lang : null),
+        lang,
+      },
+    };
+  }
+  it("writes ج.م, never the EGP code, in Arabic", () => {
+    stubUiLang("ar");
+    expect(formatCurrency(0)).toBe("0 ج.م");
+    expect(formatCurrency(124820)).toBe("124,820 ج.م");
+  });
+  it("writes دولار, never US$, for the assistant spend in Arabic", () => {
+    stubUiLang("ar");
+    expect(formatCurrency(0, false, "USD")).toBe("0.00 دولار");
+  });
+  it("keeps the code form in English", () => {
+    stubUiLang("en");
+    expect(formatCurrency(0)).toBe("EGP 0");
+  });
+});
+
 describe("formatDate follows the UI language", () => {
   const realDocument = globalThis.document;
 

@@ -392,7 +392,7 @@ export function ReturnsSettings() {
             حتى
             <input
               aria-label="تاريخ انتهاء الخصم"
-              type="date"
+              type="date" lang="ar-EG"
               value={ruleEnds}
               onChange={(e) => setRuleEnds(e.target.value)}
               className="h-10 rounded-lg border border-border bg-background px-2 text-[13px]"
