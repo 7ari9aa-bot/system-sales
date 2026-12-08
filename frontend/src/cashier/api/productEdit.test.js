@@ -326,3 +326,14 @@ describe("productToForm third axis (G12)", () => {
     });
   });
 });
+
+describe("productToForm stock (Review Team 3: edit page showed 0 pieces)", () => {
+  it("carries each variant's on-hand stock so the edit form shows real pieces", () => {
+    const f = productToForm(backend, {}, {}, {}, { v1: 60, v2: 40 });
+    expect(f.variants.map((v) => v.stock)).toEqual([60, 40]);
+    expect(f.variants.reduce((s, v) => s + v.stock, 0)).toBe(100);
+  });
+  it("defaults to 0 only when no stock read supplied a figure", () => {
+    expect(productToForm(backend).variants.map((v) => v.stock)).toEqual([0, 0]);
+  });
+});

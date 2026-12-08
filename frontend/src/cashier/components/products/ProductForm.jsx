@@ -235,7 +235,9 @@ export default function ProductForm({
         barcode: v.barcode,
         sellPrice: v.sellPrice,
         reorderLevel: v.reorderLevel ?? "0",
-        stock: 0,
+        // Real on-hand from the edit read; a hardcoded 0 made the edit page
+        // report "0 pieces" for a product holding 100.
+        stock: Number(v.stock ?? 0) || 0,
       }))
     : [];
 
