@@ -14,7 +14,9 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.customers.models import Customer
 from app.modules.errors import NotFoundError, ValidationError
+from app.modules.orders.models import Order, OrderItem, OrderPayment
 from app.modules.orders.money import to_money
 from app.modules.pos.models import PosReceipt, PosReturnLine, PosSession
 from app.modules.pos.receipt_settings import receipt_settings
@@ -32,8 +34,6 @@ class PosReceiptReads:
         """
         from app.modules.catalog.apparel.matrix import color_of, extra_axes, size_of
         from app.modules.catalog.models import ProductVariant
-        from app.modules.customers.models import Customer
-        from app.modules.orders.models import Order, OrderItem, OrderPayment
 
         receipt = (
             await session.execute(
@@ -324,8 +324,6 @@ class PosReceiptReads:
         slowest screen in the shop. The detail endpoint stays for the
         printed receipt itself, fetched when the owner actually prints.
         """
-        from app.modules.customers.models import Customer
-        from app.modules.orders.models import Order, OrderItem, OrderPayment
 
         order_ids = [r.order_id for r in rows]
         returned: dict[UUID, tuple[int, Decimal]] = {}
