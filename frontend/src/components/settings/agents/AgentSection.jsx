@@ -28,7 +28,7 @@ export function fieldLabel(field, t) {
 export function notStoredText(unstored, t) {
   const names = (Array.isArray(unstored) ? unstored : []).map((field) => fieldLabel(field, t));
   return names.length > 0
-    ? `${t("agentSettings.notStored")} — ${names.join("، ")}`
+    ? `${t("agentSettings.notStored")} — ${names.join(t("rd.common.listSep", "، "))}`
     : t("agentSettings.notStored");
 }
 

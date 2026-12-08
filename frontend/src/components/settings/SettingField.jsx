@@ -44,7 +44,7 @@ export function isProtectedValue(value) {
 export function sourceLabel(source, isAr) {
   if (!source) return "";
   if (source.isDefault) return isAr ? "القيمة الافتراضية" : "Default";
-  const scope = isAr ? SCOPE_LABELS_AR[source.scope] || source.scope : source.scope;
+  const scope = (isAr ? SCOPE_LABELS_AR : SCOPE_LABELS_EN)[source.scope] || source.scope;
   if (source.isInherited) return isAr ? `موروثة من ${scope}` : `From ${scope}`;
   return isAr ? `محدَّدة هنا (${scope})` : `Set here (${scope})`;
 }
@@ -58,6 +58,17 @@ const SCOPE_LABELS_AR = {
   register: "الدرج",
   channel: "القناة",
   user: "المستخدم",
+};
+
+const SCOPE_LABELS_EN = {
+  tenant: "business",
+  workspace: "workspace",
+  branch: "branch",
+  warehouse: "warehouse",
+  pos_profile: "till profile",
+  register: "drawer",
+  channel: "channel",
+  user: "user",
 };
 
 /**
@@ -246,11 +257,11 @@ export function SettingField({ defn, value, onChange, isAr, source }) {
                   : "Nobody set it, so this is the system default"
                 : source.isInherited
                   ? isAr
-                    ? `موروثة من ${source.scope}`
-                    : `Inherited from the ${source.scope}`
+                    ? `موروثة من ${SCOPE_LABELS_AR[source.scope] || source.scope}`
+                    : `Inherited from the ${SCOPE_LABELS_EN[source.scope] || source.scope}`
                   : isAr
-                    ? `محدَّدة على مستوى ${source.scope}`
-                    : `Set at ${source.scope} level`
+                    ? `محدَّدة على مستوى ${SCOPE_LABELS_AR[source.scope] || source.scope}`
+                    : `Set at ${SCOPE_LABELS_EN[source.scope] || source.scope} level`
             }
           >
             {sourceLabel(source, isAr)}
