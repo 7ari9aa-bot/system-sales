@@ -14,8 +14,8 @@ export default function DataTable({
   rowKey = (row) => row.id,
   pageSize = 8,
   initialSort = null,
-  emptyTitle = "لا توجد نتائج مطابقة",
-  emptyDescription = "حاول تغيير الفلاتر أو البحث بكلمة أخرى.",
+  emptyTitle,
+  emptyDescription,
   emptyAction = null,
   loading = false,
   loadingLabel,
@@ -29,6 +29,8 @@ export default function DataTable({
 }) {
   const t = useOptionalT();
   const shownLoadingLabel = loadingLabel ?? t("common.loading", "جارٍ تحميل البيانات…");
+  const shownEmptyTitle = emptyTitle ?? t("cashier.shared.noResults", "لا توجد نتائج مطابقة");
+  const shownEmptyDescription = emptyDescription ?? t("cashier.shared.noResultsHint", "حاول تغيير الفلاتر أو البحث بكلمة أخرى.");
   const [sort, setSort] = useState(initialSort ? { key: initialSort, dir: "asc" } : null);
   const [page, setPage] = useState(1);
 
@@ -68,7 +70,7 @@ export default function DataTable({
         loading ? (
           <LoadingRows columns={columns} count={Math.min(pageSize, 6)} label={shownLoadingLabel} />
         ) : (
-          <EmptyState icon={Inbox} title={emptyTitle} description={emptyDescription} action={emptyAction} />
+          <EmptyState icon={Inbox} title={shownEmptyTitle} description={shownEmptyDescription} action={emptyAction} />
         )
       ) : (
         <>
@@ -142,18 +144,18 @@ export default function DataTable({
 
           <div className={cn("flex flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2", footerClassName)}>
             <p className="num text-[11px] text-muted-foreground">
-              عرض {start + 1}–{Math.min(start + pageSize, sorted.length)} من {sorted.length} نتيجة
+              {t("cashier.shared.showing", { from: start + 1, to: Math.min(start + pageSize, sorted.length), total: sorted.length, _fallback: "عرض {from}–{to} من {total} نتيجة" })}
               {footerNote ? ` • ${footerNote}` : ""}
             </p>
             <div className="flex items-center gap-1">
               <Button variant="outline" size="sm" className="h-8" disabled={current === 1} onClick={() => setPage(current - 1)}>
-                السابق
+                {t("cashier.shared.prev", "السابق")}
               </Button>
               <span className="num px-2 text-xs font-medium text-muted-foreground">
-                صفحة {current} من {totalPages}
+                {t("cashier.shared.pageOf", { current, total: totalPages, _fallback: "صفحة {current} من {total}" })}
               </span>
               <Button variant="outline" size="sm" className="h-8" disabled={current === totalPages} onClick={() => setPage(current + 1)}>
-                التالي
+                {t("cashier.shared.next", "التالي")}
               </Button>
             </div>
           </div>

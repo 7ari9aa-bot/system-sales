@@ -5,6 +5,7 @@ import { Button } from "@/cashier/components/ui/button";
 import { useStartDay, useWorkingSession } from "@/cashier/api/useShifts";
 import { parseOpeningBalance } from "@/cashier/api/shiftState";
 import PageSkeleton from "@/cashier/components/ui-kit/PageSkeleton";
+import { useOptionalLang, useOptionalT } from "@/lib/i18n";
 
 const PICK_KEY = "cashier:register";
 
@@ -30,17 +31,19 @@ function rememberRegister(id) {
 const FACTORY_TILL_NAMES = new Set(["main till", "main"]);
 
 /** The till's name as the screen shows it. Pure, so it can be tested without a screen. */
-export function tillLabel(register) {
+export function tillLabel(register, lang = "ar") {
   const name = String(register?.name ?? "").trim();
   if (!name) return "";
-  return FACTORY_TILL_NAMES.has(name.toLowerCase()) ? "الدرج الرئيسي" : name;
+  return FACTORY_TILL_NAMES.has(name.toLowerCase()) ? (lang === "en" ? "Main drawer" : "الدرج الرئيسي") : name;
 }
 
 /** The opening-cash instruction. The till name and the closing dot are one unbreakable piece. */
-export function startDayParts(register) {
-  const label = tillLabel(register);
+export function startDayParts(register, lang = "ar") {
+  const label = tillLabel(register, lang);
   return {
-    lead: "عُدّ النقدية الموجودة في الدرج الآن وسجّل المبلغ الفعلي",
+    lead: lang === "en"
+      ? "Count the cash in the drawer now and record the actual amount"
+      : "عُدّ النقدية الموجودة في الدرج الآن وسجّل المبلغ الفعلي",
     tail: label ? ` (${label}).` : ".",
   };
 }
@@ -53,34 +56,55 @@ export function startButtonLook(waiting) {
 }
 
 /** The message for a till that cannot be used. Pure, so it can be tested without a screen. */
-export function gateMessage(state) {
+const GATE_MESSAGES = {
+  ar: {
+    needs_setup: "لم يتم تجهيز الكاشير بعد. جهّزه وابدأ اليوم من صفحة الورديات.",
+    forbidden: "ليست لديك صلاحية استخدام الكاشير.",
+    unauthorized: "انتهت الجلسة. سجّل الدخول من جديد.",
+    loadFailed: "تعذّر تحميل الكاشير.",
+    setupAction: "تجهيز الكاشير وبدء اليوم",
+  },
+  en: {
+    needs_setup: "The cashier is not set up yet. Set it up and start the day from the shifts page.",
+    forbidden: "You do not have permission to use the cashier.",
+    unauthorized: "Session ended. Sign in again.",
+    loadFailed: "Could not load the cashier.",
+    setupAction: "Set up the cashier and start the day",
+  },
+};
+
+export function gateMessage(state, lang = "ar") {
+  const M = GATE_MESSAGES[lang === "en" ? "en" : "ar"];
   switch (state?.status) {
     case "needs_setup":
-      return "لم يتم تجهيز الكاشير بعد. جهّزه وابدأ اليوم من صفحة الورديات.";
+      return M.needs_setup;
     case "forbidden":
-      return "ليست لديك صلاحية استخدام الكاشير.";
+      return M.forbidden;
     case "unauthorized":
-      return "انتهت الجلسة. سجّل الدخول من جديد.";
+      return M.unauthorized;
     default:
-      return state?.message || "تعذّر تحميل الكاشير.";
+      return state?.message || M.loadFailed;
   }
 }
 
 /** The step that fixes a blocked till, or null when nothing the user can do here will. */
-export function setupAction(state) {
-  return state?.status === "needs_setup" ? { label: "تجهيز الكاشير وبدء اليوم", to: "/cashier/shifts" } : null;
+export function setupAction(state, lang = "ar") {
+  const M = GATE_MESSAGES[lang === "en" ? "en" : "ar"];
+  return state?.status === "needs_setup" ? { label: M.setupAction, to: "/cashier/shifts" } : null;
 }
 
 const CARD = "animate-fade-up mx-auto mt-16 flex max-w-md flex-col items-center gap-3 rounded-2xl border border-border bg-card p-8 text-center";
 
 export function GateMessage({ state }) {
+  const lang = useOptionalLang();
+  const action = setupAction(state, lang);
   return (
     <div className={CARD}>
       <TriangleAlert className="h-7 w-7 text-amber-600" aria-hidden="true" />
-      <p className="text-sm font-semibold" role="status">{gateMessage(state)}</p>
-      {setupAction(state) ? (
+      <p className="text-sm font-semibold" role="status">{gateMessage(state, lang)}</p>
+      {action ? (
         <Button asChild>
-          <Link to={setupAction(state).to}>{setupAction(state).label}</Link>
+          <Link to={action.to}>{action.label}</Link>
         </Button>
       ) : null}
     </div>
@@ -89,9 +113,10 @@ export function GateMessage({ state }) {
 
 /** Several active tills and none picked yet: ask once, never guess the first one. */
 export function ChooseRegister({ registers, onPick }) {
+  const t = useOptionalT();
   return (
     <div className={CARD}>
-      <p className="text-sm font-semibold" role="status">اختر جهاز الكاشير الذي ستعمل عليه</p>
+      <p className="text-sm font-semibold" role="status">{t("cashier.gate.chooseRegister", "اختر جهاز الكاشير الذي ستعمل عليه")}</p>
       <div className="flex w-full flex-col gap-2">
         {registers.map((r) => (
           <Button key={r.id} variant="outline" onClick={() => onPick(r.id)}>{r.name || r.code}</Button>
@@ -106,6 +131,8 @@ export function ChooseRegister({ registers, onPick }) {
  * sold, returned or exchanged before this, and the figure cannot be skipped or left blank.
  */
 export function StartDay({ register, onStart, pending, error }) {
+  const t = useOptionalT();
+  const lang = useOptionalLang();
   const [value, setValue] = useState("");
   const parsed = parseOpeningBalance(value);
   const showInvalid = value.trim() !== "" && parsed === null;
@@ -117,12 +144,12 @@ export function StartDay({ register, onStart, pending, error }) {
         if (parsed !== null && !pending) onStart(parsed);
       }}
     >
-      <p className="text-base font-bold">بداية اليوم</p>
+      <p className="text-base font-bold">{t("cashier.gate.dayStart", "بداية اليوم")}</p>
       <p className="text-sm text-muted-foreground">
-        {startDayParts(register).lead}
-        <span className="whitespace-nowrap">{startDayParts(register).tail}</span>
+        {startDayParts(register, lang).lead}
+        <span className="whitespace-nowrap">{startDayParts(register, lang).tail}</span>
       </p>
-      <label className="w-full text-start text-sm font-semibold" htmlFor="opening-balance">رصيد الدرج في بداية اليوم</label>
+      <label className="w-full text-start text-sm font-semibold" htmlFor="opening-balance">{t("cashier.gate.drawerBalance", "رصيد الدرج في بداية اليوم")}</label>
       <input
         id="opening-balance"
         className="h-11 w-full rounded-lg border border-border bg-background px-3 text-center text-lg tabular-nums"
@@ -134,27 +161,27 @@ export function StartDay({ register, onStart, pending, error }) {
         onChange={(e) => setValue(e.target.value)}
         aria-invalid={showInvalid}
       />
-      {showInvalid && <p className="text-xs text-destructive" role="alert">أدخل رقماً صحيحاً (مثال: 250 أو 250.50).</p>}
+      {showInvalid && <p className="text-xs text-destructive" role="alert">{t("cashier.gate.invalidAmount", "أدخل رقماً صحيحاً (مثال: 250 أو 250.50).")}</p>}
       {error && <p className="text-xs text-destructive" role="alert">{error}</p>}
       {value.trim() === "" && (
-        <p className="text-xs text-muted-foreground">اكتب رصيد الدرج لتفعيل زر البدء (اكتب 0 لو الدرج فاضي).</p>
+        <p className="text-xs text-muted-foreground">{t("cashier.gate.writeBalance", "اكتب رصيد الدرج لتفعيل زر البدء (اكتب 0 لو الدرج فاضي).")}</p>
       )}
       <Button
         type="submit"
         className={startButtonLook(parsed === null || pending).className}
         disabled={parsed === null || pending}
       >
-        {pending ? "جارٍ البدء…" : "ابدأ اليوم"}
+        {pending ? t("cashier.gate.starting", "جارٍ البدء…") : t("cashier.gate.startDay", "ابدأ اليوم")}
       </Button>
       {/* Reading never needs an open drawer: past sales, returns and exchanges are all
           readable from their logs without starting the day (and without creating data). */}
       <p className="text-xs text-muted-foreground">
-        مش عايز تبيع دلوقتي؟{" "}
-        <Link className="font-semibold text-primary underline" to="/cashier/sales">سجل المبيعات</Link>
+        {t("cashier.gate.notSellingNow", "مش عايز تبيع دلوقتي؟")}{" "}
+        <Link className="font-semibold text-primary underline" to="/cashier/sales">{t("cashier.gate.salesLog", "سجل المبيعات")}</Link>
         {" • "}
-        <Link className="font-semibold text-primary underline" to="/cashier/returns/log">سجل المرتجعات</Link>
+        <Link className="font-semibold text-primary underline" to="/cashier/returns/log">{t("cashier.returns.log.title", "سجل المرتجعات")}</Link>
         {" • "}
-        <Link className="font-semibold text-primary underline" to="/cashier/exchanges/log">سجل الاستبدالات</Link>
+        <Link className="font-semibold text-primary underline" to="/cashier/exchanges/log">{t("cashier.gate.exchangesLog", "سجل الاستبدالات")}</Link>
       </p>
     </form>
   );
@@ -191,10 +218,11 @@ export function gateView(till) {
 }
 
 export default function WorkingSessionGate({ children, allowReadOnly = false }) {
+  const t = useOptionalT();
   const [registerId, setRegisterId] = useState(readPickedRegister);
   const till = useWorkingSession({ registerId });
   if (gateView(till) === "loading") {
-    return <PageSkeleton label="جارٍ قراءة حالة الوردية…" rows={3} testId="working-session-gate-loading" />;
+    return <PageSkeleton label={t("cashier.gate.reading", "جارٍ قراءة حالة الوردية…")} rows={3} testId="working-session-gate-loading" />;
   }
   const state = till.data ?? { status: "error", message: till.error?.message };
   if (state.status === "choose") {
@@ -228,6 +256,8 @@ export default function WorkingSessionGate({ children, allowReadOnly = false }) 
  * until the day starts, and the start-day screen is one tap away.
  */
 export function ReadOnlyBanner({ register }) {
+  const t = useOptionalT();
+  const lang = useOptionalLang();
   return (
     <div
       className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-900"
@@ -235,10 +265,10 @@ export function ReadOnlyBanner({ register }) {
       data-testid="read-only-banner"
     >
       <span className="font-semibold">
-        عرض فقط — لا توجد وردية مفتوحة الآن. تقدر تدوّر على الفواتير القديمة وتتابع المبالغ المعلقة على البطاقات، لكن اعتماد مرتجع أو استبدال جديد — أو تأكيد رد معلّق — يحتاج فتح اليوم.
+        {t("cashier.gate.readOnly", "عرض فقط — لا توجد وردية مفتوحة الآن. تقدر تدوّر على الفواتير القديمة وتتابع المبالغ المعلقة على البطاقات، لكن اعتماد مرتجع أو استبدال جديد — أو تأكيد رد معلّق — يحتاج فتح اليوم.")}
       </span>
       <Button asChild variant="outline" className="h-7 text-[12px]">
-        <Link to="/cashier/shifts">ابدأ اليوم{register ? ` (${tillLabel(register)})` : ""}</Link>
+        <Link to="/cashier/shifts">{t("cashier.gate.startDay", "ابدأ اليوم")}{register ? ` (${tillLabel(register, lang)})` : ""}</Link>
       </Button>
     </div>
   );

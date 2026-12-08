@@ -8,6 +8,7 @@
  * Money is integer cents throughout. After the call, the server's refunded_total is what we show.
  */
 import { fromMinor, toMinor } from "./money";
+import { fmtMoney } from "@/cashier/lib/format";
 
 /** Lines of a sale receipt that can still come back: sold - returned. */
 export function returnableLines(saleDetail) {
@@ -86,17 +87,23 @@ export const estimateRefund = (saleDetail, lines) => fromMinor(estimateRefundMin
  * before the piece is accepted, so a torn shirt is never silently put back on the rail.
  */
 export const CONDITIONS = [
-  { value: "sellable", label: "صالحة للبيع", effect: "ترجع للرف وتتاح للبيع" },
-  { value: "quarantine", label: "تحت الفحص", effect: "تُحتسب في المخزن لكنها غير متاحة للبيع" },
-  { value: "damaged", label: "تالفة", effect: "تُحتسب في المخزن ومعزولة، غير متاحة للبيع" },
-  { value: "writeoff", label: "شطب", effect: "لا ترجع إلى المخزون إطلاقاً" },
-  { value: "supplier", label: "ترجع للمورد", effect: "لا ترجع إلى المخزون" },
+  { value: "sellable", label: "صالحة للبيع", labelEn: "Sellable", effect: "ترجع للرف وتتاح للبيع", effectEn: "Goes back on the shelf and is available for sale" },
+  { value: "quarantine", label: "تحت الفحص", labelEn: "Under inspection", effect: "تُحتسب في المخزن لكنها غير متاحة للبيع", effectEn: "Counted in stock but not available for sale" },
+  { value: "damaged", label: "تالفة", labelEn: "Damaged", effect: "تُحتسب في المخزن ومعزولة، غير متاحة للبيع", effectEn: "Counted in stock and quarantined, not available for sale" },
+  { value: "writeoff", label: "شطب", labelEn: "Write-off", effect: "لا ترجع إلى المخزون إطلاقاً", effectEn: "Never goes back into stock" },
+  { value: "supplier", label: "ترجع للمورد", labelEn: "Return to supplier", effect: "لا ترجع إلى المخزون", effectEn: "Does not go back into stock" },
 ];
 
-export const conditionLabel = (value) => CONDITIONS.find((c) => c.value === value)?.label ?? value;
+export const conditionLabel = (value, lang = "ar") => {
+  const c = CONDITIONS.find((x) => x.value === value);
+  return c ? (lang === "en" ? c.labelEn : c.label) : value;
+};
 
-/** A condition's effect in one line of Arabic, or "" for an unknown value. */
-export const conditionEffect = (value) => CONDITIONS.find((c) => c.value === value)?.effect ?? "";
+/** A condition's effect in one line, or "" for an unknown value. */
+export const conditionEffect = (value, lang = "ar") => {
+  const c = CONDITIONS.find((x) => x.value === value);
+  return c ? (lang === "en" ? c.effectEn : c.effect) : "";
+};
 
 /** Whether a condition puts the piece back on the shelf as sellable stock. */
 export const isSellable = (value) => (value ?? "sellable") === "sellable";
@@ -107,9 +114,10 @@ export function setLineCondition(lines, variantId, condition) {
 }
 
 /** How the picked pieces split across conditions, in the order of CONDITIONS, for the summary line. */
-export function conditionSplit(lines) {
+export function conditionSplit(lines, lang = "ar") {
   return CONDITIONS.map((c) => ({
     ...c,
+    label: conditionLabel(c.value, lang),
     units: lines.filter((l) => l.returnQty > 0 && (l.condition ?? "sellable") === c.value).reduce((n, l) => n + l.returnQty, 0),
   })).filter((c) => c.units > 0);
 }
@@ -153,13 +161,36 @@ export function returnRequest(saleDetail, lines, { restock, reason } = {}) {
 }
 
 const METHOD_LABEL = { cash: "نقدي", card: "بطاقة", transfer: "تحويل", wallet: "محفظة" };
+const METHOD_LABEL_EN = { cash: "Cash", card: "Card", transfer: "Transfer", wallet: "Wallet" };
+const SUMMARY = {
+  ar: {
+    refunded: (a) => `تم رد ${a}`,
+    pending: (a) => `منها ${a} على البطاقة/المحفظة لا تزال تنتظر تأكيد الماكينة`,
+    manual: (a) => `${a} يُرد يدويًا على الماكينة ويُسجَّل رقم المرجع`,
+    recordOnly: "أمين الصندوق لا يسجّل مدفوعات، فالمبلغ مسجّل على الفاتورة فقط",
+    nothingCollected: "الفاتورة الأصلية لم تحصّل هذا المبلغ، فلا يوجد مبلغ يُرد",
+    uncollected: (a) => `منها ${a} لم تُحصَّل أصلًا فلم تُرَد`,
+    cashOut: "النقدي خرج من درج الوردية",
+  },
+  en: {
+    refunded: (a) => `Refunded ${a}`,
+    pending: (a) => `of which ${a} on card/wallet is still waiting for terminal confirmation`,
+    manual: (a) => `${a} is refunded manually on the terminal and the reference number is recorded`,
+    recordOnly: "the cashier does not record payments, so the amount is recorded on the invoice only",
+    nothingCollected: "the original invoice never collected this amount, so there is nothing to refund",
+    uncollected: (a) => `of which ${a} was never collected, so it was not refunded`,
+    cashOut: "cash came out of the shift drawer",
+  },
+};
 
 /**
  * What the server says it did with the money on a return, in the shop's words. The screen prints
  * THIS, never the estimate it computed itself: only the server knows which tenders the original
  * sale collected, how much of each was already refunded, and what it could not give back.
  */
-export function returnSettlementSummary(result) {
+export function returnSettlementSummary(result, lang = "ar") {
+  const S = SUMMARY[lang === "en" ? "en" : "ar"];
+  const methods = lang === "en" ? METHOD_LABEL_EN : METHOD_LABEL;
   const refunded = Number(result?.refunded ?? 0);
   // A card reversal is promised at the counter and proven at the machine. Saying "تم رد" about it
   // before the cashier confirms the reference tells the customer they were paid back when they
@@ -172,45 +203,59 @@ export function returnSettlementSummary(result) {
     (sum, row) => sum + Number(row.amount ?? 0),
     0,
   );
-  const withPending = (text) =>
-    pending > 0
-      ? `${text} — منها ${pending.toFixed(2)} ج.م على البطاقة/المحفظة لا تزال تنتظر تأكيد الماكينة`
-      : text;
-  const withManual = (text) =>
-    manual > 0
-      ? `${text} — ${manual.toFixed(2)} ج.م يُرد يدويًا على الماكينة ويُسجَّل رقم المرجع`
-      : text;
+  const withPending = (text) => (pending > 0 ? `${text} — ${S.pending(fmtMoney(pending))}` : text);
+  const withManual = (text) => (manual > 0 ? `${text} — ${S.manual(fmtMoney(manual))}` : text);
   const uncollected = Number(result?.refund_uncollected ?? 0);
   const byMethod = result?.refund_by_method ?? {};
   const parts = [];
   if (result?.refund_mode === "record_only") {
-    parts.push("أمين الصندوق لا يسجّل مدفوعات، فالمبلغ مسجّل على الفاتورة فقط");
+    parts.push(S.recordOnly);
   } else if (result?.refund_mode === "nothing_collected") {
-    parts.push("الفاتورة الأصلية لم تحصّل هذا المبلغ، فلا يوجد مبلغ يُرد");
+    parts.push(S.nothingCollected);
   } else {
     // ``refunded`` from the server is already the money that actually went back; the pending card
     // slice is reported separately below, so subtracting it here counted it twice and showed zero.
     const confirmed = refunded;
-    parts.push(withPending(withManual(`تم رد ${confirmed.toFixed(2)} ج.م`)));
+    parts.push(withPending(withManual(S.refunded(fmtMoney(confirmed)))));
   }
-  const methods = Object.entries(byMethod)
-    .map(([method, value]) => `${METHOD_LABEL[method] ?? method} ${value}`)
+  const methodParts = Object.entries(byMethod)
+    .map(([method, value]) => `${methods[method] ?? method} ${value}`)
     .join(" · ");
-  if (methods) parts.push(methods);
-  if (uncollected > 0) parts.push(`منها ${uncollected.toFixed(2)} ج.م لم تُحصَّل أصلًا فلم تُرَد`);
-  if (byMethod.cash) parts.push("النقدي خرج من درج الوردية");
+  if (methodParts) parts.push(methodParts);
+  if (uncollected > 0) parts.push(S.uncollected(fmtMoney(uncollected)));
+  if (byMethod.cash) parts.push(S.cashOut);
   return parts.join(" — ");
 }
 
 /** A plain-language reason for the backend's refusals; anything unknown is passed through, never hidden. */
-export function returnErrorMessage(err) {
+const ERRORS = {
+  ar: {
+    differentSession: "هذه الفاتورة بيعت في وردية أخرى. المرتجع يتم على الوردية المفتوحة نفسها التي تم فيها البيع.",
+    sessionClosed: "الوردية مغلقة. افتح الوردية أولًا لتسجيل المرتجع.",
+    alreadyReturned: "تم استرجاع هذه الكمية من قبل. حدّث الفاتورة وراجع المتاح.",
+    shelfQty: "الكمية المطلوب إرجاعها للرف أكبر من الخارج منها فعلًا. أعد المحاولة دون إرجاع إلى المخزون.",
+    methodNotEnabled: "طريقة الدفع الأصلية للفاتورة غير مسموح بالاسترداد عليها في هذا البروفايل.",
+    failed: "تعذّر تنفيذ المرتجع",
+  },
+  en: {
+    differentSession: "This invoice was sold in a different shift. The return is recorded on the same open shift the sale was made in.",
+    sessionClosed: "The shift is closed. Open the shift first to record the return.",
+    alreadyReturned: "This quantity was already returned. Refresh the invoice and check what is available.",
+    shelfQty: "The quantity to put back on the shelf is more than actually left it. Try again without restocking.",
+    methodNotEnabled: "Refunding to the invoice's original payment method is not allowed in this profile.",
+    failed: "Could not process the return",
+  },
+};
+
+export function returnErrorMessage(err, lang = "ar") {
+  const E = ERRORS[lang === "en" ? "en" : "ar"];
   const m = String(err?.message ?? err ?? "");
-  if (/different session/i.test(m)) return "هذه الفاتورة بيعت في وردية أخرى. المرتجع يتم على الوردية المفتوحة نفسها التي تم فيها البيع.";
-  if (/session is closed/i.test(m)) return "الوردية مغلقة. افتح الوردية أولًا لتسجيل المرتجع.";
-  if (/already returned/i.test(m)) return "تم استرجاع هذه الكمية من قبل. حدّث الفاتورة وراجع المتاح.";
-  if (/still out of the shelf/i.test(m)) return "الكمية المطلوب إرجاعها للرف أكبر من الخارج منها فعلًا. أعد المحاولة دون إرجاع إلى المخزون.";
-  if (/refund methods .* not enabled/i.test(m)) return "طريقة الدفع الأصلية للفاتورة غير مسموح بالاسترداد عليها في هذا البروفايل.";
-  return m || "تعذّر تنفيذ المرتجع";
+  if (/different session/i.test(m)) return E.differentSession;
+  if (/session is closed/i.test(m)) return E.sessionClosed;
+  if (/already returned/i.test(m)) return E.alreadyReturned;
+  if (/still out of the shelf/i.test(m)) return E.shelfQty;
+  if (/refund methods .* not enabled/i.test(m)) return E.methodNotEnabled;
+  return m || E.failed;
 }
 
 /** One sold line's charged total in cents from a returnable line (gross minus its own discount). */

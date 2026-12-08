@@ -2,9 +2,14 @@ import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { ClipboardList, RotateCcw } from "lucide-react";
 import { Button } from "@/cashier/components/ui/button";
+import { useOptionalLang, useOptionalT } from "@/lib/i18n";
 
 // رأس شاشة تسجيل المرتجع: رقم العملية والتاريخ والموظف، مع رابط سجل المرتجعات.
-export default function ReturnHeaderBar({ number, employee, title = "تسجيل مرتجع", numberLabel = "رقم المرتجع" }) {
+export default function ReturnHeaderBar({ number, employee, title, numberLabel }) {
+  const t = useOptionalT();
+  const lang = useOptionalLang();
+  title ??= t("cashier.returns.title", "تسجيل مرتجع");
+  numberLabel ??= t("cashier.returns.numberLabel", "رقم المرتجع");
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -12,8 +17,9 @@ export default function ReturnHeaderBar({ number, employee, title = "تسجيل 
     return () => clearInterval(id);
   }, []);
 
-  const dayLabel = now.toLocaleDateString("ar-EG-u-nu-latn", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" });
-  const timeLabel = now.toLocaleTimeString("ar-EG-u-nu-latn", { hour: "2-digit", minute: "2-digit" });
+  const locale = lang === "en" ? "en-GB" : "ar-EG-u-nu-latn";
+  const dayLabel = now.toLocaleDateString(locale, { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" });
+  const timeLabel = now.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
 
   return (
     <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -38,7 +44,7 @@ export default function ReturnHeaderBar({ number, employee, title = "تسجيل 
         <Button asChild variant="outline" size="sm" className="h-8 gap-1.5 text-[12px] text-muted-foreground">
           <Link to="/cashier/returns/log">
             <ClipboardList className="h-3.5 w-3.5" />
-            سجل المرتجعات
+            {t("cashier.returns.logLink", "سجل المرتجعات")}
           </Link>
         </Button>
       </div>

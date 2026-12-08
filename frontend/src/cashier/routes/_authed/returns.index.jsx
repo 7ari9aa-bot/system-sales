@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
+import { useOptionalLang, useOptionalT } from "@/lib/i18n";
 import ReturnHeaderBar from "@/cashier/components/returns/ReturnHeaderBar";
 import ExchangeInvoiceSearch from "@/cashier/components/exchanges/ExchangeInvoiceSearch";
 import ReturnOriginalTable from "@/cashier/components/returns/ReturnOriginalTable";
@@ -21,7 +22,7 @@ import WorkingSessionGate from "@/cashier/components/pos/WorkingSessionGate";
 import { RECEIPT_SEARCH_MIN, useReceiptSearch, useReturnPolicy, useReturnableSales } from "@/cashier/api/usePosSale";
 import { estimateRefund, returnErrorMessage, returnRequest, returnSettlementSummary, returnableLines, sendReturn, setLineCondition, setLineRestock, setQty, tableLine } from "@/cashier/api/returnPlan";
 
-const asInvoice = (d) => ({
+const asInvoice = (d, cashCustomer = "عميل نقدي") => ({
   id: d.receipt.id,
   number: d.receipt.number,
   date: d.receipt.issued_at,
@@ -29,7 +30,7 @@ const asInvoice = (d) => ({
   pieces: (d.lines ?? []).reduce((s, l) => s + Number(l.quantity), 0),
   // The buyer the sale was recorded for; a walk-in sale carries no name, so it reads as a
   // cash customer rather than inventing one.
-  customerName: d.order?.customer_name?.trim() || "عميل نقدي",
+  customerName: d.order?.customer_name?.trim() || cashCustomer,
   customerPhone: "",
   detail: d,
 });
@@ -42,12 +43,15 @@ export default function NewReturnPage() {
 }
 
 function ReturnScreen({ session }) {
+  const t = useOptionalT();
+  const lang = useOptionalLang();
+  const cashCustomer = t("cashier.shared.cashCustomer", "عميل نقدي");
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { user } = useAuth();
   const { invoice: invoiceParam } = Object.fromEntries(useSearchParams()[0]);
   const salesQuery = useReturnableSales(session?.id);
-  const sales = useMemo(() => (salesQuery.data ?? []).map(asInvoice), [salesQuery.data]);
+  const sales = useMemo(() => (salesQuery.data ?? []).map((d) => asInvoice(d, cashCustomer)), [salesQuery.data, cashCustomer]);
 
   const [invoice, setInvoice] = useState(null);
   const [lines, setLines] = useState([]);
@@ -75,7 +79,7 @@ function ReturnScreen({ session }) {
     return () => clearTimeout(t);
   }, [term]);
   const remote = useReceiptSearch(searchTerm);
-  const remoteSales = useMemo(() => (remote.data ?? []).map(asInvoice), [remote.data]);
+  const remoteSales = useMemo(() => (remote.data ?? []).map((d) => asInvoice(d, cashCustomer)), [remote.data, cashCustomer]);
   const local = key ? sales.filter((s) => s.number.toLowerCase().includes(key) || s.detail.lines.some((l) => String(l.sku ?? "").toLowerCase().includes(key))) : sales;
   const seen = new Set(local.map((s) => s.id));
   const matches = [...local, ...(key ? remoteSales.filter((s) => !seen.has(s.id)) : [])].slice(0, 6);
@@ -116,7 +120,7 @@ function ReturnScreen({ session }) {
     setTerm(inv.number);
     setError("");
     intentRef.current = null;
-    toast.success(`تم تحميل الفاتورة ${inv.number}`);
+    toast.success(t("cashier.returns.loadedInvoice", { number: inv.number, _fallback: "تم تحميل الفاتورة {number}" }));
   }
   function resetDraft() {
     setInvoice(null);
@@ -129,14 +133,14 @@ function ReturnScreen({ session }) {
   }
   function submitSearch() {
     const clean = term.trim().toLowerCase();
-    if (!clean) return setError("اكتب رقم الفاتورة أو كود الصنف أولًا");
+    if (!clean) return setError(t("cashier.returns.writeInvoiceOrCode", "اكتب رقم الفاتورة أو كود الصنف أولًا"));
     const exact = [...sales, ...remoteSales].find((s) => s.number.toLowerCase() === clean);
     if (exact) return selectInvoice(exact);
     if (matches.length === 1) return selectInvoice(matches[0]);
-    if (matches.length) return setError("أكثر من فاتورة مطابقة. اختر من القائمة");
-    if (clean.length < RECEIPT_SEARCH_MIN) return setError(`اكتب ${RECEIPT_SEARCH_MIN} أحرف على الأقل من رقم الفاتورة`);
-    if (remote.isFetching || searchTerm.trim().toLowerCase() !== clean) return setError("جارٍ البحث… أعد المحاولة بعد لحظة");
-    setError("لا توجد فاتورة بيع بهذا الرقم");
+    if (matches.length) return setError(t("cashier.returns.multipleMatches", "أكثر من فاتورة مطابقة. اختر من القائمة"));
+    if (clean.length < RECEIPT_SEARCH_MIN) return setError(t("cashier.returns.minChars", { n: RECEIPT_SEARCH_MIN, _fallback: "اكتب {n} أحرف على الأقل من رقم الفاتورة" }));
+    if (remote.isFetching || searchTerm.trim().toLowerCase() !== clean) return setError(t("cashier.returns.searchingRetry", "جارٍ البحث… أعد المحاولة بعد لحظة"));
+    setError(t("cashier.returns.noSaleInvoice", "لا توجد فاتورة بيع بهذا الرقم"));
   }
   const start = (k) => setLines((p) => setQty(p, k, 1));
   const cancelLine = (k) => setLines((p) => setQty(p, k, 0));
@@ -152,15 +156,15 @@ function ReturnScreen({ session }) {
       const req = request ?? returnRequest(invoice.detail, lines, { restock: restockChoice ?? undefined, reason });
       intentRef.current ??= newIntent();
       const res = await sendReturn(() => posApi.returnSale(session.id, req, intentRef.current));
-      toast.success(`تم تسجيل المرتجع ${res.receipt_number}. ${returnSettlementSummary(res)}`, { duration: 12000 });
+      toast.success(t("cashier.returns.recorded", { number: res.receipt_number, summary: returnSettlementSummary(res, lang), _fallback: "تم تسجيل المرتجع {number}. {summary}" }), { duration: 12000 });
       // Merge, never replace: an older card reversal may still be waiting for its terminal.
       setPendingRefunds((prev) => mergePendingRefunds(prev, res?.awaiting_confirmation));
       intentRef.current = null;
       await Promise.all([qc.invalidateQueries({ queryKey: ["cashier"] })]);
       resetDraft();
     } catch (e) {
-      setError(returnErrorMessage(e));
-      toast.error(returnErrorMessage(e));
+      setError(returnErrorMessage(e, lang));
+      toast.error(returnErrorMessage(e, lang));
     } finally {
       setBusy(false);
     }
@@ -171,10 +175,10 @@ function ReturnScreen({ session }) {
   useEffect(() => {
     if (!invoiceParam || invoice || salesQuery.isLoading || paramSearch.isLoading) return;
     const wanted = invoiceParam.toLowerCase();
-    const pool = [...sales, ...(paramSearch.data ?? []).map(asInvoice)];
+    const pool = [...sales, ...(paramSearch.data ?? []).map((d) => asInvoice(d, cashCustomer))];
     const found = pool.find((s) => s.number.toLowerCase() === wanted);
     if (found) selectInvoice(found);
-    else setError(`لم نجد فاتورة بيع بالرقم ${invoiceParam}`);
+    else setError(t("cashier.returns.notFoundNumber", { number: invoiceParam, _fallback: "لم نجد فاتورة بيع بالرقم {number}" }));
      
   }, [invoiceParam, sales, paramSearch.data, paramSearch.isLoading, salesQuery.isLoading]);
 
@@ -228,7 +232,7 @@ function ReturnScreen({ session }) {
         onPick={selectInvoice}
         onClear={resetDraft}
       />
-      {salesQuery.isError ? <p role="alert" className="text-xs font-semibold text-rose-600">تعذّر تحميل الفواتير</p> : null}
+      {salesQuery.isError ? <p role="alert" className="text-xs font-semibold text-rose-600">{t("cashier.returns.loadInvoicesFailed", "تعذّر تحميل الفواتير")}</p> : null}
       {/* Side by side at 2xl the single row sizes to the tables (6 rows each) instead of
           stretching them to the page height; stacked below that, the two rows split the
           available height equally. Either way the page itself never scrolls. */}
@@ -246,8 +250,8 @@ function ReturnScreen({ session }) {
         {!session ? (
           <p role="status" className="mb-2 text-center text-xs font-semibold text-amber-700">
             {hasDraft
-              ? "لاعتماد هذا المرتجع افتح اليوم أولاً — الرد بيخرج من درج الوردية المفتوحة."
-              : "لإنشاء مرتجع جديد افتح اليوم أولاً — تقدر تبحث في الفواتير القديمة من غير وردية."}
+              ? t("cashier.returns.openDayApprove", "لاعتماد هذا المرتجع افتح اليوم أولاً — الرد بيخرج من درج الوردية المفتوحة.")
+              : t("cashier.returns.openDayCreate", "لإنشاء مرتجع جديد افتح اليوم أولاً — تقدر تبحث في الفواتير القديمة من غير وردية.")}
           </p>
         ) : null}
         <ReturnActionsBar canComplete={canComplete} hasDraft={hasDraft} onComplete={() => confirmReturn()} onCancel={() => setCancelOpen(true)} />
@@ -255,10 +259,10 @@ function ReturnScreen({ session }) {
       <ConfirmDialog
         open={cancelOpen}
         onOpenChange={setCancelOpen}
-        title="إلغاء عملية المرتجع"
-        description="سيتم حذف الفاتورة المختارة والأصناف المحددة في هذه العملية، دون أي تأثير على المخزون أو تسجيل مرتجع."
-        confirmLabel="إلغاء العملية"
-        onConfirm={() => { resetDraft(); toast.info("تم إلغاء عملية المرتجع"); }}
+        title={t("cashier.returns.cancelTitle", "إلغاء عملية المرتجع")}
+        description={t("cashier.returns.cancelBody", "سيتم حذف الفاتورة المختارة والأصناف المحددة في هذه العملية، دون أي تأثير على المخزون أو تسجيل مرتجع.")}
+        confirmLabel={t("cashier.returns.cancelOp", "إلغاء العملية")}
+        onConfirm={() => { resetDraft(); toast.info(t("cashier.returns.cancelledToast", "تم إلغاء عملية المرتجع")); }}
       />
     </div>
   );

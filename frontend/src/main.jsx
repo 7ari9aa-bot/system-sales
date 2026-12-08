@@ -27,6 +27,17 @@ window.addEventListener('unhandledrejection', (e) => {
 // يبعت للأونر كل فشل الحارس بيلتقطه (كان بيضيع في الإنتاج لأن الشارة DEV بس).
 startErrorTelemetry()
 
+// Boot-shell service worker (live-review round 3): serves the cached
+// shell instantly for app navigations so a repeat hard refresh paints
+// instead of white-waiting on HTML revalidation; refreshes the shell
+// in the background. Production only — a dev SW would cache the shell
+// across HMR sessions. See public/sw.js for the narrow scope.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
+
 // First render waits for the ACTIVE language dictionary only (the other
 // language is a lazy chunk that downloads on switch). index.html preloads
 // that chunk in parallel with the entry bundle, so this await is normally

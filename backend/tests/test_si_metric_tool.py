@@ -112,13 +112,13 @@ async def _orders(db, tenant_id, *, n, days_ago, total, tag):
 
 async def test_value_mode_matches_the_old_get_metric(db, tenant_ctx):
     await _orders(db, tenant_ctx.tenant_id, n=4, days_ago=3, total="50.00", tag="a")
-    # a metric outside the core sales three is exactly the old read, nothing added
+    # a metric outside the core sales bundle is exactly the old read, nothing added
     new = await T._si_metric(
-        db, tenant_ctx.tenant_id, mode="value", metric_name="refund_amount", days=30
+        db, tenant_ctx.tenant_id, mode="value", metric_name="discount_amount", days=30
     )
-    old = await T._si_get_metric(db, tenant_ctx.tenant_id, metric_name="refund_amount", days=30)
+    old = await T._si_get_metric(db, tenant_ctx.tenant_id, metric_name="discount_amount", days=30)
     assert _same(new, old)
-    # a core one is the old read PLUS its two siblings, and its own facts are unchanged inside
+    # a core one is the old read PLUS its siblings, and its own facts are unchanged inside
     core = await T._si_metric(
         db, tenant_ctx.tenant_id, mode="value", metric_name="orders_placed", days=30
     )

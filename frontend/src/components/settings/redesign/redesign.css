@@ -238,7 +238,7 @@
    controls scrollable clear of the idle circle (bottom-24 right-6, docked in the 96px right gutter) and the
    sticky save bar; at wide widths the centred 1180px column already
    leaves the circle's corner clear. A dragged position is the owner's. */
-.rs-settings-main { padding-bottom: 128px; }
+.rs-settings-main { padding-bottom: 144px; }
 
 /* ===== Page skeleton (transition shape = dense-row shape) ===== */
 .rs-skeleton {
@@ -370,9 +370,10 @@
 .rs-sidebar-label { margin: 12px 8px 4px; }
 .rs-avatar { width: 36px; height: 36px; font-size: 15px; }
 .rs-sidebar-profile { padding: 6px 8px; }
-@media (min-width: 1280px) {
+@media (min-width: 1024px) {
   /* Voice-circle safe gutter: PHYSICAL right, both languages
-     (live-review round 2). The idle circle docks at the physical right
+     (live-review rounds 2-3; round 3 lowered the gate from 1280px —
+     a narrower window or browser zoom left the circle over content). The idle circle docks at the physical right
      (SAFE_GUTTER=96 in FloatingVoiceCall.jsx). The old
      padding-inline-start put this gutter on the right in Arabic but on
      the LEFT in English, so the English staff table's right edge
