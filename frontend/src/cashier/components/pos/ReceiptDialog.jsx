@@ -108,9 +108,9 @@ export function ReceiptPaper({ receipt, accountName = "" }) {
             <tr key={`${it.code}-${i}`} className="border-b border-dotted border-black/20">
               <td className="py-1">
                 <span className="block">{it.name}</span>
-                {(it.color || it.size) && (
+                {(it.color || it.size || Object.keys(it.extra ?? {}).length > 0) && (
                   <span className="block text-[10px] text-black/60">
-                    {[it.color, it.size].filter(Boolean).join(" / ")}
+                    {[it.color, it.size, ...Object.values(it.extra ?? {})].filter(Boolean).join(" / ")}
                   </span>
                 )}
               </td>
@@ -140,10 +140,22 @@ export function ReceiptPaper({ receipt, accountName = "" }) {
             <span className="num">{receipt.invoiceDiscount.toFixed(2)}</span>
           </div>
         )}
+        {shop?.showTaxDetail && receipt.taxTotal > 0 && (
+          <div className="flex justify-between">
+            <span>الضريبة</span>
+            <span className="num">{receipt.taxTotal.toFixed(2)}</span>
+          </div>
+        )}
         <div className="flex justify-between border-t border-black/40 pt-1 font-bold">
           <span>الإجمالي النهائي</span>
           <span className="num">{receipt.total.toFixed(2)} {sign}</span>
         </div>
+        {shop?.showTaxDetail && receipt.taxIncluded > 0 && (
+          <div className="flex justify-between text-[11px] text-black/70">
+            <span>منها ضريبة قيمة مضافة</span>
+            <span className="num">{receipt.taxIncluded.toFixed(2)}</span>
+          </div>
+        )}
         {receipt.hasPayment !== false && (
           <div className="flex justify-between">
             <span>المدفوع ({receipt.paymentLabel})</span>

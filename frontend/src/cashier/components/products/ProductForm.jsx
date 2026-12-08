@@ -234,8 +234,12 @@ export default function ProductForm({
         sku: v.sku,
         barcode: v.barcode,
         sellPrice: v.sellPrice,
+        third: v.third ?? "",
+        thirdAxis: v.thirdAxis ?? "",
         reorderLevel: v.reorderLevel ?? "0",
-        stock: 0,
+        // الرصيد الحقيقي من الخادم، مش صفر: التعديل كان بيفتح على
+        // «عدد القطع 0» والمنتج عنده رصيد في المخزون (finding 5).
+        stock: Number(v.stock ?? 0) || 0,
       }))
     : [];
 
@@ -257,6 +261,7 @@ export default function ProductForm({
         brandId: product?.brandId ?? seed?.brandId ?? "",
         sellPrice: product?.sellPrice ?? "",
         unitCost: product?.unitCost ?? "",
+        costLocked: Boolean(product?.costLocked),
         totalQuantity: initialQty,
         threshold: product?.threshold ?? seed?.threshold ?? (product?.variants?.find((v) => v.reorderLevel != null)?.reorderLevel != null ? String(product.variants.find((v) => v.reorderLevel != null).reorderLevel) : ""),
         colors: product?.colors ?? [],
@@ -888,6 +893,7 @@ export default function ProductForm({
     name: cur.name,
     sellPrice: cur.sellPrice,
     unitCost: cur.unitCost,
+    costLocked: Boolean(cur.costLocked),
     totalQuantity: cur.totalQuantity,
     threshold: cur.threshold,
   };

@@ -23,7 +23,7 @@ export default function MovementFilters({ term, onTerm, type, onType, from, onFr
           <Label className={FIELD_LABEL}>بحث بالمنتج أو المستند</Label>
           <div className="relative">
             <Search className="pointer-events-none absolute right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#7A766C]" />
-            <Input value={term} onChange={(e) => onTerm(e.target.value)} placeholder="INV-2026-0064، SKU-0003" className={`${FIELD} ps-6`} />
+            <Input value={term} onChange={(e) => onTerm(e.target.value)} placeholder="رقم المستند أو كود الصنف" className={`${FIELD} ps-6`} />
           </div>
         </div>
 
@@ -46,12 +46,12 @@ export default function MovementFilters({ term, onTerm, type, onType, from, onFr
 
         <div>
           <Label className={FIELD_LABEL}>من تاريخ</Label>
-          <Input type="date" value={from} onChange={(e) => onFrom(e.target.value)} className={FIELD} />
+          <Input type="date" lang="ar-EG" value={from} onChange={(e) => onFrom(e.target.value)} className={FIELD} />
         </div>
 
         <div>
           <Label className={FIELD_LABEL}>إلى تاريخ</Label>
-          <Input type="date" value={to} onChange={(e) => onTo(e.target.value)} className={FIELD} />
+          <Input type="date" lang="ar-EG" value={to} onChange={(e) => onTo(e.target.value)} className={FIELD} />
         </div>
       </div>
     </FilterPanel>

@@ -52,6 +52,20 @@ export function fmtNumber(value, digits = 2) {
   return groupedNumber(n, digits);
 }
 
+/** Arabic number agreement for a counted noun: 0 and 1 and 2 have their own
+ *  phrases, 3-10 take the plural, 11+ the singular accusative — «0موردًا»
+ *  (UX pass part 2, finding 15) was both the wrong form and, in RTL flow, a
+ *  space that collapsed. forms: { zero, one, two, few, many } where few/many
+ *  are the noun alone and the number is written before it with a real space. */
+export function arabicCount(n, forms) {
+  const count = Number(n) || 0;
+  if (count === 0) return forms.zero;
+  if (count === 1) return forms.one;
+  if (count === 2) return forms.two;
+  if (count >= 3 && count <= 10) return `${fmtInt(count)} ${forms.few}`;
+  return `${fmtInt(count)} ${forms.many}`;
+}
+
 export function fmtInt(value) {
   const n = Number(value) || 0;
   const text = n.toLocaleString("en-US");

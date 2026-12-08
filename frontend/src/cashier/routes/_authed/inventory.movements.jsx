@@ -25,7 +25,7 @@ const EXPORT_COLUMNS = [
   { header: "المنتج", key: "productName" },
   { header: "اللون", key: "color" },
   { header: "المقاس", key: "size" },
-  { header: "SKU", key: "sku" },
+  { header: "كود الصنف (SKU)", key: "sku" },
   { header: "نوع الحركة", value: (m) => MOVEMENT_TYPES[m.reason]?.label ?? m.label },
   { header: "داخل", key: "qtyIn" },
   { header: "خارج", key: "qtyOut" },

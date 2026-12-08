@@ -119,10 +119,48 @@ export function setDateLocale(locale) {
 // Intl's currency style joins code and amount with a non-breaking space
 // ("EGP\u00A00"); a plain space is emitted instead, so the amount reads
 // as "EGP 0" wherever the text is copied, searched or flattened.
+/** The sign an Arabic screen writes beside an amount, per currency code.
+ *  Intl in en-GB writes the ISO code ("EGP 0", "US$0.00") — raw English on an
+ *  Arabic dashboard (UX pass part 2, finding 13). The cashier already writes
+ *  "110.00 ج.م"; the dashboard now writes the same. Unknown codes fall back
+ *  to the code itself rather than inventing a sign. */
+export const ARABIC_CURRENCY_LABELS = Object.freeze({
+  EGP: "ج.م",
+  SAR: "ر.س",
+  AED: "د.إ",
+  KWD: "د.ك",
+  QAR: "ر.ق",
+  JOD: "د.أ",
+  MAD: "د.م.",
+  USD: "دولار",
+});
+
+function uiIsArabic() {
+  if (typeof document !== "undefined") {
+    const root = document.documentElement;
+    const lang =
+      (typeof root?.getAttribute === "function" ? root.getAttribute("data-lang") : "") ||
+      root?.lang ||
+      "";
+    if (lang) return lang.startsWith("ar");
+  }
+  return activeDateLocale.startsWith("ar");
+}
+
 export function formatCurrency(n, compact = false, currency = activeCurrency) {
   const opts = compact
     ? { notation: "compact", maximumFractionDigits: 1 }
     : { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 };
+  if (uiIsArabic()) {
+    const label = ARABIC_CURRENCY_LABELS[String(currency).toUpperCase()] || currency;
+    // USD spend is fractional cents the owner is billed for: keep two places
+    // even at zero ("0.00 دولار"), like the US$0.00 it replaces.
+    const amountOpts =
+      String(currency).toUpperCase() === "USD" && !compact
+        ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
+        : opts;
+    return `${new Intl.NumberFormat("en-US", amountOpts).format(n)} ${label}`;
+  }
   try {
     const formatted = new Intl.NumberFormat(activeLocale, {
       style: "currency",
@@ -153,6 +191,27 @@ export function formatNumber(n) {
   return new Intl.NumberFormat(activeLocale).format(n);
 }
 
+/**
+ * A plain count (orders, customers, tokens) in Latin digits with grouping.
+ * `n.toLocaleString()` with no locale follows the BROWSER: an Arabic browser
+ * renders Arabic-Indic digits (٢٠٢٦), which inside the LTR shell's plaintext
+ * text runs read reversed (٦٢٠٢) — UX pass Part 2, finding 14. The rest of
+ * the app already pins Latin digits (ar-EG-u-nu-latn dates, cashier fmtInt);
+ * counts follow the same rule here, in the one shared place.
+ */
+export function formatCount(n) {
+  return new Intl.NumberFormat("en-US").format(Number(n) || 0);
+}
+
+/**
+ * A percent as one bidi-isolated LTR token ("35%"): written bare inside
+ * Arabic text, the % and digits reorder and read "%35". The isolate
+ * (LRI…PDI) is the same treatment the pricing fix gave market prices.
+ */
+export function formatPercent(n) {
+  return `\u2066${Number(n) || 0}%\u2069`;
+}
+
 // Dates follow the UI language, not the country profile: every country
 // profile pins dateLocale to en-GB, so an Arabic UI got "6 Dec 2026".
 // The provider keeps data-lang on <html>; without a document (tests,
@@ -160,9 +219,10 @@ export function formatNumber(n) {
 // via setDateLocale / setRegionalConfig — is the fallback.
 function uiDateLocale() {
   if (typeof document !== "undefined") {
+    const root = document.documentElement;
     const lang =
-      document.documentElement.getAttribute("data-lang") ||
-      document.documentElement.lang ||
+      (typeof root?.getAttribute === "function" ? root.getAttribute("data-lang") : "") ||
+      root?.lang ||
       "";
     if (lang.startsWith("ar")) return "ar-EG-u-nu-latn";
     if (lang) return activeLocale;

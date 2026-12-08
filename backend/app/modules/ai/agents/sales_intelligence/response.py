@@ -571,17 +571,102 @@ def fallback_if_the_model_fails(reason: str | None) -> str | None:
     return FALLBACK_IF_THE_MODEL_FAILS.get(reason) if reason else None
 
 
-def failure_floor(reason: str | None, findings: list[Finding]) -> str:
+#: The metrics the floor can state on its own, in the owner's words. A closed
+#: table on purpose: a fact whose metric is not here is not rendered, so an
+#: internal name can never reach the owner through the floor.
+_FACT_WORDS: dict[str, str] = {
+    "pos_sales_total": "مبيعات الكاشير",
+    "pos_returns_total": "مرتجعات الكاشير",
+    "pos_net_sales": "صافي مبيعات الكاشير",
+    "pos_invoice_count": "عدد فواتير الكاشير",
+    "pos_return_rate_pct": "نسبة المرتجعات من مبيعات الكاشير",
+    "refund_rate_pct": "نسبة المرتجعات",
+    "delivered_revenue": "المبيعات المسلَّمة",
+    "collected_revenue": "الفلوس المتحصّلة",
+    "net_revenue": "صافي المبيعات",
+    "refund_amount": "المرتجعات",
+    "orders_placed": "عدد الأوردرات",
+    "stock_total_on_hand": "إجمالي المخزون",
+    "stock_total_available": "المخزون المتاح",
+    "stock_available": "المخزون المتاح",
+    "stock_low_variants": "أصناف قربت تخلص",
+    "stock_out_variants": "أصناف خلصت",
+}
+
+_CURRENCY_WORDS = {"EGP": "ج.م", "SAR": "ر.س", "USD": "دولار", "AED": "درهم", "KWD": "دينار"}
+
+
+def _fact_value_text(value: object) -> str | None:
+    try:
+        number = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return None
+    text = format(number.normalize(), "f") if number == number.to_integral_value() else str(number)
+    return text
+
+
+def measured_facts_text(facts: list[dict] | None, *, currency: str | None = None) -> str:
+    """The measured facts as plain Arabic lines, or "" when none can be stated.
+
+    Only metrics with an owner word above render, each once per (metric,
+    named item): the floor states what the tools proved and nothing else.
+    """
+    lines: list[str] = []
+    seen: set[tuple[str, str]] = set()
+    for fact in facts or []:
+        if not isinstance(fact, dict):
+            continue
+        metric = str(fact.get("metric") or "")
+        word = _FACT_WORDS.get(metric)
+        if word is None:
+            continue
+        filters = fact.get("filters") or {}
+        title = str(filters.get("title") or "").strip() if isinstance(filters, dict) else ""
+        if (metric, title) in seen:
+            continue
+        value = _fact_value_text(fact.get("value"))
+        if value is None:
+            continue
+        seen.add((metric, title))
+        unit = str(fact.get("unit") or "")
+        if unit == "money":
+            suffix = " " + _CURRENCY_WORDS.get((currency or "EGP").upper(), (currency or "EGP"))
+        elif unit == "pct":
+            suffix = "٪"
+        elif metric.startswith("stock_") and unit == "count":
+            suffix = " قطعة"
+        else:
+            suffix = ""
+        subject = f" ({title})" if title else ""
+        lines.append(f"- {word}{subject}: {value}{suffix}")
+        if len(lines) >= 8:
+            break
+    if not lines:
+        return ""
+    return "واللي قدرنا نقيسه من بياناتك دلوقتي:\n" + "\n".join(lines)
+
+
+def failure_floor(
+    reason: str | None,
+    findings: list[Finding],
+    *,
+    facts: list[dict] | None = None,
+    currency: str | None = None,
+) -> str:
     """The floor when the model could not answer: the real cause, then any numbers we did prove.
 
     A deterministic findings summary on its own reads like an answer, and the "no clear result,
     we need a longer period" line blames the shop's data for a fault on our side. So the cause
-    is named first, and computed findings follow only when there are any.
+    is named first, and computed findings follow only when there are any. When there are no
+    findings but the tools DID measure facts (a till net, a named item's stock), those facts
+    follow instead: live 2026-12-08 the evidence cards showed the numbers while the answer
+    text gave the owner neither of them.
     """
     cause = fallback_if_the_model_fails(reason) or FALLBACK_IF_THE_MODEL_FAILS["model_failed"]
-    if not findings:
-        return cause
-    return cause + "\n\n" + safe_response(findings, {})
+    if findings:
+        return cause + "\n\n" + safe_response(findings, {})
+    measured = measured_facts_text(facts, currency=currency)
+    return cause + ("\n\n" + measured if measured else "")
 
 
 def safe_response(findings: list[Finding], store_facts: dict[str, str]) -> str:

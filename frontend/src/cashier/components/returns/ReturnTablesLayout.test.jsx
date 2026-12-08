@@ -27,15 +27,15 @@ const footerSpan = (html) => {
   return spans.reduce((s, v) => s + v, 0) + (cells - spans.length);
 };
 
-// The returns page shows both tables at the same size: a fixed 10-row viewport with the totals
+// The returns page shows both tables at the same size: a fixed 6-row viewport with the totals
 // row pinned to the bottom, so extra rows scroll under it instead of pushing it away.
-describe("return tables share one 10-row layout", () => {
-  it("the original table shows exactly 10 rows when empty", () => {
+describe("return tables share one 6-row layout", () => {
+  it("the original table shows exactly the shared row count when empty", () => {
     const h = wrap(<ReturnOriginalTable invoice={null} lines={[]} totals={totals} onStart={() => {}} onQty={() => {}} onQtyStep={() => {}} onCancel={() => {}} onRestock={() => {}} />);
     expect(rowCount(h)).toBe(RETURNS_VISIBLE_ROWS);
   });
 
-  it("the items table shows exactly 10 rows when empty", () => {
+  it("the items table shows exactly the shared row count when empty", () => {
     const h = wrap(<ReturnItemsTable lines={[]} totals={totals} onQty={() => {}} onQtyStep={() => {}} onRemove={() => {}} />);
     expect(rowCount(h)).toBe(RETURNS_VISIBLE_ROWS);
   });
@@ -83,25 +83,36 @@ describe("return tables share one 10-row layout", () => {
     }
   });
 
-  it("both tables leave the name column a readable remainder at side-by-side width", () => {
-    // The columns are fixed widths plus percentages of the table; if they add up past the
-    // table, the name column is squeezed to nothing ("تي…") and the stepper cells spill over
-    // the neighbouring table. At 664px — two tables side by side in a 1600px window — the
-    // name must still have room for a short product name.
-    const cols = (h) => [...h.matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
+  it("both tables keep a readable name column at their min-width", () => {
+    // Fixed-pixel columns plus a table min-width: at any narrower container the
+    // table scrolls sideways, so the name column is its full 180px instead of
+    // the squeezed remainder that read «اسم الم…» (finding 12).
     for (const h of [
       wrap(<ReturnOriginalTable invoice={invoice} lines={[line]} totals={totals} onStart={() => {}} onQty={() => {}} onQtyStep={() => {}} onCancel={() => {}} onRestock={() => {}} />),
       wrap(<ReturnItemsTable lines={[line]} totals={totals} onQty={() => {}} onQtyStep={() => {}} onRemove={() => {}} />),
     ]) {
-      let fixed = 0;
-      let pct = 0;
-      for (const c of cols(h)) {
-        const px = c.match(/w-\[(\d+)px\]/);
-        const pc = c.match(/w-\[(\d+)%\]/);
-        if (px) fixed += Number(px[1]);
-        if (pc) pct += Number(pc[1]);
-      }
-      expect(664 - fixed - (664 * pct) / 100).toBeGreaterThan(50);
+      const minW = Number(h.match(/min-w-\[(\d+)px\]/)[1]);
+      const cols = [...h.matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
+      const fixed = cols.reduce((sum, c) => sum + Number(c.match(/w-\[(\d+)px\]/)?.[1] ?? 0), 0);
+      expect(fixed).toBeLessThanOrEqual(minW);
+      expect(cols[2]).toBe("w-[180px]");
+    }
+  });
+
+  it("never scaffolds a huge empty grid: at most 6 filler rows (finding 12)", () => {
+    expect(RETURNS_VISIBLE_ROWS).toBeLessThanOrEqual(6);
+  });
+
+  it("gives the name and size columns room and scrolls sideways instead of truncating headers", () => {
+    for (const h of [
+      wrap(<ReturnOriginalTable invoice={invoice} lines={[line]} totals={totals} onStart={() => {}} onQty={() => {}} onQtyStep={() => {}} onCancel={() => {}} onRestock={() => {}} />),
+      wrap(<ReturnItemsTable lines={[line]} totals={totals} onQty={() => {}} onQtyStep={() => {}} onRemove={() => {}} />),
+    ]) {
+      const cols = [...h.matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
+      const px = (c) => Number(c.match(/w-\[(\d+)px\]/)?.[1] ?? 0);
+      expect(px(cols[2])).toBeGreaterThanOrEqual(160); // اسم المنتج, not «اسم الم…»
+      expect(px(cols[3])).toBeGreaterThanOrEqual(60); // المقاس, not «المقا…»
+      expect(h).toMatch(/min-w-\[\d+px\]/); // narrow screens scroll, never squeeze
     }
   });
 
@@ -139,7 +150,7 @@ describe("the settlement summary box is compact", () => {
   });
 });
 
-describe("the returns page uses the shared 10-row layout, not a viewport fill", () => {
+describe("the returns page uses the shared row layout, not a viewport fill", () => {
   it("the page passes the shared row count and no longer measures the viewport", () => {
     const src = readFileSync(new URL("../../routes/_authed/returns.index.jsx", import.meta.url), "utf8");
     expect(src).toContain("RETURNS_VISIBLE_ROWS");

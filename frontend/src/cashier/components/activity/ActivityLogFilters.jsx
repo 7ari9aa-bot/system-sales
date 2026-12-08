@@ -65,11 +65,11 @@ export default function ActivityLogFilters({ term, onTerm, type, onType, employe
         <div className="grid grid-cols-2 gap-3">
           <div>
             <Label className={FIELD_LABEL}>من تاريخ</Label>
-            <Input type="date" value={from} max={to || undefined} onChange={(e) => onFrom(e.target.value)} className={FIELD} />
+            <Input type="date" lang="ar-EG" value={from} max={to || undefined} onChange={(e) => onFrom(e.target.value)} className={FIELD} />
           </div>
           <div>
             <Label className={FIELD_LABEL}>إلى تاريخ</Label>
-            <Input type="date" value={to} min={from || undefined} onChange={(e) => onTo(e.target.value)} className={FIELD} />
+            <Input type="date" lang="ar-EG" value={to} min={from || undefined} onChange={(e) => onTo(e.target.value)} className={FIELD} />
           </div>
         </div>
       </div>

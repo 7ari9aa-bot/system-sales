@@ -105,6 +105,14 @@ _NEEDS_THE_MODEL: tuple[str, ...] = (
     "breakdown",
     "by ",
     "split",
+    # a stock ask is a second subject the metric read cannot answer:
+    # «مخزون القميص كام ومبيعات النهاردة كام؟» routed to sales alone drops it
+    "مخزون",
+    "المخزون",
+    "فاضل",
+    "متبقي",
+    "stock",
+    "inventory",
     # named things the router cannot resolve
     "صنف",
     "منتج",
@@ -341,6 +349,17 @@ _NET_NEEDS_THE_MODEL: tuple[str, ...] = (
     "by ",
     "مخزون",
     "stock",
+    # «فاضل منه كام قطعة؟» is a stock ask with no «مخزون» in it. Routing the
+    # compound question to the till read alone makes the answer round
+    # tools=None, so the stock half can never be read (live 2026-12-08:
+    # neither the 4 pieces nor the net 0 was answered).
+    "فاضل",
+    "متبقي",
+    "الكمية",
+    "كام قطعة",
+    "inventory",
+    "remaining",
+    "left in stock",
     "مصروف",
     "expense",
     "عميل",

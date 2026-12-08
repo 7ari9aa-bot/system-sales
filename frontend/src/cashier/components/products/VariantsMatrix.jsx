@@ -255,7 +255,7 @@ export function VariantsMatrixBody({
               <div className="space-y-1">
                 <span className="text-[11px] font-semibold text-muted-foreground">رصيد افتتاحي</span>
                 {isSaved(row) ? (
-                  <p className="flex h-8 items-center text-xs text-muted-foreground" title="الرصيد يتغيّر من الجرد أو حركات المخزون">من الجرد</p>
+                  <p className="flex h-8 items-center text-xs text-muted-foreground" title="الرصيد الحالي؛ يتغيّر من الجرد أو حركات المخزون">{Number(row.stock ?? 0) || 0} قطعة (من الجرد)</p>
                 ) : (
                   <Input
                     type="number"
@@ -283,7 +283,7 @@ export function VariantsMatrixBody({
               <th className="px-3 py-2 text-start font-semibold">كود الصنف</th>
               <th className="px-3 py-2 text-start font-semibold">الباركود</th>
               <th className="px-3 py-2 text-start font-semibold">سعر البيع</th>
-              <th className="px-3 py-2 text-center font-semibold">رصيد افتتاحي</th>
+              <th className="px-3 py-2 text-center font-semibold">الرصيد</th>
               <th className="px-3 py-2 text-center font-semibold">حد التنبيه</th>
               {onRemoveRow && <th className="px-2 py-2 text-center font-semibold w-10">إجراء</th>}
             </tr>
@@ -317,7 +317,7 @@ export function VariantsMatrixBody({
                 </td>
                 <td className="px-3 py-2 text-center">
                   {isSaved(row) ? (
-                    <span className="text-xs text-muted-foreground" title="الرصيد يتغيّر من الجرد أو حركات المخزون">من الجرد</span>
+                    <span className="text-xs text-muted-foreground" title="الرصيد الحالي؛ يتغيّر من الجرد أو حركات المخزون">{Number(row.stock ?? 0) || 0} قطعة</span>
                   ) : (
                     <Input
                       type="number"

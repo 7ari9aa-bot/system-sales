@@ -21,7 +21,9 @@ import {
   loadRedesignPageModule,
   SETTINGS_REDESIGN_REDIRECTS,
   REDESIGN_ROUTES,
+  REDESIGN_PAGE_MODULES,
 } from "./settingsRedesignRoutes";
+import SettingsRedesignPlaceholder from "./SettingsRedesignPlaceholder";
 
 const Stub = (text) => () => React.createElement("div", null, text);
 const stubPages = {
@@ -133,9 +135,35 @@ describe("einvoice receipts queue stays alive, unlisted", () => {
   });
 });
 
+describe("every mapped redesign page module is real (UX-pass Part 2 #3)", () => {
+  // Regression: REDESIGN_PAGE_MODULES guessed *Page file names that never
+  // existed, so the variable import rejected for ALL 12 pages and every
+  // owner got the «قيد التجهيز» placeholder on production. The mapping must
+  // name files that exist and load to the real page, never the placeholder.
+  test("every mapped module file exists on disk", () => {
+    for (const [route, fileName] of Object.entries(REDESIGN_PAGE_MODULES)) {
+      const file = path.resolve(__dirname, "../../../pages/settings/redesign", `${fileName}.jsx`);
+      expect(fs.existsSync(file), `${route} -> ${fileName}.jsx`).toBe(true);
+    }
+  });
+
+  // Importing all 12 real pages pulls their whole dependency graphs.
+  test("every mapped module loads the real page, not the placeholder", async () => {
+    const entries = Object.entries(REDESIGN_PAGE_MODULES);
+    const mods = await Promise.all(entries.map(([, fileName]) => loadRedesignPageModule(fileName)));
+    entries.forEach(([route], i) => {
+      const mod = mods[i];
+      expect(typeof mod.default, route).toBe("function");
+      expect(mod.default, `${route} fell back to the placeholder`).not.toBe(
+        SettingsRedesignPlaceholder,
+      );
+    });
+  }, 60000);
+});
+
 describe("sibling pages load lazily and tolerate absence", () => {
-  test("a missing sibling module resolves to the placeholder, never throws", async () => {
-    const mod = await loadRedesignPageModule("ShopSettingsPage");
+  test("a genuinely missing module resolves to the placeholder, never throws", async () => {
+    const mod = await loadRedesignPageModule("NoSuchSettingsPageXYZ");
     expect(typeof mod.default).toBe("function");
     const { I18nProvider } = await import("@/lib/i18n");
     const { MemoryRouter } = await import("react-router-dom");

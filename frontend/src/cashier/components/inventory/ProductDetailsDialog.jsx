@@ -129,7 +129,7 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
           {[
             ["سعر البيع", fmtMoneyShort(product.price)],
             ["الرصيد الإجمالي", fmtInt(product.stock)],
-            ["عدد المقاسات والخيارات", fmtInt(product.variantsCount)],
+            ["عدد التركيبات (لون × مقاس)", fmtInt(product.variantsCount)],
           ].map(([label, value]) => (
             <span key={label} className="flex flex-col gap-0.5 text-[10px] text-[#9A958A]">
               {label}

@@ -98,7 +98,7 @@ describe("server capability probe", () => {
     const live = await loadVoices(ok);
     expect(live.fromServer).toBe(true);
     expect(live.voices).toEqual([
-      { id: "marin", label: "Marin", language: "English", region: "Neutral", presentation: "feminine" },
+      { id: "marin", label: "Marin", labelAr: "مارين", language: "English", region: "Neutral", presentation: "feminine" },
     ]);
   });
 

@@ -88,11 +88,21 @@ async def role_user_ids(
 #: looks for a refused write in the emitted SQL then reads the column name as
 #: the write itself. Loading only what ``NotificationOut`` renders also keeps the
 #: centre from dragging every notification's body through a badge refresh.
+#:
+#: EVERY field ``NotificationOut`` renders must be here. ``title_ar``/``body_ar``
+#: were missing, so ``from_row`` reading them on a fresh session lazy-loaded
+#: every deferred column (workspace_id/location_id included) from sync code:
+#: the bell list 500d while the aggregate-only unread count kept working —
+#: badge 4, list dead (live 2026-12-08). The scope columns stay OUT on
+#: purpose: production was already caught missing them on the sibling table,
+#: and this read must never name a column the table may not have.
 _ROW_COLUMNS = (
     Notification.id,
     Notification.kind,
     Notification.title,
+    Notification.title_ar,
     Notification.body,
+    Notification.body_ar,
     Notification.action_url,
     Notification.payload,
     Notification.read_at,

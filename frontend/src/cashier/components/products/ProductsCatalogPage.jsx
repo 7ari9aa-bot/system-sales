@@ -66,6 +66,14 @@ export default function ProductsCatalogPage() {
 
   const rows = products.data?.rows ?? [];
   const total = products.data?.total ?? 0;
+  // An empty page is an assertion, so it waits for the authoritative read:
+  // right after saving a product this page holds the CACHED empty page while
+  // the invalidated query refetches (isLoading already false), and it used
+  // to assert "لا توجد منتجات في الكتالوج بعد" + "0 منتج مطابق" until the
+  // refetch landed (UX pass Part 2, finding 11). Rows already on screen
+  // stay through a background refetch — only the empty/zero claim waits.
+  const pagePending = rows.length === 0 && (products.isLoading || products.isFetching);
+  const countsPending = !products.data || pagePending;
   const from = total === 0 ? 0 : page * PAGE_SIZE + 1;
   const to = page * PAGE_SIZE + rows.length;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -112,7 +120,9 @@ export default function ProductsCatalogPage() {
           <div>
             <h1 className="font-heading text-[26px] font-bold text-[#2a2622]">المنتجات</h1>
             <p className="mt-1 text-[13px] text-[#8a8277]">
-              {fmtInt(total)} منتج مطابق · يُعرض {fmtInt(from)}–{fmtInt(to)} · صفحة {fmtInt(page + 1)} من {fmtInt(pages)}
+              {countsPending
+                ? "جاري تحميل المنتجات…"
+                : `${fmtInt(total)} منتج مطابق · يُعرض ${fmtInt(from)}–${fmtInt(to)} · صفحة ${fmtInt(page + 1)} من ${fmtInt(pages)}`}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -147,7 +157,7 @@ export default function ProductsCatalogPage() {
               </button>
             </div>
             <Link to="/cashier/inventory/import" className={GHOST}>
-              <Upload className="h-4 w-4" /> استيراد من Excel
+              <Upload className="h-4 w-4" /> استيراد من ملف Excel
             </Link>
             <Link to={addHref} data-testid="catalog-add-product" className={PRIMARY}>
               <Plus className="h-4 w-4" /> إضافة منتج
@@ -214,7 +224,7 @@ export default function ProductsCatalogPage() {
                 <RotateCcw className="h-4 w-4" /> حاول تاني
               </button>
             </div>
-          ) : products.isLoading && rows.length === 0 ? (
+          ) : pagePending ? (
             <p className="p-8 text-center text-[13px] text-[#8a8277]">جاري تحميل المنتجات…</p>
           ) : rows.length === 0 ? (
             <div className="flex flex-col items-center gap-3 p-10 text-center">
@@ -228,7 +238,7 @@ export default function ProductsCatalogPage() {
               </p>
               <div className="flex flex-wrap justify-center gap-2">
                 <Link to={addHref} data-testid="catalog-add-product-empty" className={PRIMARY}><Plus className="h-4 w-4" /> إضافة منتج</Link>
-                <Link to="/cashier/inventory/import" className={GHOST}><Upload className="h-4 w-4" /> استيراد من Excel</Link>
+                <Link to="/cashier/inventory/import" className={GHOST}><Upload className="h-4 w-4" /> استيراد من ملف Excel</Link>
               </div>
             </div>
           ) : viewMode === "cards" ? (
@@ -308,7 +318,7 @@ export default function ProductsCatalogPage() {
                       </div>
                       <span className="inline-flex items-center gap-1 rounded-md border border-[#eee9e2] bg-[#faf9f7] px-2 py-0.5 text-[11px] font-semibold text-[#6b6358]">
                         <Layers className="h-3 w-3 text-[#a9a29a]" />
-                        {fmtInt(row.variantCount)} {row.variantCount === 1 ? "تركيبة" : "تركيبات"}
+                        {fmtInt(row.variantCount)} {row.variantCount === 1 ? "تركيبة" : "تركيبات"} · {fmtInt(row.stockPieces ?? 0)} قطعة
                       </span>
                     </div>
                   </div>
@@ -359,6 +369,7 @@ export default function ProductsCatalogPage() {
                     <th className={TH}>الماركة</th>
                     <th className={TH}>الموسم / الخامة</th>
                     <th className={TH}>التركيبات</th>
+                    <th className={TH}>الرصيد (قطعة)</th>
                     <th className={TH}>السعر</th>
                     <th className={TH}>الحالة</th>
                     <th className={TH}>إجراءات</th>
@@ -384,6 +395,7 @@ export default function ProductsCatalogPage() {
                       <td className={TD}>{brandName.get(row.brandId) ?? "—"}</td>
                       <td className={TD}>{[row.season, row.material].filter(Boolean).join(" / ") || "—"}</td>
                       <td className={`${TD} num`}>{fmtInt(row.variantCount)}</td>
+                      <td className={`${TD} num`}>{fmtInt(row.stockPieces ?? 0)}</td>
                       <td className={`${TD} num`}>{priceRangeLabel(row, (n) => fmtNumber(n, Number.isInteger(n) ? 0 : 2))}</td>
                       <td className={TD}>
                         <span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-semibold ${(PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).tone}`}>

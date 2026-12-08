@@ -19,11 +19,11 @@ export default function ReturnLogFilters({ term, onTerm, from, onFrom, to, onTo,
         </div>
         <div>
           <Label className={FIELD_LABEL}>من تاريخ</Label>
-          <Input type="date" value={from} onChange={(e) => onFrom(e.target.value)} className={FIELD} aria-label="من تاريخ" />
+          <Input type="date" lang="ar-EG" value={from} onChange={(e) => onFrom(e.target.value)} className={FIELD} aria-label="من تاريخ" />
         </div>
         <div>
           <Label className={FIELD_LABEL}>إلى تاريخ</Label>
-          <Input type="date" value={to} onChange={(e) => onTo(e.target.value)} className={FIELD} aria-label="إلى تاريخ" />
+          <Input type="date" lang="ar-EG" value={to} onChange={(e) => onTo(e.target.value)} className={FIELD} aria-label="إلى تاريخ" />
         </div>
       </div>
     </FilterPanel>

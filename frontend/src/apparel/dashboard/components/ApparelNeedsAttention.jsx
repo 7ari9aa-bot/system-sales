@@ -53,7 +53,7 @@ export default function ApparelNeedsAttention() {
       id: "ap3",
       type: "outOfStock",
       tone: "destructive",
-      title: isRtl ? `${out} مقاسات وموديلات نفدت بالكامل من المخزون` : `${out} garment sizes completely out of stock`,
+      title: isRtl ? `${out} تركيبة (لون × مقاس) نفدت بالكامل من المخزون` : `${out} combinations (colour x size) completely out of stock`,
       detail: isRtl ? "يُنصح بإصدار أمر توريد للمصنع أو ورش التفصيل" : "Recommend raising a purchase order to workshops or suppliers",
       action: isRtl ? "إدارة نواقص المقاسات" : "Manage size shortages",
       to: "/cashier/inventory?status=out",
@@ -66,7 +66,7 @@ export default function ApparelNeedsAttention() {
       id: "ap4",
       type: "lowStock",
       tone: "warning",
-      title: isRtl ? `${low} مقاسات اقتربت من حد الأمان وإعادة الطلب` : `${low} sizes below reorder threshold`,
+      title: isRtl ? `${low} تركيبة (لون × مقاس) اقتربت من حد الأمان وإعادة الطلب` : `${low} combinations (colour x size) below reorder threshold`,
       detail: isRtl ? "المخزون المتبقي أقل من حد التنبيه لكل فرع" : "Stock level is below branch safety threshold",
       action: isRtl ? "فحص مصفوفة المقاسات" : "Check size matrix",
       to: "/cashier/inventory?status=low",
@@ -90,7 +90,7 @@ export default function ApparelNeedsAttention() {
       title={isRtl ? "ما يحتاج انتباه في متجر الملابس" : "Apparel Store Action Items"}
       testid="apparel-needs-attention"
     >
-      {!live && approvals == null ? (
+      {items.length === 0 && !loadError && (!live || approvals == null) ? (
         <div className="space-y-3 py-2">
           {[0, 1, 2].map((i) => (
             <div key={i} className="flex items-center gap-3.5">

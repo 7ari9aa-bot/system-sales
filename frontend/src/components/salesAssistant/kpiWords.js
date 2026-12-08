@@ -16,6 +16,27 @@ const METRIC_KEYS = {
   pos_invoice_count: "kpi.metric.pos_invoice_count",
   pos_returns_total: "kpi.metric.pos_returns_total",
   pos_net_sales: "kpi.metric.pos_net_sales",
+  pos_return_rate_pct: "kpi.metric.pos_return_rate_pct",
+  refund_rate_pct: "kpi.metric.refund_rate_pct",
+  avg_days_to_deliver: "kpi.metric.avg_days_to_deliver",
+  branch_available: "kpi.metric.branch_available",
+  comments_total: "kpi.metric.comments_total",
+  conversations: "kpi.metric.conversations",
+  customer_order_count: "kpi.metric.customer_order_count",
+  expenses_by_category: "kpi.metric.expenses_by_category",
+  inbound_messages: "kpi.metric.inbound_messages",
+  outbound_messages: "kpi.metric.outbound_messages",
+  order_total: "kpi.metric.order_total",
+  records_recorded: "kpi.metric.records_recorded",
+  revenue: "kpi.metric.revenue",
+  shipments_delivered: "kpi.metric.shipments_delivered",
+  shipments_in_flight: "kpi.metric.shipments_in_flight",
+  shipments_rejected: "kpi.metric.shipments_rejected",
+  shipments_total: "kpi.metric.shipments_total",
+  social_commenters: "kpi.metric.social_commenters",
+  weekday_revenue_lift: "kpi.metric.weekday_revenue_lift",
+  stock_available: "kpi.metric.stock_available",
+  units_sold: "kpi.metric.units_sold",
   stock_total_on_hand: "kpi.metric.stock_total_on_hand",
   stock_total_available: "kpi.metric.stock_total_available",
   stock_tracked_variants: "kpi.metric.stock_tracked_variants",
@@ -81,23 +102,28 @@ const METRIC_KEYS = {
 /** Every metric name the server can send a card for. The test checks the server's own list against it. */
 export const KNOWN_METRICS = Object.keys(METRIC_KEYS);
 
-/** The label under the number. An unknown name becomes plain words (underscores to spaces) rather
- *  than leaking the identifier, and an empty one becomes an empty string. */
-export function metricLabel(metric, t) {
+/** The label under the number. A known name gets its shop word; an unknown one
+ *  is never shown raw — on an Arabic surface it becomes empty (the card falls
+ *  back to its neutral word), on an English one plain words. Live 2026-12-08
+ *  an unknown metric read "pos return rate pct" under an Arabic answer. */
+export function metricLabel(metric, t, lang) {
   const name = typeof metric === "string" ? metric.trim() : "";
   if (!name) return "";
   const key = METRIC_KEYS[name];
   if (key) return t(key);
-  return name.replace(/_/g, " ");
+  return lang === "ar" ? "" : name.replace(/_/g, " ");
 }
 
 /** The small unit next to the number. "money" and "count" are internal words and say nothing the
  *  label does not already say (the shop's currency is not on the card, so none is guessed), so they
- *  are dropped. A real currency or unit sent by the server (e.g. "EGP") is shown as it is. */
-export function unitLabel(unit) {
+ *  are dropped. "pct" is the owner's percent sign, "days" their word for days, "ratio" says
+ *  nothing the label does not. A real currency sent by the server (e.g. "EGP") is shown as it is. */
+export function unitLabel(unit, lang) {
   const u = typeof unit === "string" ? unit.trim() : "";
   if (!u) return "";
-  if (/^(money|count|orders|number|amount|currency)$/i.test(u)) return "";
+  if (/^(money|count|orders|number|amount|currency|ratio)$/i.test(u)) return "";
+  if (/^pct$/i.test(u)) return lang === "ar" ? "٪" : "%";
+  if (/^days$/i.test(u)) return lang === "ar" ? "يوم" : "days";
   return u;
 }
 

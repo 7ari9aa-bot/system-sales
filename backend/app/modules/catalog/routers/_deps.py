@@ -24,8 +24,8 @@ WriteCtx = Annotated[TenantContext, Depends(require_permission("products:write")
 CustomerWriteCtx = Annotated[TenantContext, Depends(require_permission("customers:write"))]
 
 
-def _variant_out(variant) -> dict:
-    return {
+def _variant_out(variant, extra: dict | None = None) -> dict:
+    out = {
         "id": str(variant.id),
         "sku": variant.sku,
         "title": variant.title,
@@ -36,6 +36,14 @@ def _variant_out(variant) -> dict:
         ),
         "is_active": variant.is_active,
     }
+    if extra is not None:
+        # The recorded unit cost (null = unknown, never zero) and the pieces
+        # on the shelf: without them the edit form opened with an empty cost
+        # and 0 pieces on a stocked product (UX pass part 2, finding 5), and
+        # the products table could show combinations but never stock.
+        out["unit_cost"] = extra.get("unit_cost")
+        out["stock"] = int(extra.get("stock") or 0)
+    return out
 
 
 def _image_out(image, *, tenant_id=None) -> dict:
@@ -53,7 +61,7 @@ def _image_out(image, *, tenant_id=None) -> dict:
 
 
 def _product_out(
-    product, variants, images=(), *, tenant_id=None, category=None, brand=None
+    product, variants, images=(), *, tenant_id=None, category=None, brand=None, extras=None
 ) -> dict:
     return {
         "id": str(product.id),
@@ -72,7 +80,10 @@ def _product_out(
         "season": product.season,
         "material": product.material,
         "attributes": product.attributes or {},
-        "variants": [_variant_out(v) for v in variants],
+        "variants": [
+            _variant_out(v, (extras or {}).get(str(v.id)) if extras is not None else None)
+            for v in variants
+        ],
         "images": [_image_out(image, tenant_id=tenant_id) for image in images],
     }
 

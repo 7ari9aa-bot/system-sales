@@ -28,7 +28,7 @@ describe("modelsFromCatalog", () => {
     const models = modelsFromCatalog(catalog);
     expect(models.map((m) => m.name)).toEqual(["بنطلون جينز", "قميص كتان"]);
     const shirt = models.find((m) => m.id === "p1");
-    expect(shirt.sizeCount).toBe(4);
+    expect(shirt.sizeCount).toBe(3); // S/M/L — distinct sizes, not 4 combinations (finding 9)
     expect(shirt.inStock).toBe(3); // the sold-out L is not counted as available
     expect(shirt.priceFrom).toBe(300);
   });

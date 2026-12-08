@@ -28,10 +28,15 @@ export function latinOnly(receipt) {
     const s = String(v ?? "").replace(NON_LATIN, "").replace(/\s+/g, " ").trim();
     return s || fallback;
   };
+  const lines = (xs) => (xs ?? []).map((x) => clean(x, "")).filter(Boolean);
   return {
     ...receipt,
     shopName: clean(receipt.shopName, "RECEIPT"),
     footerNote: receipt.footerNote ? clean(receipt.footerNote, "") : receipt.footerNote,
+    // The shop's address/phone lines: digits survive a Latin code page, an
+    // Arabic address does not — keep what prints, drop the rest (finding 7).
+    ...(receipt.headerLines ? { headerLines: lines(receipt.headerLines) } : {}),
+    ...(receipt.footerLines ? { footerLines: lines(receipt.footerLines) } : {}),
     items: (receipt.items ?? []).map((it, n) => ({ ...it, name: clean(it.name, `Item ${n + 1}`) })),
   };
 }
@@ -47,13 +52,20 @@ export function printableReceipt(receipt, { fallbackName = "" } = {}) {
     shopName: shop.name || fallbackName,
     receiptNumber: receipt.number ?? "",
     items: (receipt.items ?? []).map((it) => ({
-      name: it.name,
+      // Name the combination on paper: colour / size / third axis.
+      name: [it.name, [it.color, it.size, ...Object.values(it.extra ?? {})].filter(Boolean).join(" / ")]
+        .filter(Boolean)
+        .join(" — "),
       quantity: it.qty,
       unit_price: it.price,
       total: it.total,
     })),
     total: receipt.total,
     discount: receipt.discount,
+    // The tax line, when there is tax and the owner shows tax detail.
+    ...(shop.showTaxDetail && (receipt.taxTotal > 0 || receipt.taxIncluded > 0)
+      ? { tax: receipt.taxTotal > 0 ? receipt.taxTotal : receipt.taxIncluded }
+      : {}),
     paperMm: shop.paperMm ?? 80,
     headerLines: receiptHeaderLines(shop),
     footerLines: receiptFooterLines(shop),

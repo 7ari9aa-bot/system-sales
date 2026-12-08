@@ -175,7 +175,7 @@ export default function Customers() {
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader
-        title={isAr ? "قاعدة العملاء (CRM)" : t("customers.title")}
+        title={isAr ? "قاعدة العملاء" : t("customers.title")}
         subtitle={isAr ? "سجل شامل لكل من تواصل واشترى من متجرك عبر الكاشير والقنوات." : t("customers.subtitle")}
         actions={
           <button
@@ -220,7 +220,7 @@ export default function Customers() {
             <TrendingUp className="h-5 w-5" />
           </span>
           <div className="min-w-0">
-            <div className="text-[12px] text-muted-foreground">{isAr ? "إجمالي الإنفاق (LTV)" : "Total LTV"}</div>
+            <div className="text-[12px] text-muted-foreground">{isAr ? "إجمالي إنفاق العميل" : "Total LTV"}</div>
             <div className="font-display text-[20px] font-bold text-foreground tabular-nums mt-0.5">
               {formatCurrency(metrics.totalLtv)}
             </div>

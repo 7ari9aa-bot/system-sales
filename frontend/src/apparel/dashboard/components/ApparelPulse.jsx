@@ -1,7 +1,7 @@
 import React from "react";
 import { DollarSign, Shirt, Sparkles, TrendingUp, Users } from "lucide-react";
 import { KpiCard, KpiSkeleton } from "@/components/dashboard/ui";
-import { formatCurrency } from "@/lib/dashboardData";
+import { formatCount, formatCurrency } from "@/lib/dashboardData";
 import { useI18n } from "@/lib/i18n";
 import useSalesStats from "@/hooks/useSalesStats";
 import useUsageSummary from "@/hooks/useUsageSummary";
@@ -13,6 +13,8 @@ export default function ApparelPulse() {
   const usage = useUsageSummary();
 
   const netSales = live?.netSales ?? null;
+  const grossSales = live?.grossRevenue ?? null;
+  const refunded = live?.refundedAmount ?? null;
   const orders = live?.orders ?? null;
   const customers = live?.customers ?? null;
   const aiOrders = live?.aiOrders ?? null;
@@ -59,7 +61,13 @@ export default function ApparelPulse() {
       <KpiCard
         label={isRtl ? "صافي مبيعات الملابس" : "Apparel Net Sales"}
         value={netSales == null ? "—" : formatCurrency(netSales)}
-        sub={orders == null ? undefined : (isRtl ? `${orders} طلب بيع` : `${orders} sale orders`)}
+        sub={
+          refunded > 0 && grossSales != null
+            ? (isRtl
+                ? `قبل المرتجعات ${formatCurrency(grossSales)} · مرتجعات ${formatCurrency(refunded)}`
+                : `Gross ${formatCurrency(grossSales)} · refunded ${formatCurrency(refunded)}`)
+            : orders == null ? undefined : (isRtl ? `${orders} فاتورة بيع مسجلة` : `${orders} recorded sale invoices`)
+        }
         delta={live.netSalesDelta}
         to="/cashier/pos"
         accent={{ icon: <DollarSign />, bg: "bg-blue-500/10", color: "text-blue-600 dark:text-blue-400" }}
@@ -67,9 +75,9 @@ export default function ApparelPulse() {
 
       {/* Garments & Variant Orders */}
       <KpiCard
-        label={isRtl ? "مبيعات القطع والموديلات" : "Garments & Orders"}
-        value={orders == null ? "—" : orders.toLocaleString()}
-        sub={isRtl ? "كاشير ومبيعات أونلاين" : "POS & Online Orders"}
+        label={isRtl ? "فواتير البيع المسجلة" : "Recorded Sale Invoices"}
+        value={orders == null ? "—" : formatCount(orders)}
+        sub={isRtl ? "عدد الفواتير قبل خصم المرتجعات — كاشير وأونلاين" : "Invoice count before returns — POS & online"}
         delta={live.ordersDelta}
         to="/cashier/sales"
         accent={{ icon: <Shirt />, bg: "bg-violet-500/10", color: "text-violet-600 dark:text-violet-400" }}
@@ -78,7 +86,7 @@ export default function ApparelPulse() {
       {/* Fashion Store Customers */}
       <KpiCard
         label={isRtl ? "زبائن متجر الملابس" : "Fashion Clients"}
-        value={customers == null ? "—" : customers.toLocaleString()}
+        value={customers == null ? "—" : formatCount(customers)}
         sub={isRtl ? "ملفات وقياسات الزبائن" : "Client Profiles & Sizes"}
         to="/customers"
         accent={{ icon: <Users />, bg: "bg-emerald-500/10", color: "text-emerald-600 dark:text-emerald-400" }}
@@ -87,7 +95,7 @@ export default function ApparelPulse() {
       {/* AI Fashion Assistant Sales */}
       <KpiCard
         label={isRtl ? "مبيعات مساعد الأزياء الذكي" : "AI Fashion Sales"}
-        value={aiOrders == null ? "—" : aiOrders.toLocaleString()}
+        value={aiOrders == null ? "—" : formatCount(aiOrders)}
         sub={isRtl ? "استفسارات مقاسات وتنسيق" : "Size & Fitting Queries"}
         to="/sales-assistant"
         accent={{ icon: <Sparkles />, bg: "bg-amber-500/10", color: "text-amber-600 dark:text-amber-400" }}

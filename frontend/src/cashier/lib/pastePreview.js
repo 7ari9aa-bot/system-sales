@@ -7,7 +7,7 @@
 
 const COLUMNS = [
   { key: "title", label: "اسم المنتج", aliases: ["title", "name", "productname", "اسمالمنتج", "الاسم", "المنتج", "الصنف"] },
-  { key: "sku", label: "SKU", aliases: ["sku", "itemcode", "code", "كودالصنف", "كود"] },
+  { key: "sku", label: "كود الصنف (SKU)", aliases: ["sku", "itemcode", "code", "كودالصنف", "كود"] },
   { key: "price", label: "السعر", aliases: ["price", "sellprice", "saleprice", "السعر", "سعر", "سعرالبيع"] },
   { key: "color", label: "اللون", aliases: ["color", "colour", "اللون", "لون"] },
   { key: "size", label: "المقاس", aliases: ["size", "المقاس", "مقاس"] },
@@ -62,7 +62,7 @@ export function previewPaste(text) {
     return {
       headers: headerRow.cells,
       rows: [],
-      problems: [{ line: headerRow.line, message: "لا يوجد عمود مفهوم في أول سطر. لازم «اسم المنتج» أو «SKU» على الأقل" }],
+      problems: [{ line: headerRow.line, message: "لا يوجد عمود مفهوم في أول سطر. لازم «اسم المنتج» أو «كود الصنف» على الأقل" }],
       delimiter,
       ready: false,
     };
@@ -86,7 +86,7 @@ export function previewPaste(text) {
     };
 
     if (!item.title && !item.sku) {
-      problems.push({ line: row.line, message: "السطر بلا اسم منتج ولا SKU" });
+      problems.push({ line: row.line, message: "السطر بلا اسم منتج ولا كود صنف" });
       continue;
     }
     if (item.price && !isNumber(item.price)) {
@@ -98,7 +98,7 @@ export function previewPaste(text) {
     if (item.sku) {
       const key = item.sku.toLowerCase();
       if (seenSku.has(key)) {
-        problems.push({ line: row.line, message: `SKU «${item.sku}» مكرر مع السطر ${seenSku.get(key)}` });
+        problems.push({ line: row.line, message: `كود الصنف «${item.sku}» مكرر مع السطر ${seenSku.get(key)}` });
       } else {
         seenSku.set(key, row.line);
       }

@@ -40,6 +40,7 @@ const mockVoice = {
   dismissInterruptedCall: vi.fn(),
   circleDismissed: false,
   dismissCircle: vi.fn(),
+  restoreCircle: vi.fn(),
 };
 
 vi.mock("./VoiceProvider", () => ({
@@ -56,6 +57,7 @@ afterEach(() => {
   mockVoice.interruptedCall = null;
   mockVoice.circleDismissed = false;
   mockVoice.dismissCircle.mockClear();
+  mockVoice.restoreCircle.mockClear();
   mockVoice.toggleCall.mockClear();
 });
 
@@ -83,11 +85,26 @@ describe("floating voice circle — dismissible (1)", () => {
     expect(mockVoice.toggleCall).not.toHaveBeenCalled();
   });
 
-  it("renders nothing once the provider reports the circle dismissed", () => {
+  it("leaves a discoverable restore tab once dismissed (UX pass part 2, finding 8)", () => {
     mockVoice.circleDismissed = true;
     renderIdle();
-    expect(screen.queryByTestId("floating-voice-call")).toBeNull();
     expect(screen.queryByTestId("floating-voice-circle")).toBeNull();
+    const restore = screen.getByTestId("floating-voice-restore");
+    expect(restore.getAttribute("aria-label")).toContain("إظهار زر الصوت");
+    // The tab hugs the edge mid-height: it must not sit over the bottom
+    // primary actions the circle was dismissed to uncover.
+    expect(restore.className).toContain("top-1/2");
+    expect(restore.className).not.toContain("bottom-");
+    fireEvent.click(restore);
+    expect(mockVoice.restoreCircle).toHaveBeenCalledTimes(1);
+    expect(mockVoice.toggleCall).not.toHaveBeenCalled();
+  });
+
+  it("defaults above the bottom action bars, not in the corner they occupy", () => {
+    renderIdle();
+    const widget = screen.getByTestId("floating-voice-call");
+    expect(widget.className).toContain("bottom-24");
+    expect(widget.className).not.toContain("bottom-5");
   });
 
   it("shows the circle again while a call runs, even when it was dismissed", () => {

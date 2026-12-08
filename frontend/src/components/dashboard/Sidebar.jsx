@@ -13,6 +13,7 @@ import {
   Settings,
   ShieldCheck,
   Camera,
+  MessageSquare,
   ChevronDown,
   Loader2,
 } from "lucide-react";
@@ -93,6 +94,10 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
       items: [
         { to: "/inbox", also: ["/instagram", "/facebook"], label: t("nav.inbox"), icon: Inbox, badge: unread },
         { to: "/customers", label: t("nav.customers"), icon: Users },
+        // Channels (WhatsApp/Messenger/Instagram connection) is where owners
+        // look first when messages stop — a standalone entry, not buried
+        // three levels into Settings. Lands on the real channels page.
+        { to: "/settings/channels", label: t("nav.channels"), icon: MessageSquare },
       ],
     },
     ...toCashierNav().map((group) => ({
@@ -140,9 +145,9 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
         <div className={cn("h-16 flex items-center border-b border-sidebar-border shrink-0", collapsed ? "justify-between px-5 lg:justify-start lg:gap-1 lg:px-1.5" : "gap-2.5 px-5")}>
           <div className={cn("flex items-center min-w-0", collapsed ? "gap-0 lg:gap-1" : "gap-2.5")}>
             <Logo size={collapsed ? 24 : 28} />
-            <div className={cn("leading-tight min-w-0", collapsed && "lg:hidden")}>
-              <div className="font-display font-bold text-[15px] tracking-wide text-foreground whitespace-nowrap truncate">{t("app.name")}</div>
-              <div className="text-[11px] text-muted-foreground tracking-wide uppercase whitespace-nowrap truncate">{t("app.tagline")}</div>
+            <div className={cn("min-w-0", collapsed && "lg:hidden")}>
+              <div className="font-display font-bold text-[15px] leading-6 tracking-wide text-foreground whitespace-nowrap truncate">{t("app.name")}</div>
+              <div className="text-[11px] leading-4 text-muted-foreground tracking-wide uppercase whitespace-nowrap truncate">{t("app.tagline")}</div>
             </div>
           </div>
           <button
@@ -161,11 +166,15 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
         <AppSwitcher collapsed={collapsed} />
 
         {/* Nav */}
-        <nav className={cn("flex-1 overflow-y-auto scrollbar-thin py-4 space-y-6", collapsed ? "px-2" : "px-3")}>
+        {/* The shell stays on the left in both languages (the middle-direction
+            design), but the nav itself reads in the UI language: in Arabic the
+            icon sits at the inline start — the right — with the label after it,
+            instead of icon-left/text-left inside an Arabic screen (finding 15). */}
+        <nav dir={lang === "ar" ? "rtl" : "ltr"} className={cn("flex-1 overflow-y-auto scrollbar-thin py-4 space-y-6", collapsed ? "px-2" : "px-3")}>
           {NAV.map((group) => (
             <div key={group.section} className={collapsed ? "space-y-1" : undefined}>
               {!collapsed && (
-                <div className="px-3 mb-1.5 text-[10.5px] font-semibold tracking-[0.06em] uppercase text-muted-foreground/80 whitespace-nowrap truncate text-start">
+                <div className="px-3 mb-1.5 py-0.5 text-[10.5px] font-semibold leading-5 tracking-[0.06em] uppercase text-muted-foreground/80 whitespace-nowrap truncate text-start">
                   {group.section}
                 </div>
               )}
@@ -253,7 +262,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
                 <AccountAvatar user={user} />
                 {!collapsed && (
                   <>
-                    <div className="flex-1 min-w-0 text-left">
+                    <div className="flex-1 min-w-0 text-start">
                       <div className="text-[12.5px] font-semibold text-foreground truncate" dir="auto">{displayName}</div>
                     </div>
                     <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />

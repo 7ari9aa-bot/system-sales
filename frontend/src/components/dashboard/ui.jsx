@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ArrowRight, ArrowUpRight, ArrowDownRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n";
+import { formatPercent } from "@/lib/regional";
 
 /** هيكل عظمي بلمعان — مكان مؤشر التحميل: الشاشة بتترسم بشكلها النهائي
  *  فورًا والبيانات بتملا مكانها في أجزاء من الثانية. */
@@ -37,7 +38,7 @@ export function Delta({ value, className }) {
       
       <Icon className="h-3.5 w-3.5" />
       {positive ? "+" : ""}
-      {value.toFixed(1)}%
+      {formatPercent(value.toFixed(1))}
     </span>);
 
 }

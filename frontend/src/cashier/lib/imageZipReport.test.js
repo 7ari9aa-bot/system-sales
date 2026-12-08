@@ -24,7 +24,7 @@ describe("the image folder report", () => {
     const report = { matched: [], unknown_skus: ["X"], stats: { attached: 0, unknown: 1 } };
     expect(reportTone(report)).toBe("bad");
     expect(reportLines(report).join(" ")).toContain("X");
-    expect(reportLines({ matched: [], stats: {} })[0]).toContain("اسم الملف = SKU");
+    expect(reportLines({ matched: [], stats: {} })[0]).toContain("اسم الملف = كود الصنف");
   });
 
   it("refuses the wrong file before uploading", () => {

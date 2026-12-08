@@ -22,7 +22,11 @@ export function rowFromDetail(detail, extra = {}) {
     number: r.number,
     date: r.date,
     pieces: r.pieces,
+    piecesNet: r.pieces - r.items.reduce((n, i) => n + Number(i.returnedQty ?? 0), 0),
     total: r.total,
+    returnedTotal: r.returnedTotal ?? 0,
+    netTotal: r.netTotal ?? r.total,
+    customerName: r.customerName,
     payment: r.payments.length > 1 ? "mixed" : (r.payments[0]?.method ?? null), // a new sale carries no payment: never invent "cash"
     paymentLabel: r.paymentLabel,
     status: r.status,
@@ -45,6 +49,16 @@ export function filterRows(rows, { from, to, term, status }) {
   });
 }
 
+/** Gross, what came back, and net — labelled apart, never one blended number (finding 10). */
 export function totalsOf(rows) {
-  return rows.reduce((a, r) => ({ total: +(a.total + r.total).toFixed(2), pieces: a.pieces + r.pieces }), { total: 0, pieces: 0 });
+  return rows.reduce(
+    (a, r) => ({
+      total: +(a.total + r.total).toFixed(2),
+      returned: +(a.returned + (r.returnedTotal ?? 0)).toFixed(2),
+      net: +(a.net + (r.netTotal ?? r.total)).toFixed(2),
+      pieces: a.pieces + r.pieces,
+      piecesNet: a.piecesNet + (r.piecesNet ?? r.pieces),
+    }),
+    { total: 0, returned: 0, net: 0, pieces: 0, piecesNet: 0 },
+  );
 }

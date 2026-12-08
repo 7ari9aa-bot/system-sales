@@ -229,7 +229,7 @@ function ReturnScreen({ session }) {
         onClear={resetDraft}
       />
       {salesQuery.isError ? <p role="alert" className="text-xs font-semibold text-rose-600">تعذّر تحميل الفواتير</p> : null}
-      {/* Side by side at 2xl the single row sizes to the tables (10 rows each) instead of
+      {/* Side by side at 2xl the single row sizes to the tables (6 rows each) instead of
           stretching them to the page height; stacked below that, the two rows split the
           available height equally. Either way the page itself never scrolls. */}
       <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-2 2xl:grid-cols-2 2xl:grid-rows-[minmax(0,auto)]">

@@ -25,10 +25,15 @@ describe("no dead controls (review team 1)", () => {
     expect(pulse).toContain('to="/sales-assistant"');
   });
 
-  it("help menu items land where their labels promise (no docs/shortcuts page exists)", () => {
+  it("help menu items land where their labels promise", () => {
     const header = read("components/dashboard/Header.jsx");
     const items = header.match(/const HELP_ITEMS = \[([\s\S]*?)\];/)[1];
-    expect(items).not.toContain('id: "shortcuts"');
+    // Shortcuts is a real dialog now (UX Part 2 #13), not a route dump:
+    // the item carries no destination and selecting it opens the list.
+    expect(items).toContain('id: "shortcuts", icon: Keyboard');
+    expect(items).not.toContain('id: "shortcuts", to:');
+    expect(header).toContain("setShortcutsOpen(true)");
+    expect(header).toContain("SHORTCUTS.map");
     // Nothing dumps the user on /settings or the account-settings redirect:
     // "Support page" opens the real support page, "Contact support" mails.
     // (The settings item itself legitimately goes to /settings.)

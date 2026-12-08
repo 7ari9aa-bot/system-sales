@@ -88,3 +88,11 @@ describe("Sidebar account pill", () => {
     expect(avatar[1]).toBe("م");
   });
 });
+
+describe("Sidebar channels discoverability (#18)", () => {
+  test("a standalone channels link reaches the real settings channels page", () => {
+    const html = renderSidebar();
+    expect(html).toContain('href="/settings/channels"');
+    expect(html).toMatch(/القنوات|Channels/);
+  });
+});

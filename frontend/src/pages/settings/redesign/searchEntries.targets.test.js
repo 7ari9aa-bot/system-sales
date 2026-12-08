@@ -14,7 +14,15 @@ import { describe, expect, test } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { settingsSearchEntries } from "@/components/settings/redesign/settingsSearchIndex";
+import {
+  settingsSearchEntries,
+  searchSettingsEntries,
+} from "@/components/settings/redesign/settingsSearchIndex";
+import {
+  REDESIGN_PAGE_MODULES,
+  loadRedesignPageModule,
+} from "@/components/settings/redesign/settingsRedesignRoutes";
+import SettingsRedesignPlaceholder from "@/components/settings/redesign/SettingsRedesignPlaceholder";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -84,6 +92,57 @@ describe("search entries resolve to real controls", () => {
       }
     }
     expect(failures).toEqual([]);
+  });
+
+  // UX-pass Part 2 #4: a result is only real if its ROUTE renders the real
+  // page. When the route->module mapping named nonexistent files, every
+  // result landed on the «قيد التجهيز» placeholder despite valid controlIds.
+  test("every entry route loads its real page module, never the placeholder", async () => {
+    const routeToModuleKey = {
+      "/settings/shop": "shop",
+      "/settings/shop/branches/:branchId": "branch",
+      "/settings/staff": "staff",
+      "/settings/receipt": "receipt",
+      "/settings/returns": "returns",
+      "/settings/channels": "channels",
+      "/settings/notifications": "notifications",
+      "/settings/account": "account",
+      "/settings/advanced/billing": "advanced/billing",
+      "/settings/advanced/einvoice": "advanced/einvoice",
+      "/settings/advanced/barcode": "advanced/barcode",
+      "/settings/advanced/activity": "advanced/activity",
+    };
+    const checked = new Set();
+    const toLoad = [];
+    for (const entry of settingsSearchEntries) {
+      const key = routeToModuleKey[entry.route];
+      if (!key) {
+        // The only non-settings destination: sizes/colours live on the
+        // product screen (route exists in cashier/CashierApp.jsx).
+        expect(entry.route, entry.id).toBe("/cashier/products/new");
+      }
+    }
+    // Load every redesign route module, not only routes search happens to
+    // cover today: a mapping typo must fail here even for an unsearched page.
+    for (const [route, key] of Object.entries(routeToModuleKey)) {
+      checked.add(key);
+      toLoad.push([route, REDESIGN_PAGE_MODULES[key]]);
+    }
+    const mods = await Promise.all(toLoad.map(([, fileName]) => loadRedesignPageModule(fileName)));
+    toLoad.forEach(([route], i) => {
+      expect(mods[i].default, `${route} fell back to the placeholder`).not.toBe(
+        SettingsRedesignPlaceholder,
+      );
+    });
+    expect(checked.size).toBe(Object.keys(routeToModuleKey).length);
+  }, 60000);
+
+  test("«ضريبة» lands on the receipt page tax control; «مقاس» on the product screen", () => {
+    const tax = searchSettingsEntries(settingsSearchEntries, "ضريبة");
+    expect(tax[0]?.route).toBe("/settings/receipt");
+    expect(tax[0]?.controlId).toBe("receipt-tax-rate");
+    const size = searchSettingsEntries(settingsSearchEntries, "مقاس");
+    expect(size[0]?.route).toBe("/cashier/products/new");
   });
 
   test("every fragment entry has a breadcrumb (filled at integration)", () => {

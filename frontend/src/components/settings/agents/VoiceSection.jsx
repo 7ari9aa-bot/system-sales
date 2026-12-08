@@ -26,10 +26,10 @@
 
 import React from "react";
 import { Check, Loader2, Pause, Play, Volume2 } from "lucide-react";
-import { useT } from "@/lib/i18n";
+import { useI18n, useT } from "@/lib/i18n";
 import AgentSection, { Field, Segmented, ToggleRow } from "./AgentSection";
 import { useAgentDraft } from "./useAgentDraft";
-import { shortlistFirst, voiceById } from "@/voice/voiceCatalog";
+import { shortlistFirst, voiceById, voiceDisplayName } from "@/voice/voiceCatalog";
 import { useOptionalVoice } from "@/voice/VoiceProvider";
 import {
   DEFAULT_VOICE_ID,
@@ -90,6 +90,7 @@ export function previewButtonState({ voiceId, playingId, loadingId }) {
 
 export default function VoiceSection({ agent, voices, voicesFromServer, canSave, onSave, onDirtyChange }) {
   const t = useT();
+  const { lang } = useI18n();
   const { curated, rest } = shortlistFirst(voices);
   const [showAll, setShowAll] = React.useState(false);
   const [voiceId, setVoiceId, voiceDirty, markVoiceSaved] = useAgentDraft(agent?.id, () => agent?.voice_id || DEFAULT_VOICE_ID);
@@ -261,8 +262,8 @@ export default function VoiceSection({ agent, voices, voicesFromServer, canSave,
                       onClick={() => preview(voice.id)}
                       disabled={button.disabled}
                       aria-busy={button.disabled}
-                      aria-label={t("agentSettings.voice.preview").replace("{name}", voice.label)}
-                      title={t("agentSettings.voice.preview").replace("{name}", voice.label)}
+                      aria-label={t("agentSettings.voice.preview").replace("{name}", voiceDisplayName(voice, lang))}
+                      title={t("agentSettings.voice.preview").replace("{name}", voiceDisplayName(voice, lang))}
                       className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary/10 text-primary hover:bg-primary/20 disabled:opacity-50"
                     >
                       {button.icon === "loading" ? (
@@ -280,7 +281,7 @@ export default function VoiceSection({ agent, voices, voicesFromServer, canSave,
                       className="min-w-0 flex-1 text-start"
                     >
                       <span className="flex items-center gap-1.5 text-[13.5px] font-medium">
-                        {voice.label}
+                        {voiceDisplayName(voice, lang)}
                         {selected ? <Check className="h-4 w-4 shrink-0 text-primary" /> : null}
                       </span>
                       <span className="block truncate text-[11.5px] text-muted-foreground">

@@ -65,7 +65,7 @@ function formatDate(value, lang = "ar") {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString(lang === "ar" ? "ar-EG" : "en-US", {
+  return date.toLocaleString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-US", {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -231,7 +231,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end animate-in fade-in-50 duration-200" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex justify-end" onClick={onClose}>
       <div className="absolute inset-0 bg-black/50 backdrop-blur-xs" />
       <section
         role="dialog"
@@ -253,7 +253,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                 </h3>
                 {isVip && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-amber-500/15 text-amber-600 border border-amber-500/30">
-                    <Sparkles className="h-3 w-3" /> VIP
+                    <Sparkles className="h-3 w-3" /> عميل مميز
                   </span>
                 )}
                 {isBlocked ? (
@@ -313,11 +313,11 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
             Gross / returns / net (B12): the net alone hid a fully returned sale ("spent EGP 0"
             with a 450 purchase and a 450 return nowhere), so the strip names the gross
             purchase, what came back, and the net that stayed. */}
-        <div className="grid grid-cols-4 gap-3 px-6 py-3.5 bg-surface/40 border-b border-border text-center shrink-0" aria-busy={loading}>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-6 py-3.5 bg-surface/40 border-b border-border text-center shrink-0" aria-busy={loading}>
           <div className="p-2 rounded-xl bg-card border border-border/80">
             <div className="text-[11px] text-muted-foreground">{isAr ? "إجمالي المشتريات" : "Gross Purchases"}</div>
             <div className="font-display text-[15px] font-bold text-foreground tabular-nums mt-0.5">
-              {loading ? <span aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"}>جارٍ التحميل…</span> : formatCurrency(gross)}
+              {loading ? <span role="status" aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"} className="mx-auto block h-4 w-14 animate-pulse rounded bg-surface"><span className="sr-only">جارٍ التحميل…</span></span> : formatCurrency(gross)}
             </div>
             {!loading && refunded > 0 && (
               <div className="text-[11px] text-muted-foreground tabular-nums mt-0.5">
@@ -328,7 +328,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
           <div className="p-2 rounded-xl bg-card border border-border/80">
             <div className="text-[11px] text-muted-foreground">{isAr ? "صافي الإنفاق" : "Net Spent"}</div>
             <div className="font-display text-[15px] font-bold text-foreground tabular-nums mt-0.5">
-              {loading ? <span aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"}>جارٍ التحميل…</span> : formatCurrency(ltv)}
+              {loading ? <span role="status" aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"} className="mx-auto block h-4 w-14 animate-pulse rounded bg-surface"><span className="sr-only">جارٍ التحميل…</span></span> : formatCurrency(ltv)}
             </div>
             {!loading && refunded > 0 && (
               <div className="text-[11px] text-muted-foreground mt-0.5">
@@ -342,13 +342,13 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
               {/* While the 360 record is still loading the order list is empty but the
                   lifetime value already came from the list row: printing 0 here next to
                   real spending is the "spent with 0 orders" contradiction. */}
-              {loading ? <span aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"}>جارٍ التحميل…</span> : ordersCount}
+              {loading ? <span role="status" aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"} className="mx-auto block h-4 w-14 animate-pulse rounded bg-surface"><span className="sr-only">جارٍ التحميل…</span></span> : ordersCount}
             </div>
           </div>
           <div className="p-2 rounded-xl bg-card border border-border/80">
             <div className="text-[11px] text-muted-foreground">{isAr ? "متوسط الطلب" : "Avg Order"}</div>
             <div className="font-display text-[15px] font-bold text-foreground tabular-nums mt-0.5">
-              {loading ? <span aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"}>جارٍ التحميل…</span> : formatCurrency(aov)}
+              {loading ? <span role="status" aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"} className="mx-auto block h-4 w-14 animate-pulse rounded bg-surface"><span className="sr-only">جارٍ التحميل…</span></span> : formatCurrency(aov)}
             </div>
           </div>
         </div>
@@ -486,7 +486,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                       <span>{isAr ? "تاريخ التسجيل" : "Customer Since"}</span>
                     </span>
                     <span className="text-[13px] font-semibold text-foreground">
-                      {profile.created_at ? new Date(profile.created_at).toLocaleDateString(isAr ? "ar-EG" : "en-US", { month: "short", year: "numeric" }) : "—"}
+                      {profile.created_at ? new Date(profile.created_at).toLocaleDateString(isAr ? "ar-EG-u-nu-latn" : "en-US", { month: "short", year: "numeric" }) : "—"}
                     </span>
                   </div>
 
@@ -494,7 +494,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                   <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
                     <h4 className="text-[12.5px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
                       <Tag className="h-4 w-4" />
-                      <span>{isAr ? "وسوم العميل (Tags)" : "Customer Tags"}</span>
+                      <span>{isAr ? "وسوم العميل" : "Customer Tags"}</span>
                     </h4>
                     <div className="flex flex-wrap gap-2 pt-1">
                       {tags.map((tag) => (
@@ -522,7 +522,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                       <input
                         value={newTag}
                         onChange={(e) => setNewTag(e.target.value)}
-                        placeholder={isAr ? "أضف وسماً (مثال: جملة، VIP، دفع عند الاستلام)…" : "Add tag (e.g. VIP, Wholesale)…"}
+                        placeholder={isAr ? "أضف وسماً (مثال: جملة، عميل مميز، دفع عند الاستلام)…" : "Add tag (e.g. VIP, Wholesale)…"}
                         className="flex-1 h-8 rounded-lg border border-border bg-surface px-3 text-[12.5px] outline-none focus:ring-2 focus:ring-primary/40"
                       />
                       <button
@@ -750,7 +750,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                     </div>
                     <p className="text-[13px] text-foreground leading-relaxed">
                       {isVip
-                        ? (isAr ? "عميل ذو قيمة عالية (VIP). يكرر الشراء ويفضل التعامل السريع، ولديه متوسط سلة مشتريات ممتاز." : "High-value VIP customer with strong repeat purchases and high average order value.")
+                        ? (isAr ? "عميل مميز ذو قيمة عالية. يكرر الشراء ويفضل التعامل السريع، ولديه متوسط سلة مشتريات ممتاز." : "High-value VIP customer with strong repeat purchases and high average order value.")
                         : ordersCount > 0
                         ? (isAr ? "عميل منتظم لديه طلبات سابقة. يمكن تقديم عروض ترويجية مخصصة لرفع قيمة السلة." : "Regular customer with recorded purchases. Good candidate for loyalty promotions.")
                         : (isAr ? "عميل محتمل أو جهة اتصال جديدة لم تسجل طلبات بعد." : "Prospect or new contact with no completed purchases yet.")}

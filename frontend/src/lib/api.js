@@ -5,7 +5,6 @@
 
 /** نظام الحارس — ضد الأخطاء الصامتة (مراجع نصي: lib/guardian.js). */
 import { guardianReport } from "./guardian";
-import { COUNTRIES } from "./regional";
 
 const API = import.meta.env.VITE_API_URL ?? "/api/v1";
 
@@ -546,27 +545,24 @@ export function peekCache(path) {
   return cache.get(path)?.data ?? null;
 }
 
+/**
+ * The dashboard overview read, on ONE stable path. No timezone parameter:
+ * the server resolves the tenant's own zone when none is named
+ * (analytics/routers/overview.py: caller -> tenants.timezone -> deployment),
+ * and the response carries that zone back for the previous-window read.
+ * The client used to guess a zone (stored country first, then the
+ * dashboard's tenant zone once it arrived), so whenever the two differed
+ * the hook requested the overview TWICE and threw the first answer away —
+ * a wasted request in the dashboard's critical path (UX pass Part 2,
+ * finding 11). Prefetch and hook share this constant so the warmed cache
+ * key is always the requested one.
+ */
+export const OVERVIEW_PATH = "/analytics/overview?days=30";
+
 export function prefetchDashboard() {
-  // The dashboard's own hook asks for the overview bucketed in the store's
-  // zone (`useSalesStats` builds `/analytics/overview?days=30&timezone=…`
-  // from the dashboard's tenant zone first, the stored country second). The
-  // prefetch used to ask for the same endpoint WITHOUT the timezone, so the
-  // cache key never matched and the dashboard refetched the overview anyway
-  // — the prefetch was a wasted request. Read the same zone the hook reads:
-  // the cached dashboard's tenant zone when one is cached, else the stored
-  // country, so the keys agree even when the tenant zone differs from it.
-  let timezone = "Africa/Cairo";
-  try {
-    timezone =
-      peekCache("/analytics/dashboard")?.orders?.timezone ||
-      (COUNTRIES[window.localStorage.getItem("salesos.country") || "EG"] || COUNTRIES.EG).timezone;
-  } catch {
-    // No cached dashboard and no stored country (or no window): default zone.
-  }
-  const overviewPath = `/analytics/overview?days=30&timezone=${encodeURIComponent(timezone)}`;
   const paths = [
     "/analytics/dashboard",
-    overviewPath,
+    OVERVIEW_PATH,
     "/ai/usage/summary",
     "/ai/approvals?status=PENDING",
     "/ai/agents",

@@ -218,6 +218,23 @@ describe("NewApp — + new app runs signup steps 2–3 only", () => {
     );
   });
 
+  it("has a clear cancel/back to the dashboard on both steps (#16)", async () => {
+    renderNew();
+    // Step 2: cancel is visible up front, not only a footer link below the cards.
+    fireEvent.click(screen.getByRole("button", { name: /إلغاء/ }));
+    expect(await screen.findByText("dashboard page")).toBeTruthy();
+  });
+
+  it("cancel is still available on the shop-data step (#16)", async () => {
+    renderNew();
+    fireEvent.click(await screen.findByText("ملابس"));
+    fireEvent.click(screen.getByText("التالي"));
+    expect(await screen.findByText(/تجربة مجانية 14 يوماً/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /إلغاء/ }));
+    expect(await screen.findByText("dashboard page")).toBeTruthy();
+    expect(api).not.toHaveBeenCalledWith("/apps", expect.anything());
+  });
+
   it("a restaurant collects tables, not branches", async () => {
     publicApi.mockResolvedValue(
       VERTICALS.map((v) => (v.id === "restaurant" ? { ...v, available: true, coming_soon: false } : v)),

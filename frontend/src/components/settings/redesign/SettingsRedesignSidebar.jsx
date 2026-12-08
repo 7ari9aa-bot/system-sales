@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { accountPrimaryName } from "@/lib/accountDisplay";
 
 /** The 6 prototype items, in order, on the new routes. */
 export const REDESIGN_NAV_ITEMS = [
@@ -79,7 +80,10 @@ export default function SettingsRedesignSidebar({
   const t = useT();
   const { pathname } = useLocation();
   const [advancedOpen, setAdvancedOpen] = React.useState(initialAdvancedOpen);
-  const displayName = user?.full_name || user?.email?.split("@")[0] || "—";
+  // Same identity rule as the dashboard sidebar (PR #174): brand first, then
+  // the person's name, then the email local part — never a different name
+  // here than the owner sees everywhere else.
+  const displayName = accountPrimaryName(user) || "—";
   const initial = (displayName || "؟").trim().charAt(0) || "؟";
   const showAdvanced = isRedesignOwner(access);
   const isActive = (to) => pathname === to || pathname.startsWith(`${to}/`);

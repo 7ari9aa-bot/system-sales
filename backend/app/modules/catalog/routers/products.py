@@ -24,6 +24,58 @@ from ._deps import (
 router = APIRouter()
 
 
+async def _variant_extras(session, tenant_id, variant_ids) -> dict[str, dict]:
+    """Recorded unit cost + pieces on the shelf, per variant, in two queries.
+
+    A parameter-bound read model over ``variant_costs`` / ``inventory_balances``
+    (the §137 precedent the receipt and customer-360 reads use), so the
+    catalog gains no new cross-module import edge. Cost null means nobody
+    recorded one — it is NOT zero, and the screens must say so.
+    """
+    from sqlalchemy import text as sa_text
+
+    ids = [str(v) for v in variant_ids]
+    extras: dict[str, dict] = {i: {"unit_cost": None, "stock": 0} for i in ids}
+    if not ids:
+        return extras
+    cost_rows = (
+        await session.execute(
+            sa_text(
+                "SELECT variant_id, avg_cost FROM variant_costs "
+                "WHERE tenant_id = :tid AND variant_id = ANY(:ids) "
+                "AND avg_cost IS NOT NULL"
+            ),
+            {"tid": str(tenant_id), "ids": ids},
+        )
+    ).all()
+    for variant_id, avg_cost in cost_rows:
+        extras[str(variant_id)]["unit_cost"] = str(Decimal(str(avg_cost)))
+    stock_rows = (
+        await session.execute(
+            sa_text(
+                "SELECT variant_id, COALESCE(SUM(on_hand), 0) FROM inventory_balances "
+                "WHERE tenant_id = :tid AND variant_id = ANY(:ids) "
+                "GROUP BY variant_id"
+            ),
+            {"tid": str(tenant_id), "ids": ids},
+        )
+    ).all()
+    for variant_id, on_hand in stock_rows:
+        extras[str(variant_id)]["stock"] = int(on_hand or 0)
+    return extras
+
+
+async def _products_out(session, tenant_id, rows) -> list[dict]:
+    """``_product_out`` for (product, variants, images) rows, extras included."""
+    extras = await _variant_extras(
+        session, tenant_id, [v.id for _, variants, _ in rows for v in variants]
+    )
+    return [
+        _product_out(product, variants, images, tenant_id=tenant_id, extras=extras)
+        for product, variants, images in rows
+    ]
+
+
 @router.get("/products")
 async def list_products(
     ctx: TenantCtxDep,
@@ -41,17 +93,18 @@ async def list_products(
     variants_by_product = await CatalogService.list_variants_for_products(
         ctx.session, ctx.tenant_id, [product.id for product in products]
     )
-    result = []
-    for product in products:
-        result.append(
-            _product_out(
+    return await _products_out(
+        ctx.session,
+        ctx.tenant_id,
+        [
+            (
                 product,
                 variants_by_product.get(product.id, []),
                 images_by_product.get(product.id, []),
-                tenant_id=ctx.tenant_id,
             )
-        )
-    return result
+            for product in products
+        ],
+    )
 
 
 @router.get("/products/page")
@@ -92,15 +145,18 @@ async def products_page(
     variants_by_product = await CatalogService.list_variants_for_products(
         ctx.session, ctx.tenant_id, [product.id for product in products]
     )
-    items = [
-        _product_out(
-            product,
-            variants_by_product.get(product.id, []),
-            images_by_product.get(product.id, []),
-            tenant_id=ctx.tenant_id,
-        )
-        for product in products
-    ]
+    items = await _products_out(
+        ctx.session,
+        ctx.tenant_id,
+        [
+            (
+                product,
+                variants_by_product.get(product.id, []),
+                images_by_product.get(product.id, []),
+            )
+            for product in products
+        ],
+    )
     start = max(0, int(offset or 0))
     return {
         "items": items,
@@ -382,8 +438,15 @@ async def get_product(ctx: TenantCtxDep, product_id: UUID):
     variants = await CatalogService.list_variants(ctx.session, ctx.tenant_id, product_id)
     images = await CatalogService.list_images(ctx.session, ctx.tenant_id, product_id)
     category, brand = await _taxonomy_objects(ctx.session, ctx.tenant_id, product)
+    extras = await _variant_extras(ctx.session, ctx.tenant_id, [v.id for v in variants])
     return _product_out(
-        product, variants, images, tenant_id=ctx.tenant_id, category=category, brand=brand
+        product,
+        variants,
+        images,
+        tenant_id=ctx.tenant_id,
+        category=category,
+        brand=brand,
+        extras=extras,
     )
 
 
@@ -399,8 +462,15 @@ async def update_product(product_id: UUID, body: UpdateProductRequest, ctx: Writ
     variants = await CatalogService.list_variants(ctx.session, ctx.tenant_id, product_id)
     images = await CatalogService.list_images(ctx.session, ctx.tenant_id, product_id)
     category, brand = await _taxonomy_objects(ctx.session, ctx.tenant_id, product)
+    extras = await _variant_extras(ctx.session, ctx.tenant_id, [v.id for v in variants])
     return _product_out(
-        product, variants, images, tenant_id=ctx.tenant_id, category=category, brand=brand
+        product,
+        variants,
+        images,
+        tenant_id=ctx.tenant_id,
+        category=category,
+        brand=brand,
+        extras=extras,
     )
 
 

@@ -11,7 +11,7 @@ import SupplierFilters from "@/cashier/components/suppliers/SupplierFilters";
 import SupplierHistoryDialog from "@/cashier/components/suppliers/SupplierHistoryDialog";
 import supplierColumns from "@/cashier/components/suppliers/supplierColumns";
 import { BTN, BTN_PRIMARY, LEDGER, LEDGER_FOOTER, LEDGER_TOOLBAR } from "@/cashier/components/ui-kit/ledgerStyles";
-import { fmtDate, fmtInt, fmtMoney, SUPPLIER_STATUS } from "@/cashier/lib/format";
+import { arabicCount, fmtDate, fmtInt, fmtMoney, SUPPLIER_STATUS } from "@/cashier/lib/format";
 import { exportCsv } from "@/cashier/lib/exportCsv";
 
 
@@ -141,7 +141,7 @@ export default function SuppliersPage() {
             className={BTN}
             onClick={() => {
               exportCsv("الموردون.csv", EXPORT_COLUMNS, visible);
-              toast.success(`تم تصدير ${visible.length} موردًا`);
+              toast.success(`تم تصدير ${arabicCount(visible.length, { zero: "لا موردين", one: "مورد واحد", two: "موردين", few: "موردين", many: "موردًا" })}`);
             }}
           >
             <Download className="h-4 w-4 shrink-0 !text-[#33322E]" />
@@ -187,7 +187,7 @@ export default function SuppliersPage() {
           <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
             <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-[#DED8CD]" />
             <span>
-              {fmtInt(visible.length)} موردًا معروضًا • إجمالي التوريدات {fmtMoney(shownTotal)} • المستحق {fmtMoney(shownOwed)}
+              {arabicCount(visible.length, { zero: "لا موردين معروضين", one: "مورد واحد معروض", two: "موردان معروضان", few: "موردين معروضين", many: "موردًا معروضًا" })} • إجمالي التوريدات {fmtMoney(shownTotal)} • المستحق {fmtMoney(shownOwed)}
             </span>
           </div>
         }
@@ -195,7 +195,7 @@ export default function SuppliersPage() {
 
       <LedgerStats
         stats={[
-          { label: "عدد الموردين", value: fmtInt(summary.count), hint: `${fmtInt(summary.active)} مورد نشط` },
+          { label: "عدد الموردين", value: fmtInt(summary.count), hint: arabicCount(summary.active, { zero: "لا موردين نشطين", one: "مورد نشط واحد", two: "موردان نشطان", few: "موردين نشطين", many: "موردًا نشطًا" }) },
           { label: "إجمالي التوريدات", value: fmtMoney(summary.total), hint: "قيمة الفواتير المستلمة" },
           {
             label: "إجمالي المستحق",

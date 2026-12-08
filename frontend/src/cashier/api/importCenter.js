@@ -43,13 +43,13 @@ export const SHEET_LABEL = {
 /** What each validation code means to a merchant. Unknown codes fall back to a generic line. */
 const ERROR_TEXT = {
   required: "حقل مطلوب فارغ",
-  no_identity: "الصف بلا اسم ولا SKU ولا باركود",
+  no_identity: "الصف بلا اسم ولا كود صنف ولا باركود",
   duplicate_in_file: "مكرر داخل الملف",
   barcode_taken: "الباركود مستخدم لصنف آخر",
-  sku_belongs_to_other_product: "هذا الـ SKU يخص منتجًا آخر",
-  unknown_sku: "لا يوجد صنف بهذا الـ SKU",
+  sku_belongs_to_other_product: "كود الصنف هذا يخص منتجًا آخر",
+  unknown_sku: "لا يوجد صنف بهذا الكود",
   not_a_link: "الصورة يجب أن تكون رابطًا كاملًا يبدأ بـ http أو https",
-  too_many_images: "عدد صور هذا الـ SKU أكبر من الحد المسموح (10)",
+  too_many_images: "عدد صور هذا الصنف أكبر من الحد المسموح (10)",
   image_unreachable: "تعذّر تنزيل الصورة من الرابط (الرابط لا يعمل أو غير متاح للعامة)",
   not_an_image: "الرابط لا يشير إلى صورة حقيقية (JPEG أو PNG أو GIF أو WebP أو BMP)",
   storage_unavailable: "تعذّر حفظ الصورة الآن. أعد المحاولة لاحقًا",

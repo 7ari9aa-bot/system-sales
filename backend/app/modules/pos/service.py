@@ -1590,9 +1590,18 @@ class PosService(PosReceiptReads):
         )
         prescription = await PosService._check_prescription(session, tenant_id, items, prescription)
         customer_notice: str | None = None
-        if customer_id is None and customer_phone and customer_phone.strip():
+        # Who the cashier actually identified, before any find-or-create: a
+        # sale ON ACCOUNT still needs a picked customer or a phone — a typed
+        # name alone creates a record but nobody to chase for the debt.
+        identified_customer = customer_id is not None or bool(
+            customer_phone and customer_phone.strip()
+        )
+        if customer_id is None and (
+            (customer_phone and customer_phone.strip()) or (customer_name and customer_name.strip())
+        ):
             from app.modules.customers.service import CustomerService
 
+        if customer_id is None and customer_phone and customer_phone.strip():
             # An OPTIONAL phone: it books the sale to the customer who owns that number so a chat
             # can find the invoice. It must never refuse the sale, but it must never be dropped
             # silently either: when it cannot be used, the cashier is told.
@@ -1603,6 +1612,18 @@ class PosService(PosReceiptReads):
                 customer_id = phone_customer.id
             elif problem is not None:
                 customer_notice = "phone_not_recorded"
+        if customer_id is None and customer_name and customer_name.strip():
+            # A typed NAME alone books the sale to that customer too (finding
+            # 6): discarding it sent named sales to the shared walk-in, so the
+            # return and the log read «زبون نقدي» with no trace. An unusable
+            # phone above already set its notice; the name still books.
+            named_customer, problem = await CustomerService.find_or_create_by_name(
+                session, tenant_id, name=customer_name
+            )
+            if named_customer is not None:
+                customer_id = named_customer.id
+                if problem is not None and customer_notice is None:
+                    customer_notice = problem
         resolved_customer_id = await PosService._resolve_customer(
             session, tenant_id, profile, customer_id
         )
@@ -1627,8 +1648,9 @@ class PosService(PosReceiptReads):
                 raise ValidationError(
                     "this till does not sell on account: turn on pos.allow_sale_on_account"
                 )
-            if customer_id is None and not (customer_phone and customer_phone.strip()):
-                # the shared walk-in customer must never carry a debt nobody can chase
+            if not identified_customer:
+                # the shared walk-in — or a name with no way to reach its
+                # owner — must never carry a debt nobody can chase
                 raise ValidationError("a sale on account needs a named customer")
             account_sale = True
         reference_required: list[str] = []

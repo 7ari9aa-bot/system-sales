@@ -32,6 +32,9 @@ export function toProductRow(product = {}) {
     categoryId: product.category_id ? String(product.category_id) : "",
     brandId: product.brand_id ? String(product.brand_id) : "",
     variantCount: variants.length,
+    // Pieces on the shelf across every combination (finding 12): the
+    // products table/card showed combinations only, never the stock.
+    stockPieces: variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0),
     activeVariantCount: active.length,
     skus: variants.map((v) => String(v.sku ?? "")).filter(Boolean),
     priceFrom: prices.length ? Math.min(...prices) : null,

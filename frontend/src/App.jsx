@@ -209,8 +209,9 @@ const DashboardRoutes = () => (
               App.jsx source for <Route path="...">. The same table lives in
               settingsRedesignRoutes.jsx with matchRoutes tests, and a source test
               there ties the two together — edit both. */}
-          {/* New routes. Pages lazy-load from pages/settings/redesign/; a missing
-              sibling file resolves to the placeholder, never a crash. */}
+          {/* New routes. Pages lazy-load from pages/settings/redesign/ via
+              REDESIGN_PAGE_MODULES; tests pin every mapped module to its real
+              page so the placeholder fallback can never render normally. */}
           <Route path="/settings" element={<Navigate to="/settings/shop" replace />} />
           <Route path="/settings/shop" element={<redesignLazyPages.shop />} />
           <Route path="/settings/shop/branches/:branchId" element={<redesignLazyPages.branch />} />

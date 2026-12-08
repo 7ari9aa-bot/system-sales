@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, Bell, CircleHelp, Menu, BookOpen, LifeBuoy, Settings2 } from "lucide-react";
+import { Search, Bell, CircleHelp, Menu, BookOpen, Keyboard, LifeBuoy, Settings2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
 import { accountPrimaryName } from "@/lib/accountDisplay";
@@ -20,14 +20,31 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
-// Only destinations that exist and match their label: there is no docs
-// page and no shortcuts page, so neither is promised here. Support is
-// email (support@fihrist.world) — the label says contact, the action mails.
+// Only destinations that exist and match their label: docs opens the
+// support page, shortcuts opens the list below (never general settings),
+// and support is email (support@fihrist.world).
 const HELP_ITEMS = [
   { id: "docs", to: "/support", icon: BookOpen },
+  { id: "shortcuts", icon: Keyboard },
   { id: "support", href: "mailto:support@fihrist.world", icon: LifeBuoy },
   { id: "settings", to: "/settings", icon: Settings2 },
+];
+
+// Only shortcuts the app really handles: Ctrl+, (Sidebar), F2 (till confirm),
+// Esc (dialogs), arrows on the voice circle, Enter to send.
+const SHORTCUTS = [
+  { keys: "Ctrl + ,", labelKey: "help.shortcuts.settings" },
+  { keys: "F2", labelKey: "help.shortcuts.confirmSale" },
+  { keys: "Enter", labelKey: "help.shortcuts.sendMessage" },
+  { keys: "← ↑ ↓ →", labelKey: "help.shortcuts.moveCircle" },
+  { keys: "Esc", labelKey: "help.shortcuts.closeDialog" },
 ];
 
 function greeting(t) {
@@ -46,6 +63,7 @@ export default function Header({ onMenu }) {
   const { toast } = useToast();
   const sounds = useNotificationSounds();
   const [searchOpen, setSearchOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   // إشعارات حقيقية من /notifications — live, not load-once.
   //
@@ -71,12 +89,16 @@ export default function Header({ onMenu }) {
   const prevRef = useRef(null);
   const announceRef = useRef(() => {});
 
+  // A kind the dictionaries do not know reads as a plain "notification",
+  // never as its raw internal name (pos.sale on a tab, live 2026-12-08).
+  const kindLabel = (kind) => t(`notifications.kind.${kind}`, t("notifications.kind.unknown"));
+
   // What one arrival does: toast it, play its channel's sound, and — for an
   // urgent kind with repeat on — replay the sound until it is read. The sound
   // itself decides about the master switch and quiet hours; the toast is
   // visual and always shows, the row having arrived either way.
   const announce = (notification) => {
-    const title = (isAr && notification.title_ar) || notification.title || notification.kind;
+    const title = (isAr && notification.title_ar) || notification.title || kindLabel(notification.kind);
     const description = (isAr && notification.body_ar) || notification.body || "";
     toast({
       title,
@@ -118,19 +140,21 @@ export default function Header({ onMenu }) {
       setNotifications(rows);
       fresh.forEach((n) => announceRef.current(n));
     } else {
-      errors.push(listResult.reason?.message || "Could not load notifications");
+      // The server's error text is for logs, not the owner: live it read
+      // "Check the notifications RLS policy or the notifications table schema."
+      errors.push(t("notifications.loadError"));
     }
     if (countResult.status === "fulfilled") {
       setUnreadCount(Number(countResult.value?.count) || 0);
     } else {
-      errors.push(countResult.reason?.message || "Could not load unread count");
+      errors.push(t("notifications.loadError"));
     }
     // The summary and the digest label the tabs and the collapsed view; a
     // failure there must not break the bell, so they fail silent.
     if (summaryResult.status === "fulfilled") setSummary(summaryResult.value);
     if (digestResult.status === "fulfilled") setDigest(digestResult.value);
-    setNotificationError(errors.join(" · "));
-  }, []);
+    setNotificationError([...new Set(errors)].join(" · "));
+  }, [t]);
 
   useEffect(() => {
     void loadNotifications();
@@ -161,8 +185,8 @@ export default function Header({ onMenu }) {
       setNotifications((rows) => (rows || []).map((item) => ({ ...item, read_at: item.read_at || readAt })));
       setUnreadCount(0);
       sounds.stopAllRepeats();
-    } catch (error) {
-      setNotificationError(error?.message || "Unable to update notifications");
+    } catch {
+      setNotificationError(t("notifications.updateError"));
     } finally {
       setUpdatingNotifications(false);
     }
@@ -175,14 +199,13 @@ export default function Header({ onMenu }) {
         setNotifications((rows) => (rows || []).map((item) => item.id === notification.id ? updated : item));
         setUnreadCount((count) => count == null ? count : Math.max(0, count - 1));
         sounds.stopRepeat(notification.id);
-      } catch (error) {
-        setNotificationError(error?.message || "Unable to update notification");
+      } catch {
+        setNotificationError(t("notifications.updateError"));
       }
     }
     if (notification.action_url) navigate(notification.action_url);
   }
 
-  const kindLabel = (kind) => t(`notifications.kind.${kind}`, kind);
   const visibleNotifications = (notifications || []).filter(
     (n) => kindFilter === "all" || n.kind === kindFilter,
   );
@@ -321,7 +344,7 @@ export default function Header({ onMenu }) {
                         {/* MEDIUM-4: the bell renders the Arabic copy when the
                             UI is Arabic and the row carries one; otherwise the
                             English copy — a row with no Arabic text still reads. */}
-                        <div className="text-[12.5px] font-medium leading-snug">{(isAr && n.title_ar) || n.title || n.kind}</div>
+                        <div className="text-[12.5px] font-medium leading-snug">{(isAr && n.title_ar) || n.title || kindLabel(n.kind)}</div>
                         <div className="text-[11.5px] text-muted-foreground leading-snug">{(isAr && n.body_ar) || n.body}</div>
                       </div>
                     </button>
@@ -346,7 +369,7 @@ export default function Header({ onMenu }) {
               {HELP_ITEMS.map((h) => (
                 <DropdownMenuItem
                   key={h.id}
-                  onSelect={() => (h.href ? window.location.assign(h.href) : navigate(h.to))}
+                  onSelect={() => (h.id === "shortcuts" ? setShortcutsOpen(true) : h.href ? window.location.assign(h.href) : navigate(h.to))}
                   className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] hover:bg-surface cursor-pointer"
                 >
                   <h.icon className="h-4 w-4 text-muted-foreground" />
@@ -360,7 +383,7 @@ export default function Header({ onMenu }) {
         {/* Greeting — far right */}
         <div className="hidden md:block shrink-0 w-[210px] text-right">
           <div className="font-display text-[17px] font-semibold leading-tight whitespace-nowrap truncate">
-            {greeting(t)}{displayName ? `, ${displayName}` : ""}
+            {greeting(t)}{displayName ? `${isAr ? "،" : ","} ${displayName}` : ""}
           </div>
           <div className="text-[12px] text-muted-foreground leading-tight whitespace-nowrap truncate">
             {t("header.greetingUser")}
@@ -372,6 +395,23 @@ export default function Header({ onMenu }) {
           <GlobalSearch autoFocus onPick={() => setSearchOpen(false)} />
         </div>
       )}
+      <Dialog open={shortcutsOpen} onOpenChange={setShortcutsOpen}>
+        <DialogContent className="max-w-sm" dir={isAr ? "rtl" : "ltr"}>
+          <DialogHeader>
+            <DialogTitle>{t("help.shortcuts.title")}</DialogTitle>
+          </DialogHeader>
+          <ul className="space-y-2">
+            {SHORTCUTS.map((s) => (
+              <li key={s.labelKey} className="flex items-center justify-between gap-4 text-[13px]">
+                <span>{t(s.labelKey)}</span>
+                <kbd dir="ltr" className="shrink-0 rounded-md border border-border bg-surface px-2 py-0.5 font-mono text-[11px]">
+                  {s.keys}
+                </kbd>
+              </li>
+            ))}
+          </ul>
+        </DialogContent>
+      </Dialog>
     </header>
   );
 }

@@ -33,10 +33,14 @@ export default function ProductPricingSection({ form, onPatch, rowsCount = 0, on
             value={form.unitCost ?? ""}
             min={0}
             step="0.01"
+            disabled={Boolean(form.costLocked)}
             placeholder="تسيبها فاضية = تكلفة مجهولة"
             onChange={(e) => onPatch({ unitCost: e.target.value })}
             className={`${INPUT} num`}
           />
+          {form.costLocked && (
+            <p className="text-[11px] text-[#8a8277]">التكلفة المسجلة بتتحدث من فواتير الشراء، مش من هنا.</p>
+          )}
         </FormField>
 
         <FormField label="عدد القطع (الكمية الإجمالية للموديل) *">
@@ -57,7 +61,7 @@ export default function ProductPricingSection({ form, onPatch, rowsCount = 0, on
                 className="flex items-center gap-1 text-[11px] font-bold text-primary hover:underline cursor-pointer"
               >
                 <Sparkles className="h-3 w-3" />
-                توزيع الـ {qty} قطعة بالتساوي على {rowsCount} مقاسات وتركيبات
+                توزيع الـ {qty} قطعة بالتساوي على {rowsCount} تركيبة
               </button>
             )}
           </div>

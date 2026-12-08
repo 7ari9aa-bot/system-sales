@@ -768,7 +768,11 @@ async def run_sales_analysis(
         if problems and rewritten is None:
             outcome = Outcome.NO_CLEAR_EXPLANATION if findings else Outcome.INSUFFICIENT_DATA
             guardrail_reason = "si_response_invalid"
-            answer = plain_words(failure_floor(guardrail_reason, findings))
+            answer = plain_words(
+                failure_floor(
+                    guardrail_reason, findings, facts=payloads, currency=merchant_currency
+                )
+            )
             safe_resp = True
         elif rewritten is not None:
             outcome = Outcome.ANSWERED
@@ -785,7 +789,9 @@ async def run_sales_analysis(
         # The model answered a held message in its own words (the branch above). Reaching here
         # means it could not: the call failed, came back empty, or its reply was stopped. Only
         # then is the owner shown the plain floor, never "no clear result, we need more time".
-        answer = plain_words(failure_floor(guardrail_reason, findings))
+        answer = plain_words(
+            failure_floor(guardrail_reason, findings, facts=payloads, currency=merchant_currency)
+        )
 
     _t_span = _note_span(_t_span, "number_gate")
     saved_evidence_id = None

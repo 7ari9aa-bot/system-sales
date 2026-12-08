@@ -91,6 +91,20 @@ describe("AccountSettings (redesign)", () => {
     expect(html).toMatch(/مالك|Owner/);
   });
 
+  test("header identity leads with the brand name, same as the sidebar (#17)", () => {
+    user = {
+      ...ownerUser,
+      full_name: "يبس بيس",
+      email: "ybsbys43@gmail.com",
+      tenants: [{ id: "t1", name: "Ybsbys43", slug: "ybsbys43", role_code: "owner" }],
+    };
+    const html = render();
+    // Brand first (the header), person name only after it (secondary line /
+    // editable field) — never the transliteration as the primary identity.
+    expect(html.indexOf("Ybsbys43")).toBeGreaterThanOrEqual(0);
+    expect(html.indexOf("Ybsbys43")).toBeLessThan(html.indexOf("يبس بيس"));
+  });
+
   test("renders the app-language switch (Arabic/English)", () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>

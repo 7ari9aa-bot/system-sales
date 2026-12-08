@@ -53,6 +53,9 @@ export function productToForm(
     barcodeId: identifierIdsByVariant[v.id] ?? "",
     isActive: v.is_active !== false,
     unitCost: v.unit_cost != null ? String(v.unit_cost) : "",
+    // الرصيد الحالي للتركيبة: من غيره شاشة التعديل فتحت على صفر قطعة
+    // والمنتج عنده 4 في المخزون (UX pass part 2, finding 5).
+    stock: Number(v.stock ?? 0) || 0,
     // حد التنبيه بيتحمّل مع التركيبة: من غيره الشاشة كانت بتفتح على صفر وتحفظ صفر.
     reorderLevel: String(reorderByVariant[v.id] ?? 0),
   }));
@@ -80,6 +83,9 @@ export function productToForm(
     material: materialText(product.material),
     targetGender: product.attributes?.gender ?? product.targetGender ?? product.gender ?? "",
     unitCost: cost,
+    // A recorded cost belongs to the books (moving average from receipts);
+    // the form shows it but must not silently pretend to change it.
+    costLocked: cost !== "",
     sellPrice,
     attributes: product.attributes || {},
     sku: variants[0]?.sku ?? "",
@@ -121,6 +127,16 @@ export function planProductEdit(before, after) {
   const newBarcodes = [];
   const deactivations = [];
   const reorderChanges = [];
+  const costChanges = [];
+  // A cost typed at model level for combinations that have NONE recorded is
+  // recorded for each of them; a combination that already carries a cost
+  // keeps it (the average is the books', see POST /inventory/costs/set).
+  const typedCost = text(after.unitCost);
+  if (typedCost && typedCost !== text(before.unitCost) && Number(typedCost) >= 0) {
+    for (const old of before.variants) {
+      if (old.id && text(old.unitCost) === "") costChanges.push({ id: old.id, unitCost: typedCost });
+    }
+  }
   for (const row of after.variants) {
     if (!row.id || !byId.has(row.id)) {
       newVariants.push(row);
@@ -155,8 +171,9 @@ export function planProductEdit(before, after) {
     !newVariants.length &&
     !newBarcodes.length &&
     !deactivations.length &&
-    !reorderChanges.length;
-  return { product, variantPatches, newVariants, newBarcodes, deactivations, reorderChanges, empty };
+    !reorderChanges.length &&
+    !costChanges.length;
+  return { product, variantPatches, newVariants, newBarcodes, deactivations, reorderChanges, costChanges, empty };
 }
 
 /**

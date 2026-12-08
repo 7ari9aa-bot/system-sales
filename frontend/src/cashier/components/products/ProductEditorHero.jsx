@@ -32,7 +32,7 @@ export default function ProductEditorHero({ title, subtitle, sku, canPrint, onPr
               title="إدخال واستيراد كميات وموديلات متعددة دفعة واحدة من ملف Excel أو لصق مباشر"
             >
               <FileSpreadsheet className="h-[18px] w-[18px]" />
-              استيراد من Excel
+              استيراد من ملف Excel
             </Link>
           )}
         </div>

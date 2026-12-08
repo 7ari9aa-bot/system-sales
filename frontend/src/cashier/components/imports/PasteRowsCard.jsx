@@ -26,8 +26,8 @@ export default function PasteRowsCard({ busy, error, onPaste }) {
 
   return (
     <SectionCard
-      title="أو الصق الصفوف من Excel"
-      description="انسخ الخلايا مع سطر العناوين والصقها هنا: اسم المنتج، المقاس، اللون، السعر، SKU، الكمية"
+      title="أو الصق الصفوف من ملف Excel"
+      description="انسخ الخلايا مع سطر العناوين والصقها هنا: اسم المنتج، المقاس، اللون، السعر، كود الصنف (SKU)، الكمية"
     >
       <textarea
         value={text}
@@ -54,7 +54,7 @@ export default function PasteRowsCard({ busy, error, onPaste }) {
                 <tr>
                   <th className="px-3 py-2 text-right font-semibold">سطر</th>
                   <th className="px-3 py-2 text-right font-semibold">المنتج</th>
-                  <th className="px-3 py-2 text-right font-semibold">SKU</th>
+                  <th className="px-3 py-2 text-right font-semibold">كود الصنف (SKU)</th>
                   <th className="px-3 py-2 text-right font-semibold">لون / مقاس</th>
                   <th className="px-3 py-2 text-right font-semibold">السعر</th>
                   <th className="px-3 py-2 text-right font-semibold">الكمية</th>

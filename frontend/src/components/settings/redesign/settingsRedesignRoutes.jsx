@@ -2,15 +2,13 @@
  * The redesign route tree under /settings — new routes, old→new redirects, and the
  * two stays (/settings/agents and /settings/all live in App.jsx, unchanged).
  *
- * Sibling pages do NOT exist on this branch yet. Each page is loaded through a
- * VARIABLE dynamic import with a .catch to the placeholder, so the branch builds and
- * tests with the files absent; when the sibling files land, the same import resolves
- * to them and the placeholder never renders. The coordinator wires the real files at
- * integration.
- *
- * Module file names below (REDESIGN_PAGE_MODULES) are the shell's guess at the names
- * the siblings will use — the coordinator confirms/renames them at integration; the
- * mapping is the one place that names them, so a rename is one edit.
+ * Each page is loaded through a VARIABLE dynamic import with a .catch to the
+ * placeholder, so a failed chunk load degrades instead of crashing the shell.
+ * The catch must never be what normally renders: REDESIGN_PAGE_MODULES below
+ * names the REAL files under pages/settings/redesign/, and the route tests
+ * prove every mapped file exists and loads to its real page — not the
+ * placeholder. (UX-pass Part 2 #3: this map once guessed *Page file names
+ * that never existed, so all 12 pages silently rendered «قيد التجهيز».)
  *
  * Routes are plain route objects (useRoutes/matchRoutes-compatible) so tests can
  * exercise react-router's real matching — including static-beats-param ranking for
@@ -29,25 +27,26 @@ const SettingsSectionLazy = lazy(() => import("@/pages/settings/SettingsSection"
 
 /** Route → sibling module file (under frontend/src/pages/settings/redesign/). */
 export const REDESIGN_PAGE_MODULES = {
-  shop: "ShopSettingsPage",
-  branch: "BranchSettingsPage",
-  staff: "StaffSettingsPage",
-  receipt: "ReceiptSettingsPage",
-  returns: "ReturnsSettingsPage",
-  channels: "ChannelsSettingsPage",
-  notifications: "NotificationsSettingsPage",
-  account: "AccountSettingsPage",
-  "advanced/einvoice": "AdvancedEinvoicePage",
-  "advanced/barcode": "AdvancedBarcodePage",
-  "advanced/billing": "AdvancedBillingPage",
-  "advanced/activity": "AdvancedActivityPage",
+  shop: "ShopSettings",
+  branch: "BranchSettings",
+  staff: "StaffSettings",
+  receipt: "ReceiptSettings",
+  returns: "ReturnsSettings",
+  channels: "ChannelsSettings",
+  notifications: "NotificationsSettings",
+  account: "AccountSettings",
+  "advanced/einvoice": "AdvancedEinvoiceSettings",
+  "advanced/barcode": "AdvancedBarcodeSettings",
+  "advanced/billing": "AdvancedBillingSettings",
+  "advanced/activity": "ActivitySettings",
 };
 
 /**
- * Load one sibling page module, falling back to the placeholder when the file has
- * not landed yet. The variable specifier is deliberate: Vite turns it into a glob
- * import, so a missing file rejects at runtime (caught here) instead of failing
- * the build at bundle time.
+ * Load one redesign page module, falling back to the placeholder only if the
+ * chunk genuinely fails to load. The variable specifier is deliberate: Vite
+ * turns it into a glob import. Because a wrong file name would reject here
+ * instead of failing the build, the tests pin every mapped name to a real
+ * file that loads to a non-placeholder component.
  */
 export function loadRedesignPageModule(fileName) {
   return import(`@/pages/settings/redesign/${fileName}.jsx`).catch(() => ({

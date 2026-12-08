@@ -246,6 +246,9 @@ export const catalogApi = {
     for (const variantId of plan.deactivations ?? []) {
       await step("تعطيل تركيبة", () => patch(`/variants/${seg(variantId)}`, { is_active: false }));
     }
+    for (const { id, unitCost } of plan.costChanges ?? []) {
+      await step("تسجيل تكلفة الشراء", () => post(`/inventory/costs/set`, { variant_id: id, unit_cost: unitCost }));
+    }
     for (const { id, level } of plan.reorderChanges ?? []) {
       await step("حفظ حد التنبيه", () => put(`/pos/stock/${seg(id)}/reorder-level`, { reorder_level: level }));
     }
