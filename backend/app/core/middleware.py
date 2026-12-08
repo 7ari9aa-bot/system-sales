@@ -56,6 +56,7 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
+from app.core.client_ip import client_ip
 from app.core.config import get_settings
 from app.core.errors import (
     DomainError,
@@ -147,42 +148,25 @@ _FACEBOOK_VIDEO_PATH = re.compile(r"^/facebook/(reels|stories)$")
 _ID_SEGMENT = re.compile(r"^[0-9a-fA-F-]{16,}$|^\d+$")
 
 
-def _client_ip(request: Request, *, trusted_proxy_count: int | None = None) -> str:
-    """Client IP that an attacker cannot freely rotate.
-
-    Each of the TRUSTED_PROXY_COUNT proxies in front of this process APPENDS
-    the peer it received the connection from, so the chain is::
-
-        [attacker-injectable prefix ..., real-client, P1 ... P(N-1)]
-
-    and the real client sits exactly N entries from the RIGHT. Anything
-    further left was injected before the first trusted proxy saw the request;
-    a chain SHORTER than N carries no trusted signature at all. In both cases
-    the socket peer wins.
-
-    Taking the LAST entry (the previous behaviour) keyed every user behind a
-    proxy CHAIN (e.g. Cloudflare → Vercel → app) to the inner proxy's edge IP
-    and mass-throttled them; TRUSTED_PROXY_COUNT selects the correct hop.
-    ``trusted_proxy_count`` overrides the setting (test injection point).
-    """
-    forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        trusted = (
-            get_settings().trusted_proxy_count
-            if trusted_proxy_count is None
-            else trusted_proxy_count
-        )
-        if trusted >= 1:
-            hops = [h.strip() for h in forwarded.split(",") if h.strip()]
-            if len(hops) >= trusted and hops[-trusted]:
-                return hops[-trusted]
-    return request.client.host if request.client else "unknown"
+_client_ip = client_ip  # shared resolver (app.core.client_ip)
 
 
-def _bucket_for(path: str) -> tuple[str, int]:
+_APP_SWITCH_PATH = re.compile(r"^/apps/[0-9a-fA-F-]{36}/switch$")
+
+
+def _bucket_for(path: str, method: str = "GET") -> tuple[str, int]:
     """Classify by the path relative to the /api/v1 mount point."""
     if path.startswith(API_PREFIX):
         path = path[len(API_PREFIX) :]
+    if path == "/apps" and method == "POST":
+        # Creating an app provisions a workspace+tenant+trial: a
+        # credential-adjacent, resource-creating action, so it shares the
+        # strict auth bucket instead of the generic API one (S3-SEC-6).
+        return "auth", AUTH_LIMIT
+    if _APP_SWITCH_PATH.match(path) and method == "POST":
+        # Switching mints a fresh token pair — session maintenance, the
+        # same lighter bucket as refresh.
+        return "auth_session", AUTH_SESSION_LIMIT
     if path.startswith("/auth/"):
         # me/refresh/logout are session maintenance, not credential entry
         # points — a lighter bucket keeps routine dashboard traffic from
@@ -320,7 +304,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if request.url.path in EXEMPT_PATHS or not self.enabled:
             return await call_next(request)
 
-        bucket, limit = _bucket_for(request.url.path)
+        bucket, limit = _bucket_for(request.url.path, request.method)
         principal = _principal_from_request(request)
         tiers = _tiers_for(request, bucket, limit, principal)
         try:

@@ -214,9 +214,12 @@ async def get_current_user(
             from app.core.settings_read import resolve_setting
 
             allowlist = await resolve_setting(session, tenant_id, "security.ip_allowlist")
-            if allowlist and request.client:
-                client_ip = request.client.host
-                if client_ip not in allowlist:
+            if allowlist:
+                # XFF-aware: behind the proxies the socket peer is the
+                # proxy, and allowlisting it would admit everyone.
+                from app.core.client_ip import client_ip
+
+                if client_ip(request) not in allowlist:
                     raise PermissionDeniedError("this IP address is not allowed for this workspace")
         return AuthedUser(
             id=user_id,

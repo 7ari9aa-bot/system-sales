@@ -20,6 +20,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, EmailStr, Field
 
 from app.core import turnstile
+from app.core.client_ip import client_ip
 from app.modules.identity.deps import DbSession
 from app.modules.platform.services import contact_intake
 
@@ -53,7 +54,7 @@ async def submit_contact_lead(
         # The caller's IP, for the Turnstile check. Inlined (rather than
         # importing identity's `_client_meta`) so the platform module keeps
         # no cross-module edge — the boundary ratchet forbids new ones.
-        ip=request.client.host if request.client else None,
+        ip=client_ip(request),
     )
     lead_id = await contact_intake.create_contact_lead(
         session,
