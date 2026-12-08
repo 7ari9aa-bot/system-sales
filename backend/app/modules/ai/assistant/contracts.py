@@ -49,6 +49,10 @@ class AssistantTurnInput:
     #: ``image_url`` content parts beside ``visual_context`` — numbers
     #: are easy by voice, a model's photo is shown, not described.
     visual_image_urls: tuple[str, ...] = ()
+    #: Where the owner is standing in the app (a route like
+    #: ``/settings/receipt``), when the carrier knows it. A ranking hint
+    #: for system-knowledge retrieval, never an authority.
+    current_path: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

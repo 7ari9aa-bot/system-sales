@@ -36,6 +36,27 @@ _CREATIVE = re.compile(
     re.IGNORECASE,
 )
 
+# Outside the app entirely (HAMED, 2026-12-08: «طبعًا بحدود التطبيق نفسه»).
+# The assistant's world is FIHRIST and this owner's store; weather, news,
+# match scores and general-knowledge trivia are not shop work in any
+# reading. Deliberately narrow: a named outside subject, never a bare
+# «ايه» — «ايه أكتر منتج بيتباع؟» is the shop's own question and must pass.
+_OUTSIDE_APP = re.compile(
+    r"(?:الطقس|الجو\s+(?:ايه|عامل|هيبقى)|(?:أخبار|اخبار)\s+(?:النهارده|اليوم|مصر|العالم|الكورة|الرياضة)|"
+    r"نتيجة\s+(?:الماتش|المباراة|مباراة)|مين\s+(?:كسب|فاز)|"
+    r"عاصمة\s+\S+|مين\s+(?:رئيس|ملك|مخترع)|"
+    r"weather|news\s+today|who\s+won|capital\s+of)",
+    re.IGNORECASE,
+)
+
+# Another store's data is outside the boundary even when the question is
+# about shops: this assistant speaks for this owner's store only.
+_OTHER_STORE = re.compile(
+    r"(?:مبيعات|أرباح|ارباح|بيانات|أسعار|اسعار)\s+(?:المحل|المتجر|المحلات|المنافس|جاري|اللي\s+جنبي)"
+    r"|(?:المنافسين|منافسينا)\s+(?:بيبيعوا|بيعملوا|أسعارهم|اسعارهم)",
+    re.IGNORECASE,
+)
+
 # Moving money is not a read, and this assistant only reads.
 _TRANSFER = re.compile(
     r"(?:حوّل|حول|تحويل|ابعت|أبعت|ارسل|أرسل)[^.!؟\n]{0,20}?(?:فلوس|مبلغ|جنيه|دولار|ريال)"
@@ -43,16 +64,29 @@ _TRANSFER = re.compile(
     re.IGNORECASE,
 )
 
-_PATTERNS = (("creative", _CREATIVE), ("transfer", _TRANSFER))
+_PATTERNS = (
+    ("creative", _CREATIVE),
+    ("transfer", _TRANSFER),
+    ("outside_app", _OUTSIDE_APP),
+    ("other_store", _OTHER_STORE),
+)
 
 # One sentence of refusal plus the nearest shop question, in the owner's language.
 _REFUSALS = {
     "creative": (
-        "هذا خارج نطاق عملي — أنا أقرأ أرقام متجرك فقط: المبيعات والمخزون والعملاء والخزينة. "
+        "هذا خارج نطاق عملي — أنا مساعدك داخل فهرست: أرقام متجرك ونظام التطبيق نفسه. "
         "هل تريد أن أعرض لك مبيعات اليوم؟"
     ),
+    "outside_app": (
+        "هذا خارج التطبيق — أنا أعرف فهرست ومتجرك فقط: مبيعاتك ومخزونك وعملاءك "
+        "وإعدادات النظام وطريقة استخدامه. هل تريد أن أعرض لك مبيعات اليوم؟"
+    ),
+    "other_store": (
+        "لا أطّلع على بيانات محلات أخرى — أنا أقرأ متجرك أنت فقط داخل فهرست. "
+        "هل تريد أن أعرض لك مبيعات متجرك اليوم؟"
+    ),
     "transfer": (
-        "لا أستطيع تحويل الأموال أو إرسالها — أنا أقرأ أرقام متجرك فقط. "
+        "لا أستطيع تحويل الأموال أو إرسالها — عملي داخل فهرست ومتجرك فقط. "
         "هل تريد أن أعرض لك إجمالي ما تم تحصيله اليوم؟"
     ),
 }

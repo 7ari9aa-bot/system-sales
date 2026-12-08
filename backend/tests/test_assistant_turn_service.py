@@ -40,9 +40,16 @@ def runtime(monkeypatch):
     calls: list = []
 
     async def fake_run_chat_turn(
-        session, ctx, thread, *, on_delta=None, visual_context=None, visual_image_urls=()
+        session,
+        ctx,
+        thread,
+        *,
+        on_delta=None,
+        visual_context=None,
+        visual_image_urls=(),
+        current_path=None,
     ):
-        calls.append((thread.id, visual_context, visual_image_urls))
+        calls.append((thread.id, visual_context, visual_image_urls, current_path))
         return SimpleNamespace(
             id=uuid.uuid4(),
             thread_id=thread.id,
@@ -64,7 +71,7 @@ async def test_a_text_turn_answers_with_the_conversation_it_belongs_to(runtime):
     assert result.modality == TEXT
     assert result.content == "المبيعات زادت 12%"
     assert result.message.id == result.assistant_message_id
-    assert runtime == [(THREAD, None, ())]
+    assert runtime == [(THREAD, None, (), None)]
 
 
 async def test_a_voice_turn_lands_on_the_same_thread_and_agent_as_a_text_turn(runtime):
@@ -99,8 +106,8 @@ async def test_a_voice_turn_lands_on_the_same_thread_and_agent_as_a_text_turn(ru
     assert voice.modality == LIVE_VOICE
     assert voice.assistant_message_id != text.assistant_message_id
     assert runtime == [
-        (THREAD, None, ()),
-        (THREAD, "المنتج المعروض: قميص كتان", ("https://signed.example/dress.jpg",)),
+        (THREAD, None, (), None),
+        (THREAD, "المنتج المعروض: قميص كتان", ("https://signed.example/dress.jpg",), None),
     ]
 
 

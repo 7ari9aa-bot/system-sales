@@ -100,6 +100,7 @@ class AssistantTurnService:
             on_delta=on_delta,
             visual_context=turn.visual_context,
             visual_image_urls=turn.visual_image_urls,
+            current_path=turn.current_path,
         )
         logger.info(
             "assistant.turn modality=%s thread=%s message=%s voice_session=%s",
