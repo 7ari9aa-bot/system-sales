@@ -9,7 +9,7 @@
  * search stay mounted and usable while it shows.
  */
 import React from "react";
-import { useT } from "@/lib/i18n";
+import { useOptionalT } from "@/lib/i18n";
 
 function SkeletonGroup({ rows }) {
   return (
@@ -34,7 +34,7 @@ function SkeletonGroup({ rows }) {
  * but whose data has not: the page owns its real title, so only the
  * groups pulse — never a bare «جارٍ التحميل…» line on a void. */
 export function SettingsContentSkeleton({ rows = 4 }) {
-  const t = useT();
+  const t = useOptionalT();
   return (
     <div data-testid="settings-content-skeleton" aria-busy="true" className="w-full max-w-[720px]">
       <p className="sr-only" role="status">{t("settings.access.checking", "جارٍ التحميل…")}</p>
@@ -44,7 +44,7 @@ export function SettingsContentSkeleton({ rows = 4 }) {
 }
 
 export default function SettingsPageSkeleton({ title }) {
-  const t = useT();
+  const t = useOptionalT();
   return (
     <div data-testid="settings-page-skeleton" aria-busy="true" className="w-full max-w-[720px]">
       <h1 className="text-[20px] font-semibold leading-[1.35] tracking-tight">{title}</h1>
