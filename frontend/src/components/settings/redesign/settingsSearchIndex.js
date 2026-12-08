@@ -297,8 +297,8 @@ export const settingsSearchEntries = [
   {
     id: "sizes",
     label: "المقاسات والألوان",
-    helper: "المقاسات والألوان تُضاف مع المنتج نفسه، وليست إعداداً",
-    synonyms: ["مقاس", "مقاسات", "لون", "ألوان", "size", "sizes", "colour", "color", "colors"],
+    helper: "المقاسات والألوان بتتضاف من صفحة المنتج نفسه — اضغط وهيفتح لك إضافة منتج",
+    synonyms: ["مقاس", "مقاسات", "جدول المقاسات", "دليل المقاسات", "لون", "ألوان", "size", "sizes", "colour", "color", "colors"],
     route: "/cashier/products/new",
     controlId: null,
     breadcrumb: "المنتجات / إضافة منتج",

@@ -135,7 +135,7 @@ describe("searchSettingsEntries", () => {
   test("sizes/colours point at the product screen, not at Settings — and say so", () => {
     const [hit] = searchSettingsEntries(settingsSearchEntries, "مقاس");
     expect(hit.route).toBe("/cashier/products/new");
-    expect(hit.helper).toMatch(/مع المنتج/);
+    expect(hit.helper).toMatch(/صفحة المنتج/);
     expect(searchSettingsEntries(settingsSearchEntries, "size")[0].route).toBe(
       "/cashier/products/new",
     );

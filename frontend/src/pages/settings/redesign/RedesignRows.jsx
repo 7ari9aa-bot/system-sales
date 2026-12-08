@@ -9,11 +9,12 @@
  */
 import React from "react";
 import { Link } from "react-router-dom";
+import { useSaveFeedback } from "@/components/settings/redesign/SettingsSaveFeedback";
 
 export function RedesignPage({ title, sub, children }) {
   return (
     <div className="w-full max-w-[720px]">
-      <h1 className="text-[20px] font-semibold tracking-tight">{title}</h1>
+      <h1 className="text-[20px] font-semibold leading-[1.35] tracking-tight">{title}</h1>
       {sub ? (
         <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-muted-foreground">{sub}</p>
       ) : null}
@@ -24,9 +25,9 @@ export function RedesignPage({ title, sub, children }) {
 
 export function DenseGroup({ title, children, id }) {
   return (
-    <section id={id}>
+    <section id={id} className="scroll-mt-24">
       {title ? (
-        <h2 className="mb-1.5 text-[13px] font-semibold text-muted-foreground">{title}</h2>
+        <h2 className="mb-2 scroll-mt-24 text-[13px] font-semibold leading-6 text-muted-foreground">{title}</h2>
       ) : null}
       <div className="overflow-hidden rounded-xl border border-border bg-background">{children}</div>
     </section>
@@ -36,7 +37,7 @@ export function DenseGroup({ title, children, id }) {
 /** One dense row: label + helper on the right (RTL start), control on the left. */
 export function DenseRow({ label, helper, controlId, children }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-border px-4 py-3 last:border-b-0 min-h-[56px]">
+    <div data-search-highlight-target="true" className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-border px-4 py-3 last:border-b-0 min-h-[56px]">
       <div className="min-w-0 flex-1">
         <label htmlFor={controlId} className="block text-[14px] font-medium leading-5">
           {label}
@@ -74,21 +75,30 @@ export function DrillRow({ label, helper, value, to }) {
 export function RowToggle({ label, helper, checked, onChange, controlId, disabled }) {
   return (
     <DenseRow label={label} helper={helper} controlId={controlId}>
+      {/* One switch geometry everywhere in settings: physical, off = knob
+          left on a clearly visible grey track, on = knob right on the
+          primary. The old off track was bg-muted (90-95% lightness) with
+          a white knob and no border — an empty white dot the owner could
+          not read as a state. */}
       <button
         type="button"
         role="switch"
         aria-checked={Boolean(checked)}
+        data-state={checked ? "checked" : "unchecked"}
         aria-label={label}
         id={controlId}
         disabled={disabled}
         onClick={() => onChange(!checked)}
-        className={`relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-40 ${
-          checked ? "bg-primary" : "bg-muted"
+        className={`relative h-7 w-12 shrink-0 rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40 ${
+          checked
+            ? "border-primary bg-primary"
+            : "border-muted-foreground/60 bg-muted-foreground/50"
         }`}
       >
         <span
-          className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${
-            checked ? "start-0.5" : "end-0.5"
+          aria-hidden="true"
+          className={`absolute top-0.5 h-[22px] w-[22px] rounded-full border border-black/15 bg-white shadow transition-all ${
+            checked ? "right-0.5" : "left-0.5"
           }`}
         />
       </button>
@@ -164,8 +174,23 @@ export function RowSelect({ label, helper, value, onChange, options, controlId }
   );
 }
 
-/** Quiet success ("✓ تم الحفظ") or a loud error that stays until the next save. */
+/**
+ * Quiet success ("✓ تم الحفظ") or a loud error that stays until the next
+ * save. The inline line stays for context, AND the outcome forwards to
+ * the shared save-feedback pill (SettingsSaveFeedback) — this line sits
+ * at the top of the page, so on its own it confirmed saves the owner,
+ * scrolled three groups down, never saw.
+ */
 export function SavedLine({ saved, error }) {
+  const { notifySaved, notifySaveError } = useSaveFeedback();
+  const lastRef = React.useRef("");
+  React.useEffect(() => {
+    const key = error ? `error:${error}` : saved ? `saved:${saved}` : "";
+    if (!key || key === lastRef.current) return;
+    lastRef.current = key;
+    if (error) notifySaveError(error);
+    else notifySaved(saved.replace(/^✓\s*/, ""));
+  }, [saved, error, notifySaved, notifySaveError]);
   if (error) {
     return (
       <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-[13px] text-destructive">

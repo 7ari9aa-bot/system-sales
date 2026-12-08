@@ -19,7 +19,7 @@ export default function SettingsShell({ title, subtitle, children, actions }) {
     <div className="w-full max-w-[var(--st-content-max,880px)] space-y-4 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="font-display text-[20px] font-semibold tracking-tight text-[var(--st-text)]">
+          <h1 className="font-display text-[20px] font-semibold leading-[1.35] tracking-tight text-[var(--st-text)]">
             {title}
           </h1>
           {subtitle && (

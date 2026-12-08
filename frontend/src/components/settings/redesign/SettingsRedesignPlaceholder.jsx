@@ -1,12 +1,8 @@
 /**
- * Temporary stand-in for a redesign page whose sibling file has not landed yet.
- *
- * The shell's routes lazy-load page components from
- * frontend/src/pages/settings/redesign/ — the sibling workers create those files, and
- * the coordinator wires them at integration. Until then, a missing module resolves to
- * this component instead of a blank screen or a crash. It is honest about what it is
- * (the page is being built) and links back to the settings home. Delete it at
- * integration once every route has a real page.
+ * Fallback for a redesign page chunk that genuinely fails to load (stale
+ * deploy, dropped connection). Owner-facing: what happened in plain words
+ * and what to do next — never internal build state. The route tests prove
+ * this is never what normally renders.
  */
 import React from "react";
 import { Link } from "react-router-dom";
@@ -16,13 +12,13 @@ export default function SettingsRedesignPlaceholder({ title }) {
   const t = useT();
   return (
     <div className="max-w-[720px]">
-      <h1 className="font-display text-[21px] font-bold">
-        {title || t("settings.redesign.placeholder.title", "هذه الصفحة قيد التجهيز")}
+      <h1 className="font-display text-[21px] font-bold leading-[1.35]">
+        {title || t("settings.redesign.placeholder.title", "الصفحة دي مش متاحة دلوقتي")}
       </h1>
       <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">
         {t(
           "settings.redesign.placeholder.body",
-          "صفحة الإعدادات هذه تُبنى الآن، وستظهر هنا فور اكتمالها.",
+          "ارجع للإعدادات وجرّب تاني. لو المشكلة استمرت، كلّم الدعم وهنساعدك.",
         )}
       </p>
       <Link

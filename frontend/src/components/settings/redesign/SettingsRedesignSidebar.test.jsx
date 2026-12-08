@@ -4,7 +4,7 @@
  * The prototype's sidebar, exactly: profile button on top (owner name + "مالك المحل —
  * حسابي"), 6 nav items (المحل والفروع / الكاشير والموظفون / الفاتورة والضريبة /
  * المرتجعات والخصومات والولاء / القنوات والرسائل / التنبيهات), collapsed Advanced labelled
- * "إعدادات متقدمة: الخطة والفوترة، الفوترة الإلكترونية، الباركود".
+ * "إعدادات متقدمة" (one short line).
  * Sidebar physically LEFT in RTL (prototype + old layout both do this). Advanced is
  * owner-only: hidden entirely for non-owners, never a disabled item.
  */
@@ -128,7 +128,9 @@ describe("SettingsRedesignSidebar", () => {
 
   test("Advanced toggle is present for the owner, collapsed by default", () => {
     const html = renderSidebar();
-    expect(html).toContain("إعدادات متقدمة: الخطة والفوترة، الفوترة الإلكترونية، الباركود");
+    expect(html).toContain("إعدادات متقدمة");
+    // One short line — the old sentence label wrapped and clipped.
+    expect(html).not.toContain("إعدادات متقدمة: الخطة والفوترة");
     expect(html).toContain('aria-expanded="false"');
     // Collapsed: the Advanced items are not in the markup at all.
     expect(html).not.toContain("الربط البرمجي (للمطوّر)");
