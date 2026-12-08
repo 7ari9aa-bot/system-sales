@@ -134,7 +134,7 @@ class TenantService:
         if not inviter_is_platform_admin:
             inviter_rank = TenantService._ROLE_RANK.get(inviter_role_code or "")
             invited_rank = TenantService._ROLE_RANK.get(role_code)
-            if inviter_rank is None or inviter_rank <= invited_rank:
+            if inviter_rank is None or invited_rank is None or inviter_rank <= invited_rank:
                 raise PermissionDeniedError(
                     f"a {inviter_role_code or 'unknown'} role cannot invite a {role_code}"
                 )

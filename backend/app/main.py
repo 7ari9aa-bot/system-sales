@@ -540,8 +540,20 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[o.strip() for o in settings.cors_origins.split(",")],
+        # Credentials make the HttpOnly-cookie path usable cross-origin
+        # (S3-SEC-9); origins stay an explicit allowlist, never "*".
+        allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "If-Match"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "If-Match",
+            "X-CSRF-Token",
+            "X-Tenant-Id",
+            "X-Workspace-Id",
+            "X-Location-Id",
+            "X-Manager-PIN-Grant",
+        ],
     )
     app.add_middleware(SecurityHeadersMiddleware)
 

@@ -1,4 +1,4 @@
-"""Spec §146 — MFA (TOTP) with durable state + SSO support.
+"""Spec §146 — MFA (TOTP) with durable state.
 
 MFA login flow: after the password is verified, an MFA-enabled account gets a
 short-lived challenge (Redis, 5-minute TTL, single-use via GETDEL) instead of
@@ -15,7 +15,6 @@ State lives where §59 (stateless API) requires it — never in process memory:
   verify a second time within the drift window (RFC 6238 §5.2).
 - Step-up failure throttles (`mfa:stepup:*`) — confirm/disable get the same
   abuse bound as the login challenge.
-- SSO subject → user links: Redis (`sso:identity:*`) — instance-shared.
 
 Every rejected verification (challenge or step-up) emits a §67 security
 event through the platform writer — coarse outcomes only, never the code,
@@ -71,7 +70,6 @@ STEPUP_MAX_FAILURES = 5
 STEPUP_LOCK_SECONDS = 900
 
 _CHALLENGE_PREFIX = "mfa:challenge:"
-_SSO_PREFIX = "sso:identity:"
 _USED_CODE_PREFIX = "mfa:used:"
 _STEPUP_PREFIX = "mfa:stepup:"
 
@@ -735,73 +733,6 @@ async def _fail_challenge(
         tenant_id=tenant_id,
         ip=ip,
     )
-
-
-# ---------------------------------------------------------------------------
-# SSO (Single Sign-On)
-# ---------------------------------------------------------------------------
-
-
-@dataclass(slots=True, frozen=True)
-class SSOAssertion:
-    """A verified SSO assertion from an external provider."""
-
-    provider: str  # "google" | "github" | ...
-    subject: str  # provider's unique user id
-    email: str
-    name: str | None = None
-
-
-async def sso_login(
-    session: AsyncSession,
-    *,
-    assertion: SSOAssertion,
-    user_agent: str | None = None,
-    ip: str | None = None,
-    redis=None,
-) -> tuple[object, User, uuid.UUID | None]:
-    """§146: log in via an external identity provider.
-
-    The assertion must already be VERIFIED (the caller decoded the OIDC
-    token / OAuth response). This function maps the provider subject to a
-    local user, creating one if needed, then issues tokens. The subject →
-    user link lives in Redis (`sso:identity:*`) — shared across instances,
-    unlike the process-local dict it replaced.
-
-    Returns the same shape as AuthService.login: (TokenPair, User, tenant_id).
-    """
-    from app.modules.identity.service import AuthService
-
-    client = redis if redis is not None else get_redis()
-    key = f"{_SSO_PREFIX}{assertion.provider}:{assertion.subject}"
-    raw = await client.get(key)
-    user_id = uuid.UUID(raw) if raw else None
-
-    if user_id is not None:
-        user = (await session.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
-        if user is None or not user.is_active:
-            raise PermissionDeniedError("account not available")
-    else:
-        # Check if a user with this email already exists — link the SSO
-        # identity to that account instead of creating a duplicate.
-        user = (
-            await session.execute(select(User).where(User.email == assertion.email))
-        ).scalar_one_or_none()
-        if user is None:
-            # Create a new user (no password — they auth via SSO only)
-            user = User(
-                email=assertion.email,
-                password_hash="",  # empty = SSO-only account
-                full_name=assertion.name or assertion.email.split("@")[0],
-                is_active=True,
-            )
-            session.add(user)
-            await session.flush()
-        await client.set(key, str(user.id))
-
-    # Issue tokens — reuse the same flow as password login
-    pair = AuthService._issue_pair(session, user, None, user_agent=user_agent, ip=ip)
-    return pair, user, None
 
 
 class MfaRequiredError(DomainError):

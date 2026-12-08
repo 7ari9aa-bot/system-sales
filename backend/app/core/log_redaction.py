@@ -15,6 +15,11 @@ REDACTED = "[REDACTED]"
 
 #: Query/form/JSON parameters whose value is a credential.
 _SECRET_KEYS = (
+    "authorization",
+    "cookie",
+    "x-api-key",
+    "otp",
+    "verification_code",
     "access_token",
     "refresh_token",
     "id_token",
