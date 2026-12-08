@@ -49,9 +49,13 @@ export default function PosHeaderBar({
       </div>
 
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
-        <span className="num font-semibold text-foreground">
-          {dayLabel} {timeLabel}
-        </span>
+        {/* Date and time are separate elements with a separator and the
+            parent's flex gap: a bare space between the Latin-digit date and
+            time collapses visually in this RTL layout, gluing them into
+            «08/12/202606:29» (same fix ReturnHeaderBar already carries). */}
+        <span data-testid="pos-header-date" className="num font-semibold text-foreground">{dayLabel}</span>
+        <span data-testid="pos-header-datetime-separator" aria-hidden="true">·</span>
+        <span data-testid="pos-header-time" className="num font-semibold text-foreground">{timeLabel}</span>
         <span aria-hidden="true">|</span>
         <span className="font-semibold text-foreground" aria-label="الكاشير">
           {cashier || "—"}

@@ -40,6 +40,31 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
+/** Sidebar scroll after navigation (Luna live finding 8, speed round 2).
+ *  The shell stays mounted across dashboard routes, so a scroll made to
+ *  reach a low item persisted after navigating — hiding the top items even
+ *  when the new page's item sits at the top; and a remount (back from
+ *  /settings, which has its own layout) reset the nav to 0 with a low
+ *  active item out of view. Nothing reconciled scrollTop with the active
+ *  item. The rule: preserve the owner's scroll while the active item is
+ *  visible; if it is hidden above and fits in the first screenful, return
+ *  to 0 so the top items show; otherwise scroll the minimum that reveals
+ *  it (16px of breathing room). Returns null for "leave it alone". Pure,
+ *  so the geometry is testable without a DOM. */
+export function resolveSidebarScrollTop({ scrollTop, clientHeight, itemTop, itemHeight }) {
+  if (!clientHeight || itemTop == null) return null;
+  const itemBottom = itemTop + (itemHeight ?? 0);
+  if (itemTop >= scrollTop && itemBottom <= scrollTop + clientHeight) return null;
+  if (itemTop < scrollTop) {
+    return itemBottom <= clientHeight ? 0 : Math.max(0, itemTop - 16);
+  }
+  return Math.max(0, itemBottom - clientHeight + 16);
+}
+
+/** The nav scroll the owner left, kept across a shell remount (e.g. back
+ *  from /settings) for this page load only — a position, never state. */
+let savedNavScrollTop = 0;
+
 export default function Sidebar({ open, onClose, collapsed = false, onToggleCollapse }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -50,6 +75,36 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
   const [loggingOut, setLoggingOut] = React.useState(false);
   // the picture is the same write the profile page makes, so it is the same code
   const avatar = useAvatarUpload();
+
+  const navRef = React.useRef(null);
+  const navRestoredRef = React.useRef(false);
+
+  // Reconcile the nav scroll with the active item on mount and on every
+  // route change (see resolveSidebarScrollTop). Runs after render, so an
+  // active item's expanded children are already measured. The owner's own
+  // scrolling is never fought: while the active item is visible this is a
+  // no-op, and onScroll only records the position for a later remount.
+  React.useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    if (!navRestoredRef.current) {
+      navRestoredRef.current = true;
+      if (savedNavScrollTop > 0) nav.scrollTop = savedNavScrollTop;
+    }
+    const activeLinks = nav.querySelectorAll('[aria-current="page"]');
+    const active = activeLinks[activeLinks.length - 1];
+    if (!active) return;
+    const navRect = nav.getBoundingClientRect();
+    const itemRect = active.getBoundingClientRect();
+    const target = resolveSidebarScrollTop({
+      scrollTop: nav.scrollTop,
+      clientHeight: nav.clientHeight,
+      itemTop: itemRect.top - navRect.top + nav.scrollTop,
+      itemHeight: itemRect.height,
+    });
+    if (target != null) nav.scrollTop = target;
+    savedNavScrollTop = nav.scrollTop;
+  }, [pathname]);
 
   // Shortcut Ctrl+, to open Settings
   React.useEffect(() => {
@@ -178,7 +233,16 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
             design), but the nav itself reads in the UI language: in Arabic the
             icon sits at the inline start — the right — with the label after it,
             instead of icon-left/text-left inside an Arabic screen (finding 15). */}
-        <nav dir={lang === "ar" ? "rtl" : "ltr"} className={cn("flex-1 overflow-y-auto scrollbar-thin py-4 space-y-6", collapsed ? "px-2" : "px-3")}>
+        {/* overflow-anchor-none: expanding the active item's children (or a
+            late badge) must not let the browser's scroll anchoring shift
+            the nav and hide the top items — the effect above owns scroll. */}
+        <nav
+          ref={navRef}
+          data-testid="sidebar-nav"
+          dir={lang === "ar" ? "rtl" : "ltr"}
+          onScroll={(event) => { savedNavScrollTop = event.currentTarget.scrollTop; }}
+          className={cn("flex-1 overflow-y-auto [overflow-anchor:none] scrollbar-thin py-4 space-y-6", collapsed ? "px-2" : "px-3")}
+        >
           {NAV.map((group) => (
             <div key={group.section} className={collapsed ? "space-y-1" : undefined}>
               {!collapsed && (
@@ -234,6 +298,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
                                 to={child.to}
                                 {...prefetchHandlers(child.to)}
                                 onClick={onClose}
+                                aria-current={childActive ? "page" : undefined}
                                 className={cn(
                                   "group flex items-center gap-3 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors",
                                   childActive
