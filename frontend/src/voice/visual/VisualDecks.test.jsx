@@ -16,11 +16,36 @@ const PRODUCTS = [
   { id: "p4", title: "جاكيت شتوي", images: [], variants: [{ id: "v4", price: "900.00", is_active: true }] },
 ];
 
+const CUSTOMER_PHOTOS = [
+  {
+    id: "ph1",
+    image_url: "https://img.example/model.jpg",
+    customer_name: "منى",
+    channel: "whatsapp",
+    body: "الموديل ده عندكم؟",
+    created_at: "2026-12-07T18:30:00Z",
+    conversation_id: "conv1",
+  },
+  {
+    id: "ph2",
+    image_url: "https://img.example/shoe.jpg",
+    customer_name: "سارة",
+    channel: "instagram",
+    body: "",
+    created_at: "2026-12-06T10:00:00Z",
+    conversation_id: "conv2",
+  },
+];
+
 function apiFor(products = PRODUCTS) {
-  return vi.fn(async (path) => {
+  return vi.fn(async (path, opts) => {
     if (path.startsWith("/products")) return products;
     if (path.startsWith("/inventory/balances")) return [];
     if (path.startsWith("/suppliers")) return [];
+    if (path.startsWith("/voice/visual/customer-photos")) return CUSTOMER_PHOTOS;
+    if (path === "/voice/visual/photo" && opts?.method === "POST") {
+      return { id: "up1", image_url: "https://img.example/mine.jpg" };
+    }
     return [];
   });
 }
@@ -29,10 +54,18 @@ const focusedCard = () =>
   screen.getAllByTestId("voice-visual-card").find((el) => el.dataset.focused === "true");
 
 describe("VisualDecks", () => {
-  it("rail shows the four decks; pressing one opens three cards, pressing again closes", async () => {
+  it("rail is visual-first: products, customer photos, my photo; numbers collapsed under «أرقام»", async () => {
     const onOpenChange = vi.fn();
     render(<VisualDecks apiFn={apiFor()} onOpenChange={onOpenChange} />);
-    for (const deck of ["products", "reports", "expenses", "suppliers"]) {
+    for (const deck of ["products", "customer_photos", "photo"]) {
+      expect(screen.getByTestId(`voice-visual-${deck}`)).toBeTruthy();
+    }
+    // Reports/expenses/suppliers are secondary: hidden until «أرقام» opens.
+    for (const deck of ["reports", "expenses", "suppliers"]) {
+      expect(screen.queryByTestId(`voice-visual-${deck}`)).toBeNull();
+    }
+    fireEvent.click(screen.getByTestId("voice-visual-numbers"));
+    for (const deck of ["reports", "expenses", "suppliers"]) {
       expect(screen.getByTestId(`voice-visual-${deck}`)).toBeTruthy();
     }
     expect(screen.queryByTestId("voice-visual-deck")).toBeNull();
@@ -102,6 +135,7 @@ describe("VisualDecks", () => {
         })}
       />,
     );
+    fireEvent.click(screen.getByTestId("voice-visual-numbers"));
     fireEvent.click(screen.getByTestId("voice-visual-suppliers"));
     await screen.findByTestId("voice-visual-error");
   });
@@ -362,5 +396,118 @@ describe("VisualDecks", () => {
     fireEvent.click(screen.getByTestId("voice-visual-products"));
     await screen.findByText("فستان أحمر");
     expect(apiFn.mock.calls.filter(([path]) => path.startsWith("/products"))).toHaveLength(1);
+  });
+
+  it("customer photos deck: image cards, search by name, focus frame carries the deck", async () => {
+    const onVisualFocus = vi.fn();
+    render(<VisualDecks apiFn={apiFor()} onVisualFocus={onVisualFocus} />);
+    fireEvent.click(screen.getByTestId("voice-visual-customer_photos"));
+    await screen.findByText("منى");
+    expect(focusedCard().dataset.cardId).toBe("ph1");
+    expect(focusedCard().textContent).toContain("واتساب • 2026-12-07");
+    expect(screen.getByTestId("voice-visual-card-body").textContent).toContain("الموديل ده عندكم؟");
+    await waitFor(() =>
+      expect(onVisualFocus).toHaveBeenLastCalledWith(
+        expect.objectContaining({ deck: "customer_photos", itemId: "ph1", count: 2 }),
+      ),
+    );
+    fireEvent.change(screen.getByTestId("voice-visual-search"), { target: { value: "سارة" } });
+    expect(focusedCard().dataset.cardId).toBe("ph2");
+  });
+
+  it("uploading my photo posts raw bytes and focuses it as deck=photo", async () => {
+    const apiFn = apiFor();
+    const onVisualFocus = vi.fn();
+    render(<VisualDecks apiFn={apiFn} onVisualFocus={onVisualFocus} />);
+    const input = screen.getByTestId("voice-visual-upload-input");
+    expect(input.getAttribute("accept")).toBe("image/*");
+    expect(input.getAttribute("capture")).toBe("environment");
+    const file = new File(["fake-jpeg"], "model.jpg", { type: "image/jpeg" });
+    fireEvent.change(input, { target: { files: [file] } });
+    await screen.findByText("صورة من عندي", { selector: "article *" });
+    expect(focusedCard().dataset.cardId).toBe("up1");
+    expect(apiFn).toHaveBeenCalledWith("/voice/visual/photo", {
+      method: "POST",
+      body: file,
+      rawBody: true,
+      contentType: "image/jpeg",
+    });
+    await waitFor(() =>
+      expect(onVisualFocus).toHaveBeenLastCalledWith(
+        expect.objectContaining({ deck: "photo", itemId: "up1", count: 1, state: "ready" }),
+      ),
+    );
+    // Pressing the rail button again closes the photo instead of re-picking.
+    fireEvent.click(screen.getByTestId("voice-visual-photo"));
+    expect(screen.queryByTestId("voice-visual-deck")).toBeNull();
+  });
+
+  it("a failed upload is an honest alert and opens no fake card", async () => {
+    const apiFn = vi.fn(async (path) => {
+      if (path === "/voice/visual/photo") throw new Error("down");
+      return [];
+    });
+    render(<VisualDecks apiFn={apiFn} />);
+    const file = new File(["x"], "m.jpg", { type: "image/jpeg" });
+    fireEvent.change(screen.getByTestId("voice-visual-upload-input"), {
+      target: { files: [file] },
+    });
+    const alert = await screen.findByTestId("voice-visual-upload-error");
+    expect(alert.textContent).toContain("معرفناش نرفع الصورة");
+    expect(screen.queryByTestId("voice-visual-deck")).toBeNull();
+  });
+
+  it("a non-image file never leaves the browser", async () => {
+    const apiFn = apiFor();
+    render(<VisualDecks apiFn={apiFn} />);
+    const file = new File(["x"], "notes.txt", { type: "text/plain" });
+    fireEvent.change(screen.getByTestId("voice-visual-upload-input"), {
+      target: { files: [file] },
+    });
+    await screen.findByTestId("voice-visual-upload-error");
+    expect(apiFn).not.toHaveBeenCalledWith("/voice/visual/photo", expect.anything());
+  });
+
+  it("product card shows colour dots and size chips, capped with overflow", async () => {
+    const colors = ["أحمر", "كحلي", "أبيض", "أسود", "بيج", "وردي", "بني", "رمادي"];
+    const sizes = ["S", "M", "L", "XL", "XXL", "3XL"];
+    const products = [
+      {
+        id: "p1",
+        title: "قميص",
+        images: [{ url: "https://img.example/shirt.jpg" }],
+        variants: colors.flatMap((color, i) =>
+          sizes.map((size, j) => ({
+            id: `v${i}-${j}`,
+            price: "100.00",
+            is_active: true,
+            option_values: { color, size },
+          })),
+        ),
+      },
+    ];
+    render(<VisualDecks apiFn={apiFor(products)} />);
+    fireEvent.click(screen.getByTestId("voice-visual-products"));
+    await screen.findByText("قميص");
+    const dots = screen.getByTestId("voice-visual-colors");
+    expect(dots.children).toHaveLength(7); // 6 dots + "+2"
+    expect(dots.textContent).toContain("+2");
+    expect(dots.querySelector('[title="أحمر"]')).toBeTruthy();
+    const chips = screen.getByTestId("voice-visual-sizes");
+    expect(chips.children).toHaveLength(6); // 5 chips + "+1"
+    expect(chips.textContent).toContain("XXL");
+    expect(chips.textContent).toContain("+1");
+  });
+
+  it("a server focus request for a numbers deck expands «أرقام»", async () => {
+    render(
+      <VisualDecks
+        apiFn={apiFor()}
+        visualFocusRequest={{ deck: "suppliers", itemId: null, nonce: 1 }}
+      />,
+    );
+    await screen.findByTestId("voice-visual-deck");
+    expect(screen.getByTestId("voice-visual-suppliers")).toBeTruthy();
+    expect(screen.getByTestId("voice-visual-deck").dataset.deck).toBe("suppliers");
   });
 });

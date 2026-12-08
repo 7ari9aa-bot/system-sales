@@ -80,15 +80,23 @@ async def run_voice_turn(
     # permissions. A card from another shop, or a deck this caller may not
     # read, resolves to None and the turn runs exactly as before.
     visual_context = None
+    visual_image_urls: tuple[str, ...] = ()
     if visual_ref is not None:
         from app.modules.voice.application.visual_context import resolve_visual_context
 
-        visual_context = await resolve_visual_context(
+        resolved = await resolve_visual_context(
             session,
             tenant_id=ctx.tenant_id,
             ref=visual_ref,
             permission_codes=getattr(ctx, "permission_codes", None),
+            # Photo -> catalog matching for the MAIN agent only, via the
+            # assistant service voice already imports (no new module
+            # edge, and nothing flows to the customer agent).
+            photo_matcher=AssistantTurnService.match_visual_photo,
         )
+        if resolved is not None:
+            visual_context = resolved.text
+            visual_image_urls = resolved.image_urls
     result = await AssistantTurnService().run(
         session,
         ctx,
@@ -99,6 +107,7 @@ async def run_voice_turn(
             modality=LIVE_VOICE,
             voice_session_id=session_id,
             visual_context=visual_context,
+            visual_image_urls=visual_image_urls,
         ),
     )
     # The call's own record of the turn. A failure here must not lose the answer the caller is

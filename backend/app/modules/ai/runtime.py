@@ -280,7 +280,7 @@ class AgentRunner:
         # SI chat: bounded prior turns, server-built from ai_chat_messages.
         # Narrative context only — never numeric authority; facts are
         # re-queried per turn by the deterministic tools.
-        history: list[dict[str, str]] | None = None,
+        history: list[dict] | None = None,
         # The coordinator's server-side photo verdict for this turn: the
         # classified kind gates find_product_by_image (the model cannot
         # re-propose a kind the server already refused) and a precomputed
@@ -1029,7 +1029,7 @@ class AgentRunner:
         system_prompt: str | None,
         knowledge_context: str | None = None,  # §132
         context_lines: str | None = None,
-        history: list[dict[str, str]] | None = None,
+        history: list[dict] | None = None,
         vision_state: dict | None = None,
         style_directive: str | None = None,
         prefetched_tool_calls: list[dict] | None = None,

@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 779,
-    "sha256": "e64f8bfd19ab8f044579f4947c0d8d9b3d487e697fae542c0aa367c8ffcd1cf0",
-    "typed_operations": 433
+    "operations": 781,
+    "sha256": "b0563e441b9210389226703825d13a8f89305f2b1654c4798b589a8b51f06986",
+    "typed_operations": 435
   },
   "spec": {
     "components": {
@@ -7577,6 +7577,73 @@
             "items"
           ],
           "title": "CustomerList",
+          "type": "object"
+        },
+        "CustomerPhotoCard": {
+          "additionalProperties": false,
+          "properties": {
+            "body": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Body"
+            },
+            "channel": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Channel"
+            },
+            "conversation_id": {
+              "format": "uuid",
+              "title": "Conversation Id",
+              "type": "string"
+            },
+            "created_at": {
+              "title": "Created At",
+              "type": "string"
+            },
+            "customer_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Customer Name"
+            },
+            "id": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            },
+            "image_url": {
+              "title": "Image Url",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "image_url",
+            "customer_name",
+            "channel",
+            "body",
+            "created_at",
+            "conversation_id"
+          ],
+          "title": "CustomerPhotoCard",
           "type": "object"
         },
         "CustomerSummary": {
@@ -29709,6 +29776,26 @@
             "channel_allocation"
           ],
           "title": "VisibleScreensOut",
+          "type": "object"
+        },
+        "VisualPhotoUpload": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            },
+            "image_url": {
+              "title": "Image Url",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "image_url"
+          ],
+          "title": "VisualPhotoUpload",
           "type": "object"
         },
         "VoidRequest": {
@@ -113233,6 +113320,218 @@
             }
           },
           "summary": "Open Transport",
+          "tags": [
+            "voice"
+          ]
+        }
+      },
+      "/api/v1/voice/visual/customer-photos": {
+        "get": {
+          "description": "Recent inbound customer images, newest first, one card per message.",
+          "operationId": "customer_photos_api_v1_voice_visual_customer_photos_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 30,
+                "maximum": 100,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "items": {
+                      "$ref": "#/components/schemas/CustomerPhotoCard"
+                    },
+                    "title": "Response Customer Photos Api V1 Voice Visual Customer Photos Get",
+                    "type": "array"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Customer Photos",
+          "tags": [
+            "voice"
+          ]
+        }
+      },
+      "/api/v1/voice/visual/photo": {
+        "post": {
+          "description": "Store one raw image body for the assistant; return its id + signed URL.",
+          "operationId": "upload_visual_photo_api_v1_voice_visual_photo_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/VisualPhotoUpload"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Upload Visual Photo",
           "tags": [
             "voice"
           ]

@@ -29,6 +29,41 @@ from app.modules.ai.models import AIChatMessage
 
 HISTORY_MESSAGE_LIMIT = 12  # 6 turns max reach the prompt
 
+#: Pictures riding one turn's visual context: the focused card's photo
+#: plus, for a customer/uploaded photo, up to three labelled catalog
+#: candidates it may match (main-agent design §4) — four in total.
+MAX_VISUAL_IMAGES = 4
+
+
+def visual_history_entry(visual_context: str | None, visual_image_urls=()) -> dict | None:
+    """The screen-context history line, with the focused picture(s) attached.
+
+    Text-only stays a plain string (the shape every existing turn has);
+    with pictures the content becomes OpenAI-style parts — text first,
+    then one ``image_url`` part per picture, the customer agent's
+    precedent (``ai/multimodal.py``). URLs are server-minted upstream;
+    anything that is not an http(s) string is dropped here as a belt to
+    that brace, and the count is capped so history cannot flood.
+    """
+    urls: list[str] = []
+    for url in visual_image_urls or ():
+        if isinstance(url, str) and url.startswith(("https://", "http://")) and url not in urls:
+            urls.append(url)
+    urls = urls[:MAX_VISUAL_IMAGES]
+    if not visual_context and not urls:
+        return None
+    text = f"[سياق بصري من الشاشة] {visual_context}" if visual_context else "[سياق بصري من الشاشة]"
+    if not urls:
+        return {"role": "user", "content": text}
+    return {
+        "role": "user",
+        "content": [
+            {"type": "text", "text": text},
+            *({"type": "image_url", "image_url": {"url": url}} for url in urls),
+        ],
+    }
+
+
 logger = logging.getLogger(__name__)
 
 
@@ -340,6 +375,7 @@ async def run_chat_turn(
     *,
     on_delta=None,
     visual_context: str | None = None,
+    visual_image_urls: tuple[str, ...] = (),
     current_path: str | None = None,
 ) -> AIChatMessage:
     """Execute one assistant turn against the SI agent and persist the answer.
@@ -469,15 +505,15 @@ async def run_chat_turn(
     phases["before_model"] = int((time.perf_counter() - _mark) * 1000)
     _mark = time.perf_counter()
     history = await _bounded_history(session, ctx, thread, through_seq=user_row.sequence_no - 1)
-    if visual_context:
+    visual_entry = visual_history_entry(visual_context, visual_image_urls)
+    if visual_entry is not None:
         # The card on the owner's screen, resolved server-side into measured
-        # facts. It rides as the last history line so «اتباع منها قد ايه؟»
-        # resolves to that item, while the stored question stays exactly what
-        # the owner said and the deterministic router still reads it clean.
-        history = [
-            *history,
-            {"role": "user", "content": f"[سياق بصري من الشاشة] {visual_context}"},
-        ]
+        # facts — and, when the card has a picture, the picture itself as an
+        # image_url part for the brain. It rides as the last history line so
+        # «اتباع منها قد ايه؟» and «ايه رأيك في الصورة دي؟» resolve to that
+        # item, while the stored question stays exactly what the owner said
+        # and the deterministic router still reads it clean.
+        history = [*history, visual_entry]
     phases["history"] = int((time.perf_counter() - _mark) * 1000)
     _mark = time.perf_counter()
     try:

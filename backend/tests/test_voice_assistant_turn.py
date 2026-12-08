@@ -60,7 +60,7 @@ def wired(monkeypatch):
         seen["appended"].append((thread.id, content, idempotency_key))
         return SimpleNamespace(id=uuid.uuid4(), sequence_no=1), True
 
-    async def fake_run_chat_turn(session, ctx, thread, on_delta=None):
+    async def fake_run_chat_turn(session, ctx, thread, on_delta=None, **_kwargs):
         seen["runtime"].append(thread.id)
         return SimpleNamespace(
             id=uuid.uuid4(), thread_id=thread.id, content="أيوه، الأوردر اتشحن", status="completed"

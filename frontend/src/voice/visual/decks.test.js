@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  customerPhotoCards,
   expenseCards,
   filterCards,
   formatMoney,
@@ -11,6 +12,7 @@ import {
   reportCards,
   reportRange,
   supplierCards,
+  uploadPhoto,
 } from "./decks";
 
 describe("productCards", () => {
@@ -58,6 +60,33 @@ describe("productCards", () => {
       [1, "low"],
       [0, "out"],
     ]);
+  });
+
+  it("colours and sizes come from the active variants' option_values, de-duplicated", () => {
+    const [card] = productCards(
+      [
+        {
+          id: "p9",
+          title: "قميص",
+          images: [],
+          variants: [
+            { id: "a", price: "100.00", is_active: true, option_values: { "اللون": "أحمر", "المقاس": "M" } },
+            { id: "b", price: "100.00", is_active: true, option_values: { color: "أحمر", size: "L" } },
+            { id: "c", price: "100.00", is_active: true, option_values: { color: "كحلي", size: "M" } },
+            { id: "d", price: "100.00", is_active: false, option_values: { color: "وردي", size: "XXL" } },
+          ],
+        },
+      ],
+      [],
+    );
+    expect(card.colors).toEqual([
+      { name: "أحمر", hex: "#B91C1C" },
+      { name: "كحلي", hex: "#1E3A8A" },
+    ]);
+    expect(card.sizes).toEqual(["M", "L"]);
+    // Search finds the product by its colour/size too.
+    expect(filterCards([card], "كحلي")).toHaveLength(1);
+    expect(filterCards([card], "وردي")).toHaveLength(0);
   });
 
   it("a product with no variants or image says so instead of faking a price", () => {
@@ -133,6 +162,65 @@ describe("supplierCards", () => {
   });
 });
 
+describe("customerPhotoCards", () => {
+  const rows = [
+    {
+      id: "ph1",
+      image_url: "https://img.example/model.jpg",
+      customer_name: "منى",
+      channel: "whatsapp",
+      body: "الموديل ده عندكم منه مقاس كبير؟",
+      created_at: "2026-12-07T18:30:00Z",
+      conversation_id: "conv1",
+    },
+    { id: "ph2", image_url: "", customer_name: "بلا صورة", channel: "instagram", body: "", created_at: "2026-12-07" },
+    { id: "ph3", image_url: "https://img.example/x.jpg", customer_name: "", channel: "telegram", body: "", created_at: "2026-12-06T10:00:00Z" },
+  ];
+
+  it("image card with customer, channel/date and the message snippet; imageless rows drop", () => {
+    const cards = customerPhotoCards(rows);
+    expect(cards).toHaveLength(2);
+    expect(cards[0]).toMatchObject({
+      id: "ph1",
+      title: "منى",
+      sub: "واتساب • 2026-12-07",
+      body: "الموديل ده عندكم منه مقاس كبير؟",
+      imageUrl: "https://img.example/model.jpg",
+      conversationId: "conv1",
+    });
+    expect(cards[1].title).toBe("صورة عميل");
+    expect(cards[1].sub).toBe("تيليجرام • 2026-12-06");
+  });
+
+  it("search matches customer name and message body", () => {
+    const cards = customerPhotoCards(rows);
+    expect(filterCards(cards, "منى").map((c) => c.id)).toEqual(["ph1"]);
+    expect(filterCards(cards, "مقاس كبير").map((c) => c.id)).toEqual(["ph1"]);
+  });
+});
+
+describe("uploadPhoto", () => {
+  it("posts the raw bytes with the image content type and cards the confirmed photo", async () => {
+    const file = { type: "image/png", size: 1234 };
+    const apiFn = vi.fn(async () => ({ id: "up1", image_url: "https://img.example/up.jpg" }));
+    const card = await uploadPhoto(file, { apiFn });
+    expect(apiFn).toHaveBeenCalledWith("/voice/visual/photo", {
+      method: "POST",
+      body: file,
+      rawBody: true,
+      contentType: "image/png",
+    });
+    expect(card).toMatchObject({ id: "up1", title: "صورة من عندي", imageUrl: "https://img.example/up.jpg" });
+  });
+
+  it("a response without id/image_url is a failure, never a fake card", async () => {
+    await expect(uploadPhoto({ type: "image/jpeg" }, { apiFn: async () => ({}) })).rejects.toThrow();
+    await expect(
+      uploadPhoto({ type: "image/jpeg" }, { apiFn: async () => { throw new Error("down"); } }),
+    ).rejects.toThrow("down");
+  });
+});
+
 describe("filterCards + formatMoney", () => {
   it("search matches what the card says, case-insensitively", () => {
     const cards = supplierCards([
@@ -177,5 +265,15 @@ describe("loadDeck", () => {
     expect(apiFn).toHaveBeenCalledWith("/expenses/categories");
     await loadDeck("suppliers", { apiFn });
     expect(apiFn).toHaveBeenCalledWith("/suppliers");
+  });
+
+  it("customer_photos hits the visual endpoint; photo has no loader", async () => {
+    const apiFn = vi.fn(async () => [
+      { id: "ph1", image_url: "https://img.example/m.jpg", customer_name: "منى", channel: "whatsapp", body: "", created_at: "2026-12-07" },
+    ]);
+    const cards = await loadDeck("customer_photos", { apiFn });
+    expect(apiFn).toHaveBeenCalledWith("/voice/visual/customer-photos?limit=30");
+    expect(cards[0].id).toBe("ph1");
+    expect(await loadDeck("photo", { apiFn })).toEqual([]);
   });
 });

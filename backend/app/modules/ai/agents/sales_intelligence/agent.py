@@ -462,7 +462,7 @@ async def run_sales_analysis(
     agent_id: uuid.UUID,
     question: str,
     runner=None,
-    history: list[dict[str, str]] | None = None,
+    history: list[dict] | None = None,
     actor_permissions: set[str] | frozenset[str] | None = None,
     user_id: uuid.UUID | None = None,
     # Where the owner is standing in the app, when the caller knows it.

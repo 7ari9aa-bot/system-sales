@@ -9,10 +9,24 @@
  *  from the tenant in AuthContext — ج.م until the shop says otherwise).
  */
 import { api } from "../../lib/api";
+import { optionAxis } from "../../cashier/api/catalogAdapter";
 import { fromMinor, toMinor } from "../../cashier/api/money";
 import { currencySign } from "../../cashier/lib/format";
+import { colorHex } from "../../cashier/lib/uiConstants";
 
-export const DECKS = ["products", "reports", "expenses", "suppliers"];
+/** Visual-first order: what is hard to describe by voice (a model's photo,
+ *  a customer's photo, the owner's own photo) leads the rail; the numbers
+ *  decks are secondary — reports/expenses/suppliers are easy by voice. */
+export const DECKS = [
+  "products",
+  "customer_photos",
+  "photo",
+  "reports",
+  "expenses",
+  "suppliers",
+];
+export const PRIMARY_DECKS = ["products", "customer_photos"];
+export const NUMBER_DECKS = ["reports", "expenses", "suppliers"];
 
 /** At or below this many available pieces a product card warns «قرب يخلص». */
 export const LOW_STOCK_MAX = 5;
@@ -77,11 +91,22 @@ export function productCards(productsPayload, balancesPayload, labels = {}) {
       const variants = Array.isArray(product.variants) ? product.variants : [];
       let stock = 0;
       let cheapest = null;
+      // The visual axes of the active variants: colour names (with the
+      // shop palette's hex for the dot) and size names, de-duplicated in
+      // the order the variants carry them. Inactive variants are not
+      // offered, so their colours/sizes never reach the card.
+      const colors = [];
+      const sizes = [];
       for (const variant of variants) {
         stock += available.get(String(variant?.id)) ?? 0;
         if (variant?.is_active === false) continue;
         const price = minorOrNull(variant?.price);
         if (price != null && (cheapest == null || price < cheapest)) cheapest = price;
+        const { color, size } = optionAxis(variant?.option_values);
+        if (color && !colors.some((c) => c.name === color)) {
+          colors.push({ name: color, hex: colorHex(color) });
+        }
+        if (size && !sizes.includes(size)) sizes.push(size);
       }
       const image = Array.isArray(product.images) ? product.images[0] : null;
       const title = text(product.title) || text(product.name) || "—";
@@ -97,7 +122,9 @@ export function productCards(productsPayload, balancesPayload, labels = {}) {
         stock,
         stockState: stock <= 0 ? "out" : stock <= LOW_STOCK_MAX ? "low" : "ok",
         imageUrl: text(image?.url) || (typeof image === "string" ? image : "") || null,
-        searchText: title,
+        colors,
+        sizes,
+        searchText: [title, ...colors.map((c) => c.name), ...sizes].join(" "),
       };
     });
 }
@@ -216,6 +243,79 @@ export function supplierCards(payload, labels = {}) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Customer photos: GET /voice/visual/customer-photos?limit=30         */
+/* The photos customers sent the shop — the hard-to-describe things a   */
+/* customer asks about («الموديل اللي في الصورة ده عندكم؟»).          */
+
+const CHANNEL_LABELS = {
+  whatsapp: "واتساب",
+  messenger: "ماسنجر",
+  instagram: "إنستجرام",
+  telegram: "تيليجرام",
+  facebook: "فيسبوك",
+  webchat: "ويب شات",
+  web_chat: "ويب شات",
+};
+
+export function customerPhotoCards(payload, labels = {}) {
+  const channels = { ...CHANNEL_LABELS, ...(labels.channels ?? {}) };
+  return rowsOf(payload)
+    .filter((row) => row && row.id != null && text(row.image_url))
+    .map((row) => {
+      const name = text(row.customer_name);
+      const channelKey = text(row.channel).toLowerCase();
+      const channel = channels[channelKey] ?? text(row.channel);
+      const date = text(row.created_at).slice(0, 10);
+      const body = text(row.body);
+      return {
+        id: String(row.id),
+        title: name || (labels.customerPhoto ?? "صورة عميل"),
+        value: "",
+        valueLabel: "",
+        sub: [channel, date].filter(Boolean).join(" • "),
+        body,
+        imageUrl: text(row.image_url),
+        conversationId: row.conversation_id != null ? String(row.conversation_id) : null,
+        searchText: [name, body, channel].filter(Boolean).join(" "),
+      };
+    });
+}
+
+/* ------------------------------------------------------------------ */
+/* The owner's own photo: POST /voice/visual/photo (raw image bytes)   */
+
+export function uploadedPhotoCard(uploaded, labels = {}) {
+  return {
+    id: String(uploaded.id),
+    title: labels.myPhoto ?? "صورة من عندي",
+    value: "",
+    valueLabel: "",
+    sub: "",
+    body: "",
+    imageUrl: text(uploaded.image_url) || null,
+    searchText: labels.myPhoto ?? "صورة من عندي",
+  };
+}
+
+/** Upload one image file as raw bytes (the api client already carries
+ *  rawBody + contentType, with the session cookie, CSRF header, scope
+ *  headers and the longer upload timeout). A response without the
+ *  {id, image_url} pair is a failure, never a card with a fake id —
+ *  the assistant resolves the photo by that id server-side. */
+export async function uploadPhoto(file, { apiFn = api, labels = {} } = {}) {
+  const uploaded = await apiFn("/voice/visual/photo", {
+    method: "POST",
+    body: file,
+    rawBody: true,
+    contentType: file?.type || "image/jpeg",
+  });
+  if (!uploaded || uploaded.id == null || !text(uploaded.image_url)) {
+    throw new Error("photo upload response missing id/image_url");
+  }
+  return uploadedPhotoCard(uploaded, labels);
+}
+
+/* ------------------------------------------------------------------ */
 
 /** Search filters the deck by what the card says; first match gets focus. */
 export function filterCards(cards, query) {
@@ -252,6 +352,12 @@ export async function loadDeck(deck, { apiFn = api, today = new Date(), labels =
       const suppliers = await apiFn("/suppliers");
       return supplierCards(suppliers, labels);
     }
+    case "customer_photos": {
+      const photos = await apiFn("/voice/visual/customer-photos?limit=30");
+      return customerPhotoCards(photos, labels);
+    }
+    // "photo" has no loader: its one card is the owner's upload, held by
+    // the component. Loading it here would invent a deck that is not there.
     default:
       return [];
   }

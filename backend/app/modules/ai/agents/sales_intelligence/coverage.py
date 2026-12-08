@@ -237,9 +237,7 @@ def rewrite_output_budget(draft: str, ceiling: int | None) -> int:
     return max(160, min(int(ceiling), needed))
 
 
-def _turn_so_far(
-    history: list[dict[str, str]] | None, question: str, draft: str
-) -> list[dict[str, str]]:
+def _turn_so_far(history: list[dict] | None, question: str, draft: str) -> list[dict]:
     """The conversation a rewrite continues: earlier turns, THE QUESTION, then the first draft.
 
     ``history`` ends before the current question (it is the thread up to the turn being answered),
@@ -339,7 +337,7 @@ async def regenerate_on_rejected_answer(
     *,
     agent_id: uuid.UUID,
     run_id: uuid.UUID | None,
-    history: list[dict[str, str]] | None,
+    history: list[dict] | None,
     draft: str,
     problems: list[str],
     evidence: dict,
@@ -374,7 +372,7 @@ async def regenerate_on_rejected_answer(
         logger.warning("si.reject_regen_no_agent run=%s agent=%s", run_id, agent_id)
         return None, None
 
-    messages: list[dict[str, str]] = [
+    messages: list[dict] = [
         {
             "role": "system",
             "content": AgentRunner._compose_system_content(agent, style_directive=style_directive),
@@ -445,7 +443,7 @@ async def regenerate_on_coverage_gap(
     agent_id: uuid.UUID,
     run_id: uuid.UUID | None,
     question: str,
-    history: list[dict[str, str]] | None,
+    history: list[dict] | None,
     draft: str | None,
     evidence: dict,
     allowed_numbers: set[str],
@@ -496,7 +494,7 @@ async def regenerate_on_coverage_gap(
         logger.warning("si.coverage_regen_no_agent run=%s agent=%s", run_id, agent_id)
         return None, note, None
 
-    messages: list[dict[str, str]] = [
+    messages: list[dict] = [
         {
             "role": "system",
             "content": AgentRunner._compose_system_content(agent, style_directive=style_directive),
