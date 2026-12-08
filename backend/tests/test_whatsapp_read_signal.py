@@ -127,7 +127,11 @@ def spy(monkeypatch):
 async def _connect(db, tenant_id) -> None:
     from app.modules.platform.models import Integration
 
-    db.add(Integration(tenant_id=tenant_id, provider="whatsapp", kind="channel", config={}))
+    db.add(
+        Integration(
+            tenant_id=tenant_id, provider="whatsapp", kind="channel", status="active", config={}
+        )
+    )
     await db.flush()
 
 

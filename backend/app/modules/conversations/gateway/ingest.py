@@ -1412,12 +1412,18 @@ class IngestService:
         """
         from app.modules.conversations.models import Message
 
-        # target status → statuses it may legally be advanced from
+        # target status → statuses it may legally be advanced from.
+        # ``failed`` is reachable from ``sent``: WhatsApp reports sent, then
+        # failed when delivery proves impossible — dropping that receipt left
+        # a dead message reading "sent" forever. ``delivered``/``read`` are
+        # reachable from ``failed``: receipts arrive out of order, and proof
+        # the customer got it beats an earlier failure report. A delivered or
+        # read message can still never be marked failed by a stray receipt.
         _FORWARD_FROM: dict[str, tuple[str, ...]] = {
             "sent": ("queued", "sending", "unknown"),
-            "delivered": ("queued", "sending", "unknown", "sent"),
-            "read": ("queued", "sending", "unknown", "sent", "delivered"),
-            "failed": ("queued", "sending", "unknown"),
+            "delivered": ("queued", "sending", "unknown", "sent", "failed"),
+            "read": ("queued", "sending", "unknown", "sent", "delivered", "failed"),
+            "failed": ("queued", "sending", "unknown", "sent"),
         }
 
         for receipt in updates:
@@ -1429,6 +1435,10 @@ class IngestService:
             values: dict = {"status": receipt.status}
             if receipt.error:
                 values["error"] = receipt.error
+            elif receipt.status in ("delivered", "read"):
+                # The failure this row may carry is contradicted by proof of
+                # delivery; keeping it would show an error on a read message.
+                values["error"] = None
             await session.execute(
                 sa_update(Message)
                 .where(

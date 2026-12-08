@@ -158,6 +158,29 @@ class OpenAIWhisperSTTProvider:
             return resp.json().get("text", "")
 
 
+def _pcm16_to_wav(pcm: bytes, *, rate: int = 24000) -> bytes:
+    """Wrap raw PCM16 mono (the gateway's speech format) in a WAV container."""
+    import struct
+
+    header = struct.pack(
+        "<4sI4s4sIHHIIHH4sI",
+        b"RIFF",
+        36 + len(pcm),
+        b"WAVE",
+        b"fmt ",
+        16,
+        1,
+        1,
+        rate,
+        rate * 2,
+        2,
+        16,
+        b"data",
+        len(pcm),
+    )
+    return header + pcm
+
+
 class OpenAITTSProvider:
     """§36: TTS provider using an OpenAI-compatible speech endpoint.
 
@@ -192,7 +215,37 @@ class OpenAITTSProvider:
             raise RuntimeError(
                 "no TTS credential configured — set AI_TTS_API_KEY or AI_API_KEY_PRIMARY"
             )
-        base_url = self._base_url or settings.tts_base_url
+        base_url = (self._base_url or settings.tts_base_url).rstrip("/")
+        model = self._model or settings.tts_model
+        chosen_voice = voice or settings.ai_tts_voice
+
+        if "ai-gateway.vercel.sh" in base_url:
+            # The Vercel AI Gateway never served /v1/audio/speech (probed live
+            # in the voice-preview rounds: every /v1/audio/* path 404s). Its
+            # speech API is the AI SDK v4 speech-model endpoint — model in a
+            # header, text in the body, audio base64 in the JSON reply — the
+            # same protocol the voice previews use. Posting OpenAI-shaped
+            # JSON here could only 404, so a spoken reply through the gateway
+            # was impossible while the picker previews worked.
+            import base64
+
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                resp = await client.post(
+                    "https://ai-gateway.vercel.sh/v4/ai/speech-model",
+                    headers={
+                        "Authorization": f"Bearer {key}",
+                        "Content-Type": "application/json",
+                        "ai-gateway-protocol-version": "0.0.1",
+                        "ai-model-id": model,
+                        "ai-speech-model-specification-version": "4",
+                    },
+                    json={"text": text, "voice": chosen_voice, "outputFormat": "pcm"},
+                )
+                resp.raise_for_status()
+                pcm = base64.b64decode(resp.json()["audio"], validate=True)
+            if not pcm or not any(pcm):
+                raise RuntimeError("TTS provider returned silence")
+            return _pcm16_to_wav(pcm), "audio/wav"
 
         async with httpx.AsyncClient(timeout=30.0) as client:
             resp = await client.post(
@@ -202,12 +255,14 @@ class OpenAITTSProvider:
                     "Content-Type": "application/json",
                 },
                 json={
-                    "model": self._model or settings.tts_model,
+                    "model": model,
                     "input": text,
-                    "voice": voice or settings.ai_tts_voice,
+                    "voice": chosen_voice,
                 },
             )
             resp.raise_for_status()
+            if not resp.content:
+                raise RuntimeError("TTS provider returned no audio")
             return resp.content, "audio/mpeg"
 
 

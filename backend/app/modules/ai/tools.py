@@ -174,6 +174,28 @@ _MONEY_ACTION_PATTERNS: tuple[tuple[frozenset[str], str], ...] = (
     (frozenset({"redeem"}), "discount"),
     (frozenset({"cancel", "booking"}), "order_change"),
     (frozenset({"cancel", "reservation"}), "order_change"),
+    # Order-lifecycle and payment verbs (Review Team 3): create_order commits
+    # stock and a total, collect/record/process/take_payment move money, and
+    # mark_paid / set_price rewrite what is owed — none matched a pattern, so
+    # any of them registered LOW would have run inline with no approval.
+    (frozenset({"create", "order"}), "order_change"),
+    (frozenset({"place", "order"}), "order_change"),
+    (frozenset({"confirm", "order"}), "order_change"),
+    (frozenset({"delete", "order"}), "order_change"),
+    (frozenset({"edit", "order"}), "order_change"),
+    (frozenset({"checkout"}), "order_change"),
+    (frozenset({"collect", "payment"}), "refund"),
+    (frozenset({"record", "payment"}), "refund"),
+    (frozenset({"process", "payment"}), "refund"),
+    (frozenset({"take", "payment"}), "refund"),
+    (frozenset({"accept", "payment"}), "refund"),
+    (frozenset({"mark", "paid"}), "refund"),
+    (frozenset({"set", "price"}), "discount"),
+    (frozenset({"adjust", "price"}), "discount"),
+    (frozenset({"change", "price"}), "discount"),
+    (frozenset({"create", "invoice"}), "refund"),
+    (frozenset({"issue", "invoice"}), "refund"),
+    (frozenset({"waive"}), "discount"),
 )
 
 #: A name that only DESCRIBES money (an info/policy page) is not a money
@@ -196,6 +218,17 @@ _ACTION_VERBS = frozenset(
         "charge",
         "redeem",
         "override",
+        "collect",
+        "record",
+        "process",
+        "take",
+        "mark",
+        "adjust",
+        "waive",
+        "place",
+        "confirm",
+        "delete",
+        "edit",
     }
 )
 
@@ -211,7 +244,13 @@ def _money_action_for_tool(name: str) -> str | None:
     """
     if name in MONEY_ACTION_TOOLS:
         return MONEY_ACTION_TOOLS[name]
-    tokens = frozenset(name.lower().split("_"))
+    # Tokenise the name the way an author might actually spell it: snake_case
+    # is the house style, but issueRefund and apply-discount are the same
+    # money action and must not slip the net on spelling alone.
+    import re
+
+    spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name)
+    tokens = frozenset(t for t in re.split(r"[^a-z0-9]+", spaced.lower()) if t)
     if tokens & _INFORMATIONAL_TOKENS and not (tokens & _ACTION_VERBS):
         return None
     for required, action in _MONEY_ACTION_PATTERNS:
