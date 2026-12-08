@@ -61,6 +61,11 @@ class RedisStreamsBus:
     async def publish(
         self, stream: str, payload: dict[str, Any], meta: dict[str, Any] | None = None
     ) -> str:
+        # Review-3 F9: a DLQ stream is never MAXLEN-trimmed. Trimming deletes
+        # the oldest dead letters silently — exactly the evidence an operator
+        # needs after an incident. DLQ depth is metered; growth there is an
+        # alert, not something to hide by dropping entries.
+        trim = None if stream.endswith(DLQ_SUFFIX) else self._maxlen
         entry_id = await self._client.xadd(
             stream,
             {
@@ -75,7 +80,7 @@ class RedisStreamsBus:
                 "payload": json.dumps(payload, default=str),
                 "meta": json.dumps(meta or {}, default=str),
             },
-            maxlen=self._maxlen,
+            maxlen=trim,
             approximate=True,
         )
         return entry_id
@@ -166,7 +171,8 @@ class RedisStreamsBus:
             raw["meta"] = json.dumps(meta)
         else:
             raw["dlq_reason"] = reason
-        await self._client.xadd(stream + DLQ_SUFFIX, raw, maxlen=self._maxlen, approximate=True)
+        # No MAXLEN on the DLQ (Review-3 F9, same rule as publish()).
+        await self._client.xadd(stream + DLQ_SUFFIX, raw)
         await self._client.xack(stream, group, entry_id)
 
     async def consume(
@@ -226,6 +232,16 @@ class RedisStreamsBus:
             if "unknown command" in str(exc).lower():
                 return []
             raise
+        if _deleted:
+            # Entries trimmed out of the stream while still pending: gone
+            # from Redis (outbox replay is the recovery). Never silent —
+            # this is the Review-3 F9 loss signal.
+            logger.error(
+                "bus.reclaim_deleted_entries stream=%s group=%s count=%d",
+                stream,
+                group,
+                len(_deleted),
+            )
         events: list[Event] = []
         for entry_id, fields in entries or []:
             event = self._decode_entry(stream, entry_id, fields)

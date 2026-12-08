@@ -285,7 +285,42 @@ async def _sync_whatsapp_template_status() -> int:
     return await sweep_template_status()
 
 
+async def _purge_processed_events() -> int:
+    """Review-3 F12: consumer-inbox markers must not grow forever.
+
+    Redelivery windows are minutes (PEL reclaim) to hours (outbox replay);
+    markers older than the retention window can never dedupe anything again.
+    Batched delete so a huge backlog never becomes one giant transaction.
+    processed_events carries an app_all RLS policy for sales_app
+    (fe2026101001), so the unbound delete is permitted.
+    """
+    from app.core.config import get_settings
+
+    days = max(1, get_settings().processed_events_retention_days)
+    total = 0
+    for _ in range(20):
+        async with SessionLocal() as session:
+            async with session.begin():
+                result = await session.execute(
+                    text(
+                        "DELETE FROM processed_events WHERE id IN ("
+                        "SELECT id FROM processed_events "
+                        "WHERE processed_at < now() - make_interval(days => :days) "
+                        "LIMIT 5000)"
+                    ),
+                    {"days": days},
+                )
+                deleted = result.rowcount or 0
+        total += deleted
+        if deleted < 5000:
+            break
+    if total:
+        logger.info("scheduler.processed_events_purged rows=%d retention_days=%d", total, days)
+    return total
+
+
 GLOBAL_SWEEPERS: dict[str, tuple[timedelta, Callable[[], object]]] = {
+    "processed_events_purge": (timedelta(hours=24), _purge_processed_events),
     "password_reset_email": (timedelta(seconds=5), _deliver_password_reset_email),
     "email_verification_email": (timedelta(seconds=5), _deliver_email_verification_email),
     "email_change_email": (timedelta(seconds=5), _deliver_email_change_email),
@@ -948,6 +983,9 @@ class SchedulerWorker(StreamWorker):
         self._global_sweeper_last_run: dict[str, float] = {}
         self._sweeper_heartbeat_at: float = 0.0
         self._last_seed_at: float | None = None
+        # Instance state, not the shared class attribute (Review-3 F13): one
+        # scheduler's bootstrap must not mark another's as done.
+        self.bootstrap_done = False
 
     async def handle(self, event: Event) -> None:
         # The scheduler does not consume stream events; run() drives polling.
@@ -1014,6 +1052,9 @@ class SchedulerWorker(StreamWorker):
     async def _global_sweeper_loop(self) -> None:
         """Run due global sweepers every couple of seconds, independently."""
         while self._running:
+            from app.workers.heartbeat import write_heartbeat
+
+            write_heartbeat("global-sweepers")
             try:
                 await self._run_global_sweepers()
             except Exception:  # noqa: BLE001 — this task must outlive any one sweeper
@@ -1042,6 +1083,13 @@ class SchedulerWorker(StreamWorker):
                 )
             except Exception:  # noqa: BLE001 — one global task cannot kill scheduling
                 logger.exception("scheduler.global_sweeper_failed name=%s", name)
+                # Review-3 F13: a transient failure retries within a minute,
+                # not after the full (possibly hourly) interval. The
+                # mark-before-call above still prevents a hot loop.
+                retry_in = min(60.0, interval.total_seconds())
+                self._global_sweeper_last_run[name] = (
+                    now_monotonic - interval.total_seconds() + retry_in
+                )
         # A once-a-minute heartbeat: without it, "the sweeper never ran" and
         # "the sweeper ran and found nothing" are the same silence, which is how
         # queued auth mail sat undelivered with a healthy-looking log.
@@ -1100,6 +1148,8 @@ class SchedulerWorker(StreamWorker):
                         (ScheduledJob.next_attempt_at.is_(None))
                         | (ScheduledJob.next_attempt_at <= now),
                     )
+                    # Fairness/order defined (Review-3 F13): oldest due first.
+                    .order_by(ScheduledJob.run_at, ScheduledJob.created_at)
                     .with_for_update(skip_locked=True)
                     .limit(10)
                 )
@@ -1197,7 +1247,9 @@ class SchedulerWorker(StreamWorker):
                 else:
                     job.status = "retrying"
                     base = min(2.0 * (2 ** (job.attempts - 1)), 300.0)
-                    job.next_attempt_at = now + timedelta(seconds=random.uniform(0, base))
+                    # Jitter floor base/2 (Review-3 F13): uniform(0, base)
+                    # could retry ~instantly against a down dependency.
+                    job.next_attempt_at = now + timedelta(seconds=random.uniform(base / 2, base))
             processed += 1
         return processed
 

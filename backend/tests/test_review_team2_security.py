@@ -102,6 +102,9 @@ async def test_email_change_wrong_guesses_are_budgeted(monkeypatch):
         def scalar_one_or_none(self):
             return None
 
+        def scalars(self):
+            return SimpleNamespace(all=lambda: [])
+
     class _Session:
         async def execute(self, *a, **k):
             return _Result()

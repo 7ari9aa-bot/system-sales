@@ -650,6 +650,22 @@ async def build_tenant_context(
         if allowlist and not ip_allowed(request_ip, allowlist):
             raise PermissionDeniedError("this IP address is not allowed for this workspace")
 
+    # team.require_2fa on the request path too (review team 3, S3-SEC-3):
+    # this is where an X-Tenant-Id header lands, and a token minted for a
+    # lax tenant must not enter a require-2FA tenant by naming it. The
+    # pair-issuing paths check the same policy; enrollment itself lives
+    # on /auth/* (CurrentUserDep, no tenant context), so a blocked member
+    # can still enroll. Reads via app.core.settings_read (import cycle).
+    from app.core.mfa import is_mfa_enabled
+    from app.core.settings_read import setting_bool
+
+    if await setting_bool(session, tenant_id, "team.require_2fa") and not await is_mfa_enabled(
+        session, user_id=user.id
+    ):
+        raise PermissionDeniedError(
+            "two-factor authentication is required — please enroll before signing in"
+        )
+
     perms: set[str] = set()
     if role_id:
         perms = await _role_permissions(session, role_id)

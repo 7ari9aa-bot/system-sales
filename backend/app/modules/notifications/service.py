@@ -692,12 +692,7 @@ class NotificationService:
         want_push = bool(channels["notifications.push_enabled"]) and person_push
         if not want_email and not want_push:
             return
-        quiet = False
-        if pref is not None and pref.quiet_start is not None and pref.quiet_end is not None:
-            local_now = await person_local_time(session, tenant_id, user_id)
-            quiet = NotificationAggregator._in_quiet_hours(pref, now_time=local_now)
-        if not quiet:
-            quiet = await NotificationAggregator._tenant_quiet_hours_active(session, tenant_id)
+        quiet = await NotificationAggregator.quiet_hours_active(session, tenant_id, user_id, pref)
         digest_mode = channels["notifications.digest_mode"] or "realtime"
         if priority != "critical" and (quiet or digest_mode != "realtime"):
             await NotificationAggregator.add_to_digest(
@@ -805,12 +800,9 @@ class NotificationService:
         skipped_quiet = 0
         for digest in pending:
             pref = await NotificationPreferencesService.read(session, tenant_id, digest.user_id)
-            quiet = False
-            if pref is not None and pref.quiet_start is not None and pref.quiet_end is not None:
-                local_now = await person_local_time(session, tenant_id, digest.user_id)
-                quiet = NotificationAggregator._in_quiet_hours(pref, now_time=local_now)
-            if not quiet:
-                quiet = await NotificationAggregator._tenant_quiet_hours_active(session, tenant_id)
+            quiet = await NotificationAggregator.quiet_hours_active(
+                session, tenant_id, digest.user_id, pref
+            )
             if quiet:
                 skipped_quiet += 1
                 continue

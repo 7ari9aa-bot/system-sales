@@ -131,11 +131,14 @@ def get_redis() -> Redis:
     global _client
     if _client is None:
         # socket_timeout MUST exceed the workers' XREADGROUP block window,
-        # otherwise idle streams raise TimeoutError on every poll.
+        # otherwise idle streams raise TimeoutError on every poll. Derive it
+        # from the configured block (Review-3 F12): raising consumer_block_ms
+        # past a hard-coded 30s used to break consume silently.
+        block_seconds = get_settings().consumer_block_ms / 1000.0
         _client = from_url(
             get_settings().redis_url,
             decode_responses=True,
-            socket_timeout=30.0,
+            socket_timeout=max(30.0, block_seconds + 10.0),
             socket_connect_timeout=10.0,
             health_check_interval=15,
             retry_on_timeout=True,

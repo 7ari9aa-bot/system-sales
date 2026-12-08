@@ -178,6 +178,12 @@ class Settings(BaseSettings):
     # Review-2 LOW-1: each /readyz dependency check is bounded so a hung
     # Redis/DB connect cannot hang the probe itself.
     readyz_timeout_seconds: float = 2.0
+    # Review-3 F12: consumer-inbox markers (processed_events) older than this
+    # are purged by a global sweeper; redelivery windows are minutes, not weeks.
+    processed_events_retention_days: int = 30
+    # Review-3 F12: build identity for /healthz (set BUILD_SHA at deploy).
+    # Empty means "unknown" — reported as such, never invented.
+    build_sha: str = ""
 
     # AI providers (OpenAI-compatible endpoints; per-tenant overrides via
     # model_configs table take precedence over these defaults)

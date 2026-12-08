@@ -99,11 +99,23 @@ export default function Customers() {
     }
   }
 
+  // Search is the SERVER's job (GET /customers?search= matches name/phone/
+  // email across the whole book). Filtering the first 150 loaded rows
+  // locally made every customer past page one unfindable. Debounced, and a
+  // superseded answer is dropped via `alive`.
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  useEffect(() => {
+    const id = window.setTimeout(() => setDebouncedQuery(query.trim()), 300);
+    return () => window.clearTimeout(id);
+  }, [query]);
+
   useEffect(() => {
     let alive = true;
     setLoading(true);
     setError(null);
-    api("/customers?limit=150")
+    const params = new URLSearchParams({ limit: "150" });
+    if (debouncedQuery) params.set("search", debouncedQuery);
+    api(`/customers?${params.toString()}`)
       .then((response) => {
         if (!alive) return;
         setCustomers(response?.items || []);
@@ -112,7 +124,7 @@ export default function Customers() {
       .catch((e) => alive && setError(e?.message || (isAr ? "تعذر تحميل قائمة العملاء." : "Could not load customers.")))
       .finally(() => alive && setLoading(false));
     return () => { alive = false; };
-  }, [reloadAttempt, isAr]);
+  }, [reloadAttempt, isAr, debouncedQuery]);
 
   // Handle local customer updates from drawer (e.g. block/unblock)
   function handleCustomerUpdated(updated) {
@@ -138,15 +150,9 @@ export default function Customers() {
 
   // Filtered and Sorted list
   const filtered = useMemo(() => {
+    // The search term already ran on the server; segment + sort below work
+    // on the returned page.
     let list = customers || [];
-    const needle = query.trim().toLowerCase();
-
-    if (needle) {
-      list = list.filter((c) =>
-        [c.name, c.phone, c.email]
-          .some((v) => String(v || "").toLowerCase().includes(needle))
-      );
-    }
 
     if (filterSegment === "vip") {
       list = list.filter((c) => (Number(c.lifetime_value) || 0) >= 1000);
@@ -171,7 +177,7 @@ export default function Customers() {
       }
       return 0;
     });
-  }, [customers, query, filterSegment, sortBy]);
+  }, [customers, filterSegment, sortBy]);
 
   async function loadMore() {
     if (!nextCursor || loadingMore) return;
@@ -179,6 +185,7 @@ export default function Customers() {
     setError(null);
     try {
       const params = new URLSearchParams({ limit: "100", cursor: nextCursor });
+      if (debouncedQuery) params.set("search", debouncedQuery);
       const response = await api(`/customers?${params.toString()}`);
       setCustomers((previous) => [...(previous || []), ...(response?.items || [])]);
       setNextCursor(response?.next_cursor || null);
@@ -215,7 +222,7 @@ export default function Customers() {
           <div className="min-w-0">
             <div className="text-[12px] text-muted-foreground">{isAr ? "إجمالي العملاء" : "Total Customers"}</div>
             <div className="font-display text-[22px] font-bold text-foreground tabular-nums mt-0.5">
-              {metrics.total}
+              {metrics.total}{nextCursor ? "+" : ""}
             </div>
           </div>
         </div>
@@ -315,7 +322,7 @@ export default function Customers() {
             </button>
           ))}
           <span className="ms-auto text-[11.5px] text-muted-foreground">
-            {isAr ? `عرض ${filtered.length} من أصل ${metrics.total}` : `Showing ${filtered.length} of ${metrics.total}`}
+            {isAr ? `عرض ${filtered.length} من أصل ${metrics.total}${nextCursor ? "+" : ""}` : `Showing ${filtered.length} of ${metrics.total}${nextCursor ? "+" : ""}`}
           </span>
         </div>
       </div>

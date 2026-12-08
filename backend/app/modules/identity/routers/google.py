@@ -30,6 +30,7 @@ import httpx
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 
+from app.core import oauth_cookie
 from app.core.config import get_settings
 from app.core.errors import PermissionDeniedError, ValidationError
 from app.core.security import create_oauth_state_token, decode_token
@@ -179,9 +180,13 @@ async def google_authorize(
 
     cleaned_vertical = (vertical or "").strip().lower()
     nonce = secrets.token_urlsafe(32)
+    # PKCE S256 (review team 3, S3-SEC-2): the verifier rides in the
+    # binding cookie, the challenge goes to Google.
+    verifier, challenge = oauth_cookie.mint_pkce()
     claims = {
         "provider": _PROVIDER,
         "nonce": nonce,
+        "pkce": True,
         "return_to": safe_return_to(returnTo),
         # Same rule as /auth/register: a malformed id is dropped, never invented.
         "visitor_id": visitor_id if _VISITOR_ID.fullmatch(visitor_id or "") else None,
@@ -206,16 +211,33 @@ async def google_authorize(
             "response_type": "code",
             "scope": "openid email profile",
             "state": state,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
             "prompt": "select_account",
         }
     )
     response = RedirectResponse(url=f"{_GOOGLE_AUTH_URL}?{query}", status_code=302)
-    cookies.set_oauth_state_cookie(response, nonce)
+    cookies.set_oauth_state_cookie(response, f"{nonce}.{verifier}")
     return response
 
 
 @router.get("/auth/google/callback")
 async def google_callback(
+    request: Request,
+    session: DbSession,
+    code: str = "",
+    state: str = "",
+    error: str = "",
+) -> RedirectResponse:
+    response = await _google_callback(request, session, code=code, state=state, error=error)
+    # Single-use state (review team 3, S3-SEC-2): clear the binding
+    # cookie on EVERY outcome, not just success, so the same
+    # code+state cannot be replayed in this browser.
+    cookies.clear_oauth_state_cookie(response)
+    return response
+
+
+async def _google_callback(
     request: Request,
     session: DbSession,
     code: str = "",
@@ -235,6 +257,9 @@ async def google_callback(
         return _login_error("google_invalid_state")
     if not state_cookie_matches(request, claims):
         return _login_error("google_invalid_state")
+    verifier = oauth_cookie.oauth_pkce_verifier(request, claims)
+    if verifier is None:
+        return _login_error("google_invalid_state")
 
     client_id, client_secret = _google_config()
     if not client_id or not client_secret:
@@ -242,16 +267,16 @@ async def google_callback(
 
     try:
         async with httpx.AsyncClient(timeout=15) as client:
-            token_res = await client.post(
-                _GOOGLE_TOKEN_URL,
-                data={
-                    "code": code,
-                    "client_id": client_id,
-                    "client_secret": client_secret,
-                    "redirect_uri": _redirect_uri(request),
-                    "grant_type": "authorization_code",
-                },
-            )
+            token_data = {
+                "code": code,
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "redirect_uri": _redirect_uri(request),
+                "grant_type": "authorization_code",
+            }
+            if verifier:
+                token_data["code_verifier"] = verifier
+            token_res = await client.post(_GOOGLE_TOKEN_URL, data=token_data)
             if token_res.status_code != 200:
                 return _login_error("google_token_exchange")
             access_token = token_res.json().get("access_token")
@@ -327,6 +352,5 @@ async def google_callback(
         url=_with_google_marker(safe_return_to(claims.get("return_to"))), status_code=302
     )
     cookies.set_auth_cookies(response, pair.access_token, pair.refresh_token)
-    cookies.clear_oauth_state_cookie(response)
     response.headers["Cache-Control"] = "no-store"
     return response

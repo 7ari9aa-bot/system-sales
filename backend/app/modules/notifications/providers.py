@@ -30,13 +30,32 @@ logger = logging.getLogger(__name__)
 _RESEND_EMAILS_URL = "https://api.resend.com/emails"
 
 
-class PushTokenInvalidError(RuntimeError):
+class PermanentDeliveryError(RuntimeError):
+    """The provider rejected this delivery in a way retrying cannot fix.
+
+    Review-3 F8: 4xx (except 429) means the request itself is wrong — bad
+    address, bad payload, dead token. Retrying burns the attempt budget
+    and delays the DLQ; the delivery worker maps this to the runtime's
+    PermanentError. 429/5xx/network stay transient (plain RuntimeError).
+    """
+
+
+def is_permanent_http_status(status_code: int) -> bool:
+    """4xx except 429 (rate limit) is permanent; 5xx/network is transient."""
+    return 400 <= status_code < 500 and status_code != 429
+
+
+class PushTokenInvalidError(PermanentDeliveryError):
     """The device token is permanently dead (FCM UNREGISTERED / invalid).
 
     Review-2 MED-3: retrying can never succeed, so this must NOT follow the
     retry-to-DLQ path — the delivery worker prunes the token and moves on,
     per Firebase's guidance to remove UNREGISTERED tokens.
     """
+
+
+# Review-3 name for the same class.
+InvalidPushTokenError = PushTokenInvalidError
 
 
 class EmailProvider(Protocol):
@@ -79,8 +98,9 @@ class ResendEmailProvider:
 
         settings = get_settings()
         if not settings.auth_email_delivery_configured:
-            # No recipient in logs (Review-2 MED-3).
-            logger.debug("resend.not_configured — skipping notification email")
+            # No recipient in logs (Review-2 MED-3); loud (Review-3 F8) —
+            # a silently dropped email must be visible, not a DEBUG whisper.
+            logger.warning("resend.not_configured — notification email NOT sent")
             return
         payload: dict[str, Any] = {
             "from": settings.email_from,
@@ -105,6 +125,10 @@ class ResendEmailProvider:
         except httpx.HTTPError as exc:
             raise RuntimeError("resend network error") from exc
         if not response.is_success:
+            if is_permanent_http_status(response.status_code):
+                raise PermanentDeliveryError(
+                    f"resend rejected delivery permanently (http {response.status_code})"
+                )
             raise RuntimeError(f"resend rejected delivery (http {response.status_code})")
 
 
@@ -178,6 +202,10 @@ def _fcm_token_is_dead(response: httpx.Response) -> bool:
     codes = {str(d.get("errorCode")) for d in details if isinstance(d, dict)}
     if codes & {"UNREGISTERED", "INVALID_ARGUMENT"}:
         return True
+    # Review-3: some FCM error bodies carry UNREGISTERED only in
+    # error.status (no details array) — that is still a dead token.
+    if error.get("status") == "UNREGISTERED":
+        return True
     return response.status_code == 404 and error.get("status") == "NOT_FOUND"
 
 
@@ -212,8 +240,8 @@ class FCMPushProvider:
 
         settings = get_settings()
         if not settings.fcm_configured:
-            # No device token in logs (Review-2 MED-3).
-            logger.debug("fcm.not_configured — skipping push")
+            # No device token in logs (Review-2 MED-3); loud (Review-3 F8).
+            logger.warning("fcm.not_configured — push notification NOT sent")
             return
         access_token = await self._access_token(settings)
         message: dict[str, Any] = {
@@ -241,6 +269,10 @@ class FCMPushProvider:
             if _fcm_token_is_dead(response):
                 raise PushTokenInvalidError(
                     f"fcm token unregistered/invalid (http {response.status_code})"
+                )
+            if is_permanent_http_status(response.status_code):
+                raise PermanentDeliveryError(
+                    f"fcm rejected delivery permanently (http {response.status_code})"
                 )
             raise RuntimeError(f"fcm rejected delivery (http {response.status_code})")
 

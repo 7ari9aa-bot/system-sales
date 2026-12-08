@@ -30,10 +30,9 @@ const tx = (copy, locale) => copy[locale];
 export default function ConfirmEmailChange() {
   const { locale } = useI18n();
   const [searchParams] = useSearchParams();
-  const newEmail = searchParams.get("email") || "";
+  const [newEmail, setNewEmail] = useState(searchParams.get("email") || "");
 
   const [code, setCode] = useState("");
-  const [email, setEmail] = useState(newEmail);
   const [state, setState] = useState("enter"); // enter | done | expired | locked
   const [applied, setApplied] = useState(false);
   const [error, setError] = useState("");
@@ -57,7 +56,7 @@ export default function ConfirmEmailChange() {
     setError("");
     setConfirming(true);
     try {
-      const data = await confirmEmailChangeCode({ code, email });
+      const data = await confirmEmailChangeCode({ code, email: newEmail.trim() });
       setApplied(data?.status === "applied");
       setState("done");
     } catch (err) {
@@ -152,21 +151,20 @@ export default function ConfirmEmailChange() {
             )}
 
             <form onSubmit={handleConfirm} className="space-y-4 text-start">
-              {!newEmail && (
-                <div className="space-y-2">
-                  <Label htmlFor="email-change-email" dir="auto">{tx(c("البريد الذي وصله الكود", "Email the code was sent to"), locale)}</Label>
-                  <Input
-                    id="email-change-email"
-                    type="email"
-                    autoComplete="email"
-                    required
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                    className="auth-input"
-                    dir="ltr"
-                  />
-                </div>
-              )}
+              <div className="space-y-2">
+                <Label htmlFor="email-change-address" dir="auto">{tx(c("البريد الجديد", "New email"))}</Label>
+                <Input
+                  id="email-change-address"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  value={newEmail}
+                  onChange={(event) => setNewEmail(event.target.value)}
+                  className="auth-input"
+                  dir="ltr"
+                  placeholder="name@example.com"
+                />
+              </div>
               <div className="space-y-2">
                 <Label htmlFor="email-change-code" dir="auto">{tx(c("كود التأكيد", "Verification code"), locale)}</Label>
                 <Input
@@ -185,7 +183,7 @@ export default function ConfirmEmailChange() {
                 />
               </div>
               {error && <div className="auth-error" role="alert" dir="auto">{error}</div>}
-              <Button type="submit" className="auth-btn-primary w-full" disabled={confirming || !isCompleteCode(code) || !email.trim()}>
+              <Button type="submit" className="auth-btn-primary w-full" disabled={confirming || !isCompleteCode(code) || !newEmail.trim()}>
                 {confirming ? (
                   <><Loader2 className="mr-2 h-4 w-4 animate-spin" />{tx(c("جارٍ التأكيد...", "Confirming..."), locale)}</>
                 ) : tx(c("تأكيد الكود", "Confirm code"), locale)}

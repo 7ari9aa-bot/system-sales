@@ -496,14 +496,19 @@ class JobRunner(StreamWorker):
             # batch_size up front meant a crash stranded every claimed-but-
             # not-yet-executed job in ``processing`` until lease reclaim.
             # Claim → execute → claim strands at most the in-flight job.
-            for _ in range(self.batch_size):
-                if not self._running:
-                    break
-                claimed = await self._claim_phase(tenant_id, limit=1)
-                if not claimed:
-                    break
-                if await self._execute_phase(tenant_id, claimed[0]):
-                    processed += 1
+            # Per-tenant isolation (Review-3 F4): a poison tenant's
+            # claim/execute failure must not starve every later tenant.
+            try:
+                for _ in range(self.batch_size):
+                    if not self._running:
+                        break
+                    claimed = await self._claim_phase(tenant_id, limit=1)
+                    if not claimed:
+                        break
+                    if await self._execute_phase(tenant_id, claimed[0]):
+                        processed += 1
+            except Exception:  # noqa: BLE001 — isolate, log, move on
+                logger.exception("job_runner.tenant_failed tenant=%s", tenant_id)
         return processed
 
     async def _active_tenant_ids(self) -> list[uuid.UUID]:

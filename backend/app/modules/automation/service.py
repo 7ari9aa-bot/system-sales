@@ -362,43 +362,46 @@ class WorkflowService:
         if user_id is not None:
             try:
                 recipient = uuid.UUID(str(user_id))
-            except (ValueError, TypeError):
-                recipient = None
-            if recipient is not None:
-                # The definition is merchant-written config: a user_id that
-                # is not a member of THIS tenant must not ring a bell row
-                # stamped with this tenant for a stranger (or another
-                # tenant's person). Fail the step loudly — silently
-                # notifying the owners instead would hide the misconfig.
-                from sqlalchemy import text as _text
+            except (ValueError, TypeError) as exc:
+                # A typo'd recipient must fail the step visibly — the old
+                # fallback quietly sent a message written for one person to
+                # every owner instead. No recipient named at all still
+                # means the owners (below).
+                raise ValidationError(
+                    f"automation notify step names an unreadable user_id: {user_id!r}"
+                ) from exc
+            # The definition is merchant-written config: a user_id that
+            # is not a member of THIS tenant must not ring a bell row
+            # stamped with this tenant for a stranger (or another
+            # tenant's person). Fail the step loudly — silently
+            # notifying the owners instead would hide the misconfig.
+            from sqlalchemy import text as _text
 
-                member = (
-                    await session.execute(
-                        _text(
-                            "SELECT 1 FROM tenant_users WHERE tenant_id = :tid AND user_id = :uid"
-                        ),
-                        {"tid": str(tenant_id), "uid": str(recipient)},
-                    )
-                ).scalar_one_or_none()
-                if member is None:
-                    raise ValidationError(
-                        f"notify recipient {recipient} is not a member of this workspace"
-                    )
-                return [
-                    await NotificationService.create(
-                        session,
-                        tenant_id,
-                        recipient,
-                        kind="automation_notify",
-                        title=title,
-                        body=message,
-                        payload={
-                            "execution_id": str(execution_id),
-                            "step_index": step_index,
-                        },
-                        dedup_key=f"automation_notify:{execution_id}:{step_index}",
-                    )
-                ]
+            member = (
+                await session.execute(
+                    _text("SELECT 1 FROM tenant_users WHERE tenant_id = :tid AND user_id = :uid"),
+                    {"tid": str(tenant_id), "uid": str(recipient)},
+                )
+            ).scalar_one_or_none()
+            if member is None:
+                raise ValidationError(
+                    f"notify recipient {recipient} is not a member of this workspace"
+                )
+            return [
+                await NotificationService.create(
+                    session,
+                    tenant_id,
+                    recipient,
+                    kind="automation_notify",
+                    title=title,
+                    body=message,
+                    payload={
+                        "execution_id": str(execution_id),
+                        "step_index": step_index,
+                    },
+                    dedup_key=f"automation_notify:{execution_id}:{step_index}",
+                )
+            ]
         return await NotificationService.notify_roles(
             session,
             tenant_id,

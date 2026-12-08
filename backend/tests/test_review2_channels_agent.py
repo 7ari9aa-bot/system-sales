@@ -260,7 +260,8 @@ async def test_general_tts_uses_the_gateway_speech_model_endpoint(monkeypatch) -
     from app.modules.conversations import voice
 
     captured = {}
-    wav = b"RIFF" + b"\x00" * 40
+    # Non-silent payload: all-zero PCM is refused as silence (review team 3).
+    wav = b"RIFF" + b"\x00" * 40 + b"\x01\x00" * 100
 
     class FakeResponse:
         status_code = 200

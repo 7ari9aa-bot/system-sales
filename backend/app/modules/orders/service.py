@@ -703,16 +703,19 @@ class OrderService:
             sum((price * quantity for _v, quantity, price, _pct in prepared), Decimal("0")),
             "subtotal",
         )
-        line_discounts = to_money(
-            sum(
-                (
-                    price * quantity * pct / Decimal("100")
-                    for _v, quantity, price, pct in prepared
-                    if pct
-                ),
-                Decimal("0"),
+        # Each line's discount rounds on its own — the figure its OrderItem
+        # stores — and the basket discount is the SUM of those rounded lines.
+        # Rounding once over the basket instead made the charged total differ
+        # from the sum of the receipt lines by a piaster (three 0.05 lines at
+        # 50%: lines 0.06, charged 0.07), and a return valued off the lines
+        # could never give that piaster back.
+        line_discounts = sum(
+            (
+                to_money(price * quantity * pct / Decimal("100"), "line discount")
+                for _v, quantity, price, pct in prepared
+                if pct
             ),
-            "line discounts",
+            Decimal("0.00"),
         )
         # The typed discount is judged on its own, before it is added to the line discounts.
         # Judged only after adding, a negative figure could hide behind a line percentage (-40
@@ -745,6 +748,10 @@ class OrderService:
 
         # Tax INSIDE the shelf prices, extracted per line for the tax return and the e-receipt.
         # It never changes grand_total: a shop that turns VAT on charges its customers the same.
+        # Only the TYPED order-level discount is shared over the line nets: the
+        # nets already carry their own line discounts, so passing the composed
+        # discount_total subtracted every line discount from the VAT base twice
+        # (and a >50% line discount made allocate_discount refuse the checkout).
         tax_plan = await OrderService._plan_included_tax(
             session, tenant_id, prepared, products, order_discount=typed_discount
         )
@@ -1240,49 +1247,103 @@ class OrderService:
 
     @staticmethod
     async def _release_order_stock(session: AsyncSession, tenant_id: UUID, order: Order) -> None:
-        """Release every item's reservation at the warehouse the order used.
+        """Unwind a cancelling order's stock — and refuse while it holds money.
 
-        §140: the balance hold goes back AND the durable reservation rows are
-        flipped to CANCELLED.
+        A paid order is refunded before it is cancelled, never cancelled out
+        from under its capture: cancelling used to keep the captured money
+        with no refund row and lose the converted stock off the shelf for
+        good. So net collected money refuses the cancel (the refund path is
+        ``register_refund`` / the till's return), exactly as ``change_status``
+        already refuses to label an order ``refunded`` while it holds money.
+
+        The stock unwind reads the LEDGER, not the order lines:
+
+        * only this order's ACTIVE reservation rows are released — releasing
+          per item capped at the balance's total ``reserved``, so cancelling
+          an order whose hold had expired (or never existed) freed another
+          order's live hold;
+        * units a converted sale already took off the shelf (paid, or a POS
+          confirm) come back, net of return/void movements already booked,
+          at the cost the sale booked (the inventory void gateway).
         """
-        items = getattr(order, "items", None)
-        if items is None:
-            items = (
-                (
-                    await session.execute(
-                        select(OrderItem).where(
-                            OrderItem.tenant_id == tenant_id,
-                            OrderItem.order_id == order.id,
-                        )
-                    )
-                )
-                .scalars()
-                .all()
+        settled, refunded = await OrderService._settled_and_refunded(session, tenant_id, order)
+        held = net_collected(settled, refunded)
+        if held > 0:
+            raise ConflictError(
+                f"order {order.number} still holds {held} captured — refund the "
+                "payment(s) before cancelling it"
             )
-            order.items = list(items)
 
-        warehouse_raw = (order.extra or {}).get("warehouse_id")
-        if warehouse_raw:
-            warehouse_id = UUID(str(warehouse_raw))
-        else:  # legacy order without a recorded warehouse
-            from app.modules.inventory.service import InventoryService as _IS
+        from app.modules.inventory.models import InventoryMovement, InventoryReservation
+        from app.modules.inventory.service import (
+            InventoryReservationService,
+            InventoryService,
+        )
+        from app.modules.inventory.stock_view import VoidGateway
 
-            warehouse_id = (await _IS.get_default_warehouse(session, tenant_id)).id
+        active = (
+            await session.execute(
+                select(
+                    InventoryReservation.variant_id,
+                    InventoryReservation.warehouse_id,
+                    func.sum(InventoryReservation.quantity),
+                )
+                .where(
+                    InventoryReservation.tenant_id == tenant_id,
+                    InventoryReservation.order_id == order.id,
+                    InventoryReservation.status == "ACTIVE",
+                )
+                .group_by(InventoryReservation.variant_id, InventoryReservation.warehouse_id)
+                .order_by(InventoryReservation.variant_id)
+            )
+        ).all()
+        for variant_id, warehouse_id, quantity in active:
+            # No channel here: cancel_for_order releases the channel quota,
+            # and releasing it in both places freed it twice.
+            await InventoryService.release(
+                session, tenant_id, variant_id, warehouse_id, int(quantity)
+            )
+        await InventoryReservationService.cancel_for_order(session, tenant_id, order.id)
 
-        for item in items:
-            from app.modules.inventory.service import InventoryService as _IS2
-
-            await _IS2.release(
+        movements = (
+            await session.execute(
+                select(
+                    InventoryMovement.variant_id,
+                    InventoryMovement.warehouse_id,
+                    InventoryMovement.reason,
+                    func.sum(InventoryMovement.quantity),
+                )
+                .where(
+                    InventoryMovement.tenant_id == tenant_id,
+                    InventoryMovement.reference_type == "order",
+                    InventoryMovement.reference_id == order.id,
+                    InventoryMovement.reason.in_(("sale", "return", "void")),
+                )
+                .group_by(
+                    InventoryMovement.variant_id,
+                    InventoryMovement.warehouse_id,
+                    InventoryMovement.reason,
+                )
+            )
+        ).all()
+        still_out: dict[tuple[UUID, UUID], int] = {}
+        for variant_id, warehouse_id, reason, quantity in movements:
+            key = (variant_id, warehouse_id)
+            delta = int(quantity) if reason == "sale" else -int(quantity)
+            still_out[key] = still_out.get(key, 0) + delta
+        by_warehouse: dict[UUID, list[tuple[UUID, int]]] = {}
+        for (variant_id, warehouse_id), quantity in sorted(still_out.items()):
+            if quantity > 0:
+                by_warehouse.setdefault(warehouse_id, []).append((variant_id, quantity))
+        for warehouse_id, lines in by_warehouse.items():
+            await VoidGateway.restore_sold_stock(
                 session,
                 tenant_id,
-                item.variant_id,
-                warehouse_id,
-                item.quantity,
-                channel=order.channel,
+                order_id=order.id,
+                warehouse_id=warehouse_id,
+                lines=lines,
             )
-        from app.modules.inventory.service import InventoryReservationService as _IRS
-
-        await _IRS.cancel_for_order(session, tenant_id, order.id)
+        await OrderService._recompute_lifetime_value(session, tenant_id, order.id)
 
     # --------------------------------------------------------- payment ----
 

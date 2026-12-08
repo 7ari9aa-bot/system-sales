@@ -177,6 +177,9 @@ async def test_reclaim_stale_processing_issues_conditional_updates() -> None:
 async def test_poison_entry_is_dead_lettered_and_good_entry_still_flows() -> None:
     client = FakeRedis(decode_responses=True)
     bus = RedisStreamsBus(client)
+    # Groups start at the tail ("$") since Review-2: create it before adding
+    # entries or consume() waits forever for entries before the group start.
+    await bus.ensure_group("orders.events", "g1")
     await client.xadd(
         "orders.events",
         {"transport_id": "poison", "payload": "not-json{", "meta": "{}"},

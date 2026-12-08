@@ -14,6 +14,7 @@ import { startNotificationPush } from "@/lib/realtimeNotifications";
 import { startQuietRefresh, browserWorld } from "@/lib/quietRefresh";
 import { useNotificationSounds } from "@/hooks/useNotificationSounds";
 import { URGENT_KINDS, diffNewNotifications } from "@/lib/notificationSounds";
+import { internalActionUrl } from "@/lib/notificationActionUrl";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -103,12 +104,12 @@ export default function Header({ onMenu }) {
     toast({
       title,
       ...(description ? { description } : {}),
-      ...(notification.action_url
+      ...(internalActionUrl(notification.action_url)
         ? {
             action: (
               <button
                 type="button"
-                onClick={() => navigate(notification.action_url)}
+                onClick={() => navigate(internalActionUrl(notification.action_url))}
                 className="rounded-md border border-border px-2 py-1 text-[12px] font-medium hover:bg-surface"
               >
                 {t("notifications.view", "View")}
@@ -203,7 +204,8 @@ export default function Header({ onMenu }) {
         setNotificationError(t("notifications.updateError"));
       }
     }
-    if (notification.action_url) navigate(notification.action_url);
+    const target = internalActionUrl(notification.action_url);
+    if (target) navigate(target);
   }
 
   const visibleNotifications = (notifications || []).filter(

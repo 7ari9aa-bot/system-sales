@@ -177,10 +177,22 @@ def _client_ip(request: Request, *, trusted_proxy_count: int | None = None) -> s
     return client_ip(request, trusted_proxy_count=trusted)
 
 
-def _bucket_for(path: str) -> tuple[str, int]:
+_APP_SWITCH_PATH = re.compile(r"^/apps/[0-9a-fA-F-]{36}/switch$")
+
+
+def _bucket_for(path: str, method: str = "GET") -> tuple[str, int]:
     """Classify by the path relative to the /api/v1 mount point."""
     if path.startswith(API_PREFIX):
         path = path[len(API_PREFIX) :]
+    if path == "/apps" and method == "POST":
+        # Creating an app provisions a workspace+tenant+trial: a
+        # credential-adjacent, resource-creating action, so it shares the
+        # strict auth bucket instead of the generic API one (S3-SEC-6).
+        return "auth", AUTH_LIMIT
+    if _APP_SWITCH_PATH.match(path) and method == "POST":
+        # Switching mints a fresh token pair — session maintenance, the
+        # same lighter bucket as refresh.
+        return "auth_session", AUTH_SESSION_LIMIT
     if path.startswith("/auth/"):
         # me/refresh/logout are session maintenance, not credential entry
         # points — a lighter bucket keeps routine dashboard traffic from
@@ -318,7 +330,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if request.url.path in EXEMPT_PATHS or not self.enabled:
             return await call_next(request)
 
-        bucket, limit = _bucket_for(request.url.path)
+        bucket, limit = _bucket_for(request.url.path, request.method)
         principal = _principal_from_request(request)
         tiers = _tiers_for(request, bucket, limit, principal)
         try:

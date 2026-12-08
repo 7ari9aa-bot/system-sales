@@ -174,26 +174,34 @@ async def _two_schema_layout():
             ).all()
             for (table,) in rows:
                 await conn.execute(text(f"ALTER TABLE public.{table} SET SCHEMA apparel"))
-            # 0529 stand-in: the 0317 function body names
-            # public.customer_ledger / public.inventory_movements, which no
-            # longer exist once the tables move. Rewrite those two
-            # references to apparel.* (and only those two).
+            # 0529/0803 stand-in: the guarded function body names the
+            # guarded tables with the schema they lived in when the
+            # migration ran (public on a fresh database), which no longer
+            # exists once the tables move. Rewrite every guarded apparel
+            # reference to apparel.* (production's migration resolves the
+            # live schema itself; this fixture moves tables afterwards).
             await conn.execute(
                 text(
                     """
                     DO $$
-                    DECLARE def text;
+                    DECLARE
+                      def text;
+                      tbl text;
                     BEGIN
                       SELECT pg_get_functiondef(
                           'public.offboarding_delete_guarded_rows(uuid)'::regprocedure)
                         INTO def;
-                      IF def LIKE '%public.customer_ledger%' THEN
-                        def := replace(def, 'public.customer_ledger',
-                                       'apparel.customer_ledger');
-                        def := replace(def, 'public.inventory_movements',
-                                       'apparel.inventory_movements');
-                        EXECUTE def;
-                      END IF;
+                      FOREACH tbl IN ARRAY ARRAY[
+                        'customer_ledger', 'inventory_movements',
+                        'order_status_history', 'purchase_order_lines',
+                        'stocktake_lines', 'stocktakes', 'supplier_payments',
+                        'supplier_return_lines', 'variant_cost_history',
+                        'variant_stock_settings'
+                      ] LOOP
+                        def := replace(def, 'public.' || tbl,
+                                       'apparel.' || tbl);
+                      END LOOP;
+                      EXECUTE def;
                     END
                     $$;
                     """
@@ -971,7 +979,6 @@ async def test_offboarding_delete_removes_rows_in_both_schemas(
     assert summary["deleted"]["apparel.products"] == 1
     assert summary["deleted"]["apparel.product_variants"] == 1
     assert summary["deleted"]["apparel.pos_receipts"] == 2
-    assert summary["deleted"]["apparel.supplier_payments"] == 2
     assert summary["deleted"]["public.chart_of_accounts"] == 1
     assert summary["deleted"]["public.financial_transactions"] == 1
     # Guarded tables are not counted in the summary (the function returns
@@ -1001,6 +1008,7 @@ async def test_offboarding_delete_removes_rows_in_both_schemas(
         ("apparel", "orders"),
         ("apparel", "customer_ledger"),
         ("apparel", "inventory_movements"),
+        ("apparel", "supplier_payments"),
         ("public", "financial_entries"),
     ):
         count = (

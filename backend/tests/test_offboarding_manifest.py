@@ -334,3 +334,24 @@ async def test_future_partition_does_not_break_manifest_coverage(db: AsyncSessio
                 await conn.execute(text("DROP TABLE IF EXISTS public.ai_usage_2099_01"))
     finally:
         await engine.dispose()
+
+
+def test_grant_hardened_tables_are_guarded_not_generic_delete() -> None:
+    """DELETE is revoked from sales_app on these eight (prod census 2026-12-08).
+
+    A generic DELETE dies on privilege even for zero rows, so they must
+    route through the SECURITY DEFINER guarded function (fe2026120803).
+    """
+    handling = {q.split(".", 1)[1]: h for q, h in DELETION_MANIFEST}
+    for name in (
+        "order_status_history",
+        "purchase_order_lines",
+        "stocktake_lines",
+        "stocktakes",
+        "supplier_payments",
+        "supplier_return_lines",
+        "variant_cost_history",
+        "variant_stock_settings",
+    ):
+        assert handling.get(name) == "guarded", name
+        assert name in offboarding._GUARDED_TABLES, name
