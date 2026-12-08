@@ -95,8 +95,9 @@ export default function CustomerAgentSection({ onDirtyChange }) {
       onSave={save}
       saveDisabled={!mayWrite || s.loading}
       dirty={s.dirty}
+      id="customer-agent"
+      draftKey={JSON.stringify(s.values)}
       testId="customer-agent-section"
-      saveTestId="agent-customer-agent-save"
     >
       {s.loading ? (
         <p role="status" className="text-[13px] text-muted-foreground">

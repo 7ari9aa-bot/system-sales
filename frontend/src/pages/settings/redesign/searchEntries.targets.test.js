@@ -28,11 +28,11 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 /** Route → the page source that must carry the entry's control. */
 const ROUTE_FILES = {
-  "/settings/shop": ["ShopSettings.jsx"],
+  "/settings/shop": ["ShopSettings.jsx", "registryClusters.js", "V2Sections.jsx"],
   "/settings/shop/branches/:branchId": ["BranchSettings.jsx"],
-  "/settings/staff": ["StaffSettings.jsx"],
+  "/settings/staff": ["StaffSettings.jsx", "registryClusters.js"],
   "/settings/receipt": ["ReceiptSettings.jsx"],
-  "/settings/returns": ["ReturnsSettings.jsx"],
+  "/settings/returns": ["ReturnsSettings.jsx", "registryClusters.js"],
   "/settings/channels": ["ChannelsSettings.jsx"],
   "/settings/notifications": ["NotificationsSettings.jsx"],
   "/settings/account": ["AccountSettings.jsx"],
@@ -46,12 +46,22 @@ const ROUTE_FILES = {
  * Controls rendered from a template, not a literal: the entry's controlId is
  * real only when the interpolated value is one the page can actually render.
  * Channel ids come from frontend/src/lib/channels.js (whatsapp, messenger,
- * instagram, telegram, webchat).
+ * instagram, telegram, webchat, facebook).
  */
 const DYNAMIC_TEMPLATES = [
   {
+    // V2Sections PolicyTextRow: id={`policy-${policyKey}`}, keys in ShopSettings
+    pattern: /^policy-(warranty|cancellation|shipping|ordering)$/,
+    template: "id={`policy-${policyKey}`}",
+  },
+  {
+    // ReceiptSettings.jsx: controlId={`receipt-ref-${m.value}`}
+    pattern: /^receipt-ref-(card|wallet)$/,
+    template: "controlId={`receipt-ref-${m.value}`}",
+  },
+  {
     // ChannelsSettings.jsx: <div data-testid={`rd-channel-${channel.id}`}>
-    pattern: /^rd-channel-(whatsapp|messenger|instagram|telegram|webchat)$/,
+    pattern: /^rd-channel-(whatsapp|messenger|instagram|telegram|webchat|facebook)$/,
     template: 'data-testid={`rd-channel-${channel.id}`}',
   },
 ];
@@ -63,6 +73,8 @@ function pageSource(file) {
 function controlExists(source, controlId) {
   if (
     source.includes(`controlId="${controlId}"`) ||
+    // registryClusters.js declares controlIds as explicit string literals
+    source.includes(`"${controlId}"`) ||
     source.includes(`id="${controlId}"`) ||
     source.includes(`data-testid="${controlId}"`)
   ) {
@@ -120,7 +132,7 @@ describe("search entries resolve to real controls", () => {
         // Non-redesign destinations: sizes/colours live on the product
         // screen (route exists in cashier/CashierApp.jsx); the agent page
         // is a real settings-adjacent page outside the redesign shell.
-        expect(["/cashier/products/new", "/settings/agents"], entry.id).toContain(entry.route);
+        expect(["/cashier/products/new", "/settings/agents", "/settings/all"], entry.id).toContain(entry.route);
       }
     }
     // Load every redesign route module, not only routes search happens to

@@ -128,6 +128,8 @@ export default function AnalyticsAgentSection({ onDirtyChange }) {
       onSave={save}
       saveDisabled={!mayWrite || s.loading}
       dirty={s.dirty}
+      id="analytics-agent"
+      draftKey={JSON.stringify(s.values)}
       testId="analytics-agent-section"
     >
       {s.loading ? (

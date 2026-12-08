@@ -74,8 +74,9 @@ describe("redesignSectionForPath", () => {
       expect(redesignSectionForPath(path)).toEqual({ permission: "settings:read" });
     }
     expect(redesignSectionForPath("/settings/account")).toEqual({ personal: true });
-    expect(redesignSectionForPath("/settings/agents")).toBeNull();
-    expect(redesignSectionForPath("/settings/all")).toBeNull();
+    // v2: agent + كل الإعدادات are nav items, guarded like shop routes.
+    expect(redesignSectionForPath("/settings/agents")).toEqual({ permission: "settings:read" });
+    expect(redesignSectionForPath("/settings/all")).toEqual({ permission: "settings:read" });
     expect(redesignSectionForPath("/dashboard")).toBeNull();
   });
 
@@ -120,11 +121,11 @@ describe("SettingsRedesignLayoutBody", () => {
     expect(html).toContain("ACCOUNT PAGE");
   });
 
-  test("agents renders inside the new chrome but is not a sidebar item", () => {
+  test("v2: agents is a top-level sidebar item (الوكيل)", () => {
     const html = renderBody({ path: "/settings/agents" });
     expect(html).toContain("AGENTS PAGE");
-    // The header titles the page, but the sidebar must not link to it.
-    expect(html).not.toContain('href="/settings/agents"');
+    expect(html).toContain('href="/settings/agents"');
+    expect(html).toContain("الوكيل");
   });
 });
 

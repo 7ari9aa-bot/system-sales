@@ -7,7 +7,7 @@
  *  reset on every reload and the save check would wrongly report the whole
  *  personality as unstored. If a per-agent language is wanted, it needs a
  *  backend field first. The section says where dialect IS set instead (the AI
- *  console), so an owner looking for language finds a pointer, not silence.
+ *  dialect section on this same page), so an owner looking for language finds it.
  *
  *  The name is a per-agent draft: switching tabs keeps what was typed. An
  *  empty name cannot be saved — the Save button stays disabled and the field
@@ -15,7 +15,6 @@
  */
 
 import React from "react";
-import { Link } from "react-router-dom";
 import { useT } from "@/lib/i18n";
 import AgentSection, { Field } from "./AgentSection";
 import { useAgentDraft } from "./useAgentDraft";
@@ -57,13 +56,15 @@ export default function IdentitySection({ agent, canSave, onSave, onDirtyChange 
   const save = async () => {
     if (empty) throw new Error(t("agentSettings.identity.nameRequired"));
     const result = await onSave({ name: name.trim() });
-    if (!result?.unstored?.length) markSaved();
+    if (!result?.unstored?.length) markSaved(name);
     return result;
   };
 
   return (
     <AgentSection
+      id="agent-identity"
       testId="agent-identity"
+      draftKey={name}
       title={t("agentSettings.sections.identity")}
       desc={t("agentSettings.identity.desc")}
       canSave={canSave}
@@ -101,9 +102,9 @@ export default function IdentitySection({ agent, canSave, onSave, onDirtyChange 
       </Field>
       <p className="text-[12.5px] leading-6 text-muted-foreground">
         {t("agentSettings.identity.dialectNote")}{" "}
-        <Link to="/settings/ai" className="font-medium text-primary hover:underline">
-          {t("settings.agents.goToConsole")}
-        </Link>
+        <a href="#agent-dialect" className="font-medium text-primary hover:underline">
+          {t("agentSettings.sections.dialect")}
+        </a>
       </p>
     </AgentSection>
   );

@@ -61,6 +61,8 @@ export default function RecordingSection({ onDirtyChange }) {
 
   return (
     <AgentSection
+      id="agent-recording"
+      draftKey={JSON.stringify(s.values)}
       testId="agent-recording"
       title={t("agentSettings.sections.recording")}
       desc={t("agentSettings.recording.desc")}

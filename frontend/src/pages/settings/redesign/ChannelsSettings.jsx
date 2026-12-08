@@ -1,25 +1,31 @@
 /**
- * Channels & messages (القنوات والرسائل) — redesign.
+ * Channels & messages (القنوات والرسائل) — settings redesign v2.
  *
- * Dense rows, no cards. One row per channel: connection state (read-only
- * context, next to the action that decides it) + Connect/Disconnect. The
- * OAuth connect flow is exactly as-is (useChannelConnect); a Disconnect that
- * actually works is what makes a wrong early setup reversible (Meta's
- * failure mode was the opposite).
+ * White bordered cards on the neutral canvas, dense ~46px rows, controls
+ * next to their labels, rare things folded. SIX real channels, compact:
+ * icon + name + one-line explanation + status + connect, close together.
  *
- * The 5 DEAD manual credential fields are gone (Facebook Page ID + token,
- * Instagram account ID + token, Messenger token — the manual form could
- * never open for those channels; the OAuth button renders instead). The
- * manual form opens only for Telegram (bot token) and Webchat (read-only
- * public key + copy).
- *
- * Greeting: the ONLY greeting backend is Messenger's
- * (GET /messenger/profile + PUT /messenger/profile/greeting, Meta-first,
- * ≤160 chars). There is no general greeting, no away message and no stored
- * quick-replies list on the backend, so none of those is rendered — a row
- * with no reader would be a dead control.
+ * Honesty rules (completeness audit 2026-12-08):
+ * - Facebook is the Page channel: posts/comments/mentions, NOT DMs. The
+ *   Page's private messages are Messenger (meta_page_events routes them
+ *   there), so the row says so instead of promising Page messages.
+ * - Web chat creation works from here: POST /integrations/connect with
+ *   provider "webchat" mints the public key (backend ready). The embed
+ *   WIDGET does not exist yet, so no fake snippet — the note says the key
+ *   alone shows nothing on the owner's site until the widget ships.
+ * - Manual Meta credentials (Facebook/Messenger/Instagram) live in one
+ *   folded advanced section — the backend specs verify them. WhatsApp has
+ *   no manual door (Embedded Signup only) and the fold says so.
+ * - Messenger profile extras are real backend: greeting, Get Started,
+ *   ice breakers, persistent menu (GET/PUT/DELETE /messenger/profile*).
+ * - Instagram ice breakers link to their existing home /instagram/settings.
+ * - WhatsApp templates/Flows are listed read-only from their real APIs;
+ *   creating/editing them is not a settings surface yet, and the card says so.
+ * - No general greeting, no away message, no stored quick replies on the
+ *   backend — none is faked; quick replies keep their honest note.
  */
 import React from "react";
+import { Link } from "react-router-dom";
 import { Copy, LinkIcon, Loader2, ShieldCheck, Unplug } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
@@ -27,6 +33,7 @@ import { useRealChannels } from "@/hooks/useRealData";
 import { useChannelConnect } from "@/pages/settings/channels/useChannelConnect";
 import {
   ATTENTION_STATES,
+  CONNECTION_FIELDS,
   META_OAUTH_CHANNELS,
   connectingHint,
   friendlyChannelError,
@@ -35,19 +42,40 @@ import {
 import ChannelDiagnostics from "@/pages/settings/ChannelDiagnostics";
 import FacebookRelinkNotice, { facebookNeedsRelink } from "@/pages/settings/FacebookRelinkNotice";
 import MetaPageChoiceDialog from "@/pages/settings/MetaPageChoiceDialog";
-import SettingsShell, { SettingRow } from "@/components/settings/SettingsShell";
+import SettingsShell from "@/components/settings/SettingsShell";
 import { SettingsButton, SettingsTextInput, SettingsNotice, Field } from "@/components/settings/ui";
+import { Switch } from "@/components/ui/switch";
 import ChannelIcon from "@/components/dashboard/ChannelIcon";
 import { Badge } from "@/components/dashboard/ui";
 
+/** The six channels, in the order HAMED named them. */
+export const CHANNEL_ORDER = ["facebook", "messenger", "whatsapp", "instagram", "telegram", "webchat"];
+const MANUAL_CHANNELS = ["facebook", "messenger", "instagram"];
+
 /** Meta's stored greeting: the profile answer carries it as a one-item
  * [{locale, text}] list; tolerate the plain-object shape too. */
+export function parseMessengerProfile(res) {
+  const settings = res?.settings || {};
+  const greeting = settings.greeting;
+  const greetingText = Array.isArray(greeting)
+    ? String(greeting[0]?.text || "")
+    : greeting && typeof greeting === "object"
+      ? String(greeting.text || "")
+      : "";
+  const ice = Array.isArray(settings.ice_breakers) ? settings.ice_breakers[0]?.call_to_actions : null;
+  const menu = Array.isArray(settings.persistent_menu)
+    ? settings.persistent_menu[0]?.call_to_actions
+    : null;
+  return {
+    greeting: greetingText,
+    getStarted: Boolean(settings.get_started?.payload),
+    iceBreakers: Array.isArray(ice) ? ice.map((q) => String(q?.question || "")).filter(Boolean) : [],
+    menuTitles: Array.isArray(menu) ? menu.map((m) => String(m?.title || "")).filter(Boolean) : [],
+  };
+}
+
 export async function loadMessengerGreeting(apiFn) {
-  const res = await apiFn("/messenger/profile");
-  const greeting = res?.settings?.greeting;
-  if (Array.isArray(greeting)) return String(greeting[0]?.text || "");
-  if (greeting && typeof greeting === "object") return String(greeting.text || "");
-  return "";
+  return parseMessengerProfile(await apiFn("/messenger/profile")).greeting;
 }
 
 /** Write the Messenger greeting (Meta answers first; the row changes only
@@ -59,11 +87,86 @@ export async function saveMessengerGreeting(apiFn, text) {
   });
 }
 
+/** The body each Messenger-profile PUT takes (router-validated shapes). */
+export function messengerProfilePayload(setting, value) {
+  if (setting === "get_started") return { payload: "GET_STARTED" };
+  if (setting === "ice_breakers") {
+    return {
+      questions: value.map((question, i) => ({ question, payload: `ICE_${i + 1}` })),
+      locale: "default",
+    };
+  }
+  if (setting === "persistent_menu") {
+    return {
+      items: value.map((title, i) => ({ type: "postback", title, payload: `MENU_${i + 1}` })),
+      locale: "default",
+      composer_input_disabled: false,
+    };
+  }
+  return null;
+}
+
+/** Create the web-chat channel: the backend mints the public key. */
+export async function createWebchatChannel(apiFn) {
+  return apiFn("/integrations/connect", {
+    method: "POST",
+    body: { provider: "webchat", credentials: {}, config: {} },
+  });
+}
+
+/** Manual Meta connect body per channel spec; null where no manual door
+ * exists (WhatsApp is Embedded-Signup-only, Telegram/webchat are not Meta). */
+export function manualConnectPayload(channelId, values = {}) {
+  const clean = (v) => String(v || "").trim();
+  if (channelId === "facebook") {
+    return {
+      provider: "facebook",
+      credentials: { page_access_token: clean(values.page_access_token) },
+      config: { page_id: clean(values.page_id) },
+    };
+  }
+  if (channelId === "messenger") {
+    return { provider: "messenger", credentials: { api_key: clean(values.api_key) }, config: {} };
+  }
+  if (channelId === "instagram") {
+    return {
+      provider: "instagram",
+      credentials: { api_key: clean(values.api_key) },
+      config: { account_id: clean(values.account_id) },
+    };
+  }
+  return null;
+}
+
+function Card({ title, desc, "data-testid": testId, children }) {
+  return (
+    <section
+      data-testid={testId}
+      className="rounded-xl border border-[var(--st-border)] bg-[var(--st-surface,#fff)] px-4 py-3"
+    >
+      {title && <h2 className="text-[13.5px] font-semibold text-[var(--st-text)]">{title}</h2>}
+      {desc && <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--st-text-muted)]">{desc}</p>}
+      <div className={title || desc ? "mt-2" : ""}>{children}</div>
+    </section>
+  );
+}
+
+function lines(text, max) {
+  return String(text || "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(0, max);
+}
+
 export function ChannelsSettings({ openChannel } = {}) {
   const t = useT();
   const { lang } = useI18n();
   const isAr = lang === "ar";
-  const { channels, loading, error, reload } = useRealChannels();
+  const { channels: rawChannels, loading, error, reload } = useRealChannels();
+  const channels = [...rawChannels].sort(
+    (a, b) => CHANNEL_ORDER.indexOf(a.id) - CHANNEL_ORDER.indexOf(b.id)
+  );
   const {
     metaConnecting,
     instagramMethod,
@@ -88,31 +191,50 @@ export function ChannelsSettings({ openChannel } = {}) {
   const [verifyingId, setVerifyingId] = React.useState("");
   const [copiedTarget, setCopiedTarget] = React.useState("");
 
-  // Messenger greeting (the only real greeting).
+  // Manual Meta connect (folded advanced).
+  const [manualChannel, setManualChannel] = React.useState("facebook");
+  const [manualValues, setManualValues] = React.useState({});
+  const [manualSaving, setManualSaving] = React.useState(false);
+  const [manualError, setManualError] = React.useState("");
+
+  // Messenger profile (greeting + extras), one read.
   const messenger = channels.find((c) => c.id === "messenger");
+  const whatsapp = channels.find((c) => c.id === "whatsapp");
   const [greeting, setGreeting] = React.useState("");
   const [greetingLoaded, setGreetingLoaded] = React.useState(false);
   const [greetingError, setGreetingError] = React.useState("");
   const [greetingSaving, setGreetingSaving] = React.useState(false);
   const [greetingSaved, setGreetingSaved] = React.useState(false);
+  const [getStarted, setGetStarted] = React.useState(false);
+  const [iceText, setIceText] = React.useState("");
+  const [menuText, setMenuText] = React.useState("");
+  const [extrasBusy, setExtrasBusy] = React.useState("");
+  const [extrasSaved, setExtrasSaved] = React.useState("");
+
+  // WhatsApp templates/Flows (read-only list, loaded on demand).
+  const [waData, setWaData] = React.useState(null);
+  const [waLoading, setWaLoading] = React.useState(false);
+  const [waError, setWaError] = React.useState("");
 
   const messengerConnected = Boolean(messenger?.connected);
   React.useEffect(() => {
-    // D23: never ask the backend for a greeting we know cannot exist — that
-    // is where the red English "Messenger is not connected" came from. The
-    // section below explains in Arabic what to do instead.
+    // Never ask the backend for a profile we know cannot exist — that is
+    // where the red English "Messenger is not connected" came from.
     if (!messengerConnected) {
       setGreetingLoaded(true);
       setGreetingError("");
       return undefined;
     }
     let alive = true;
-    loadMessengerGreeting(api)
-      .then((text) => {
-        if (alive) {
-          setGreeting(text);
-          setGreetingLoaded(true);
-        }
+    api("/messenger/profile")
+      .then((res) => {
+        if (!alive) return;
+        const parsed = parseMessengerProfile(res);
+        setGreeting(parsed.greeting);
+        setGetStarted(parsed.getStarted);
+        setIceText(parsed.iceBreakers.join("\n"));
+        setMenuText(parsed.menuTitles.join("\n"));
+        setGreetingLoaded(true);
       })
       .catch((err) => {
         if (alive) {
@@ -140,6 +262,49 @@ export function ChannelsSettings({ openChannel } = {}) {
     }
   }
 
+  async function saveMessengerExtra(setting, value) {
+    if (extrasBusy || !messenger?.connected) return;
+    setExtrasBusy(setting);
+    setExtrasSaved("");
+    setGreetingError("");
+    try {
+      const empty = Array.isArray(value) && value.length === 0;
+      if (setting === "get_started" && !value) {
+        await api("/messenger/profile/get_started", { method: "DELETE" });
+      } else if (empty) {
+        await api(`/messenger/profile/${setting}`, { method: "DELETE" });
+      } else {
+        await api(`/messenger/profile/${setting}`, {
+          method: "PUT",
+          body: messengerProfilePayload(setting, value),
+        });
+      }
+      if (setting === "get_started") setGetStarted(Boolean(value));
+      setExtrasSaved(setting);
+    } catch (err) {
+      setGreetingError(friendlyChannelError(err?.message, isAr) || t("channels.saveFailed"));
+    } finally {
+      setExtrasBusy("");
+    }
+  }
+
+  async function loadWhatsappTemplatesFlows() {
+    if (waLoading || waData) return;
+    setWaLoading(true);
+    setWaError("");
+    const [templates, flows] = await Promise.allSettled([
+      api("/message-templates?provider=whatsapp"),
+      api("/whatsapp/flows"),
+    ]);
+    setWaData({
+      templates: templates.status === "fulfilled" ? templates.value?.items || [] : [],
+      flows: flows.status === "fulfilled" ? flows.value?.items || [] : [],
+    });
+    const failed = [templates, flows].find((r) => r.status === "rejected");
+    if (failed) setWaError(friendlyChannelError(failed.reason?.message, isAr) || t("channels.saveFailed"));
+    setWaLoading(false);
+  }
+
   function openConnection(channel) {
     setFormError("");
     setNotice("");
@@ -155,8 +320,43 @@ export function ChannelsSettings({ openChannel } = {}) {
     setFormError("");
   }
 
-  /** The manual form exists only for Telegram. Webchat's key is read-only;
-   * Facebook / Instagram / Messenger never open this form (OAuth instead). */
+  async function createWebchat() {
+    if (saving) return;
+    setSaving(true);
+    setFormError("");
+    setNotice("");
+    try {
+      await createWebchatChannel(api);
+      await reload();
+      setNotice(t("rd.channels.webchat.created"));
+    } catch (err) {
+      setFormError(friendlyChannelError(err?.message, isAr) || t("channels.saveFailed"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveManual(event) {
+    event.preventDefault();
+    const payload = manualConnectPayload(manualChannel, manualValues);
+    if (!payload || manualSaving) return;
+    setManualSaving(true);
+    setManualError("");
+    setNotice("");
+    try {
+      await api("/integrations/connect", { method: "POST", body: payload });
+      setManualValues({});
+      await reload();
+      setNotice(t("channels.saved"));
+    } catch (err) {
+      setManualError(friendlyChannelError(err?.message, isAr) || t("channels.saveFailed"));
+      void reload().catch(() => {});
+    } finally {
+      setManualSaving(false);
+    }
+  }
+
+  /** Telegram's bot-token form (the only inline credential form). */
   async function saveConnection(event) {
     event.preventDefault();
     const editing = channels.find((c) => c.id === editingId);
@@ -264,11 +464,9 @@ export function ChannelsSettings({ openChannel } = {}) {
     return statuses[channel.webhookStatus] || "";
   }
 
-  function hasOneClickConnect(channel) {
-    return channel.id === "whatsapp" || META_OAUTH_CHANNELS.has(channel.id);
-  }
-
   const editing = channels.find((channel) => channel.id === editingId) || null;
+  const textareaClass =
+    "min-h-16 w-full min-w-0 rounded-lg border border-border bg-surface px-3 py-2 text-[13px] placeholder:italic placeholder:text-muted-foreground/70";
 
   return (
     <SettingsShell title={t("rd.channels.title")} subtitle={t("rd.channels.desc")}>
@@ -281,11 +479,11 @@ export function ChannelsSettings({ openChannel } = {}) {
           onCancel={cancelPageChoice}
         />
       ) : null}
-      {error && <SettingsNotice tone="error" className="mb-3">{friendlyChannelError(error, isAr)}</SettingsNotice>}
-      {formError && !editingId && <SettingsNotice tone="error" className="mb-3">{formError}</SettingsNotice>}
-      {notice && <SettingsNotice tone="success" className="mb-3">{notice}</SettingsNotice>}
+      {error && <SettingsNotice tone="error">{friendlyChannelError(error, isAr)}</SettingsNotice>}
+      {formError && !editingId && <SettingsNotice tone="error">{formError}</SettingsNotice>}
+      {notice && <SettingsNotice tone="success">{notice}</SettingsNotice>}
       {metaConnecting && (
-        <SettingsNotice tone="info" className="mb-3">
+        <SettingsNotice tone="info">
           <span className="flex items-start gap-2">
             <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin" />
             <span>
@@ -300,248 +498,227 @@ export function ChannelsSettings({ openChannel } = {}) {
         </SettingsNotice>
       )}
 
-      {loading && channels.length === 0 ? (
-        <div className="py-8 text-center text-[13px] text-muted-foreground">{t("channels.loading")}</div>
-      ) : (
-        <div className="divide-y divide-border border-b border-border">
-          {channels.map((channel) => {
-            const status = statusFor(channel);
-            const needsAttention = ATTENTION_STATES.has(channel.status);
-            const needsVerification =
-              channel.integrationId &&
-              ["active", "connected"].includes(channel.status) &&
-              !channel.credentialsVerified;
-            const needsRelink = facebookNeedsRelink(channel);
-            const terminal = channel.status === "disabled";
-            const isConnected = channel.connected || channel.webhookStatus === "receiving";
-            const isConnecting = metaConnecting === channel.id;
-            const localizedChannelName = t(`channel.${channel.id}`);
-            return (
-              <div key={channel.id} data-testid={`rd-channel-${channel.id}`} className="py-2.5 first:pt-1 last:pb-1">
-                <div className="flex flex-wrap items-center gap-3" style={{ direction: isAr ? "rtl" : "ltr" }}>
-                  <ChannelIcon channel={channel.id} />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[13.5px] font-medium">{localizedChannelName}</div>
-                    <div className="text-[12px] text-muted-foreground">
-                      {t(`rd.channels.explain.${channel.id}`, "")}
-                    </div>
-                    {channel.displayName && channel.displayName !== localizedChannelName && (
-                      <div className="text-[11px] text-muted-foreground">{channel.displayName}</div>
-                    )}
-                    {(channel.tokenState === "expiring_soon" || channel.tokenState === "expired") && (
-                      <div
-                        data-testid={`token-expiry-${channel.id}`}
-                        className={`mt-1 text-[11px] font-medium ${channel.tokenState === "expired" ? "text-destructive" : "text-[var(--st-warning)]"}`}
-                      >
-                        {channel.tokenState === "expired"
-                          ? t("channels.tokenExpired")
-                          : t("channels.tokenExpiringSoon")}
-                        {channel.tokenExpiresAt &&
-                          ` · ${tokenExpiryRelative(channel.tokenExpiresAt, isAr)} (${new Intl.DateTimeFormat(isAr ? "ar-EG" : "en", { dateStyle: "medium" }).format(new Date(channel.tokenExpiresAt))})`}
+      <Card title={t("rd.channels.list.title")} data-testid="rd-channels-card">
+        {loading && channels.length === 0 ? (
+          <div className="py-8 text-center text-[13px] text-muted-foreground">{t("channels.loading")}</div>
+        ) : (
+          <div className="divide-y divide-border">
+            {channels.map((channel) => {
+              const status = statusFor(channel);
+              const needsAttention = ATTENTION_STATES.has(channel.status);
+              const needsVerification =
+                channel.integrationId &&
+                ["active", "connected"].includes(channel.status) &&
+                !channel.credentialsVerified;
+              const needsRelink = facebookNeedsRelink(channel);
+              const terminal = channel.status === "disabled";
+              const isConnected = channel.connected || channel.webhookStatus === "receiving";
+              const isConnecting = metaConnecting === channel.id;
+              const localizedChannelName = t(`channel.${channel.id}`);
+              const oneClick = channel.id === "whatsapp" || META_OAUTH_CHANNELS.has(channel.id);
+              return (
+                <div key={channel.id} data-testid={`rd-channel-${channel.id}`} className="py-2 first:pt-0 last:pb-0">
+                  <div className="flex min-h-[46px] flex-wrap items-center gap-x-3 gap-y-2">
+                    <ChannelIcon channel={channel.id} />
+                    <div className="min-w-[180px] flex-1 basis-56">
+                      <div className="text-[13.5px] font-medium leading-5">{localizedChannelName}</div>
+                      <div className="text-[12px] leading-5 text-muted-foreground">
+                        {t(`rd.channels.explain.${channel.id}`, "")}
                       </div>
-                    )}
-                    <FacebookRelinkNotice channel={channel} />
-                    <ChannelDiagnostics channel={channel} isAr={isAr} />
-                    {channel.integrationId && (
-                      <div className="mt-1 text-[11px] text-muted-foreground">
-                        {webhookStatusFor(channel)}
-                        {channel.lastWebhookAt &&
-                          ` · ${new Intl.DateTimeFormat(isAr ? "ar-EG" : "en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(channel.lastWebhookAt))}`}
+                      {channel.displayName && channel.displayName !== localizedChannelName && (
+                        <div className="text-[11px] text-muted-foreground">{channel.displayName}</div>
+                      )}
+                      {(channel.tokenState === "expiring_soon" || channel.tokenState === "expired") && (
+                        <div
+                          data-testid={`token-expiry-${channel.id}`}
+                          className={`mt-1 text-[11px] font-medium ${channel.tokenState === "expired" ? "text-destructive" : "text-[var(--st-warning)]"}`}
+                        >
+                          {channel.tokenState === "expired"
+                            ? t("channels.tokenExpired")
+                            : t("channels.tokenExpiringSoon")}
+                          {channel.tokenExpiresAt &&
+                            ` · ${tokenExpiryRelative(channel.tokenExpiresAt, isAr)} (${new Intl.DateTimeFormat(isAr ? "ar-EG" : "en", { dateStyle: "medium" }).format(new Date(channel.tokenExpiresAt))})`}
+                        </div>
+                      )}
+                      <FacebookRelinkNotice channel={channel} />
+                      <ChannelDiagnostics channel={channel} isAr={isAr} />
+                      {channel.integrationId && webhookStatusFor(channel) && (
+                        <div className="mt-0.5 text-[11px] text-muted-foreground">
+                          {webhookStatusFor(channel)}
+                          {channel.lastWebhookAt &&
+                            ` · ${new Intl.DateTimeFormat(isAr ? "ar-EG" : "en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(channel.lastWebhookAt))}`}
+                        </div>
+                      )}
+                      {channel.id === "webchat" && (
+                        <p data-testid="rd-webchat-widget-note" className="mt-0.5 max-w-xl text-[11px] leading-5 text-muted-foreground">
+                          {t("rd.channels.webchat.widgetNote")}
+                        </p>
+                      )}
+                    </div>
+                    <Badge tone={needsRelink ? "warning" : isConnected ? "success" : needsAttention || needsVerification ? "warning" : "muted"}>
+                      {needsRelink ? t("channels.needsPermissions") : status}
+                    </Badge>
+                    {terminal ? (
+                      <span className="text-[11px] text-muted-foreground">{t("channels.terminal")}</span>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {channel.integrationId && (
+                          <SettingsButton type="button" variant="secondary" size="sm" onClick={() => verifyConnection(channel)} disabled={saving || Boolean(verifyingId)}>
+                            {verifyingId === channel.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
+                            {t("channels.verify")}
+                          </SettingsButton>
+                        )}
+                        {channel.publicKey && (
+                          <SettingsButton type="button" variant="secondary" size="sm" onClick={() => copyValue(channel.publicKey, channel.id)}>
+                            <Copy className="h-3.5 w-3.5" />
+                            {copiedTarget === channel.id ? t("channels.copied") : t("channels.copyWidgetKey")}
+                          </SettingsButton>
+                        )}
+                        {channel.integrationId && channel.status !== "disconnected" && (
+                          <SettingsButton type="button" variant="danger" size="sm" data-testid={`rd-disconnect-${channel.id}`} onClick={() => disconnectConnection(channel)} disabled={saving} title={t("channels.disconnect")}>
+                            <Unplug className="h-3.5 w-3.5" />
+                            {t("channels.disconnect")}
+                          </SettingsButton>
+                        )}
+                        {oneClick ? (
+                          <SettingsButton
+                            type="button"
+                            variant="primary"
+                            size="sm"
+                            data-testid={`rd-connect-${channel.id}`}
+                            onClick={() => handleConnect(channel)}
+                            disabled={saving || Boolean(metaConnecting) || (channel.id === "whatsapp" && whatsappSdkLoading)}
+                          >
+                            {isConnecting || (channel.id === "whatsapp" && whatsappSdkLoading) ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <LinkIcon className="h-3.5 w-3.5" />
+                            )}
+                            {isConnecting
+                              ? t("channels.connecting")
+                              : channel.id === "whatsapp" && whatsappSdkLoading
+                                ? t("channels.preparingWhatsapp")
+                                : channel.connected || needsAttention || needsVerification || needsRelink
+                                  ? t("channels.reconnect")
+                                  : t("channels.connect")}
+                          </SettingsButton>
+                        ) : channel.id === "webchat" && !channel.integrationId && !channel.publicKey ? (
+                          <SettingsButton type="button" variant="primary" size="sm" data-testid="rd-connect-webchat" onClick={createWebchat} disabled={saving}>
+                            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <LinkIcon className="h-3.5 w-3.5" />}
+                            {t("rd.channels.webchat.create")}
+                          </SettingsButton>
+                        ) : (
+                          <SettingsButton
+                            type="button"
+                            variant="primary"
+                            size="sm"
+                            data-testid={`rd-connect-${channel.id}`}
+                            onClick={() => (editingId === channel.id ? closeConnection() : openConnection(channel))}
+                            disabled={saving}
+                          >
+                            {editingId === channel.id ? <Unplug className="h-3.5 w-3.5" /> : <LinkIcon className="h-3.5 w-3.5" />}
+                            {editingId === channel.id
+                              ? t("ls.cancel")
+                              : channel.connected || needsAttention || needsVerification
+                                ? t("channels.reconnect")
+                                : t("channels.connect")}
+                          </SettingsButton>
+                        )}
                       </div>
                     )}
                   </div>
-                  <Badge tone={needsRelink ? "warning" : isConnected ? "success" : needsAttention || needsVerification ? "warning" : "muted"}>
-                    {needsRelink ? t("channels.needsPermissions") : status}
-                  </Badge>
-                  {terminal ? (
-                    <span className="text-[11px] text-muted-foreground">{t("channels.terminal")}</span>
-                  ) : (
-                    <div className="flex flex-wrap items-center gap-2">
-                      {channel.integrationId && (
-                        <SettingsButton
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => verifyConnection(channel)}
-                          disabled={saving || Boolean(verifyingId)}
-                        >
-                          {verifyingId === channel.id ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <ShieldCheck className="h-3.5 w-3.5" />
-                          )}
-                          {t("channels.verify")}
+
+                  {channel.id === "whatsapp" && !isConnected && (
+                    <p className="mt-1 max-w-2xl text-[11px] leading-5 text-[var(--st-text-muted)]" data-testid="whatsapp-coexistence-note">
+                      {t("channels.whatsapp.coexistence")}
+                    </p>
+                  )}
+                  {channel.id === "instagram" && !isConnected && (
+                    <fieldset className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-[var(--st-text-muted)]" data-testid="instagram-method">
+                      <legend className="sr-only">{t("channels.instagram.method")}</legend>
+                      <label className="flex items-center gap-1.5">
+                        <input type="radio" name="instagram-method" value="login" checked={instagramMethod === "login"} onChange={() => setInstagramMethod("login")} />
+                        {t("channels.instagram.login")}
+                      </label>
+                      <label className="flex items-center gap-1.5">
+                        <input type="radio" name="instagram-method" value="facebook" checked={instagramMethod === "facebook"} onChange={() => setInstagramMethod("facebook")} />
+                        {t("channels.instagram.facebook")}
+                      </label>
+                    </fieldset>
+                  )}
+
+                  {editingId === channel.id && channel.id === "telegram" && (
+                    <form onSubmit={saveConnection} className="mt-2 grid max-w-xl gap-3 border-t border-[var(--st-border)] pt-3">
+                      <Field label={t("rd.channels.telegramToken")} htmlFor="bot_token">
+                        <SettingsTextInput
+                          id="bot_token"
+                          name="bot_token"
+                          type="password"
+                          required
+                          autoComplete="new-password"
+                          value={values.bot_token || ""}
+                          onChange={(event) => setValues((current) => ({ ...current, bot_token: event.target.value }))}
+                          dir="ltr"
+                        />
+                      </Field>
+                      <div className="flex items-start gap-2 text-[11px] leading-relaxed text-[var(--st-text-muted)]">
+                        <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--st-accent)]" />
+                        <span>{t("channels.credentialsNote")}</span>
+                      </div>
+                      {formError && <SettingsNotice tone="error">{formError}</SettingsNotice>}
+                      <div className="flex gap-2">
+                        <SettingsButton type="submit" variant="primary" size="sm" disabled={saving}>
+                          {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                          {saving ? t("channels.saving") : t("channels.saveConnect")}
                         </SettingsButton>
-                      )}
-                      {channel.publicKey && (
-                        <SettingsButton
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => copyValue(channel.publicKey, channel.id)}
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                          {copiedTarget === channel.id
-                            ? t("channels.copied")
-                            : t("channels.copyWidgetKey")}
+                        <SettingsButton type="button" variant="secondary" size="sm" onClick={closeConnection} disabled={saving}>
+                          {t("ls.cancel")}
                         </SettingsButton>
-                      )}
-                      {channel.integrationId && channel.status !== "disconnected" && (
-                        <SettingsButton
-                          type="button"
-                          variant="danger"
-                          size="sm"
-                          data-testid={`rd-disconnect-${channel.id}`}
-                          onClick={() => disconnectConnection(channel)}
-                          disabled={saving}
-                          title={t("channels.disconnect")}
-                        >
-                          <Unplug className="h-3.5 w-3.5" />
-                          {t("channels.disconnect")}
+                      </div>
+                    </form>
+                  )}
+
+                  {editingId === channel.id && channel.id === "webchat" && (
+                    <div className="mt-2 max-w-xl border-t border-[var(--st-border)] pt-3">
+                      <Field label={t("channels.webchatKey")} htmlFor="webchat-public-key">
+                        <div className="flex gap-2">
+                          <SettingsTextInput id="webchat-public-key" value={values.public_key || editing.publicKey || ""} readOnly dir="ltr" className="min-w-0 flex-1 font-mono text-[12px]" />
+                          <SettingsButton type="button" variant="secondary" size="sm" onClick={() => copyValue(values.public_key || editing.publicKey, "webchat-form")} disabled={!values.public_key && !editing.publicKey}>
+                            <Copy className="h-3.5 w-3.5" />
+                            {copiedTarget === "webchat-form" ? t("channels.copied") : t("channels.copy")}
+                          </SettingsButton>
+                        </div>
+                      </Field>
+                      <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--st-text-muted)]">{t("channels.webchatKey.desc")}</p>
+                      <div className="mt-2">
+                        <SettingsButton type="button" variant="secondary" size="sm" onClick={closeConnection}>
+                          {t("ls.cancel")}
                         </SettingsButton>
-                      )}
-                      {channel.id === "whatsapp" && !isConnected && (
-                        <p className="max-w-md text-[11px] leading-5 text-[var(--st-text-muted)]" data-testid="whatsapp-coexistence-note">
-                          {t("channels.whatsapp.coexistence")}
-                        </p>
-                      )}
-                      {channel.id === "instagram" && !isConnected && (
-                        <fieldset className="flex flex-col gap-1 text-[11px] text-[var(--st-text-muted)]" data-testid="instagram-method">
-                          <legend className="sr-only">{t("channels.instagram.method")}</legend>
-                          <label className="flex items-center gap-1.5">
-                            <input type="radio" name="instagram-method" value="login" checked={instagramMethod === "login"} onChange={() => setInstagramMethod("login")} />
-                            {t("channels.instagram.login")}
-                          </label>
-                          <label className="flex items-center gap-1.5">
-                            <input type="radio" name="instagram-method" value="facebook" checked={instagramMethod === "facebook"} onChange={() => setInstagramMethod("facebook")} />
-                            {t("channels.instagram.facebook")}
-                          </label>
-                        </fieldset>
-                      )}
-                      {hasOneClickConnect(channel) ? (
-                        <SettingsButton
-                          type="button"
-                          variant="primary"
-                          size="sm"
-                          data-testid={`rd-connect-${channel.id}`}
-                          onClick={() => handleConnect(channel)}
-                          disabled={saving || Boolean(metaConnecting) || (channel.id === "whatsapp" && whatsappSdkLoading)}
-                        >
-                          {isConnecting || (channel.id === "whatsapp" && whatsappSdkLoading) ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <LinkIcon className="h-3.5 w-3.5" />
-                          )}
-                          {isConnecting
-                            ? t("channels.connecting")
-                            : channel.id === "whatsapp" && whatsappSdkLoading
-                              ? t("channels.preparingWhatsapp")
-                              : channel.connected || needsAttention || needsVerification || needsRelink
-                                ? t("channels.reconnect")
-                                : t("channels.connect")}
-                        </SettingsButton>
-                      ) : (
-                        <SettingsButton
-                          type="button"
-                          variant="primary"
-                          size="sm"
-                          data-testid={`rd-connect-${channel.id}`}
-                          onClick={() => (editingId === channel.id ? closeConnection() : openConnection(channel))}
-                          disabled={saving}
-                        >
-                          {editingId === channel.id ? <Unplug className="h-3.5 w-3.5" /> : <LinkIcon className="h-3.5 w-3.5" />}
-                          {editingId === channel.id
-                            ? t("ls.cancel")
-                            : channel.connected || needsAttention || needsVerification
-                              ? t("channels.reconnect")
-                              : t("channels.connect")}
-                        </SettingsButton>
-                      )}
+                      </div>
                     </div>
                   )}
                 </div>
+              );
+            })}
+          </div>
+        )}
+        <p className="mt-3 text-[11.5px] leading-relaxed text-[var(--st-text-muted)]">{t("channels.footer")}</p>
+      </Card>
 
-                {editingId === channel.id && channel.id === "telegram" && (
-                  <form onSubmit={saveConnection} className="mt-3 grid gap-3 border-t border-[var(--st-border)] pt-3 sm:grid-cols-2" style={{ direction: isAr ? "rtl" : "ltr" }}>
-                    <Field label={t("rd.channels.telegramToken")} htmlFor="bot_token">
-                      <SettingsTextInput
-                        id="bot_token"
-                        name="bot_token"
-                        type="password"
-                        required
-                        autoComplete="new-password"
-                        value={values.bot_token || ""}
-                        onChange={(event) => setValues((current) => ({ ...current, bot_token: event.target.value }))}
-                        dir="ltr"
-                      />
-                    </Field>
-                    <div className="flex items-start gap-2 text-[11px] leading-relaxed text-[var(--st-text-muted)] sm:col-span-2">
-                      <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--st-accent)]" />
-                      <span>{t("channels.credentialsNote")}</span>
-                    </div>
-                    {formError && <SettingsNotice tone="error" className="sm:col-span-2">{formError}</SettingsNotice>}
-                    <div className="flex justify-end gap-2 sm:col-span-2">
-                      <SettingsButton type="button" variant="secondary" size="sm" onClick={closeConnection} disabled={saving}>
-                        {t("ls.cancel")}
-                      </SettingsButton>
-                      <SettingsButton type="submit" variant="primary" size="sm" disabled={saving}>
-                        {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                        {saving ? t("channels.saving") : t("channels.saveConnect")}
-                      </SettingsButton>
-                    </div>
-                  </form>
-                )}
-
-                {editingId === channel.id && channel.id === "webchat" && (
-                  <div className="mt-3 border-t border-[var(--st-border)] pt-3" style={{ direction: isAr ? "rtl" : "ltr" }}>
-                    <Field label={t("channels.webchatKey")} htmlFor="webchat-public-key">
-                      <div className="flex gap-2">
-                        <SettingsTextInput
-                          id="webchat-public-key"
-                          value={values.public_key || editing.publicKey || ""}
-                          readOnly
-                          dir="ltr"
-                          className="min-w-0 flex-1 font-mono text-[12px]"
-                        />
-                        <SettingsButton type="button" variant="secondary" size="sm" onClick={() => copyValue(values.public_key || editing.publicKey, "webchat-form")} disabled={!values.public_key && !editing.publicKey}>
-                          <Copy className="h-3.5 w-3.5" />
-                          {copiedTarget === "webchat-form" ? t("channels.copied") : t("channels.copy")}
-                        </SettingsButton>
-                      </div>
-                    </Field>
-                    <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--st-text-muted)]">
-                      {t("channels.webchatKey.desc")}
-                    </p>
-                    <div className="mt-2 flex justify-end">
-                      <SettingsButton type="button" variant="secondary" size="sm" onClick={closeConnection}>
-                        {t("ls.cancel")}
-                      </SettingsButton>
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      <p className="mt-3 text-[11.5px] leading-relaxed text-[var(--st-text-muted)]">{t("channels.footer")}</p>
-
-      <div className="mt-4 border-t border-border pt-3">
-        <div className="mb-1 text-[13px] font-semibold">{t("rd.channels.greeting.title")}</div>
-        <SettingRow
-          label={t("rd.channels.greeting.label")}
-          desc={t("rd.channels.greeting.desc")}
-          last
-          stretch
-        >
-          <div className="flex w-full flex-col gap-2">
+      <Card title={t("rd.channels.messenger.title")} data-testid="rd-messenger-extras">
+        {!messenger?.connected && (
+          <p className="text-[12px] leading-relaxed text-muted-foreground">{t("rd.channels.messenger.needs")}</p>
+        )}
+        <div className="grid max-w-2xl gap-4">
+          <div>
+            <div className="text-[13px] font-medium">{t("rd.channels.greeting.label")}</div>
+            <p className="mb-1.5 text-[12px] text-muted-foreground">{t("rd.channels.greeting.desc")}</p>
             <textarea
               aria-label={t("rd.channels.greeting.label")}
               data-testid="rd-greeting-text"
               value={greeting}
               maxLength={160}
-              rows={3}
+              rows={2}
               disabled={!greetingLoaded || greetingSaving || !messenger?.connected}
               onChange={(event) => {
                 setGreeting(event.target.value);
@@ -549,43 +726,172 @@ export function ChannelsSettings({ openChannel } = {}) {
               }}
               onBlur={() => void saveGreeting()}
               placeholder={t("rd.channels.greeting.placeholder")}
-              className="min-h-16 w-full min-w-0 rounded-lg border border-border bg-surface px-3 py-2 text-[13px] placeholder:italic placeholder:text-muted-foreground/70"
+              className={textareaClass}
             />
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] text-muted-foreground">
-                {greeting.length}/160
-              </span>
-              {greetingSaved && (
-                <span className="text-[12px] font-medium text-[var(--st-success)]">✓ {t("rd.saved")}</span>
-              )}
-              {greetingSaving && (
-                <span className="text-[12px] text-muted-foreground">{t("notif.saving")}</span>
-              )}
+            <div className="mt-1 flex items-center gap-3">
+              <span className="text-[11px] text-muted-foreground">{greeting.length}/160</span>
+              {greetingSaved && <span className="text-[12px] font-medium text-[var(--st-success)]">✓ {t("rd.saved")}</span>}
+              {greetingSaving && <span className="text-[12px] text-muted-foreground">{t("notif.saving")}</span>}
             </div>
-            {greetingError && (
-              <SettingsNotice tone="error">{greetingError}</SettingsNotice>
-            )}
-            {!messenger?.connected && (
-              <p className="text-[12px] leading-relaxed text-muted-foreground">
-                {t("rd.channels.greeting.needsMessenger")}
-              </p>
-            )}
           </div>
-        </SettingRow>
-        {/* The greeting autosaves on blur (quiet "✓ تم الحفظ") — no save
-            button: a text field that needs a button is the pattern the
-            research rejects for low-stakes text. */}
-      </div>
 
-      {/* D24: no stored quick-replies backend exists (only per-message
-          quick-reply buttons in the inbox), so no fake management UI —
-          an honest note the settings search can land on. */}
-      <div className="mt-6 border-t border-border pt-5" data-testid="rd-quick-replies-note">
-        <div className="mb-2 text-[13px] font-semibold">{t("rd.channels.quickReplies.title")}</div>
-        <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+          <div className="flex min-h-[46px] flex-wrap items-center gap-x-4 gap-y-1">
+            <div className="min-w-[200px]">
+              <div className="text-[13px] font-medium">{t("rd.channels.messenger.getStarted")}</div>
+              <div className="text-[12px] text-muted-foreground">{t("rd.channels.messenger.getStarted.desc")}</div>
+            </div>
+            <Switch
+              aria-label={t("rd.channels.messenger.getStarted")}
+              data-testid="rd-ms-get-started"
+              checked={getStarted}
+              disabled={!messenger?.connected || Boolean(extrasBusy)}
+              onCheckedChange={(value) => void saveMessengerExtra("get_started", value)}
+            />
+            {extrasSaved === "get_started" && <span className="text-[12px] font-medium text-[var(--st-success)]">{t("rd.channels.messenger.saved")}</span>}
+          </div>
+
+          <div>
+            <div className="text-[13px] font-medium">{t("rd.channels.messenger.ice")}</div>
+            <p className="mb-1.5 text-[12px] text-muted-foreground">{t("rd.channels.messenger.ice.desc")}</p>
+            <textarea
+              aria-label={t("rd.channels.messenger.ice")}
+              data-testid="rd-ms-ice-breakers"
+              value={iceText}
+              rows={3}
+              disabled={!messenger?.connected || Boolean(extrasBusy)}
+              onChange={(event) => setIceText(event.target.value)}
+              className={textareaClass}
+            />
+            <div className="mt-1.5 flex items-center gap-3">
+              <SettingsButton type="button" variant="secondary" size="sm" disabled={!messenger?.connected || Boolean(extrasBusy)} onClick={() => void saveMessengerExtra("ice_breakers", lines(iceText, 3))}>
+                {t("rd.channels.messenger.save")}
+              </SettingsButton>
+              {extrasSaved === "ice_breakers" && <span className="text-[12px] font-medium text-[var(--st-success)]">{t("rd.channels.messenger.saved")}</span>}
+            </div>
+          </div>
+
+          <div>
+            <div className="text-[13px] font-medium">{t("rd.channels.messenger.menu")}</div>
+            <p className="mb-1.5 text-[12px] text-muted-foreground">{t("rd.channels.messenger.menu.desc")}</p>
+            <textarea
+              aria-label={t("rd.channels.messenger.menu")}
+              data-testid="rd-ms-menu"
+              value={menuText}
+              rows={3}
+              disabled={!messenger?.connected || Boolean(extrasBusy)}
+              onChange={(event) => setMenuText(event.target.value)}
+              className={textareaClass}
+            />
+            <div className="mt-1.5 flex items-center gap-3">
+              <SettingsButton type="button" variant="secondary" size="sm" disabled={!messenger?.connected || Boolean(extrasBusy)} onClick={() => void saveMessengerExtra("persistent_menu", lines(menuText, 5))}>
+                {t("rd.channels.messenger.save")}
+              </SettingsButton>
+              {extrasSaved === "persistent_menu" && <span className="text-[12px] font-medium text-[var(--st-success)]">{t("rd.channels.messenger.saved")}</span>}
+            </div>
+          </div>
+          {greetingError && <SettingsNotice tone="error">{greetingError}</SettingsNotice>}
+        </div>
+      </Card>
+
+      <Card title={t("rd.channels.instagram.ice")} desc={t("rd.channels.instagram.ice.desc")} data-testid="rd-instagram-ice">
+        <Link to="/instagram/settings" className="text-[13px] font-medium text-[var(--st-accent)] hover:underline">
+          {t("rd.channels.instagram.ice.link")}
+        </Link>
+      </Card>
+
+      <Card title={t("rd.channels.whatsapp.templates.title")} desc={t("rd.channels.whatsapp.templates.desc")} data-testid="rd-wa-templates-flows">
+        {!whatsapp?.connected ? (
+          <p className="text-[12px] text-muted-foreground">{t("rd.channels.whatsapp.templates.needs")}</p>
+        ) : !waData ? (
+          <SettingsButton type="button" variant="secondary" size="sm" onClick={() => void loadWhatsappTemplatesFlows()} disabled={waLoading}>
+            {waLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            {t("rd.channels.whatsapp.templates.load")}
+          </SettingsButton>
+        ) : waData.templates.length === 0 && waData.flows.length === 0 ? (
+          <p className="text-[12.5px] text-muted-foreground">{t("rd.channels.whatsapp.templates.empty")}</p>
+        ) : (
+          <div className="grid max-w-2xl gap-1 text-[12.5px]">
+            <p className="font-medium">
+              {t("rd.channels.whatsapp.templates.count", { templates: waData.templates.length, flows: waData.flows.length })}
+            </p>
+            {waData.templates.map((tpl) => (
+              <div key={tpl.id || tpl.name} className="flex flex-wrap gap-x-3">
+                <span>{tpl.name}</span>
+                <span className="text-muted-foreground">{tpl.status}</span>
+              </div>
+            ))}
+            {waData.flows.map((flow) => (
+              <div key={flow.id || flow.name} className="flex flex-wrap gap-x-3">
+                <span>{flow.name}</span>
+                <span className="text-muted-foreground">{flow.status}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        {waError && <SettingsNotice tone="error" className="mt-2">{waError}</SettingsNotice>}
+        <p className="mt-2 text-[11.5px] leading-relaxed text-muted-foreground">{t("rd.channels.whatsapp.templates.note")}</p>
+      </Card>
+
+      <section data-testid="rd-manual-meta" className="rounded-xl border border-[var(--st-border)] bg-[var(--st-surface,#fff)] px-4 py-3">
+        <details>
+          <summary className="cursor-pointer text-[13.5px] font-semibold text-[var(--st-text)]">
+            {t("rd.channels.manual.title")}
+          </summary>
+          <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-muted-foreground">{t("rd.channels.manual.desc")}</p>
+          <form onSubmit={saveManual} className="mt-3 grid max-w-xl gap-3">
+            <Field label={t("rd.channels.manual.channel")} htmlFor="manual-channel">
+              <select
+                id="manual-channel"
+                data-testid="rd-manual-channel"
+                value={manualChannel}
+                onChange={(event) => {
+                  setManualChannel(event.target.value);
+                  setManualValues({});
+                  setManualError("");
+                }}
+                className="rounded-lg border border-border bg-surface px-3 py-2 text-[13px]"
+              >
+                {MANUAL_CHANNELS.map((id) => (
+                  <option key={id} value={id}>
+                    {t(`channel.${id}`)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {(CONNECTION_FIELDS[manualChannel] || []).map((field) => (
+              <Field key={field.name} label={isAr ? field.label[0] : field.label[1]} htmlFor={`manual-${field.name}`}>
+                <SettingsTextInput
+                  id={`manual-${field.name}`}
+                  name={field.name}
+                  type={field.type}
+                  required
+                  autoComplete="new-password"
+                  value={manualValues[field.name] || ""}
+                  onChange={(event) => setManualValues((cur) => ({ ...cur, [field.name]: event.target.value }))}
+                  dir="ltr"
+                />
+              </Field>
+            ))}
+            <div className="flex items-start gap-2 text-[11px] leading-relaxed text-[var(--st-text-muted)]">
+              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--st-accent)]" />
+              <span>{t("channels.credentialsNote")}</span>
+            </div>
+            {manualError && <SettingsNotice tone="error">{manualError}</SettingsNotice>}
+            <div>
+              <SettingsButton type="submit" variant="primary" size="sm" disabled={manualSaving}>
+                {manualSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {manualSaving ? t("channels.saving") : t("channels.saveConnect")}
+              </SettingsButton>
+            </div>
+          </form>
+        </details>
+      </section>
+
+      <Card title={t("rd.channels.quickReplies.title")} data-testid="rd-quick-replies-note">
+        <p className="max-w-2xl text-[12.5px] leading-relaxed text-muted-foreground">
           {t("rd.channels.quickReplies.desc")}
         </p>
-      </div>
+      </Card>
     </SettingsShell>
   );
 }

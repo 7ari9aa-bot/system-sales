@@ -46,6 +46,10 @@ export const CHARACTER_LEVELS = ["more", "default", "less"];
 export const VOICE_SPEEDS = ["slow", "normal", "fast"];
 export const AUTONOMY_ACTIONS = ["refund", "order_change", "discount", "address_change"];
 export const AUTONOMY_MODES = ["confirm", "autonomous"];
+// Facebook is deliberately absent: it is the Page posts/comments channel,
+// not DMs (the Page's private messages are Messenger), so the reply agent
+// has nothing to answer there. ChannelsSection names it with the reason
+// instead of silently dropping it; backend CHANNEL_SLUGS matches.
 export const CHANNEL_OPTIONS = ["whatsapp", "instagram", "messenger", "telegram", "webchat"];
 export const PERSONALITY_MAX_CHARS = 5000;
 /** The backend's own cap (backend/app/modules/ai/personality.py

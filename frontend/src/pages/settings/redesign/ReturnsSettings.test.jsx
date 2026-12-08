@@ -265,7 +265,7 @@ describe("ReturnsSettings owner-facing Arabic (settings-quality slice C)", () =>
     setupApi();
     const { container } = renderPage();
     await screen.findByText("خصم الفساتين");
-    expect(screen.getByText("نقاط الولاء")).toBeTruthy();
+    expect(screen.getAllByText("نقاط الولاء").length).toBeGreaterThan(0);
     expect(screen.getByText("قريباً")).toBeTruthy();
     expect(container.textContent).not.toContain("لسه مش موجودة في النظام");
     const loyalty = container.querySelector("#loyalty");
@@ -281,5 +281,18 @@ describe("ReturnsSettings owner-facing Arabic (settings-quality slice C)", () =>
       target: { value: "2026-12-31" },
     });
     expect(container.textContent).toContain("ينتهي 31 ديسمبر 2026");
+  });
+});
+
+describe("ReturnsSettings v2 pricing policy + deposit (audit)", () => {
+  it("pricing policy keys save; deposit policy has a home", async () => {
+    setupApi();
+    renderPage();
+    fireEvent.click((await screen.findAllByRole("button", { name: /سياسة الأسعار/ })).at(-1));
+    fireEvent.click(screen.getByLabelText("السماح بالبيع تحت التكلفة"));
+    await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/settings/bulk", expect.objectContaining({ body: expect.objectContaining({ settings: { "pricing.allow_price_below_cost": true } }) })));
+    fireEvent.change(screen.getByLabelText("تقريب السعر"), { target: { value: "0.5" } });
+    await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/settings/bulk", expect.objectContaining({ body: expect.objectContaining({ settings: { "pricing.round_prices_to": "0.5" } }) })));
+    expect(screen.getAllByRole("button", { name: /العربون/ }).length).toBeGreaterThan(0);
   });
 });

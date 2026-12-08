@@ -20,6 +20,7 @@ import { SettingsNotice } from "@/components/settings/ui";
 import { Switch } from "@/components/ui/switch";
 import { useRegistryAutosave } from "./useRegistryAutosave";
 import { RegistersDevicesPanel } from "./RegistersDevicesPanel";
+import { SectionRail, FoldedSection } from "@/components/settings/redesign/SettingsPrimitives";
 
 const BARCODE_KEYS = ["print.barcode_format", "catalog.barcode_auto_generate"];
 
@@ -49,7 +50,8 @@ export function AdvancedBarcodeSettings() {
 
   return (
     <SettingsShell title={t("rd.barcode.title")} subtitle={t("rd.barcode.desc")}>
-      <div className="grid border-b border-border xl:grid-cols-2 xl:gap-x-8">
+      <SectionRail title="الباركود" desc="صيغة الباركود وتوليده التلقائي للمنتجات الجديدة.">
+      <div>
         <SettingRow label={t("rd.barcode.format")} desc={t("rd.barcode.format.desc")}>
           <select
             aria-label={t("rd.barcode.format")}
@@ -80,12 +82,15 @@ export function AdvancedBarcodeSettings() {
           />
         </SettingRow>
       </div>
+      </SectionRail>
 
-      <div className="mt-4" data-testid="rd-barcode-registers">
-        <RegistersDevicesPanel />
-      </div>
+      <FoldedSection title="أجهزة الكاشير" desc="نقاط البيع والأجهزة المسجلة — إنشاء جهاز جديد من هنا." bare>
+        <div data-testid="rd-barcode-registers">
+          <RegistersDevicesPanel />
+        </div>
+      </FoldedSection>
 
-      <div className="mt-4 space-y-2">
+      <div className="space-y-2">
         {error && <SettingsNotice tone="error">{error}</SettingsNotice>}
         {notice && !error && <SettingsNotice tone="success">{notice}</SettingsNotice>}
       </div>

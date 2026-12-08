@@ -44,7 +44,6 @@ const ProductIntake = lazy(() => import('@/products/intake/ProductIntake'));
 // وضع معاينة الكاشير: يفتح مسار /cashier/* فقط بدون تسجيل دخول، لمعاينة الواجهة (بيانات تجريبية) على Vercel Preview.
 // vite.config.js يمنع البناء تماماً لو اتفعّل مع بيئة الإنتاج، فلا يمكن أن يصل لمستخدمين حقيقيين.
 const CASHIER_PREVIEW = import.meta.env.VITE_CASHIER_PREVIEW === '1';
-const AI = lazy(() => import('@/pages/AI'));
 const SalesAssistant = lazy(() => import('@/pages/SalesAssistant'));
 const Analytics = lazy(() => import('@/pages/Analytics'));
 const OwnerConsole = lazy(() => import('@/pages/OwnerConsole'));
@@ -272,7 +271,10 @@ const DashboardRoutes = () => (
           <Route path="/settings/channels/external-integrations" element={<ChannelSectionPage page="external-integrations" />} />
           <Route path="/settings/channels/connection-health" element={<ChannelSectionPage page="connection-health" />} />
           <Route path="/settings/channels/:channel" element={<ChannelsSettings />} />
-          <Route path="/settings/ai" element={<AI />} />
+          {/* The AI console is retired (settings v2): provision/toggle/approvals/
+              usage/dialect all live on the agent page now, so the old console
+              route lands there instead of a second screen. */}
+          <Route path="/settings/ai" element={<Navigate to="/settings/agents" replace />} />
           {/* Agent Settings: the one AI screen (identity → personality →
               voice → memory → behaviour → channels, plus the customer-agent
               registry settings, cost caps and recording). The nine /settings/ai/:page

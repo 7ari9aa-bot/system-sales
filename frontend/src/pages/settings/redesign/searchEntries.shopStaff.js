@@ -107,8 +107,8 @@ export const shopStaffSearchEntries = [
   },
   {
     id: "staff-invite",
-    label: "إضافة كاشير",
-    helper: "الدعوة بتتبعت على البريد، والكاشير بيقبلها ويدخل.",
+    label: "دعوة موظف جديد",
+    helper: "الدعوة بتتبعت على البريد بالدور اللي تختاره، والموظف بيقبلها ويدخل.",
     synonyms: ["إضافة كاشير", "كاشير جديد", "دعوة كاشير", "add cashier", "invite cashier"],
     route: "/settings/staff",
     controlId: "staff-invite",
@@ -243,6 +243,20 @@ export const shopStaffSearchEntries = [
     route: "/settings/returns",
     controlId: "loyalty",
   },
+
+  // ---- v2 audit homes ----
+  { id: "shop-tenant-name", label: "اسم النشاط في النظام", helper: "مختلف عن اسم المحل في الفاتورة.", synonyms: ["اسم النشاط", "اسم البراند", "brand name", "tenant name"], route: "/settings/shop", controlId: "shop-tenant-name" },
+  { id: "shop-brand-color", label: "لون العلامة التجارية", helper: "لون محلك الأساسي.", synonyms: ["لون المحل", "لون البراند", "brand color", "colour"], route: "/settings/shop", controlId: "shop-brand-color" },
+  { id: "shop-inventory", label: "المخزون والطلبات", helper: "الحجز التلقائي والراكد ومواعيد خصم المخزون.", synonyms: ["مخزون", "حجز", "راكد", "inventory", "stock"], route: "/settings/shop", controlId: "reg-inventory-auto-reserve" },
+  { id: "shop-purchasing", label: "المشتريات", helper: "اعتماد أمر الشراء والاستلام.", synonyms: ["مشتريات", "أمر شراء", "purchasing", "purchase order"], route: "/settings/shop", controlId: "reg-purchasing-approval-required" },
+  { id: "shop-catalog", label: "المنتجات: الرمز والمقاسات", helper: "صيغة SKU ونظام المقاسات والمتغيرات.", synonyms: ["SKU", "رمز المنتج", "نظام المقاسات", "متغيرات"], route: "/settings/shop", controlId: "reg-catalog-sku-format" },
+  { id: "shop-policies", label: "سياسات المحل", helper: "الضمان والإلغاء والشحن وطريقة الطلب.", synonyms: ["ضمان", "إلغاء", "شحن", "سياسة الشحن", "warranty", "shipping policy"], route: "/settings/shop", controlId: "policy-warranty" },
+  { id: "staff-require-2fa", label: "إلزام المصادقة الثنائية", helper: "كل الأعضاء لازم يفعّلوا التحقق بخطوتين.", synonyms: ["مصادقة ثنائية", "تحقق بخطوتين", "2FA", "two factor"], route: "/settings/staff", controlId: "reg-team-require-2fa" },
+  { id: "staff-default-role", label: "دور العضو الجديد الافتراضي", helper: "الدور الافتراضي وقت الدعوة.", synonyms: ["دور افتراضي", "default role"], route: "/settings/staff", controlId: "reg-team-default-role" },
+  { id: "receipt-take-payments", label: "تسجيل وسائل الدفع", helper: "الكاشير يسأل العميل دفع إزاي ولا لأ.", synonyms: ["تسجيل الدفع", "تحصيل", "take payments"], route: "/settings/receipt", controlId: "receipt-take-payments" },
+  { id: "receipt-reference", label: "رقم مرجعي للدفع", helper: "الكارت/المحفظة يحتاج رقم عملية.", synonyms: ["رقم مرجعي", "رقم العملية", "reference number"], route: "/settings/receipt", controlId: "receipt-ref-card" },
+  { id: "returns-pricing", label: "سياسة الأسعار", helper: "قوائم الأسعار والتقريب والبيع تحت التكلفة.", synonyms: ["قوائم أسعار", "تقريب السعر", "تحت التكلفة", "price list"], route: "/settings/returns", controlId: "reg-pricing-price-lists-enabled" },
+  { id: "returns-deposit", label: "العربون", helper: "مقدم الحجز على الطلبات.", synonyms: ["عربون", "مقدم", "deposit"], route: "/settings/returns", controlId: "returns-deposit" },
   // ---- Notifications (W3 owns the page; the entry points there) ----
   {
     id: "notif-low-stock",

@@ -111,19 +111,24 @@ describe("analytics agent section", () => {
     expect(screen.getByText("b-gone")).toBeTruthy();
   });
 
-  it("saves through the section's save button and reports the save", async () => {
+  it("instant-saves a dirty section and reports the save (settings v2)", async () => {
+    state.dirty = true;
+    state.save = vi.fn(async () => {
+      state.dirty = false;
+      return { saved: [], pending: [], failed: [] };
+    });
     renderSection();
-    await waitFor(() => expect(screen.getByText("وسط البلد")).toBeTruthy());
-    fireEvent.click(screen.getByText("حفظ"));
-    await waitFor(() => expect(state.save).toHaveBeenCalled());
+    await waitFor(() => expect(state.save).toHaveBeenCalled(), { timeout: 3000 });
     await waitFor(() => expect(screen.getByTestId("analytics-agent-section-saved")).toBeTruthy());
   });
 
-  it("is read-only without settings:write: no save, and says so", async () => {
+  it("is read-only without settings:write: no instant save, and says so", async () => {
     canWrite = false;
+    state.dirty = true;
     renderSection();
     await waitFor(() => expect(screen.getByText("وسط البلد")).toBeTruthy());
-    expect(screen.getByText("حفظ").disabled).toBe(true);
+    await new Promise((r) => setTimeout(r, 1100));
+    expect(state.save).not.toHaveBeenCalled();
   });
 });
 

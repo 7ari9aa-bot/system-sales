@@ -191,6 +191,7 @@ export const SETTINGS_REDESIGN_REDIRECTS = [
   { from: "/settings/einvoice", to: "/settings/advanced/einvoice" },
   { from: "/settings/einvoice/:page", to: "/settings/advanced/einvoice" },
   { from: "/settings/usage", to: "/settings/agents" },
+  { from: "/settings/ai", to: "/settings/agents" },
   { from: "/settings/policies", to: "/settings/returns" },
   { from: "/settings/pos", to: "/settings/staff" },
   { from: "/settings/pos/pos-settings", to: "/settings/staff" },

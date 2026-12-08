@@ -292,3 +292,29 @@ describe("saveNotificationPref", () => {
     });
   });
 });
+
+describe("settings v2 layout + honest sound scope", () => {
+  test("sections are white bordered cards; quiet hours are one line", () => {
+    const html = renderToStaticMarkup(
+      <I18nProvider forceLang="ar"><NotificationsSettings /></I18nProvider>
+    );
+    expect(html).toContain('data-testid="rd-notif-card-events"');
+    expect(html).toContain('data-testid="rd-notif-card-channels"');
+    expect(html).toContain('data-testid="rd-notif-card-sounds"');
+    expect(html).toContain('data-testid="rd-notif-card-quiet"');
+    expect(html).toContain('data-testid="rd-quiet-line"');
+    // One truthful line: toggle + from/to + zone together, no separate start/end rows.
+    expect(html).not.toContain('data-testid="rd-quiet-start-row"');
+  });
+
+  test("per-channel sounds are WA/MS/IG only; the other three are honest", () => {
+    const html = renderToStaticMarkup(
+      <I18nProvider forceLang="ar"><NotificationsSettings /></I18nProvider>
+    );
+    expect(html).toContain('data-testid="rd-sounds-honest-note"');
+    expect(html).toContain("فيسبوك وتيليجرام وشات الموقع");
+    expect(html).not.toContain('data-testid="sound-choice-facebook');
+    expect(html).not.toContain('data-testid="sound-choice-telegram');
+    expect(html).not.toContain('data-testid="sound-choice-webchat');
+  });
+});

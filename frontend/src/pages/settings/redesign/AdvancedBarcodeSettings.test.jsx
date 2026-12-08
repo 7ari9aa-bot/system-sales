@@ -62,11 +62,11 @@ describe("AdvancedBarcodeSettings (redesign)", () => {
     expect(html).toContain('data-testid="rd-barcode-auto_generate"');
   });
 
-  test("composes W2's registers/devices panel inline (no link to the old route)", () => {
+  test("registers/devices creation is folded inline (no link to the old route)", () => {
     const html = render();
-    expect(html).toContain('data-testid="rd-barcode-registers"');
-    // DevicesSection's profiles heading (test env renders the English text).
-    expect(html).toContain("Cashier profiles");
+    expect(html).toContain("أجهزة الكاشير");
+    // FoldedSection mounts the panel only when opened.
+    expect(html).not.toContain('data-testid="rd-barcode-registers"');
     expect(html).not.toContain('href="/settings/pos/registers-and-devices"');
   });
 

@@ -42,7 +42,7 @@ export default function PersonalitySection({ agent, voice, voicesLoaded = true, 
     const result = await onSave({
       personality: { ...personality, custom_instructions: instructions.slice(0, PERSONALITY_MAX_CHARS) },
     });
-    if (!result?.unstored?.length) markSaved();
+    if (!result?.unstored?.length) markSaved(personality);
     return result;
   };
 
@@ -64,11 +64,13 @@ export default function PersonalitySection({ agent, voice, voicesLoaded = true, 
 
   return (
     <AgentSection
+      id="agent-personality"
+      draftKey={JSON.stringify(personality)}
       testId="agent-personality"
       title={t("agentSettings.sections.personality")}
       desc={t("agentSettings.personality.desc")}
       onSave={save}
-      saveDisabled={!canSave}
+      saveDisabled={!canSave || over > 0}
       dirty={dirty}
     >
       {voicesLoaded && voice ? (

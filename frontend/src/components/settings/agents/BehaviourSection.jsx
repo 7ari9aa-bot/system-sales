@@ -38,14 +38,16 @@ export default function BehaviourSection({ agent, canSave, onSave, onDirtyChange
   const save = async () => {
     const result = await onSave({ autonomy, handoff_rules: handoff });
     if (!result?.unstored?.length) {
-      markAutonomySaved();
-      markHandoffSaved();
+      markAutonomySaved(autonomy);
+      markHandoffSaved(handoff);
     }
     return result;
   };
 
   return (
     <AgentSection
+      id="agent-behaviour"
+      draftKey={`${JSON.stringify(autonomy)}|${handoff}`}
       testId="agent-behaviour"
       title={t("agentSettings.sections.behaviour")}
       desc={t("agentSettings.behaviour.desc")}

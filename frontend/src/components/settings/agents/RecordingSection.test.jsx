@@ -70,7 +70,7 @@ describe("recording mode (G9) — the mode must say what it does", () => {
   it("loads with recording off and the off explainer", async () => {
     renderBlock();
     expect(await screen.findByTestId("agent-recording")).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "مغلق" }).getAttribute("aria-checked")).toBe("true");
+    expect((await screen.findByRole("radio", { name: "مغلق" })).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByTestId("agent-recording-mode-explainer").textContent).toContain(
       "لا تُسجَّل أي مكالمة هاتفية",
     );
@@ -106,8 +106,7 @@ describe("recording mode (G9) — the mode must say what it does", () => {
     renderBlock();
     await screen.findByTestId("agent-recording");
     fireEvent.click(screen.getByRole("radio", { name: "مع إشعار" }));
-    fireEvent.click(screen.getByText("حفظ"));
-    await screen.findByTestId("agent-recording-saved");
+    await screen.findByTestId("agent-recording-saved", {}, { timeout: 3000 });
     expect(calls.bulk).toHaveLength(1);
     expect(calls.bulk[0].settings).toEqual({ "voice.recording_mode": "with_notice" });
     expect(calls.bulk[0].scope).toBe("tenant");
@@ -130,8 +129,7 @@ describe("retention window (G9) — clamped to what the server accepts", () => {
     await screen.findByTestId("agent-recording");
     const input = screen.getByLabelText("مدة الاحتفاظ بنصوص المكالمات الصوتية");
     fireEvent.change(input, { target: { value: "400" } });
-    fireEvent.click(screen.getByText("حفظ"));
-    await screen.findByTestId("agent-recording-saved");
+    await screen.findByTestId("agent-recording-saved", {}, { timeout: 3000 });
     expect(calls.bulk[0].settings).toEqual({ "voice.transcript_retention_days": 365 });
   });
 });

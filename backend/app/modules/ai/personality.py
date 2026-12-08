@@ -51,6 +51,13 @@ NICKNAME_MAX_CHARS = 80
 #: to all, and the auto-reply gate (``ai.hooks``) reads it the same way.
 #: Unknown slugs are refused, never silently dropped: a typo that silently
 #: became "no channel" would mute the agent with no visible cause.
+#: "facebook" is deliberately NOT a slug: it is the Page posts/comments
+#: channel, not DMs (``meta_page_events`` routes Page private messages to
+#: Messenger), and comments never open a conversation or trigger an AI
+#: reply (``social_comments`` ingest), so the reply agent has no Facebook
+#: conversation to answer and no send path back to a comment. The settings
+#: page names Facebook with that reason instead of offering a toggle that
+#: would do nothing; comment auto-reply is a product feature, not a slug.
 CHANNEL_SLUGS = ("whatsapp", "instagram", "messenger", "telegram", "webchat")
 
 #: Handoff rules (Agent Settings > Behaviour): the owner's words for when the

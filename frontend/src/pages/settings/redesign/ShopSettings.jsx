@@ -25,6 +25,8 @@ import { activeTenant, activeTenantId } from "@/lib/activeTenant";
 import { loadShopBranches, useBulkSettings } from "./redesignSettings";
 import { WeekHoursEditor } from "./WeekHoursEditor";
 import { blankWeek, formatHoursText, parseHoursText, validateWeek } from "./workingHours";
+import { CATALOG_POLICY, INVENTORY_ORDERS, PURCHASING, clusterDefaults, clusterKeys } from "./registryClusters";
+import { FoldedSection, PolicyTextRow, RegistryRows, V2Layout } from "./V2Sections";
 import {
   DenseGroup,
   RedesignPage,
@@ -43,6 +45,10 @@ const SHOP_KEYS = [
   "business.address.city",
   "business.address.postal_code",
   "organization.multi_branch",
+  "organization.brand_color",
+  ...clusterKeys(INVENTORY_ORDERS),
+  ...clusterKeys(PURCHASING),
+  ...clusterKeys(CATALOG_POLICY),
 ];
 
 const SHOP_DEFAULTS = {
@@ -54,6 +60,8 @@ const SHOP_DEFAULTS = {
   "business.address.city": "",
   "business.address.postal_code": "",
   "organization.multi_branch": false,
+  "organization.brand_color": "",
+  ...clusterDefaults([...INVENTORY_ORDERS, ...PURCHASING, ...CATALOG_POLICY]),
 };
 
 const CURRENCY_TIMEZONES = { EGP: "Africa/Cairo", SAR: "Asia/Riyadh" };
@@ -64,6 +72,8 @@ export function ShopSettings() {
   const tenant = activeTenant(user);
   const s = useBulkSettings(SHOP_KEYS, SHOP_DEFAULTS);
 
+  const [tenantNameDraft, setTenantNameDraft] = React.useState(null);
+  const [tenantNameNotice, setTenantNameNotice] = React.useState("");
   const [currency, setCurrency] = React.useState("EGP");
   const [currencyBusy, setCurrencyBusy] = React.useState(false);
   const [currencyError, setCurrencyError] = React.useState("");
@@ -153,6 +163,21 @@ export function ShopSettings() {
     if (s.values[key] !== s.original[key]) void s.saveKey(key, s.values[key]);
   };
 
+  // Tenant (brand) name — PUT /tenants/{id}/name. DISTINCT from
+  // business.trade_name above: this is the name in the system/account
+  // switcher; the trade name is what customers read on the receipt.
+  async function saveTenantName() {
+    const name = (tenantNameDraft ?? "").trim();
+    if (!tenantId || !name || name === tenantName) return;
+    setTenantNameNotice("");
+    try {
+      await api(`/tenants/${tenantId}/name`, { method: "PUT", body: { name } });
+      setTenantNameNotice("✓ تم الحفظ — هيظهر الاسم الجديد بعد تحديث الصفحة.");
+    } catch (e) {
+      setTenantNameNotice(e?.message || "تعذّر حفظ اسم النشاط — جرّب تاني.");
+    }
+  }
+
   async function saveCurrency(next) {
     if (!tenantId || currencyBusy || next === currency) return;
     // Changing the currency relabels every price; it does NOT convert
@@ -241,10 +266,21 @@ export function ShopSettings() {
   }
 
   return (
+    <div className="v2-page">
     <RedesignPage
+      columns={false}
       title="المحل والفروع"
       sub="بيانات محلك وفروعك. أي تعديل هنا بيتحفظ فوراً وبيظهر في الفواتير والمحادثات."
     >
+      <V2Layout sections={[
+        { id: "shop-profile", label: "بيانات المحل" },
+        { id: "shop-hours", label: "ساعات العمل" },
+        { id: "shop-branches", label: "الفروع" },
+        { id: "shop-inventory", label: "المخزون والطلبات" },
+        { id: "shop-purchasing", label: "المشتريات" },
+        { id: "shop-catalog", label: "المنتجات" },
+        { id: "shop-policies", label: "سياسات المحل" },
+      ]}>
       <SavedLine saved={s.saved} error={s.error} />
       {missingProfile.length ? (
         <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] leading-relaxed text-amber-900">
@@ -253,7 +289,7 @@ export function ShopSettings() {
         </div>
       ) : null}
 
-      <DenseGroup title="بيانات المحل">
+      <DenseGroup title="بيانات المحل" id="shop-profile">
         <RowText
           label="اسم المحل"
           controlId="shop-name"
@@ -261,6 +297,27 @@ export function ShopSettings() {
           placeholder={s.values["business.trade_name"] ? undefined : tenant?.name || undefined}
           onChange={(v) => s.setValue("business.trade_name", v)}
           onBlur={() => saveIfChanged("business.trade_name")}
+        />
+        <RowText
+          label="اسم النشاط في النظام"
+          helper="الاسم اللي بيظهر في حسابك ومبدّل المحلات — مختلف عن اسم المحل اللي العميل بيقراه في الفاتورة."
+          controlId="shop-tenant-name"
+          value={tenantNameDraft ?? tenantName}
+          onChange={setTenantNameDraft}
+          onBlur={() => void saveTenantName()}
+        />
+        {tenantNameNotice ? (
+          <p role="status" className="px-4 py-2 text-[13px] font-semibold text-emerald-700">{tenantNameNotice}</p>
+        ) : null}
+        <RowText
+          label="لون العلامة التجارية"
+          helper="لون محلك الأساسي بصيغة #RRGGBB — بيتلوّن بيه حسابك."
+          controlId="shop-brand-color"
+          dir="ltr"
+          placeholder="#0b7a68"
+          value={s.values["organization.brand_color"]}
+          onChange={(v) => s.setValue("organization.brand_color", v)}
+          onBlur={() => saveIfChanged("organization.brand_color")}
         />
         <RowText
           label="رقم تليفون المحل"
@@ -442,7 +499,29 @@ export function ShopSettings() {
           onChange={(v) => void s.saveKey("organization.multi_branch", v)}
         />
       </DenseGroup>
+
+      <FoldedSection id="shop-inventory" title="المخزون والطلبات" sub="الحجز والراكد ومواعيد الخصم">
+        <RegistryRows fields={INVENTORY_ORDERS} store={s} />
+      </FoldedSection>
+      <FoldedSection id="shop-purchasing" title="المشتريات" sub="الاعتماد والاستلام">
+        <RegistryRows fields={PURCHASING} store={s} />
+      </FoldedSection>
+      <FoldedSection id="shop-catalog" title="المنتجات" sub="الرمز والمقاسات والمتغيرات">
+        <RegistryRows fields={CATALOG_POLICY} store={s} />
+      </FoldedSection>
+      <FoldedSection id="shop-policies" title="سياسات المحل" sub="الضمان والإلغاء والشحن والطلب">
+        <PolicyTextRow policyKey="warranty" label="ماذا نقول عن الضمان؟" helper="النص اللي بيجاوب بيه المساعد لما عميل يسأل عن الضمان." saveLabel="حفظ سياسة الضمان" />
+        <PolicyTextRow policyKey="cancellation" label="ماذا نقول عن الإلغاء؟" helper="النص اللي بيجاوب بيه المساعد لما عميل يسأل عن إلغاء طلب." saveLabel="حفظ سياسة الإلغاء" />
+        <PolicyTextRow policyKey="shipping" label="ماذا نقول عن الشحن والتوصيل؟" helper="النص اللي بيجاوب بيه المساعد لما عميل يسأل عن الشحن." saveLabel="حفظ سياسة الشحن" />
+        <PolicyTextRow policyKey="ordering" label="ماذا نقول عن طريقة الطلب؟" helper="النص اللي بيجاوب بيه المساعد لما عميل يسأل إزاي يطلب." saveLabel="حفظ سياسة الطلب" />
+        <p className="v2-note">
+          مناطق الشحن وأسعاره لسه مش متاحة كإعدادات — الشحن بيتكتب في كل طلب لوحده دلوقتي،
+          والنص اللي فوق هو اللي العميل بيقراه. ورفع الشعار لسه مش متاح، فمفيش شعار بيظهر في الفاتورة لحد ما يتوفر.
+        </p>
+      </FoldedSection>
+      </V2Layout>
     </RedesignPage>
+    </div>
   );
 }
 
