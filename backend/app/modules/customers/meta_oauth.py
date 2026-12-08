@@ -40,7 +40,12 @@ from app.modules.customers.meta_scopes import (
     missing_facebook_scopes,
 )
 from app.modules.customers.schemas import MetaOAuthChoosePageOut, MetaOAuthStartOut
-from app.modules.identity.deps import DbSession, TenantContext, require_permission
+from app.modules.identity.deps import (
+    DbSession,
+    TenantContext,
+    actor_may_write_settings,
+    require_permission,
+)
 from app.modules.platform.integration_verifier import verify_channel_credentials
 from app.modules.platform.models import Integration
 
@@ -1457,8 +1462,6 @@ async def meta_oauth_callback(
         _tenant_id = uuid.UUID(str(payload.get("tenant_id")))
     except (ValueError, TypeError):
         return await _refuse("invalid_state", "bad_actor", provider)
-    from app.modules.identity.deps import actor_may_write_settings
-
     if not await actor_may_write_settings(session, user_id=_actor_id, tenant_id=_tenant_id):
         return await _refuse("invalid_state", "actor_no_longer_authorized", provider)
 

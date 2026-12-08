@@ -152,6 +152,10 @@ def _client_ip(request: Request, *, trusted_proxy_count: int | None = None) -> s
     so the lockout, allowlist and audit trail name the same client."""
     from app.core.client_ip import client_ip
 
+    if trusted_proxy_count is None:
+        # Resolve through THIS module's get_settings so the setting (and
+        # tests monkeypatching it here) keeps one obvious home.
+        trusted_proxy_count = get_settings().trusted_proxy_count
     return client_ip(request, trusted_proxy_count=trusted_proxy_count)
 
 
