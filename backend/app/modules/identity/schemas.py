@@ -20,6 +20,22 @@ _PLAN_CODE_RE = re.compile(r"[a-z0-9-]{1,31}")
 LIVE_SECTORS = frozenset({"apparel", "retail"})
 
 
+def _canonical_signup_phone(phone: str | None, country_code: str | None) -> str | None:
+    """The signup phone/WhatsApp as canonical E.164, refusing junk.
+
+    Optional at the API layer (the wizard requires it), but a supplied number
+    must be a real mobile for its dial code — "123" used to register fine
+    (UX pass finding 2). The client shows the Arabic sentence inline; this
+    422 is the backstop for every other caller.
+    """
+    from app.core.contact_norm import ContactNormalizationError, validate_mobile_phone
+
+    try:
+        return validate_mobile_phone(phone, country_code=country_code)
+    except ContactNormalizationError as exc:
+        raise ValueError(str(exc)) from exc
+
+
 class RegisterRequest(BaseModel):
     """email + password + the store/brand name is the minimal signup contract.
 
@@ -138,6 +154,11 @@ class RegisterRequest(BaseModel):
                 "shop_name is required: the store/brand name names the tenant "
                 "and its workspace, and is never derived from the email address"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _phone_must_be_a_real_mobile(self):
+        self.phone = _canonical_signup_phone(self.phone, self.country_code)
         return self
 
     @field_validator("country_code", mode="after")
@@ -457,6 +478,11 @@ class CreateAppRequest(BaseModel):
                 "shop_name is required: the store/brand name names the tenant "
                 "and its workspace, and is never derived from the email address"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _phone_must_be_a_real_mobile(self):
+        self.phone = _canonical_signup_phone(self.phone, self.country_code)
         return self
 
 

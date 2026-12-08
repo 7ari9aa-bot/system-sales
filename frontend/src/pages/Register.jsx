@@ -4,7 +4,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { UserPlus, Mail, Lock, Loader2, User, CheckCircle2, ArrowRight } from "lucide-react";
+import { UserPlus, Mail, Lock, Loader2, User, CheckCircle2, ArrowRight, Eye, EyeOff } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
 import Turnstile, { turnstileEnabled } from "@/components/Turnstile";
 import VerticalCardGrid from "@/components/auth/VerticalCardGrid";
@@ -15,9 +15,20 @@ import { COUNTRIES, registerPayload } from "@/lib/registerPayload";
 import { fetchVerticals, isVerticalAvailable, normaliseVerticalId } from "@/lib/apps";
 import { authErrorText } from "@/lib/errorMessages";
 import { fetchPlanPrices, planPriceLine } from "@/lib/planPrices";
+import { validateIdentityStep, validateShopDataStep } from "@/lib/signupValidation";
 
 const c = (ar, en) => ({ ar, en });
 const tx = (copy, locale) => copy[locale];
+
+/** One inline Arabic sentence under its field (never a browser bubble). */
+function FieldError({ id, message }) {
+  if (!message) return null;
+  return (
+    <p id={id} role="alert" dir="auto" className="text-[12px] leading-relaxed text-destructive">
+      {message}
+    </p>
+  );
+}
 
 // The plan names the pricing page links with (/register?plan=<code>) — the
 // same catalogue the seed carries (provision.py PLANS) and the pricing page
@@ -62,6 +73,12 @@ export default function Register() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  // Per-field Arabic errors for steps 1 and 3 (inline, under the field).
+  const [fieldErrors, setFieldErrors] = useState({});
+  const clearFieldError = (field) =>
+    setFieldErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
 
   // Step 2 — the app card. NO default: nothing is pre-selected, the
   // customer must click the card themselves (design §2, §6.4).
@@ -147,18 +164,11 @@ export default function Register() {
 
   const nextFromIdentity = () => {
     setError("");
-    if (!email.trim() || !email.includes("@")) {
-      setError(tx(c("أدخل بريداً إلكترونياً صحيحاً", "Enter a valid email address"), locale));
-      return;
-    }
-    // The server requires 12 characters (password_too_weak): the client
-    // says so BEFORE the round trip instead of letting the server refuse.
-    if (password.length < 12) {
-      setError(tx(c("كلمة المرور 12 حرفاً على الأقل — اختر كلمة أطول", "Your password must be at least 12 characters"), locale));
-      return;
-    }
-    if (password !== confirmPassword) {
-      setError(tx(c("كلمتا المرور غير متطابقتين", "Passwords do not match"), locale));
+    const errors = validateIdentityStep({ email, password, confirmPassword }, locale);
+    setFieldErrors(errors);
+    const firstInvalid = ["email", "password", "confirmPassword"].find((f) => errors[f]);
+    if (firstInvalid) {
+      document.getElementById(firstInvalid === "confirmPassword" ? "confirm" : firstInvalid)?.focus();
       return;
     }
     setStep(2);
@@ -166,13 +176,17 @@ export default function Register() {
 
   const nextFromShopData = () => {
     setError("");
-    if (!shopData.shopName.trim()) {
-      setError(tx(c("أدخل اسم المحل / البراند التجاري", "Enter your shop / brand name"), locale));
+    const errors = validateShopDataStep(
+      { shopName: shopData.shopName, phone: shopData.phone, country: shopData.country },
+      locale,
+    );
+    setFieldErrors(errors);
+    if (errors.shopName) {
       document.getElementById("shop-name")?.focus();
       return;
     }
-    if (!shopData.phone.trim()) {
-      setError(tx(c("يرجى إدخال رقم الهاتف / الواتساب للتواصل وتفعيل الحساب", "Please enter your phone/WhatsApp number"), locale));
+    if (errors.phone) {
+      document.getElementById("phone")?.focus();
       return;
     }
     setStep(4);
@@ -225,11 +239,13 @@ export default function Register() {
       }
     >
       {/* Progress: 4 steps, under 5 minutes. Step 5 (setup checklist) runs after login. */}
-      <div className="mb-4 flex items-center gap-1.5" aria-label={tx(c(`الخطوة ${step} من 4`, `Step ${step} of 4`), locale)}>
+      {/* AuthLayout pins the document to LTR, so the indicator must state its
+          own direction: Arabic reads step 1 from the right. */}
+      <div className="mb-4 flex items-center gap-1.5" dir={locale === "ar" ? "rtl" : "ltr"} aria-label={tx(c(`الخطوة ${step} من 4`, `Step ${step} of 4`), locale)}>
         {STEP_TITLES.map((title, i) => (
           <div key={i} className="flex-1">
             <div className={`h-1.5 rounded-full ${i + 1 <= step ? "bg-primary" : "bg-border"}`} />
-            <div className={`mt-1.5 text-[10.5px] leading-tight ${i + 1 === step ? "font-bold text-foreground" : "text-muted-foreground"}`} dir="auto">
+            <div className={`mt-1.5 text-[12.5px] leading-snug ${i + 1 === step ? "font-bold text-foreground" : "text-muted-foreground"}`} dir="auto" aria-current={i + 1 === step ? "step" : undefined}>
               {tx(title, locale)}
             </div>
           </div>
@@ -239,7 +255,7 @@ export default function Register() {
       {error && <div className="auth-error mb-4" dir="auto">{error}</div>}
 
       {step === 1 && (
-        <form onSubmit={(e) => { e.preventDefault(); nextFromIdentity(); }} className="space-y-3.5">
+        <form noValidate onSubmit={(e) => { e.preventDefault(); nextFromIdentity(); }} className="space-y-3.5">
           <div className="space-y-1.5">
             <Label htmlFor="full-name" dir="auto" className="text-xs font-semibold">{tx(c("اسمك (اختياري)", "Your name (optional)"), locale)}</Label>
             <div className="relative">
@@ -248,28 +264,40 @@ export default function Register() {
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="email" dir="auto" className="text-xs font-semibold">{tx(c("البريد الإلكتروني", "Email"), locale)}</Label>
+            <Label htmlFor="email" dir="auto" className="text-xs font-semibold after:ms-1 after:text-destructive after:content-['*']">{tx(c("البريد الإلكتروني", "Email"), locale)}</Label>
             <div className="relative">
               <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
-              <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className="auth-input pl-9 text-xs sm:text-sm h-10" required />
+              <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => { setEmail(e.target.value); clearFieldError("email"); }} className="auth-input pl-9 text-xs sm:text-sm h-10" required aria-required="true" aria-invalid={Boolean(fieldErrors.email)} aria-describedby={fieldErrors.email ? "email-error" : undefined} />
             </div>
+            <FieldError id="email-error" message={fieldErrors.email} />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="password" dir="auto" className="text-xs font-semibold">{tx(c("كلمة المرور", "Password"), locale)}</Label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
-                <Input id="password" type="password" autoComplete="new-password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="auth-input pl-9 text-xs sm:text-sm h-10" required minLength={12} />
-              </div>
-              <p className="text-[11px] text-muted-foreground">{tx(c("12 حرفاً على الأقل", "At least 12 characters"), locale)}</p>
+          {/* Stacked in reading order: side-by-side password/confirm read
+              backwards in Arabic and squeezed both fields. */}
+          <div className="space-y-1.5">
+            <Label htmlFor="password" dir="auto" className="text-xs font-semibold after:ms-1 after:text-destructive after:content-['*']">{tx(c("كلمة المرور", "Password"), locale)}</Label>
+            <div className="relative">
+              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
+              <Input id="password" type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder="••••••••" value={password} onChange={(e) => { setPassword(e.target.value); clearFieldError("password"); }} className="auth-input pl-9 pr-10 text-xs sm:text-sm h-10" required aria-required="true" aria-invalid={Boolean(fieldErrors.password)} aria-describedby={fieldErrors.password ? "password-error" : "password-hint"} />
+              <button type="button" onClick={() => setShowPassword((v) => !v)} aria-label={tx(showPassword ? c("إخفاء كلمة المرور", "Hide password") : c("إظهار كلمة المرور", "Show password"), locale)} aria-pressed={showPassword} className="absolute right-2 top-1/2 -translate-y-1/2 grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:text-foreground">
+                {showPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
+              </button>
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="confirm" dir="auto" className="text-xs font-semibold">{tx(c("تأكيد كلمة المرور", "Confirm Password"), locale)}</Label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
-                <Input id="confirm" type="password" autoComplete="new-password" placeholder="••••••••" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="auth-input pl-9 text-xs sm:text-sm h-10" required minLength={12} />
-              </div>
+            {fieldErrors.password ? (
+              <FieldError id="password-error" message={fieldErrors.password} />
+            ) : (
+              <p id="password-hint" className="text-[11px] text-muted-foreground">{tx(c("12 حرفاً على الأقل", "At least 12 characters"), locale)}</p>
+            )}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="confirm" dir="auto" className="text-xs font-semibold after:ms-1 after:text-destructive after:content-['*']">{tx(c("تأكيد كلمة المرور", "Confirm Password"), locale)}</Label>
+            <div className="relative">
+              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
+              <Input id="confirm" type={showConfirmPassword ? "text" : "password"} autoComplete="new-password" placeholder="••••••••" value={confirmPassword} onChange={(e) => { setConfirmPassword(e.target.value); clearFieldError("confirmPassword"); }} className="auth-input pl-9 pr-10 text-xs sm:text-sm h-10" required aria-required="true" aria-invalid={Boolean(fieldErrors.confirmPassword)} aria-describedby={fieldErrors.confirmPassword ? "confirm-error" : undefined} />
+              <button type="button" onClick={() => setShowConfirmPassword((v) => !v)} aria-label={tx(showConfirmPassword ? c("إخفاء كلمة المرور", "Hide password") : c("إظهار كلمة المرور", "Show password"), locale)} aria-pressed={showConfirmPassword} className="absolute right-2 top-1/2 -translate-y-1/2 grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:text-foreground">
+                {showConfirmPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
+              </button>
             </div>
+            <FieldError id="confirm-error" message={fieldErrors.confirmPassword} />
           </div>
           <Button type="submit" className="auth-btn-primary w-full h-11 text-sm font-bold mt-2">
             {tx(c("التالي", "Continue"), locale)}
@@ -303,8 +331,8 @@ export default function Register() {
       )}
 
       {step === 3 && (
-        <form onSubmit={(e) => { e.preventDefault(); nextFromShopData(); }} className="space-y-3.5">
-          <ShopDataForm vertical={vertical} values={shopData} onChange={setShopData} locale={locale} />
+        <form noValidate onSubmit={(e) => { e.preventDefault(); nextFromShopData(); }} className="space-y-3.5">
+          <ShopDataForm vertical={vertical} values={shopData} onChange={(next) => { setShopData(next); clearFieldError("shopName"); clearFieldError("phone"); }} locale={locale} errors={fieldErrors} />
           <div className="flex gap-2">
             <Button type="button" variant="outline" className="h-11" onClick={() => setStep(2)}>
               <ArrowRight className="w-4 h-4 ml-1 rtl:rotate-180" aria-hidden="true" />

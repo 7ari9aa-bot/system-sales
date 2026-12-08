@@ -249,6 +249,10 @@ def validate_pack(data: object, *, source: str) -> dict:
     _need_str(data, "id", source, "$")
     _need_str(data, "name_ar", source, "$")
     _need_str(data, "tagline_ar", source, "$")
+    # The one line under the card name that supports the (irreversible) choice:
+    # who this app is for, in plain Arabic. Required, so a new pack cannot
+    # ship a card the owner cannot tell apart from the others.
+    _need_str(data, "description_ar", source, "$")
     _need_str(data, "icon", source, "$")
     colour = data.get("colour_primary")
     if not isinstance(colour, str) or not _HEX.match(colour):
@@ -393,6 +397,7 @@ def vertical_cards(*, packs_dir: Path | None = None) -> list[dict]:
             "id": pack["id"],
             "name_ar": pack["name_ar"],
             "tagline_ar": pack["tagline_ar"],
+            "description_ar": pack["description_ar"],
             "icon": pack["icon"],
             "colour_primary": pack["colour_primary"],
             "available": is_available(pack),

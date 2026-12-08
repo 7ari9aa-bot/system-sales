@@ -125,7 +125,7 @@ describe("Register — the 5-step signup", () => {
     const country = await screen.findByLabelText(/الدولة والعملة/);
     expect(country.value).toBe("SA");
     fireEvent.change(screen.getByLabelText(/اسم المحل/), { target: { value: "متجري" } });
-    fireEvent.change(screen.getByLabelText(/رقم الهاتف/), { target: { value: "01012345678" } });
+    fireEvent.change(screen.getByLabelText(/رقم الهاتف/), { target: { value: "0512345678" } });
     fireEvent.click(screen.getByText("التالي"));
     // step 4: the plan from the URL is the selected plan
     const pro = await screen.findByRole("radio", { name: /Pro/ });
@@ -152,7 +152,7 @@ describe("Register — the 5-step signup", () => {
     fireEvent.click(await screen.findByText("ملابس"));
     fireEvent.click(screen.getByText("التالي"));
     fireEvent.change(await screen.findByLabelText(/اسم المحل/), { target: { value: "متجري" } });
-    fireEvent.change(screen.getByLabelText(/رقم الهاتف/), { target: { value: "01012345678" } });
+    fireEvent.change(screen.getByLabelText(/رقم الهاتف/), { target: { value: "0512345678" } });
     fireEvent.click(screen.getByText("التالي"));
     await screen.findByText("Starter");
     fireEvent.click(screen.getByText("إنشاء الحساب وبدء التشغيل"));
@@ -176,7 +176,7 @@ describe("Register — the 5-step signup", () => {
     fireEvent.click(await screen.findByText("ملابس"));
     fireEvent.click(screen.getByText("التالي"));
     fireEvent.change(await screen.findByLabelText(/اسم المحل/), { target: { value: "متجري" } });
-    fireEvent.change(screen.getByLabelText(/رقم الهاتف/), { target: { value: "01012345678" } });
+    fireEvent.change(screen.getByLabelText(/رقم الهاتف/), { target: { value: "0512345678" } });
     fireEvent.click(screen.getByText("التالي"));
     // Google signs up on the last step, once the shop name it must carry exists
     await screen.findByText("Starter");

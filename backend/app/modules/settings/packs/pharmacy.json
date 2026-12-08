@@ -401,6 +401,7 @@
     "low_stock_alert_scope": "per_unit"
   },
   "tagline_ar": "إدارة صيدلية: أدوية ودفعات وروشتات",
+  "description_ar": "اختره إذا كنت تدير صيدلية وتحتاج إلى دفعات وتواريخ انتهاء.",
   "tagline_en": "Run a pharmacy: drugs, batches and prescriptions",
   "templates": {
     "notifications": {

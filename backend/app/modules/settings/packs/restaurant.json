@@ -345,6 +345,7 @@
     "reserve_on_sale": false
   },
   "tagline_ar": "إدارة مطعم: قائمة وطاولات ومطبخ",
+  "description_ar": "اختره إذا كنت تدير مطعمًا بقوائم طعام وطاولات ومطبخ.",
   "tagline_en": "Run a restaurant: menu, tables and kitchen",
   "templates": {
     "notifications": {
