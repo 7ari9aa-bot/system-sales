@@ -111,6 +111,12 @@ export function I18nProvider({ children, forceLang }) {
     document.documentElement.setAttribute("lang", lang);
     // Layout direction is ALWAYS LTR by product decision. Only content language changes.
     document.documentElement.setAttribute("dir", "ltr");
+    // index.html's static <title> is Arabic; the app tab title follows the
+    // UI language too (marketing pages set their own route titles).
+    document.title =
+      lang === "ar"
+        ? "FIHRIST | نظام تشغيل المبيعات الذكي"
+        : "FIHRIST | Sales Operating System for Stores";
   }, [lang, forceLang]);
 
   const t = useCallback(

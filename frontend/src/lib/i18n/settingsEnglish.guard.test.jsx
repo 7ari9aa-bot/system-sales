@@ -189,5 +189,6 @@ describe("dashboard currency follows the UI language on first render", () => {
     );
     expect(seen).toContain("EGP 0");
     expect(seen).not.toMatch(ARABIC);
+    expect(document.title).toBe("FIHRIST | Sales Operating System for Stores");
   });
 });
