@@ -62,7 +62,7 @@ def test_a_description_only_points_at_tools_that_exist(name: str) -> None:
 
 def test_the_shop_tool_says_a_lookup_is_for_ONE_record_and_sends_totals_to_the_metric_tool():
     text = _d("si_shop")
-    assert "ONE order" in text and "ONE customer" in text
+    assert "ONE invoice/order" in text and "ONE person" in text and "ONE conversation" in text
     assert "si_metric" in text, "it must say where online order totals live"
 
 

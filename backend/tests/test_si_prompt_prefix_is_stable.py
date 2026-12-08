@@ -94,8 +94,9 @@ def test_the_whole_message_stays_small():
     # bound moves to 3600. fe2026120701 added the Net paragraph and moved the period window to
     # today-included (23a7d9f8): the prompt grows 3086 -> 3635 (+549) and the whole message
     # measures 4042 on 2026-11-15, so the bound moves to 4100. Growing past this is a decision,
-    # not a drift.
-    assert len(_system((2026, 11, 15))) < 4100
+    # not a drift. fe2026120804 main-agent full-access identity: prompt 3635 -> 4286, so the
+    # bound moves to 4800.
+    assert len(_system((2026, 11, 15))) < 4800
 
 
 def test_the_main_prompt_never_contains_a_date_or_a_day_count_that_changes():

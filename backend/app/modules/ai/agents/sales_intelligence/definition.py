@@ -14,8 +14,9 @@ _DEFINITION = AgentDefinition(
     kind="sales_intelligence",
     name="Sales Intelligence Agent",
     description=(
-        "Analyzes sales data, metrics, trends, fulfillment,"
-        " and drivers to provide actionable business intelligence."
+        "The shop's main agent with full read access: sales, invoices, products, "
+        "customers, suppliers, purchases, expenses, chats on every channel, and "
+        "oversight of the subordinate customer reply agent."
     ),
     capabilities=[
         AgentCapability(
@@ -29,13 +30,18 @@ _DEFINITION = AgentDefinition(
         AgentCapability(
             name="si_shop",
             description=(
-                "The shop's records: best sellers, stock, the cashier, one order, one customer"
+                "The shop's records in full: products, stock per branch, invoices, one "
+                "person, every chat and one chat in full, reply-agent oversight, team, "
+                "discounts, best sellers, the cashier"
             ),
             required=False,
         ),
         AgentCapability(
             name="si_finance",
-            description="What the shop spent, earned after costs, bought and owes its suppliers",
+            description=(
+                "What the shop spent (item by item), earned after costs, bought from each "
+                "supplier in detail, and owes its suppliers"
+            ),
             required=False,
         ),
     ],
