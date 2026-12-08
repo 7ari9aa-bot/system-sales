@@ -97,6 +97,8 @@ def test_it_does_not_grow_without_a_reason():
     # model), so this is a bound on the text; the bound that is billed is the token one.
     # fe2026112712 raised it to 3200 for the scope boundary (2757 -> 3086): a refusal sentence
     # costs tokens on every turn, and an assistant that answers anything costs the owner trust.
-    assert len(P) < 3200, (
+    # fe2026120701 raised it to 3700 for the Net paragraph and the period window moving to
+    # today-included (23a7d9f8): 3086 -> 3635 measured. Growing past this is a decision.
+    assert len(P) < 3700, (
         f"the prompt is {len(P)} characters; shorten it or raise the bound on purpose"
     )

@@ -101,14 +101,11 @@ async def test_a_tenants_spend_never_leaks_into_another_tenants_row(db, tenant_c
     when read, must carry B's."""
     a_id = tenant_ctx.tenant_id
     b_id = uuid.uuid4()
-    other = type(tenant_ctx.tenant)(
-        id=b_id,
-        slug=f"other-{b_id.hex[:8]}",
-        name="Other",
-        lifecycle_state="active",
-        is_active=True,
-    )
-    db.add(other)
+    # fe2026120315: tenants.workspace_id is NOT NULL — a second tenant is
+    # born with its workspace, through the same factory the fixtures use.
+    from tests._tenant_factory import make_tenant_row
+
+    await make_tenant_row(db, tenant_id=b_id, slug=f"other-{b_id.hex[:8]}", name="Other")
     await db.flush()
     # agents is FORCE-tenant-isolated: each tenant's rows seed under ITS GUC.
     await bind_tenant(db, a_id)

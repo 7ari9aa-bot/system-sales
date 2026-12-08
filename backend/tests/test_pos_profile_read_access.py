@@ -22,6 +22,16 @@ from tests.test_pos_sale_http import _app
 pytestmark = pytest.mark.asyncio
 
 
+@pytest.fixture(autouse=True)
+async def _retail_core(db, tenant_ctx):
+    """The cases call real routers, and the POS surface is gated on the subscription
+    (``retail.core``): without this the gate answers ``not_entitled`` and every HTTP case
+    fails with 403 before the handler runs. Same fixture as ``test_pos_sale_http``."""
+    from tests._pos_helpers import entitle_retail_core
+
+    await entitle_retail_core(db, tenant_ctx.tenant_id)
+
+
 async def _profile(db, tenant_ctx):
     await till(db, tenant_ctx)
     wh = await _warehouse(db, tenant_ctx)

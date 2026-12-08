@@ -172,6 +172,31 @@ def mock_session():
     return session
 
 
+def _route_mock_executes(mock_session, tenant_rows):
+    """Serve the mock session's queries by table.
+
+    A branch-scope ``resolve`` runs several queries: the chain lookup, the
+    ``tenant_settings`` override query, the ``workspace_settings`` query, and
+    the history query. One canned result for all of them used to work, because
+    only the override query consumed rows — but since the G1 workspace-store
+    read (fe2026120523), ``_load_overrides`` also runs the workspace query and
+    feeds its rows into ``ws.workspace_id``. A ``TenantSetting`` row has no
+    such attribute, so the canned tenant rows must never reach that query.
+    The workspace store holds nothing for these keys, so it returns no rows.
+    """
+    tenant_result = MagicMock()
+    tenant_result.scalars.return_value.all.return_value = tenant_rows
+    empty_result = MagicMock()
+    empty_result.scalars.return_value.all.return_value = []
+
+    def _execute(stmt, *args, **kwargs):
+        if "workspace_settings" in str(stmt):
+            return empty_result
+        return tenant_result
+
+    mock_session.execute.side_effect = _execute
+
+
 @pytest.mark.asyncio
 async def test_resolver_returns_default_when_no_override(mock_session):
     tenant_id = uuid.uuid4()
@@ -229,9 +254,7 @@ async def test_resolver_branch_inherits_from_tenant(mock_session):
         scope_id=None,
         value={"v": True},
     )
-    mock_result = MagicMock()
-    mock_result.scalars.return_value.all.return_value = [override_row]
-    mock_session.execute.return_value = mock_result
+    _route_mock_executes(mock_session, [override_row])
 
     # Resolve at branch level
     resolved = await svc.resolve("pos.require_customer", scope=Scope.BRANCH, scope_id=branch_id)
@@ -263,9 +286,7 @@ async def test_resolver_branch_override_takes_precedence(mock_session):
         scope_id=branch_id,
         value={"v": True},
     )
-    mock_result = MagicMock()
-    mock_result.scalars.return_value.all.return_value = [branch_row, tenant_row]
-    mock_session.execute.return_value = mock_result
+    _route_mock_executes(mock_session, [branch_row, tenant_row])
 
     # Resolve at branch level
     resolved = await svc.resolve("pos.require_customer", scope=Scope.BRANCH, scope_id=branch_id)

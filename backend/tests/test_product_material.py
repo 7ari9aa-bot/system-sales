@@ -20,9 +20,17 @@ from app.modules.identity.deps import (
     get_db,
     get_tenant_ctx,
 )
+from tests._pos_helpers import entitle_retail_core
 from tests.security.test_role_authz_matrix import _authz_app
 
 pytestmark = pytest.mark.asyncio
+
+
+@pytest.fixture(autouse=True)
+async def _retail_core(db, tenant_ctx):
+    """Every route case here hits a real router, and the router is gated on the subscription."""
+    await entitle_retail_core(db, tenant_ctx.tenant_id)
+
 
 WRITE = {"products:write", "products:read"}
 READ = {"products:read"}

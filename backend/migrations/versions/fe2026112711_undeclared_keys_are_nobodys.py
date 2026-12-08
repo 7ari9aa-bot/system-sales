@@ -25,6 +25,10 @@ depends_on = None
 
 def upgrade() -> None:
     bind = op.get_bind()
+    if bind is None:
+        # Static harness (tests/test_migrations.py) calls upgrade() with no live
+        # connection: there is nothing to purge, same guard as 0316/0515.
+        return
     purge, params = reconcile_statements()[0]
     bind.execute(sa.text(purge), params)
 

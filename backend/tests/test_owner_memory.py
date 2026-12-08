@@ -122,10 +122,10 @@ async def test_deleting_frees_room_under_the_cap(db, tenant_ctx):
         "بطاقتي 4111 1111 1111 1111",
         "الفيزا 4111-1111-1111-1111 وccv 123",
         "sk_live_51H8abcdEFGHijklMNOP",
-        # the next two are built at runtime: the repo's secret guard flags a literal of that shape
+        # the next three are built at runtime: the repo's secret guard flags a literal of that shape
         "token " + "ghp" + "_abcdefghijklmnopqrstuvwxyz0123456789",
         "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.abcdefghijklmn",
-        "مفتاح الـ API هو AIzaSyA-abcdefghijklmnopqrstuvwxyz012345",
+        "مفتاح الـ API هو " + "AIza" + "SyA-abcdefghijklmnopqrstuvwxyz012345",
         "رقمي القومي 29001011234567",
         "IBAN EG380019000500000000263180002",
     ],

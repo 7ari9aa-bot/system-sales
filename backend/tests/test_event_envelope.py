@@ -343,8 +343,14 @@ async def test_sse_gateway_refuses_a_partial_envelope(
 async def test_message_worker_refuses_a_partial_envelope(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Finding 2: the worker reads the type + tenant through deserialize()."""
+    """Finding 2: the worker reads the type + tenant through deserialize().
+
+    The refusal is a dead-letter, not a silent drop: ``handle`` raises
+    ``PermanentError`` (the bus loop routes it to the DLQ with its bytes kept
+    for an operator) and the turn is never dispatched.
+    """
     from app.workers import message_worker as mw
+    from app.workers.base import PermanentError
 
     handled: list[Any] = []
 
@@ -354,14 +360,15 @@ async def test_message_worker_refuses_a_partial_envelope(
     monkeypatch.setattr(mw.MessageWorker, "_on_received", _spy)
     worker = mw.MessageWorker(bus=MagicMock())
 
-    await worker.handle(
-        Event(
-            id="e-1",
-            stream="message.events",
-            payload={"event_type": "message.received", "conversation_id": "c-1"},
-            meta={"tenant_id": str(uuid.uuid4())},  # partial: no routing keys
+    with pytest.raises(PermanentError, match="not a §19 envelope"):
+        await worker.handle(
+            Event(
+                id="e-1",
+                stream="message.events",
+                payload={"event_type": "message.received", "conversation_id": "c-1"},
+                meta={"tenant_id": str(uuid.uuid4())},  # partial: no routing keys
+            )
         )
-    )
 
     assert handled == [], "a non-envelope event must not be dispatched"
 

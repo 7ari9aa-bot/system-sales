@@ -629,8 +629,14 @@ async def test_dashboard_separates_an_empty_shelf_from_a_low_one(
     await db.flush()
 
     summary = await analytics.dashboard_summary(db, tid)
+    # The band is the SCREEN's sellable rule (StockViewService.summary): out only when
+    # nothing is sellable (on_hand minus quarantined); reserved pieces are physically
+    # on the shelf, so (2, 2) is LOW and only (0, 0) is OUT. The September
+    # available-based expectation (out == 2) was superseded when the summary became
+    # the canonical reader — see test_zero_available_is_out_of_stock_not_low_stock
+    # in test_analytics_correctness.py, which pins the same data to out == 1.
     assert summary["low_stock_count"] == 1
-    assert summary["out_of_stock_count"] == 2
+    assert summary["out_of_stock_count"] == 1
     assert summary["low_stock_threshold"] == analytics_service.LOW_STOCK_THRESHOLD
     assert "low_stock" not in summary
 

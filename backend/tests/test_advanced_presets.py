@@ -203,9 +203,12 @@ class TestPresetPreview:
         svc = SettingsService(db, tenant.id)
         await svc.preview_preset("physical_retail")
         await db.flush()
-        # No overrides should exist.
+        # No override for any of the preset's keys may exist. Registration
+        # seeds business.trade_name for every tenant, so a tenant-wide count
+        # is 1 even when the preview wrote nothing.
         overrides = await svc.list_overrides()
-        assert len(overrides) == 0
+        written = [o for o in overrides if o.key in PRESETS["physical_retail"]]
+        assert written == []
 
     @pytest.mark.asyncio
     async def test_preview_composable_preset_shows_merged_keys(self, db) -> None:
@@ -247,7 +250,13 @@ class TestAtomicApplyWithAudit:
         await db.flush()
         history = await svc.history(limit=100)
         assert len(history) > 0
-        for row in history:
+        # Registration seeds history rows for the business.* keys (change_reason
+        # NULL — the first write, recorded so restore_to_snapshot can see it);
+        # the apply's rows are the preset keys' rows, and only those carry the
+        # preset reason. The preset keys never overlap the seed keys.
+        applied = [row for row in history if row.key in PRESETS["physical_retail"]]
+        assert len(applied) > 0
+        for row in applied:
             assert row.change_reason == "preset:physical_retail"
 
     @pytest.mark.asyncio

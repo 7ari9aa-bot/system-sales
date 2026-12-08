@@ -95,12 +95,15 @@ class TestConfigMigrationFramework:
 
             assert applied == ["999_test_rename"]
 
-            # The override should now have the new key.
+            # The override should now have the new key. Filter by key:
+            # registration seeds business.trade_name for every tenant, so a
+            # tenant-wide count includes a row this test never created.
             rows = (
                 (
                     await db.execute(
                         select(TenantSetting).where(
                             TenantSetting.tenant_id == tenant.id,
+                            TenantSetting.key == "pos.max_discount",
                         )
                     )
                 )
@@ -110,6 +113,19 @@ class TestConfigMigrationFramework:
             assert len(rows) == 1
             assert rows[0].key == "pos.max_discount"
             assert rows[0].value == {"v": 50}
+            old_rows = (
+                (
+                    await db.execute(
+                        select(TenantSetting).where(
+                            TenantSetting.tenant_id == tenant.id,
+                            TenantSetting.key == "pos.discount_cap",
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            assert old_rows == []
 
             # The migration log should have one row.
             log_rows = (
@@ -289,11 +305,14 @@ class TestConfigMigrationFramework:
             assert applied == ["996_test_multi_scope_rename"]
 
             # ALL overrides should have the new key (both tenant and branch scope).
+            # Filter by key: registration seeds business.trade_name for every
+            # tenant, so a tenant-wide count includes a row this test never created.
             rows = (
                 (
                     await db.execute(
                         select(TenantSetting).where(
                             TenantSetting.tenant_id == tenant.id,
+                            TenantSetting.key == "inventory.reserve_ttl_minutes",
                         )
                     )
                 )
@@ -304,6 +323,19 @@ class TestConfigMigrationFramework:
             keys = {r.key for r in rows}
             assert keys == {"inventory.reserve_ttl_minutes"}
             # No row should have the old key.
+            old_rows = (
+                (
+                    await db.execute(
+                        select(TenantSetting).where(
+                            TenantSetting.tenant_id == tenant.id,
+                            TenantSetting.key == "inventory.old_reserve_ttl",
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            assert old_rows == []
             assert all(r.key != "inventory.old_reserve_ttl" for r in rows)
 
             # The migration log should have exactly one row.

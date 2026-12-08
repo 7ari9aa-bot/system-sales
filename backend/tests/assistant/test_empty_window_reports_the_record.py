@@ -16,14 +16,18 @@ import pytest
 
 from app.modules.ai.agents.sales_intelligence import tools as si_tools
 from app.modules.ai.agents.sales_intelligence.permissions import asking_with
+from app.modules.customers.models import (
+    Customer,  # noqa: F401 — registers the customers table for the orders FK
+)
 from app.modules.orders.models import Order
 
 NOW = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
 
 
-def _order(tid, *, number, days_ago, total, status="delivered"):
+def _order(tid, customer_id, *, number, days_ago, total, status="delivered"):
     return Order(
         tenant_id=tid,
+        customer_id=customer_id,
         number=number,
         status=status,
         grand_total=Decimal(total),
@@ -32,12 +36,20 @@ def _order(tid, *, number, days_ago, total, status="delivered"):
     )
 
 
+async def _customer(db, tid):
+    """Orders carry a NOT NULL customer_id: the shop's record needs a buyer."""
+    customer = Customer(tenant_id=tid, name="عميل السجل")
+    db.add(customer)
+    await db.flush()
+    return customer.id
+
+
 @pytest.mark.asyncio
 async def test_an_empty_window_reports_the_record_range(db, tenant_ctx):
     """The shop sold on 17 September only; a 30-day question must say so, not «مفيش»."""
     tid = tenant_ctx.tenant_id
     # 76 days before 2 Dec 2026 is 17 Sep 2026 — the real day the production shop sold 1,112.98.
-    db.add(_order(tid, number="SEP-1", days_ago=76, total="1112.98"))
+    db.add(_order(tid, await _customer(db, tid), number="SEP-1", days_ago=76, total="1112.98"))
     await db.flush()
 
     with asking_with({"orders:read"}):
@@ -59,7 +71,7 @@ async def test_an_empty_window_reports_the_record_range(db, tenant_ctx):
 async def test_a_window_with_sales_carries_no_such_note(db, tenant_ctx):
     """A normal question must not grow an extra block or an extra limitation."""
     tid = tenant_ctx.tenant_id
-    db.add(_order(tid, number="TODAY-1", days_ago=1, total="500.00"))
+    db.add(_order(tid, await _customer(db, tid), number="TODAY-1", days_ago=1, total="500.00"))
     await db.flush()
 
     with asking_with({"orders:read"}):
@@ -84,7 +96,7 @@ async def test_a_shop_with_no_orders_at_all_stays_quiet(db, tenant_ctx):
 async def test_a_comparison_of_two_empty_windows_reports_the_record_range(db, tenant_ctx):
     """«قارنه بالشهر اللي فات» على نافذتين فاضيتين كان بيرد «الاتنين صفر» كأن المحل فاضي."""
     tid = tenant_ctx.tenant_id
-    db.add(_order(tid, number="SEP-2", days_ago=76, total="1112.98"))
+    db.add(_order(tid, await _customer(db, tid), number="SEP-2", days_ago=76, total="1112.98"))
     await db.flush()
 
     with asking_with({"orders:read"}):

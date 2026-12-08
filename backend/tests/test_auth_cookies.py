@@ -271,9 +271,12 @@ async def test_revoked_auth_version_kills_the_cookie_session(db, app_sessions_on
     async with client:
         await client.post("/api/v1/auth/login", json={"email": email, "password": password})
         # a password reset bumps auth_version — the cookie JWT carries the
-        # stale value and the gate must refuse it exactly like Bearer.
+        # stale value and the gate must refuse it exactly like Bearer:
+        # SessionRevokedError is a 401 (pinned by
+        # tests/test_auth_refusal_codes.py and
+        # tests/test_refresh_refusal_status.py), not a 403.
         await db.execute(
             update(User).where(User.email == email).values(auth_version=User.auth_version + 1)
         )
         me = await client.get("/api/v1/auth/me")
-    assert me.status_code == 403
+    assert me.status_code == 401

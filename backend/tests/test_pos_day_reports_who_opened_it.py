@@ -17,7 +17,13 @@ pytestmark = pytest.mark.asyncio
 
 
 async def test_a_started_day_reports_the_user_who_started_it(db, tenant_ctx) -> None:
+    from app.modules.settings.service import SettingsService
+
     shift, _v, _c = await till(db, tenant_ctx)
+    # D24, phase 6: ``pos.take_payments`` defaults to on now, so a close with no
+    # counted cash is refused — the close here is only scaffolding for the fresh
+    # day, so the shop is record-only for it.
+    await SettingsService(db, tenant_ctx.tenant_id).set("pos.take_payments", False)
     await PosService.close_session(db, tenant_ctx.tenant_id, shift.id)
     day = await PosService.open_day(
         db,

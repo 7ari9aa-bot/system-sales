@@ -46,6 +46,7 @@ from app.modules.inventory.service import InventoryService
 from app.modules.orders import money as orders_money
 from app.modules.orders.models import Order
 from app.modules.orders.service import TRANSITIONS, OrderService
+from tests._pos_helpers import entitle_retail_core
 from tests.test_order_idempotency import SessionStore, _build_app
 
 # ------------------------------------------------- DB-free: the derivation ----
@@ -294,6 +295,11 @@ async def test_the_order_detail_route_carries_the_derived_position(
 ) -> None:
     """A read-side field a route does not expose is a field no screen can show."""
     tenant_id = tenant_ctx.tenant_id
+    # The detail route hits the real orders router, gated on ``retail.core``;
+    # the test tenant buys nothing by default, so entitle it first (the gate
+    # landed 2026-12-01, after this file was written). The service-level tests
+    # above never touch HTTP, so they need no entitlement.
+    await entitle_retail_core(db, tenant_id)
     order = await _paid_order(db, tenant_id)
     await _refund_part(db, tenant_id, order, "25.00")
     await db.flush()

@@ -91,8 +91,11 @@ def test_the_whole_message_stays_small():
     # the reasons given with each rule and the measurable reply limit, so the bound moves to 3200.
     # fe2026112712 added the scope boundary (+329): the assistant must refuse a social post, a
     # letter, code or a transfer in one sentence instead of pretending to do it (chat-24), so the
-    # bound moves to 3600. Growing past this is a decision, not a drift.
-    assert len(_system((2026, 11, 15))) < 3600
+    # bound moves to 3600. fe2026120701 added the Net paragraph and moved the period window to
+    # today-included (23a7d9f8): the prompt grows 3086 -> 3635 (+549) and the whole message
+    # measures 4042 on 2026-11-15, so the bound moves to 4100. Growing past this is a decision,
+    # not a drift.
+    assert len(_system((2026, 11, 15))) < 4100
 
 
 def test_the_main_prompt_never_contains_a_date_or_a_day_count_that_changes():

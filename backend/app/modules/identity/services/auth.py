@@ -241,6 +241,50 @@ def _slugify_store_name(name: str) -> str:
     return re.sub(r"-+", "-", "".join(out)).strip("-")[:40].strip("-")
 
 
+async def _seed_setting_history(session, tenant_id, key, user_id, now) -> None:
+    """Record the first write of a registration-seeded setting in the history.
+
+    The seeds in register() write tenant_settings with raw SQL (no identity ->
+    settings import, which would close a cycle), so SettingsService.set — and
+    its history row — never runs for them. A setting with no history is
+    invisible to restore_to_snapshot: the restore reconstructs the past from
+    history alone, so a history-less override looks "added after the snapshot"
+    and a restore to before registration resets the brand name the owner typed
+    at signup (or the sector/branches the signup form captured). The row is
+    the first write (old_value NULL, source "preset", the value read off the
+    live row so a conflicting upsert is recorded as it stands), and it is only
+    added while no history exists yet for the key, so a re-run never invents
+    a second first write.
+    """
+    await session.execute(
+        sa.text(
+            """
+            INSERT INTO tenant_settings_history (
+                id, tenant_id, setting_id, key, scope, scope_id,
+                old_value, new_value, action, changed_by, source, created_at
+            )
+            SELECT :hid, ts.tenant_id, ts.id, ts.key, 'tenant', NULL,
+                NULL, ts.value, 'set', :user_id, 'preset', :now
+            FROM tenant_settings ts
+            WHERE ts.tenant_id = :tenant_id
+                AND ts.key = :key AND ts.scope = 'tenant' AND ts.scope_id IS NULL
+                AND NOT EXISTS (
+                    SELECT 1 FROM tenant_settings_history h
+                    WHERE h.tenant_id = :tenant_id AND h.key = :key
+                        AND h.scope = 'tenant' AND h.scope_id IS NULL
+                )
+            """
+        ),
+        {
+            "hid": uuid.uuid4(),
+            "tenant_id": tenant_id,
+            "key": key,
+            "user_id": user_id,
+            "now": now,
+        },
+    )
+
+
 class AuthService:
     @staticmethod
     async def register(
@@ -550,6 +594,7 @@ class AuthService:
                     "now": ts_now,
                 },
             )
+            await _seed_setting_history(session, tenant.id, "business.sector", user.id, ts_now)
         if effective_vertical is not None:
             await session.execute(
                 sa.text(upsert_setting_sql),
@@ -561,6 +606,7 @@ class AuthService:
                     "now": ts_now,
                 },
             )
+            await _seed_setting_history(session, tenant.id, "business.vertical", user.id, ts_now)
             if effective_vertical == "apparel":
                 # LOUD on purpose: the starter tree is part of what makes
                 # this an apparel app. The old code swallowed ANY exception
@@ -613,6 +659,9 @@ class AuthService:
                         "now": ts_now,
                     },
                 )
+                await _seed_setting_history(
+                    session, tenant.id, "business.branches", user.id, ts_now
+                )
         # The brand name starts as the store name the owner typed at signup. The
         # brand-identity page reads ``business.trade_name`` and nothing ever wrote it, so a
         # new shop opened that page to an empty field even though the store name was
@@ -640,6 +689,7 @@ class AuthService:
                 "now": _now(),
             },
         )
+        await _seed_setting_history(session, tenant.id, "business.trade_name", user.id, _now())
         await session.flush()
         if offer_activity_setup or terms_accepted is True:
             from app.core.tenancy import dispatch_signup_choices_hooks

@@ -1406,6 +1406,23 @@ class AgentRunner:
                 findings = "\n".join(
                     str(m.get("content"))[:600] for m in messages if m.get("role") == "tool"
                 )
+                # The cut above drops whatever sits past 600 characters, and the data-recorded
+                # summary rides at the END of an si_metric result (tools.py:
+                # _with_data_recorded). That summary is the one part the answer round must
+                # still see: it is why the model need not spend a round asking what data the
+                # shop has recorded. It is short (one row per source, no counts), so it is
+                # carried in full after the truncated findings instead of being cut with them.
+                for m in messages:
+                    if m.get("role") != "tool":
+                        continue
+                    try:
+                        parsed = json.loads(str(m.get("content")))
+                    except (ValueError, TypeError):
+                        continue
+                    if isinstance(parsed, dict) and parsed.get("data_recorded"):
+                        findings += '\n"data_recorded": ' + json.dumps(
+                            parsed["data_recorded"], ensure_ascii=False
+                        )
                 flat = [m for m in messages if m.get("role") in ("system", "user")][:1] + [
                     m for m in messages if m.get("role") == "user"
                 ][-1:]

@@ -60,21 +60,37 @@ class TaxonomyServiceMixin:
     ) -> Category:
         """Create a category; the parent (when given) must be in the tenant.
 
-        One name per parent (settings map D27, phase 6): the starter tree deliberately
-        repeats "أحذية" under different parents, so the guard is (tenant, parent, name),
-        not the name alone — the same name under another parent is a different shelf.
-        The comparison trims and folds the name, so " أحذية " and "أحذية" are the same
-        category. This is an application guard, not a database unique index: existing
-        duplicate rows (the starter tree predates the guard) stay readable, and
-        re-pointing products off them is a separate migration nobody has asked for.
+        One name per parent per workspace (settings map D27, phase 6): the starter
+        tree deliberately repeats "أحذية" under different parents, so the guard is
+        (tenant, workspace, parent, name), not the name alone — the same name under
+        another parent is a different shelf, and the same name in another business
+        is another business's shelf. The comparison trims and folds the name, so
+        " أحذية " and "أحذية" are the same category. This is an application guard,
+        not a database unique index: existing duplicate rows (the starter tree
+        predates the guard) stay readable, and re-pointing products off them is a
+        separate migration nobody has asked for.
         """
         cleaned = (name or "").strip()
         if not cleaned:
             raise ValidationError("category name is required")
+        # §151: the row this call is about to insert is stamped with the request's
+        # workspace by the WorkspaceScopeMixin default, so the guard must ask about
+        # that same workspace — otherwise planting the starter tree in a second
+        # business trips over the first business's identical branch names. An
+        # unscoped caller (worker, job, script) keeps the tenant-wide rows (NULL).
+        from app.core.tenancy import current_scope
+
+        workspace_id, _location_id = current_scope()
+        same_workspace = (
+            Category.workspace_id.is_(None)
+            if workspace_id is None
+            else Category.workspace_id == workspace_id
+        )
         siblings = (
             await session.execute(
                 select(Category).where(
                     Category.tenant_id == tenant_id,
+                    same_workspace,
                     Category.parent_id.is_(None)
                     if parent_id is None
                     else Category.parent_id == parent_id,

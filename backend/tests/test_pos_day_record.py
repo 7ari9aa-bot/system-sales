@@ -20,6 +20,17 @@ from tests.test_pos_returns import _register, _sellable_variant
 pytestmark = pytest.mark.asyncio
 
 
+@pytest.fixture(autouse=True)
+async def _record_only(db, tenant_ctx):
+    """The close under test is a RECORD of the day, never a count: no payment,
+    no drawer movement, no refund. D24, phase 6: ``pos.take_payments`` defaults
+    to on now, so the tenant has to opt into record-only explicitly — otherwise
+    every payment-less sale is refused and the close demands a drawer count."""
+    from app.modules.settings.service import SettingsService
+
+    await SettingsService(db, tenant_ctx.tenant_id).set("pos.take_payments", False)
+
+
 async def _day(db, tenant_ctx, opening="500.00"):
     register = await _register(db, tenant_ctx)
     shift = await PosService.open_session(

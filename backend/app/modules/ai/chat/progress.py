@@ -88,6 +88,8 @@ TOOL_STEP_BY: dict[str, tuple[str, dict[str, str]]] = {
             "settings": "settings",
             "refunds": "returns",
             "drawer": "drawer",
+            # Money customers owe the shop: a money read like the finance reports.
+            "receivables": "finance",
         },
     ),
     "si_finance": (

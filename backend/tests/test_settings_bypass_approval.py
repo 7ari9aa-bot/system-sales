@@ -6,6 +6,13 @@ itself (after approval), which keeps its internal bypass.
 
 bypass is only allowed with settings:emergency_bypass permission, and writes
 an independent audit row.
+
+The key under test is ``security.require_strong_passwords``: APPROVAL_REQUIRED
+but writable with the default ``settings:write`` permission. ``billing.auto_renew``
+is also APPROVAL_REQUIRED, yet billing keys require ``billing:write`` (owner +
+billing_manager only), which the synthetic permission sets below do not hold;
+the bypass mechanism is key-agnostic, and the billing gate is pinned by
+tests/test_billing_gates.py and the role matrix.
 """
 
 from __future__ import annotations
@@ -37,8 +44,8 @@ async def test_rollback_of_approval_required_creates_change_request(db: AsyncSes
     svc = SettingsService(db, tenant_ctx.tenant_id)
     # Write an APPROVAL_REQUIRED setting via internal bypass
     await svc.set(
-        "billing.auto_renew",
-        True,
+        "security.require_strong_passwords",
+        False,
         user_id=tenant_ctx.user.id,
         permissions=None,
         bypass_approval=True,
@@ -46,7 +53,7 @@ async def test_rollback_of_approval_required_creates_change_request(db: AsyncSes
     await db.flush()
 
     # Find the history row
-    history = await svc.history(key="billing.auto_renew")
+    history = await svc.history(key="security.require_strong_passwords")
     assert len(history) >= 1
     target_id = history[0].id
 
@@ -58,7 +65,7 @@ async def test_rollback_of_approval_required_creates_change_request(db: AsyncSes
     )
     assert isinstance(result, SettingChangeRequest)
     assert result.status == "pending_approval"
-    assert "billing.auto_renew" in result.changes
+    assert "security.require_strong_passwords" in result.changes
 
 
 async def test_rollback_of_non_approval_setting_applies_directly(db: AsyncSession, tenant_ctx):
@@ -91,15 +98,15 @@ async def test_rollback_emergency_bypass_requires_permission(db: AsyncSession, t
     """Emergency bypass without settings:emergency_bypass raises PermissionDeniedError."""
     svc = SettingsService(db, tenant_ctx.tenant_id)
     await svc.set(
-        "billing.auto_renew",
-        True,
+        "security.require_strong_passwords",
+        False,
         user_id=tenant_ctx.user.id,
         permissions=None,
         bypass_approval=True,
     )
     await db.flush()
 
-    history = await svc.history(key="billing.auto_renew")
+    history = await svc.history(key="security.require_strong_passwords")
     target_id = history[0].id
 
     with pytest.raises(PermissionDeniedError):
@@ -117,15 +124,15 @@ async def test_rollback_emergency_bypass_with_permission_applies_and_audits(
     """Emergency bypass with permission applies the change and writes an audit row."""
     svc = SettingsService(db, tenant_ctx.tenant_id)
     await svc.set(
-        "billing.auto_renew",
-        True,
+        "security.require_strong_passwords",
+        False,
         user_id=tenant_ctx.user.id,
         permissions=None,
         bypass_approval=True,
     )
     await db.flush()
 
-    history = await svc.history(key="billing.auto_renew")
+    history = await svc.history(key="security.require_strong_passwords")
     target_id = history[0].id
 
     result = await svc.rollback(
@@ -143,13 +150,13 @@ async def test_restore_to_snapshot_skips_approval_required_without_bypass(
     db: AsyncSession, tenant_ctx
 ):
     """restore_to_snapshot skips APPROVAL_REQUIRED settings when not bypassing."""
-    from datetime import UTC, datetime, timedelta
+    from datetime import UTC, datetime
 
     svc = SettingsService(db, tenant_ctx.tenant_id)
     # Set an APPROVAL_REQUIRED setting
     await svc.set(
-        "billing.auto_renew",
-        True,
+        "security.require_strong_passwords",
+        False,
         user_id=tenant_ctx.user.id,
         permissions=None,
         bypass_approval=True,
@@ -163,17 +170,40 @@ async def test_restore_to_snapshot_skips_approval_required_without_bypass(
     )
     await db.flush()
 
-    snapshot_before = datetime.now(UTC) + timedelta(seconds=1)
+    # The snapshot is taken HERE, between the two writes: the restore target is
+    # the state above. The cutoff must fall between the writes — the old code
+    # restored to snapshot+10s, i.e. after every write, so the target already
+    # equalled the current state and the restore was a no-op (pending 0).
+    # History rows carry clock_timestamp(), so a row flushed before this line is
+    # strictly before the cutoff and a row written after it is strictly after.
+    snapshot_before = datetime.now(UTC)
+    await db.flush()
+
+    # Move both keys AFTER the snapshot, so the restore has something to undo.
+    await svc.set(
+        "security.require_strong_passwords",
+        True,
+        user_id=tenant_ctx.user.id,
+        permissions=None,
+        bypass_approval=True,
+    )
+    await svc.set(
+        "pos.return_max_days",
+        14,
+        user_id=tenant_ctx.user.id,
+        permissions=None,
+    )
     await db.flush()
 
     result = await svc.restore_to_snapshot(
-        snapshot_before + timedelta(seconds=10),
+        snapshot_before,
         user_id=tenant_ctx.user.id,
         permissions=MANAGER_PERMS,
     )
     # APPROVAL_REQUIRED setting should be in pending_approval, not restored
     assert result["pending_approval"] >= 1
-    assert result["restored"] >= 0
+    # ...while the normal setting is restored directly to its snapshot value
+    assert result["restored"] >= 1
 
 
 async def test_apply_change_request_keeps_internal_bypass(db: AsyncSession, tenant_ctx):
@@ -181,12 +211,12 @@ async def test_apply_change_request_keeps_internal_bypass(db: AsyncSession, tena
     svc = SettingsService(db, tenant_ctx.tenant_id)
     # Create a change request for an APPROVAL_REQUIRED setting
     req = await svc.create_change_request(
-        {"billing.auto_renew": False},
+        {"security.require_strong_passwords": False},
         user_id=tenant_ctx.user.id,
         permissions=OWNER_PERMS,
     )
     await db.flush()
-    # It should be pending_approval (since billing.auto_renew is APPROVAL_REQUIRED)
+    # It should be pending_approval (since security.require_strong_passwords is APPROVAL_REQUIRED)
     assert req.status == "pending_approval"
 
     # Approve with a different user (self-approval guard).
@@ -223,7 +253,7 @@ async def test_apply_change_request_keeps_internal_bypass(db: AsyncSession, tena
     assert approved.status == "applied"
 
     # Verify the value was actually written
-    resolved = await svc.resolve("billing.auto_renew")
+    resolved = await svc.resolve("security.require_strong_passwords")
     assert resolved.value is False
 
 
@@ -235,11 +265,12 @@ async def test_apply_change_request_keeps_internal_bypass(db: AsyncSession, tena
 async def test_rollback_bypass_with_none_permissions_rejected(db, tenant_ctx):
     """rollback with bypass_approval=True but permissions=None must fail-closed."""
     svc = SettingsService(db, tenant_id=tenant_ctx.tenant_id)
-    # First set a value normally (billing.auto_renew is APPROVAL_REQUIRED,
+    # First set a value normally (security.require_strong_passwords is
+    # APPROVAL_REQUIRED,
     # so we need bypass to set it — use owner perms).
     await svc.set(
-        "billing.auto_renew",
-        True,
+        "security.require_strong_passwords",
+        False,
         scope="tenant",
         user_id=tenant_ctx.user.id,
         permissions=OWNER_PERMS,
@@ -248,7 +279,7 @@ async def test_rollback_bypass_with_none_permissions_rejected(db, tenant_ctx):
     await db.flush()
 
     # Get the latest history id
-    history = await svc.history(key="billing.auto_renew", limit=1)
+    history = await svc.history(key="security.require_strong_passwords", limit=1)
     assert len(history) == 1
 
     # Now try rollback with bypass_approval=True but permissions=None

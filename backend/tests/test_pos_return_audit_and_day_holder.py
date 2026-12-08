@@ -51,6 +51,17 @@ async def _call(ctx, method, path, body=None):
 
 async def _day(db, tenant_ctx):
     """A till whose day is opened over HTTP by plain staff user A (the real opening path)."""
+    from app.modules.settings.service import SettingsService
+    from tests._pos_helpers import entitle_retail_core
+
+    # The POS surface is gated on the subscription (``retail.core``): without the
+    # entitlement the gate answers ``not_entitled`` and every HTTP call below
+    # fails with 403 before the handler runs.
+    await entitle_retail_core(db, tenant_ctx.tenant_id)
+    # D24, phase 6: ``pos.take_payments`` defaults to on now, so the scaffolding
+    # close would demand a drawer count — and the sales below carry no payment
+    # line. This day is record-only; the money side is not under test here.
+    await SettingsService(db, tenant_ctx.tenant_id).set("pos.take_payments", False)
     shift, variant, customer = await till(db, tenant_ctx)
     await PosService.close_session(db, tenant_ctx.tenant_id, shift.id)
     staff_a = await ctx_for(db, tenant_ctx, "staff")

@@ -43,6 +43,11 @@ class _Ctx:
 
 def _factory(seen: list) -> object:
     class _Session:
+        def __init__(self) -> None:
+            # _schedule_title_upgrade marks the background session short-lived
+            # via sync_session.info before the title call runs.
+            self.sync_session = type("S", (), {"info": {}})()
+
         async def __aenter__(self):
             seen.append("opened")
             return self

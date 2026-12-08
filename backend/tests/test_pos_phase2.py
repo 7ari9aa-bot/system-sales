@@ -153,9 +153,14 @@ async def test_hold_cart_round_trip_reserves_nothing(db, tenant_ctx):
 async def test_held_cart_cannot_be_parked_on_a_closed_session(db, tenant_ctx):
     from app.modules.errors import ConflictError
     from app.modules.pos.service import PosService
+    from app.modules.settings.service import SettingsService
 
     warehouse, variant = await _sellable_variant(db, tenant_ctx, price="10.00", stock=3)
     pos_session = await _open_session(db, tenant_ctx, warehouse)
+    # D24, phase 6: ``pos.take_payments`` defaults to on now, so a close with no
+    # counted cash is refused — the close here is only scaffolding for the
+    # parked-on-a-closed-session refusal, so the shop is record-only for it.
+    await SettingsService(db, tenant_ctx.tenant_id).set("pos.take_payments", False)
     await PosService.close_session(db, tenant_ctx.tenant_id, pos_session.id)
     with pytest.raises(ConflictError):
         await PosService.hold_cart(

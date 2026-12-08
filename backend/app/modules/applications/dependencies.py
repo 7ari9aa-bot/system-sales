@@ -79,6 +79,14 @@ def require_application(
 
 async def workspace_gate(application_key: str, ctx) -> GateResult:
     """Read the facts for this request's workspace, then judge one application."""
+    if ctx.session is None:
+        # No session, no facts — and no facts means no entitlement. The gate's
+        # contract is allow-or-deny, so an unanswerable question denies (403)
+        # instead of dying in ``gather_facts`` on ``None.execute`` (a 500). A
+        # session-less context never arrives in production — ``get_tenant_ctx``
+        # always injects a real ``DbSession`` — but a hand-built context must
+        # still get the fail-closed answer.
+        raise PermissionDeniedError("not_entitled")
     facts = await gather_facts(
         ctx.session,
         tenant_id=ctx.tenant_id,
@@ -114,6 +122,9 @@ async def tenant_gate(session, *, tenant_id, application_key: str) -> GateResult
     level: a key belonging to an account that never bought the core product must not read
     the catalogue or place an order, whether or not anyone signed in.
     """
+    if session is None:
+        # Same rule as the workspace gate: no session, no facts, no entitlement.
+        raise PermissionDeniedError("not_entitled")
     facts = await gather_facts(
         session, tenant_id=tenant_id, workspace_id=None, application_key=application_key
     )

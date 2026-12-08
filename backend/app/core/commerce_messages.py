@@ -52,6 +52,8 @@ MESSAGES: dict[str, str] = {
     # ---------- رسائل مشتركة بين الوحدات (الحقل متغيّر) ----------
     "{field} must be an integer": "الحقل {0} يجب أن يكون عددًا صحيحًا",
     "{field} must be a whole number": "الحقل {0} يجب أن يكون عددًا صحيحًا",
+    "{field} must be a valid number": "الحقل {0} يجب أن يكون رقمًا صالحًا",
+    "{field} must be a finite number": "الحقل {0} يجب أن يكون عددًا منتهيًا",
     "{field} must be greater than zero": "الحقل {0} يجب أن يكون أكبر من صفر",
     "{field} must not be negative": "الحقل {0} لا يجوز أن يكون سالبًا",
     "{field} must be between 0 and {_MAX_COUNT}": "الحقل {0} يجب أن يكون بين ٠ و{1}",
@@ -94,6 +96,15 @@ MESSAGES: dict[str, str] = {
     "reason must be one of {sorted(_MANUAL_REASONS)}": "السبب يجب أن يكون واحدًا من الأسباب المسجّلة",
     "reason must be one of {sorted(_VALID_MOVEMENT_REASONS)}": "السبب يجب أن يكون واحدًا من أسباب الحركة المسجّلة",
     "reason must be at most 255 characters": "السبب يجب ألا يزيد عن ٢٥٥ حرفًا",
+    "cannot take {amount} out of the drawer: it holds {available}": (
+        "لا يمكن سحب {0} من الدرج: به {1} فقط"
+    ),
+    "the drawer is off: variance_reason is required to close": (
+        "الدرج مغلق: سبب الفرق variance_reason لازم للإغلاق"
+    ),
+    "variance_reason must be at most {VARIANCE_REASON_MAX} characters": (
+        "سبب الفرق يجب ألا يزيد عن {0} حرفًا"
+    ),
     "the drawer is closed: open a shift to pay cash out": "الدرج مغلق: افتح وردية لصرف نقد منه",
     "the void reason must be at most 255 characters": "سبب الإلغاء يجب ألا يزيد عن ٢٥٥ حرفًا",
     "a void needs a reason": "الإلغاء يحتاج سببًا",
@@ -123,7 +134,27 @@ MESSAGES: dict[str, str] = {
     "discount_pct must be between 0 and 100": "نسبة الخصم يجب أن تكون بين ٠ و١٠٠",
     "max_discount_pct must be a number from 0 to 100": "سقف نسبة الخصم يجب أن يكون رقمًا من ٠ إلى ١٠٠",
     "max_discount_pct takes at most two decimal places": "سقف نسبة الخصم يقبل منزلتين عشريتين على الأكثر",
+    "a refund cannot be negative": "الاسترداد لا يجوز أن يكون سالبًا",
     "refund must be a list of {method, amount} lines": "الاسترداد يجب أن يكون قائمة سطور {طريقة، مبلغ}",
+    "payments must be a list": "الدفعات يجب أن تكون قائمة",
+    "payments[{index}] must be an object": "سطر الدفع رقم {0} يجب أن يكون كائنًا",
+    "payments[{index}].method is required": "طريقة الدفع في السطر {0} مطلوبة",
+    "payment method {line.method!r} needs a reference number": "طريقة الدفع {0} تحتاج رقمًا مرجعيًا",
+    "cash tendered cannot be less than the amount it covers": (
+        "النقد المدفوع لا يجوز أن يقل عن المبلغ الذي يغطيه"
+    ),
+    "only cash can be tendered above its amount ({line.method})": (
+        "النقد فقط هو ما يجوز دفعه بأكثر من مبلغه ({0})"
+    ),
+    "payments {paid} exceed the sale total {total}": "الدفعات {0} تتجاوز إجمالي البيعة {1}",
+    "payments {paid} do not cover the sale total {total}": "الدفعات {0} لا تغطي إجمالي البيعة {1}",
+    "at least one payment line is required": "يلزم سطر دفع واحد على الأقل",
+    "cash movement direction must be in or out, got {direction!r}": (
+        "اتجاه الحركة النقدية يجب أن يكون in أو out، والوارد {0}"
+    ),
+    "this sale is past the {int(window)}-day {what} window ({key})": (
+        "انتهت نافذة {1} لهذه البيعة: {0} أيام ({2})"
+    ),
     "refund[{index}] must be an object": "سطر الاسترداد رقم {0} يجب أن يكون كائنًا",
     "refund[{index}].method is required": "طريقة الاسترداد في السطر {0} مطلوبة",
     "a return must contain at least one line": "المرتجع يجب أن يحتوي سطرًا واحدًا على الأقل",
@@ -147,6 +178,12 @@ MESSAGES: dict[str, str] = {
     "an exchange must return at least one line": "الاستبدال يجب أن يعيد سطرًا واحدًا على الأقل",
     "an exchange must replace with at least one line": "الاستبدال يجب أن يستبدل بسطر واحد على الأقل",
     # ---------- التقارير ----------
+    "this report takes business_date (YYYY-MM-DD), not start and end": (
+        "هذا التقرير يأخذ business_date (YYYY-MM-DD) لا start وend"
+    ),
+    "this report takes date_from and date_to, not since and until": (
+        "هذا التقرير يأخذ date_from وdate_to لا since وuntil"
+    ),
     "since and until must be YYYY-MM-DD": "تاريخا البداية والنهاية يجب أن يكونا بصيغة YYYY-MM-DD",
     "until must not be before since": "تاريخ النهاية لا يجوز أن يسبق تاريخ البداية",
     "the range is limited to 366 days": "المدى محدود بـ٣٦٦ يومًا",
@@ -168,6 +205,7 @@ MESSAGES: dict[str, str] = {
     "change request is {request.status}, not pending_approval": "طلب التغيير في حالة {0} لا في انتظار الاعتماد",
     "change request {request_id} not found": "طلب التغيير {0} غير موجود",
     "a change request needs at least one change or reset": "طلب التغيير يحتاج تغييرًا أو إعادة تعيين واحدة على الأقل",
+    "tenant {self._tenant_id} has no workspace": "المتجر {0} ليس له مساحة عمل",
     "tenant scope takes no scope_id": "نطاق المحل لا يقبل scope_id",
     "scope {scope.value!r} requires a scope_id": "النطاق {0} يحتاج scope_id",
     "{key}: scope {scope_enum.value!r} not allowed": "{0}: النطاق {1} غير مسموح لهذا الإعداد",

@@ -17,6 +17,17 @@ from tests._pos_helpers import start_day
 from tests.test_pos_phase6 import _sellable_variant, _warehouse
 
 
+@pytest.fixture(autouse=True)
+async def _record_only(db, tenant_ctx):
+    """The ceiling is about discounts, not money: these sales carry no payment
+    line. D24, phase 6: ``pos.take_payments`` defaults to on now, so the tenant
+    has to opt into record-only explicitly — otherwise every sale the ceiling
+    allows is refused for having no payment line instead."""
+    from app.modules.settings.service import SettingsService
+
+    await SettingsService(db, tenant_ctx.tenant_id).set("pos.take_payments", False)
+
+
 async def _till(db, tenant_ctx, *, ceiling):
     from app.modules.pos.profiles import PosProfileService
     from app.modules.pos.service import PosService

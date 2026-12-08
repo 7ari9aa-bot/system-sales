@@ -18,7 +18,10 @@ MIGRATION = (
     Path(__file__).resolve().parents[1]
     / "migrations"
     / "versions"
-    / "fe2026112712_si_prompt_scope_boundary.py"
+    # The guard follows the LATEST prompt migration, not the first one: a prompt edit ships as its
+    # own migration, so pinning the original here compared today's text with a text production
+    # left behind (it went red the moment the Net paragraph shipped, and stayed red).
+    / "fe2026120701_si_prompt_net_after_returns.py"
 )
 
 
@@ -38,6 +41,10 @@ def test_the_boundary_reaches_shops_that_already_have_the_agent() -> None:
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    assert module.revision == "fe2026120701"
     assert module._NEW == SI_SYSTEM_PROMPT, "the migration text drifted from the constant"
-    assert "Scope:" not in module._OLD
-    assert module.down_revision == "fe2026112711"
+    # fe2026120701 is the migration that carries the Net paragraph: the Scope paragraph was
+    # already in the text it replaces (fe2026112712 put it there), the Net paragraph was not.
+    assert "Scope:" in module._OLD
+    assert "Net after returns:" not in module._OLD
+    assert module.down_revision == "fe2026120527"

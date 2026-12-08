@@ -25,16 +25,19 @@ def test_a_spent_budget_keeps_its_own_code_and_says_so_in_arabic() -> None:
     assert isinstance(err, RateLimitExceededError)
     assert "assistant turn failed" not in err.message
     assert "ميزانية" in err.message
-    assert "خلصت" in err.message
+    # Fusha, not dialect: the owner's decision (8c5057f1) moved every owner-facing
+    # assistant message to MSA — «انتهت» is the word the message now uses.
+    assert "انتهت" in err.message
 
 
 def test_the_owner_is_told_how_it_ends() -> None:
     err = _owner_facing_failure(AIBudgetExhaustedError("x"))
 
     # A ceiling with no way out is a dead end for the merchant: the sentence has to
-    # name the reset and the lever they actually hold.
-    assert "بيتجدّد" in err.message
-    assert "إعدادات المحل" in err.message
+    # name the reset and the lever they actually hold. Fusha, not dialect (8c5057f1):
+    # «يتجدّد» and «إعدادات المتجر» are the words the message now uses.
+    assert "يتجدّد" in err.message
+    assert "إعدادات المتجر" in err.message
     assert err.retryable is False
 
 

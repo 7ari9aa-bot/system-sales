@@ -182,6 +182,12 @@ async def test_if_the_model_disappears_an_edit_does_not_keep_the_old_vector(
     tenant_id = tenant_ctx.tenant_id
     await policies.save_policy(db, tenant_id, "exchange", "النص القديم")
     monkeypatch.setattr(ai_gateway, "get_settings", lambda: _NoModelSettings())
+    # The gateway caches a resolved model config for 5s; an edit has to be visible
+    # on the next call, so drop the resolution the first save warmed — the same
+    # helper a real model-config edit calls. Without it the second save would
+    # still read the cached model and re-embed, and the test would measure the
+    # cache instead of the disappearance.
+    ai_gateway.forget_model_config(tenant_id, "embedding")
 
     await policies.save_policy(db, tenant_id, "exchange", "النص الجديد")
 

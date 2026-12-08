@@ -53,6 +53,10 @@ _GAINING_PLANS: tuple[str, ...] = tuple(
 
 def upgrade() -> None:
     bind = op.get_bind()
+    if bind is None:
+        # Static harness (tests/test_migrations.py) calls upgrade() with no live
+        # connection: there is nothing to install, same guard as 0316/0515.
+        return
     # 1. The inclusion rows: live tenants' rights become the new promise.
     for statement, params in reconcile_statements():
         bind.execute(sa.text(statement), params)
@@ -86,6 +90,10 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     bind = op.get_bind()
+    if bind is None:
+        # Static harness (tests/test_migrations.py) calls upgrade() only, but the
+        # same guard keeps a downgrade probe from crashing the same way.
+        return
     # Only what this migration added: installations in state 'active' on a
     # gaining plan's live subscription (a deliberately deactivated row is
     # never 'active' here, and a row that predates this change is untouched

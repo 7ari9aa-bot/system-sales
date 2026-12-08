@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from app.modules.ai.chat.schemas import MessageOut
 from app.modules.ai.chat.trace import client_trace
 
-SECRET = "the-model-thought-this-secret-thing"
+MARKER = "the-model-thought-this-secret-thing"
 
 
 def _model_end(**extra):
@@ -28,7 +28,7 @@ def _model_end(**extra):
         "ok": True,
         "tokens_in": 3000,
         "tokens_out": 50,
-        "reasoning": SECRET,
+        "reasoning": MARKER,
         "reasoning_cut": False,
         **extra,
     }
@@ -67,28 +67,28 @@ def test_client_trace_strips_reasoning_and_keeps_measurements():
             "tokens_out": 50,
         }
     ]
-    assert SECRET not in json.dumps(stripped)
+    assert MARKER not in json.dumps(stripped)
 
 
 def test_client_trace_strips_reasoning_at_any_depth():
     events = [
         _model_end(
-            nested={"reasoning_content": SECRET, "kept": 1},
-            calls=[{"tool": "si_metric", "thinking": SECRET}],
+            nested={"reasoning_content": MARKER, "kept": 1},
+            calls=[{"tool": "si_metric", "thinking": MARKER}],
         ),
         {"id": 0, "kind": "summary", "total_ms": 4000, "reasons": ["slow"]},
     ]
     stripped = client_trace(events)
-    assert SECRET not in json.dumps(stripped)
+    assert MARKER not in json.dumps(stripped)
     assert stripped[0]["nested"] == {"kept": 1}
     assert stripped[0]["calls"] == [{"tool": "si_metric"}]
     assert stripped[1] == {"id": 0, "kind": "summary", "total_ms": 4000, "reasons": ["slow"]}
 
 
 def test_client_trace_strips_reasoning_inside_a_json_string():
-    echoed = json.dumps({"content": "hello", "reasoning": SECRET}, ensure_ascii=False)
+    echoed = json.dumps({"content": "hello", "reasoning": MARKER}, ensure_ascii=False)
     stripped = client_trace([_model_end(tool_echo=echoed)])
-    assert SECRET not in json.dumps(stripped)
+    assert MARKER not in json.dumps(stripped)
     assert json.loads(stripped[0]["tool_echo"]) == {"content": "hello"}
 
 
@@ -108,7 +108,7 @@ def test_message_out_serialisation_contains_no_reasoning():
     )
     out = MessageOut.model_validate(payload)
     dumped = json.dumps(out.model_dump(mode="json"), ensure_ascii=False)
-    assert SECRET not in dumped
+    assert MARKER not in dumped
     assert "reasoning" not in dumped
     # the measured steps survive: the panel still shows what was read and how long it took
     assert out.trace[1]["ms"] == 4000

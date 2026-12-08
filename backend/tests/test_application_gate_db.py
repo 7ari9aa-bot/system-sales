@@ -22,10 +22,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import PermissionDeniedError
-from app.modules.applications.dependencies import workspace_gate
+from app.modules.applications.dependencies import tenant_gate, workspace_gate
 from app.modules.applications.models import PlanApplicationInclusion, SubscriptionItem
 from app.modules.billing.models import Plan, Subscription
-from app.modules.identity.deps import TenantContext
+from app.modules.identity.deps import AuthedUser, TenantContext
 from app.modules.identity.models import Workspace
 
 
@@ -87,6 +87,44 @@ async def test_no_subscription_means_no_application(db: AsyncSession, tenant_ctx
     ws = await _workspace(db, tenant_ctx.tenant_id)
     with pytest.raises(PermissionDeniedError) as refused:
         await workspace_gate("retail.core", _ctx(tenant_ctx, ws))
+    assert "not_entitled" in str(refused.value)
+
+
+def _sessionless_ctx() -> TenantContext:
+    """A request context with no database session behind it.
+
+    ``TenantContext.session`` is a real ``DbSession`` in production (``get_tenant_ctx``
+    always injects one), so this shape only ever arrives from a hand-built context —
+    but the gate must still answer it, not crash on it.
+    """
+    tenant_id = uuid.uuid4()
+    return TenantContext(
+        session=None,  # type: ignore[arg-type]
+        user=AuthedUser(id=uuid.uuid4(), tenant_id=tenant_id, role_code="owner"),
+        tenant_id=tenant_id,
+        role_code="owner",
+        permission_codes=set(),
+        workspace_id=uuid.uuid4(),
+    )
+
+
+async def test_a_workspace_gate_without_a_session_denies_instead_of_crashing() -> None:
+    """No session means no facts, and no facts means no entitlement — a 403, not a 500.
+
+    ``gather_facts`` reads the subscription out of the session, so calling the gate
+    with ``session=None`` used to die with ``AttributeError: 'NoneType' object has
+    no attribute 'execute'`` (a 500) instead of denying. The gate's contract is
+    allow-or-deny; an unanswerable question denies.
+    """
+    with pytest.raises(PermissionDeniedError) as refused:
+        await workspace_gate("retail.core", _sessionless_ctx())
+    assert "not_entitled" in str(refused.value)
+
+
+async def test_an_account_key_gate_without_a_session_denies_instead_of_crashing() -> None:
+    """Same rule for the account-key gate: no session, no entitlement, a 403."""
+    with pytest.raises(PermissionDeniedError) as refused:
+        await tenant_gate(None, tenant_id=uuid.uuid4(), application_key="retail.core")
     assert "not_entitled" in str(refused.value)
 
 

@@ -110,16 +110,23 @@ async def test_asking_for_the_preset_fills_its_values(db, tenant_ctx) -> None:
 async def test_the_preset_never_overwrites_a_choice_the_owner_already_made(db, tenant_ctx) -> None:
     tid = tenant_ctx.tenant_id
     s = SettingsService(db, tid)
-    # The owner set these by hand before the setup ever ran.
-    await s.set("print.copies", 3, user_id=tenant_ctx.user.id)
-    await s.set("pos.allow_hold_cart", False, user_id=tenant_ctx.user.id)
-    assert PRESETS[PRESET]["print.copies"] == 1 and PRESETS[PRESET]["pos.allow_hold_cart"] is True
+    # The owner set these by hand before the setup ever ran. Both keys are in
+    # the apparel preset (``pos.take_payments`` True, ``inventory.auto_reserve``
+    # False) — an earlier version of this test used ``print.copies`` and
+    # ``pos.allow_hold_cart``, which the preset no longer contains since it was
+    # slimmed to the nine keys that differ from the registry defaults.
+    await s.set("pos.take_payments", False, user_id=tenant_ctx.user.id)
+    await s.set("inventory.auto_reserve", True, user_id=tenant_ctx.user.id)
+    assert (
+        PRESETS[PRESET]["pos.take_payments"] is True
+        and PRESETS[PRESET]["inventory.auto_reserve"] is False
+    )
     await mark_not_started(db, tid)
     await _complete(db, tenant_ctx, apply_preset=True)
-    assert (await s.resolve("print.copies")).value == 3
-    assert (await s.resolve("pos.allow_hold_cart")).value is False
+    assert (await s.resolve("pos.take_payments")).value is False
+    assert (await s.resolve("inventory.auto_reserve")).value is True
     # and the keys the owner never touched did get the preset's value
-    assert (await s.resolve("pos.take_payments")).value is True
+    assert (await s.resolve("pos.settle_payment_methods")).value is True
 
 
 async def test_general_offers_no_preset_even_when_asked(db, tenant_ctx) -> None:

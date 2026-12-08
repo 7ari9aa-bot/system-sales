@@ -118,7 +118,7 @@ async def test_a_secret_through_the_real_turn_saves_nothing_and_is_not_copied_in
     answer = await run_chat_turn(db, _ctx(tenant_ctx), thread)
 
     assert await _rows(db, tenant_ctx) == []
-    assert "ما حفظتش" in answer.content and "Hunter22xyz" not in answer.content
+    assert "لم أحفظ" in answer.content and "Hunter22xyz" not in answer.content
     every_message = (
         await db.execute(
             sa.select(AIChatMessage.content).where(AIChatMessage.thread_id == thread.id)
@@ -166,7 +166,7 @@ async def test_one_user_saving_never_shows_up_for_a_colleague_in_the_same_shop(
     theirs.user = SimpleNamespace(id=colleague.id)
     t2 = await _thread_with_question(db, tenant_ctx, "إيه اللي فاكره عني؟")
     answer = await run_chat_turn(db, theirs, t2)
-    assert "سر نجاحي" not in answer.content and "مفيش" in answer.content
+    assert "سر نجاحي" not in answer.content and "لا توجد" in answer.content
 
 
 async def test_an_ordinary_question_through_the_real_turn_still_reaches_the_model(

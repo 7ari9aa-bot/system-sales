@@ -56,6 +56,10 @@ class _Row:
 class _Thread:
     def __init__(self, content: str) -> None:
         self.title = fallback_title(content)
+        # _schedule_title_upgrade captures plain values before scheduling
+        # (thread.id / thread.agent_id), so the double must carry them.
+        self.id = "thread-1"
+        self.agent_id = "agent-1"
 
 
 @pytest.mark.asyncio
@@ -66,7 +70,7 @@ async def test_the_title_model_call_marks_its_session_short_lived(monkeypatch):
     )
     seen: list = []
 
-    async def fake_upgrade(background, ctx, thread, user_row):
+    async def fake_upgrade(background, ctx, thread_id, agent_id, question):
         seen.append(background)
 
     monkeypatch.setattr(turns_module, "_upgrade_title", fake_upgrade)

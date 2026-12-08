@@ -160,17 +160,23 @@ async def test_default_role_fallback_when_role_code_is_none(db):
 @pytest.mark.asyncio
 async def test_require_strong_passwords_on_registration(db):
     """Registration with a weak password fails when
-    security.require_strong_passwords is at its default (True)."""
+    security.require_strong_passwords is at its default (True).
+
+    The strong policy is length + blocklist (see
+    app/modules/identity/password_policy.py): there is deliberately no
+    composition rule, so a 10-letter password fails on length, not on
+    missing digits.
+    """
     from app.core.errors import ValidationError
     from app.modules.identity.service import AuthService
 
-    with pytest.raises(ValidationError, match="password must contain both"):
+    with pytest.raises(ValidationError, match="يجب ألا تقل عن 12 حرفًا"):
         await AuthService.register(
             db,
             tenant_name="Weak Pwd Tenant",
             tenant_slug=f"weak-{uuid.uuid4().hex[:8]}",
             email=f"weak-{uuid.uuid4().hex[:8]}@test.local",
-            password="allletters",  # no digits
+            password="allletters",  # 10 letters: short of the 12-char strong floor
             full_name="Weak Owner",
         )
 
@@ -178,7 +184,13 @@ async def test_require_strong_passwords_on_registration(db):
 @pytest.mark.asyncio
 async def test_require_strong_passwords_off_allows_weak_password_on_reset(db):
     """When security.require_strong_passwords is False, a weak password is
-    accepted on password reset."""
+    accepted on password reset.
+
+    "Off" lowers the bar to the 8-character floor, it does not remove it: a
+    4-character password is still refused. So the weak password here is 8
+    letters — it clears the floor but would fail the 12-character strong
+    policy — and it is not a blocklisted password.
+    """
     from app.core.secrets import get_envelope_store
     from app.modules.identity.models import PasswordResetToken
     from app.modules.identity.service import AuthService
@@ -224,8 +236,8 @@ async def test_require_strong_passwords_off_allows_weak_password_on_reset(db):
     )
     await db.flush()
 
-    # Weak password should now be accepted
-    await AuthService.reset_password(db, token=token, password="weak")
+    # Weak password should now be accepted: 8 letters clears the floor.
+    await AuthService.reset_password(db, token=token, password="weakpass")
     await db.flush()
 
 

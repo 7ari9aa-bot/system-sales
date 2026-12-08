@@ -39,7 +39,7 @@ def runtime(monkeypatch):
     """The real execution, stubbed: records every call, answers on its thread."""
     calls: list[uuid.UUID] = []
 
-    async def fake_run_chat_turn(session, ctx, thread):
+    async def fake_run_chat_turn(session, ctx, thread, *, on_delta=None):
         calls.append(thread.id)
         return SimpleNamespace(
             id=uuid.uuid4(),

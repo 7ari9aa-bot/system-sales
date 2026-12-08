@@ -40,6 +40,8 @@ from app.core.idempotency import (
     IdempotencyMiddleware,
     IdempotencyService,
 )
+from app.modules.applications import dependencies
+from app.modules.applications.access import AccessFacts
 from app.modules.catalog.service import CatalogService
 from app.modules.customers.service import CustomerService
 from app.modules.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
@@ -49,6 +51,7 @@ from app.modules.orders.models import Order
 from app.modules.orders.router import router as orders_router
 from app.modules.orders.service import OrderService
 from app.modules.platform.models import OutboxEvent
+from tests._pos_helpers import entitle_retail_core
 
 ORDERS_PATH = "/api/v1/orders"
 KEY_HEADER = "Idempotency-Key"
@@ -138,6 +141,12 @@ class SessionStore:
         await IdempotencyService.release(self._session, scope=scope, key=key)
 
 
+# Stand-in session handle for the DB-free tests: a bare object, never a fake
+# session — anything that dereferences it fails loudly instead of pretending
+# to have read the database. See ``_build_app``.
+_STUB_SESSION: Any = object()
+
+
 def _build_app(
     *,
     store: Any,
@@ -154,6 +163,13 @@ def _build_app(
     ``user_id`` is for a test whose route writes an ``audit_logs`` row: that
     column has a real FK to ``users``, so the actor must be a seeded user, not
     the throwaway uuid a middleware test is free to invent.
+
+    ``session=None`` means DB-free: the context carries a stand-in handle that
+    is never dereferenced — the service is stubbed in those tests and the
+    gate's facts are stubbed by ``_allow_retail_core``. The handle still has
+    to be non-``None``: the gate denies a session-less context outright
+    (``test_application_gate_db``), so a ``None`` session would never reach
+    the stubbed facts.
     """
     app = FastAPI()
 
@@ -166,7 +182,10 @@ def _build_app(
 
     async def _ctx() -> TenantContext:
         return TenantContext(
-            session=session,
+            # A stand-in handle for the DB-free tests (see the docstring): a
+            # bare object on purpose, so anything that dereferences it fails
+            # loudly instead of pretending to be a session.
+            session=session if session is not None else _STUB_SESSION,
             user=AuthedUser(id=user_id or uuid.uuid4(), tenant_id=tenant_id, role_code="owner"),
             tenant_id=tenant_id,
             role_code="owner",
@@ -215,12 +234,40 @@ async def _post(client: AsyncClient, body: dict, key: str | None):
     return await client.post(ORDERS_PATH, json=body, headers=headers)
 
 
+def _allow_retail_core(monkeypatch) -> None:
+    """Let the DB-free tests past the ``retail.core`` gate.
+
+    These three tests are about the idempotency MIDDLEWARE, not the gate: the
+    route is mounted with a session-less context (``session=None``), so the real
+    gate cannot read any entitlement out of a database that does not exist here
+    — and a session-less gate call now denies (see ``test_application_gate_db``)
+    instead of crashing. The gate itself is covered by the ``*_gate_wiring``
+    tests and ``test_application_gate_db``; here it is stubbed with the same
+    idiom those tests use (entitled facts for ``retail.core``), so the request
+    reaches the route and the middleware is what is actually exercised. The
+    stub is only consulted because ``_build_app`` hands the context a non-None
+    stand-in session handle; a ``None`` session would be denied before the
+    facts are read. The DB-backed tests below deliberately do NOT call this:
+    they use the real gate against a real subscription (``entitle_retail_core``).
+    """
+
+    async def _gather(*_args, **_kwargs):
+        return AccessFacts(
+            application_key="retail.core",
+            entitled_applications=frozenset({"retail.core"}),
+            installation_states={"retail.core": "active"},
+        )
+
+    monkeypatch.setattr(dependencies, "gather_facts", _gather)
+
+
 # ---------------------------------------------------------------------------
 # DB-free: the real route behind the real middleware
 # ---------------------------------------------------------------------------
 
 
 async def test_order_creation_replays_and_creates_one_order(monkeypatch) -> None:
+    _allow_retail_core(monkeypatch)
     created: list[uuid.UUID] = []
     monkeypatch.setattr(OrderService, "create_order", _counting_create_order(created))
     app = _build_app(store=MemoryStore(), tenant_id=uuid.uuid4(), session=None)
@@ -237,6 +284,7 @@ async def test_order_creation_replays_and_creates_one_order(monkeypatch) -> None
 
 
 async def test_order_creation_rejects_key_reuse_with_a_different_body(monkeypatch) -> None:
+    _allow_retail_core(monkeypatch)
     created: list[uuid.UUID] = []
     monkeypatch.setattr(OrderService, "create_order", _counting_create_order(created))
     app = _build_app(store=MemoryStore(), tenant_id=uuid.uuid4(), session=None)
@@ -252,6 +300,7 @@ async def test_order_creation_rejects_key_reuse_with_a_different_body(monkeypatc
 
 async def test_order_creation_without_the_header_is_unchanged(monkeypatch) -> None:
     """Opt-in: a client that sends no key keeps the plain, retryable semantics."""
+    _allow_retail_core(monkeypatch)
     created: list[uuid.UUID] = []
     monkeypatch.setattr(OrderService, "create_order", _counting_create_order(created))
     app = _build_app(store=MemoryStore(), tenant_id=uuid.uuid4(), session=None)
@@ -303,6 +352,10 @@ async def _seed_checkout(db: AsyncSession, tenant_id: uuid.UUID):
 
 async def test_order_creation_is_idempotent_against_the_database(db, tenant_ctx) -> None:
     tenant_id = tenant_ctx.tenant_id
+    # The real orders router is gated on ``retail.core``; the test tenant buys
+    # nothing by default, so entitle it first (the gate landed 2026-12-01,
+    # after this file was written). Same fix as F2's group.
+    await entitle_retail_core(db, tenant_id)
     customer, variant, warehouse = await _seed_checkout(db, tenant_id)
     app = _build_app(store=SessionStore(db), tenant_id=tenant_id, session=db)
     key = f"order-{uuid.uuid4().hex}"
@@ -357,6 +410,7 @@ async def test_order_creation_is_idempotent_against_the_database(db, tenant_ctx)
 
 async def test_order_creation_conflicts_on_key_reuse_against_the_database(db, tenant_ctx) -> None:
     tenant_id = tenant_ctx.tenant_id
+    await entitle_retail_core(db, tenant_id)
     customer, variant, _warehouse = await _seed_checkout(db, tenant_id)
     app = _build_app(store=SessionStore(db), tenant_id=tenant_id, session=db)
     key = f"order-{uuid.uuid4().hex}"

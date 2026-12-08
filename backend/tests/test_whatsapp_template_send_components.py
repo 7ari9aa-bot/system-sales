@@ -132,7 +132,10 @@ def test_button_shapes_match_what_meta_documents():
         ),
         ({"button_params": [{"index": 0, "type": "url"}]}, "variable text"),
         ({"button_params": [{"index": 0, "type": "url", "text": "x" * 2001}]}, "over 2000"),
-        ({"button_params": [{"index": 0, "type": "phone", "text": "1"}]}, "quick_reply or url"),
+        (
+            {"button_params": [{"index": 0, "type": "phone", "text": "1"}]},
+            "quick_reply, url or flow",
+        ),
     ],
 )
 def test_a_malformed_send_is_refused_with_the_field_named(vars_, needle):

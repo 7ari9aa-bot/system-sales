@@ -28,6 +28,18 @@ from app.modules.identity.deps import AuthedUser, TenantContext, get_tenant_ctx
 from app.modules.marketing.models import Attribution, Conversion
 from app.modules.marketing.service import MarketingService
 from app.modules.orders.models import Order
+from tests._entitle import entitle_core_shop
+
+
+@pytest.fixture(autouse=True)
+async def _growth_marketing(db, tenant_ctx):
+    """The two API cases hit real routers gated on the growth.marketing product.
+
+    Marketing is sold as its own application, and its manifest depends on
+    retail.core, so the tenant buys both — the same rows the gate reads.
+    """
+    await entitle_core_shop(db, tenant_ctx.tenant_id, "retail.core")
+    await entitle_core_shop(db, tenant_ctx.tenant_id, "growth.marketing")
 
 
 def test_conversion_routes_are_registered() -> None:

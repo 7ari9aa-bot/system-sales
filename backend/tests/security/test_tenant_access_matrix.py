@@ -64,6 +64,14 @@ _ALLOWED_PUBLIC_ROUTES: frozenset[str] = frozenset(
         # null. No database, no session, no tenant — the storefront uses it to pick a market
         # instead of showing a country picker. See platform/routers/telemetry.py.
         "GET /api/v1/public/geo",
+        # Public by design and proven so by its handler: POST /public/contact-leads is the
+        # contact-sales/support form intake — no auth, Turnstile-verified like the auth
+        # routes, and the anonymous write bucket in the rate-limit middleware caps one IP
+        # from filling the table. It writes only a contact_leads row (no tenant data is
+        # read or named) and returns only the new row id. See
+        # platform/routers/contact_intake.py. Covered by tests/test_contact_intake.py.
+        # The route predates this allow-list entry: it landed without bumping the list.
+        "POST /api/v1/public/contact-leads",
         "POST /api/v1/auth/register",
         "POST /api/v1/auth/login",
         "POST /api/v1/auth/refresh",

@@ -6,10 +6,11 @@ import logging
 import time
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Response
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 
 from app.core.db import bind_tenant
 from app.modules.ai.agents.sales_intelligence.agent import (
@@ -369,7 +370,43 @@ async def send_sales_chat_message(
     return out
 
 
-@router.post("/sales-chat/threads/{thread_id}/messages/stream", dependencies=_GATE)
+class SalesChatStreamDelta(BaseModel):
+    """The ``data:`` payload of a ``delta`` frame: one piece of the answer."""
+
+    text: str
+
+
+class SalesChatStreamError(BaseModel):
+    """The ``data:`` payload of an ``error`` frame: the turn failed, nothing stored."""
+
+    code: str
+    status: int
+    message: str
+    detail: str
+
+
+class SalesChatStreamFrame(BaseModel):
+    """One SSE frame of the sales-chat stream, as the client reads it.
+
+    The wire is ``event: <kind>`` + ``data: <json>`` (``text/event-stream``);
+    this model types the pair: ``event`` is the SSE event name and ``data`` is
+    that event's payload — a ``text`` fragment for ``delta``, the STORED
+    message (``SalesChatMessageOut``) for ``done``, the failure for ``error``.
+    Declared as the route's ``response_model`` so the stream is a typed
+    contract like its JSON sibling: FastAPI skips serialisation for a returned
+    ``StreamingResponse``, so this changes only the published schema, never
+    the frames on the wire.
+    """
+
+    event: Literal["delta", "done", "error"]
+    data: SalesChatStreamDelta | SalesChatMessageOut | SalesChatStreamError
+
+
+@router.post(
+    "/sales-chat/threads/{thread_id}/messages/stream",
+    response_model=SalesChatStreamFrame,
+    dependencies=_GATE,
+)
 async def stream_sales_chat_message(
     thread_id: uuid.UUID, body: SalesChatMessageSendRequest, ctx: AnalyticsAICtx
 ) -> StreamingResponse:

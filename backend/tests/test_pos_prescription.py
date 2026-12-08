@@ -21,6 +21,27 @@ from tests.test_pos_sale_http import _post
 
 pytestmark = pytest.mark.asyncio
 
+
+@pytest.fixture(autouse=True)
+async def _retail_core(db, tenant_ctx):
+    """The cases post to a real router, and the POS surface is gated on the
+    subscription (``retail.core``): without this the gate answers ``not_entitled``
+    and every HTTP case fails with 403 before the handler runs."""
+    from tests._pos_helpers import entitle_retail_core
+
+    await entitle_retail_core(db, tenant_ctx.tenant_id)
+
+
+@pytest.fixture(autouse=True)
+async def _record_only(db, tenant_ctx):
+    """This file sells with no payment at all: the shop records, never takes
+    money. D24, phase 6: ``pos.take_payments`` defaults to on now, so the tenant
+    has to opt into record-only explicitly — otherwise the scaffolding close
+    demands a drawer count and the sale demands a payment line. The prescription
+    under test is orthogonal to how the customer paid."""
+    await SettingsService(db, tenant_ctx.tenant_id).set("pos.take_payments", False)
+
+
 RX = {"number": "RX-4471", "name": "منى عبد الله"}
 
 

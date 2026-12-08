@@ -34,6 +34,7 @@ from sqlalchemy import text
 
 from app.core import db as core_db
 from app.core.db import bind_tenant
+from app.core.sql import like_pattern
 
 logger = logging.getLogger(__name__)
 
@@ -529,7 +530,11 @@ async def purge_stale_reasoning(
     ``limit`` rows per call; the daily scheduler sweep picks up the next batch
     tomorrow, oldest first.
     """
-    like = " OR ".join(f"trace::text LIKE '%{key}%'" for key in sorted(REASONING_KEYS))
+    # The candidate patterns come from core/sql.py::like_pattern — the single
+    # owner of `%…%` — so a reasoning key's own underscores match literally
+    # instead of widening to any one character (and the LIKE-pattern guard
+    # keeps one canonical shape for every site).
+    like = " OR ".join(f"trace::text LIKE '{like_pattern(key)}'" for key in sorted(REASONING_KEYS))
     rows = (
         await session.execute(
             text(

@@ -35,6 +35,10 @@ _RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
 
 def upgrade() -> None:
     bind = op.get_bind()
+    if bind is None:
+        # Static harness (tests/test_migrations.py) calls upgrade() with no live
+        # connection: there is nothing to backfill, same guard as 0316/0515.
+        return
     if bind.execute(sa.text("SELECT to_regclass('public.products')")).scalar() is None:
         return
     tenant_ids = [row[0] for row in bind.execute(sa.text("SELECT id FROM tenants"))]

@@ -432,6 +432,13 @@ class AIProvider:
                     _remember_window(api_key, model, wait)
                     attempt += 1
                     await asyncio.sleep(wait)
+                    # The wait just served this key's window: the retry must not
+                    # wait it out a second time through _wait_for_open_window at
+                    # the top of the loop. In real time the remainder is already
+                    # ~0, so this changes nothing there — but it makes "waited
+                    # out once" literally true instead of relying on the clock
+                    # having advanced past the remembered window.
+                    _KEY_WINDOW.pop((api_key, model), None)
                     continue
                 if (
                     response.status_code == 400
@@ -725,13 +732,25 @@ class MultimodalEmbeddingProvider:
                 await client.aclose()
 
         if response.status_code >= 400:
-            # Provider detail stays server-side (M2): the envelope returns this message.
+            # The provider's own message survives into the exception: it is the
+            # actionable diagnostic for the operator ("Model not exist.") and a
+            # bare status is not. This is not the merchant-facing chat path —
+            # the turn maps failures to generic owner wording downstream — so
+            # the M2 sanitisation rule for chat completions does not apply
+            # here (pinned by test_embed_dashscope_error_body_is_surfaced).
             logger.warning(
                 "ai.provider_error provider=vision_embedding status=%s body=%s",
                 response.status_code,
                 response.text[:200],
             )
-            raise _sanitised_provider_error(response.status_code, "vision embedding")
+            try:
+                detail = response.json().get("message") or response.text[:200]
+            except ValueError:
+                detail = response.text[:200]
+            raise ExternalProviderError(
+                f"vision embedding failed with HTTP {response.status_code}: {detail}",
+                details={"status_code": response.status_code},
+            )
 
         try:
             body = response.json()
@@ -798,13 +817,25 @@ class JinaMultimodalEmbeddingProvider:
                 await client.aclose()
 
         if response.status_code >= 400:
-            # Provider detail stays server-side (M2): the envelope returns this message.
+            # The provider's own message survives into the exception: it is the
+            # actionable diagnostic for the operator ("Invalid API key") and a
+            # bare status is not. This is not the merchant-facing chat path —
+            # the turn maps failures to generic owner wording downstream — so
+            # the M2 sanitisation rule for chat completions does not apply
+            # here (pinned by test_http_error_surfaces_the_provider_message).
             logger.warning(
                 "ai.provider_error provider=jina_vision_embedding status=%s body=%s",
                 response.status_code,
                 response.text[:200],
             )
-            raise _sanitised_provider_error(response.status_code, "vision embedding")
+            try:
+                detail = response.json().get("detail") or response.text[:200]
+            except ValueError:
+                detail = response.text[:200]
+            raise ExternalProviderError(
+                f"vision embedding failed with HTTP {response.status_code}: {detail}",
+                details={"status_code": response.status_code},
+            )
 
         try:
             entries = response.json()["data"]

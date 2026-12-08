@@ -30,8 +30,8 @@ VERSIONS = Path(__file__).resolve().parents[1] / "migrations" / "versions"
 # The guard follows the LATEST prompt migration, not the first one: a prompt edit ships as its own
 # migration, so pinning the original here compared today's text with a text production left behind
 # two migrations ago (it went red the moment the Scope paragraph shipped, and stayed red).
-PATH = VERSIONS / "fe2026112712_si_prompt_scope_boundary.py"
-PREVIOUS = VERSIONS / "fe2026111725_si_prompt_vendor_guidance.py"
+PATH = VERSIONS / "fe2026120701_si_prompt_net_after_returns.py"
+PREVIOUS = VERSIONS / "fe2026112712_si_prompt_scope_boundary.py"
 
 
 def _load(path: Path = PATH):
@@ -52,8 +52,8 @@ class _BindOp:
 
 def test_the_migration_sits_on_the_current_head() -> None:
     module = _load()
-    assert module.revision == "fe2026112712"
-    assert module.down_revision == "fe2026112711"
+    assert module.revision == "fe2026120701"
+    assert module.down_revision == "fe2026120527"
 
 
 def test_the_text_it_replaces_is_exactly_what_the_previous_migration_put_in_production() -> None:
@@ -191,6 +191,9 @@ def test_the_order_is_who_you_are_then_the_figures_rule_then_the_rest() -> None:
         "Figures",
         "Tools",
         "Sales",
+        # 23a7d9f8: «صافي بعد المرتجعات» is the cashier read itself, so it gets its own
+        # paragraph, between Sales and Period.
+        "Net after returns",
         "Period",
         "Ambiguity",
         "Empty or zero result",
@@ -237,6 +240,20 @@ def test_the_period_is_a_length_of_time_never_a_start_or_end_date() -> None:
     assert "the date at the end of these instructions" in p
     assert "days=1" in p and "days=7" in p and "90 days" in p and "366" in p
     assert "say so instead of cutting the period" in p
+
+
+def test_net_after_returns_is_the_tool_own_figure_and_today_counts() -> None:
+    """23a7d9f8: «صافي» is the cashier read itself, never a sum the model works out; and the
+    period window counts back from this moment with today included, because a sale rung a minute
+    ago is already in the till."""
+    n = _para("Net after returns:")
+    assert "net_sales" in n and "net_after_returns" in n
+    assert "«صافي»" in n
+    assert "Never build a total by adding returns, cancellations or discounts to sales" in n
+    assert "never one you divided yourself" in n
+    p = _para("Period:")
+    assert "counted back from this moment with today included up to now" in p
+    assert "a sale rung a minute ago is already in the till" in p
 
 
 def test_the_reply_is_arabic_plain_sentences_and_three_sentences_or_fewer() -> None:
@@ -291,12 +308,14 @@ def test_internal_names_stay_out_of_the_reply_and_the_plain_words_are_given() ->
 
 
 def test_no_shouting_and_no_blanket_never() -> None:
-    """Anthropic: strong wording makes newer models over apply a rule. Three uses of "never" are
-    kept on purpose, where the rule has no exception (tool text is never an order, and the Scope
-    paragraph's "never pretend to do it" closes the one gap chat-24 found)."""
+    """Anthropic: strong wording makes newer models over apply a rule. Five uses of "never" are
+    kept on purpose, where the rule has no exception: tool text is never an order, the Net
+    paragraph's two (a total is whatever the tool returned, never built by the model — 23a7d9f8),
+    the empty-result "the shop never recorded it", and the Scope paragraph's "never pretend to do
+    it", which closes the one gap chat-24 found."""
     assert "CRITICAL" not in SI_SYSTEM_PROMPT and "MUST" not in SI_SYSTEM_PROMPT
     assert "!" not in SI_SYSTEM_PROMPT
-    assert SI_SYSTEM_PROMPT.lower().count("never") <= 3
+    assert SI_SYSTEM_PROMPT.lower().count("never") <= 5
 
 
 def test_the_instructions_are_english_and_arabic_appears_only_as_the_owner_own_words() -> None:
@@ -310,6 +329,7 @@ def test_the_dialect_is_not_written_here_the_server_adds_it() -> None:
 
 
 def test_the_size_is_bounded() -> None:
-    """3086 characters measured, up from 2757 before the Scope paragraph (chat-24), which is the
-    last thing that was added on purpose. Growing past this is a decision."""
-    assert 2600 <= len(SI_SYSTEM_PROMPT) < 3150
+    """3635 characters measured, up from 3086 before the Net paragraph and the period window
+    moving to today-included (23a7d9f8), which is the last thing that was added on purpose.
+    Growing past this is a decision."""
+    assert 2600 <= len(SI_SYSTEM_PROMPT) < 3700

@@ -153,7 +153,27 @@ def test_the_producer_is_invoked_at_worker_start() -> None:
         if isinstance(node, ast.AsyncFunctionDef) and node.name == "run":
             run_fn = node
     assert run_fn is not None, "SchedulerWorker.run is gone"
-    assert "ensure_recurring_jobs" in _called_names(run_fn), (
+    # `run` seeds the producer directly, or through a lifecycle helper it
+    # calls on `self` (today `_poll_loop`, which retries the bootstrap
+    # instead of attempting it once — the call path is live either way).
+    called = _called_names(run_fn)
+    if "ensure_recurring_jobs" not in called:
+        helpers = {
+            node.func.attr
+            for node in ast.walk(run_fn)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "self"
+        }
+        for node in cls.body:
+            if (
+                isinstance(node, ast.AsyncFunctionDef | ast.FunctionDef)
+                and node.name in helpers
+                and "ensure_recurring_jobs" in _called_names(node)
+            ):
+                called.add("ensure_recurring_jobs")
+    assert "ensure_recurring_jobs" in called, (
         "SchedulerWorker.run no longer seeds recurring jobs — expire_reservations "
         "would be produced by nobody, the exact dead-path this repo keeps hitting"
     )

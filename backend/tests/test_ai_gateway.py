@@ -519,7 +519,11 @@ async def test_a_rate_limited_gateway_is_waited_out_not_turned_into_a_lost_answe
 async def test_a_long_rate_limit_reset_is_refused_instead_of_parking_the_owner(
     db, tenant_ctx, monkeypatch
 ):
-    """A 40-second reset would leave the owner watching a spinner for nothing: fail fast."""
+    """A 90-second reset would leave the owner watching a spinner for nothing: fail fast.
+
+    The cap is 60s by policy (the learned-window change raised it from 15s):
+    a reset inside the cap is waited out, a reset beyond it is refused.
+    """
     monkeypatch.setattr(ai_gateway, "get_settings", lambda: _StubSettings())
     calls: list[int] = []
 
@@ -528,7 +532,7 @@ async def test_a_long_rate_limit_reset_is_refused_instead_of_parking_the_owner(
         return httpx.Response(
             409,
             json={"error": {"message": "rate limited"}},
-            headers={"x-ratelimit-reset": "40"},
+            headers={"x-ratelimit-reset": "90"},
         )
 
     slept: list[float] = []

@@ -11,6 +11,7 @@ import pytest
 
 from app.modules.errors import ConflictError, PermissionDeniedError, ValidationError
 from app.modules.pos.service import PosService
+from tests._pos_helpers import sell
 from tests.test_pos_open_day_profile_access import _register_on_profile
 from tests.test_pos_returns import _sellable_variant
 from tests.test_pos_shift_ownership import _user
@@ -29,10 +30,14 @@ async def _open_restricted_day(db, tenant_ctx):
         actor_user_id=tenant_ctx.user.id,
     )
     variant = await _sellable_variant(db, tenant_ctx, price="100.00", stock=50)
-    sale = await PosService.record_sale(
+    # Record-only setup sale via the shared ``sell`` helper: it opts the tenant into
+    # record-only selling (``pos.take_payments`` defaults True since settings phase 6 /
+    # D24), so a payment-less sale is accepted. The sale is only setup — the tests are
+    # about the profile guard, the day lock and quantities, not about taking money.
+    sale = await sell(
         db,
         tenant_ctx.tenant_id,
-        register.id,
+        day.id,
         items=[{"variant_id": str(variant.id), "quantity": 2}],
         actor_user_id=tenant_ctx.user.id,
     )

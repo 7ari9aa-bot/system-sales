@@ -142,7 +142,9 @@ async def test_a_body_with_nothing_to_change_is_refused(db: AsyncSession, tenant
 async def test_a_sole_owner_cannot_ask_to_close_the_account(db: AsyncSession, tenant_ctx) -> None:
     """The shop would be left without an administrator, so the request is refused."""
     with pytest.raises(ValidationError) as refusal:
-        await AccountClosureService.open(db, tenant_ctx.user.id, mode="close", reason=None)
+        await AccountClosureService.open(
+            db, tenant_ctx.user.id, mode="close", reason=None, password="secret-password"
+        )
     assert tenant_ctx.tenant.name in str(refusal.value)
 
 
@@ -157,14 +159,16 @@ async def test_a_member_can_open_one_request_and_cancel_it(db: AsyncSession, ten
     await _demote_to_staff(db, tenant_ctx)
 
     opened = await AccountClosureService.open(
-        db, tenant_ctx.user.id, mode="delete", reason="  moving   on "
+        db, tenant_ctx.user.id, mode="delete", reason="  moving   on ", password="secret-password"
     )
     assert opened.status == "pending"
     assert opened.reason == "moving on"
 
     # a second submit is a conflict, not a second row
     with pytest.raises(ConflictError):
-        await AccountClosureService.open(db, tenant_ctx.user.id, mode="close", reason=None)
+        await AccountClosureService.open(
+            db, tenant_ctx.user.id, mode="close", reason=None, password="secret-password"
+        )
 
     cancelled = await AccountClosureService.cancel(db, tenant_ctx.user.id)
     assert cancelled.status == "cancelled"

@@ -9,9 +9,15 @@ from app.core.idempotency import IdempotencyMiddleware
 from app.core.middleware import RateLimitMiddleware
 from app.main import create_app
 from app.modules.identity.deps import get_db, get_tenant_ctx
-from tests._pos_helpers import ctx_for, till
+from tests._pos_helpers import ctx_for, entitle_retail_core, till
 
 pytestmark = pytest.mark.asyncio
+
+
+@pytest.fixture(autouse=True)
+async def _retail_core(db, tenant_ctx):
+    """Every case here hits a real router, and the router is gated on the subscription."""
+    await entitle_retail_core(db, tenant_ctx.tenant_id)
 
 
 def _app(ctx):

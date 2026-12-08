@@ -12,6 +12,7 @@ import pytest
 
 from app.modules.ai.agents.sales_intelligence import tools as si_tools
 from app.modules.ai.chat import progress as progress_module
+from app.modules.ai.chat import trace as trace_module
 from app.modules.ai.chat import turns
 from app.modules.ai.chat.progress import STEP_TEXT
 from app.modules.ai.gateway import AIGateway
@@ -21,24 +22,47 @@ from tests.test_si_agent import _seed
 
 QUESTION = "كام مبيعات الشهر ده؟"
 ANSWER = "المبيعات في الفترة دي صفر، ومفيش أوردرات مسجلة."
+# A question the deterministic router cannot route (a comparison returns
+# None), so no tool is prefetched and the model drives every tool call. The
+# shared QUESTION is routed to si_metric before the first model call, which
+# is why "no tool" tests that use it still show a sales step.
+UNROUTED_QUESTION = "قارن مبيعات الشهر ده بالشهر اللي فات"
 
 
 def _script(monkeypatch, *calls):
-    """The model asks for each tool in turn, then answers. Returns how many times it ran."""
-    results = [
-        ChatCompletionResult(
-            content=None,
-            tool_calls=[ToolCallRequest(id=f"c{i}", name=name, arguments=args)],
-            tokens_in=1,
-            tokens_out=1,
-            raw_model="m",
+    """The model asks for each tool in turn, then answers. Returns how many times it ran.
+
+    Each entry is one model turn: a single ``(name, args)`` tuple, or a list of
+    them when the model calls several tools in the same turn. Several tools in
+    one turn is the only way two tools both run: the runner's first turn is
+    the only tool turn — the next turn is the answer turn, and a tool call the
+    model emits there is discarded and the model is re-asked with the findings
+    flattened (runtime.py, ``final_step``). A script that puts the second tool
+    on the second turn therefore never runs it.
+    """
+    results = []
+    for i, call in enumerate(calls):
+        if isinstance(call, tuple):
+            tool_calls = [ToolCallRequest(id=f"c{i}", name=call[0], arguments=call[1])]
+        else:
+            tool_calls = [
+                ToolCallRequest(id=f"c{i}_{j}", name=name, arguments=args)
+                for j, (name, args) in enumerate(call)
+            ]
+        results.append(
+            ChatCompletionResult(
+                content=None,
+                tool_calls=tool_calls,
+                tokens_in=1,
+                tokens_out=1,
+                raw_model="m",
+            )
         )
-        for i, (name, args) in enumerate(calls)
-    ] + [
+    results.append(
         ChatCompletionResult(
             content=ANSWER, tool_calls=[], tokens_in=1, tokens_out=1, raw_model="m"
         )
-    ]
+    )
     seen = {"n": 0}
 
     async def fake(self, session, tenant_id, *, alias, messages, tools=None, **kwargs):
@@ -51,7 +75,21 @@ def _script(monkeypatch, *calls):
 
 @pytest.fixture
 def writer_on_the_test_session(db, monkeypatch):
-    """The writer opens its own session in production; here it is the test's, so rows are shared."""
+    """The writer opens its own session in production; here it is the test's, so rows are shared.
+
+    The patch is scoped to the progress module ONLY: ``progress`` reads its
+    sessionmaker off ``progress.core_db``, so replacing that one binding with
+    a facade leaves the real ``app.core.db`` module untouched. Patching the
+    module itself (as this fixture used to) also rerouted the chat turn's
+    background tasks — the title upgrade and memory extraction read
+    ``get_sessionmaker`` from ``app.core.db`` too — onto this test's single
+    connection, where they collided with the turn mid-query ("another
+    operation is in progress"), failed the teardown ROLLBACK, and left the
+    test's transaction open past the test: the next test's tenant setup then
+    hung on it. The background tasks are disabled separately below; this
+    fixture only ever owned the writer.
+    """
+    from types import SimpleNamespace
 
     class _Shared:
         """The test's session, except that a commit only flushes: committing it would close the
@@ -71,7 +109,16 @@ def writer_on_the_test_session(db, monkeypatch):
         async def __aexit__(self, *exc):
             return False
 
-    monkeypatch.setattr(progress_module.core_db, "get_sessionmaker", lambda: lambda: _Ctx())
+    monkeypatch.setattr(
+        progress_module, "core_db", SimpleNamespace(get_sessionmaker=lambda: lambda: _Ctx())
+    )
+    # The trace writer rides the same turn (``chat_trace.tracing`` wraps the
+    # run) and reads its sessionmaker off ``trace.core_db`` the same way. Give
+    # it the same facade: on the real engine its sessions are bound to another
+    # test's loop, and the cancelled operations surface as RuntimeWarnings.
+    # On this session its writes land in the test's transaction (and roll back
+    # with it) instead of touching the real engine.
+    monkeypatch.setattr(trace_module, "core_db", progress_module.core_db)
 
     async def _bind(*a, **k):
         return None
@@ -80,7 +127,19 @@ def writer_on_the_test_session(db, monkeypatch):
     return db
 
 
-async def _thread_with_question(db, tenant_ctx):
+@pytest.fixture(autouse=True)
+def _no_background_turn_work(monkeypatch):
+    """The title upgrade and memory extraction run after the reply is delivered,
+    on their own sessions, as fire-and-forget tasks. They cannot run
+    meaningfully on a test loop — the app's engine is bound to whichever loop
+    created it — and this file asserts on steps and answers, not titles or
+    memories. Letting them run here only ever produced teardown collisions
+    and unretrieved task exceptions."""
+    monkeypatch.setattr(turns, "_schedule_memory_extraction", lambda *a, **k: None)
+    monkeypatch.setattr(turns, "_schedule_title_upgrade", lambda *a, **k: None)
+
+
+async def _thread_with_question(db, tenant_ctx, question=QUESTION):
     agent = await _seed(db, tenant_ctx.tenant_id)
     # Tests enable the analytics agent explicitly rather than relying on the default,
     # so a change to analytics_agent.enabled's default never silently flips these tests.
@@ -104,7 +163,7 @@ async def _thread_with_question(db, tenant_ctx):
             sequence_no=1,
             role="user",
             status="completed",
-            content=QUESTION,
+            content=question,
         )
     )
     await db.flush()
@@ -167,11 +226,18 @@ async def test_the_step_is_on_the_row_while_the_tool_runs_and_the_answer_is_unch
 async def test_two_tools_show_two_steps_in_the_order_they_started(
     db, tenant_ctx, monkeypatch, writer_on_the_test_session
 ):
-    thread = await _thread_with_question(db, tenant_ctx)
+    # UNROUTED_QUESTION: the shared QUESTION is routed to si_metric before the
+    # first model call, which makes that first turn the answer turn — a model
+    # tool call there is discarded, so the second tool could never run. With
+    # no route the model drives both tools, and both calls ride ONE turn: the
+    # runner's first turn is the only tool turn.
+    thread = await _thread_with_question(db, tenant_ctx, UNROUTED_QUESTION)
     _script(
         monkeypatch,
-        ("si_metric", {"mode": "value", "metric_name": "orders_placed", "days": 30}),
-        ("si_shop", {"view": "stock"}),
+        [
+            ("si_metric", {"mode": "value", "metric_name": "orders_placed", "days": 30}),
+            ("si_shop", {"view": "stock"}),
+        ],
     )
     from app.modules.ai.tools import TOOLS
 
@@ -213,7 +279,11 @@ async def test_a_writer_that_cannot_write_never_changes_the_answer(
 async def test_a_question_with_no_tool_has_no_steps(
     db, tenant_ctx, monkeypatch, writer_on_the_test_session
 ):
-    thread = await _thread_with_question(db, tenant_ctx)
+    # UNROUTED_QUESTION: the shared QUESTION is routed to si_metric before the
+    # first model call, so the assistant really does read the sales — a step
+    # is correct there, and "no tool" is false. A comparison is unroutable,
+    # so genuinely nothing runs.
+    thread = await _thread_with_question(db, tenant_ctx, UNROUTED_QUESTION)
     _script(monkeypatch)  # the model answers straight away
     answer = await turns.run_chat_turn(db, _ctx(tenant_ctx), thread)
     assert answer.status == "completed"
