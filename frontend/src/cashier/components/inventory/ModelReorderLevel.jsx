@@ -35,7 +35,7 @@ export default function ModelReorderLevel({ productId, sizes = 0, access: inject
       {
         onSuccess: (r) => {
           const count = Number(r?.variants) || sizes;
-          toast.success(`تم ضبط حد الطلب ${level} على ${count} مقاس`);
+          toast.success(`تم ضبط حد الطلب ${level} على ${count} تركيبة`);
           setText("");
         },
         onError: (error) => toast.error(levelErrorMessage(error)),

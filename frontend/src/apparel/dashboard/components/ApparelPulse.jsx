@@ -13,6 +13,8 @@ export default function ApparelPulse() {
   const usage = useUsageSummary();
 
   const netSales = live?.netSales ?? null;
+  const grossSales = live?.grossRevenue ?? null;
+  const refunded = live?.refundedAmount ?? null;
   const orders = live?.orders ?? null;
   const customers = live?.customers ?? null;
   const aiOrders = live?.aiOrders ?? null;
@@ -59,7 +61,13 @@ export default function ApparelPulse() {
       <KpiCard
         label={isRtl ? "صافي مبيعات الملابس" : "Apparel Net Sales"}
         value={netSales == null ? "—" : formatCurrency(netSales)}
-        sub={orders == null ? undefined : (isRtl ? `${orders} طلب بيع` : `${orders} sale orders`)}
+        sub={
+          refunded > 0 && grossSales != null
+            ? (isRtl
+                ? `قبل المرتجعات ${formatCurrency(grossSales)} · مرتجعات ${formatCurrency(refunded)}`
+                : `Gross ${formatCurrency(grossSales)} · refunded ${formatCurrency(refunded)}`)
+            : orders == null ? undefined : (isRtl ? `${orders} فاتورة بيع مسجلة` : `${orders} recorded sale invoices`)
+        }
         delta={live.netSalesDelta}
         to="/cashier/pos"
         accent={{ icon: <DollarSign />, bg: "bg-blue-500/10", color: "text-blue-600 dark:text-blue-400" }}
@@ -67,9 +75,9 @@ export default function ApparelPulse() {
 
       {/* Garments & Variant Orders */}
       <KpiCard
-        label={isRtl ? "مبيعات القطع والموديلات" : "Garments & Orders"}
+        label={isRtl ? "فواتير البيع المسجلة" : "Recorded Sale Invoices"}
         value={orders == null ? "—" : formatCount(orders)}
-        sub={isRtl ? "كاشير ومبيعات أونلاين" : "POS & Online Orders"}
+        sub={isRtl ? "عدد الفواتير قبل خصم المرتجعات — كاشير وأونلاين" : "Invoice count before returns — POS & online"}
         delta={live.ordersDelta}
         to="/cashier/sales"
         accent={{ icon: <Shirt />, bg: "bg-violet-500/10", color: "text-violet-600 dark:text-violet-400" }}

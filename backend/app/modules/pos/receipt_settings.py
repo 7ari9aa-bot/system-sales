@@ -76,14 +76,29 @@ async def receipt_settings(
         resolved = await svc.resolve_many(list(_KEYS), scope="register", scope_id=register_id)
     v = {key: r.value for key, r in resolved.items()}
 
+    city = _text(v["business.address.city"])
+    if not city:
+        # Shops created before the canonical key was seeded carry the city
+        # only under the legacy ``business.city`` answer key.
+        from sqlalchemy import text as sa_text
+
+        row = (
+            await session.execute(
+                sa_text(
+                    "SELECT value FROM tenant_settings "
+                    "WHERE tenant_id = :tid AND key = 'business.city' "
+                    "AND scope = 'tenant' LIMIT 1"
+                ),
+                {"tid": str(tenant_id)},
+            )
+        ).scalar_one_or_none()
+        if isinstance(row, dict):
+            city = _text(row.get("v"))
     name = _text(v["business.trade_name"]) or _text(v["business.legal_name"])
     paper = v["print.paper_width"] if v["print.paper_width"] in _PAPER_MM else "80mm"
     return {
         "shop_name": name or None,
-        "address": ", ".join(
-            p for p in (_text(v["business.address.line1"]), _text(v["business.address.city"])) if p
-        )
-        or None,
+        "address": ", ".join(p for p in (_text(v["business.address.line1"]), city) if p) or None,
         "phone": _text(v["business.phone"]) or None,
         "tax_id": _text(v["business.tax_id"]) or None,
         # The rest of the shop's legal identity: a tax invoice needs the commercial register,

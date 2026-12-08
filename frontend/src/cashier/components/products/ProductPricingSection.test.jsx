@@ -24,6 +24,6 @@ describe("ProductPricingSection with total quantity (عدد القطع)", () => 
         onDistributeQuantity={() => {}}
       />
     );
-    expect(html).toContain("توزيع الـ 100 قطعة بالتساوي على 4 مقاسات وتركيبات");
+    expect(html).toContain("توزيع الـ 100 قطعة بالتساوي على 4 تركيبة");
   });
 });

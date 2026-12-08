@@ -36,8 +36,11 @@ export function receiptFromApi(data, { cashier = "", customerName = "", names = 
       // map only carries the bare product name, so it must not override the full title.
       name: l.title ?? names[l.variant_id] ?? l.sku ?? "—",
       code: l.sku,
-      size: "",
-      color: "",
+      // The combination the customer took home: the server line carries it,
+      // and discarding it printed a receipt with no colour/size (finding 7).
+      size: l.size ?? "",
+      color: l.color ?? "",
+      extra: l.extra ?? {},
       qty: l.quantity,
       price,
       discount: itemDiscount,
@@ -59,7 +62,10 @@ export function receiptFromApi(data, { cashier = "", customerName = "", names = 
     orderNumber: order.number,
     date: receipt.issued_at,
     cashier,
-    customerName: customerName.trim() || "عميل نقدي",
+    // The server record names the buyer; the screen's label is only a
+    // fallback for a sale just rung up. Without this a named sale read as
+    // «عميل نقدي» in the log and on the return (finding 6).
+    customerName: customerName.trim() || String(order.customer_name ?? "").trim() || "عميل نقدي",
     customerPhone: "—",
     items,
     pieces: items.reduce((s, i) => s + i.qty, 0),
@@ -68,6 +74,14 @@ export function receiptFromApi(data, { cashier = "", customerName = "", names = 
     invoiceDiscount,
     discount: allDiscount,
     total: num(order.grand_total),
+    // Tax the server froze on the order: tax_total was ADDED on top of the
+    // total, tax_included is already inside it. Different receipt lines.
+    taxTotal: num(order.tax_total),
+    taxIncluded: num(order.tax_included),
+    // What came back against this sale, from the return lines themselves,
+    // so gross vs net is read, never guessed (finding 10).
+    returnedTotal: num(order.returned_total),
+    netTotal: +(num(order.grand_total) - num(order.returned_total)).toFixed(2),
     paid: +(tenderedCash + nonCash).toFixed(2),
     change,
     payments,

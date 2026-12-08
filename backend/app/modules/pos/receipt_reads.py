@@ -217,6 +217,23 @@ class PosReceiptReads:
                 "number": order.number if order else None,
                 "grand_total": str(order.grand_total) if order else None,
                 "discount_total": str(order.discount_total) if order else None,
+                # The tax frozen on the order, so the receipt can print its
+                # tax line (finding 7): tax_total was added on top of the
+                # grand total, tax_included is already inside it.
+                "tax_total": str(order.tax_total) if order else None,
+                "tax_included": str(order.tax_included) if order else None,
+                # What came back against this sale, from the return lines:
+                # the log shows gross / returns / net apart (finding 10).
+                "returned_total": str(
+                    (
+                        await session.execute(
+                            select(func.coalesce(func.sum(PosReturnLine.refund_total), 0)).where(
+                                PosReturnLine.tenant_id == tenant_id,
+                                PosReturnLine.order_id == receipt.order_id,
+                            )
+                        )
+                    ).scalar_one()
+                ),
                 "currency": order.currency if order else None,
                 "note": (order.extra or {}).get("note") if order else None,
                 "fully_returned": fully_returned if receipt.kind == "sale" else None,

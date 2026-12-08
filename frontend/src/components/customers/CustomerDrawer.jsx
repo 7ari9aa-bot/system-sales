@@ -231,7 +231,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end animate-in fade-in-50 duration-200" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex justify-end" onClick={onClose}>
       <div className="absolute inset-0 bg-black/50 backdrop-blur-xs" />
       <section
         role="dialog"
@@ -313,11 +313,11 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
             Gross / returns / net (B12): the net alone hid a fully returned sale ("spent EGP 0"
             with a 450 purchase and a 450 return nowhere), so the strip names the gross
             purchase, what came back, and the net that stayed. */}
-        <div className="grid grid-cols-4 gap-3 px-6 py-3.5 bg-surface/40 border-b border-border text-center shrink-0" aria-busy={loading}>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-6 py-3.5 bg-surface/40 border-b border-border text-center shrink-0" aria-busy={loading}>
           <div className="p-2 rounded-xl bg-card border border-border/80">
             <div className="text-[11px] text-muted-foreground">{isAr ? "إجمالي المشتريات" : "Gross Purchases"}</div>
             <div className="font-display text-[15px] font-bold text-foreground tabular-nums mt-0.5">
-              {loading ? <span aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"}>جارٍ التحميل…</span> : formatCurrency(gross)}
+              {loading ? <span role="status" aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"} className="mx-auto block h-4 w-14 animate-pulse rounded bg-surface"><span className="sr-only">جارٍ التحميل…</span></span> : formatCurrency(gross)}
             </div>
             {!loading && refunded > 0 && (
               <div className="text-[11px] text-muted-foreground tabular-nums mt-0.5">
@@ -328,7 +328,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
           <div className="p-2 rounded-xl bg-card border border-border/80">
             <div className="text-[11px] text-muted-foreground">{isAr ? "صافي الإنفاق" : "Net Spent"}</div>
             <div className="font-display text-[15px] font-bold text-foreground tabular-nums mt-0.5">
-              {loading ? <span aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"}>جارٍ التحميل…</span> : formatCurrency(ltv)}
+              {loading ? <span role="status" aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"} className="mx-auto block h-4 w-14 animate-pulse rounded bg-surface"><span className="sr-only">جارٍ التحميل…</span></span> : formatCurrency(ltv)}
             </div>
             {!loading && refunded > 0 && (
               <div className="text-[11px] text-muted-foreground mt-0.5">
@@ -342,13 +342,13 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
               {/* While the 360 record is still loading the order list is empty but the
                   lifetime value already came from the list row: printing 0 here next to
                   real spending is the "spent with 0 orders" contradiction. */}
-              {loading ? <span aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"}>جارٍ التحميل…</span> : ordersCount}
+              {loading ? <span role="status" aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"} className="mx-auto block h-4 w-14 animate-pulse rounded bg-surface"><span className="sr-only">جارٍ التحميل…</span></span> : ordersCount}
             </div>
           </div>
           <div className="p-2 rounded-xl bg-card border border-border/80">
             <div className="text-[11px] text-muted-foreground">{isAr ? "متوسط الطلب" : "Avg Order"}</div>
             <div className="font-display text-[15px] font-bold text-foreground tabular-nums mt-0.5">
-              {loading ? <span aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"}>جارٍ التحميل…</span> : formatCurrency(aov)}
+              {loading ? <span role="status" aria-label={isAr ? "جارٍ تحميل بيانات العميل" : "Loading customer record"} className="mx-auto block h-4 w-14 animate-pulse rounded bg-surface"><span className="sr-only">جارٍ التحميل…</span></span> : formatCurrency(aov)}
             </div>
           </div>
         </div>

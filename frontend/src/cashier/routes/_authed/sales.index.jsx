@@ -144,15 +144,34 @@ export default function SalesLogPage() {
         ]
       : []),
     {
+      key: "customer",
+      header: "العميل",
+      render: (inv) => <span className="text-[12px] text-[#7a6f61]">{inv.customerName || "عميل نقدي"}</span>,
+    },
+    {
       key: "pieces",
-      header: <span title="عدد القطع = مجموع وحدات كل الأصناف داخل الفاتورة">عدد القطع</span>,
+      header: <span title="عدد القطع = مجموع وحدات كل الأصناف داخل الفاتورة، والصافي بعد المرتجعات">عدد القطع</span>,
       align: "center",
-      render: (inv) => <span className="num">{fmtInt(inv.pieces)}</span>,
+      render: (inv) => (
+        <span className="num">
+          {fmtInt(inv.pieces)}
+          {inv.returnedTotal > 0 && <span className="block text-[11px] text-[#7a6f61]">صافي {fmtInt(inv.piecesNet ?? inv.pieces)}</span>}
+        </span>
+      ),
     },
     {
       key: "total",
-      header: "إجمالي الفاتورة",
-      render: (inv) => <span className="num font-bold">{fmtMoney(inv.total)}</span>,
+      header: "إجمالي الفاتورة (قبل المرتجعات)",
+      render: (inv) => (
+        <span className="num font-bold">
+          {fmtMoney(inv.total)}
+          {inv.returnedTotal > 0 && (
+            <span className="block text-[11px] font-semibold text-[#7a6f61]">
+              مرتجع {fmtMoney(inv.returnedTotal)} · صافي {fmtMoney(inv.netTotal ?? inv.total)}
+            </span>
+          )}
+        </span>
+      ),
     },
     {
       key: "status",
@@ -226,8 +245,10 @@ export default function SalesLogPage() {
         <div className="flex flex-wrap gap-2.5">
           {[
             { label: "عدد الفواتير", value: `${fmtInt(rows.length)} فاتورة` },
-            { label: "إجمالي المبيعات (بعد الخصم)", value: fmtMoney(totals.total) },
-            { label: "عدد القطع المباعة", value: fmtInt(totals.pieces) },
+            { label: "إجمالي المبيعات قبل المرتجعات (بعد الخصم)", value: fmtMoney(totals.total) },
+            { label: "المرتجعات", value: fmtMoney(totals.returned) },
+            { label: "صافي المبيعات بعد المرتجعات", value: fmtMoney(totals.net) },
+            { label: "عدد القطع (صافي بعد المرتجعات)", value: fmtInt(totals.piecesNet) },
           ].map((chip) => (
             <div
               key={chip.label}
@@ -255,8 +276,12 @@ export default function SalesLogPage() {
               [
                 { header: "رقم الفاتورة", key: "number" },
                 { header: "التاريخ", key: "date" },
+                { header: "العميل", key: "customerName" },
                 { header: "عدد القطع", key: "pieces" },
-                { header: "الإجمالي", key: "total" },
+                { header: "عدد القطع صافي", key: "piecesNet" },
+                { header: "الإجمالي قبل المرتجعات", key: "total" },
+                { header: "المرتجعات", key: "returnedTotal" },
+                { header: "الصافي بعد المرتجعات", key: "netTotal" },
                 { header: "الحالة", value: (inv) => INVOICE_STATUS[inv.status]?.label ?? inv.status },
               ],
               rows,

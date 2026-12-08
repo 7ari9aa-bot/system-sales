@@ -82,7 +82,7 @@ function PosScreen({ user, session }) {
   const [scanError, setScanError] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
-  const [pickedCustomer, setPickedCustomer] = useState(null); // a REAL customer; the typed name above is only a label
+  const [pickedCustomer, setPickedCustomer] = useState(null); // a picked customer; a typed name alone also books the sale to that customer (server find-or-create by name, finding 6)
   const profile = useShiftProfile(session.profile_id);
   const requireCustomer = Boolean(profile.data?.require_customer);
   const customerSearch = useCustomerSearch(pickedCustomer ? "" : customerName);
@@ -417,6 +417,9 @@ function PosScreen({ user, session }) {
 
       setDialog("receipt");
       toast.success(`تم إتمام البيع ${r.number} بمبلغ ${r.total.toFixed(2)} ج.م`);
+      if (r.customerNotice === "name_duplicate_created") {
+        toast.warning("تم البيع وتسجيل العميل بالاسم، لكن فيه أكثر من عميل بنفس الاسم — اختار العميل من القائمة المرة الجاية عشان الفاتورة تروح لملفه.", { duration: 9000 });
+      }
       if (r.customerNotice === "phone_not_recorded") {
         // Sold, but the number could not be attached: the customer will not find this invoice from a chat.
         toast.warning("تم البيع، لكن رقم التليفون غير صحيح فلم يُسجَّل على الفاتورة. راجع الرقم مع العميل.", { duration: 9000 });

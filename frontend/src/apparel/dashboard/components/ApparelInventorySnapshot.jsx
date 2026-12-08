@@ -64,7 +64,7 @@ export default function ApparelInventorySnapshot() {
           >
             <div className="flex items-center gap-2.5 text-[12.5px] text-warning">
               <AlertTriangle className="h-4 w-4 text-warning" />
-              <span>{isRtl ? "مقاسات قاربت على النفاد" : "Low Stock Sizes"}</span>
+              <span>{isRtl ? "تركيبات قاربت على النفاد" : "Low Stock Combinations"}</span>
             </div>
             <span
               className="font-display text-[17px] font-semibold tabular-nums text-warning"
@@ -81,7 +81,7 @@ export default function ApparelInventorySnapshot() {
           >
             <div className="flex items-center gap-2.5 text-[12.5px] text-destructive">
               <PackageX className="h-4 w-4 text-destructive" />
-              <span>{isRtl ? "مقاسات نفدت من الفروع" : "Out of Stock Sizes"}</span>
+              <span>{isRtl ? "تركيبات نفدت من الفروع" : "Out of Stock Combinations"}</span>
             </div>
             <span
               className="font-display text-[17px] font-semibold tabular-nums text-destructive"

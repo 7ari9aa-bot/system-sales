@@ -66,6 +66,8 @@ export function buildReceiptEscPos({
   tax,
   discount,
   footerNote = "Thank you for your visit!",
+  headerLines = [],
+  footerLines = [],
   cut = true,
   width = 42,
 } = {}) {
@@ -79,6 +81,9 @@ export function buildReceiptEscPos({
   parts.push(COMMANDS.NORMAL_SIZE);
   parts.push(COMMANDS.BOLD_OFF);
 
+  for (const line of headerLines) {
+    if (line) parts.push(encodeText(`${line}\n`));
+  }
   if (receiptNumber) {
     parts.push(encodeText(`Receipt #: ${receiptNumber}\n`));
   }
@@ -117,6 +122,9 @@ export function buildReceiptEscPos({
   parts.push(COMMANDS.ALIGN_CENTER);
   if (footerNote) {
     parts.push(encodeText(`${footerNote}\n`));
+  }
+  for (const line of footerLines) {
+    if (line) parts.push(encodeText(`${line}\n`));
   }
   parts.push(encodeText("\n\n\n")); // Feed paper
 

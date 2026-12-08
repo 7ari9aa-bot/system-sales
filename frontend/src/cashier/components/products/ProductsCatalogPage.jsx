@@ -318,7 +318,7 @@ export default function ProductsCatalogPage() {
                       </div>
                       <span className="inline-flex items-center gap-1 rounded-md border border-[#eee9e2] bg-[#faf9f7] px-2 py-0.5 text-[11px] font-semibold text-[#6b6358]">
                         <Layers className="h-3 w-3 text-[#a9a29a]" />
-                        {fmtInt(row.variantCount)} {row.variantCount === 1 ? "تركيبة" : "تركيبات"}
+                        {fmtInt(row.variantCount)} {row.variantCount === 1 ? "تركيبة" : "تركيبات"} · {fmtInt(row.stockPieces ?? 0)} قطعة
                       </span>
                     </div>
                   </div>
@@ -369,6 +369,7 @@ export default function ProductsCatalogPage() {
                     <th className={TH}>الماركة</th>
                     <th className={TH}>الموسم / الخامة</th>
                     <th className={TH}>التركيبات</th>
+                    <th className={TH}>الرصيد (قطعة)</th>
                     <th className={TH}>السعر</th>
                     <th className={TH}>الحالة</th>
                     <th className={TH}>إجراءات</th>
@@ -394,6 +395,7 @@ export default function ProductsCatalogPage() {
                       <td className={TD}>{brandName.get(row.brandId) ?? "—"}</td>
                       <td className={TD}>{[row.season, row.material].filter(Boolean).join(" / ") || "—"}</td>
                       <td className={`${TD} num`}>{fmtInt(row.variantCount)}</td>
+                      <td className={`${TD} num`}>{fmtInt(row.stockPieces ?? 0)}</td>
                       <td className={`${TD} num`}>{priceRangeLabel(row, (n) => fmtNumber(n, Number.isInteger(n) ? 0 : 2))}</td>
                       <td className={TD}>
                         <span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-semibold ${(PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).tone}`}>

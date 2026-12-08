@@ -644,6 +644,10 @@ class AuthService:
         # sees them, and a later app starts from its own answers.
         for key, value in (
             ("business.city", city),
+            # The canonical address key the receipt/settings read: seeding
+            # only business.city left the shop's city off every receipt
+            # (UX pass part 2, finding 7).
+            ("business.address.city", city),
             ("business.tables", tables),
             ("business.service_model", service_model),
             ("business.licence_number", licence_number),

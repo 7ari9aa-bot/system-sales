@@ -35,9 +35,11 @@ describe("rowFromDetail", () => {
     expect(rowFromDetail(detail(), { cashier: "منى" }).receipt.cashier).toBe("منى");
     expect(rowFromDetail(detail()).receipt.cashier).toBe("");
   });
-  it("never invents a customer", () => {
-    const r = rowFromDetail(detail());
-    expect(r).not.toHaveProperty("customerName");
+  it("names the customer from the server record, never invented (finding 6)", () => {
+    expect(rowFromDetail(detail()).customerName).toBe("عميل نقدي");
+    const named = detail();
+    named.order = { ...named.order, customer_name: "عميل اختبار UX" };
+    expect(rowFromDetail(named).customerName).toBe("عميل اختبار UX");
   });
 });
 
@@ -66,6 +68,6 @@ describe("filterRows / totalsOf", () => {
     expect(filterRows(rows, { term: "جينز" })).toHaveLength(2);
     expect(filterRows(rows, { term: "zzz" })).toHaveLength(0);
   });
-  it("totals add exactly", () => expect(totalsOf(rows)).toEqual({ total: 1180, pieces: 6 }));
-  it("empty list totals zero", () => expect(totalsOf([])).toEqual({ total: 0, pieces: 0 }));
+  it("totals add exactly", () => expect(totalsOf(rows)).toEqual({ total: 1180, returned: 0, net: 1180, pieces: 6, piecesNet: 6 }));
+  it("empty list totals zero", () => expect(totalsOf([])).toEqual({ total: 0, returned: 0, net: 0, pieces: 0, piecesNet: 0 }));
 });

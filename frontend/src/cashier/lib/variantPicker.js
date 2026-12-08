@@ -59,7 +59,8 @@ export function modelsFromCatalog(catalog, term = "") {
       return {
         ...model,
         colours: [...new Set(model.variants.map((v) => String(v.color ?? "").trim()))],
-        sizeCount: model.variants.length,
+        // Distinct SIZES: 2 sizes x 2 colours is «2 مقاس», not 4 (finding 9).
+        sizeCount: new Set(model.variants.map((v) => String(v.size ?? "").trim())).size,
         inStock: stock.filter((n) => n > 0).length,
         priceFrom: prices.length ? Math.min(...prices) : 0,
       };

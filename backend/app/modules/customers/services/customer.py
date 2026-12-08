@@ -511,6 +511,64 @@ class CustomerService:
         return found, None
 
     @staticmethod
+    async def find_or_create_by_name(
+        session: AsyncSession,
+        tenant_id: UUID,
+        *,
+        name: str | None,
+        source: str = "pos",
+    ) -> tuple[Customer | None, str | None]:
+        """The customer a till should book a sale to from a typed NAME alone.
+
+        UX pass part 2, finding 6: the cashier typed «عميل اختبار UX», sold,
+        and the invoice landed on the shared walk-in — the name was a label
+        the server discarded, so the return and the sales log showed
+        «زبون نقدي» with no trace to the person. A name the cashier bothered
+        to type is a booking instruction, the way Shopify POS / Square treat
+        it: it creates (or reuses) that customer.
+
+        Duplicate handling is explicit, never a silent merge:
+        - exactly one live customer carries the name (trimmed, case-folded):
+          that customer — the regular the cashier meant, search pick or not;
+        - none: a new name-only customer, source recorded;
+        - several: names are not identities, so picking one at random would
+          book the sale to a stranger. A new customer is created and the
+          caller is told (``name_duplicate_created``) so the cashier learns
+          to pick from the list next time;
+        - that one customer is blocked: ``(None, "customer_unavailable")``,
+          mirroring the phone path — the till is not told why.
+        """
+        label = (name or "").strip()
+        if not label:
+            return None, None
+        matches = (
+            (
+                await session.execute(
+                    select(Customer)
+                    .where(
+                        Customer.tenant_id == tenant_id,
+                        func.lower(func.trim(Customer.name)) == label.lower(),
+                        Customer.deleted_at.is_(None),
+                        Customer.merged_into_customer_id.is_(None),
+                    )
+                    .order_by(Customer.created_at)
+                    .limit(2)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        if len(matches) == 1:
+            found = matches[0]
+            if found.is_blocked:
+                return None, "customer_unavailable"
+            return found, None
+        created = await CustomerService.create_from_import(
+            session, tenant_id, name=label, source=source
+        )
+        return created, ("name_duplicate_created" if matches else None)
+
+    @staticmethod
     async def create_customer(
         session: AsyncSession,
         tenant_id: UUID,
