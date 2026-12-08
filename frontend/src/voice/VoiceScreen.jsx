@@ -9,6 +9,7 @@ import { ChevronDown } from "lucide-react";
 
 import { useOptionalLang, useOptionalT } from "@/lib/i18n";
 import VoiceStage from "./agent/VoiceStage";
+import VisualDecks from "./visual/VisualDecks";
 import { prefersReducedMotion } from "./orb/VoiceOrb";
 import { SCENE_PALETTE } from "./orb/palette";
 
@@ -127,6 +128,10 @@ export default function VoiceScreen({
   // the call ends 30s later. The prompt states the deadline outright.
   inactivePrompt = false,
   onStillHere = () => {},
+  // Visual assistant: focus changes go up to the provider (and on to the
+  // call handle); a server focus request comes back down the same path.
+  onVisualFocus = null,
+  visualFocusRequest = null,
 }) {
   const layerRef = React.useRef(null);
   const dialogRef = React.useRef(null);
@@ -142,7 +147,10 @@ export default function VoiceScreen({
     ...labels,
   };
   const view = screenView({ state, message, labels: text });
-  const lines = transcriptView(transcript);
+  const [deckOpen, setDeckOpen] = React.useState(false);
+  // Cards float over the scene; the transcript gives them room instead of
+  // sliding underneath the glass.
+  const lines = transcriptView(transcript, deckOpen ? 2 : TRANSCRIPT_LINES);
   // الشاشة كانت rtl مثبتة حتى مع واجهة إنجليزية.
   const direction = useOptionalLang() === "ar" ? "rtl" : "ltr";
 
@@ -168,7 +176,9 @@ export default function VoiceScreen({
     const previous = typeof document !== "undefined" ? document.activeElement : null;
     const root = dialogRef.current;
     const focusables = () =>
-      Array.from(root?.querySelectorAll("button:not([disabled])") ?? []);
+      Array.from(
+        root?.querySelectorAll("button:not([disabled]), input:not([disabled])") ?? [],
+      );
     focusables()[0]?.focus?.();
     const onKey = (event) => {
       if (event.key === "Escape") {
@@ -250,6 +260,7 @@ export default function VoiceScreen({
       <VoiceStage
         state={state}
         meter={meter}
+        compact={deckOpen}
         className="absolute inset-0"
         onTap={onGesture ?? undefined}
       />
@@ -260,9 +271,20 @@ export default function VoiceScreen({
         className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/15 via-transparent to-black/35"
       />
 
+      {/* Visual assistant rail + floating cards: only while the call is
+          live — never over a failed/opening screen. */}
+      <VisualDecks
+        visible={state === "live"}
+        onVisualFocus={onVisualFocus}
+        visualFocusRequest={visualFocusRequest}
+        onOpenChange={setDeckOpen}
+      />
+
       <div
         ref={layerRef}
-        className="voice-layer relative flex h-full w-full flex-col items-center justify-end gap-7 px-6 pb-8 pt-16"
+        className={`voice-layer relative flex h-full w-full flex-col items-center justify-end gap-7 px-6 pb-8 ${
+          deckOpen ? "pt-[64dvh]" : "pt-16"
+        }`}
       >
         {lines.length ? (
           <ul

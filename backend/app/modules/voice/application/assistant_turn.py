@@ -33,6 +33,7 @@ async def run_voice_turn(
     session_id,
     text: str,
     idempotency_key: str | None = None,
+    visual_ref=None,
 ) -> AssistantTurnResult:
     """Answer one spoken turn on the thread its voice session belongs to.
 
@@ -75,6 +76,19 @@ async def run_voice_turn(
                 message=reply,
             )
 
+    # The card on the owner's screen, resolved fresh under this caller's
+    # permissions. A card from another shop, or a deck this caller may not
+    # read, resolves to None and the turn runs exactly as before.
+    visual_context = None
+    if visual_ref is not None:
+        from app.modules.voice.application.visual_context import resolve_visual_context
+
+        visual_context = await resolve_visual_context(
+            session,
+            tenant_id=ctx.tenant_id,
+            ref=visual_ref,
+            permission_codes=getattr(ctx, "permission_codes", None),
+        )
     result = await AssistantTurnService().run(
         session,
         ctx,
@@ -84,6 +98,7 @@ async def run_voice_turn(
             thread_id=thread.id,
             modality=LIVE_VOICE,
             voice_session_id=session_id,
+            visual_context=visual_context,
         ),
     )
     # The call's own record of the turn. A failure here must not lose the answer the caller is

@@ -101,6 +101,7 @@ class LiveCallLoop:
         audio_sink: Callable[[bytes], None],
         transcript_provider: Callable[[], str] | None = None,
         on_partial_transcript: Callable[[str, str], Awaitable[None]] | None = None,
+        on_visual_context: Callable[[object], None] | None = None,
     ) -> None:
         self._provider = provider
         self._delegations = delegations
@@ -111,6 +112,11 @@ class LiveCallLoop:
         # display-only — they never reach transcript_sync, which stays the ONLY
         # writer of final turns. A slow or failing callback must never stall audio.
         self._on_partial_transcript = on_partial_transcript
+        # The card on the owner's screen (visual assistant): a reference only,
+        # resolved into facts at turn time. The callback hands it to the turn
+        # runner, which is built before this loop exists.
+        self._on_visual_context = on_visual_context
+        self._visual_context = None
         self._voice_session_id: str | None = None
         self._provider_session: str | None = None
         self._closed = False
@@ -138,6 +144,16 @@ class LiveCallLoop:
     @property
     def closed(self) -> bool:
         return self._closed
+
+    def set_visual_context(self, ref) -> None:
+        """The owner focused (or cleared) a card on the call screen."""
+        self._visual_context = ref
+        if self._on_visual_context is not None:
+            self._on_visual_context(ref)
+
+    @property
+    def visual_context(self):
+        return self._visual_context
 
     async def start(self, *, voice_session_id, config: dict[str, Any]) -> str:
         """Open the model session. Returns the provider's session id."""

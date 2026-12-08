@@ -44,6 +44,9 @@ export function createCallController({
   // كل محاولة مكالمة ليها رقم. الرسائل اللي بترجع من محاولة قديمة بتتجاهل، والخطأ
   // بيتصفّر مع كل محاولة جديدة: رسالة فشل واحدة مكانتش تفضل معروضة على مكالمة شغالة.
   let attempt = 0;
+  // Visual focus set before the handle exists (or between attempts) is
+  // kept and flushed the moment a live handle lands.
+  let pendingVisualContext = null;
 
   const endSessionOnce = (reason) => {
     if (!liveSessionId || sessionClosed) return;
@@ -69,6 +72,7 @@ export function createCallController({
     if (handle) {
       handle.stop();
       handle = null;
+      pendingVisualContext = null;
       endSessionOnce("caller_hangup");
       publish(false);
       onEnd();
@@ -94,6 +98,7 @@ export function createCallController({
       }
       if (ENDED.has(state)) {
         handle = null;
+        pendingVisualContext = null;
         // سبب القفل بيقول للسيرفر إيه اللي حصل بالظبط: المتصل قفل (caller_hangup)، أو
         // المكالمة وقعت بعد ما الصوت كان شغال (call_failed)، أو ما بدأتش أصلاً
         // (setup_failed). التلاتة بيسيبوا جلسة مفتوحة لو محدش قال للسيرفر إنها خلصت،
@@ -135,6 +140,7 @@ export function createCallController({
     }
     if (call?.state === STREAM_STATE.LIVE) {
       handle = call;
+      if (pendingVisualContext) handle.sendVisualContext?.(pendingVisualContext);
       return;
     }
     // السيرفر رفض قبل ما الصوت يبدأ: مفيش handle يتقفل، بس الزر مش شغّال.
@@ -151,9 +157,19 @@ export function createCallController({
       handle.interrupt();
       return true;
     },
+    /** كتم المايك من غير ما المكالمة تقع. */
+    mute(next) {
+      handle?.mute?.(next);
+    },
+    /** اللي المالك شايفه دلوقتي (المساعد البصري)، أو null للمسح. */
+    sendVisualContext(context) {
+      pendingVisualContext = context ?? null;
+      handle?.sendVisualContext?.(pendingVisualContext);
+    },
     stop() {
       handle?.stop();
       handle = null;
+      pendingVisualContext = null;
       calling = false;
       // قفل الشاشة أو الخروج من الصفحة: الجلسة بتتقفل على السيرفر كمان، مش السوكت بس.
       endSessionOnce("caller_hangup");

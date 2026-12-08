@@ -37,10 +37,10 @@ def _ctx():
 @pytest.fixture
 def runtime(monkeypatch):
     """The real execution, stubbed: records every call, answers on its thread."""
-    calls: list[uuid.UUID] = []
+    calls: list = []
 
-    async def fake_run_chat_turn(session, ctx, thread, *, on_delta=None):
-        calls.append(thread.id)
+    async def fake_run_chat_turn(session, ctx, thread, *, on_delta=None, visual_context=None):
+        calls.append((thread.id, visual_context))
         return SimpleNamespace(
             id=uuid.uuid4(),
             thread_id=thread.id,
@@ -62,7 +62,7 @@ async def test_a_text_turn_answers_with_the_conversation_it_belongs_to(runtime):
     assert result.modality == TEXT
     assert result.content == "المبيعات زادت 12%"
     assert result.message.id == result.assistant_message_id
-    assert runtime == [THREAD]
+    assert runtime == [(THREAD, None)]
 
 
 async def test_a_voice_turn_lands_on_the_same_thread_and_agent_as_a_text_turn(runtime):
@@ -84,16 +84,18 @@ async def test_a_voice_turn_lands_on_the_same_thread_and_agent_as_a_text_turn(ru
             thread_id=THREAD,
             modality=LIVE_VOICE,
             voice_session_id=voice_session,
+            visual_context="المنتج المعروض: قميص كتان",
         ),
     )
 
     # Same conversation, same brain, one runtime call per turn — and the voice
-    # session is a reference on the turn, never a second thread.
+    # session is a reference on the turn, never a second thread. The visual
+    # context rides the voice turn into the same runtime.
     assert voice.thread_id == text.thread_id == THREAD
     assert voice.agent_id == text.agent_id == AGENT
     assert voice.modality == LIVE_VOICE
     assert voice.assistant_message_id != text.assistant_message_id
-    assert runtime == [THREAD, THREAD]
+    assert runtime == [(THREAD, None), (THREAD, "المنتج المعروض: قميص كتان")]
 
 
 async def test_an_unknown_modality_is_refused_before_the_runtime_runs(runtime):

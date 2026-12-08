@@ -372,6 +372,33 @@ export function parseTranscriptFrame(data) {
   return { role, text, status };
 }
 
+/** إطار التركيز البصري اللي السيرفر بيبعته: «ورّي المالك العنصر ده».
+ *  نفس انضباط إطار الكلام: شكل واحد مقبول، والباقي بيترفض من غير تخمين. */
+export function parseVisualFocusFrame(data) {
+  if (typeof data !== "string") return null;
+  let payload;
+  try {
+    payload = JSON.parse(data);
+  } catch {
+    return null;
+  }
+  if (!payload || payload.type !== "visual_focus") return null;
+  const deck = typeof payload.deck === "string" ? payload.deck.trim() : "";
+  if (!deck) return null;
+  const itemId =
+    payload.item_id == null || payload.item_id === "" ? null : String(payload.item_id);
+  return { deck, itemId };
+}
+
+/** إطار السياق البصري اللي بنبعته: المالك شايف إيه دلوقتي. null بيمسح. */
+export function visualContextFrame(context) {
+  return JSON.stringify({
+    type: "visual_context",
+    deck: context?.deck ?? null,
+    item_id: context?.itemId ?? null,
+  });
+}
+
 /** تذكرة الستريم: 60 ثانية، جلسة واحدة، وتتحوّل مرة واحدة على السيرفر. */
 export async function requestStreamTicket(sessionId, { apiFn = api } = {}) {
   const ticket = await apiFn(`/voice/sessions/${sessionId}/stream-ticket`, { method: "POST" });
@@ -393,6 +420,7 @@ export async function startBrowserCall({
   onNeedsGesture = () => {},
   onMicError = () => {},
   onTranscript = () => {},
+  onVisualFocusRequest = () => {},
   openTimeoutMs = 8000,
   reconnectAttempts = RECONNECT_ATTEMPTS,
   reconnectDelayMs = RECONNECT_DELAY_MS,
@@ -405,7 +433,7 @@ export async function startBrowserCall({
 
   if (!sessionId) {
     setState(STREAM_STATE.NOT_FOUND);
-    return { stop: () => {}, interrupt: () => {}, get state() { return state.value; } };
+    return { stop: () => {}, interrupt: () => {}, sendVisualContext: () => {}, get state() { return state.value; } };
   }
 
   setState(STREAM_STATE.OPENING);
@@ -414,11 +442,11 @@ export async function startBrowserCall({
     ticket = await requestStreamTicket(sessionId, { apiFn });
   } catch (error) {
     setState(streamStateForStatus(error?.status ?? error?.response?.status));
-    return { stop: () => {}, interrupt: () => {}, get state() { return state.value; } };
+    return { stop: () => {}, interrupt: () => {}, sendVisualContext: () => {}, get state() { return state.value; } };
   }
   if (!ticket) {
     setState(STREAM_STATE.UNAVAILABLE);
-    return { stop: () => {}, interrupt: () => {}, get state() { return state.value; } };
+    return { stop: () => {}, interrupt: () => {}, sendVisualContext: () => {}, get state() { return state.value; } };
   }
 
   const mic = micFactory();
@@ -430,6 +458,23 @@ export async function startBrowserCall({
   let muted = false;
   const setMuted = (next) => {
     muted = Boolean(next);
+  };
+
+  // What the owner is looking at (visual assistant). Remembered here, not
+  // just sent: a reconnect opens a fresh socket on the same session, and
+  // the server must hear the current focus again or the assistant goes
+  // blind mid-conversation. Setting it while the socket is down only
+  // stores it — reopen() resends it once the new socket is open.
+  let visualContext = null;
+  const sendVisualContext = (context) => {
+    visualContext = context?.deck
+      ? { deck: context.deck, itemId: context.itemId ?? null }
+      : null;
+    try {
+      if (socket && socket.readyState === 1) socket.send(visualContextFrame(visualContext));
+    } catch {
+      /* السياق محفوظ وهيتبعت مع إعادة الاتصال */
+    }
   };
 
   // المايك الأول وبعدين السوكت: الشاشة كانت بتقول "قناة الصوت: متصلة" والمايك لسه معلّق
@@ -457,7 +502,7 @@ export async function startBrowserCall({
       MIC_ERROR_TEXT[code] ?? describeStreamState(STREAM_STATE.FAILED),
     );
     mic.stop();
-    return { stop: () => mic.stop(), interrupt: () => {}, get state() { return state.value; } };
+    return { stop: () => mic.stop(), interrupt: () => {}, sendVisualContext: () => {}, get state() { return state.value; } };
   }
 
   const cleanup = () => {
@@ -485,7 +530,7 @@ export async function startBrowserCall({
   } catch {
     setState(STREAM_STATE.FAILED);
     cleanup();
-    return { stop: cleanup, get state() { return state.value; } };
+    return { stop: cleanup, interrupt: () => {}, sendVisualContext: () => {}, get state() { return state.value; } };
   }
 
   // صوت المساعد: كل دلتا PCM16 بتتعدّ قبل ما تتشغّل. العدّاد هو الدليل إن الصوت راجع
@@ -495,7 +540,12 @@ export async function startBrowserCall({
     if (typeof event?.data === "string") {
       // إطار نصي: كلام مش صوت. ما بيدخلش السمّاعة ولا بيتحسب في عدّاد الحزم.
       const line = parseTranscriptFrame(event.data);
-      if (line) onTranscript(line);
+      if (line) {
+        onTranscript(line);
+        return;
+      }
+      const focus = parseVisualFocusFrame(event.data);
+      if (focus) onVisualFocusRequest(focus);
       return;
     }
     if (!(event?.data instanceof ArrayBuffer)) return;
@@ -611,6 +661,15 @@ export async function startBrowserCall({
     if (!isOpen) return false;
     // الاتصال رجع: محاولات الإعادة بتترجع كاملة للمرة الجاية.
     reconnectsLeft = reconnectAttempts;
+    // والتركيز البصري بيتبعت تاني على السوكت الجديد، وإلا المساعد يفقد
+    // عينه على اللي المالك شايفه بعد أول هزة شبكة.
+    if (visualContext) {
+      try {
+        next.send(visualContextFrame(visualContext));
+      } catch {
+        /* هيتبعت مع أي إعادة اتصال جاية */
+      }
+    }
     return true;
   }
 
@@ -654,6 +713,7 @@ export async function startBrowserCall({
           return { frames: audio.frames, bytes: audio.bytes };
         },
         mute: setMuted,
+        sendVisualContext,
         get muted() {
           return muted;
         },
@@ -679,7 +739,7 @@ export async function startBrowserCall({
     onSocket({ type: "unopened", code: closeCode });
     if (!stopped) setState(closeCode === null ? STREAM_STATE.FAILED : streamStateForClose(closeCode));
     cleanup();
-    return { stop: cleanup, get state() { return state.value; } };
+    return { stop: cleanup, interrupt: () => {}, sendVisualContext: () => {}, get state() { return state.value; } };
   }
 
   // المتصفح بيعلّق الـAudioContext قبل أي تفاعل، فالمايك بيفضل ساكت من غير أي خطأ.
@@ -705,6 +765,7 @@ export async function startBrowserCall({
       return { frames: audio.frames, bytes: audio.bytes };
     },
     mute: setMuted,
+    sendVisualContext,
     get muted() {
       return muted;
     },

@@ -65,11 +65,20 @@ export const ORB_BOX = {
   centerY: "54%",
 };
 
+/** الكرة وهي صغيرة فوق الكروت (المساعد البصري): نفس المرساة، مقاس ومكان
+ *  تانيين، والانتقال بينهم CSS على المرساة نفسها — المشهد بيقرأ المرساة
+ *  كل فريم، فالكرة بتتحرك بسلاسة من غير ما نلمس agentScene. */
+export const ORB_BOX_COMPACT = {
+  width: "min(34vw, 36vh, 320px)",
+  centerY: "24%",
+};
+
 export default function VoiceStage({
   state = "idle",
   meter = null,
   onTap = null,
   className = "",
+  compact = false,
 }) {
   const hostRef = React.useRef(null);
   const canvasRef = React.useRef(null);
@@ -190,6 +199,18 @@ export default function VoiceStage({
 
   if (failed) {
     // نفس البديل المستخدم قبل كده: بيقرا العدّاد الحقيقي وبيتحرك مع الصوت.
+    // وهو صغير (الكروت مفتوحة) بيتحبس في نفس صندوق المرساة المصغّر.
+    if (compact) {
+      return (
+        <div
+          data-testid="voice-stage-compact-fallback"
+          className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 transition-[width,top] duration-700 ease-out motion-reduce:transition-none"
+          style={{ width: ORB_BOX_COMPACT.width, height: ORB_BOX_COMPACT.width, top: ORB_BOX_COMPACT.centerY }}
+        >
+          <VoiceOrb state={state} meter={meter} className="h-full w-full" forceFallback tint={STAGE_TINT} />
+        </div>
+      );
+    }
     return (
       <VoiceOrb
         state={state}
@@ -200,6 +221,8 @@ export default function VoiceStage({
       />
     );
   }
+
+  const box = compact ? ORB_BOX_COMPACT : ORB_BOX;
 
   return (
     <div
@@ -218,8 +241,9 @@ export default function VoiceStage({
         ref={anchorRef}
         aria-hidden="true"
         data-testid="voice-stage-anchor"
-        className="pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-1/2"
-        style={{ width: ORB_BOX.width, height: ORB_BOX.width, top: ORB_BOX.centerY }}
+        data-compact={compact ? "true" : "false"}
+        className="pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-1/2 transition-[width,height,top] duration-700 ease-out motion-reduce:transition-none"
+        style={{ width: box.width, height: box.width, top: box.centerY }}
       />
     </div>
   );
