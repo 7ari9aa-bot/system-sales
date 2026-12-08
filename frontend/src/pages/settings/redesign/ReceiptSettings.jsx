@@ -34,6 +34,7 @@ import {
   receiptTax,
   useBulkSettings,
 } from "./redesignSettings";
+import { V2Layout } from "./V2Sections";
 import {
   DenseGroup,
   DrillRow,
@@ -58,6 +59,8 @@ const RECEIPT_KEYS = [
   "catalog.default_tax_rate",
   "pos.payment_methods",
   "pos.allow_sale_on_account",
+  "pos.take_payments",
+  "pos.reference_required_methods",
 ];
 
 const RECEIPT_DEFAULTS = {
@@ -74,6 +77,8 @@ const RECEIPT_DEFAULTS = {
   "catalog.default_tax_rate": 0,
   "pos.payment_methods": [],
   "pos.allow_sale_on_account": false,
+  "pos.take_payments": true,
+  "pos.reference_required_methods": [],
 };
 
 /** The receipt example the preview prints: two lines, 450 + 250 = 700. */
@@ -117,11 +122,9 @@ function ReceiptPreview({ values, currency, shopName }) {
         data-testid="receipt-preview"
         className={`mx-auto ${PAPER_WIDTH_CLASS[paper]} rounded-md border border-border bg-white px-4 py-4 text-[13px] text-neutral-800 shadow-sm`}
       >
-        {values["print.show_logo"] ? (
-          <p className="mx-auto mb-2 flex h-12 w-24 items-center justify-center rounded border border-dashed border-neutral-300 text-center text-[11px] leading-tight text-neutral-400">
-            مكان الشعار
-          </p>
-        ) : null}
+        {/* No logo placeholder: there is no logo upload backend, so the
+            preview must not fake one (audit §E). The note under the
+            preview says so when the toggle is on. */}
         <p className="text-center text-[16px] font-bold">{shopName}</p>
         {values["business.phone"] ? (
           <p className="text-center text-[12px] text-neutral-500" dir="ltr">
@@ -166,8 +169,23 @@ function ReceiptPreview({ values, currency, shopName }) {
               </tr>
             ) : null}
             <tr className="text-[12px] text-neutral-600">
-              <td colSpan={2}>الدفع: {methodLabels}</td>
+              <td colSpan={2}>
+                {values["pos.take_payments"] === false
+                  ? "البيع بيتسجّل من غير تحصيل عند الكاشير"
+                  : `الدفع: ${methodLabels}`}
+              </td>
             </tr>
+            {Array.isArray(values["pos.reference_required_methods"]) &&
+            values["pos.reference_required_methods"].length ? (
+              <tr className="text-[12px] text-neutral-600">
+                <td colSpan={2}>
+                  {values["pos.reference_required_methods"]
+                    .map((m) => PAYMENT_METHODS.find((p) => p.value === m)?.label || m)
+                    .join(" / ")}{" "}
+                  — الكاشير هيطلب رقم مرجعي
+                </td>
+              </tr>
+            ) : null}
             {values["pos.allow_sale_on_account"] ? (
               <tr className="text-[12px] text-neutral-600">
                 <td colSpan={2}>متاح البيع بالآجل على حساب العميل</td>
@@ -181,6 +199,11 @@ function ReceiptPreview({ values, currency, shopName }) {
       <p className="mt-2 text-center text-[12px] text-muted-foreground">
         ورق {PAPER_LABEL[paper]} · {copies === 2 ? "هتتطبع نسختين" : "نسخة واحدة"}
       </p>
+      {values["print.show_logo"] ? (
+        <p className="mt-1 text-center text-[12px] text-muted-foreground">
+          الشعار مش هيظهر في الفاتورة لحد ما رفع الشعار يبقى متاح — المعاينة مش بترسم شعار وهمي.
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -252,16 +275,22 @@ export function ReceiptSettings() {
   }
 
   return (
+    <div className="v2-page">
     <RedesignPage
       columns={false}
       title="الفاتورة والضريبة"
       sub="إيه اللي يظهر في الفاتورة، والضريبة بتتحسب إزاي. جرّب التغيير وشوف المعاينة — وبعدين احفظ."
     >
+      <V2Layout sections={[
+        { id: "receipt-content-section", label: "محتوى الفاتورة" },
+        { id: "receipt-tax-section", label: "الضريبة" },
+        { id: "receipt-payments", label: "طرق الدفع" },
+      ]}>
       <SavedLine saved={s.saved} error={s.error} />
 
       <div data-testid="receipt-page-grid" className="grid items-start gap-5 pb-24 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="rs-receipt-groups">
-          <DenseGroup title="ماذا يظهر في الفاتورة؟">
+          <DenseGroup title="ماذا يظهر في الفاتورة؟" id="receipt-content-section">
             <DrillRow
               label="اسم المحل في الفاتورة"
               helper="بيتعدّل من صفحة المحل."
@@ -320,7 +349,7 @@ export function ReceiptSettings() {
             />
           </DenseGroup>
 
-          <DenseGroup title="الضريبة في الفاتورة">
+          <DenseGroup title="الضريبة في الفاتورة" id="receipt-tax-section">
             <RowToggle
               label="السعر المعروض شامل الضريبة؟"
               helper="الأفضل «نعم» — السعر اللي العميل شايفه هو اللي هيدفعه، وهنظهر مبلغ الضريبة في الفاتورة تلقائياً."
@@ -370,6 +399,33 @@ export function ReceiptSettings() {
               </p>
             ) : null}
             <RowToggle
+              label="تسجيل وسائل الدفع عند البيع"
+              helper="لو مقفولة، البيع بيتسجّل من غير ما الكاشير يسأل العميل دفع إزاي."
+              controlId="receipt-take-payments"
+              checked={s.values["pos.take_payments"] !== false}
+              onChange={(v) => s.setValue("pos.take_payments", v)}
+            />
+            {PAYMENT_METHODS.filter((m) => m.value !== "cash").map((m) => {
+              const required = Array.isArray(s.values["pos.reference_required_methods"])
+                ? s.values["pos.reference_required_methods"]
+                : [];
+              return (
+                <RowToggle
+                  key={`ref-${m.value}`}
+                  label={`${m.value === "card" ? "الكارت" : "المحفظة"} يحتاج رقماً مرجعياً`}
+                  helper="الكاشير بيكتب رقم العملية قبل ما يقفل الفاتورة."
+                  controlId={`receipt-ref-${m.value}`}
+                  checked={required.includes(m.value)}
+                  onChange={(v) =>
+                    s.setValue(
+                      "pos.reference_required_methods",
+                      v ? [...required, m.value] : required.filter((x) => x !== m.value),
+                    )
+                  }
+                />
+              );
+            })}
+            <RowToggle
               label="البيع بالآجل على حساب العميل"
               helper="يحتاج تحديد العميل صراحةً."
               controlId="receipt-sale-on-account"
@@ -406,7 +462,9 @@ export function ReceiptSettings() {
           <ReceiptPreview values={s.values} currency={currency} shopName={shopName} />
         </div>
       </div>
+      </V2Layout>
     </RedesignPage>
+    </div>
   );
 }
 

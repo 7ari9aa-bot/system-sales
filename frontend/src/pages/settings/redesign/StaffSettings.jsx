@@ -20,6 +20,8 @@ import { useAuth } from "@/lib/AuthContext";
 import { activeTenant, activeTenantId } from "@/lib/activeTenant";
 import { managerPins } from "@/cashier/api/managerPins";
 import { currencyLabel, useBulkSettings } from "./redesignSettings";
+import { STAFF_POLICY, clusterDefaults, clusterKeys } from "./registryClusters";
+import { RegistryRows, V2Layout } from "./V2Sections";
 import {
   DenseGroup,
   DenseRow,
@@ -38,7 +40,11 @@ const STAFF_KEYS = [
   "pos.variance_reason_required",
   "pos.variance_approval_threshold",
   "pos.cash_movement_limit",
+  ...clusterKeys(STAFF_POLICY),
 ];
+
+const ROLE_LABELS = { owner: "المالك", manager: "مشرف", staff: "موظف", cashier: "كاشير", admin: "مدير" };
+const INVITABLE_ROLES = ["cashier", "staff", "manager"];
 
 const STAFF_DEFAULTS = {
   "pos.max_discount_pct": null,
@@ -49,6 +55,7 @@ const STAFF_DEFAULTS = {
   "pos.variance_reason_required": false,
   "pos.variance_approval_threshold": 0,
   "pos.cash_movement_limit": 0,
+  ...clusterDefaults(STAFF_POLICY),
 };
 
 function PinPad({ hasPin, onClose, onSaved }) {
@@ -163,6 +170,10 @@ export function StaffSettings() {
   const [membersLoading, setMembersLoading] = React.useState(true);
   const [membersError, setMembersError] = React.useState("");
   const [inviteEmail, setInviteEmail] = React.useState("");
+  const [inviteRole, setInviteRole] = React.useState(null);
+  const [invitations, setInvitations] = React.useState([]);
+  const [createdInvite, setCreatedInvite] = React.useState(null);
+  const [revoking, setRevoking] = React.useState("");
   const [inviting, setInviting] = React.useState(false);
   const [inviteNotice, setInviteNotice] = React.useState("");
   const [busyMember, setBusyMember] = React.useState("");
@@ -175,8 +186,10 @@ export function StaffSettings() {
   const loadMembers = React.useCallback(async () => {
     setMembersLoading(true);
     try {
-      const rows = await api("/users");
-      setMembers(Array.isArray(rows) ? rows : []);
+      const [rows, invites] = await Promise.allSettled([api("/users"), api("/invitations")]);
+      if (rows.status === "fulfilled") setMembers(Array.isArray(rows.value) ? rows.value : []);
+      if (invites.status === "fulfilled") setInvitations(Array.isArray(invites.value) ? invites.value : []);
+      if (rows.status === "rejected") throw rows.reason;
       setMembersError("");
     } catch (e) {
       setMembersError(e?.message || "تعذّر تحميل الموظفين.");
@@ -200,7 +213,11 @@ export function StaffSettings() {
     };
   }, []);
 
-  const cashiers = members.filter((m) => m.role_code === "cashier" || m.role_code === "staff");
+  // Full roster (audit): owner + managers included — hiding them made
+  // "who has access" unanswerable from this page.
+  const cashiers = members;
+  const pendingInvitations = invitations.filter((i) => i.status === "pending");
+  const effectiveInviteRole = inviteRole ?? s.values["team.default_role"] ?? "cashier";
 
   async function invite() {
     const email = inviteEmail.trim();
@@ -209,12 +226,18 @@ export function StaffSettings() {
     setInviteNotice("");
     setMembersError("");
     try {
-      await api(`/tenants/${tenantId}/invitations`, {
+      const invitation = await api(`/tenants/${tenantId}/invitations`, {
         method: "POST",
-        body: { email, role_code: "cashier" },
+        body: { email, role_code: effectiveInviteRole },
       });
       setInviteEmail("");
-      setInviteNotice(`اتبعتت دعوة لـ${email} — هيبقى كاشير لما يقبلها.`);
+      if (invitation?.token) {
+        setCreatedInvite({
+          email: invitation.email || email,
+          url: `${window.location.origin}/accept-invitation?token=${invitation.token}`,
+        });
+      }
+      setInviteNotice(`اتبعتت دعوة لـ${email} — هيبقى ${ROLE_LABELS[effectiveInviteRole] || effectiveInviteRole} لما يقبلها.`);
       await loadMembers();
     } catch (e) {
       setMembersError(e?.message || "تعذّرت الدعوة — جرّب تاني.");
@@ -238,6 +261,41 @@ export function StaffSettings() {
     }
   }
 
+  async function changeRole(member, nextRole) {
+    if (!tenantId || busyMember) return;
+    setBusyMember(member.id);
+    try {
+      await api(`/tenants/${tenantId}/members/${member.id}`, { method: "PUT", body: { role_code: nextRole } });
+      await loadMembers();
+    } catch (e) {
+      setMembersError(e?.message || "تعذّر تغيير الدور — جرّب تاني.");
+    } finally {
+      setBusyMember("");
+    }
+  }
+
+  async function revokeInvitation(invitation) {
+    if (!window.confirm(`هتلغي دعوة «${invitation.email}»؟ الرابط اللي اتبعت مش هيشتغل بعد كده.`)) return;
+    setRevoking(invitation.id);
+    try {
+      await api(`/invitations/${invitation.id}`, { method: "DELETE" });
+      await loadMembers();
+    } catch (e) {
+      setMembersError(e?.message || "تعذّر إلغاء الدعوة — جرّب تاني.");
+    } finally {
+      setRevoking("");
+    }
+  }
+
+  async function copyInviteLink() {
+    try {
+      await navigator.clipboard.writeText(createdInvite.url);
+      setInviteNotice(`اتنسخ رابط دعوة ${createdInvite.email} — ابعتهوله في أي مكان.`);
+    } catch {
+      setMembersError("تعذّر نسخ الرابط — انسخه يدوياً من المتصفح.");
+    }
+  }
+
   const maxDiscount = s.values["pos.max_discount_pct"];
   const maxDiscountShown = maxDiscount === null || maxDiscount === undefined ? 0 : Number(maxDiscount);
 
@@ -250,17 +308,25 @@ export function StaffSettings() {
   }
 
   return (
+    <div className="v2-page">
     <RedesignPage
-      title="الموظفون"
-      sub="موظفوك اللي بيبيعوا في المحل. من هنا تدعو كاشير جديد، وتسجّل رقمك السري كمالك، وتحدد إيه اللي يقدر الكاشير يعمله زيادة."
+      columns={false}
+      title="الموظفون والكاشير"
+      sub="موظفوك اللي بيبيعوا في المحل. من هنا تدعو موظفاً جديداً بدوره، وتسجّل رقمك السري كمالك، وتحدد إيه اللي يقدر الكاشير يعمله زيادة."
     >
+      <V2Layout sections={[
+        { id: "staff-list", label: "الموظفون" },
+        { id: "staff-pin-section", label: "الرقم السري" },
+        { id: "staff-permissions", label: "صلاحيات الكاشير" },
+        { id: "staff-policy", label: "سياسة الفريق" },
+      ]}>
       <SavedLine saved={s.saved} error={s.error} />
 
       <DenseGroup title="الموظفون" id="staff-list">
         {membersLoading ? (
           <p className="px-4 py-2 text-[13px] text-muted-foreground">جارٍ تحميل الموظفين…</p>
         ) : cashiers.length === 0 ? (
-          <p className="px-4 py-2 text-[13px] text-muted-foreground">لسه مفيش موظفين — ابعت أول دعوة لكاشير من تحت.</p>
+          <p className="px-4 py-2 text-[13px] text-muted-foreground">لسه مفيش موظفين — ابعت أول دعوة من تحت.</p>
         ) : (
           cashiers.map((m) => (
             <div
@@ -271,15 +337,32 @@ export function StaffSettings() {
                 <p className="text-[14px] font-medium leading-5">{m.full_name || m.email}</p>
                 <p className="mt-0.5 text-[12.5px] text-muted-foreground">{m.email}</p>
               </div>
-              <button
-                type="button"
-                aria-label={`إلغاء دخول ${m.full_name || m.email}`}
-                onClick={() => void removeMember(m)}
-                disabled={busyMember === m.id}
-                className="h-9 shrink-0 rounded-lg border border-border px-3 text-[13px] font-semibold text-destructive disabled:opacity-40"
-              >
-                إلغاء الدخول
-              </button>
+              {m.role_code === "owner" ? (
+                <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[12px] font-semibold">المالك</span>
+              ) : (
+                <>
+                  <select
+                    aria-label={`دور ${m.full_name || m.email}`}
+                    value={INVITABLE_ROLES.includes(m.role_code) ? m.role_code : "staff"}
+                    disabled={busyMember === m.id}
+                    onChange={(e) => void changeRole(m, e.target.value)}
+                    className="h-9 shrink-0 rounded-lg border border-border bg-background px-2 text-[13px]"
+                  >
+                    {INVITABLE_ROLES.map((r) => (
+                      <option key={r} value={r}>{ROLE_LABELS[r]}</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    aria-label={`إلغاء دخول ${m.full_name || m.email}`}
+                    onClick={() => void removeMember(m)}
+                    disabled={busyMember === m.id}
+                    className="h-9 shrink-0 rounded-lg border border-border px-3 text-[13px] font-semibold text-destructive disabled:opacity-40"
+                  >
+                    إلغاء الدخول
+                  </button>
+                </>
+              )}
             </div>
           ))
         )}
@@ -292,6 +375,16 @@ export function StaffSettings() {
             dir="ltr"
             className="h-10 min-w-[140px] flex-1 rounded-lg border border-border bg-background px-3 text-[14px]"
           />
+          <select
+            aria-label="دور الموظف الجديد"
+            value={effectiveInviteRole}
+            onChange={(e) => setInviteRole(e.target.value)}
+            className="h-10 shrink-0 rounded-lg border border-border bg-background px-2 text-[13px]"
+          >
+            {INVITABLE_ROLES.map((r) => (
+              <option key={r} value={r}>{ROLE_LABELS[r]}</option>
+            ))}
+          </select>
           <button
             type="button"
             id="staff-invite"
@@ -299,16 +392,46 @@ export function StaffSettings() {
             disabled={inviting || !inviteEmail.trim() || !tenantId}
             className="h-10 rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"
           >
-            إضافة كاشير
+            إرسال الدعوة
           </button>
         </div>
         <p className="border-t border-border px-4 py-2 text-[12.5px] text-muted-foreground">
-          الدعوة بتتبعت على البريد. الكاشير بيقبلها وينشئ حسابه بكلمة سر خاصة بيه — وانت مش محتاج تديله أي رقم سري.
+          الدعوة بتتبعت على البريد بالدور اللي اخترته. الموظف بيقبلها وينشئ حسابه بكلمة سر خاصة بيه — وانت مش محتاج تديله أي رقم سري.
         </p>
         {inviteNotice ? (
           <p role="status" className="px-4 py-2 text-[13px] font-semibold text-emerald-700">
             {inviteNotice}
           </p>
+        ) : null}
+        {createdInvite ? (
+          <div className="flex flex-wrap items-center gap-2 px-4 py-2">
+            <span className="text-[13px]">رابط دعوة {createdInvite.email} جاهز:</span>
+            <button type="button" onClick={() => void copyInviteLink()} className="h-9 rounded-lg border border-border px-3 text-[13px] font-semibold">
+              نسخ رابط الدعوة
+            </button>
+          </div>
+        ) : null}
+        {pendingInvitations.length ? (
+          <div className="border-t border-border">
+            <p className="px-4 pt-3 text-[13px] font-semibold text-muted-foreground">دعوات لسه ما اتقبلتش</p>
+            {pendingInvitations.map((inv) => (
+              <div key={inv.id} className="flex items-center gap-x-4 px-4 py-2 min-h-[46px]">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[14px] font-medium leading-5">{inv.email}</p>
+                  <p className="mt-0.5 text-[12.5px] text-muted-foreground">{ROLE_LABELS[inv.role_code] || inv.role_code} — مستنية القبول</p>
+                </div>
+                <button
+                  type="button"
+                  aria-label={`إلغاء دعوة ${inv.email}`}
+                  onClick={() => void revokeInvitation(inv)}
+                  disabled={revoking === inv.id}
+                  className="h-9 shrink-0 rounded-lg border border-border px-3 text-[13px] font-semibold text-destructive disabled:opacity-40"
+                >
+                  إلغاء الدعوة
+                </button>
+              </div>
+            ))}
+          </div>
         ) : null}
         {membersError ? (
           <p role="alert" className="px-4 py-2 text-[13px] text-destructive">
@@ -317,7 +440,7 @@ export function StaffSettings() {
         ) : null}
       </DenseGroup>
 
-      <DenseGroup title="الرقم السري للمالك">
+      <DenseGroup title="الرقم السري للمالك" id="staff-pin-section">
         <DenseRow
           label="الرقم السري للمالك"
           helper={
@@ -429,7 +552,13 @@ export function StaffSettings() {
           onChange={(v) => void s.saveKey("pos.cash_movement_limit", v)}
         />
       </DenseGroup>
+
+      <DenseGroup title="سياسة الفريق والورديات" id="staff-policy">
+        <RegistryRows fields={STAFF_POLICY} store={s} />
+      </DenseGroup>
+      </V2Layout>
     </RedesignPage>
+    </div>
   );
 }
 

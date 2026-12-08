@@ -218,10 +218,10 @@ describe("ReceiptSettings preview reflects reality (settings-quality slice C)", 
     });
     expect(preview().textContent).toContain("التبديل خلال أسبوع");
 
-    // Logo toggle: honest placeholder, since no logo is uploaded.
-    expect(preview().textContent).not.toContain("مكان الشعار");
+    // Logo toggle: preview must NOT fake a logo (no upload backend).
     fireEvent.click(screen.getByLabelText("إظهار الشعار في الفاتورة"));
-    expect(preview().textContent).toContain("مكان الشعار");
+    expect(preview().textContent).not.toContain("مكان الشعار");
+    expect(screen.getByText(/الشعار مش هيظهر/)).toBeTruthy();
 
     // Copies + paper width caption.
     fireEvent.click(screen.getByLabelText("طباعة نسختين من كل فاتورة"));
@@ -257,5 +257,17 @@ describe("ReceiptSettings preview reflects reality (settings-quality slice C)", 
     expect(save.className).toContain("whitespace-nowrap");
     // Bottom padding on the page grid leaves room to scroll past the bar.
     expect(container.querySelector("[data-testid='receipt-page-grid']").className).toMatch(/pb-/);
+  });
+});
+
+describe("ReceiptSettings v2 payment policy (audit)", () => {
+  it("take_payments + reference_required_methods stage and save with the group", async () => {
+    setupApi();
+    renderPage();
+    fireEvent.click(await screen.findByLabelText("تسجيل وسائل الدفع عند البيع"));
+    fireEvent.click(screen.getByLabelText("الكارت يحتاج رقماً مرجعياً"));
+    expect(screen.getByTestId("receipt-preview").textContent).toContain("رقم مرجعي");
+    fireEvent.click(screen.getByText("حفظ التغييرات"));
+    await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/settings/bulk", expect.objectContaining({ body: expect.objectContaining({ settings: expect.objectContaining({ "pos.take_payments": false, "pos.reference_required_methods": ["card"] }) }) })));
   });
 });

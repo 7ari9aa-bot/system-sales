@@ -93,11 +93,11 @@ describe("StaffSettings", () => {
     renderPage();
     expect(await screen.findByText("أحمد سامي")).toBeTruthy();
     expect(screen.getByText("سارة محمود")).toBeTruthy();
-    expect(screen.queryByText("حامد")).toBeNull();
+    expect(screen.getByText("حامد")).toBeTruthy(); // full roster incl. owner (v2 audit)
     fireEvent.change(screen.getByPlaceholderText("بريد الموظف الجديد (كاشير)"), {
       target: { value: "new@example.com" },
     });
-    fireEvent.click(screen.getByText("إضافة كاشير"));
+    fireEvent.click(screen.getByText("إرسال الدعوة"));
     await waitFor(() =>
       expect(apiMock).toHaveBeenCalledWith("/tenants/tenant-1/invitations", {
         method: "POST",
@@ -186,5 +186,44 @@ describe("StaffSettings", () => {
         }),
       ),
     );
+  });
+});
+
+describe("StaffSettings v2 completeness (audit)", () => {
+  it("invite with chosen role, pending list + revoke, change member role", async () => {
+    apiMock.mockImplementation(async (path, opts) => {
+      if (path.startsWith("/settings/effective")) return EFFECTIVE;
+      if (path === "/users") return [...MEMBERS, { id: "u4", full_name: "منى مديرة", email: "mona@example.com", role_code: "manager" }];
+      if (path === "/invitations") return [{ id: "inv1", email: "pending@example.com", role_code: "staff", status: "pending" }];
+      if (path === "/tenants/tenant-1/invitations" && opts?.method === "POST")
+        return { id: "inv2", email: opts.body.email, role_code: opts.body.role_code, status: "pending", token: "tok-123" };
+      return {};
+    });
+    renderPage();
+    expect(await screen.findByText("منى مديرة")).toBeTruthy();
+    expect(screen.getByText("pending@example.com")).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText("بريد الموظف الجديد (كاشير)"), { target: { value: "boss@example.com" } });
+    fireEvent.change(screen.getByLabelText("دور الموظف الجديد"), { target: { value: "manager" } });
+    fireEvent.click(screen.getByText("إرسال الدعوة"));
+    await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/tenants/tenant-1/invitations", { method: "POST", body: { email: "boss@example.com", role_code: "manager" } }));
+    expect(await screen.findByText("نسخ رابط الدعوة")).toBeTruthy();
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    fireEvent.click(screen.getByLabelText("إلغاء دعوة pending@example.com"));
+    await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/invitations/inv1", { method: "DELETE" }));
+    fireEvent.change(screen.getByLabelText("دور أحمد سامي"), { target: { value: "manager" } });
+    await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/tenants/tenant-1/members/u1", { method: "PUT", body: { role_code: "manager" } }));
+  });
+
+  it("team policy + shift keys save through bulk (require_2fa has a UI)", async () => {
+    setupApi();
+    renderPage();
+    fireEvent.click(await screen.findByLabelText("إلزام المصادقة الثنائية لكل الأعضاء"));
+    await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/settings/bulk", expect.objectContaining({ body: expect.objectContaining({ settings: { "team.require_2fa": true } }) })));
+    fireEvent.change(screen.getByLabelText("دور العضو الجديد الافتراضي"), { target: { value: "staff" } });
+    await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/settings/bulk", expect.objectContaining({ body: expect.objectContaining({ settings: { "team.default_role": "staff" } }) })));
+    fireEvent.click(screen.getByLabelText("المدير يرى تقارير التكلفة والربح"));
+    await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/settings/bulk", expect.objectContaining({ body: expect.objectContaining({ settings: { "reports.managers_see_profit": false } }) })));
+    fireEvent.click(screen.getByLabelText("إغلاق الوردية تلقائياً"));
+    await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/settings/bulk", expect.objectContaining({ body: expect.objectContaining({ settings: { "branch.auto_close_shift": true } }) })));
   });
 });

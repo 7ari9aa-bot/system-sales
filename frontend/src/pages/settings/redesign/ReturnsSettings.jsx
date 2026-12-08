@@ -27,6 +27,9 @@ import { api } from "@/lib/api";
 import { returnReasonLabel } from "@/lib/returnReasons";
 import { formatPercent } from "@/lib/regional";
 import { formatArabicDate, useBulkSettings } from "./redesignSettings";
+import DepositPolicySettings from "@/components/settings/DepositPolicySettings";
+import { PRICING_POLICY, clusterDefaults, clusterKeys } from "./registryClusters";
+import { FoldedSection, RegistryRows, V2Layout } from "./V2Sections";
 import {
   DenseGroup,
   RedesignPage,
@@ -44,6 +47,7 @@ const RETURNS_KEYS = [
   "pricing.max_order_discount_pct",
   "pricing.stacked_discounts",
   "pricing.auto_apply_offers",
+  ...clusterKeys(PRICING_POLICY),
 ];
 
 const RETURNS_DEFAULTS = {
@@ -55,6 +59,7 @@ const RETURNS_DEFAULTS = {
   "pricing.max_order_discount_pct": 50,
   "pricing.stacked_discounts": false,
   "pricing.auto_apply_offers": true,
+  ...clusterDefaults(PRICING_POLICY),
 };
 
 function PolicyText({ policyKey, label, helper, saveLabel }) {
@@ -236,7 +241,7 @@ export function ReturnsSettings() {
 
   if (s.loading) {
     return (
-      <RedesignPage title="المرتجعات والخصومات والولاء" sub="قواعد المرتجع والخصومات — بالكلام اللي بتقوله لعملائك كل يوم.">
+      <RedesignPage title="المرتجعات والخصومات" sub="قواعد المرتجع والخصومات — بالكلام اللي بتقوله لعملائك كل يوم.">
         <p className="py-6 text-[13px] text-muted-foreground">جارٍ التحميل…</p>
       </RedesignPage>
     );
@@ -247,13 +252,22 @@ export function ReturnsSettings() {
   const effectiveExchange = exchangeDays === 0 ? returnDays : exchangeDays;
 
   return (
+    <div className="v2-page">
     <RedesignPage
-      title="المرتجعات والخصومات والولاء"
+      columns={false}
+      title="المرتجعات والخصومات"
       sub="قواعد المرتجع والخصومات — بالكلام اللي بتقوله لعملائك كل يوم."
     >
+      <V2Layout sections={[
+        { id: "returns-section", label: "المرتجعات" },
+        { id: "discount-list", label: "الخصومات" },
+        { id: "returns-pricing", label: "سياسة الأسعار" },
+        { id: "returns-deposit", label: "العربون" },
+        { id: "loyalty", label: "نقاط الولاء" },
+      ]}>
       <SavedLine saved={s.saved} error={s.error} />
 
-      <DenseGroup title="المرتجعات">
+      <DenseGroup title="المرتجعات" id="returns-section">
         <RowStepper
           label="المرتجع خلال كم يوم؟"
           helper="بعد المدة دي المرتجع بيترفض في الكاشير. صفر يعني المرتجع في نفس يوم البيع بس."
@@ -472,6 +486,16 @@ export function ReturnsSettings() {
         />
       </DenseGroup>
 
+      <FoldedSection id="returns-pricing" title="سياسة الأسعار" sub="قوائم الأسعار والتقريب والبيع تحت التكلفة">
+        <RegistryRows fields={PRICING_POLICY} store={s} />
+      </FoldedSection>
+
+      {/* Deposit policy home (audit A2): the real editor, embedded — its
+          legacy card is flattened by shopV2.css (no card-in-card). */}
+      <FoldedSection id="returns-deposit" title="العربون" sub="مقدم الحجز على الطلبات" lazy>
+        <DepositPolicySettings />
+      </FoldedSection>
+
       <DenseGroup title="نقاط الولاء" id="loyalty">
         <div className="flex items-start gap-3 px-4 py-3">
           <div className="min-w-0 flex-1">
@@ -487,7 +511,9 @@ export function ReturnsSettings() {
           </span>
         </div>
       </DenseGroup>
+      </V2Layout>
     </RedesignPage>
+    </div>
   );
 }
 
