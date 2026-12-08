@@ -8,8 +8,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authErrorText } from "@/lib/errorMessages";
 import { resolveReturnTo } from "@/lib/authReturnTo";
+import CodeBoxes from "@/components/auth/CodeBoxes";
 import {
-  VERIFICATION_CODE_LENGTH,
+  VERIFICATION_CODE_TTL_MINUTES,
   classifyVerificationError,
   cooldownRemainingSeconds,
   isCompleteCode,
@@ -175,23 +176,16 @@ export default function VerifyEmail() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="verification-code" dir="auto">{tx(c("كود التأكيد", "Verification code"), locale)}</Label>
-              <Input
-                id="verification-code"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                pattern="[0-9]{6}"
-                maxLength={VERIFICATION_CODE_LENGTH}
-                required
-                autoFocus
-                value={code}
-                onChange={(event) => setCode(sanitiseCode(event.target.value))}
-                className="auth-input tracking-[0.5em] text-center"
-                dir="ltr"
-                placeholder="••••••"
-              />
-              <p className="text-[11.5px] text-muted-foreground" dir="auto">
-                {tx(c("الكود صالح 10 دقائق ويُستخدم مرة واحدة. لو غيّرت البريد فوق، اطلب كوداً جديداً للبريد الصحيح.", "The code is valid for 10 minutes and works once. If you changed the email above, request a fresh code for the right address."), locale)}
+              <Label dir="auto">{tx(c("كود التأكيد", "Verification code"), locale)}</Label>
+              <CodeBoxes value={code} onChange={(next) => setCode(sanitiseCode(next))} locale={locale} autoFocus />
+              <p className="text-[11.5px] leading-relaxed text-muted-foreground" dir="auto">
+                {tx(
+                  c(
+                    `الكود صالح لمدة ${VERIFICATION_CODE_TTL_MINUTES} دقائق ويُستخدم مرة واحدة. لو لم يصلك، راجع مجلد الرسائل غير المرغوب فيها (Spam) أو العروض الترويجية. لو غيّرت البريد فوق، اطلب كوداً جديداً للبريد الصحيح.`,
+                    `The code is valid for ${VERIFICATION_CODE_TTL_MINUTES} minutes and works once. If it hasn't arrived, check your spam or promotions folder. If you changed the email above, request a fresh code for the right address.`,
+                  ),
+                  locale,
+                )}
               </p>
             </div>
             {error && <div className="auth-error" role="alert" dir="auto">{error}</div>}

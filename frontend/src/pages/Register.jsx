@@ -8,13 +8,14 @@ import { UserPlus, Mail, Lock, Loader2, User, CheckCircle2, ArrowRight, Eye, Eye
 import AuthLayout from "@/components/AuthLayout";
 import Turnstile, { turnstileEnabled } from "@/components/Turnstile";
 import VerticalCardGrid from "@/components/auth/VerticalCardGrid";
+import PlanChoice from "@/components/auth/PlanChoice";
+import { PLAN_CODES, fetchPlanCatalogue, legalUrls } from "@/lib/planCatalogue";
 import ShopDataForm from "@/components/auth/ShopDataForm";
 import { safeReturnTo } from "@/lib/authReturnTo";
 import { googleAuthorizeUrl, googleErrorMessage } from "@/lib/googleAuth";
 import { COUNTRIES, registerPayload } from "@/lib/registerPayload";
 import { fetchVerticals, isVerticalAvailable, normaliseVerticalId } from "@/lib/apps";
 import { authErrorText } from "@/lib/errorMessages";
-import { fetchPlanPrices, planPriceLine } from "@/lib/planPrices";
 import { validateIdentityStep, validateShopDataStep } from "@/lib/signupValidation";
 
 const c = (ar, en) => ({ ar, en });
@@ -30,25 +31,10 @@ function FieldError({ id, message }) {
   );
 }
 
-// The plan names the pricing page links with (/register?plan=<code>) — the
-// same catalogue the seed carries (provision.py PLANS) and the pricing page
-// falls back to. Unknown codes show no banner: a stale link registers on
-// starter exactly as before.
-const PLAN_NAMES = {
-  starter: "Starter",
-  basic: "Basic",
-  pro: "Pro",
-  business: "Business",
-  enterprise: "Enterprise",
-};
-
-const PLAN_DESCRIPTIONS = {
-  starter: { ar: "ابدأ مجاناً — جرّب كل الأساسيات", en: "Start free — try all the basics" },
-  basic: { ar: "للمحل الواحد الذي بدأ يكبر", en: "For the single shop starting to grow" },
-  pro: { ar: "الأكثر اختياراً — مبيعات ومخزون أقوى", en: "Most popular — stronger sales and stock" },
-  business: { ar: "لسلاسل المحلات والفرق", en: "For chains and teams" },
-  enterprise: { ar: "باقة Enterprise تتم عبر المبيعات — ستبدأ على Starter", en: "Enterprise goes through Sales — you'll start on Starter" },
-};
+// Plan codes the pricing page links with (/register?plan=<code>). Display
+// data (names/prices/limits/descriptions) comes from the public catalogue
+// via lib/planCatalogue — never a second hardcoded copy here. Unknown
+// codes register on starter exactly as before.
 
 const STEP_TITLES = [
   { ar: "من أنت؟", en: "Who are you?" },
@@ -109,18 +95,24 @@ export default function Register() {
   });
 
   // Step 4 — plan (shown AFTER the customer sees what they get, not before).
-  const [plan, setPlan] = useState(PLAN_NAMES[planFromUrl] ? planFromUrl : "starter");
-  // The monthly price of each plan for the shop's country, from the public
-  // catalogue — choosing a plan without its price is a billing surprise.
-  // Null while loading / unreachable: the card then links to /pricing
-  // instead of inventing a number.
-  const [planPrices, setPlanPrices] = useState(null);
-  useEffect(() => {
-    let alive = true;
-    fetchPlanPrices(shopData.country).then((prices) => { if (alive) setPlanPrices(prices); });
-    return () => { alive = false; };
-  }, [shopData.country]);
+  const [plan, setPlan] = useState(PLAN_CODES.includes(planFromUrl) ? planFromUrl : "starter");
   const [terms, setTerms] = useState(false);
+  // Plan catalogue for the shop country (finding 4): fetched when the
+  // plan step is reached, refetched if the country changed on step 3.
+  // Failure never blocks signup — PlanChoice keeps names selectable.
+  const [planCatalogue, setPlanCatalogue] = useState(null);
+  const [planStatus, setPlanStatus] = useState("idle"); // idle|loading|ready|error
+  const [planRetry, setPlanRetry] = useState(0);
+  useEffect(() => {
+    if (step !== 4) return undefined;
+    let alive = true;
+    setPlanStatus("loading");
+    fetchPlanCatalogue(shopData.country)
+      .then((plans) => { if (alive) { setPlanCatalogue(plans); setPlanStatus("ready"); } })
+      .catch(() => { if (alive) setPlanStatus("error"); });
+    return () => { alive = false; };
+  }, [step, shopData.country, planRetry]);
+  const legal = legalUrls(shopData.country, locale);
   const { register } = useAuth();
   const [loading, setLoading] = useState(false);
   // Round 5, UX-M3: a Google sign-up refused for want of a store name
@@ -347,44 +339,29 @@ export default function Register() {
 
       {step === 4 && (
         <form onSubmit={handleSubmit} className="space-y-3.5">
-          <div className="grid grid-cols-1 gap-2" role="radiogroup" aria-label={tx(c("اختر الباقة", "Choose your plan"), locale)}>
-            {Object.keys(PLAN_NAMES).map((code) => (
-              <button
-                key={code}
-                type="button"
-                role="radio"
-                aria-checked={plan === code}
-                onClick={() => setPlan(code)}
-                className={
-                  "flex items-center justify-between gap-2 rounded-xl border-2 px-3.5 py-3 text-start transition-colors " +
-                  (plan === code ? "border-primary bg-primary/5" : "border-border bg-background hover:border-muted-foreground/50")
-                }
-              >
-                <span>
-                  <span className="block text-sm font-bold" dir="auto">{PLAN_NAMES[code]}</span>
-                  <span className="block text-[11.5px] text-muted-foreground" dir="auto">{tx(PLAN_DESCRIPTIONS[code], locale)}</span>
-                  <span className="block text-[12px] font-semibold" dir="auto">
-                    {planPriceLine(planPrices, code, locale) || tx(c("السعر الشهري في صفحة الأسعار", "Monthly price on the pricing page"), locale)}
-                  </span>
-                </span>
-                {plan === code && <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />}
-              </button>
-            ))}
-          </div>
-          <p className="text-[11.5px] leading-relaxed text-muted-foreground" dir="auto">
-            {tx(c("ستبدأ بتجربة مجانية 14 يوماً على الباقة المختارة، من غير بطاقة بنكية — ومفيش خصم تلقائي لما تخلص. بعدها تختار تكمل بالسعر الشهري اللي فوق أو توقف. تقدر تغيّر الباقة لاحقاً من الإعدادات.", "You'll start with a 14-day free trial on the chosen plan, no card needed — and no automatic charge when it ends. Then you choose whether to continue at the monthly price above. You can change plans later from Settings."), locale)}{" "}
-            <Link to="/pricing" target="_blank" rel="noreferrer" className="auth-link">{tx(c("كل الأسعار", "All prices"), locale)}</Link>
-          </p>
+          <PlanChoice
+            plans={planCatalogue}
+            status={planStatus === "idle" ? "loading" : planStatus}
+            selected={plan}
+            onSelect={setPlan}
+            locale={locale}
+            country={shopData.country}
+            onRetry={() => setPlanRetry((n) => n + 1)}
+          />
 
-          <label className="flex items-start gap-2 text-xs pt-1" htmlFor="terms">
+          <div className="flex items-start gap-2 text-xs pt-1">
             <input id="terms" type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} className="mt-0.5" />
-            <span dir="auto">
+            <label htmlFor="terms" dir="auto">
               {tx(c("أوافق على ", "I agree to the "), locale)}
-              <Link to="/terms" target="_blank" rel="noreferrer" className="auth-link">{tx(c("شروط الاستخدام", "terms of use"), locale)}</Link>
+              <a href={legal.terms} target="_blank" rel="noopener noreferrer" className="auth-link font-semibold" onClick={(e) => e.stopPropagation()}>
+                {tx(c("شروط الاستخدام", "terms of use"), locale)}
+              </a>
               {tx(c(" و", " and "), locale)}
-              <Link to="/privacy" target="_blank" rel="noreferrer" className="auth-link">{tx(c("سياسة الخصوصية", "privacy policy"), locale)}</Link>
-            </span>
-          </label>
+              <a href={legal.privacy} target="_blank" rel="noopener noreferrer" className="auth-link font-semibold" onClick={(e) => e.stopPropagation()}>
+                {tx(c("سياسة الخصوصية", "privacy policy"), locale)}
+              </a>
+            </label>
+          </div>
 
           <Turnstile onToken={setCaptchaToken} resetKey={captchaReset} action="register" />
 
