@@ -28,6 +28,30 @@ from app.modules.automation.models import (
 
 _MAX_STEPS = 25  # §134-style execution bound
 
+#: The step actions the engine can run. Validated at WRITE time: a snapshot
+#: naming an action the engine refuses is not a draft, it is an outage
+#: waiting for the next event (same rule as the ``steps`` shape itself).
+STEP_ACTIONS = frozenset({"notify", "webhook", "set_context"})
+
+#: Event prefixes a workflow may never trigger on: they are what the
+#: engine's own steps emit (notify -> notification.*, webhook step ->
+#: webhook.deliver). A workflow listening to its own output is a loop —
+#: Shopify Flow / Zapier refuse self-triggering the same way. Checked at
+#: create AND at execute time, so a row written before this rule (or by
+#: another door) still cannot loop.
+SELF_TRIGGER_PREFIXES = ("notification.", "webhook.", "workflow.")
+
+
+def _validate_trigger_event(trigger_event: object) -> None:
+    if not isinstance(trigger_event, str) or not trigger_event.strip():
+        raise ValidationError("trigger_event must name a business event")
+    if trigger_event.strip().lower().startswith(SELF_TRIGGER_PREFIXES):
+        raise ValidationError(
+            f"a workflow cannot trigger on {trigger_event!r}: "
+            "that is an event automation itself emits (it would loop)"
+        )
+
+
 WORKFLOW_STATUSES = ("draft", "active", "paused", "archived")
 
 #: §176/§136 lifecycle ladder. CURRENT -> allowed targets, mirroring the repo's
@@ -62,6 +86,12 @@ def _validate_definition(definition: object) -> None:
         raise ValidationError("definition['steps'] must be a list")
     if len(steps) > _MAX_STEPS:
         raise ValidationError(f"a workflow may not exceed {_MAX_STEPS} steps")
+    for step in steps:
+        if not isinstance(step, dict) or step.get("action") not in STEP_ACTIONS:
+            raise ValidationError(
+                f"unknown step action: {step.get('action') if isinstance(step, dict) else step!r} "
+                f"(allowed: {', '.join(sorted(STEP_ACTIONS))})"
+            )
 
 
 class WorkflowService:
@@ -74,6 +104,7 @@ class WorkflowService:
         trigger_event: str,
         definition: dict,
     ) -> Workflow:
+        _validate_trigger_event(trigger_event)
         _validate_definition(definition)
         workflow = Workflow(
             tenant_id=tenant_id,
@@ -185,7 +216,11 @@ class WorkflowService:
         context: dict,
     ) -> list[WorkflowExecution]:
         """Event-driven entry: run every ACTIVE workflow listening to this
-        trigger. Never raises to the caller — failures are recorded."""
+        trigger. Idempotent per (workflow, event): the outbox relay is
+        at-least-once, so a replayed event must hand back the executions it
+        already staged instead of ringing every bell again."""
+        if event_type.strip().lower().startswith(SELF_TRIGGER_PREFIXES):
+            return []
         workflows = (
             (
                 await session.execute(
@@ -201,6 +236,19 @@ class WorkflowService:
         )
         executions: list[WorkflowExecution] = []
         for workflow in workflows:
+            existing = (
+                await session.execute(
+                    select(WorkflowExecution).where(
+                        WorkflowExecution.tenant_id == tenant_id,
+                        WorkflowExecution.workflow_id == workflow.id,
+                        WorkflowExecution.trigger_event_type == event_type,
+                        WorkflowExecution.trigger_event_id == event_id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if existing is not None:
+                executions.append(existing)
+                continue
             execution = WorkflowExecution(
                 tenant_id=tenant_id,
                 workflow_id=workflow.id,
@@ -304,6 +352,25 @@ class WorkflowService:
             except (ValueError, TypeError):
                 recipient = None
             if recipient is not None:
+                # The definition is merchant-written config: a user_id that
+                # is not a member of THIS tenant must not ring a bell row
+                # stamped with this tenant for a stranger (or another
+                # tenant's person). Fail the step loudly — silently
+                # notifying the owners instead would hide the misconfig.
+                from sqlalchemy import text as _text
+
+                member = (
+                    await session.execute(
+                        _text(
+                            "SELECT 1 FROM tenant_users WHERE tenant_id = :tid AND user_id = :uid"
+                        ),
+                        {"tid": str(tenant_id), "uid": str(recipient)},
+                    )
+                ).scalar_one_or_none()
+                if member is None:
+                    raise ValidationError(
+                        f"notify recipient {recipient} is not a member of this workspace"
+                    )
                 return [
                     await NotificationService.create(
                         session,

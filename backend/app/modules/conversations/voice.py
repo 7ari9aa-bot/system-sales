@@ -33,11 +33,14 @@ in a dedicated STT/TTS provider (OpenAI Whisper, Google Speech-to-Text).
 
 from __future__ import annotations
 
+import base64
 import logging
+import struct
 import uuid
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Protocol
+from urllib.parse import urlsplit
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -158,11 +161,55 @@ class OpenAIWhisperSTTProvider:
             return resp.json().get("text", "")
 
 
+#: The Vercel AI Gateway host. It has NO REST ``/audio/speech`` (probed
+#: live 2026-12-07: every ``/v1/audio/*`` path 404s); its speech API is the
+#: AI SDK v4 ``speech-model`` endpoint — model in the ``ai-model-id``
+#: header, ``text`` in the body, audio base64 in the JSON reply. Voice
+#: previews migrated in round 3; this general client was the queued
+#: follow-up and posted to the dead path whenever TTS resolved through
+#: the voice gateway (the production default).
+_GATEWAY_HOST = "ai-gateway.vercel.sh"
+_GATEWAY_SPEECH_MODEL_URL = "https://ai-gateway.vercel.sh/v4/ai/speech-model"
+_GATEWAY_PROTOCOL_VERSION = "0.0.1"
+_SPEECH_MODEL_SPEC_VERSION = "4"
+#: The gateway streams raw PCM16 mono at 24 kHz; the WAV wrapper must say so.
+_GATEWAY_PCM_RATE = 24000
+
+
+def _pcm16_to_wav(pcm: bytes) -> bytes:
+    """Wrap raw PCM16 mono in a WAV header players/channels accept.
+
+    Labelling raw PCM ``audio/mpeg`` would send the customer a file no
+    player can decode — the container must tell the truth.
+    """
+    header = struct.pack(
+        "<4sI4s4sIHHIIHH4sI",
+        b"RIFF",
+        36 + len(pcm),
+        b"WAVE",
+        b"fmt ",
+        16,
+        1,  # PCM
+        1,  # mono
+        _GATEWAY_PCM_RATE,
+        _GATEWAY_PCM_RATE * 2,
+        2,  # block align
+        16,  # bits per sample
+        b"data",
+        len(pcm),
+    )
+    return header + pcm
+
+
 class OpenAITTSProvider:
-    """§36: TTS provider using an OpenAI-compatible speech endpoint.
+    """§36: TTS provider — gateway v4 speech-model, or OpenAI-shaped vendor.
 
     Reads its credential, base URL, model and voice from settings (`AI_TTS_*`,
-    falling back to the primary AI provider). Returns (audio_bytes, mime_type).
+    falling back to the voice gateway, then the primary AI provider).
+    Returns (audio_bytes, mime_type). An operator who configured their own
+    ``AI_TTS_*`` vendor keeps the OpenAI ``/audio/speech`` shape; only the
+    gateway host takes the v4 path, because only the gateway lacks the
+    REST endpoint.
     """
 
     def __init__(
@@ -192,7 +239,14 @@ class OpenAITTSProvider:
             raise RuntimeError(
                 "no TTS credential configured — set AI_TTS_API_KEY or AI_API_KEY_PRIMARY"
             )
-        base_url = self._base_url or settings.tts_base_url
+        base_url = (self._base_url or settings.tts_base_url).rstrip("/")
+        model = self._model or settings.tts_model
+        resolved_voice = voice or settings.ai_tts_voice
+
+        if urlsplit(base_url).hostname == _GATEWAY_HOST:
+            return await self._synthesize_via_gateway(
+                key=key, model=model, text=text, voice=resolved_voice
+            )
 
         async with httpx.AsyncClient(timeout=30.0) as client:
             resp = await client.post(
@@ -202,13 +256,50 @@ class OpenAITTSProvider:
                     "Content-Type": "application/json",
                 },
                 json={
-                    "model": self._model or settings.tts_model,
+                    "model": model,
                     "input": text,
-                    "voice": voice or settings.ai_tts_voice,
+                    "voice": resolved_voice,
                 },
             )
             resp.raise_for_status()
             return resp.content, "audio/mpeg"
+
+    async def _synthesize_via_gateway(
+        self, *, key: str, model: str, text: str, voice: str
+    ) -> tuple[bytes, str]:
+        """One synthesis through the gateway's v4 ``speech-model`` endpoint.
+
+        Mirrors the voice-preview client (``_gateway_speech_pcm``): ``pcm``
+        first, one ``wav`` retry when the gateway refuses the format, and
+        a WAV container either way so the mime type is honest. A voice the
+        speech model does not speak (the 32 GPT-Live-only voices) fails
+        loudly here and ``VoiceService`` falls back to text — it is never
+        faked with a different voice.
+        """
+        import httpx
+
+        headers = {
+            "Authorization": f"Bearer {key}",
+            "ai-gateway-protocol-version": _GATEWAY_PROTOCOL_VERSION,
+            "ai-model-id": model,
+            "ai-speech-model-specification-version": _SPEECH_MODEL_SPEC_VERSION,
+        }
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            for output_format in ("pcm", "wav"):
+                resp = await client.post(
+                    _GATEWAY_SPEECH_MODEL_URL,
+                    headers=headers,
+                    json={"text": text, "voice": voice, "outputFormat": output_format},
+                )
+                if resp.status_code == 400 and output_format == "pcm":
+                    if "format" in (getattr(resp, "text", "") or "").lower():
+                        continue
+                resp.raise_for_status()
+                audio = base64.b64decode(resp.json()["audio"])
+                if audio[:4] == b"RIFF":
+                    return audio, "audio/wav"
+                return _pcm16_to_wav(audio), "audio/wav"
+        raise RuntimeError("gateway speech-model refused every output format")
 
 
 def get_default_stt_provider() -> STTProvider | None:

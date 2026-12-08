@@ -192,8 +192,18 @@ export function playAudio(url, { AudioCtor } = {}) {
 export function diffNewNotifications(prev, next) {
   const rows = Array.isArray(next) ? next : [];
   if (!Array.isArray(prev)) return [];
-  const seen = new Set(prev.map((n) => n?.id));
-  return rows.filter((n) => n && !seen.has(n.id) && n.read_at == null);
+  const seen = new Map(prev.map((n) => [n?.id, n]));
+  return rows.filter((n) => {
+    if (!n || n.read_at != null) return false;
+    const before = seen.get(n.id);
+    if (!before) return true;
+    // An aggregated new-message row keeps its id while its count grows:
+    // message 2..n in the same conversation is a new arrival and must
+    // toast/ring again, not hide behind the first message's announcement.
+    const countBefore = Number(before.payload?.count) || 1;
+    const countNow = Number(n.payload?.count) || 1;
+    return countNow > countBefore;
+  });
 }
 
 /**
