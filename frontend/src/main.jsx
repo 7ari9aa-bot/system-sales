@@ -37,6 +37,13 @@ startErrorTelemetry()
 // parse below — instead of after React mounts and /auth/me answers.
 // The route chunk preloads via dict-preload.js; the inline boot shell
 // covers the paint until first render.
+// Entry CSS loads non-blocking (media="print", see asyncEntryCss in
+// vite.config.js) so the inline boot shell can paint on a hard refresh
+// instead of a white screen. Flip it on now; the shell stays until the
+// sheet is actually applied (below), so nothing flashes unstyled.
+const asyncCss = document.querySelector('link[data-async-css]');
+if (asyncCss) asyncCss.media = 'all';
+
 primeSessionCheck()
 if (getTokens() && window.location.pathname === '/dashboard') prefetchDashboard()
 
@@ -51,8 +58,23 @@ loadDictionary(initialLang())
         </GuardianErrorBoundary>
       </React.StrictMode>
     )
-    // The inline boot shell has done its job once React has painted;
-    // ProtectedRoute's shell skeleton covers any remaining session wait
-    // with the same geometry.
-    requestAnimationFrame(() => document.getElementById('boot-shell')?.remove())
+    // The inline boot shell has done its job once React has painted AND
+    // the entry stylesheet is applied; ProtectedRoute's shell skeleton
+    // covers any remaining session wait with the same geometry. The
+    // timeout is the escape hatch: a stylesheet that never arrives must
+    // not strand the shell over a working app.
+    const removeBootShell = () => document.getElementById('boot-shell')?.remove();
+    if (!asyncCss || asyncCss.sheet) {
+      requestAnimationFrame(removeBootShell);
+    } else {
+      const deadline = window.setTimeout(removeBootShell, 3000);
+      asyncCss.addEventListener('load', () => {
+        window.clearTimeout(deadline);
+        requestAnimationFrame(removeBootShell);
+      }, { once: true });
+      asyncCss.addEventListener('error', () => {
+        window.clearTimeout(deadline);
+        removeBootShell();
+      }, { once: true });
+    }
   })

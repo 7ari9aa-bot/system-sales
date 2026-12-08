@@ -1,13 +1,16 @@
 import { cn } from "@/cashier/lib/utils";
+import { useOptionalT } from "@/lib/i18n";
 
 /**
  * هيكل صفحة أثناء التحميل: عنوان وفلاتر وجدول وامض بدل سطر «جارٍ التحميل…» العاري.
  * النص المسموع مرة واحدة للمحرّكات القارئة (sr-only)، والباقي زخرفة aria-hidden.
  */
-export default function PageSkeleton({ label = "جارٍ التحميل…", rows = 5, testId = "cashier-page-loading" }) {
+export default function PageSkeleton({ label, rows = 5, testId = "cashier-page-loading" }) {
+  const t = useOptionalT();
+  const shownLabel = label ?? t("common.loading", "جارٍ التحميل…");
   return (
     <div className="p-4 md:p-6" role="status" aria-busy="true" aria-live="polite" data-testid={testId}>
-      <span className="sr-only">{label}</span>
+      <span className="sr-only">{shownLabel}</span>
       <div aria-hidden="true" className="space-y-4">
         <div className="flex items-center gap-3">
           <span className="h-7 w-40 animate-pulse rounded bg-muted" />

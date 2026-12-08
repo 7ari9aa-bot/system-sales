@@ -68,15 +68,18 @@ describe("settings fidelity root-cause guards", () => {
     expect(prim).toContain("rs-fold-header");
     expect(prim).not.toContain('aria-hidden="true" />');
     const sidebar = read("SettingsRedesignSidebar.jsx");
-    expect(sidebar).toContain("w-[240px]");
+    expect(sidebar).toContain("w-[228px]");
     expect(sidebar).toContain("overflow-y-auto");
   });
 
   test("round 3: folded title once, nested grids cannot overlap, circle gutter real", () => {
     const css = read("redesign.css");
-    // Folded header inside one card; hint adjacent, never margin-auto stranded.
+    // Folded header inside one card, title once. Round 4: the hint +
+    // chevron sit at the row end (drill-row grammar) with the
+    // description filling the middle — never an empty left half.
     expect(css).toMatch(/\.rs-fold-header\s*\{[^}]*display:\s*flex/);
-    expect(css).not.toMatch(/\.rs-fold-closed-hint\s*\{[^}]*margin-inline-start:\s*auto/);
+    expect(css).toMatch(/\.rs-folded-section\s*\{[^}]*margin-inline-start:\s*220px/);
+    expect(css).toContain(".rs-folded-section + .rs-folded-section");
     for (const rel of ["SettingsPrimitives.jsx", "../../../pages/settings/redesign/V2Sections.jsx", "../agents/AdvancedSection.jsx"]) {
       const source = read(rel);
       expect(source, rel).toContain("rs-folded-section");
@@ -94,6 +97,25 @@ describe("settings fidelity root-cause guards", () => {
     expect(field).toContain("flex flex-wrap items-center gap-2");
     const agent = read("../agents/AgentSection.jsx");
     expect(agent).not.toContain("minmax(180px");
+  });
+
+  test("round 4: agent fields one column, hand-built rule cannot squeeze labels", () => {
+    const css = read("redesign.css");
+    // Agent fields stack label+control rows; a section's own two-column
+    // grid is the only second level (label-above inside it).
+    expect(css).toMatch(/\.rs-agent-fields\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
+    expect(css).toContain(".rs-agent-fields fieldset .rs-agent-field");
+    // The hand-built-row override excludes agent fields and bounds the
+    // control column, so a segmented control can never collapse a label
+    // to word-per-line again.
+    expect(css).toContain(':not(.rs-agent-field)');
+    expect(css).toMatch(/grid-template-columns:\s*minmax\(160px, 1fr\) minmax\(0, 420px\)/);
+    // Rail wide enough that titles/descriptions do not wrap per word.
+    expect(css).toMatch(/\.rs-section-rail\s*\{[^}]*grid-template-columns:\s*200px/);
+    // Folded hint is translated, never hardcoded Arabic in English mode.
+    for (const rel of ["SettingsPrimitives.jsx", "../../../pages/settings/redesign/V2Sections.jsx", "../agents/AdvancedSection.jsx"]) {
+      expect(read(rel), rel).toContain("settings.folded.hint");
+    }
   });
 
   test("brand colour is a colour picker, not a raw hex text row", () => {

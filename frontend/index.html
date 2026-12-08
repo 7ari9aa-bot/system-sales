@@ -44,7 +44,7 @@
     <style>
       #boot-shell{display:none}
       html.boot-app #boot-shell,html.boot-auth #boot-shell,html.boot-marketing #boot-shell{display:flex;position:fixed;inset:0;z-index:60;overflow:hidden;font-family:system-ui,sans-serif}
-      html.boot-app{--boot-bg:hsl(40 30% 95%);--boot-rail:hsl(40 24% 92%);--boot-card:hsl(42 45% 99%);--boot-bar:hsl(40 18% 86%)}
+      html.boot-app{--boot-bg:hsl(0 0% 94%);--boot-rail:hsl(0 0% 98%);--boot-card:#fff;--boot-bar:hsl(0 0% 78%)}
       html.boot-app.dark{--boot-bg:hsl(30 6% 11%);--boot-rail:hsl(30 6% 13%);--boot-card:hsl(30 6% 14.5%);--boot-bar:hsl(30 6% 22%)}
       html.boot-auth{--boot-bg:#fff;--boot-rail:#fff;--boot-card:#fff;--boot-bar:hsl(210 16% 90%)}
       html.boot-auth.dark{--boot-bg:hsl(216 27% 7%);--boot-rail:hsl(216 27% 7%);--boot-card:hsl(214 21% 11%);--boot-bar:hsl(214 21% 20%)}
@@ -62,8 +62,8 @@
       .boot-title{width:220px;max-width:60%;height:28px;margin-bottom:20px}
       .boot-cards{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin-bottom:16px}
       @media(min-width:1280px){.boot-cards{grid-template-columns:repeat(4,1fr)}}
-      .boot-card{height:112px;background:var(--boot-card);border-radius:12px;animation:boot-pulse 1.2s ease-in-out infinite}
-      .boot-panel{height:256px;background:var(--boot-card);border-radius:12px;animation:boot-pulse 1.2s ease-in-out infinite}
+      .boot-card{height:112px;background:var(--boot-card);border:1px solid hsl(0 0% 88%);border-radius:12px;animation:boot-pulse 1.2s ease-in-out infinite}
+      .boot-panel{height:256px;background:var(--boot-card);border:1px solid hsl(0 0% 88%);border-radius:12px;animation:boot-pulse 1.2s ease-in-out infinite}
       html.boot-auth .boot-title,html.boot-auth .boot-cards,html.boot-marketing .boot-cards{display:none}
       html.boot-auth .boot-panel{width:min(420px,90vw);height:380px}
       html.boot-marketing .boot-title{width:min(640px,86vw);height:56px;margin:0}

@@ -90,7 +90,7 @@ export default function AppSwitcher({ onNavigate } = {}) {
         className="gap-2.5 text-[13px] font-medium text-primary focus:text-primary"
       >
         <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-        <span dir="auto">{tx(c("+ تطبيق جديد", "+ New app"), locale)}</span>
+        <span dir="auto">{tx(c("تطبيق جديد", "New app"), locale)}</span>
       </DropdownMenuItem>
     </>
   );

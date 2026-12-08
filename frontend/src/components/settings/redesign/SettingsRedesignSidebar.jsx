@@ -108,7 +108,7 @@ export default function SettingsRedesignSidebar({
       dir="ltr"
       aria-label={t("settings.redesign.nav.label", "أقسام الإعدادات")}
       className={cn(
-        "fixed z-40 inset-y-0 left-0 w-[240px] bg-sidebar border-r border-sidebar-border flex flex-col transition-transform duration-300",
+        "fixed z-40 inset-y-0 left-0 w-[228px] bg-sidebar border-r border-sidebar-border flex flex-col transition-transform duration-300",
         drawerOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
       )}
     >

@@ -82,7 +82,7 @@ export default function ChooseApp() {
         className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border px-4 py-3 text-sm font-medium text-muted-foreground transition-colors hover:border-primary hover:text-primary"
       >
         <Plus className="h-4 w-4" aria-hidden="true" />
-        {tx(c("+ تطبيق جديد", "+ New app"), locale)}
+        {tx(c("تطبيق جديد", "New app"), locale)}
       </button>
       <Link to="/login" className="auth-link inline-flex mt-4">
         {tx(c("رجوع لتسجيل الدخول", "Back to sign in"), locale)}

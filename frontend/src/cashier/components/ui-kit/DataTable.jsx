@@ -4,6 +4,7 @@ import { Button } from "@/cashier/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/cashier/components/ui/table";
 import { cn } from "@/cashier/lib/utils";
 import EmptyState from "@/cashier/components/ui-kit/EmptyState";
+import { useOptionalT } from "@/lib/i18n";
 
 // جدول احترافي قابل للفرز والصفحات مع حالة فارغة واضحة.
 // columns: [{ key, header, render?, sortValue?, align?, className?, headerClassName? }]
@@ -17,7 +18,7 @@ export default function DataTable({
   emptyDescription = "حاول تغيير الفلاتر أو البحث بكلمة أخرى.",
   emptyAction = null,
   loading = false,
-  loadingLabel = "جارٍ تحميل البيانات…",
+  loadingLabel,
   onRowClick,
   rowClassName,
   toolbar = null,
@@ -26,6 +27,8 @@ export default function DataTable({
   toolbarClassName,
   footerClassName,
 }) {
+  const t = useOptionalT();
+  const shownLoadingLabel = loadingLabel ?? t("common.loading", "جارٍ تحميل البيانات…");
   const [sort, setSort] = useState(initialSort ? { key: initialSort, dir: "asc" } : null);
   const [page, setPage] = useState(1);
 
@@ -63,7 +66,7 @@ export default function DataTable({
 
       {rows.length === 0 ? (
         loading ? (
-          <LoadingRows columns={columns} count={Math.min(pageSize, 6)} label={loadingLabel} />
+          <LoadingRows columns={columns} count={Math.min(pageSize, 6)} label={shownLoadingLabel} />
         ) : (
           <EmptyState icon={Inbox} title={emptyTitle} description={emptyDescription} action={emptyAction} />
         )

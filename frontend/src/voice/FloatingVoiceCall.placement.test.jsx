@@ -157,7 +157,7 @@ describe("floating panel placement — live call at the right edge", () => {
     mockVoice.callState = "live";
     mockVoice.elapsedSeconds = 27;
     renderWidget();
-    expect(circleScreenX()).toBe(964);
+    expect(circleScreenX()).toBe(956);
   });
 });
 
@@ -182,7 +182,7 @@ describe("floating panel placement — live call at the left edge", () => {
     mockVoice.callState = "live";
     mockVoice.elapsedSeconds = 27;
     renderWidget();
-    expect(circleScreenX()).toBe(8);
+    expect(circleScreenX()).toBe(16);
   });
 });
 
@@ -198,15 +198,15 @@ describe("floatingWidgetPlacement — pure geometry", () => {
 
   it("opens the panel left at the right edge, circle unmoved", () => {
     const p = at({ x: 972, y: 600 }, 1024, 768, true);
-    expect(p).toEqual({ left: 720, top: null, bottom: 124, width: 288, circleAtRight: true, opensDown: false });
+    expect(p).toEqual({ left: 712, top: null, bottom: 124, width: 288, circleAtRight: true, opensDown: false });
     expect(p.left + p.width).toBeLessThanOrEqual(1024);
-    expect(circleX(p)).toBe(964);
+    expect(circleX(p)).toBe(956);
   });
 
   it("opens the panel right at the left edge, circle unmoved", () => {
     const p = at({ x: 8, y: 600 }, 1024, 768, true);
-    expect(p).toEqual({ left: 8, top: null, bottom: 124, width: 288, circleAtRight: false, opensDown: false });
-    expect(circleX(p)).toBe(8);
+    expect(p).toEqual({ left: 16, top: null, bottom: 124, width: 288, circleAtRight: false, opensDown: false });
+    expect(circleX(p)).toBe(16);
   });
 
   it("opens the panel right in the middle, where it fits", () => {
@@ -220,18 +220,18 @@ describe("floatingWidgetPlacement — pure geometry", () => {
     const p = at({ x: 308, y: 600 }, 360, 640, true);
     expect(p.left).toBeGreaterThanOrEqual(0);
     expect(p.left + p.width).toBeLessThanOrEqual(360);
-    expect(circleX(p)).toBe(300);
+    expect(circleX(p)).toBe(292);
   });
 
   it("clamps a stale saved position from a wider window", () => {
     const p = at({ x: 1500, y: 100 }, 1024, 768, true);
     expect(p.left + p.width).toBeLessThanOrEqual(1024);
-    expect(circleX(p)).toBe(964);
+    expect(circleX(p)).toBe(956);
   });
 
   it("idle is the clamped circle alone — no panel width, no bottom anchor", () => {
     const p = at({ x: 972, y: 600 }, 1024, 768, false);
-    expect(p).toEqual({ left: 964, top: 600, bottom: null, width: 44, circleAtRight: false, opensDown: false });
+    expect(p).toEqual({ left: 956, top: 600, bottom: null, width: 44, circleAtRight: false, opensDown: false });
   });
 
   it("the circle never moves between wide and idle for the same position", () => {
@@ -254,7 +254,7 @@ describe("floating panel placement — status cards are 288px too", () => {
     expect(style.width).toBe(PANEL_WIDTH);
     expect(style.left).toBeGreaterThanOrEqual(0);
     expect(style.left + style.width).toBeLessThanOrEqual(1024);
-    expect(circleScreenX()).toBe(964);
+    expect(circleScreenX()).toBe(956);
   });
 
   it("keeps the panel inside a narrow phone viewport", () => {
@@ -269,7 +269,7 @@ describe("floating panel placement — status cards are 288px too", () => {
     expect(style.width).toBe(PANEL_WIDTH);
     expect(style.left).toBeGreaterThanOrEqual(0);
     expect(style.left + style.width).toBeLessThanOrEqual(360);
-    expect(circleScreenX()).toBe(300);
+    expect(circleScreenX()).toBe(292);
   });
 });
 describe("floating panel placement — hide badge never under the scrollbar (live defect, 2026-12-07)", () => {
@@ -286,8 +286,8 @@ describe("floating panel placement — hide badge never under the scrollbar (liv
       viewportHeight: 768,
       wide: false,
     });
-    expect(p.left + CIRCLE_SIZE + 8).toBeLessThanOrEqual(1024 - 8);
-    expect(p.left).toBe(964);
+    expect(p.left + CIRCLE_SIZE + 8).toBeLessThanOrEqual(1024 - 16);
+    expect(p.left).toBe(956);
   });
 
   it("keeps the badge inside the visible width when a classic scrollbar takes space (render)", () => {
@@ -308,8 +308,8 @@ describe("floating panel placement — hide badge never under the scrollbar (liv
       setSavedPosition({ x: 2000, y: 600 });
       mockVoice.calling = false;
       renderWidget();
-      // visible width 1009: max x = 1009 - 44 (circle) - 8 (margin) - 8 (badge)
-      expect(wrapperPx().left).toBe(949);
+      // visible width 1009: max x = 1009 - 44 (circle) - 16 (margin) - 8 (badge)
+      expect(wrapperPx().left).toBe(941);
     } finally {
       Object.defineProperty(document.documentElement, "clientWidth", {
         configurable: true,
@@ -337,12 +337,14 @@ describe("floating panel placement — panel never clips at the top edge (live d
   const atWide = (pos, viewportWidth, viewportHeight, stackHeight) =>
     floatingWidgetPlacement({ pos, viewportWidth, viewportHeight, wide: true, stackHeight });
 
-  it("opens downward when the stack does not fit above the circle (pure)", () => {
+  it("a saved near-top position is pulled into the bottom band and opens upward (pure)", () => {
+    // Live-review round 4: the circle cannot sit near the top any more
+    // (it covered every title that scrolled under it), so the stack
+    // always has room above it on a tall viewport.
     const p = atWide({ x: 400, y: 180 }, 1024, 768, STACK);
-    expect(p.opensDown).toBe(true);
-    expect(p.top).toBe(180);
-    expect(p.bottom).toBeNull();
-    // the circle itself is unmoved by the flip
+    expect(p.opensDown).toBe(false);
+    expect(p.top).toBeNull();
+    expect(p.bottom).toBe(768 - 488 - CIRCLE_SIZE);
     expect(p.left).toBe(400);
     expect(p.circleAtRight).toBe(false);
   });
@@ -354,20 +356,15 @@ describe("floating panel placement — panel never clips at the top edge (live d
     expect(p.top).toBeNull();
   });
 
-  it("opens upward at the exact fit boundary, downward one pixel higher (pure)", () => {
-    // fits when circle.y - GAP - STACK >= MARGIN: 288 - 8 - 272 = 8
-    expect(atWide({ x: 400, y: 288 }, 1024, 768, STACK).opensDown).toBe(false);
-    expect(atWide({ x: 400, y: 287 }, 1024, 768, STACK).opensDown).toBe(true);
-  });
-
-  it("opens downward when neither direction fits but below is roomier (pure)", () => {
-    // viewport 400px tall, circle at y=100: upRoom 84, downRoom 240
-    const p = atWide({ x: 400, y: 100 }, 1024, 400, STACK);
+  it("opens downward on a short viewport when below is roomier (pure)", () => {
+    // viewport 500px tall: bottom band starts at y=220; upRoom 196,
+    // downRoom 212, stack 272 fits neither — below is roomier.
+    const p = atWide({ x: 400, y: 100 }, 1024, 500, STACK);
     expect(p.opensDown).toBe(true);
-    expect(p.top).toBe(100);
+    expect(p.top).toBe(220);
   });
 
-  it("opens downward in the component when the circle is near the top (render)", () => {
+  it("opens upward in the component from a saved near-top position (render)", () => {
     setSavedPosition({ x: 400, y: 180 });
     mockVoice.calling = true;
     mockVoice.callState = "live";
@@ -376,10 +373,9 @@ describe("floating panel placement — panel never clips at the top edge (live d
     expect(screen.getByTestId("floating-voice-panel")).toBeTruthy();
     expect(screen.getByTestId("floating-voice-end")).toBeTruthy();
     const style = wrapperPx();
-    expect(style.top).toBe(180);
-    expect(style.bottom).toBeNull();
-    // the circle (last in the DOM) renders on top, the panel below it
-    expect(screen.getByTestId("floating-voice-call").className).toContain("flex-col-reverse");
+    expect(style.top).toBeNull();
+    expect(style.bottom).toBe(768 - 488 - CIRCLE_SIZE);
+    expect(screen.getByTestId("floating-voice-call").className).not.toContain("flex-col-reverse");
   });
 
   it("still opens upward in the component when there is room above (render)", () => {
@@ -423,22 +419,22 @@ describe("floating panel placement — idle circle never half-clipped", () => {
     renderWidget();
     const idleCircleX = circleScreenX();
 
-    expect(liveCircleX).toBe(964);
-    expect(idleCircleX).toBe(964);
+    expect(liveCircleX).toBe(956);
+    expect(idleCircleX).toBe(956);
     expect(liveCircleX).toBe(idleCircleX);
   });
 
   it("re-clamps the saved position when the viewport narrows (resize)", () => {
     // Saved at the right edge of a wide window, then the window narrows.
     setViewport(1600, 900);
-    setSavedPosition({ x: 1540, y: 600 });
+    setSavedPosition({ x: 1532, y: 600 });
     mockVoice.calling = false;
     renderWidget();
-    expect(wrapperPx().left).toBe(1540);
+    expect(wrapperPx().left).toBe(1532);
     setViewport(1024, 768);
     act(() => {
       window.dispatchEvent(new window.Event("resize"));
     });
-    expect(wrapperPx().left).toBe(964);
+    expect(wrapperPx().left).toBe(956);
   });
 });

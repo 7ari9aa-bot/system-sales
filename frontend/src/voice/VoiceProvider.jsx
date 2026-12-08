@@ -398,7 +398,7 @@ export default function VoiceProvider({ children }) {
   React.useEffect(() => () => controllerRef.current?.stop(), []);
 
   const toggleCall = React.useCallback(
-    (threadId) => {
+    (threadId, options) => {
       if (threadId !== undefined) threadIdRef.current = threadId;
       const action = callButtonAction({
         calling: Boolean(controllerRef.current?.calling),
@@ -442,6 +442,14 @@ export default function VoiceProvider({ children }) {
       // (or any other start) re-shows it, and it stays visible afterwards.
       clearCircleDismissed();
       setCircleDismissed(false);
+      // Live-review round 4: starting from the sales-assistant page
+      // opens the full-screen VoiceScreen (HAMED's intentional voice
+      // page, with the visual deck) — it used to start floating, so
+      // the deck was reachable only via a tiny expand icon inside the
+      // floating panel and the owner landed on an opaque card over
+      // whatever page they opened next. Starting from the floating
+      // circle elsewhere stays floating, to keep working.
+      if (options?.expand) setExpanded(true);
       controllerRef.current?.toggle();
     },
     [micPrompt, expanded],

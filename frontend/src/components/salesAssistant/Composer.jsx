@@ -227,7 +227,7 @@ export default function Composer({ value, onChange, onSend, disabled, error, thr
             <button
               type="button"
               data-testid="assistant-call"
-              onClick={() => voice.toggleCall(threadId)}
+              onClick={() => voice.toggleCall(threadId, { expand: true })}
               disabled={disabled}
               aria-pressed={calling}
               aria-label={callButtonLabel({ calling, expanded: voice.expanded }, t)}
