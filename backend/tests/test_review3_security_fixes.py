@@ -196,7 +196,9 @@ def google_client(monkeypatch):
     from app.modules.identity.deps import get_db
 
     app.dependency_overrides[get_db] = _no_session
-    return TestClient(app, follow_redirects=False)
+    # https base: the binding cookie is Secure outside local, exactly as
+    # in production, and the jar only sends it back over https.
+    return TestClient(app, base_url="https://testserver", follow_redirects=False)
 
 
 def test_google_authorize_sets_binding_cookie_and_pkce_challenge(google_client) -> None:
@@ -213,7 +215,7 @@ def test_google_callback_without_binding_cookie_is_refused(google_client) -> Non
     res = google_client.get("/api/v1/auth/google/authorize")
     state = parse_qs(urlparse(res.headers["location"]).query)["state"][0]
     # A different browser (no cookie jar) presenting code+state: login CSRF.
-    stranger = TestClient(google_client.app, follow_redirects=False)
+    stranger = TestClient(google_client.app, base_url="https://testserver", follow_redirects=False)
     cb = stranger.get("/api/v1/auth/google/callback", params={"code": "c", "state": state})
     assert cb.headers["location"] == "/login?error=google_invalid_state"
     assert not any("access_token=" in c for c in cb.headers.get_list("set-cookie"))
