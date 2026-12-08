@@ -12,7 +12,9 @@ import { describe, expect, it, vi } from "vitest";
 import {
   PAYMENT_METHODS,
   currencyLabel,
-  formatTaxAmount,
+  effectivePaymentMethods,
+  formatArabicDate,
+  formatReceiptMoney,
   loadShopBranches,
   receiptTax,
 } from "./redesignSettings";
@@ -47,10 +49,29 @@ describe("receiptTax", () => {
   });
 });
 
-describe("formatTaxAmount", () => {
-  it("shows one decimal, so 86 stays 86.0", () => {
-    expect(formatTaxAmount(86)).toBe("86.0");
-    expect(formatTaxAmount(700)).toBe("700.0");
+describe("formatReceiptMoney", () => {
+  it("prints like the till receipt: two decimals, a space, then the sign", () => {
+    expect(formatReceiptMoney(700, "EGP")).toBe("700.00 ج.م");
+    expect(formatReceiptMoney(450, "EGP")).toBe("450.00 ج.م");
+    expect(formatReceiptMoney(91.3, "SAR")).toBe("91.30 ر.س");
+    expect(formatReceiptMoney(1234567.5, "EGP")).toBe("1,234,567.50 ج.م");
+  });
+});
+
+describe("effectivePaymentMethods", () => {
+  it("an unconfigured shop takes cash at the till, never nothing", () => {
+    expect(effectivePaymentMethods([])).toEqual(["cash"]);
+    expect(effectivePaymentMethods(undefined)).toEqual(["cash"]);
+    expect(effectivePaymentMethods(["card"])).toEqual(["card"]);
+  });
+});
+
+describe("formatArabicDate", () => {
+  it("reads an ISO end date the Arabic way, unambiguous in any browser locale", () => {
+    expect(formatArabicDate("2026-12-31")).toBe("31 ديسمبر 2026");
+    expect(formatArabicDate("2027-01-05")).toBe("5 يناير 2027");
+    expect(formatArabicDate("")).toBe("");
+    expect(formatArabicDate("not-a-date")).toBe("");
   });
 });
 

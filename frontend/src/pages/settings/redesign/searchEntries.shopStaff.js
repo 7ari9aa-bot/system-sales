@@ -238,10 +238,10 @@ export const shopStaffSearchEntries = [
   {
     id: "loyalty-points",
     label: "كل كم جنيه/ريال يعطي نقطة؟",
-    helper: "نقاط الولاء لسه مش موجودة في النظام — الخصومات هي أداة العروض الحالية.",
+    helper: "نقاط الولاء قريباً — الخصومات هي أداة العروض دلوقتي.",
     synonyms: ["نقاط", "ولاء", "نقطة", "عميل دائم", "loyalty", "points"],
     route: "/settings/returns",
-    controlId: "discount-add",
+    controlId: "loyalty",
   },
   // ---- Notifications (W3 owns the page; the entry points there) ----
   {

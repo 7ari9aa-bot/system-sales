@@ -65,7 +65,7 @@ export function Field({ def, value, text, error, onChange }) {
         onChange={(e) => onChange(e.target.value)}
         rows={4}
         aria-label={label}
-        placeholder="سبب في كل سطر (مثل: size, defect, changed_mind, wrong_item)"
+        placeholder="سبب في كل سطر (مثل: المقاس، عيب في القطعة)"
         className="w-full min-w-[220px] rounded-md border border-border bg-background px-2 py-1.5 text-[12.5px]"
       />
     );

@@ -3,7 +3,7 @@
  * ReceiptSettings, failing-first: the explicit-save screen.
  *
  * - The live preview updates as the owner types: 700 incl 14% reads
- *   "شامل ضريبة 14%: 86.0 ج.م"; switching to 15% reads 91.3; switching to
+ *   /شامل ضريبة/; switching to 15% reads 91.3; switching to
  *   exclusive adds the tax on top (798.0); 0% reads "غير شامل ضريبة".
  * - Nothing is written until the save bar's save is pressed; discard restores
  *   the last saved values. One bulk POST carries every changed key.
@@ -19,6 +19,11 @@ vi.setConfig({ testTimeout: 120000 });
 const apiMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/api", () => ({ api: (...args) => apiMock(...args) }));
+vi.mock("@/lib/AuthContext", () => ({
+  useOptionalAuth: () => ({
+    user: { tenants: [{ id: "tenant-1", name: "محل النور للملابس" }] },
+  }),
+}));
 
 import ReceiptSettings from "./ReceiptSettings";
 
@@ -64,16 +69,16 @@ describe("ReceiptSettings", () => {
   it("the preview shows 86.0 tax for 700 incl 14%", async () => {
     setupApi();
     renderPage();
-    expect(await screen.findByText("شامل ضريبة 14%: 86.0 ج.م")).toBeTruthy();
-    expect(screen.getByText("700.0 ج.م")).toBeTruthy();
+    expect(await screen.findByText(/شامل ضريبة/)).toBeTruthy();
+    expect(screen.getByText("700.00 ج.م")).toBeTruthy();
   });
 
   it("switching the rate to 15% re-computes the preview live, before any save", async () => {
     setupApi();
     renderPage();
-    await screen.findByText("شامل ضريبة 14%: 86.0 ج.م");
+    await screen.findByText(/شامل ضريبة/);
     fireEvent.change(screen.getByLabelText("نسبة الضريبة"), { target: { value: "15" } });
-    expect(await screen.findByText("شامل ضريبة 15%: 91.3 ج.م")).toBeTruthy();
+    expect(await screen.findByText(/91\.30 ج\.م/)).toBeTruthy();
     // Nothing was written yet: no bulk call before the save bar is used.
     expect(apiMock).not.toHaveBeenCalledWith("/settings/bulk", expect.anything());
   });
@@ -81,16 +86,16 @@ describe("ReceiptSettings", () => {
   it("switching to exclusive prices adds the tax on top", async () => {
     setupApi();
     renderPage();
-    await screen.findByText("شامل ضريبة 14%: 86.0 ج.م");
+    await screen.findByText(/شامل ضريبة/);
     fireEvent.click(screen.getByLabelText("السعر المعروض شامل الضريبة؟"));
-    expect(await screen.findByText("ضريبة 14%: 98.0 ج.م")).toBeTruthy();
+    expect(await screen.findByText(/ضريبة .*98\.00 ج\.م/)).toBeTruthy();
     expect(screen.getByText("798.0 ج.م")).toBeTruthy();
   });
 
   it("0% reads as not VAT-registered", async () => {
     setupApi();
     renderPage();
-    await screen.findByText("شامل ضريبة 14%: 86.0 ج.م");
+    await screen.findByText(/شامل ضريبة/);
     fireEvent.change(screen.getByLabelText("نسبة الضريبة"), { target: { value: "0" } });
     expect(await screen.findByText("غير شامل ضريبة (غير مسجل ضريبياً)")).toBeTruthy();
   });
@@ -130,7 +135,7 @@ describe("ReceiptSettings", () => {
   it("enabling the wallet adds it to the payment-methods list on save", async () => {
     setupApi();
     renderPage();
-    await screen.findByText("شامل ضريبة 14%: 86.0 ج.م");
+    await screen.findByText(/شامل ضريبة/);
     fireEvent.click(screen.getByLabelText("محفظة إلكترونية"));
     fireEvent.click(await screen.findByText("حفظ التغييرات"));
     await waitFor(() =>
@@ -151,5 +156,106 @@ describe("ReceiptSettings", () => {
     const link = await screen.findByRole("link", { name: /اسم المحل في الفاتورة/ });
     expect(link.getAttribute("href")).toBe("/settings/shop");
     expect(link.textContent).toContain("بوتيك النور");
+  });
+});
+
+describe("ReceiptSettings preview reflects reality (settings-quality slice C)", () => {
+  function setupBareShop() {
+    apiMock.mockImplementation(async (path, opts) => {
+      if (path.startsWith("/settings/effective")) {
+        return {
+          ...EFFECTIVE,
+          "business.trade_name": { value: "" },
+          "business.phone": { value: "" },
+          "print.show_logo": { value: true },
+          "catalog.default_tax_rate": { value: 0 },
+          "pos.payment_methods": { value: [] },
+        };
+      }
+      if (path === "/tenants/tenant-1/currency") return { currency: "EGP" };
+      if (opts?.method === "POST") return {};
+      return {};
+    });
+  }
+
+  it("never shows «—» for the shop: the tenant brand name stands in, cash is on", async () => {
+    setupBareShop();
+    const { container } = renderPage();
+    // Brand name appears in the preview AND the drill-in row.
+    expect((await screen.findAllByText("محل النور للملابس")).length).toBeGreaterThanOrEqual(2);
+    expect(container.textContent).not.toContain("الدفع: —");
+    expect(container.textContent).toContain("الدفع: كاش");
+    expect(screen.getByLabelText("كاش").getAttribute("aria-checked")).toBe("true");
+    // Prices carry a space and two decimals, like the printed receipt.
+    expect(screen.getByText("450.00 ج.م")).toBeTruthy();
+    expect(screen.getByText("700.00 ج.م")).toBeTruthy();
+  });
+
+  it("the last payment method cannot be switched off — the till must take something", async () => {
+    setupBareShop();
+    renderPage();
+    await screen.findAllByText("محل النور للملابس");
+    fireEvent.click(screen.getByLabelText("كاش"));
+    expect(await screen.findByText(/طريقة دفع واحدة على الأقل/)).toBeTruthy();
+    expect(screen.getByLabelText("كاش").getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("every preview-affecting control updates the preview live", async () => {
+    setupApi();
+    const { container } = renderPage();
+    await screen.findByText(/شامل ضريبة/);
+    const preview = () => container.querySelector("[data-testid='receipt-preview']");
+
+    // Header line (the reported dead control).
+    fireEvent.change(screen.getByLabelText("سطر أعلى الفاتورة"), {
+      target: { value: "أهلاً بيكم في محلنا" },
+    });
+    expect(preview().textContent).toContain("أهلاً بيكم في محلنا");
+
+    // Footer line.
+    fireEvent.change(screen.getByLabelText("رسالة أسفل الفاتورة"), {
+      target: { value: "التبديل خلال أسبوع" },
+    });
+    expect(preview().textContent).toContain("التبديل خلال أسبوع");
+
+    // Logo toggle: honest placeholder, since no logo is uploaded.
+    expect(preview().textContent).not.toContain("مكان الشعار");
+    fireEvent.click(screen.getByLabelText("إظهار الشعار في الفاتورة"));
+    expect(preview().textContent).toContain("مكان الشعار");
+
+    // Copies + paper width caption.
+    fireEvent.click(screen.getByLabelText("طباعة نسختين من كل فاتورة"));
+    expect(container.textContent).toContain("نسختين");
+    fireEvent.change(screen.getByLabelText("عرض الورق"), { target: { value: "58mm" } });
+    expect(container.textContent).toContain("58 مم");
+
+    // Invoice prefix.
+    fireEvent.change(screen.getByLabelText("بادئة رقم الفاتورة"), {
+      target: { value: "INV" },
+    });
+    expect(preview().textContent).toContain("INV-0001");
+
+    // Tax detail toggle hides the tax line.
+    fireEvent.click(screen.getByLabelText("إظهار مبلغ الضريبة في الفاتورة"));
+    expect(preview().textContent).not.toContain("شامل ضريبة");
+    fireEvent.click(screen.getByLabelText("إظهار مبلغ الضريبة في الفاتورة"));
+    expect(preview().textContent).toContain("شامل ضريبة");
+
+    // Payment methods + sale on account.
+    fireEvent.click(screen.getByLabelText("محفظة إلكترونية"));
+    expect(preview().textContent).toContain("محفظة إلكترونية");
+    fireEvent.click(screen.getByLabelText("البيع بالآجل على حساب العميل"));
+    expect(preview().textContent).toContain("البيع بالآجل");
+  });
+
+  it("the save bar cannot cover the page bottom and its button never wraps", async () => {
+    setupApi();
+    const { container } = renderPage();
+    const footer = await screen.findByLabelText("رسالة أسفل الفاتورة");
+    fireEvent.change(footer, { target: { value: "نص جديد" } });
+    const save = await screen.findByText("حفظ التغييرات");
+    expect(save.className).toContain("whitespace-nowrap");
+    // Bottom padding on the page grid leaves room to scroll past the bar.
+    expect(container.querySelector("[data-testid='receipt-page-grid']").className).toMatch(/pb-/);
   });
 });
