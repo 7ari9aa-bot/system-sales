@@ -71,8 +71,10 @@ export const ORB_BOX = {
  *  المحيط (نجوم/توهج/قرص) طبقة مستقلة بحجم الشاشة في agentScene، فمش
  *  بيصغر معاها — ده كان طلب حامد بالحرف. */
 export const ORB_BOX_COMPACT = {
-  width: "min(34vw, 36vh, 320px)",
-  centerY: "24%",
+  // Slightly smaller and higher than the wide-card era: the portrait cards
+  // below need the vertical room, and the search pill must clear the orb.
+  width: "min(34vw, 33vh, 300px)",
+  centerY: "19.5%",
 };
 
 /** لون تظليل المحيط من الـdeck المركّز: ثلاثي RGB سليم أو لا شيء. */

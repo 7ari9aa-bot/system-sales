@@ -152,7 +152,9 @@ export default function VoiceScreen({
   const [sceneCue, setSceneCue] = React.useState({ accent: null, focusNonce: 0 });
   // Cards float over the scene; the transcript gives them room instead of
   // sliding underneath the glass.
-  const lines = transcriptView(transcript, deckOpen ? 2 : TRANSCRIPT_LINES);
+  // Tall portrait cards own the middle now: one transcript line while a
+  // deck is open, so the words never slide under the glass.
+  const lines = transcriptView(transcript, deckOpen ? 1 : TRANSCRIPT_LINES);
   // الشاشة كانت rtl مثبتة حتى مع واجهة إنجليزية.
   const direction = useOptionalLang() === "ar" ? "rtl" : "ltr";
 
@@ -292,8 +294,8 @@ export default function VoiceScreen({
 
       <div
         ref={layerRef}
-        className={`voice-layer relative flex h-full w-full flex-col items-center justify-end gap-7 px-6 pb-8 ${
-          deckOpen ? "pt-[64dvh]" : "pt-16"
+        className={`voice-layer relative flex h-full w-full flex-col items-center justify-end px-6 ${
+          deckOpen ? "gap-4 pb-6 pt-[74dvh]" : "gap-7 pb-8 pt-16"
         }`}
       >
         {lines.length ? (
