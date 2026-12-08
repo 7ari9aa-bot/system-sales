@@ -37,6 +37,10 @@ class AssistantTurnInput:
     #: turn only — never stored as a message, never numeric authority beyond
     #: the facts it carries.
     visual_context: str | None = None
+    #: Where the owner is standing in the app (a route like
+    #: ``/settings/receipt``), when the carrier knows it. A ranking hint
+    #: for system-knowledge retrieval, never an authority.
+    current_path: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

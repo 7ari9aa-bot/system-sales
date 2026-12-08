@@ -334,7 +334,13 @@ def _owner_facing_failure(exc: BaseException) -> ConflictError:
 
 
 async def run_chat_turn(
-    session, ctx, thread, *, on_delta=None, visual_context: str | None = None
+    session,
+    ctx,
+    thread,
+    *,
+    on_delta=None,
+    visual_context: str | None = None,
+    current_path: str | None = None,
 ) -> AIChatMessage:
     """Execute one assistant turn against the SI agent and persist the answer.
 
@@ -495,6 +501,7 @@ async def run_chat_turn(
                 actor_permissions=getattr(ctx, "permission_codes", None),
                 # WHOSE notes to show. The asker's own, from the session, never a client id.
                 user_id=getattr(getattr(ctx, "user", None), "id", None),
+                current_path=current_path,
                 # The answer round writes into this sink as it is generated, so a caller that
                 # is holding a connection open can show the words instead of a spinner. The
                 # stored answer is still the authority: whatever the numbers gate changes is
