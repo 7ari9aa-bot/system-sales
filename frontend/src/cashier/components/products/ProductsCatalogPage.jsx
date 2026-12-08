@@ -146,7 +146,7 @@ export default function ProductsCatalogPage() {
                 <span>جدول</span>
               </button>
             </div>
-            <Link to="/inventory/import" className={GHOST}>
+            <Link to="/cashier/inventory/import" className={GHOST}>
               <Upload className="h-4 w-4" /> استيراد من Excel
             </Link>
             <Link to={addHref} data-testid="catalog-add-product" className={PRIMARY}>
@@ -216,7 +216,7 @@ export default function ProductsCatalogPage() {
               </p>
               <div className="flex flex-wrap justify-center gap-2">
                 <Link to={addHref} data-testid="catalog-add-product-empty" className={PRIMARY}><Plus className="h-4 w-4" /> إضافة منتج</Link>
-                <Link to="/inventory/import" className={GHOST}><Upload className="h-4 w-4" /> استيراد من Excel</Link>
+                <Link to="/cashier/inventory/import" className={GHOST}><Upload className="h-4 w-4" /> استيراد من Excel</Link>
               </div>
             </div>
           ) : viewMode === "cards" ? (

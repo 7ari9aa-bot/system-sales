@@ -65,6 +65,7 @@ export default function ChannelContactDrawer({
             <button
               type="button"
               onClick={onClose}
+              aria-label={isAr ? "إغلاق" : "Close"}
               title={isAr ? "إغلاق" : "Close"}
               className="h-9 w-9 rounded-full grid place-items-center text-[#54656f] hover:bg-[#f5f6f6] dark:hover:bg-card transition-colors"
             >
@@ -227,6 +228,7 @@ export default function ChannelContactDrawer({
             <button
               type="button"
               onClick={onClose}
+              aria-label={isAr ? "إغلاق" : "Close"}
               className="h-8 w-8 rounded-full grid place-items-center text-[#262626] dark:text-foreground hover:bg-[#f5f5f5] dark:hover:bg-surface"
             >
               <X className="h-5 w-5" />
@@ -339,6 +341,7 @@ export default function ChannelContactDrawer({
             <button
               type="button"
               onClick={onClose}
+              aria-label={isAr ? "إغلاق" : "Close"}
               className="h-8 w-8 rounded-full grid place-items-center text-[#707e8b] hover:bg-[#f2f5f7] dark:hover:bg-card"
             >
               <X className="h-5 w-5" />

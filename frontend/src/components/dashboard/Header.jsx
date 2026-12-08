@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, Bell, CircleHelp, Menu, BookOpen, LifeBuoy, Keyboard, Settings2 } from "lucide-react";
+import { Search, Bell, CircleHelp, Menu, LifeBuoy, Settings2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
 import { accountPrimaryName } from "@/lib/accountDisplay";
@@ -14,6 +14,7 @@ import { startNotificationPush } from "@/lib/realtimeNotifications";
 import { startQuietRefresh, browserWorld } from "@/lib/quietRefresh";
 import { useNotificationSounds } from "@/hooks/useNotificationSounds";
 import { URGENT_KINDS, diffNewNotifications } from "@/lib/notificationSounds";
+import { internalActionUrl } from "@/lib/notificationActionUrl";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,10 +22,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
+// Only destinations that exist: support is email-only
+// (support@fihrist.world — the same channel settings search uses; there is
+// no docs/shortcuts page, so the menu must not promise one and land the
+// owner on shop settings). Review Team 3.
 const HELP_ITEMS = [
-  { id: "docs", to: "/settings", icon: BookOpen },
-  { id: "shortcuts", to: "/settings", icon: Keyboard },
-  { id: "support", to: "/settings/security", icon: LifeBuoy },
+  { id: "support", href: "mailto:support@fihrist.world", icon: LifeBuoy },
   { id: "settings", to: "/settings", icon: Settings2 },
 ];
 
@@ -79,12 +82,12 @@ export default function Header({ onMenu }) {
     toast({
       title,
       ...(description ? { description } : {}),
-      ...(notification.action_url
+      ...(internalActionUrl(notification.action_url)
         ? {
             action: (
               <button
                 type="button"
-                onClick={() => navigate(notification.action_url)}
+                onClick={() => navigate(internalActionUrl(notification.action_url))}
                 className="rounded-md border border-border px-2 py-1 text-[12px] font-medium hover:bg-surface"
               >
                 {t("notifications.view", "View")}
@@ -177,7 +180,8 @@ export default function Header({ onMenu }) {
         setNotificationError(error?.message || "Unable to update notification");
       }
     }
-    if (notification.action_url) navigate(notification.action_url);
+    const target = internalActionUrl(notification.action_url);
+    if (target) navigate(target);
   }
 
   const kindLabel = (kind) => t(`notifications.kind.${kind}`, kind);
@@ -343,8 +347,8 @@ export default function Header({ onMenu }) {
             <DropdownMenuContent align="end" className="w-56 rounded-xl border border-border bg-popover shadow-lg p-1.5 animate-fade-in">
               {HELP_ITEMS.map((h) => (
                 <DropdownMenuItem
-                  key={h.to}
-                  onSelect={() => navigate(h.to)}
+                  key={h.id}
+                  onSelect={() => (h.href ? window.location.assign(h.href) : navigate(h.to))}
                   className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] hover:bg-surface cursor-pointer"
                 >
                   <h.icon className="h-4 w-4 text-muted-foreground" />

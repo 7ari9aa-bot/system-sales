@@ -2540,4 +2540,17 @@ export default {
   "rd.activity.ownerOnly": "سجل النشاط للمالك فقط.",
   "rd.activity.empty": "لسه مفيش تغييرات مسجّلة.",
   "rd.activity.note": "السجل ده بيعرض تغييرات الإعدادات بس — مش سجل دخول ولا سجل مبيعات.",
+  // Review Team 3: keys screens already read but neither dictionary carried —
+  // Arabic users saw the English fallback ("Retry"), bare reads showed the key.
+  "common.retry": "إعادة المحاولة",
+  "common.clear": "مسح البحث",
+  "common.loadMore": "تحميل المزيد",
+  "analytics.noData": "لا توجد مبيعات في هذه الفترة.",
+  "agentSettings.noAgent": "لا يوجد وكيل محفوظ بعد — أنشئ الوكيل أولاً ثم احفظ.",
+  "auth.sessionCheckFailed": "تعذر التحقق من جلستك. تحقق من الاتصال وحاول مرة أخرى.",
+  "inbox.noMessages": "لا توجد رسائل في هذه المحادثة بعد.",
+  "ls.close": "إغلاق",
+  "nav.toggleLang": "تغيير اللغة",
+  "notifications.loadError": "تعذر تحميل الإشعارات.",
+  "search.loadError": "تعذر البحث الآن. حاول مرة أخرى.",
 };
