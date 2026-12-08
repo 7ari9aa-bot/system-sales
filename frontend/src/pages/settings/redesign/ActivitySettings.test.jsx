@@ -93,6 +93,7 @@ describe("humanizeHistoryValue", () => {
     expect(humanizeHistoryValue(false)).toMatch(/متوقف|off/i);
     expect(humanizeHistoryValue(null)).toBe("—");
     expect(humanizeHistoryValue("14")).toBe("14");
+    expect(humanizeHistoryValue(0.699999988079071)).toBe("0.7");
   });
 });
 

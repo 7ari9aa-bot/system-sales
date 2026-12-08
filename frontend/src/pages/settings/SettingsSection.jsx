@@ -67,6 +67,9 @@ const DOMAIN_LABELS_AR = {
   security: "الأمان",
   billing: "الفوترة",
   imports: "الاستيراد",
+  pricing: "الأسعار",
+  voice: "الصوت",
+  reports: "التقارير",
 };
 
 const DOMAIN_LABELS_EN = {
@@ -88,6 +91,9 @@ const DOMAIN_LABELS_EN = {
   security: "Security",
   billing: "Billing",
   imports: "Imports",
+  pricing: "Pricing",
+  voice: "Voice",
+  reports: "Reports",
 };
 
 /** Pages that also publish store policies — the promises the customer agent answers from.

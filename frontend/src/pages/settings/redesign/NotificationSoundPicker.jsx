@@ -130,13 +130,13 @@ export default function NotificationSoundPicker({ choices, onChoiceChange }) {
                     data-testid={`sound-choice-${channel}-${tone.id}`}
                     className="h-[19px] w-[19px] accent-primary"
                   />
-                  <span className="flex-1 text-[13.5px]">{toneName(tone)}</span>
+                  <span className="text-[13.5px]">{toneName(tone)}</span>
+                  {playButton(tone)}
                   {tone.default && (
                     <span className="text-[12px] text-muted-foreground">
                       ★ {t("notif.sound.isDefault", { channel: t(`notif.sound.channel.${channel}`) })}
                     </span>
                   )}
-                  {playButton(tone)}
                 </label>
               ))}
             </div>
@@ -157,7 +157,7 @@ export default function NotificationSoundPicker({ choices, onChoiceChange }) {
                 key={tone.id}
                 className="flex items-center gap-3 px-3 py-2 hover:bg-muted/40"
               >
-                <span className="flex-1 text-[13.5px]">{toneName(tone)}</span>
+                <span className="text-[13.5px]">{toneName(tone)}</span>
                 {playButton(tone)}
               </div>
             ))}

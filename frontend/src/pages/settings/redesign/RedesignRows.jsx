@@ -35,13 +35,13 @@ export function DenseGroup({ title, desc, children, id, className }) {
 /** One dense row: label column, then the control right beside it. */
 export function DenseRow({ label, helper, controlId, children, wideControl = false }) {
   return (
-    <div data-search-highlight-target="true" className="grid items-center gap-x-6 gap-y-1 border-b border-border px-4 py-2 last:border-b-0 min-h-[46px] sm:grid-cols-[minmax(180px,300px)_minmax(0,420px)] sm:justify-start">
+    <div data-search-highlight-target="true" className="rs-dense-row grid items-center gap-x-5 gap-y-0.5 border-b border-border px-4 py-1.5 last:border-b-0 min-h-[46px] sm:grid-cols-[minmax(170px,280px)_minmax(0,400px)] sm:justify-start">
       <div className="min-w-0">
         <label htmlFor={controlId} className="block text-[14px] font-medium leading-5">
           {label}
         </label>
         {helper ? (
-          <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted-foreground">{helper}</p>
+          <p className="mt-0.5 text-[12px] leading-snug text-muted-foreground">{helper}</p>
         ) : null}
       </div>
       <div className={wideControl ? "rs-dense-control-wide flex min-w-0 items-center gap-2" : "flex min-w-0 items-center gap-2"}>{children}</div>
@@ -54,7 +54,7 @@ export function DrillRow({ label, helper, value, to }) {
   return (
     <Link
       to={to}
-      className="grid items-center gap-x-6 border-b border-border px-4 py-2 last:border-b-0 min-h-[46px] hover:bg-muted/40 sm:grid-cols-[minmax(180px,300px)_auto_auto] sm:justify-start"
+      className="rs-dense-row rs-drill-row grid items-center gap-x-5 border-b border-border px-4 py-1.5 last:border-b-0 min-h-[46px] hover:bg-muted/40 sm:grid-cols-[minmax(170px,280px)_auto_auto] sm:justify-start"
     >
       <span className="min-w-0">
         <span className="block text-[14px] font-medium leading-5">{label}</span>

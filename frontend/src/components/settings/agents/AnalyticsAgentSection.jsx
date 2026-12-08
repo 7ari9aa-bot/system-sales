@@ -45,7 +45,10 @@ export const ANALYTICS_KEYS = Object.freeze({
  *  without a browser. */
 export function confidenceOptions(value) {
   const steps = [0.5, 0.7, 0.8, 0.9];
-  const current = typeof value === "number" ? value : null;
+  // Stored floats come back as float32 artefacts (0.699999988079071 for
+  // 0.7): round to the documented precision so the value matches its step
+  // instead of adding a duplicate raw-float option.
+  const current = typeof value === "number" ? Math.round(value * 100) / 100 : null;
   const all = current !== null && !steps.includes(current) ? [...steps, current].sort((a, b) => a - b) : steps;
   return all.map((step) => ({ value: step, label: `${Math.round(step * 100)}%` }));
 }
@@ -114,7 +117,8 @@ export default function AnalyticsAgentSection({ onDirtyChange }) {
 
   const enabled = s.values[ANALYTICS_KEYS.enabled] ?? true;
   const period = s.values[ANALYTICS_KEYS.defaultPeriod] ?? "30d";
-  const confidence = s.values[ANALYTICS_KEYS.minConfidence] ?? 0.7;
+  const rawConfidence = s.values[ANALYTICS_KEYS.minConfidence] ?? 0.7;
+  const confidence = typeof rawConfidence === "number" ? Math.round(rawConfidence * 100) / 100 : rawConfidence;
   const included = Array.isArray(s.values[ANALYTICS_KEYS.includeBranches])
     ? s.values[ANALYTICS_KEYS.includeBranches]
     : [];

@@ -54,8 +54,19 @@ export function FoldedSection({ id, title, sub, children, defaultOpen = false, l
         {sub ? <p className="rs-section-rail-desc">{sub}</p> : null}
       </div>
       {/* Always mounted (hidden when folded) so search landing can find + open the target control. */}
-      <div className={`rs-section-card${open ? "" : " rs-fold-closed"}`}>
-        <div hidden={!open}>{!lazy || everOpened ? children : null}</div>
+      <div className="rs-section-card">
+        {open ? (
+          <div className="rs-card-inner">{!lazy || everOpened ? children : null}</div>
+        ) : (
+          <>
+            <button type="button" aria-expanded={false} onClick={() => { setOpen(true); setEverOpened(true); }} className="rs-fold-closed-row">
+              <span>{title}</span>
+              <span className="rs-fold-closed-hint">مطوي — اضغط للإظهار</span>
+              <span aria-hidden="true" className="rs-fold-chevron">▾</span>
+            </button>
+            <div hidden>{!lazy || everOpened ? children : null}</div>
+          </>
+        )}
       </div>
     </section>
   );

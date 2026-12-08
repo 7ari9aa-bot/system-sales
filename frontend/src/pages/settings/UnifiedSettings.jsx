@@ -33,6 +33,9 @@ const DOMAIN_LABELS_AR = {
   notifications: "الإشعارات",
   imports: "الاستيراد",
   capability: "القدرات",
+  pricing: "الأسعار",
+  voice: "الصوت",
+  reports: "التقارير",
 };
 
 const DOMAIN_LABELS_EN = {
@@ -54,6 +57,9 @@ const DOMAIN_LABELS_EN = {
   notifications: "Notifications",
   imports: "Imports",
   capability: "Capabilities",
+  pricing: "Pricing",
+  voice: "Voice",
+  reports: "Reports",
 };
 
 export { MASKED_VALUE, isProtectedValue, SettingField } from "@/components/settings/SettingField";
@@ -243,7 +249,7 @@ export default function UnifiedSettings() {
                   <li key={entry.key} className="flex flex-wrap items-center gap-2" data-action={entry.action}>
                     <span className="font-medium">{entry.key}</span>
                     <span className="text-muted-foreground">
-                      {String(entry.current)} → {String(entry.proposed)}
+                      {typeof entry.current === "number" ? Number(entry.current.toFixed(4)) : String(entry.current)} → {typeof entry.proposed === "number" ? Number(entry.proposed.toFixed(4)) : String(entry.proposed)}
                     </span>
                     {entry.action === "unchanged" && (
                       <span className="text-muted-foreground">{t("settings.all.unchanged")}</span>

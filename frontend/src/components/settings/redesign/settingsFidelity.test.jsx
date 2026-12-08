@@ -29,7 +29,7 @@ describe("settings fidelity root-cause guards", () => {
 
   test("search is compact, never a full-width bar", () => {
     const css = read("redesign.css");
-    expect(css).toMatch(/\.rs-search-shell\s*\{[^}]*width:\s*min\(420px, 100%\)/);
+    expect(css).toMatch(/\.rs-search-shell\s*\{[^}]*width:\s*min\(340px, 100%\)/);
     const layout = read("SettingsRedesignLayout.jsx");
     expect(layout).toContain("rs-search-shell");
     expect(layout).not.toMatch(/min-w-0 flex-1">\s*<SettingsSearch/);
@@ -52,9 +52,24 @@ describe("settings fidelity root-cause guards", () => {
 
   test("rows put the control in the adjacent bounded column", () => {
     const rows = read("../../../pages/settings/redesign/RedesignRows.jsx");
-    expect(rows).toContain("sm:grid-cols-[minmax(180px,300px)_minmax(0,420px)]");
+    expect(rows).toContain("rs-dense-row");
+    expect(rows).toContain("sm:grid-cols-[minmax(170px,280px)_minmax(0,400px)]");
     const shell = read("../SettingsShell.jsx");
-    expect(shell).toContain("sm:grid-cols-[minmax(180px,300px)_minmax(0,420px)]");
+    expect(shell).toContain("rs-dense-row");
+  });
+
+  test("round 2: wide cards fill with two row columns, folded rows are real", () => {
+    const css = read("redesign.css");
+    expect(css).toContain("container-type: inline-size");
+    expect(css).toMatch(/@container \(min-width: 840px\)/);
+    expect(css).toContain(".rs-fold-closed-row");
+    expect(css).not.toMatch(/\.rs-fold-closed \{[^}]*dashed/);
+    const prim = read("SettingsPrimitives.jsx");
+    expect(prim).toContain("rs-fold-closed-row");
+    expect(prim).not.toContain('aria-hidden="true" />');
+    const sidebar = read("SettingsRedesignSidebar.jsx");
+    expect(sidebar).toContain("w-[240px]");
+    expect(sidebar).toContain("overflow-y-auto");
   });
 
   test("brand colour is a colour picker, not a raw hex text row", () => {

@@ -188,7 +188,7 @@ export function SettingField({ defn, value, onChange, isAr, source }) {
           className="w-[140px]"
           disabled={inert}
           aria-label={label}
-          value={value ?? ""}
+          value={typeof value === "number" ? Number(value.toFixed(4)) : (value ?? "")}
           min={defn.min_value ?? undefined}
           max={defn.max_value ?? undefined}
           onChange={(e) => onChange(defn.key, e.target.value === "" ? null : Number(e.target.value))}

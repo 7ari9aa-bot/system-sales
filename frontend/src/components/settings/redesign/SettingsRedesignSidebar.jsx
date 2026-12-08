@@ -108,7 +108,7 @@ export default function SettingsRedesignSidebar({
       dir="ltr"
       aria-label={t("settings.redesign.nav.label", "أقسام الإعدادات")}
       className={cn(
-        "fixed z-40 inset-y-0 left-0 w-[272px] bg-sidebar border-r border-sidebar-border flex flex-col transition-transform duration-300",
+        "fixed z-40 inset-y-0 left-0 w-[240px] bg-sidebar border-r border-sidebar-border flex flex-col transition-transform duration-300",
         drawerOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
       )}
     >
@@ -137,8 +137,8 @@ export default function SettingsRedesignSidebar({
         >
           <span className="rs-avatar" aria-hidden="true">{initial}</span>
           <span className="min-w-0 flex-1 text-right">
-            <span className="rs-sidebar-profile-name">{displayName}</span>
-            <span className="rs-sidebar-profile-role">
+            <span className="rs-sidebar-profile-name truncate" title={displayName}>{displayName}</span>
+            <span className="rs-sidebar-profile-role truncate">
               {redesignProfileRoleLine({ roleCode: access?.roleCode, t })}
             </span>
           </span>
@@ -146,7 +146,7 @@ export default function SettingsRedesignSidebar({
         </Link>
 
         <div className="rs-sidebar-label">{t("settings.redesign.nav.groupLabel", "إعدادات المحل")}</div>
-        <nav className="flex flex-col gap-0.5">
+        <nav className="flex flex-col gap-0.5 flex-1 min-h-0 overflow-y-auto">
           {REDESIGN_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.to);
@@ -170,7 +170,7 @@ export default function SettingsRedesignSidebar({
           })}
         </nav>
 
-        <div className="mt-auto pt-3.5">
+        <div className="flex-none pt-2">
           {showAdvanced && (
             <>
               <button

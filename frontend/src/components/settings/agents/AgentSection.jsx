@@ -135,7 +135,7 @@ export default function AgentSection({
         </div>
       </div>
       <div className="rs-section-card p-4">
-      <div className="space-y-3">{children}</div>
+      <div className="rs-agent-fields space-y-3">{children}</div>
       {status.kind === "partial" ? (
         <p data-testid={`${testId}-not-stored`} role="alert" className="mt-3 flex items-center gap-1.5 text-[12.5px] text-warning">
           <TriangleAlert className="h-4 w-4 shrink-0" />
@@ -163,7 +163,7 @@ export function AgentRailSection({ id, title, desc, testId, children }) {
         <h2 className="rs-section-rail-title">{title}</h2>
         {desc ? <p className="rs-section-rail-desc">{desc}</p> : null}
       </div>
-      <div className="rs-section-card p-4">{children}</div>
+      <div className="rs-section-card p-4"><div className="rs-agent-fields space-y-3">{children}</div></div>
     </section>
   );
 }
@@ -173,7 +173,7 @@ export function AgentRailSection({ id, title, desc, testId, children }) {
  *  announces them together. */
 export function Field({ label, hint, htmlFor, children }) {
   return (
-    <div className="grid gap-1.5 sm:grid-cols-[minmax(180px,220px)_minmax(0,560px)] sm:justify-start sm:gap-6">
+    <div className="rs-agent-field grid gap-1.5 sm:grid-cols-[minmax(180px,240px)_minmax(0,1fr)] sm:justify-start sm:gap-6">
       <div className="min-w-0">
         <label htmlFor={htmlFor} className="block text-[13px] font-medium">{label}</label>
         {hint ? <p className="mt-0.5 text-[12px] leading-5 text-muted-foreground">{hint}</p> : null}
@@ -210,7 +210,7 @@ export function Segmented({ value, options, onChange, ariaLabel }) {
 /** A single on/off row. */
 export function ToggleRow({ label, hint, checked, onChange }) {
   return (
-    <label className="grid max-w-[640px] cursor-pointer items-start gap-6 select-none sm:grid-cols-[minmax(180px,300px)_auto] sm:justify-start">
+    <label className="grid cursor-pointer items-center gap-6 select-none sm:grid-cols-[minmax(180px,1fr)_auto]">
       <span>
         <span className="block text-[13px] font-medium">{label}</span>
         {hint ? <span className="mt-0.5 block text-[12px] text-muted-foreground">{hint}</span> : null}
@@ -220,7 +220,7 @@ export function ToggleRow({ label, hint, checked, onChange }) {
         role="switch"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        className="mt-0.5 shrink-0 accent-[hsl(var(--primary))]"
+        className="relative mt-0.5 h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full border border-muted-foreground/60 bg-muted-foreground/50 transition-colors checked:border-primary checked:bg-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-40 before:absolute before:left-0.5 before:top-0.5 before:h-[22px] before:w-[22px] before:rounded-full before:border before:border-black/15 before:bg-white before:shadow before:transition-transform before:content-[''] checked:before:translate-x-5"
       />
     </label>
   );

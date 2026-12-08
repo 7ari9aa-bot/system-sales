@@ -488,7 +488,6 @@ export function AccountSettings() {
             />
             <SettingsButton
               type="button"
-              variant="secondary"
               size="sm"
               disabled={savingField === "phone" || phone === (user?.phone || "")}
               onClick={() => void saveContact("phone")}
@@ -739,9 +738,10 @@ export function AccountSettings() {
         </div>
         </SectionRail>
 
-        <SectionRail title="إغلاق الحساب" desc="طلب إغلاق حسابك الشخصي." bare>
+        <SectionRail title="إغلاق الحساب" desc="طلب إغلاق حسابك الشخصي.">
         <div data-testid="rd-account-closure">
           <AccountClosureCard
+            embedded
             state={closure}
             busy={closureBusy}
             error={closureError}
@@ -787,11 +787,11 @@ export function CustomerPrivacySummary() {
   }
   return (
     <div data-testid="rd-customer-privacy">
-      <div className="grid items-center gap-x-6 border-b border-border px-4 py-2 min-h-[46px] sm:grid-cols-[minmax(180px,300px)_auto] sm:justify-start">
+      <div className="rs-dense-row grid items-center gap-x-6 border-b border-border px-4 py-1.5 min-h-[46px] sm:grid-cols-[minmax(180px,300px)_auto] sm:justify-start">
         <span className="text-[14px] font-medium">موافقات مسجلة</span>
         <span className="text-[13px] text-muted-foreground">{state.consents}</span>
       </div>
-      <div className="grid items-center gap-x-6 px-4 py-2 min-h-[46px] sm:grid-cols-[minmax(180px,300px)_auto] sm:justify-start">
+      <div className="rs-dense-row grid items-center gap-x-6 px-4 py-1.5 min-h-[46px] sm:grid-cols-[minmax(180px,300px)_auto] sm:justify-start">
         <span className="text-[14px] font-medium">طلبات بيانات لسه شغالة</span>
         <span className="text-[13px] text-muted-foreground">{state.pending}</span>
       </div>

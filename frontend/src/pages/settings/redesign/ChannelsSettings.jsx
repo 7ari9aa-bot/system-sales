@@ -462,7 +462,7 @@ export function ChannelsSettings({ openChannel } = {}) {
 
   const editing = channels.find((channel) => channel.id === editingId) || null;
   const textareaClass =
-    "min-h-16 w-full min-w-0 rounded-lg border border-border bg-background px-3 py-2 text-[13px] placeholder:italic placeholder:text-muted-foreground/70";
+    "min-h-16 w-full max-w-[560px] min-w-0 rounded-lg border border-border bg-background px-3 py-2 text-[13px] placeholder:italic placeholder:text-muted-foreground/70";
 
   return (
     <SettingsShell title={t("rd.channels.title")} subtitle={t("rd.channels.desc")}>
@@ -496,7 +496,12 @@ export function ChannelsSettings({ openChannel } = {}) {
 
       <Card title={t("rd.channels.list.title")} desc={t("rd.channels.list.desc")} data-testid="rd-channels-card">
         {loading && channels.length === 0 ? (
-          <div className="py-8 text-center text-[13px] text-muted-foreground">{t("channels.loading")}</div>
+          <div role="status" className="space-y-2 py-1">
+            <span className="sr-only">{t("channels.loading")}</span>
+            {[0, 1, 2].map((row) => (
+              <div key={row} aria-hidden="true" className="h-[46px] animate-pulse rounded-lg bg-muted/60" />
+            ))}
+          </div>
         ) : (
           <div className="divide-y divide-border">
             {channels.map((channel) => {
@@ -555,9 +560,9 @@ export function ChannelsSettings({ openChannel } = {}) {
                       {needsRelink ? t("channels.needsPermissions") : status}
                     </Badge>
                     {terminal ? (
-                      <span className="text-[11px] text-muted-foreground">{t("channels.terminal")}</span>
+                      <span className="ms-auto text-[11px] text-muted-foreground">{t("channels.terminal")}</span>
                     ) : (
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="ms-auto flex flex-wrap items-center gap-2">
                         {channel.integrationId && (
                           <SettingsButton type="button" variant="secondary" size="sm" onClick={() => verifyConnection(channel)} disabled={saving || Boolean(verifyingId)}>
                             {verifyingId === channel.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
@@ -705,7 +710,7 @@ export function ChannelsSettings({ openChannel } = {}) {
         {!messenger?.connected && (
           <p className="text-[12px] leading-relaxed text-muted-foreground">{t("rd.channels.messenger.needs")}</p>
         )}
-        <div className="grid max-w-2xl gap-4">
+        <div className="grid max-w-[560px] gap-4">
           <div>
             <div className="text-[13px] font-medium">{t("rd.channels.greeting.label")}</div>
             <p className="mb-1.5 text-[12px] text-muted-foreground">{t("rd.channels.greeting.desc")}</p>
@@ -806,7 +811,7 @@ export function ChannelsSettings({ openChannel } = {}) {
         ) : waData.templates.length === 0 && waData.flows.length === 0 ? (
           <p className="text-[12.5px] text-muted-foreground">{t("rd.channels.whatsapp.templates.empty")}</p>
         ) : (
-          <div className="grid max-w-2xl gap-1 text-[12.5px]">
+          <div className="grid max-w-[560px] gap-1 text-[12.5px]">
             <p className="font-medium">
               {t("rd.channels.whatsapp.templates.count", { templates: waData.templates.length, flows: waData.flows.length })}
             </p>

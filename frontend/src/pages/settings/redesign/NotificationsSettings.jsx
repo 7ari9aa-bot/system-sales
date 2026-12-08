@@ -61,7 +61,7 @@ const DIGEST_OPTIONS = ["realtime", "hourly", "daily"];
 function Card({ title, desc, "data-testid": testId, children }) {
   return (
     <SectionRail title={title} desc={desc} testId={testId}>
-      <div className="px-4 py-2">{children}</div>
+      <div className="rs-notif-card-body px-4 py-2">{children}</div>
     </SectionRail>
   );
 }
@@ -69,7 +69,7 @@ function Card({ title, desc, "data-testid": testId, children }) {
 function SettingRow({ label, desc, children, last }) {
   return (
     <div
-      className={`grid min-h-[46px] items-center gap-x-6 gap-y-1 py-2 sm:grid-cols-[minmax(200px,340px)_auto] sm:justify-start ${
+      className={`rs-dense-row grid min-h-[46px] items-center gap-x-6 gap-y-1 py-1.5 sm:grid-cols-[minmax(200px,340px)_auto] sm:justify-start ${
         last ? "" : "border-b border-[var(--st-border)]"
       }`}
     >
