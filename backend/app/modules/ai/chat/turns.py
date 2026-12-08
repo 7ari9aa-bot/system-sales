@@ -29,8 +29,10 @@ from app.modules.ai.models import AIChatMessage
 
 HISTORY_MESSAGE_LIMIT = 12  # 6 turns max reach the prompt
 
-#: Pictures riding one turn's visual context (the focused card only).
-MAX_VISUAL_IMAGES = 3
+#: Pictures riding one turn's visual context: the focused card's photo
+#: plus, for a customer/uploaded photo, up to three labelled catalog
+#: candidates it may match (main-agent design §4) — four in total.
+MAX_VISUAL_IMAGES = 4
 
 
 def visual_history_entry(visual_context: str | None, visual_image_urls=()) -> dict | None:

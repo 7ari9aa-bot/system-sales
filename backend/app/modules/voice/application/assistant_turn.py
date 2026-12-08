@@ -89,6 +89,10 @@ async def run_voice_turn(
             tenant_id=ctx.tenant_id,
             ref=visual_ref,
             permission_codes=getattr(ctx, "permission_codes", None),
+            # Photo -> catalog matching for the MAIN agent only, via the
+            # assistant service voice already imports (no new module
+            # edge, and nothing flows to the customer agent).
+            photo_matcher=AssistantTurnService.match_visual_photo,
         )
         if resolved is not None:
             visual_context = resolved.text

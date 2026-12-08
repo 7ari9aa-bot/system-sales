@@ -1,5 +1,12 @@
 """What a turn IS, whatever carried it here.
 
+Trust domains (main-agent design §5): this is the OWNER-facing main (SI)
+agent's door. The customer reply agent is a separate trust domain with its
+own identity, context and tools; nothing in these contracts is shared with
+it, and no owner/store facts resolved for a main-agent turn may flow into a
+customer-agent surface. Customer-authored content that reaches this agent
+arrives fenced as data, never as instructions.
+
 A written question and a spoken one are the same turn with a different carrier.
 So the carrier is a field, not a second set of contracts: one input, one result,
 and the caller names the modality instead of inventing a parallel path with its
@@ -57,3 +64,30 @@ class AssistantTurnResult:
     #: The answer row itself, already on the caller's session: the API serialises
     #: it directly instead of re-reading what this service just wrote.
     message: object | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class VisualMatchCandidate:
+    """One catalog product a photo may show — identity only.
+
+    Price/stock are NOT carried here: the caller re-reads them from the
+    database (tenant-scoped) before they reach the model, so a match can
+    never smuggle numbers in from an image or a stale pipeline result.
+    """
+
+    product_id: str
+    title: str
+
+
+@dataclass(frozen=True, slots=True)
+class VisualPhotoMatch:
+    """A photo matched against the shop's catalog (design §4).
+
+    ``confidence`` is ``high`` / ``medium`` / ``low``: high answers,
+    medium shows the candidates and asks which one, low says not found
+    and offers the closest. Candidates are best-first, at most three
+    are ever injected beside the query photo.
+    """
+
+    confidence: str
+    candidates: tuple[VisualMatchCandidate, ...] = ()

@@ -16,6 +16,8 @@ from app.modules.ai.assistant.contracts import (
     MODALITIES,
     AssistantTurnInput,
     AssistantTurnResult,
+    VisualMatchCandidate,
+    VisualPhotoMatch,
 )
 
 logger = logging.getLogger(__name__)
@@ -37,6 +39,38 @@ class ThreadMismatch(ValidationError):
 
 class AssistantTurnService:
     """One turn, one conversation, one runtime — for every modality."""
+
+    @staticmethod
+    async def match_visual_photo(session, tenant_id, *, image_url: str) -> VisualPhotoMatch:
+        """Match an owner-screen photo against the catalog (design §4).
+
+        Reuses the existing vision pipeline (embedding retrieval + rerank
+        + decision + verify) — the same machinery the customer agent
+        uses — but the RESULT goes only to the owner-facing main agent:
+        reusing retrieval does not merge the trust domains, and no
+        owner facts flow back into any customer-agent surface. The
+        pipeline is tenant-scoped and returns identity only; price and
+        stock are re-read from the database by the caller.
+
+        Routed through this service (the voice module's existing
+        ``voice -> ai`` edge) so voice gains no new cross-module import
+        into the customer agent's internals.
+        """
+        from app.modules.ai.agents.customer.vision.pipeline import run_vision_match
+
+        result = await run_vision_match(session, tenant_id, image_url=image_url)
+        candidates = tuple(
+            VisualMatchCandidate(
+                product_id=str(candidate.get("product_id") or ""),
+                title=str(candidate.get("title") or ""),
+            )
+            for candidate in (result.candidates or [])[:3]
+            if candidate.get("product_id")
+        )
+        return VisualPhotoMatch(
+            confidence=str(getattr(result.confidence, "value", result.confidence) or "low"),
+            candidates=candidates,
+        )
 
     async def run(
         self, session, ctx, thread, turn: AssistantTurnInput, *, on_delta=None
@@ -87,6 +121,8 @@ class AssistantTurnService:
 
 __all__ = [
     "AssistantTurnService",
+    "VisualMatchCandidate",
+    "VisualPhotoMatch",
     "AssistantTurnInput",
     "AssistantTurnResult",
     "ThreadMismatch",
