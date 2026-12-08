@@ -2107,7 +2107,10 @@ class AuthService:
         return TokenPair(
             access_token=access,
             refresh_token=refresh,
-            expires_in=settings.access_token_ttl_seconds,
+            # The TTL the access token was actually minted with (a
+            # per-tenant session timeout may have shortened it), so the
+            # client's refresh timing is honest.
+            expires_in=access_ttl_seconds or settings.access_token_ttl_seconds,
         )
 
     @staticmethod

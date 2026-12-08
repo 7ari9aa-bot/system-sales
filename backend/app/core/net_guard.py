@@ -47,9 +47,19 @@ def _parse_ip(raw: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
 
 
 def _is_blocked_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
-    """True for anything that is not a globally routable public address."""
+    """True for anything that is not a globally routable public address.
+
+    ``not is_global`` is the load-bearing check (review team 3, S3-SEC-7):
+    CPython's ``is_private`` is False for CGNAT 100.64.0.0/10 and other
+    special registries that are reachable inside cloud/private networks
+    but are not public. IPv4-mapped IPv6 is unwrapped first so
+    ::ffff:127.0.0.1 cannot smuggle loopback past the v6 checks.
+    """
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
     return (
-        ip.is_private
+        not ip.is_global
+        or ip.is_private
         or ip.is_loopback
         or ip.is_link_local
         or ip.is_multicast
