@@ -72,13 +72,13 @@ describe("VoiceScreen visual assistant", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("transcript shrinks to two lines while a deck is open", async () => {
+  it("transcript shrinks to one line while a tall-card deck is open", async () => {
     const transcript = [1, 2, 3, 4].map((n) => ({ role: "assistant", text: `سطر ${n}` }));
     render(<VoiceScreen open state="live" transcript={transcript} />);
     expect(screen.getByTestId("voice-screen-transcript").children).toHaveLength(4);
 
     fireEvent.click(screen.getByTestId("voice-visual-products"));
     await screen.findByText("فستان");
-    expect(screen.getByTestId("voice-screen-transcript").children).toHaveLength(2);
+    expect(screen.getByTestId("voice-screen-transcript").children).toHaveLength(1);
   });
 });

@@ -177,12 +177,6 @@ describe("VisualDecks", () => {
     );
   });
 
-  it("deck shows the ask-the-assistant hint microcopy", async () => {
-    render(<VisualDecks apiFn={apiFor()} />);
-    fireEvent.click(screen.getByTestId("voice-visual-products"));
-    await screen.findByText("فستان أحمر");
-    expect(screen.getByTestId("voice-visual-hint").textContent).toContain("اسأل المساعد");
-  });
 
   it("the whole screen state dispatches upstream; closing clears it", async () => {
     const onVisualFocus = vi.fn();
@@ -509,5 +503,94 @@ describe("VisualDecks", () => {
     await screen.findByTestId("voice-visual-deck");
     expect(screen.getByTestId("voice-visual-suppliers")).toBeTruthy();
     expect(screen.getByTestId("voice-visual-deck").dataset.deck).toBe("suppliers");
+  });
+
+  it("cards are tall and narrow; the product photo shows whole, never cropped", async () => {
+    const withPhotos = PRODUCTS.map((product, i) => ({
+      ...product,
+      images: [{ url: `https://example.test/p${i + 1}.webp` }],
+    }));
+    render(<VisualDecks apiFn={apiFor(withPhotos)} />);
+    fireEvent.click(screen.getByTestId("voice-visual-products"));
+    await screen.findByText("فستان أحمر");
+
+    // Portrait, not the old wide slab: 240 wide, up to 380 tall on desktop.
+    const focused = focusedCard();
+    expect(focused.className).toContain("sm:w-60");
+    expect(focused.className).toContain("sm:h-[min(380px,38dvh)]");
+    expect(focused.className).not.toContain("sm:w-80");
+    const peek = screen
+      .getAllByTestId("voice-visual-card")
+      .find((el) => !el.dataset.focused);
+    expect(peek.className).toContain("sm:w-[168px]");
+    expect(peek.className).toContain("sm:h-[min(316px,34dvh)]");
+
+    // Every photo is contained whole on its stage — no cover crop anywhere.
+    const images = screen.getAllByTestId("voice-visual-card-image");
+    expect(screen.getByTestId("voice-visual-position").textContent).toContain("1 / 4");
+    expect(images).toHaveLength(3);
+    for (const img of images) {
+      expect(img.className).toContain("object-contain");
+      expect(img.className).not.toContain("object-cover");
+    }
+  });
+
+  it("1- and 2-card decks keep the focused card centred with side-width spacers", async () => {
+    // Two products: one peek + one spacer holding the missing peek's place.
+    render(<VisualDecks apiFn={apiFor(PRODUCTS.slice(0, 2))} />);
+    fireEvent.click(screen.getByTestId("voice-visual-products"));
+    await screen.findByText("فستان أحمر");
+    expect(screen.getAllByTestId("voice-visual-card")).toHaveLength(2);
+    const spacers = screen.getAllByTestId("voice-visual-spacer");
+    expect(spacers).toHaveLength(1);
+    expect(spacers[0].className).toContain("sm:w-[168px]");
+    cleanup();
+
+    // One product: spacers both sides, focused card alone in the centre.
+    render(<VisualDecks apiFn={apiFor(PRODUCTS.slice(0, 1))} />);
+    fireEvent.click(screen.getByTestId("voice-visual-products"));
+    await screen.findByText("فستان أحمر");
+    expect(screen.getAllByTestId("voice-visual-card")).toHaveLength(1);
+    expect(screen.getAllByTestId("voice-visual-spacer")).toHaveLength(2);
+    cleanup();
+
+    // Three or more: no spacers, the peeks themselves hold the places.
+    render(<VisualDecks apiFn={apiFor()} />);
+    fireEvent.click(screen.getByTestId("voice-visual-products"));
+    await screen.findByText("فستان أحمر");
+    expect(screen.queryAllByTestId("voice-visual-spacer")).toHaveLength(0);
+  });
+
+  it("dragging the row settles on the neighbouring card; a short pull snaps back", async () => {
+    const onVisualFocus = vi.fn();
+    render(<VisualDecks apiFn={apiFor()} onVisualFocus={onVisualFocus} />);
+    fireEvent.click(screen.getByTestId("voice-visual-products"));
+    await screen.findByText("فستان أحمر");
+    const row = screen.getByTestId("voice-visual-row");
+    const drag = (from, to) => {
+      fireEvent.pointerDown(row, { pointerId: 1, pointerType: "mouse", button: 0, clientX: from });
+      fireEvent.pointerMove(row, { pointerId: 1, clientX: to });
+      fireEvent.pointerUp(row, { pointerId: 1, clientX: to });
+    };
+    // Short pull: springs back, focus and assistant context untouched.
+    await waitFor(() =>
+      expect(onVisualFocus).toHaveBeenLastCalledWith(expect.objectContaining({ itemId: "p1" })),
+    );
+    const callsBefore = onVisualFocus.mock.calls.length;
+    drag(400, 430);
+    expect(focusedCard().dataset.cardId).toBe("p1");
+    expect(onVisualFocus.mock.calls.length).toBe(callsBefore);
+    // Pull right past the threshold: content follows the finger, the left
+    // peek (next in RTL) settles into centre, one context frame for it.
+    drag(400, 540);
+    expect(focusedCard().dataset.cardId).toBe("p2");
+    await waitFor(() =>
+      expect(onVisualFocus).toHaveBeenLastCalledWith(
+        expect.objectContaining({ itemId: "p2", position: 2 }),
+      ),
+    );
+    // Pull left: back to p1.
+    drag(540, 400);
+    expect(focusedCard().dataset.cardId).toBe("p1");
   });
 });
