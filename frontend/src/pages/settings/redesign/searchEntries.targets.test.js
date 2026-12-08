@@ -120,7 +120,7 @@ describe("search entries resolve to real controls", () => {
         // Non-redesign destinations: sizes/colours live on the product
         // screen (route exists in cashier/CashierApp.jsx); the agent page
         // is a real settings-adjacent page outside the redesign shell.
-        expect(["/cashier/products/new", "/settings/agents"], entry.id).toContain(entry.route);
+        expect(["/cashier/products/new", "/settings/agents", "/settings/all"], entry.id).toContain(entry.route);
       }
     }
     // Load every redesign route module, not only routes search happens to

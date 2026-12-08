@@ -43,6 +43,9 @@ import SignedInDevicesCard from "@/components/settings/SignedInDevicesCard";
 import { Badge } from "@/components/dashboard/ui";
 import { SettingsButton, SettingsTextInput, SettingsNotice, Field } from "@/components/settings/ui";
 import { useRegistryAutosave } from "./useRegistryAutosave";
+import { SectionRail, FoldedSection } from "@/components/settings/redesign/SettingsPrimitives";
+import ApprovalPolicySection from "@/components/settings/redesign/ApprovalPolicySection";
+import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
 
 /** Screen-lock choices: minutes of idleness before re-login is required.
  * 0 is the key's own "never" (no limit). */
@@ -78,6 +81,8 @@ export function AccountSettings() {
   const tenant = activeTenant(user);
   const avatar = useAvatarUpload();
   const lock = useRegistryAutosave(["team.session_timeout_minutes"]);
+  const { access } = useSettingsAccess();
+  const isOwner = access?.roleCode === "owner";
 
   const [name, setName] = React.useState(user?.full_name || "");
   const [savingName, setSavingName] = React.useState(false);
@@ -379,8 +384,9 @@ export function AccountSettings() {
 
   return (
     <SettingsShell title={t("rd.account.title")} subtitle={t("rd.account.desc")}>
-      <div className="w-full">
-        <div className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center">
+      <div className="rs-section-stack">
+        <SectionRail title="بياناتي" desc="اسمك وبيانات التواصل ولغة التطبيق.">
+        <div className="flex flex-col gap-3 px-4 pb-3 pt-3 sm:flex-row sm:items-center">
           <AccountAvatar user={user} size="lg" />
           <div className="min-w-0 flex-1">
             {/* Identity leads with the brand (accountPrimaryName, PR #174) —
@@ -420,14 +426,14 @@ export function AccountSettings() {
 
         <form onSubmit={saveName} className="border-t border-border">
           <SettingRow label={t("profile.fullName")} stretch>
-            <div className="flex w-full items-center gap-2 sm:w-auto">
+            <div className="flex w-full flex-wrap items-center gap-2">
               <SettingsTextInput
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 maxLength={255}
                 autoComplete="name"
                 aria-label={t("profile.fullName")}
-                className="min-w-0 flex-1 sm:flex-none"
+                className="min-w-[180px] flex-1"
                 data-testid="rd-account-name"
               />
               <SettingsButton type="submit" size="sm" disabled={!nameChanged || savingName} title={!nameChanged ? t("rd.account.saveUnchanged") : undefined} data-testid="rd-account-name-save">
@@ -466,7 +472,7 @@ export function AccountSettings() {
           </div>
         </SettingRow>
         <SettingRow label={t("profile.phone")} desc={t("profile.phone.desc")} stretch>
-          <div className="flex w-full items-center gap-2 sm:w-auto">
+          <div className="flex w-full flex-wrap items-center gap-2">
             <SettingsTextInput
               value={phone}
               onChange={(event) => setPhone(event.target.value)}
@@ -477,7 +483,7 @@ export function AccountSettings() {
               aria-label={t("profile.phone")}
               placeholder="مثال: 0100 123 4567"
               width="sm"
-              className="min-w-0 flex-1 sm:flex-none"
+              className="min-w-[180px] flex-1"
               data-testid="rd-account-phone"
             />
             <SettingsButton
@@ -515,8 +521,9 @@ export function AccountSettings() {
           <span className="text-[13px] font-medium">{roleLabel}</span>
         </SettingRow>
 
-        <div className="mb-1 mt-4 text-[13px] font-semibold">{t("rd.account.security.title")}</div>
-        <div className="border-t border-border">
+        </SectionRail>
+        <SectionRail title={t("rd.account.security.title")} desc="كلمة السر والتحقق بخطوتين وقفل الشاشة.">
+        <div>
           <form onSubmit={submitPassword} data-testid="rd-password-form">
             <SettingRow label={t("login.password.title")} desc={t("login.password.desc")}>
               <div className="flex w-full flex-col gap-2 sm:w-[min(420px,46vw)]">
@@ -661,8 +668,30 @@ export function AccountSettings() {
             <SettingsNotice tone="success" className="my-2">{t("notif.saved")}</SettingsNotice>
           )}
         </div>
+        </SectionRail>
 
-        <div className="mt-4 border-t border-border pt-3" data-testid="rd-devices">
+        {isOwner && (
+          <FoldedSection title="سياسات أمان المحل" desc="قواعد تسري على كل الفريق — تغييرها بيحتاج اعتماد.">
+            <ApprovalPolicySection
+              testId="rd-security-policies"
+              fields={[
+                { key: "security.require_strong_passwords", type: "bool", default: true, label: "إلزام كلمات مرور قوية", desc: "12 حرفًا على الأقل ورفض الكلمات الشائعة عند التسجيل وتغيير كلمة السر." },
+                { key: "security.api_key_rotation_days", type: "number", default: 90, min: 0, max: 365, unit: "يوم", label: "تدوير مفاتيح API", desc: "كل كام يوم النظام يطلب تدوير مفتاح API. صفر يعني بلا تدوير إلزامي." },
+                { key: "security.audit_retention_days", type: "number", default: 365, min: 0, max: 2555, unit: "يوم", label: "الاحتفاظ بسجل التدقيق", desc: "كم يوم تُحفظ سجلات التدقيق قبل حذفها. صفر يعني عدم الحذف." },
+                { key: "security.ip_allowlist", type: "list", default: [], label: "عناوين IP المسموح بها", desc: "عنوان في كل سطر. سيبها فاضية للسماح للجميع — خلي بالك ما تقفلش نفسك بره." },
+              ]}
+            />
+          </FoldedSection>
+        )}
+
+        {isOwner && (
+          <FoldedSection title="خصوصية العملاء" desc="موافقات العملاء وطلبات بياناتهم المسجلة في النظام.">
+            <CustomerPrivacySummary />
+          </FoldedSection>
+        )}
+
+        <SectionRail title="الأجهزة المسجلة" desc="الجلسات المفتوحة على حسابك." bare>
+        <div data-testid="rd-devices">
           <SignedInDevicesCard
             devices={devices}
             busy={devicesBusy}
@@ -673,9 +702,10 @@ export function AccountSettings() {
             onRevokeAll={revokeEveryDevice}
           />
         </div>
+        </SectionRail>
 
-        <div className="mt-4 border-t border-border pt-3" data-testid="rd-email-change">
-          <div className="mb-2 text-[13px] font-semibold">{t("rd.account.emailChange.title")}</div>
+        <SectionRail title={t("rd.account.emailChange.title")} desc="تغيير بريد الدخول بيحتاج تأكيد بكود.">
+        <div className="px-4 py-3" data-testid="rd-email-change">
           {emailSentTo ? (
             <div className="rounded-lg border border-[var(--st-border)] bg-[var(--st-surface-muted)] p-4 text-[13px] leading-7">
               {t("rd.account.emailChange.sent", { email: emailSentTo })}{" "}
@@ -707,8 +737,10 @@ export function AccountSettings() {
             </form>
           )}
         </div>
+        </SectionRail>
 
-        <div className="mt-4 border-t border-border pt-3" data-testid="rd-account-closure">
+        <SectionRail title="إغلاق الحساب" desc="طلب إغلاق حسابك الشخصي." bare>
+        <div data-testid="rd-account-closure">
           <AccountClosureCard
             state={closure}
             busy={closureBusy}
@@ -718,8 +750,55 @@ export function AccountSettings() {
             onCancel={cancelClosure}
           />
         </div>
+        </SectionRail>
       </div>
     </SettingsShell>
+  );
+}
+
+/**
+ * Customer privacy, honestly: the backend ledger is CUSTOMER-scoped
+ * (consents + data-subject requests, /privacy/*) — there is no personal
+ * privacy toggle to fake here. Read-only counts; opening/executing a
+ * request needs a customer context and stays out of account settings.
+ */
+export function CustomerPrivacySummary() {
+  const [state, setState] = React.useState(null);
+  React.useEffect(() => {
+    let alive = true;
+    Promise.all([
+      api("/privacy/consents").catch(() => null),
+      api("/privacy/data-requests").catch(() => null),
+    ]).then(([consents, requests]) => {
+      if (!alive) return;
+      if (consents === null && requests === null) setState({ error: true });
+      else setState({
+        consents: Array.isArray(consents) ? consents.length : 0,
+        pending: Array.isArray(requests)
+          ? requests.filter((r) => r.status === "pending" || r.status === "in_progress").length
+          : 0,
+      });
+    });
+    return () => { alive = false; };
+  }, []);
+  if (!state) return <p className="px-4 py-3 text-[13px] text-muted-foreground">جارٍ التحميل…</p>;
+  if (state.error) {
+    return <p className="px-4 py-3 text-[13px] text-muted-foreground">مش متاح لحسابك عرض سجل خصوصية العملاء.</p>;
+  }
+  return (
+    <div data-testid="rd-customer-privacy">
+      <div className="flex items-center justify-between border-b border-border px-4 py-2 min-h-[46px]">
+        <span className="text-[14px] font-medium">موافقات مسجلة</span>
+        <span className="text-[13px] text-muted-foreground">{state.consents}</span>
+      </div>
+      <div className="flex items-center justify-between px-4 py-2 min-h-[46px]">
+        <span className="text-[14px] font-medium">طلبات بيانات لسه شغالة</span>
+        <span className="text-[13px] text-muted-foreground">{state.pending}</span>
+      </div>
+      <p className="px-4 pb-3 text-[12.5px] leading-relaxed text-muted-foreground">
+        فتح طلب حذف أو تصدير لعميل بيتم من ملف العميل نفسه، عشان ما يتنفذش على عميل غلط.
+      </p>
+    </div>
   );
 }
 

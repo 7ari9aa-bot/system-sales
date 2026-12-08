@@ -39,6 +39,7 @@ const PROFILE_FIELDS = [
 /** Registry key whose effective value the receipt builder reads for each profile field. */
 const REGISTRY_MIRROR = {
   tax_registration_number: "business.tax_id",
+  commercial_register: "business.commercial_register",
   legal_name: "business.legal_name",
   trade_name: "business.trade_name",
   branch_code: "einvoice.branch_code",

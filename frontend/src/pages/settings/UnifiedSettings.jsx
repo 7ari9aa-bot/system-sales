@@ -3,7 +3,7 @@ import React, { useState } from "react";
 import { Save, RotateCcw, ShieldAlert, RefreshCw } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { SettingField } from "@/components/settings/SettingField";
-import SettingsShell, { SettingCard } from "@/components/settings/SettingsShell";
+import SettingsShell from "@/components/settings/SettingsShell";
 import { useSettings } from "@/components/settings/useSettings";
 import ScopeSelector from "@/components/settings/ScopeSelector";
 import PreviewPanel from "@/components/settings/PreviewPanel";
@@ -12,12 +12,7 @@ import { SettingsButton, SettingsNotice, SettingsSelect, SettingsTextInput } fro
 // The change-request reason field is the only text input on the screen, and it renders
 // only when approval-required changes exist — so a missing import here crashed exactly the
 // one flow that needs it (found by the live suite, not by lint: JSX names are not `no-undef`).
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/accordion";
+import { SectionRail, FoldedSection } from "@/components/settings/redesign/SettingsPrimitives";
 
 const DOMAIN_LABELS_AR = {
   business: "النشاط والملف التجاري",
@@ -160,8 +155,9 @@ export default function UnifiedSettings() {
         </div>
       }
     >
-      {/* Scope + segment selectors */}
-      <div className="flex flex-wrap items-center gap-3">
+      {/* Scope overrides + segment: tenant / branch / warehouse values. */}
+      <SectionRail title={isAr ? "النطاق" : "Scope"} desc={isAr ? "القيم دي بتتطبق على المحل كله أو فرع أو مخزن بعينه." : "Values apply to the whole shop, one branch, or one warehouse."}>
+      <div className="flex flex-wrap items-center gap-3 px-4 py-3">
         <ScopeSelector
           scope={scope}
           scopeId={scopeId}
@@ -183,6 +179,7 @@ export default function UnifiedSettings() {
           placeholder={t("settings.all.segment")}
         />
       </div>
+      </SectionRail>
 
       {/* 409 conflict banner */}
       {s.conflict && (
@@ -273,43 +270,40 @@ export default function UnifiedSettings() {
         />
       )}
 
-      {/* Change request list */}
+      {/* Change-request approval: sensitive changes wait here. */}
+      <SectionRail title={isAr ? "طلبات التغيير" : "Change requests"} desc={isAr ? "التغييرات الحساسة بتتنفذ بعد اعتمادها هنا." : "Sensitive changes apply after approval here."} bare>
       <ChangeRequestList
         changeRequests={s.changeRequests}
         onApprove={(id) => s.approveChangeRequest(id)}
         onReject={(id) => s.rejectChangeRequest(id)}
         isAr={isAr}
       />
+      </SectionRail>
 
-      <Accordion type="multiple" defaultValue={[domains[0] || ""]} className="w-full">
-        {domains.map((dom) => {
-          const domDefs = s.grouped[dom];
-          const label = domainLabels[dom] || dom;
-          return (
-            <AccordionItem key={dom} value={dom}>
-              <AccordionTrigger className="text-[14px] font-semibold hover:no-underline">
-                {label}
-                <span className="ml-2 text-[11px] font-normal text-muted-foreground">
-                  ({domDefs.length})
-                </span>
-              </AccordionTrigger>
-              <AccordionContent>
-                <SettingCard>
-                  {domDefs.map((defn) => (
-                    <SettingField
-                      key={defn.key}
-                      defn={defn}
-                      value={s.values[defn.key]}
-                      onChange={s.setValue}
-                      isAr={isAr}
-                    />
-                  ))}
-                </SettingCard>
-              </AccordionContent>
-            </AccordionItem>
-          );
-        })}
-      </Accordion>
+      {domains.map((dom, index) => {
+        const domDefs = s.grouped[dom];
+        const label = domainLabels[dom] || dom;
+        return (
+          <FoldedSection
+            key={dom}
+            title={label}
+            desc={isAr ? `${domDefs.length} إعداد` : `${domDefs.length} settings`}
+            defaultOpen={index === 0}
+          >
+            <div className="px-4 py-2">
+              {domDefs.map((defn) => (
+                <SettingField
+                  key={defn.key}
+                  defn={defn}
+                  value={s.values[defn.key]}
+                  onChange={s.setValue}
+                  isAr={isAr}
+                />
+              ))}
+            </div>
+          </FoldedSection>
+        );
+      })}
     </SettingsShell>
   );
 }

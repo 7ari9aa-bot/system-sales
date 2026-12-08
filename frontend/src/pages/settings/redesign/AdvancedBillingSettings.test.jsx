@@ -90,10 +90,15 @@ describe("AdvancedBillingSettings (redesign)", () => {
     expect(html).toMatch(/لا توجد طريقة دفع محفوظة|no saved payment method/i);
   });
 
-  test("renders the invoices list and the plan-change lead form", () => {
+  test("renders invoices; plan-change is folded (rare) until opened", () => {
     const html = render();
     expect(html).toContain('data-testid="rd-billing-invoices"');
-    expect(html).toContain('data-testid="rd-billing-plan-change"');
+    // FoldedSection mounts children only when open — the lead form and
+    // the approval-policy editor do not render (or fetch) up front.
+    expect(html).toContain("سياسات التجديد");
+    expect(html).not.toContain('data-testid="rd-billing-plan-change"');
+    expect(html).not.toContain('data-testid="rd-billing-policies"');
+    expect(html).toContain('data-testid="rd-fiscal-month"');
   });
 
   test("the form is honest: it creates a request for the team, it does not change the plan", () => {
@@ -101,11 +106,10 @@ describe("AdvancedBillingSettings (redesign)", () => {
     expect(html).toMatch(/طلب.*فريق|sales lead|لن يغيّر اشتراكك|does not change your subscription/i);
   });
 
-  test("a non-owner sees the owner-only note instead of the form", () => {
+  test("a non-owner never gets the plan-change form (folded + owner-gated)", () => {
     roleCode = "cashier";
     const html = render();
     expect(html).not.toContain('data-testid="rd-billing-plan-change"');
-    expect(html).toMatch(/للمالك فقط|owner only/i);
   });
 
   test("no invoice download button (no download endpoint exists)", () => {

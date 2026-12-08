@@ -21,6 +21,9 @@ import SettingsShell, { SettingRow } from "@/components/settings/SettingsShell";
 import { SettingsNotice, SettingsTextInput } from "@/components/settings/ui";
 import { Switch } from "@/components/ui/switch";
 import EtaConnectionPanel from "@/components/settings/EtaConnectionPanel";
+import EtaIdentityPanel from "@/components/settings/EtaIdentityPanel";
+import EtaReceiptsPanel from "@/components/settings/EtaReceiptsPanel";
+import { SectionRail, FoldedSection } from "@/components/settings/redesign/SettingsPrimitives";
 import { useRegistryAutosave } from "./useRegistryAutosave";
 
 const EINVOICE_KEYS = [
@@ -32,6 +35,7 @@ const EINVOICE_KEYS = [
   "einvoice.unit_code",
   "einvoice.delivery_mode",
   "einvoice.warn_hours_before_deadline",
+  "einvoice.settings_confirmed",
 ];
 
 export const PAYMENT_METHOD_OPTIONS = Object.freeze([
@@ -148,11 +152,11 @@ export function AdvancedEinvoiceSettings() {
 
   return (
     <SettingsShell title={t("rd.einvoice.title")} subtitle={t("rd.einvoice.desc")}>
-      <div className="mb-1 text-[13px] font-semibold">{t("rd.einvoice.connection.title")}</div>
-      <div data-testid="rd-einvoice-status">
+      <SectionRail title={t("rd.einvoice.connection.title")} desc="ربط محلك بمصلحة الضرائب وحالة التسجيل.">
+      <div data-testid="rd-einvoice-status" className="px-4 pt-2">
         <EtaConnectionPanel />
       </div>
-      <div className="grid border-b border-border xl:grid-cols-2 xl:gap-x-8">
+      <div>
         <SettingRow
           label={t("rd.einvoice.connect")}
           desc={t("rd.einvoice.connect.desc")}
@@ -179,12 +183,17 @@ export function AdvancedEinvoiceSettings() {
           />
         </SettingRow>
       </div>
-      <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[12px] leading-relaxed text-amber-900">
+      <p className="mx-4 mb-3 rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] leading-relaxed text-amber-900">
         {t("rd.einvoice.help")}
       </p>
+      </SectionRail>
 
-      <div className="mb-1 mt-4 text-[13px] font-semibold">{t("rd.einvoice.defaults.title")}</div>
-      <div className="grid border-b border-border xl:grid-cols-2 xl:gap-x-8">
+      <FoldedSection title="بيانات المنشأة عند المصلحة" desc="الاسم القانوني والرقم الضريبي والسجل التجاري وكود الفرع والنشاط والعنوان المسجل." bare>
+        <EtaIdentityPanel />
+      </FoldedSection>
+
+      <SectionRail title={t("rd.einvoice.defaults.title")} desc="القيم الافتراضية اللي بيطلع بيها كل إيصال.">
+      <div>
         <SettingRow label={t("rd.einvoice.pricesIncludeVat")} desc={t("rd.einvoice.pricesIncludeVat.desc")}>
           <Switch
             aria-label={t("rd.einvoice.pricesIncludeVat")}
@@ -267,6 +276,15 @@ export function AdvancedEinvoiceSettings() {
             ))}
           </select>
         </SettingRow>
+        <SettingRow label="راجعت إعدادات الأسعار والضريبة والدفع وأكّدتها" desc="لن يصدر أي إيصال قبل تأكيدك إن القيم دي صح لمحلك.">
+          <Switch
+            aria-label="راجعت إعدادات الأسعار والضريبة والدفع وأكّدتها"
+            data-testid="rd-einvoice-settings_confirmed"
+            checked={Boolean(store.values["einvoice.settings_confirmed"] ?? false)}
+            disabled={store.loading}
+            onCheckedChange={(value) => void saveKey("einvoice.settings_confirmed", value)}
+          />
+        </SettingRow>
         <SettingRow label={t("rd.einvoice.warnHours")} desc={t("rd.einvoice.warnHours.desc")} last>
           <span className="flex items-center gap-2">
             <SettingsTextInput
@@ -286,18 +304,21 @@ export function AdvancedEinvoiceSettings() {
           </span>
         </SettingRow>
       </div>
+      </SectionRail>
 
-      <div className="mt-4">
-        <Link
-          to="/settings/einvoice/receipts"
-          className="text-[13px] font-medium text-primary hover:underline"
-        >
-          {t("rd.einvoice.receiptsLink")} →
-        </Link>
-        <p className="mt-1 text-[12px] text-muted-foreground">{t("rd.einvoice.receiptsLink.desc")}</p>
-      </div>
+      <FoldedSection title="قائمة الإيصالات" desc="المرفوض واللي بيتحاول تاني والمنتظر ومهلة الإرسال.">
+        <div className="px-4 py-2" data-testid="rd-einvoice-receipts">
+          <EtaReceiptsPanel />
+          <p className="mt-2 text-[12.5px] text-muted-foreground">
+            {t("rd.einvoice.receiptsLink.desc")}{" "}
+            <Link to="/settings/einvoice/receipts" className="font-medium text-primary hover:underline">
+              {t("rd.einvoice.receiptsLink")}
+            </Link>
+          </p>
+        </div>
+      </FoldedSection>
 
-      <div className="mt-4 space-y-2">
+      <div className="space-y-2">
         {error && <SettingsNotice tone="error">{error}</SettingsNotice>}
         {notice && !error && <SettingsNotice tone="success">{notice}</SettingsNotice>}
       </div>

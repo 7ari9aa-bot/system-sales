@@ -11,32 +11,31 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { useSaveFeedback } from "@/components/settings/redesign/SettingsSaveFeedback";
+import { SectionRail } from "@/components/settings/redesign/SettingsPrimitives";
 
 export function RedesignPage({ title, sub, children, columns = true }) {
   return (
     <div className="rs-page w-full">
       <h1 className="text-[20px] font-semibold leading-[1.35] tracking-tight">{title}</h1>
       {sub ? <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">{sub}</p> : null}
-      <div className={columns ? "rs-page-groups mt-3" : "mt-3 space-y-4"}>{children}</div>
+      <div className={columns ? "rs-page-groups rs-section-stack mt-4" : "rs-section-stack mt-4"}>{children}</div>
     </div>
   );
 }
 
-export function DenseGroup({ title, children, id, className }) {
+/** v2: a group IS a section rail + white card (SettingsPrimitives). */
+export function DenseGroup({ title, desc, children, id, className }) {
   return (
-    <section id={id} className={className ? `scroll-mt-24 ${className}` : "scroll-mt-24"}>
-      {title ? (
-        <h2 className="mb-2 scroll-mt-24 text-[13px] font-semibold leading-6 text-muted-foreground">{title}</h2>
-      ) : null}
-      <div className="overflow-hidden rounded-xl border border-border bg-background">{children}</div>
-    </section>
+    <SectionRail title={title} desc={desc} id={id} className={className}>
+      {children}
+    </SectionRail>
   );
 }
 
 /** One dense row: label + helper on the right (RTL start), control on the left. */
 export function DenseRow({ label, helper, controlId, children, wideControl = false }) {
   return (
-    <div data-search-highlight-target="true" className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border px-4 py-2 last:border-b-0 min-h-[48px]">
+    <div data-search-highlight-target="true" className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border px-4 py-2 last:border-b-0 min-h-[46px]">
       <div className="min-w-0 flex-1">
         <label htmlFor={controlId} className="block text-[14px] font-medium leading-5">
           {label}
@@ -55,7 +54,7 @@ export function DrillRow({ label, helper, value, to }) {
   return (
     <Link
       to={to}
-      className="flex items-center gap-x-4 border-b border-border px-4 py-2 last:border-b-0 min-h-[48px] hover:bg-muted/40"
+      className="flex items-center gap-x-4 border-b border-border px-4 py-2 last:border-b-0 min-h-[46px] hover:bg-muted/40"
     >
       <span className="min-w-0 flex-1">
         <span className="block text-[14px] font-medium leading-5">{label}</span>

@@ -16,19 +16,29 @@ import { api } from "@/lib/api";
 import SettingsShell from "@/components/settings/SettingsShell";
 import { SettingsNotice } from "@/components/settings/ui";
 import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
-import { humanizeValue } from "@/components/settings/ui/humanize";
+import { SectionRail, SettingsEmptyState } from "@/components/settings/redesign/SettingsPrimitives";
 
 /** Read the workspace's settings-change history, newest first. */
 export async function loadActivity(apiFn) {
   return apiFn("/settings/history?limit=50");
 }
 
-/** A stored value in plain words: booleans as on/off, null as "—". */
+/** A stored value in plain Arabic words — never raw JSON (HAMED live
+ * verdict: activity showed raw JSON). Objects read as «المفتاح: القيمة»
+ * pairs, lists join with «،», booleans as on/off, null as "—". */
 export function humanizeHistoryValue(value) {
   if (value === null || value === undefined || value === "") return "—";
   if (value === true) return "مفعّل";
   if (value === false) return "متوقف";
-  if (typeof value === "object") return humanizeValue(JSON.stringify(value));
+  if (Array.isArray(value)) {
+    return value.length ? value.map((v) => humanizeHistoryValue(v)).join("، ") : "فاضية";
+  }
+  if (typeof value === "object") {
+    const parts = Object.entries(value)
+      .filter(([, v]) => v !== null && v !== undefined && v !== "")
+      .map(([k, v]) => `${k}: ${humanizeHistoryValue(v)}`);
+    return parts.length ? parts.join("، ") : "—";
+  }
   return String(value);
 }
 
@@ -98,18 +108,21 @@ export function ActivitySettings() {
   return (
     <SettingsShell title={t("rd.activity.title")} subtitle={t("rd.activity.desc")}>
       {!isOwner ? (
-        <p className="py-4 text-[13px] text-muted-foreground">{t("rd.activity.ownerOnly")}</p>
+        <SectionRail title="سجل النشاط" desc="تغييرات الإعدادات الأخيرة.">
+          <SettingsEmptyState title={t("rd.activity.ownerOnly")} />
+        </SectionRail>
       ) : (
+        <SectionRail title="آخر التغييرات" desc="مين غيّر إيه في الإعدادات، من الأحدث للأقدم.">
         <div data-testid="rd-activity-list">
           {error && <SettingsNotice tone="error" className="mb-3">{error}</SettingsNotice>}
           {rows === null ? (
             <p className="py-4 text-[13px] text-muted-foreground">{t("settings.data.loading")}</p>
           ) : rows.length === 0 ? (
-            <p className="py-4 text-[13px] text-muted-foreground">{t("rd.activity.empty")}</p>
+            <SettingsEmptyState title={t("rd.activity.empty")} desc="أي تغيير في الإعدادات هيظهر هنا." />
           ) : (
-            <ul className="divide-y divide-border border-b border-border">
+            <ul className="divide-y divide-border">
               {rows.map((row) => (
-                <li key={row.id || `${row.key}-${row.created_at}`} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-0.5 py-2">
+                <li key={row.id || `${row.key}-${row.created_at}`} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-0.5 px-4 py-2 min-h-[46px]">
                   <p className="text-[13.5px] leading-6">
                     {activitySentence(row, labels[row.key])}
                   </p>
@@ -120,10 +133,11 @@ export function ActivitySettings() {
               ))}
             </ul>
           )}
-          <p className="mt-3 text-[11.5px] leading-relaxed text-muted-foreground">
+          <p className="px-4 py-3 text-[12px] leading-relaxed text-muted-foreground">
             {t("rd.activity.note")}
           </p>
         </div>
+        </SectionRail>
       )}
     </SettingsShell>
   );

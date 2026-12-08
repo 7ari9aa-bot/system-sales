@@ -78,6 +78,8 @@ export function redesignSectionForPath(pathname) {
     path === "/settings/returns" ||
     path === "/settings/channels" ||
     path === "/settings/notifications" ||
+    path === "/settings/agents" ||
+    path === "/settings/all" ||
     path.startsWith("/settings/advanced/")
   ) {
     return { permission: SETTINGS_READ };
@@ -95,8 +97,8 @@ export function redesignTitleForPath(pathname, t) {
     if (path === item.to || path.startsWith(`${item.to}/`)) return t(item.labelKey);
   }
   if (path === "/settings/account") return t("settings.redesign.nav.account", "حسابي");
-  if (path === "/settings/agents") return t("settings.nav.aiAgents", "الذكاء الاصطناعي والوكلاء");
-  if (path === "/settings/all") return t("settings.nav.all", "كل الإعدادات");
+  if (path === "/settings/agents") return t("settings.redesign.nav.agent", "الوكيل");
+  if (path === "/settings/all") return t("settings.redesign.nav.all", "كل الإعدادات");
   return t("settings.title", "الإعدادات");
 }
 
@@ -156,7 +158,7 @@ export function SettingsRedesignLayoutBody() {
   }
 
   return (
-    <div data-dashboard-theme-scope data-settings-ui className="min-h-screen bg-background">
+    <div data-dashboard-theme-scope data-settings-ui className="min-h-screen" style={{ background: "var(--st-bg, #f6f6f7)" }}>
       {open && (
         <div className="fixed inset-0 z-30 bg-foreground/20 backdrop-blur-sm lg:hidden" onClick={() => setOpen(false)} />
       )}
@@ -170,7 +172,7 @@ export function SettingsRedesignLayoutBody() {
       />
 
       <div className="lg:pl-[272px] min-w-0" dir={lang === "ar" ? "rtl" : "ltr"} data-settings-content>
-        <header className="sticky top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border px-4 sm:px-6 py-2.5">
+        <header className="px-4 sm:px-6 pt-3 pb-1">
           <div className="rs-settings-content flex items-center gap-3">
             <button
               className="lg:hidden h-9 w-9 grid place-items-center rounded-lg border border-border hover:bg-surface text-muted-foreground shrink-0"

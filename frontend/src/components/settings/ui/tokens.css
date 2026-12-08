@@ -20,14 +20,17 @@
  * every settings page and to nothing else.
  */
 [data-settings-ui] {
-  /* Surfaces — page canvas, card, quiet zones. */
-  --st-bg: hsl(var(--background));
-  --st-surface: hsl(var(--card));
-  --st-surface-muted: hsl(var(--surface));
-  --st-surface-subtle: hsl(var(--surface-subtle));
+  /* Surfaces — v2 (HAMED 2026-12-08): neutral light-grey work area,
+     white bordered cards. The warm/beige dashboard floor is gone in
+     settings; it made emptiness look dirty. Dark mode re-aliases the
+     theme below. */
+  --st-bg: #f6f6f7;
+  --st-surface: #ffffff;
+  --st-surface-muted: #f0f0f1;
+  --st-surface-subtle: #f6f6f7;
 
   /* Lines. */
-  --st-border: hsl(var(--border));
+  --st-border: #e3e3e6;
   --st-border-strong: hsl(var(--input));
 
   /* Type — one ink, one muted. */
@@ -57,11 +60,10 @@
   --st-radius-control: 8px;
   --st-radius-pill: 999px;
 
-  /* Layout. HAMED: no empty space. The shell uses the available width (the
-     1680px ceiling only stops absurd ultrawide stretching; pages compose
-     two-column groups well before that), so a settings page fills the screen
-     instead of leaving a void beside a narrow form column. */
-  --st-content-max: 1680px;
+  /* Layout — v2: one disciplined ~1180px column. The 1680px/two-column
+     density round stranded labels 500-1000px from their controls; the
+     approved prototype keeps controls near labels inside white cards. */
+  --st-content-max: 1180px;
   --st-shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px -12px rgb(0 0 0 / 0.1);
 
   /* Spacing scale — 4px base, 8px steps (Polaris). */
@@ -71,4 +73,13 @@
   --st-space-4: 16px;
   --st-space-6: 24px;
   --st-space-8: 32px;
+}
+
+/* Dark: neutral greys would glare — follow the dashboard dark theme. */
+.dark [data-settings-ui], [data-settings-ui].dark {
+  --st-bg: hsl(var(--background));
+  --st-surface: hsl(var(--card));
+  --st-surface-muted: hsl(var(--surface));
+  --st-surface-subtle: hsl(var(--surface-subtle));
+  --st-border: hsl(var(--border));
 }
