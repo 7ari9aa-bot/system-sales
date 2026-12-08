@@ -42,6 +42,24 @@ describe("productCards", () => {
     expect(dress.imageUrl).toBe("https://img.example/dress.jpg");
   });
 
+  it("stock state bands the badge: comfortable, nearly gone, gone", () => {
+    const mk = (id, onHand) => ({
+      product: { id, title: id, images: [], variants: [{ id: `v-${id}`, price: "10.00", is_active: true }] },
+      balance: { variant_id: `v-${id}`, on_hand: onHand, reserved: 0 },
+    });
+    const rows = [mk("a", 18), mk("b", 5), mk("c", 1), mk("d", 0)];
+    const cards = productCards(
+      rows.map((r) => r.product),
+      rows.map((r) => r.balance),
+    );
+    expect(cards.map((c) => [c.stock, c.stockState])).toEqual([
+      [18, "ok"],
+      [5, "low"],
+      [1, "low"],
+      [0, "out"],
+    ]);
+  });
+
   it("a product with no variants or image says so instead of faking a price", () => {
     const [, blouse] = productCards(products, balances);
     expect(blouse.value).toBe("—");

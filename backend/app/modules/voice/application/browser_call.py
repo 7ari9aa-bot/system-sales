@@ -166,8 +166,12 @@ def _turn_runner(
             await _tell(send_transcript, "assistant", answer)
             # Reverse direction: when the answer is about exactly one named
             # product/supplier, focus its card on the owner's screen. Only
-            # when no card is already open — the owner's own focus wins.
-            if send_transcript is not None and (visual or {}).get("ref") is None and answer:
+            # when the owner has no card focused — a closed deck, an open
+            # but empty/loading one, or no screen state at all. The owner's
+            # own focus wins.
+            visual_ref = (visual or {}).get("ref")
+            owner_focused = visual_ref is not None and visual_ref.item_id is not None
+            if send_transcript is not None and not owner_focused and answer:
                 from app.modules.voice.application.visual_context import find_visual_focus
 
                 focus = await find_visual_focus(session, tenant_id=tenant_uuid, answer=answer)

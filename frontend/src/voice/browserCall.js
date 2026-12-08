@@ -390,12 +390,22 @@ export function parseVisualFocusFrame(data) {
   return { deck, itemId };
 }
 
-/** إطار السياق البصري اللي بنبعته: المالك شايف إيه دلوقتي. null بيمسح. */
+/** إطار السياق البصري اللي بنبعته: المالك شايف إيه دلوقتي بالكامل —
+ *  الـdeck المفتوح، الكارت المركّز، اللي بيطلّوا على شماله ويمينه،
+ *  والبحث ومكانه بين الكروت الظاهرة. مراجع بس، من غير أي رقم من
+ *  عندنا: السيرفر بيحلّ كل كارت لبياناته الحقيقية وقت الرد.
+ *  null معناها صريحة: مفيش كروت معروضة دلوقتي. */
 export function visualContextFrame(context) {
   return JSON.stringify({
     type: "visual_context",
     deck: context?.deck ?? null,
     item_id: context?.itemId ?? null,
+    left_id: context?.leftId ?? null,
+    right_id: context?.rightId ?? null,
+    query: context?.query ?? "",
+    count: context?.count ?? null,
+    position: context?.position ?? null,
+    state: context?.state ?? (context?.deck ? "ready" : null),
   });
 }
 
@@ -465,10 +475,23 @@ export async function startBrowserCall({
   // the server must hear the current focus again or the assistant goes
   // blind mid-conversation. Setting it while the socket is down only
   // stores it — reopen() resends it once the new socket is open.
-  let visualContext = null;
+  // undefined = لسه ما اتبعتش حالة شاشة أصلاً؛ null = اتقالت صريحة
+  // «مفيش كروت معروضة». الفرق مهم مع إعادة الاتصال: الحالة المقفولة
+  // بتتبعت تاني على السوكت الجديد عشان المساعد ما يفضلش فاكر كروت
+  // اتقفلت، واللي ما اتقالش أصلاً ما بيتبعتش.
+  let visualContext;
   const sendVisualContext = (context) => {
     visualContext = context?.deck
-      ? { deck: context.deck, itemId: context.itemId ?? null }
+      ? {
+          deck: context.deck,
+          itemId: context.itemId ?? null,
+          leftId: context.leftId ?? null,
+          rightId: context.rightId ?? null,
+          query: context.query ?? "",
+          count: context.count ?? null,
+          position: context.position ?? null,
+          state: context.state ?? "ready",
+        }
       : null;
     try {
       if (socket && socket.readyState === 1) socket.send(visualContextFrame(visualContext));
@@ -663,7 +686,7 @@ export async function startBrowserCall({
     reconnectsLeft = reconnectAttempts;
     // والتركيز البصري بيتبعت تاني على السوكت الجديد، وإلا المساعد يفقد
     // عينه على اللي المالك شايفه بعد أول هزة شبكة.
-    if (visualContext) {
+    if (visualContext !== undefined) {
       try {
         next.send(visualContextFrame(visualContext));
       } catch {

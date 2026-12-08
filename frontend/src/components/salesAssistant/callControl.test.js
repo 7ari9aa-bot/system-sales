@@ -40,6 +40,25 @@ describe("callControl", () => {
     expect(h.ended).toHaveBeenCalledTimes(1);
   });
 
+  it("flushes the visual screen state — including an explicit closed — when the handle lands", async () => {
+    const sendVisualContext = vi.fn();
+    const controller = createCallController({
+      openSession: vi.fn(async () => "sess-1"),
+      startCall: vi.fn(async ({ onState }) => {
+        onState(STREAM_STATE.LIVE, "");
+        return { stop: vi.fn(), state: STREAM_STATE.LIVE, sendVisualContext };
+      }),
+    });
+    // Said before the call exists: «مفيش كروت معروضة» must still reach
+    // the fresh call, not be swallowed as "nothing to send".
+    controller.sendVisualContext(null);
+    await controller.toggle();
+    expect(sendVisualContext).toHaveBeenCalledWith(null);
+
+    controller.sendVisualContext({ deck: "products", itemId: "p1" });
+    expect(sendVisualContext).toHaveBeenLastCalledWith({ deck: "products", itemId: "p1" });
+  });
+
   it("surfaces a refusal and never reports the call as live", async () => {
     const h = harness({ state: STREAM_STATE.REFUSED, message: "هذه الجلسة لا تدعم الصوت المباشر حالياً." });
 

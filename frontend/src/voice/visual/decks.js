@@ -1,7 +1,8 @@
 /** Visual assistant decks: pure adapters from real API rows to glass cards.
  *
  *  One card shape for every deck — { id, title, value, valueLabel, sub,
- *  imageUrl, searchText } — so the carousel renders essentials only and
+ *  imageUrl, searchText } (products add stock/stockState for the badge) —
+ *  so the carousel renders essentials only and
  *  never invents a number: every figure comes from the row the server sent,
  *  money is summed in integer minor units (cashier/api/money.js), and the
  *  currency sign is the shop's own (cashier/lib/format currencySign, set
@@ -12,6 +13,9 @@ import { fromMinor, toMinor } from "../../cashier/api/money";
 import { currencySign } from "../../cashier/lib/format";
 
 export const DECKS = ["products", "reports", "expenses", "suppliers"];
+
+/** At or below this many available pieces a product card warns «قرب يخلص». */
+export const LOW_STOCK_MAX = 5;
 
 /** Rows from an endpoint, whatever envelope it uses: a bare list is the
  *  common case here, but a {rows|items|data} wrapper must not read as empty. */
@@ -87,6 +91,11 @@ export function productCards(productsPayload, balancesPayload, labels = {}) {
         value: cheapest == null ? "—" : formatMoneyMinor(cheapest),
         valueLabel: "",
         sub: left.replace("{count}", String(stock)),
+        // The badge's raw material: how many are left, and whether that
+        // is comfortable, nearly gone (a handful — the shop's «قرب يخلص»
+        // band), or gone. The words live in the component's i18n labels.
+        stock,
+        stockState: stock <= 0 ? "out" : stock <= LOW_STOCK_MAX ? "low" : "ok",
         imageUrl: text(image?.url) || (typeof image === "string" ? image : "") || null,
         searchText: title,
       };

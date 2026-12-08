@@ -7,11 +7,15 @@ without a delegation id (measured against the real gateway — see
 voice model mid-call. It does not need to be: the card is context for the
 BRAIN, and the brain is ours.
 
-The browser therefore sends only a reference — deck + item id — on the audio
-socket, and this module resolves it at turn time, tenant-scoped and under the
-caller's permissions, into measured facts. Numbers never come from the
-client, a card from another shop resolves to nothing, and a stale card is
-re-read fresh on every turn instead of being believed from focus time.
+The browser therefore sends only references — the open deck, the focused
+card, the two cards peeking beside it, and the screen state around them
+(search text, position, loading/empty/error) — on the audio socket, and
+this module resolves them at turn time, tenant-scoped and under the
+caller's permissions, into measured facts. Business numbers never come
+from the client, a card from another shop resolves to nothing, and a stale
+card is re-read fresh on every turn instead of being believed from focus
+time. An explicit "no cards on screen" frame is context too: without it
+the assistant could keep talking about a deck the owner already closed.
 
 Reads are parameter-bound SQL read models (the ``customers/timeline``
 precedent), so voice gains no import coupling to catalog/inventory/expenses/
@@ -50,19 +54,71 @@ _REPORT_LABELS = {
 #: the card may be on their screen, but its facts do not enter the turn.
 _DECK_PERMISSION = {"expenses": "finance:read", "suppliers": "purchasing:read"}
 
+_DECK_LABELS = {
+    "products": "المنتجات",
+    "reports": "التقارير",
+    "expenses": "المصروفات",
+    "suppliers": "الموردين",
+}
+
+#: What the open deck is showing when no card is focused (or alongside one).
+_DECK_STATES = ("ready", "loading", "empty", "error")
+
 
 @dataclass(frozen=True, slots=True)
 class VisualContextRef:
-    deck: str
-    item_id: str
+    """One screen state, as references only.
+
+    ``closed=True`` is the explicit "no cards on screen" state (deck/item
+    both None). A deck with ``item_id=None`` is open but showing no focused
+    card — loading, empty, a search with no match, or an error. ``left_id``
+    / ``right_id`` are the cards physically peeking on each side of the
+    focused one, so «واللي جنبها؟» / «اللي على شمالها؟» have a referent.
+    ``query``/``count``/``position`` describe the screen, not the business:
+    they are worded as screen state and never as measured facts.
+    """
+
+    deck: str | None
+    item_id: str | None = None
+    left_id: str | None = None
+    right_id: str | None = None
+    query: str = ""
+    count: int | None = None
+    position: int | None = None
+    state: str = "ready"
+    closed: bool = False
 
 
-def parse_visual_context_frame(raw: str) -> VisualContextRef | None | str:
+def _valid_item_id(deck: str, value: object) -> str | None:
+    """One card reference, normalised — or None when it is not one."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    value = value.strip()
+    if deck == "reports":
+        return value if value in REPORT_METRICS else None
+    try:
+        return str(uuid.UUID(value))
+    except ValueError:
+        return None
+
+
+def _valid_count(value: object) -> int | None | str:
+    """A screen count/position: absent is None, garbage is "invalid"."""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int):
+        return "invalid"
+    return value if 0 <= value <= 100_000 else "invalid"
+
+
+def parse_visual_context_frame(raw: str) -> VisualContextRef | str:
     """Read one ``visual_context`` control frame.
 
-    Returns the ref, ``None`` for an explicit clear (deck/item null), or the
-    string ``"invalid"`` for anything malformed — the caller distinguishes a
-    deliberate clear from garbage it should ignore.
+    Returns the screen state as a ref — including the explicit closed
+    state (deck/item null) and an open deck with no focused card — or the
+    string ``"invalid"`` for anything malformed, which the caller ignores
+    rather than guessing at. Older frames carrying only deck + item_id
+    still parse: the neighbours/search fields are additive.
     """
     try:
         payload = json.loads(raw)
@@ -72,20 +128,63 @@ def parse_visual_context_frame(raw: str) -> VisualContextRef | None | str:
         return "invalid"
     deck = payload.get("deck")
     item_id = payload.get("item_id")
+    left_id = payload.get("left_id")
+    right_id = payload.get("right_id")
     if deck is None and item_id is None:
-        return None
-    if deck not in DECKS or not isinstance(item_id, str) or not item_id.strip():
+        # Explicit clear. Neighbours without a deck are nonsense, not a clear.
+        if left_id is not None or right_id is not None:
+            return "invalid"
+        return VisualContextRef(deck=None, closed=True)
+    if deck not in DECKS:
         return "invalid"
-    item_id = item_id.strip()
-    if deck == "reports":
-        if item_id not in REPORT_METRICS:
+    focused = None
+    if item_id is not None:
+        focused = _valid_item_id(deck, item_id)
+        if focused is None:
             return "invalid"
-    else:
-        try:
-            item_id = str(uuid.UUID(item_id))
-        except ValueError:
+    neighbours: dict[str, str | None] = {}
+    for key, raw_id in (("left_id", left_id), ("right_id", right_id)):
+        if raw_id is None:
+            neighbours[key] = None
+            continue
+        # A peek without a focused card, or the focused card peeking at
+        # itself, is a frame we do not act on.
+        neighbour = _valid_item_id(deck, raw_id)
+        if neighbour is None or focused is None or neighbour == focused:
             return "invalid"
-    return VisualContextRef(deck=deck, item_id=item_id)
+        neighbours[key] = neighbour
+    if neighbours["left_id"] is not None and neighbours["left_id"] == neighbours["right_id"]:
+        return "invalid"
+    query = payload.get("query")
+    if query is None:
+        query = ""
+    if not isinstance(query, str) or len(query) > 200:
+        return "invalid"
+    count = _valid_count(payload.get("count"))
+    position = _valid_count(payload.get("position"))
+    if count == "invalid" or position == "invalid":
+        return "invalid"
+    if position is not None and (position < 1 or (count is not None and position > count)):
+        return "invalid"
+    if focused is not None and count is not None and count < 1:
+        return "invalid"
+    state = payload.get("state")
+    if state is None:
+        state = "ready" if focused is not None else "empty"
+    if state not in _DECK_STATES:
+        return "invalid"
+    if focused is not None and state != "ready":
+        return "invalid"
+    return VisualContextRef(
+        deck=deck,
+        item_id=focused,
+        left_id=neighbours["left_id"],
+        right_id=neighbours["right_id"],
+        query=" ".join(query.split())[:80],
+        count=count,
+        position=position,
+        state=state,
+    )
 
 
 def _clean(value: object, limit: int = 120) -> str:
@@ -106,25 +205,81 @@ async def resolve_visual_context(
     ref: VisualContextRef | None,
     permission_codes=None,
 ) -> str | None:
-    """The focused card as one measured-facts line for the assistant, or None.
+    """The open deck as one measured-facts line for the assistant, or None.
 
-    None means: no card, a card that is not this shop's, or a deck the caller
-    may not read. The turn then runs exactly as it did before this feature.
+    The line says which deck is open, what the search/position on screen
+    is, the focused card's fresh facts, and the two peeking neighbours in
+    brief — so «ايه اللي قدامي؟», «اتباع منها قد ايه؟» and «واللي جنبها؟»
+    all resolve to what is actually displayed. A closed screen resolves
+    to an explicit "no cards" line, never silence the model can fill with
+    a deck the owner already shut.
+
+    None means: no screen state was ever sent, or a deck the caller may
+    not read (refused before any read). A focused card that is not this
+    shop's is reported as unavailable, not invented; a neighbour that is
+    not this shop's is simply not claimed.
     """
     if ref is None:
         return None
+    if ref.closed or ref.deck is None:
+        return (
+            "مفيش كروت معروضة قدام صاحب المحل دلوقتي (الكروت مقفولة). "
+            "لو سأل «ايه اللي قدامي؟» قوله إن مفيش كروت مفتوحة، "
+            "ومتقولش إن في كارت معروض قدامه."
+        )
     gate = _DECK_PERMISSION.get(ref.deck)
     if gate and permission_codes is not None and gate not in permission_codes:
         return None
     try:
         resolver = _RESOLVERS[ref.deck]
-        return await resolver(session, tenant_id, ref.item_id)
+        parts = [f"كروت {_DECK_LABELS[ref.deck]} مفتوحة قدام صاحب المحل دلوقتي."]
+        if ref.query:
+            parts.append(f"البحث الحالي في الكروت: «{_clean(ref.query, 80)}».")
+        if ref.count is not None and ref.position is not None and ref.item_id is not None:
+            parts.append(f"الكارت المركّز هو رقم {ref.position} من {ref.count} كارت ظاهر.")
+        elif ref.count is not None and ref.item_id is not None:
+            parts.append(f"عدد الكروت الظاهرة {ref.count}.")
+        if ref.item_id is None:
+            parts.append(
+                {
+                    "loading": "الكروت لسه بتحمّل، فمفيش كارت مركّز لسه.",
+                    "error": "حصلت مشكلة في جلب بيانات الكروت، فمفيش كارت معروض.",
+                    "empty": (
+                        "البحث ده مفيش له نتائج ظاهرة، فمفيش كارت مركّز."
+                        if ref.query
+                        else "الـdeck فاضي، فمفيش كارت مركّز."
+                    ),
+                    "ready": "مفيش كارت مركّز دلوقتي.",
+                }[ref.state]
+            )
+            parts.append("متخترعش كارت مش ظاهر على الشاشة.")
+            return " ".join(parts)
+        focused = await resolver(session, tenant_id, ref.item_id)
+        if focused is None:
+            parts.append("الكارت المركّز مش متاح أو مش من منتجات/بيانات المحل ده.")
+            parts.append("متخترعش بيانات عنه.")
+            return " ".join(parts)
+        parts.append(f"الكارت اللي في النص والمركّز عليه: {focused}")
+        for side, neighbour_id in (("شمالها", ref.left_id), ("يمينها", ref.right_id)):
+            if neighbour_id is None:
+                continue
+            brief = await resolver(session, tenant_id, neighbour_id, brief=True)
+            if brief is not None:
+                parts.append(f"والكارت اللي على {side}: {brief}")
+        parts.append(
+            "لو سأل «ايه اللي قدامي؟» فالمقصود الكروت دي، ولو قال «دي/منها» "
+            "فالمقصود الكارت المركّز، ولو قال «اللي جنبها» فالمقصود الكارت "
+            "اللي على شمالها أو يمينها حسب ما يقول. متخترعش كارت مش ظاهر."
+        )
+        return " ".join(parts)
     except Exception:  # noqa: BLE001 — context must never cost the answer
         logger.warning("voice.visual_context_failed deck=%s", ref.deck, exc_info=True)
         return None
 
 
-async def _product_context(session, tenant_id: uuid.UUID, item_id: str) -> str | None:
+async def _product_context(
+    session, tenant_id: uuid.UUID, item_id: str, *, brief: bool = False
+) -> str | None:
     row = (
         await session.execute(
             text(
@@ -168,6 +323,11 @@ async def _product_context(session, tenant_id: uuid.UUID, item_id: str) -> str |
         if row.price_min == row.price_max
         else f"{_money(row.price_min)} إلى {_money(row.price_max)}"
     )
+    if brief:
+        return (
+            f"«{_clean(row.title)}»، سعره {price}، المتاح منه {int(row.stock or 0)} قطعة، "
+            f"اتباع منه {int(row.sold_30d or 0)} قطعة في آخر ٣٠ يوم."
+        )
     return (
         f"المنتج المعروض قدام صاحب المحل دلوقتي: «{_clean(row.title)}» "
         f"(معرّفه {item_id})، سعره {price}، المتاح منه {int(row.stock or 0)} قطعة، "
@@ -178,7 +338,9 @@ async def _product_context(session, tenant_id: uuid.UUID, item_id: str) -> str |
     )
 
 
-async def _expense_context(session, tenant_id: uuid.UUID, item_id: str) -> str | None:
+async def _expense_context(
+    session, tenant_id: uuid.UUID, item_id: str, *, brief: bool = False
+) -> str | None:
     row = (
         await session.execute(
             text(
@@ -196,6 +358,11 @@ async def _expense_context(session, tenant_id: uuid.UUID, item_id: str) -> str |
     ).first()
     if row is None:
         return None
+    if brief:
+        return (
+            f"«{_clean(row.description)}»، مبلغه {_money(row.amount)}، "
+            f"بنده «{_clean(row.category)}»، تاريخه {row.expense_date}."
+        )
     return (
         f"المصروف المعروض قدام صاحب المحل دلوقتي: «{_clean(row.description)}» "
         f"({_clean(row.number, 40)})، مبلغه {_money(row.amount)}، "
@@ -205,7 +372,9 @@ async def _expense_context(session, tenant_id: uuid.UUID, item_id: str) -> str |
     )
 
 
-async def _supplier_context(session, tenant_id: uuid.UUID, item_id: str) -> str | None:
+async def _supplier_context(
+    session, tenant_id: uuid.UUID, item_id: str, *, brief: bool = False
+) -> str | None:
     # The owed formula is the supplier statement's own (received orders minus
     # net payments minus accepted credit returns) — same as the card shows.
     row = (
@@ -236,6 +405,8 @@ async def _supplier_context(session, tenant_id: uuid.UUID, item_id: str) -> str 
     owed = Decimal(str(row.owed or 0))
     owed_text = f"المستحق له {_money(owed)}" if owed >= 0 else f"هو المدين للمحل بـ{_money(-owed)}"
     company = f"، شركته «{_clean(row.company)}»" if row.company else ""
+    if brief:
+        return f"«{_clean(row.name)}»{company}، {owed_text}."
     return (
         f"المورد المعروض قدام صاحب المحل دلوقتي: «{_clean(row.name)}»{company}، "
         f"{owed_text}، وعدد طلبات الشراء المستلمة منه {int(row.orders_count or 0)}، "
@@ -243,7 +414,9 @@ async def _supplier_context(session, tenant_id: uuid.UUID, item_id: str) -> str 
     )
 
 
-async def _report_context(session, tenant_id: uuid.UUID, item_id: str) -> str | None:
+async def _report_context(
+    session, tenant_id: uuid.UUID, item_id: str, *, brief: bool = False
+) -> str | None:
     # Same receipt rules as the sales report: sale receipts, voided orders
     # excluded, returns on the day they happened, shop timezone for "today".
     row = (
@@ -299,6 +472,8 @@ async def _report_context(session, tenant_id: uuid.UUID, item_id: str) -> str | 
         "pieces_30d": str(int(row.pieces_30d or 0)),
     }
     label = _REPORT_LABELS[item_id]
+    if brief:
+        return f"«{label}» وقيمته {values[item_id]}."
     return (
         f"كارت التقرير المعروض قدام صاحب المحل دلوقتي: «{label}» وقيمته "
         f"{values[item_id]}. لو سأل عن «الرقم ده» فالمقصود الكارت ده، "
