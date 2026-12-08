@@ -305,3 +305,30 @@ async def test_notify_step_refuses_non_member_recipient(db: AsyncSession, tenant
     done = await WorkflowService.run_execution(db, tenant_ctx.tenant.id, executions[0].id)
     assert done.status == "failed"
     assert "not a member" in (done.error or "")
+
+
+async def test_delivery_failed_bell_arabic_has_no_raw_status_code(
+    db: AsyncSession, tenant_ctx
+) -> None:
+    from types import SimpleNamespace
+
+    from sqlalchemy import select
+
+    from app.modules.platform.models import Notification
+    from app.workers.message_worker import MessageWorker
+
+    message = SimpleNamespace(id=uuid.uuid4(), conversation_id=uuid.uuid4())
+    worker = MessageWorker.__new__(MessageWorker)
+    await worker._notify_delivery_failed(
+        db, tenant_ctx.tenant.id, message=message, status="unknown", error="timeout"
+    )
+    bell = (
+        await db.execute(
+            select(Notification).where(
+                Notification.tenant_id == tenant_ctx.tenant.id,
+                Notification.kind == "delivery_failed",
+            )
+        )
+    ).scalar_one()
+    assert "unknown" not in (bell.body_ar or "")
+    assert "مش متأكدين" in (bell.body_ar or "")

@@ -54,6 +54,14 @@ async def _rows(
 
 
 async def _staged_outbox_types(db: AsyncSession, tenant_id: uuid.UUID) -> list[str]:
+    """EXTERNAL delivery events staged (email/push).
+
+    ``notification.created``/``notification.updated`` are excluded: since
+    Review Team 1 the in-app row always announces itself for the live bell,
+    regardless of the external gates — these tests pin the external gating,
+    and the announce contract has its own tests
+    (``test_review1_channels_notifications.py``).
+    """
     return list(
         (
             await db.execute(
@@ -61,7 +69,9 @@ async def _staged_outbox_types(db: AsyncSession, tenant_id: uuid.UUID) -> list[s
                     "SELECT payload->>'event_type' AS event_type "
                     "FROM outbox_events "
                     "WHERE meta->>'tenant_id' = :tid "
-                    "  AND meta->>'producer' = 'notifications'"
+                    "  AND meta->>'producer' = 'notifications' "
+                    "  AND payload->>'event_type' NOT IN "
+                    "      ('notification.created', 'notification.updated')"
                 ),
                 {"tid": str(tenant_id)},
             )
