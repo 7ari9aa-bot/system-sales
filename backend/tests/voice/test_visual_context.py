@@ -39,9 +39,39 @@ def test_a_focus_frame_is_a_reference_not_facts() -> None:
 
 
 def test_clearing_the_card_is_explicit() -> None:
-    assert (
-        parse_visual_context_frame('{"type": "visual_context", "deck": null, "item_id": null}')
-        is None
+    # Closed is a state the assistant hears about, not silence it can fill
+    # with a deck the owner already shut.
+    assert parse_visual_context_frame(
+        '{"type": "visual_context", "deck": null, "item_id": null}'
+    ) == VisualContextRef(deck=None, closed=True)
+
+
+def test_an_open_deck_with_no_focused_card_still_parses() -> None:
+    ref = parse_visual_context_frame(
+        '{"type": "visual_context", "deck": "products", "item_id": null,'
+        ' "query": "قميص", "count": 0, "state": "empty"}'
+    )
+    assert ref == VisualContextRef(
+        deck="products", item_id=None, query="قميص", count=0, state="empty"
+    )
+
+
+def test_the_full_screen_state_parses_neighbours_search_and_position() -> None:
+    left, right = str(uuid.uuid4()), str(uuid.uuid4())
+    ref = parse_visual_context_frame(
+        '{"type": "visual_context", "deck": "products",'
+        f' "item_id": "{PRODUCT_ID}", "left_id": "{left}", "right_id": "{right}",'
+        ' "query": "كتان", "count": 7, "position": 3, "state": "ready"}'
+    )
+    assert ref == VisualContextRef(
+        deck="products",
+        item_id=PRODUCT_ID,
+        left_id=left,
+        right_id=right,
+        query="كتان",
+        count=7,
+        position=3,
+        state="ready",
     )
 
 
@@ -51,7 +81,25 @@ def test_clearing_the_card_is_explicit() -> None:
         '{"type": "visual_context", "deck": "orders", "item_id": "x"}',
         '{"type": "visual_context", "deck": "products", "item_id": "not-a-uuid"}',
         '{"type": "visual_context", "deck": "reports", "item_id": "profit"}',
-        '{"type": "visual_context", "deck": "products"}',
+        '{"type": "visual_context", "deck": null, "item_id": null, "left_id": "x"}',
+        '{"type": "visual_context", "deck": "products", "item_id": null, "left_id": "'
+        + PRODUCT_ID
+        + '"}',
+        '{"type": "visual_context", "deck": "products", "item_id": "'
+        + PRODUCT_ID
+        + '", "left_id": "'
+        + PRODUCT_ID
+        + '"}',
+        '{"type": "visual_context", "deck": "products", "item_id": "'
+        + PRODUCT_ID
+        + '", "count": -1}',
+        '{"type": "visual_context", "deck": "products", "item_id": "'
+        + PRODUCT_ID
+        + '", "count": 2, "position": 3}',
+        '{"type": "visual_context", "deck": "products", "item_id": "'
+        + PRODUCT_ID
+        + '", "state": "loading"}',
+        '{"type": "visual_context", "deck": "products", "item_id": null, "state": "weird"}',
         "not json",
     ],
 )
@@ -90,12 +138,19 @@ class _FakeResult:
 
 
 class _FakeSession:
+    """Rows in call order: one row repeats, a list is consumed in turn."""
+
     def __init__(self, row):
+        self.rows = list(row) if isinstance(row, list) else None
         self.row = row
         self.params = None
+        self.calls = []
 
     async def execute(self, _statement, params=None):
         self.params = params
+        self.calls.append(params)
+        if self.rows is not None:
+            return _FakeResult(self.rows.pop(0) if self.rows else None)
         return _FakeResult(self.row)
 
 
@@ -128,14 +183,17 @@ async def test_product_context_carries_measured_facts() -> None:
     assert session.params == {"item_id": PRODUCT_ID, "tenant_id": str(tenant_id)}
 
 
-async def test_another_shops_card_resolves_to_nothing() -> None:
+async def test_another_shops_card_is_unavailable_not_invented() -> None:
     text = await resolve_visual_context(
         _FakeSession(None),
         tenant_id=uuid.uuid4(),
         ref=VisualContextRef(deck="products", item_id=PRODUCT_ID),
         permission_codes=set(),
     )
-    assert text is None
+    assert text is not None
+    assert "كروت المنتجات مفتوحة" in text
+    assert "مش متاح" in text
+    assert "متخترعش" in text
 
 
 async def test_money_decks_respect_the_tool_gates() -> None:
@@ -170,3 +228,109 @@ async def test_supplier_context_says_who_owes_whom() -> None:
     )
     assert text is not None
     assert "هو المدين للمحل بـ500.00" in text
+
+
+def _product_row(title: str, stock: int, sold_30d: int):
+    return SimpleNamespace(
+        title=title,
+        status="active",
+        price_min=Decimal("450"),
+        price_max=Decimal("450"),
+        variants=4,
+        stock=stock,
+        sold_total=sold_30d * 2,
+        sold_30d=sold_30d,
+    )
+
+
+async def test_the_assistant_sees_the_open_deck_neighbours_and_search() -> None:
+    left, right = str(uuid.uuid4()), str(uuid.uuid4())
+    session = _FakeSession(
+        [
+            _product_row("قميص كتان أبيض", 4, 25),
+            _product_row("بلوزة بيضاء", 9, 3),
+            _product_row("بنطلون جينز", 0, 40),
+        ]
+    )
+    text = await resolve_visual_context(
+        session,
+        tenant_id=uuid.uuid4(),
+        ref=VisualContextRef(
+            deck="products",
+            item_id=PRODUCT_ID,
+            left_id=left,
+            right_id=right,
+            query="كتان",
+            count=7,
+            position=3,
+        ),
+        permission_codes={"analytics:read"},
+    )
+    assert text is not None
+    # «ايه اللي قدامي؟» — the deck, the search, and where the owner sits.
+    assert "كروت المنتجات مفتوحة" in text
+    assert "البحث الحالي في الكروت: «كتان»" in text
+    assert "رقم 3 من 7" in text
+    # «اتباع منها قد ايه؟» — the focused card's measured facts.
+    assert "قميص كتان أبيض" in text
+    assert "25 قطعة في آخر ٣٠ يوم" in text
+    # «واللي جنبها؟» — both peeks, by physical side, with real numbers.
+    assert "الكارت اللي على شمالها: «بلوزة بيضاء»" in text
+    assert "اتباع منه 3 قطعة في آخر ٣٠ يوم" in text
+    assert "الكارت اللي على يمينها: «بنطلون جينز»" in text
+    assert "المتاح منه 0 قطعة" in text
+    # Every card resolved tenant-scoped, in focus/left/right order.
+    assert [call["item_id"] for call in session.calls] == [PRODUCT_ID, left, right]
+
+
+async def test_a_neighbour_from_another_shop_is_not_claimed() -> None:
+    session = _FakeSession([_product_row("قميص كتان أبيض", 4, 25), None])
+    text = await resolve_visual_context(
+        session,
+        tenant_id=uuid.uuid4(),
+        ref=VisualContextRef(deck="products", item_id=PRODUCT_ID, left_id=str(uuid.uuid4())),
+        permission_codes=set(),
+    )
+    assert text is not None
+    assert "قميص كتان أبيض" in text
+    assert "شمالها:" not in text
+
+
+async def test_open_but_empty_deck_and_closed_screen_are_both_spoken() -> None:
+    empty = await resolve_visual_context(
+        _FakeSession(None),
+        tenant_id=uuid.uuid4(),
+        ref=VisualContextRef(deck="products", query="قميص", count=0, state="empty"),
+        permission_codes=set(),
+    )
+    assert empty is not None
+    assert "كروت المنتجات مفتوحة" in empty
+    assert "مفيش له نتائج" in empty
+
+    loading = await resolve_visual_context(
+        _FakeSession(None),
+        tenant_id=uuid.uuid4(),
+        ref=VisualContextRef(deck="suppliers", state="loading"),
+        permission_codes={"purchasing:read"},
+    )
+    assert loading is not None
+    assert "كروت الموردين مفتوحة" in loading
+    assert "لسه بتحمّل" in loading
+
+    closed = await resolve_visual_context(
+        _FakeSession(None),
+        tenant_id=uuid.uuid4(),
+        ref=VisualContextRef(deck=None, closed=True),
+        permission_codes=set(),
+    )
+    assert closed is not None
+    assert "مفيش كروت معروضة" in closed
+    assert "متقولش إن في كارت معروض" in closed
+
+    # No screen state ever sent stays silence — the turn runs as before.
+    assert (
+        await resolve_visual_context(
+            _FakeSession(None), tenant_id=uuid.uuid4(), ref=None, permission_codes=set()
+        )
+        is None
+    )

@@ -44,9 +44,11 @@ export function createCallController({
   // كل محاولة مكالمة ليها رقم. الرسائل اللي بترجع من محاولة قديمة بتتجاهل، والخطأ
   // بيتصفّر مع كل محاولة جديدة: رسالة فشل واحدة مكانتش تفضل معروضة على مكالمة شغالة.
   let attempt = 0;
-  // Visual focus set before the handle exists (or between attempts) is
-  // kept and flushed the moment a live handle lands.
-  let pendingVisualContext = null;
+  // Visual screen state set before the handle exists (or between
+  // attempts) is kept and flushed the moment a live handle lands.
+  // undefined = never said; null = said explicitly («مفيش كروت معروضة»)
+  // and must still flush, or a fresh call's assistant never hears it.
+  let pendingVisualContext;
 
   const endSessionOnce = (reason) => {
     if (!liveSessionId || sessionClosed) return;
@@ -72,7 +74,7 @@ export function createCallController({
     if (handle) {
       handle.stop();
       handle = null;
-      pendingVisualContext = null;
+      pendingVisualContext = undefined;
       endSessionOnce("caller_hangup");
       publish(false);
       onEnd();
@@ -98,7 +100,7 @@ export function createCallController({
       }
       if (ENDED.has(state)) {
         handle = null;
-        pendingVisualContext = null;
+        pendingVisualContext = undefined;
         // سبب القفل بيقول للسيرفر إيه اللي حصل بالظبط: المتصل قفل (caller_hangup)، أو
         // المكالمة وقعت بعد ما الصوت كان شغال (call_failed)، أو ما بدأتش أصلاً
         // (setup_failed). التلاتة بيسيبوا جلسة مفتوحة لو محدش قال للسيرفر إنها خلصت،
@@ -140,7 +142,7 @@ export function createCallController({
     }
     if (call?.state === STREAM_STATE.LIVE) {
       handle = call;
-      if (pendingVisualContext) handle.sendVisualContext?.(pendingVisualContext);
+      if (pendingVisualContext !== undefined) handle.sendVisualContext?.(pendingVisualContext);
       return;
     }
     // السيرفر رفض قبل ما الصوت يبدأ: مفيش handle يتقفل، بس الزر مش شغّال.
@@ -161,7 +163,7 @@ export function createCallController({
     mute(next) {
       handle?.mute?.(next);
     },
-    /** اللي المالك شايفه دلوقتي (المساعد البصري)، أو null للمسح. */
+    /** اللي المالك شايفه دلوقتي (المساعد البصري)، أو null لما مفيش كروت معروضة. */
     sendVisualContext(context) {
       pendingVisualContext = context ?? null;
       handle?.sendVisualContext?.(pendingVisualContext);
@@ -169,7 +171,7 @@ export function createCallController({
     stop() {
       handle?.stop();
       handle = null;
-      pendingVisualContext = null;
+      pendingVisualContext = undefined;
       calling = false;
       // قفل الشاشة أو الخروج من الصفحة: الجلسة بتتقفل على السيرفر كمان، مش السوكت بس.
       endSessionOnce("caller_hangup");

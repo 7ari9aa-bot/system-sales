@@ -150,22 +150,146 @@ describe("VisualDecks", () => {
     expect(screen.getByTestId("voice-visual-hint").textContent).toContain("اسأل المساعد");
   });
 
-  it("focus changes dispatch upstream and closing clears them", async () => {
+  it("the whole screen state dispatches upstream; closing clears it", async () => {
     const onVisualFocus = vi.fn();
     render(<VisualDecks apiFn={apiFor()} onVisualFocus={onVisualFocus} />);
+    // Before any deck opens the assistant already hears «no cards» —
+    // «ايه اللي قدامي؟» has an honest answer from the first second.
+    await waitFor(() => expect(onVisualFocus).toHaveBeenCalledWith(null));
+
     fireEvent.click(screen.getByTestId("voice-visual-products"));
     await screen.findByText("فستان أحمر");
+    // RTL: p2 (next) peeks on the physical left, p4 (previous) on the right.
     await waitFor(() =>
-      expect(onVisualFocus).toHaveBeenCalledWith({ deck: "products", itemId: "p1" }),
+      expect(onVisualFocus).toHaveBeenLastCalledWith({
+        deck: "products",
+        itemId: "p1",
+        leftId: "p2",
+        rightId: "p4",
+        query: "",
+        count: 4,
+        position: 1,
+        state: "ready",
+      }),
     );
 
+    // Focus change mid-conversation: the next answer sees the new card
+    // and its new neighbours.
     fireEvent.click(screen.getByTestId("voice-visual-left"));
     await waitFor(() =>
-      expect(onVisualFocus).toHaveBeenLastCalledWith({ deck: "products", itemId: "p2" }),
+      expect(onVisualFocus).toHaveBeenLastCalledWith({
+        deck: "products",
+        itemId: "p2",
+        leftId: "p3",
+        rightId: "p1",
+        query: "",
+        count: 4,
+        position: 2,
+        state: "ready",
+      }),
     );
 
     fireEvent.click(screen.getByTestId("voice-visual-products"));
     await waitFor(() => expect(onVisualFocus).toHaveBeenLastCalledWith(null));
+  });
+
+  it("search state reaches the assistant: query, filtered count, no-match", async () => {
+    const onVisualFocus = vi.fn();
+    render(<VisualDecks apiFn={apiFor()} onVisualFocus={onVisualFocus} />);
+    fireEvent.click(screen.getByTestId("voice-visual-products"));
+    await screen.findByText("فستان أحمر");
+
+    fireEvent.change(screen.getByTestId("voice-visual-search"), {
+      target: { value: "جينز" },
+    });
+    await waitFor(() =>
+      expect(onVisualFocus).toHaveBeenLastCalledWith({
+        deck: "products",
+        itemId: "p3",
+        leftId: null,
+        rightId: null,
+        query: "جينز",
+        count: 1,
+        position: 1,
+        state: "ready",
+      }),
+    );
+    expect(screen.getByTestId("voice-visual-search-count").textContent).toBe("1/4");
+
+    fireEvent.change(screen.getByTestId("voice-visual-search"), {
+      target: { value: "مش موجود خالص" },
+    });
+    // Deck still open, nothing focused — sent as itself, not as a clear.
+    await waitFor(() =>
+      expect(onVisualFocus).toHaveBeenLastCalledWith({
+        deck: "products",
+        itemId: null,
+        leftId: null,
+        rightId: null,
+        query: "مش موجود خالص",
+        count: 0,
+        position: null,
+        state: "empty",
+      }),
+    );
+
+    fireEvent.click(screen.getByTestId("voice-visual-search-clear"));
+    await waitFor(() =>
+      expect(onVisualFocus).toHaveBeenLastCalledWith(
+        expect.objectContaining({ itemId: "p1", query: "", count: 4 }),
+      ),
+    );
+  });
+
+  it("an empty deck is reported open-and-empty, never as closed", async () => {
+    const onVisualFocus = vi.fn();
+    render(<VisualDecks apiFn={apiFor([])} onVisualFocus={onVisualFocus} />);
+    fireEvent.click(screen.getByTestId("voice-visual-products"));
+    await screen.findByTestId("voice-visual-empty");
+    await waitFor(() =>
+      expect(onVisualFocus).toHaveBeenLastCalledWith({
+        deck: "products",
+        itemId: null,
+        leftId: null,
+        rightId: null,
+        query: "",
+        count: 0,
+        position: null,
+        state: "empty",
+      }),
+    );
+  });
+
+  it("stock badge says comfortable, nearly gone, and gone in colour", async () => {
+    const products = [
+      { id: "p1", title: "فستان أحمر", images: [], variants: [{ id: "v1", price: "450.00", is_active: true }] },
+      { id: "p2", title: "بلوزة بيضاء", images: [], variants: [{ id: "v2", price: "250.00", is_active: true }] },
+      { id: "p3", title: "بنطلون جينز", images: [], variants: [{ id: "v3", price: "600.00", is_active: true }] },
+    ];
+    const balances = [
+      { variant_id: "v1", on_hand: 18, reserved: 0 },
+      { variant_id: "v2", on_hand: 4, reserved: 0 },
+      { variant_id: "v3", on_hand: 0, reserved: 0 },
+    ];
+    const apiFn = vi.fn(async (path) =>
+      path.startsWith("/products") ? products : balances,
+    );
+    render(<VisualDecks apiFn={apiFn} />);
+    fireEvent.click(screen.getByTestId("voice-visual-products"));
+    await screen.findByText("فستان أحمر");
+    const badges = () => screen.getAllByTestId("voice-visual-stock");
+    expect(badges().map((b) => b.dataset.stockState)).toEqual(
+      expect.arrayContaining(["ok", "low", "out"]),
+    );
+    expect(focusedCard().querySelector('[data-testid="voice-visual-stock"]').textContent)
+      .toContain("فاضل 18");
+    fireEvent.click(screen.getByTestId("voice-visual-left"));
+    expect(focusedCard().querySelector('[data-testid="voice-visual-stock"]').textContent)
+      .toContain("فاضل 4 بس");
+    fireEvent.click(screen.getByTestId("voice-visual-left"));
+    expect(focusedCard().querySelector('[data-testid="voice-visual-stock"]').textContent)
+      .toContain("خلص من المخزون");
+    expect(screen.getByTestId("voice-visual-position").textContent).toContain("3 / 3");
   });
 
   it("a server focus request opens the deck on that item, fetching if needed", async () => {

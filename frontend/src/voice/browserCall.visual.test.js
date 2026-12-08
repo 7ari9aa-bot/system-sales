@@ -58,16 +58,45 @@ describe("parseVisualFocusFrame / visualContextFrame", () => {
     expect(parseVisualFocusFrame(new ArrayBuffer(2))).toBeNull();
   });
 
-  it("frames the context the contract specifies, nulls to clear", () => {
-    expect(JSON.parse(visualContextFrame({ deck: "products", itemId: "p1" }))).toEqual({
+  it("frames the whole screen state, nulls to clear", () => {
+    expect(
+      JSON.parse(
+        visualContextFrame({
+          deck: "products",
+          itemId: "p1",
+          leftId: "p2",
+          rightId: "p4",
+          query: "كتان",
+          count: 7,
+          position: 3,
+          state: "ready",
+        }),
+      ),
+    ).toEqual({
       type: "visual_context",
       deck: "products",
       item_id: "p1",
+      left_id: "p2",
+      right_id: "p4",
+      query: "كتان",
+      count: 7,
+      position: 3,
+      state: "ready",
     });
+    // An open deck with nothing focused is its own state, not a clear.
+    expect(
+      JSON.parse(visualContextFrame({ deck: "products", itemId: null, state: "empty", count: 0 })),
+    ).toMatchObject({ deck: "products", item_id: null, state: "empty", count: 0 });
     expect(JSON.parse(visualContextFrame(null))).toEqual({
       type: "visual_context",
       deck: null,
       item_id: null,
+      left_id: null,
+      right_id: null,
+      query: "",
+      count: null,
+      position: null,
+      state: null,
     });
   });
 });
@@ -78,15 +107,18 @@ describe("sendVisualContext on a live call", () => {
     const call = await started({ sockets: [socket] });
     expect(call.state).toBe(STREAM_STATE.LIVE);
 
-    call.sendVisualContext({ deck: "suppliers", itemId: "s9" });
-    expect(JSON.parse(socket.sent.at(-1))).toEqual({
+    call.sendVisualContext({ deck: "suppliers", itemId: "s9", leftId: "s8", count: 3, position: 2 });
+    expect(JSON.parse(socket.sent.at(-1))).toMatchObject({
       type: "visual_context",
       deck: "suppliers",
       item_id: "s9",
+      left_id: "s8",
+      count: 3,
+      position: 2,
     });
 
     call.sendVisualContext(null);
-    expect(JSON.parse(socket.sent.at(-1))).toEqual({
+    expect(JSON.parse(socket.sent.at(-1))).toMatchObject({
       type: "visual_context",
       deck: null,
       item_id: null,
@@ -104,11 +136,9 @@ describe("sendVisualContext on a live call", () => {
     await tick();
 
     expect(call.state).toBe(STREAM_STATE.LIVE);
-    expect(second.sent.map((frame) => JSON.parse(frame))).toContainEqual({
-      type: "visual_context",
-      deck: "products",
-      item_id: "p3",
-    });
+    expect(second.sent.map((frame) => JSON.parse(frame))).toContainEqual(
+      expect.objectContaining({ type: "visual_context", deck: "products", item_id: "p3" }),
+    );
   });
 
   it("context set while the socket is down is stored and sent on reopen", async () => {
@@ -121,14 +151,12 @@ describe("sendVisualContext on a live call", () => {
     call.sendVisualContext({ deck: "expenses", itemId: "e1" });
     await tick();
 
-    expect(second.sent.map((frame) => JSON.parse(frame))).toContainEqual({
-      type: "visual_context",
-      deck: "expenses",
-      item_id: "e1",
-    });
+    expect(second.sent.map((frame) => JSON.parse(frame))).toContainEqual(
+      expect.objectContaining({ type: "visual_context", deck: "expenses", item_id: "e1" }),
+    );
   });
 
-  it("a cleared context is not resurrected by a reconnect", async () => {
+  it("a cleared context stays cleared across a reconnect — said again, never revived", async () => {
     const first = fakeSocket();
     const second = fakeSocket();
     const call = await started({ sockets: [first, second] });
@@ -139,7 +167,12 @@ describe("sendVisualContext on a live call", () => {
     first.onclose({ code: 1006 });
     await tick();
 
-    expect(second.sent).toHaveLength(0);
+    // The new socket hears the closed state explicitly; the old card
+    // never comes back.
+    const frames = second.sent.map((frame) => JSON.parse(frame));
+    expect(frames).toEqual([
+      expect.objectContaining({ type: "visual_context", deck: null, item_id: null }),
+    ]);
   });
 
   it("server visual_focus frames reach onVisualFocusRequest, audio does not", async () => {

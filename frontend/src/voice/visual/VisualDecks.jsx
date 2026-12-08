@@ -8,9 +8,12 @@
  *  البيانات حقيقية وكسولة: كل deck بيتحمّل أول مرة يتفتح وبيتخزّن،
  *  وحالات التحميل والخطأ والفراغ كارت زجاجي صادق، مش أرقام متخيّلة.
  *
- *  التركيز بيتبعت للمساعد (onVisualFocus) عشان يشوف اللي المالك شايفه،
- *  والسيرفر يقدر يطلب تركيز (visualFocusRequest) فيفتح الـdeck ويركّز
- *  على العنصر — من غير ما ده يعمل حلقة: نفس العنصر ما بيتبعتش مرتين.
+ *  حالة الشاشة كلها بتتبعت للمساعد (onVisualFocus) عشان يشوف اللي
+ *  المالك شايفه بالظبط: الـdeck المفتوح، الكارت المركّز، اللي بيطلّوا
+ *  على شماله ويمينه، البحث ومكانه — وحتى «مفيش كروت معروضة» لما
+ *  تتقفل، عشان ما يفضلش يتكلم عن كروت اتقفلت. والسيرفر يقدر يطلب
+ *  تركيز (visualFocusRequest) فيفتح الـdeck ويركّز على العنصر — من
+ *  غير ما ده يعمل حلقة: نفس الحالة ما بتتبعتش مرتين.
  */
 import React from "react";
 import {
@@ -23,6 +26,7 @@ import {
   ReceiptText,
   Search,
   TriangleAlert,
+  X,
   Truck,
 } from "lucide-react";
 
@@ -44,8 +48,10 @@ export const DECK_ACCENTS = {
   suppliers: [158, 148, 235],
 };
 
-const GLASS = "border border-white/15 bg-white/10 backdrop-blur";
-const GLASS_HOVER = "transition hover:bg-white/20 motion-reduce:transition-none";
+const GLASS =
+  "border border-white/20 bg-gradient-to-b from-white/[0.16] to-white/[0.07] shadow-[0_18px_45px_-18px_rgba(0,0,0,0.65)] backdrop-blur-xl";
+const GLASS_HOVER =
+  "transition duration-300 hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 motion-reduce:transition-none";
 
 export default function VisualDecks({
   visible = true,
@@ -71,6 +77,8 @@ export default function VisualDecks({
   const labels = React.useMemo(
     () => ({
       stockLeft: t("voice.visual.stockLeft", "فاضل {count}"),
+      stockLow: t("voice.visual.stockLow", "فاضل {count} بس"),
+      stockOut: t("voice.visual.stockOut", "خلص من المخزون"),
       salesToday: t("voice.visual.salesToday", "مبيعات النهاردة"),
       today: t("voice.visual.today", "النهاردة"),
       sales30: t("voice.visual.sales30", "المبيعات"),
@@ -148,17 +156,48 @@ export default function VisualDecks({
     [entry, query],
   );
 
-  // Apply a server-requested focus once its deck has loaded.
+  // A server-requested focus applies the moment its deck is ready — derived
+  // here, not in an effect, so neither the screen nor the assistant ever
+  // sees the wrong card focused for a frame while the request lands.
+  const pendingIndex =
+    pendingFocusRef.current && entry?.status === "ready"
+      ? cards.findIndex((card) => card.id === String(pendingFocusRef.current))
+      : -1;
+  const effectiveIndex =
+    cards.length === 0
+      ? 0
+      : pendingIndex >= 0
+        ? pendingIndex
+        : Math.min(focusIndex, cards.length - 1);
+  const focused = cards.length > 0 ? cards[effectiveIndex] : null;
+
+  // Persist a landed server focus into state (and drop a missing one).
   React.useEffect(() => {
     const wanted = pendingFocusRef.current;
     if (!wanted || !openDeck || entry?.status !== "ready") return;
-    const index = cards.findIndex((card) => card.id === String(wanted));
-    if (index >= 0) setFocusIndex(index);
+    if (pendingIndex >= 0) setFocusIndex(pendingIndex);
     pendingFocusRef.current = null;
-  }, [cards, entry?.status, openDeck]);
+  }, [pendingIndex, entry?.status, openDeck]);
 
-  const focused =
-    cards.length > 0 ? cards[Math.min(focusIndex, cards.length - 1)] : null;
+  const at = (offset) =>
+    cards.length ? cards[(effectiveIndex + offset + cards.length) % cards.length] : null;
+  // Exactly three cards float: previous peek, focused centre, next peek.
+  // With fewer items the peeks that would duplicate a card are dropped.
+  const windowCards =
+    cards.length >= 3
+      ? [
+          { card: at(-1), role: "side", offset: -1 },
+          { card: at(0), role: "focus", offset: 0 },
+          { card: at(1), role: "side", offset: 1 },
+        ]
+      : cards.length === 2
+        ? [
+            { card: at(0), role: "focus", offset: 0 },
+            { card: at(1), role: "side", offset: 1 },
+          ]
+        : cards.length === 1
+          ? [{ card: at(0), role: "focus", offset: 0 }]
+          : [];
 
   // Scene cue: the ambient layer tints toward the open deck's colour and
   // the orb pulses once per focus change, so the room reacts to the card.
@@ -175,23 +214,53 @@ export default function VisualDecks({
     });
   }, [visible, openDeck, focused, onSceneCue]);
 
-  // Tell the assistant what the owner is looking at — once per change,
-  // and null when the deck closes or the rail goes away. Focusing via a
-  // server request sends the same item once; the dedupe stops any loop.
+  // Tell the assistant exactly what the owner is looking at — once per
+  // change: the open deck, the focused card, the peeks on its physical
+  // left/right (RTL flips which neighbour sits where), the search, and
+  // the position among the visible cards. An open deck with no focused
+  // card (loading/empty/no-match/error) is sent as itself, and closing
+  // the deck — or the rail going away — sends an explicit null, so the
+  // assistant never claims cards are open after they shut. The first
+  // live moment sends that null too: «ايه اللي قدامي؟» before any deck
+  // opens has an honest answer. Focusing via a server request sends the
+  // same state once; the dedupe stops any loop.
   React.useEffect(() => {
-    const next =
-      visible && openDeck && focused ? { deck: openDeck, itemId: focused.id } : null;
-    const key = next ? `${next.deck}:${next.itemId}` : null;
+    let next = null;
+    if (visible && openDeck) {
+      const previous = windowCards.find((w) => w.offset === -1)?.card ?? null;
+      const following = windowCards.find((w) => w.offset === 1)?.card ?? null;
+      next = {
+        deck: openDeck,
+        itemId: focused?.id ?? null,
+        leftId: (isRtl ? following : previous)?.id ?? null,
+        rightId: (isRtl ? previous : following)?.id ?? null,
+        query: query.trim(),
+        count: entry?.status === "ready" ? cards.length : null,
+        position: focused ? effectiveIndex + 1 : null,
+        state:
+          entry?.status === "loading" || !entry
+            ? "loading"
+            : entry.status === "error"
+              ? "error"
+              : focused
+                ? "ready"
+                : "empty",
+      };
+    }
+    const key = JSON.stringify(next);
     if (key === lastSentRef.current) return;
-    if (key == null && lastSentRef.current === undefined) return;
+    // Before the call is live there is nobody to tell; the state goes out
+    // the moment the rail appears.
+    if (!visible && lastSentRef.current === undefined) return;
     lastSentRef.current = key;
     onVisualFocus?.(next);
-  }, [visible, openDeck, focused, onVisualFocus]);
+  });
 
-  // Unmount (call ended): clear the context if we ever sent one.
+  // Unmount (call ended / minimised): clear the context if a deck was
+  // the last thing sent. A closed state already said everything.
   React.useEffect(
     () => () => {
-      if (lastSentRef.current != null) onVisualFocus?.(null);
+      if (lastSentRef.current && lastSentRef.current !== "null") onVisualFocus?.(null);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -199,12 +268,11 @@ export default function VisualDecks({
 
   const step = React.useCallback(
     (delta) => {
-      setFocusIndex((current) => {
-        if (!cards.length) return 0;
-        return (current + delta + cards.length) % cards.length;
-      });
+      if (!cards.length) return;
+      pendingFocusRef.current = null;
+      setFocusIndex((effectiveIndex + delta + cards.length) % cards.length);
     },
-    [cards.length],
+    [cards.length, effectiveIndex],
   );
   // Physical arrows: the left button moves toward the card peeking on the
   // left — "next" in RTL, "previous" in LTR. Keyboard mirrors the buttons.
@@ -262,28 +330,6 @@ export default function VisualDecks({
       { products: "منتجات", reports: "تقارير", expenses: "مصروفات", suppliers: "موردين" }[deck],
     );
 
-  const at = (offset) =>
-    cards.length
-      ? cards[(Math.min(focusIndex, cards.length - 1) + offset + cards.length) % cards.length]
-      : null;
-  // Exactly three cards float: previous peek, focused centre, next peek.
-  // With fewer items the peeks that would duplicate a card are dropped.
-  const windowCards =
-    cards.length >= 3
-      ? [
-          { card: at(-1), role: "side", offset: -1 },
-          { card: at(0), role: "focus", offset: 0 },
-          { card: at(1), role: "side", offset: 1 },
-        ]
-      : cards.length === 2
-        ? [
-            { card: at(0), role: "focus", offset: 0 },
-            { card: at(1), role: "side", offset: 1 },
-          ]
-        : cards.length === 1
-          ? [{ card: at(0), role: "focus", offset: 0 }]
-          : [];
-
   // Empty/loading/error: a small elegant glass card, not a blank slab —
   // icon, one honest line, and a hint that says what happens next.
   const emptyCopy = {
@@ -312,7 +358,7 @@ export default function VisualDecks({
     >
       <span
         aria-hidden
-        className="mb-1 grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white/80"
+        className="mb-1 grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white/85 ring-1 ring-white/25"
       >
         {icon}
       </span>
@@ -341,8 +387,15 @@ export default function VisualDecks({
               aria-label={deckLabel(deck)}
               onClick={() => toggle(deck)}
               className={`flex items-center justify-center gap-2 rounded-2xl px-2.5 py-2.5 text-xs font-medium text-white/90 sm:justify-start sm:px-3.5 sm:text-sm ${GLASS} ${GLASS_HOVER} ${
-                active ? "border-white/40 bg-white/25 text-white" : ""
+                active ? "border-white/45 bg-white/25 text-white" : ""
               }`}
+              style={
+                active
+                  ? {
+                      boxShadow: `0 10px 30px -10px rgba(${DECK_ACCENTS[deck].join(",")},0.55), inset 0 0 0 1px rgba(${DECK_ACCENTS[deck].join(",")},0.4)`,
+                    }
+                  : undefined
+              }
             >
               <Icon className="h-4 w-4 shrink-0" aria-hidden />
               <span className="hidden sm:inline">{deckLabel(deck)}</span>
@@ -359,8 +412,8 @@ export default function VisualDecks({
         >
           <div className="mx-auto w-full max-w-3xl">
             {/* One small transparent search pill above the cards. */}
-            <label
-              className={`mx-auto mb-3 flex w-56 max-w-full items-center gap-2 rounded-full px-3.5 py-2 ${GLASS}`}
+            <div
+              className={`mx-auto mb-3 flex w-64 max-w-full items-center gap-2 rounded-full py-1.5 pe-1.5 ps-3.5 transition focus-within:ring-2 focus-within:ring-white/50 motion-reduce:transition-none ${GLASS}`}
             >
               <Search className="h-4 w-4 shrink-0 text-white/60" aria-hidden />
               <input
@@ -373,9 +426,32 @@ export default function VisualDecks({
                 }}
                 placeholder={t("voice.visual.search", "دوّر…")}
                 aria-label={t("voice.visual.searchLabel", "بحث في الكروت")}
-                className="w-full min-w-0 bg-transparent text-sm text-white outline-none placeholder:text-white/50"
+                className="w-full min-w-0 bg-transparent text-sm text-white outline-none placeholder:text-white/50 [&::-webkit-search-cancel-button]:hidden"
               />
-            </label>
+              {query && entry?.status === "ready" ? (
+                <span
+                  data-testid="voice-visual-search-count"
+                  dir="ltr"
+                  className="shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-medium tabular-nums text-white/85"
+                >
+                  {cards.length}/{entry.cards.length}
+                </span>
+              ) : null}
+              {query ? (
+                <button
+                  type="button"
+                  data-testid="voice-visual-search-clear"
+                  aria-label={t("voice.visual.clearSearch", "امسح البحث")}
+                  onClick={() => {
+                    setQuery("");
+                    setFocusIndex(0);
+                  }}
+                  className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white/10 text-white/80 transition hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 motion-reduce:transition-none"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden />
+                </button>
+              ) : null}
+            </div>
 
             <div className="relative">
               {entry?.status === "loading" || !entry
@@ -412,41 +488,83 @@ export default function VisualDecks({
                         );
                       })()
                     : (
-                        <div className="flex items-stretch justify-center gap-2 sm:gap-3">
+                        <div className="flex items-center justify-center gap-2 sm:gap-3">
                           {windowCards.map(({ card, role, offset }) => {
                             const isFocus = role === "focus";
+                            const DeckIcon = DECK_ICONS[openDeck];
+                            const accentRgb = DECK_ACCENTS[openDeck].join(",");
+                            const stockBadge =
+                              openDeck === "products" && card.stockState
+                                ? {
+                                    ok: [
+                                      "border-emerald-300/35 bg-emerald-400/15 text-emerald-100",
+                                      "bg-emerald-300",
+                                      labels.stockLeft.replace("{count}", String(card.stock)),
+                                    ],
+                                    low: [
+                                      "border-amber-300/40 bg-amber-400/20 text-amber-100",
+                                      "bg-amber-300",
+                                      labels.stockLow.replace("{count}", String(card.stock)),
+                                    ],
+                                    out: [
+                                      "border-rose-300/40 bg-rose-400/20 text-rose-100",
+                                      "bg-rose-300",
+                                      labels.stockOut,
+                                    ],
+                                  }[card.stockState]
+                                : null;
                             const body = (
                               <>
                                 {card.imageUrl ? (
-                                  <img
-                                    src={card.imageUrl}
-                                    alt=""
-                                    className={`w-full rounded-2xl object-cover ${
-                                      isFocus ? "h-16 sm:h-20" : "h-12 sm:h-16"
-                                    }`}
-                                  />
+                                  <span className="relative block w-full overflow-hidden rounded-[20px] ring-1 ring-white/25">
+                                    <img
+                                      src={card.imageUrl}
+                                      alt=""
+                                      className={`w-full object-cover object-center ${
+                                        isFocus ? "h-20 sm:h-24" : "h-14 sm:h-[72px]"
+                                      }`}
+                                    />
+                                    <span
+                                      aria-hidden
+                                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent"
+                                    />
+                                  </span>
                                 ) : openDeck === "products" ? (
                                   <span
                                     aria-hidden
-                                    className={`grid w-full place-items-center rounded-2xl bg-white/10 text-white/50 ${
-                                      isFocus ? "h-16 sm:h-20" : "h-12 sm:h-16"
+                                    className={`grid w-full place-items-center rounded-[20px] bg-white/10 text-white/45 ring-1 ring-white/15 ${
+                                      isFocus ? "h-20 sm:h-24" : "h-14 sm:h-[72px]"
                                     }`}
                                   >
-                                    <ImageIcon className="h-6 w-6" />
+                                    <ImageIcon className={isFocus ? "h-8 w-8" : "h-6 w-6"} />
                                   </span>
-                                ) : null}
+                                ) : (
+                                  <span
+                                    aria-hidden
+                                    className={`mx-auto grid place-items-center rounded-full ring-1 ${
+                                      isFocus ? "h-12 w-12" : "hidden h-10 w-10 sm:grid"
+                                    }`}
+                                    style={{
+                                      backgroundColor: `rgba(${accentRgb},0.18)`,
+                                      color: `rgb(${accentRgb})`,
+                                      boxShadow: `inset 0 0 0 1px rgba(${accentRgb},0.45)`,
+                                    }}
+                                  >
+                                    <DeckIcon className={isFocus ? "h-6 w-6" : "h-5 w-5"} />
+                                  </span>
+                                )}
                                 <span
-                                  className={`truncate font-semibold text-white ${
+                                  className={`font-semibold leading-snug text-white ${
                                     isFocus
-                                      ? "block text-base sm:text-lg"
-                                      : "hidden text-xs sm:block sm:text-sm"
+                                      ? "line-clamp-2 block text-base sm:text-lg"
+                                      : "hidden truncate text-xs sm:block sm:text-sm"
                                   }`}
                                 >
                                   {card.title}
                                 </span>
                                 {card.valueLabel ? (
                                   <span
-                                    className={`text-[11px] text-white/60 ${
+                                    className={`mx-auto w-fit rounded-full bg-white/12 px-2.5 py-0.5 text-[11px] font-medium text-white/75 ring-1 ring-white/15 ${
                                       isFocus ? "block" : "hidden sm:block"
                                     }`}
                                   >
@@ -454,15 +572,30 @@ export default function VisualDecks({
                                   </span>
                                 ) : null}
                                 <span
-                                  className={`truncate font-bold text-white ${
+                                  dir="auto"
+                                  className={`truncate font-bold tabular-nums tracking-tight text-white ${
                                     isFocus
-                                      ? "block text-xl sm:text-2xl"
+                                      ? "block text-2xl sm:text-[28px] sm:leading-8"
                                       : "hidden text-sm sm:block sm:text-base"
                                   }`}
                                 >
                                   {card.value}
                                 </span>
-                                {card.sub ? (
+                                {stockBadge ? (
+                                  <span
+                                    data-testid="voice-visual-stock"
+                                    data-stock-state={card.stockState}
+                                    className={`mx-auto w-fit items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                                      isFocus ? "flex" : "hidden sm:flex"
+                                    } ${stockBadge[0]}`}
+                                  >
+                                    <span
+                                      aria-hidden
+                                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${stockBadge[1]}`}
+                                    />
+                                    {stockBadge[2]}
+                                  </span>
+                                ) : card.sub ? (
                                   <span
                                     className={`truncate text-xs text-white/65 ${
                                       isFocus ? "block" : "hidden sm:block"
@@ -474,16 +607,16 @@ export default function VisualDecks({
                               </>
                             );
                             const accent = DECK_ACCENTS[openDeck];
-                            const classes = `voice-card-in flex min-w-0 flex-col justify-center gap-1 overflow-hidden rounded-3xl px-3 py-3 text-center sm:px-4 ${GLASS} ${
+                            const classes = `voice-card-in flex min-w-0 flex-col justify-center gap-1.5 overflow-hidden rounded-[26px] py-3.5 text-center sm:px-4 ${isFocus ? "px-3" : "px-1.5"} ${GLASS} ${
                               isFocus
-                                ? "h-44 w-[min(320px,52vw)] shrink-0 sm:h-52 sm:w-80"
-                                : "h-44 flex-1 scale-[0.94] opacity-70 sm:h-52"
-                            } transition motion-reduce:transition-none`;
+                                ? "h-48 w-[min(320px,54vw)] shrink-0 sm:h-56 sm:w-80"
+                                : "h-40 flex-1 scale-[0.96] opacity-85 saturate-[0.85] sm:h-48"
+                            } transition duration-300 motion-reduce:transition-none`;
                             const cardStyle = {
                               animationDelay: `${Math.abs(offset) * 70}ms`,
                               ...(isFocus
                                 ? {
-                                    boxShadow: `0 18px 50px -12px rgba(${accent.join(",")},0.45), inset 0 0 0 1px rgba(${accent.join(",")},0.35)`,
+                                    boxShadow: `0 24px 60px -14px rgba(${accent.join(",")},0.55), 0 18px 45px -18px rgba(0,0,0,0.65), inset 0 0 0 1px rgba(${accent.join(",")},0.45)`,
                                   }
                                 : null),
                             };
@@ -527,7 +660,7 @@ export default function VisualDecks({
                     data-testid="voice-visual-left"
                     aria-label={t("voice.visual.previous", "اللي قبله")}
                     onClick={goLeft}
-                    className={`absolute left-0 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-white/90 sm:-translate-x-[calc(100%+8px)] ${GLASS} ${GLASS_HOVER}`}
+                    className={`absolute left-0 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-white/90 active:scale-95 sm:-translate-x-[calc(100%+8px)] ${GLASS} ${GLASS_HOVER}`}
                   >
                     <ChevronLeft className="h-5 w-5" aria-hidden />
                   </button>
@@ -536,7 +669,7 @@ export default function VisualDecks({
                     data-testid="voice-visual-right"
                     aria-label={t("voice.visual.next", "اللي بعده")}
                     onClick={goRight}
-                    className={`absolute right-0 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-white/90 sm:translate-x-[calc(100%+8px)] ${GLASS} ${GLASS_HOVER}`}
+                    className={`absolute right-0 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-white/90 active:scale-95 sm:translate-x-[calc(100%+8px)] ${GLASS} ${GLASS_HOVER}`}
                   >
                     <ChevronRight className="h-5 w-5" aria-hidden />
                   </button>
@@ -544,9 +677,18 @@ export default function VisualDecks({
               ) : null}
             </div>
 
+            {cards.length > 1 && focused ? (
+              <p
+                data-testid="voice-visual-position"
+                dir="ltr"
+                className="mx-auto mt-3 hidden w-fit rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-white/70 ring-1 ring-white/15 backdrop-blur sm:block"
+              >
+                {effectiveIndex + 1} / {cards.length}
+              </p>
+            ) : null}
             <p
               data-testid="voice-visual-hint"
-              className="mt-3 hidden text-center text-[11px] text-white/45 sm:block"
+              className="mt-2 hidden text-center text-[11px] text-white/45 sm:block"
             >
               {t(
                 "voice.visual.hint",

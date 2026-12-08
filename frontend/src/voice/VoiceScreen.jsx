@@ -251,10 +251,10 @@ export default function VoiceScreen({
           50% { transform: scale(1.06); opacity: 1; }
         }
         @keyframes voice-card-in {
-          from { opacity: 0; translate: 0 16px; }
-          to { opacity: 1; translate: 0 0; }
+          from { opacity: 0; translate: 0 18px; scale: .96; }
+          to { opacity: 1; translate: 0 0; scale: 1; }
         }
-        .voice-card-in { animation: voice-card-in .45s cubic-bezier(.22,1,.36,1) backwards; }
+        .voice-card-in { animation: voice-card-in .5s cubic-bezier(.22,1,.36,1) backwards; }
         @media (prefers-reduced-motion: reduce) {
           .voice-ring, .voice-blob, .voice-core, .voice-card-in { animation: none !important; }
         }
