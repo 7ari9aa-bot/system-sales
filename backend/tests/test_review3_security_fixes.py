@@ -268,9 +268,9 @@ def test_google_callback_with_binding_sends_pkce_verifier(google_client, monkeyp
 async def test_meta_callback_without_binding_cookie_is_refused(db, tenant_ctx) -> None:
     # A state minted the new way (browser-bound) presented by a browser
     # without the binding cookie must not connect anything.
-    from app.core.oauth_binding import mint_binding
     from starlette.requests import Request
 
+    from app.core.oauth_binding import mint_binding
     from app.core.security import create_oauth_state_token
     from app.modules.customers import meta_oauth
 
