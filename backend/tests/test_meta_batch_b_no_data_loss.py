@@ -11,6 +11,10 @@ A4  Meta's "this grant is dead" codes other than 190/102 (10, 200, 368, and the 
 
 from __future__ import annotations
 
+# Browser binding (review team 3, S3-SEC-2): states minted by hand in these
+# tests carry the hash of a fixed nonce, and every client presents it as
+# the binding cookie — the same pair the start route would have set.
+import hashlib as _hashlib
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -30,6 +34,10 @@ from tests.test_meta_oauth import (
     _patch_graph,
     _popup_result,
 )
+
+_BINDING_NONCE = "test-binding-nonce"
+_BH = _hashlib.sha256(_BINDING_NONCE.encode()).hexdigest()
+_BINDING_COOKIES = {"oauth_binding": _BINDING_NONCE}
 
 pytestmark = pytest.mark.asyncio
 
@@ -95,10 +103,12 @@ async def _link(
     _patch_graph(monkeypatch, _subscription_graph(already=already, posted=posted))
     state = create_oauth_state_token(
         str(tenant_ctx.user.id),
-        {"tenant_id": str(tenant_ctx.tenant_id), "provider": provider},
+        {"tenant_id": str(tenant_ctx.tenant_id), "provider": provider, "bh": _BH},
     )
     async with AsyncClient(
-        transport=ASGITransport(app=_app(db, tenant_ctx)), base_url="http://test"
+        transport=ASGITransport(app=_app(db, tenant_ctx)),
+        base_url="http://test",
+        cookies=_BINDING_COOKIES,
     ) as c:
         response = await c.get(
             "/api/v1/integrations/meta/oauth/callback",
@@ -151,10 +161,12 @@ async def test_an_unreadable_existing_subscription_never_blocks_the_link(
     _patch_graph(monkeypatch, handler)
     state = create_oauth_state_token(
         str(tenant_ctx.user.id),
-        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "messenger"},
+        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "messenger", "bh": _BH},
     )
     async with AsyncClient(
-        transport=ASGITransport(app=_app(db, tenant_ctx)), base_url="http://test"
+        transport=ASGITransport(app=_app(db, tenant_ctx)),
+        base_url="http://test",
+        cookies=_BINDING_COOKIES,
     ) as c:
         response = await c.get(
             "/api/v1/integrations/meta/oauth/callback",
@@ -219,10 +231,12 @@ async def _refreshable_after_link(
     _patch_graph(monkeypatch, handler)
     state = create_oauth_state_token(
         str(tenant_ctx.user.id),
-        {"tenant_id": str(tenant_ctx.tenant_id), "provider": provider},
+        {"tenant_id": str(tenant_ctx.tenant_id), "provider": provider, "bh": _BH},
     )
     async with AsyncClient(
-        transport=ASGITransport(app=_app(db, tenant_ctx)), base_url="http://test"
+        transport=ASGITransport(app=_app(db, tenant_ctx)),
+        base_url="http://test",
+        cookies=_BINDING_COOKIES,
     ) as c:
         response = await c.get(
             "/api/v1/integrations/meta/oauth/callback",

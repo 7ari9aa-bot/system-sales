@@ -39,7 +39,13 @@ def app_client(monkeypatch):
     from app.modules.identity.deps import get_db
 
     app.dependency_overrides[get_db] = _no_session
-    return TestClient(app, follow_redirects=False)
+    client = TestClient(app, follow_redirects=False)
+    # Browser binding (review team 3, S3-SEC-2): hand-minted states below
+    # carry the hash of this nonce; the client presents it as the cookie
+    # the authorize route would have set. The verifier half rides along
+    # because the callback now requires a PKCE verifier.
+    client.cookies.set("oauth_binding", f"{_BINDING_NONCE}.{_BINDING_VERIFIER}")
+    return client
 
 
 def _state_from(location: str) -> str:
@@ -151,8 +157,20 @@ def _fake_google(monkeypatch, profile):
     monkeypatch.setattr(google_router.httpx, "AsyncClient", _Client)
 
 
+_BINDING_NONCE = "test-binding-nonce"
+_BINDING_VERIFIER = "test-pkce-verifier-value-0123456789abcdef"
+
+
 def _valid_state(**extra):
-    claims = {"provider": "google", "return_to": "/inbox", "visitor_id": "v_abcdefgh12", **extra}
+    import hashlib
+
+    claims = {
+        "provider": "google",
+        "return_to": "/inbox",
+        "visitor_id": "v_abcdefgh12",
+        "bh": hashlib.sha256(_BINDING_NONCE.encode()).hexdigest(),
+        **extra,
+    }
     return create_oauth_state_token("google", claims)
 
 

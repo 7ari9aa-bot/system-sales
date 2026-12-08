@@ -24,12 +24,19 @@ from datetime import UTC, datetime
 from urllib.parse import urlencode
 
 import httpx
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import DomainError, ExternalProviderError, ValidationError
+from app.core.oauth_binding import (
+    BINDING_CLAIM,
+    clear_binding_cookie,
+    mint_binding,
+    set_binding_cookie,
+    verify_binding,
+)
 from app.core.redis import get_redis
 from app.core.secrets import decrypt_credentials_dict, encrypt_credentials_dict
 from app.core.security import create_oauth_state_token, decode_token
@@ -123,6 +130,9 @@ _OAUTH_PROVIDERS = _META_PROVIDERS + (_INSTAGRAM_LOGIN_PROVIDER,)
 #: seconds met an expired state while the screen was still waiting. The screen is the one that
 #: gives up first and says so; the server only has to still be listening.
 _META_STATE_TTL_SECONDS = 900
+# The binding cookie is scoped to the Meta OAuth surface: start sets it,
+# the callback is the only route that reads it.
+_BINDING_COOKIE_PATH = "/api/v1/integrations/meta/oauth"
 
 #: The page fields the flow consumes: tasks gates the MESSAGING capability,
 #: instagram_business_account carries the IG id the Instagram gateway sends
@@ -225,15 +235,19 @@ def _build_authorize_url(
 @meta_oauth_router.get("/integrations/meta/oauth/start", response_model=MetaOAuthStartOut)
 async def meta_oauth_start(
     provider: str,
+    response: Response,
     ctx: TenantContext = Depends(require_permission("settings:write")),
 ):
     """Mint a short-lived signed state and hand back the Meta authorize URL.
 
     The FRONTEND navigates to the returned URL — the dialog page belongs to
-    Meta, and the state JWT (10 minutes, signed with the server's secret) is
-    what authorizes the unauthenticated callback. The operator held
-    settings:write when the URL was minted; the callback re-checks nothing
-    else because the window is shorter than a coffee.
+    Meta, and the state JWT (15 minutes, signed with the server's secret)
+    authorizes the unauthenticated callback. The operator held
+    settings:write when the URL was minted; since review team 3 the state
+    is also bound to THIS browser (RFC 9700 §4.7): a nonce cookie is set
+    here, only its hash rides in the state, and the callback refuses any
+    browser that does not present the cookie — an attacker's authorization
+    code swapped into a victim admin's callback no longer connects.
     """
     if provider not in _OAUTH_PROVIDERS:
         raise ValidationError(f"Meta OAuth covers {' and '.join(_OAUTH_PROVIDERS)} only.")
@@ -242,10 +256,18 @@ async def meta_oauth_start(
         config_id = ""
     else:
         app_id, _secret, redirect_uri, config_id = _meta_config()
+    binding = mint_binding()
     state = create_oauth_state_token(
         str(ctx.user.id),
-        {"tenant_id": str(ctx.tenant_id), "provider": provider},
+        {
+            "tenant_id": str(ctx.tenant_id),
+            "provider": provider,
+            BINDING_CLAIM: binding.claim_hash,
+        },
         ttl_seconds=_META_STATE_TTL_SECONDS,
+    )
+    set_binding_cookie(
+        response, binding, path=_BINDING_COOKIE_PATH, max_age=_META_STATE_TTL_SECONDS
     )
     authorize_url = _build_authorize_url(
         app_id=app_id,
@@ -1408,7 +1430,10 @@ async def meta_oauth_callback(
             result["error"] = value
         if extra:
             result.update(extra)
-        return _popup_response(result, frontend)
+        response = _popup_response(result, frontend)
+        # Single-use: every outcome ends the flow and clears the binding.
+        clear_binding_cookie(response, path=_BINDING_COOKIE_PATH)
+        return response
 
     # Meta redirects here with error params when the DIALOG failed
     if (error or error_code or error_message) and not code:
@@ -1447,6 +1472,10 @@ async def meta_oauth_callback(
     provider = payload.get("provider")
     if provider not in _OAUTH_PROVIDERS:
         return await _refuse("invalid_provider", "unknown_provider")
+    if verify_binding(request, payload) is None:
+        # Not the browser that started this connect (or a replay): the
+        # code is never exchanged.
+        return await _refuse("invalid_state", "browser_binding", provider)
 
     if provider == _INSTAGRAM_LOGIN_PROVIDER:
         return await _instagram_login_callback(
