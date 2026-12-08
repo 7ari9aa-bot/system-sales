@@ -71,15 +71,26 @@ export function receiptHeaderLines(shop) {
 }
 
 /**
- * The short currency sign for an ISO code, as the browser writes it in Arabic ("EGP" -> "ج.م.").
- * No table of currencies lives here: the order carries the code, the browser knows the sign. A code
- * it cannot read is printed as it is, which is honest, rather than guessed.
+ * The short currency sign for an ISO code, as the browser writes it in the
+ * UI language ("EGP" -> "ج.م" in Arabic, "EGP" in English — live-review
+ * round 3: the cashier wrote ج.م in English mode). No table of currencies
+ * lives here: the order carries the code, the browser knows the sign. A
+ * code it cannot read is printed as it is, which is honest, not guessed.
+ * Without an explicit lang, the provider's data-lang / stored preference
+ * decides; Arabic is the default (printed receipts, tests).
  */
-export function currencyLabel(code) {
+export function currencyLabel(code, lang) {
   const iso = typeof code === "string" ? code.trim().toUpperCase() : "";
   if (!/^[A-Z]{3}$/.test(iso)) return "";
+  let uiLang = lang;
+  if (!uiLang && typeof document !== "undefined") {
+    uiLang = document.documentElement?.getAttribute?.("data-lang") || "";
+    if (!uiLang) {
+      try { uiLang = localStorage.getItem("salesos.lang") || ""; } catch { /* storage unavailable */ }
+    }
+  }
   try {
-    const parts = new Intl.NumberFormat("ar-EG", { style: "currency", currency: iso }).formatToParts(0);
+    const parts = new Intl.NumberFormat(uiLang === "en" ? "en-US" : "ar-EG", { style: "currency", currency: iso }).formatToParts(0);
     // The browser ends an abbreviation with a full stop ("ج.م."); the system has always written
     // "ج.م", so the trailing stop goes and no existing amount changes its look.
     const sign = parts.find((p) => p.type === "currency")?.value?.trim().replace(/\.$/, "");

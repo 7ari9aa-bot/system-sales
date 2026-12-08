@@ -6,16 +6,29 @@ import { currencyLabel } from "./receiptShop";
 // server's ``Tenant.currency``), so one module-level sign serves every amount on every screen
 // without threading a prop through each of them.
 const DEFAULT_CURRENCY = "ج.م";
-let CURRENCY = DEFAULT_CURRENCY;
+let CURRENCY_CODE = "";
+let signCache = { key: "", sign: DEFAULT_CURRENCY };
 
-/** Set the sign every amount is written with, from the shop's ISO code. A code that cannot be read keeps the last good sign. */
+/** Set the currency every amount is written in, from the shop's ISO code. A code that cannot be read keeps the last good one. */
 export function setShopCurrency(code) {
-  CURRENCY = currencyLabel(code) || DEFAULT_CURRENCY;
+  if (currencyLabel(code)) CURRENCY_CODE = String(code).trim().toUpperCase();
 }
 
-/** The sign amounts are written with right now (for the few places that write one beside a number). */
+/** The sign amounts are written with right now, in the UI language (round 3:
+ *  English mode read ج.م because the sign was frozen at sign-in). Cached per
+ *  code+language so table rows do not rebuild an Intl formatter each. */
 export function currencySign() {
-  return CURRENCY;
+  let lang = typeof document !== "undefined"
+    ? document.documentElement?.getAttribute?.("data-lang") || ""
+    : "";
+  if (!lang) {
+    try { lang = localStorage.getItem("salesos.lang") || ""; } catch { /* storage unavailable */ }
+  }
+  const key = `${CURRENCY_CODE}|${lang}`;
+  if (signCache.key !== key) {
+    signCache = { key, sign: currencyLabel(CURRENCY_CODE, lang || undefined) || (lang === "en" ? "EGP" : DEFAULT_CURRENCY) };
+  }
+  return signCache.sign;
 }
 
 // A figure that rounds to nothing must read as nothing: -0.004 at two places is "0.00", not "-0.00"
@@ -27,7 +40,7 @@ function groupedNumber(n, digits) {
 
 export function fmtMoney(value) {
   const n = Number(value) || 0;
-  return `${groupedNumber(n, 2)} ${CURRENCY}`;
+  return `${groupedNumber(n, 2)} ${currencySign()}`;
 }
 
 /** An amount taken out of the drawer (returns, a deduction): a minus sign only when it is not nothing.
