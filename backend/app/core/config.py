@@ -288,8 +288,8 @@ class Settings(BaseSettings):
         ``/audio/speech`` either — probed live, every ``/v1/audio/*`` path
         404s — so voice previews now call the gateway's v4 ``speech-model``
         endpoint directly with the gateway key and no longer use this
-        fallback; the general TTS client in conversations/voice.py still
-        does, and needs the same v4 migration as a separate change.)
+        fallback; the general TTS client in conversations/voice.py speaks
+        the same v4 protocol when this fallback resolves to the gateway.)
         An operator who set either explicit ``AI_TTS_*`` field keeps their own vendor.
         """
         return not self.ai_tts_base_url and not self.ai_tts_api_key and bool(self.gpt_live_api_key)

@@ -299,26 +299,46 @@ class WorkflowService:
 
         title = subject or "تنبيه من سير العمل"
         if user_id is not None:
+            # A named recipient who cannot be read, or who does not belong to
+            # this workspace, fails the step. The old fallback quietly sent a
+            # message written for one person to every owner instead; and
+            # NotificationService.create trusts its caller, so an unchecked id
+            # could ring (and email/push) any user in the system under this
+            # tenant. No recipient named at all still means the owners.
             try:
                 recipient = uuid.UUID(str(user_id))
-            except (ValueError, TypeError):
-                recipient = None
-            if recipient is not None:
-                return [
-                    await NotificationService.create(
-                        session,
-                        tenant_id,
-                        recipient,
-                        kind="automation_notify",
-                        title=title,
-                        body=message,
-                        payload={
-                            "execution_id": str(execution_id),
-                            "step_index": step_index,
-                        },
-                        dedup_key=f"automation_notify:{execution_id}:{step_index}",
-                    )
-                ]
+            except (ValueError, TypeError) as exc:
+                raise ValidationError(
+                    f"automation notify step names an unreadable user_id: {user_id!r}"
+                ) from exc
+            from sqlalchemy import text as _text
+
+            member = (
+                await session.execute(
+                    _text(
+                        "SELECT 1 FROM tenant_users "
+                        "WHERE tenant_id = :tenant_id AND user_id = :user_id"
+                    ),
+                    {"tenant_id": tenant_id, "user_id": recipient},
+                )
+            ).scalar_one_or_none()
+            if member is None:
+                raise ValidationError("automation notify step names a user outside this workspace")
+            return [
+                await NotificationService.create(
+                    session,
+                    tenant_id,
+                    recipient,
+                    kind="automation_notify",
+                    title=title,
+                    body=message,
+                    payload={
+                        "execution_id": str(execution_id),
+                        "step_index": step_index,
+                    },
+                    dedup_key=f"automation_notify:{execution_id}:{step_index}",
+                )
+            ]
         return await NotificationService.notify_roles(
             session,
             tenant_id,

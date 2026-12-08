@@ -618,12 +618,17 @@ async def _gateway_speech_pcm(text: str, voice: str) -> bytes:
             raise StorageUnavailableError(f"voice preview is not available for {voice}")
         try:
             audio_b64 = response.json()["audio"]
-            audio = base64.b64decode(audio_b64)
+            audio = base64.b64decode(audio_b64, validate=True)
         except (ValueError, KeyError, TypeError) as exc:
             raise StorageUnavailableError("voice preview failed") from exc
-        if audio[:4] == b"RIFF":
-            return _wav_pcm(audio)
-        return audio
+        pcm = _wav_pcm(audio) if audio[:4] == b"RIFF" else audio
+        # Silence is not a sample. The Realtime collector already refuses
+        # all-zero PCM; this path wrapped empty/silent audio in a WAV header,
+        # cached it for 24h and reported success — UI-complete, inaudible.
+        if not pcm or not any(pcm):
+            logger.warning("voice.preview_silent voice=%s", voice)
+            raise StorageUnavailableError(f"voice preview is not available for {voice}")
+        return pcm
     raise StorageUnavailableError(f"voice preview is not available for {voice}")
 
 
