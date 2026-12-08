@@ -369,6 +369,16 @@ class WebhookDispatcher:
         ).scalar_one_or_none()
         if delivery is None or delivery.status in ("delivered", "dead"):
             return None
+        now = datetime.now(UTC)
+        if delivery.next_retry_at is not None and delivery.next_retry_at > now:
+            # F7 claim lease: prepare stamps next_retry_at as a lease expiry
+            # (below), and a scheduled retry's due time lives in the same
+            # column. Either way a future value means "not yours to send
+            # now" — a concurrent duplicate event stands down instead of
+            # double-POSTing, and an early event cannot defeat the backoff.
+            # A crash after prepare leaves the lease to expire, then the
+            # delivery sweep requeues it. No new status value needed.
+            return None
 
         endpoint = (
             await session.execute(
@@ -391,6 +401,10 @@ class WebhookDispatcher:
             delivery.last_error = f"endpoint url rejected: {exc.message}"
             return None
 
+        # Claim the lease before releasing the row lock (phase 1 commits
+        # before the POST): TIMEOUT + slack covers the HTTP call and the
+        # outcome write.
+        delivery.next_retry_at = now + timedelta(seconds=cls.TIMEOUT + 30)
         body = json.dumps(delivery.payload, default=str).encode()
         # §148: the timestamp rides INSIDE the signature (replay protection)
         # and the delivery row id lets receivers dedupe redeliveries.
@@ -498,10 +512,23 @@ class WebhookDispatcher:
         )
 
     @staticmethod
-    def _schedule_retry(delivery: WebhookDelivery) -> None:
+    def retry_delay_seconds(attempts: int) -> float:
+        """Exponential backoff in minutes (F7), Stripe-style.
+
+        The old schedule (2/4/8/16s) burned all attempts in seconds against
+        a struggling receiver. 1/2/4/8 minutes, capped at an hour, gives the
+        receiver room to recover while the not_before retry event and the
+        10-minute sweep both honour the same due time.
+        """
+        return min(60.0 * (2 ** max(0, attempts - 1)), 3600.0)
+
+    @classmethod
+    def _schedule_retry(cls, delivery: WebhookDelivery) -> None:
         settings = get_settings()
         if delivery.attempts >= settings.worker_max_attempts:
             delivery.status = "dead"
+            delivery.next_retry_at = None
             return
-        base = min(2.0 * (2 ** (delivery.attempts - 1)), 60.0)
-        delivery.next_retry_at = datetime.now(UTC) + timedelta(seconds=base)
+        delivery.next_retry_at = datetime.now(UTC) + timedelta(
+            seconds=cls.retry_delay_seconds(delivery.attempts)
+        )
