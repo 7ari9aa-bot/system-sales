@@ -2754,9 +2754,9 @@ _reg(
         default="instagram-ping",
         scopes=(Scope.TENANT, Scope.USER),
         max_length=64,
-        label_ar="صوت إشعارات إنستغرام",
+        label_ar="صوت إشعارات إنستجرام",
         label_en="Instagram notification sound",
-        description_ar="النغمة التي تُشغَّل عند وصول رسالة إنستغرام جديدة.",
+        description_ar="النغمة التي تُشغَّل عند وصول رسالة إنستجرام جديدة.",
         description_en="The tone played when a new Instagram message arrives.",
     )
 )

@@ -43,11 +43,11 @@ export default function InstagramSettingsPage() {
         <h1 className="text-[24px] font-bold">{ar ? "الإعدادات" : "Settings"}</h1>
         <h2 className="mt-6 text-[16px] font-semibold">{ar ? "أسئلة البداية" : "Ice breakers"}</h2>
         <p className="mt-1 text-[14px] leading-[18px]" style={{ color: IG.secondary }}>
-          {ar ? "أسئلة شائعة يضغط عليها العميل ليبدأ المحادثة. حتى 4 أسئلة، وتظهر في تطبيق إنستغرام على الموبايل فقط، وليس على الكمبيوتر."
+          {ar ? "أسئلة شائعة يضغط عليها العميل ليبدأ المحادثة. حتى 4 أسئلة، وتظهر في تطبيق إنستجرام على الموبايل فقط، وليس على الكمبيوتر."
             : "Common questions a customer can tap to start a chat. Up to 4. They show in Instagram's mobile app, not on desktop."}
         </p>
         {demoAccount ? (
-          <p data-testid="ig-ice-demo" className="mt-4 rounded-xl bg-[#f3f5f7] px-4 py-3 text-[14px]">{ar ? "اربط حساب إنستغرام حقيقيًا لتعديل أسئلة البداية." : "Connect a real Instagram account to edit ice breakers."}</p>
+          <p data-testid="ig-ice-demo" className="mt-4 rounded-xl bg-[#f3f5f7] px-4 py-3 text-[14px]">{ar ? "اربط حساب إنستجرام حقيقيًا لتعديل أسئلة البداية." : "Connect a real Instagram account to edit ice breakers."}</p>
         ) : state.loading ? (
           <p role="status" className="mt-4 text-[14px]" style={{ color: IG.secondary }}>{ar ? "جارٍ التحميل..." : "Loading..."}</p>
         ) : (

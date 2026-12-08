@@ -97,3 +97,23 @@ describe("settings search jumps land on real routes", () => {
     }
   });
 });
+
+describe("one spelling per name (settings-quality D22/D26)", () => {
+  test("Arabic dictionary says إنستجرام and فهرست, never the other spellings", () => {
+    const values = Object.values(ar).join("\n");
+    expect(values).not.toContain("إنستغرام");
+    expect(values).not.toContain("فيهرست");
+    expect(values).toContain("إنستجرام");
+  });
+  test("channels/notifications pages carry no misspelling in shipped copy", () => {
+    for (const rel of [
+      "../pages/settings/redesign/ChannelsSettings.jsx",
+      "../pages/settings/redesign/NotificationsSettings.jsx",
+      "../pages/settings/redesign/NotificationSoundPicker.jsx",
+    ]) {
+      const src = code(rel);
+      expect(src, rel).not.toContain("إنستغرام");
+      expect(src, rel).not.toContain("فيهرست");
+    }
+  });
+});

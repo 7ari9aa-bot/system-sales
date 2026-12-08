@@ -31,7 +31,7 @@ function Rail({ compact, onCreate }) {
   );
   const label = (text) => <span className={cn("truncate", compact ? "sr-only" : "sr-only xl:not-sr-only")}>{text}</span>;
   return (
-    <nav aria-label={isArabic ? "تنقل إنستغرام" : "Instagram navigation"} className={cn("order-last flex h-12 w-full shrink-0 flex-row items-center border-t px-2 md:order-none md:h-full md:flex-col md:border-e md:border-t-0 md:px-3 md:pb-5 md:pt-2", compact ? "md:w-[72px] md:items-center" : "md:w-[72px] md:items-center xl:w-[244px] xl:items-stretch")} style={{ borderColor: IG.border }}>
+    <nav aria-label={isArabic ? "تنقل إنستجرام" : "Instagram navigation"} className={cn("order-last flex h-12 w-full shrink-0 flex-row items-center border-t px-2 md:order-none md:h-full md:flex-col md:border-e md:border-t-0 md:px-3 md:pb-5 md:pt-2", compact ? "md:w-[72px] md:items-center" : "md:w-[72px] md:items-center xl:w-[244px] xl:items-stretch")} style={{ borderColor: IG.border }}>
       <NavLink to="/instagram/direct/inbox" className={cn("mb-4 hidden h-[72px] items-center px-3 md:flex", compact && "justify-center px-0")} aria-label="Instagram">
         <IgGlyph size={24} />
         {!compact && <span className="ms-4 hidden text-[22px] font-semibold tracking-[-0.01em] xl:inline" style={{ fontFamily: "'Billabong', 'Grand Hotel', cursive, " + IG.font }}>Instagram</span>}

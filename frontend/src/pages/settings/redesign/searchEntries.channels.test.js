@@ -73,7 +73,7 @@ describe("channelsSearchEntries", () => {
     for (const word of [
       "واتساب", "whatsapp",
       "ماسنجر", "messenger",
-      "إنستغرام", "instagram",
+      "إنستغرام", "إنستجرام", "instagram",
       "تنبيه", "إشعار", "notification",
       "باركود", "barcode",
       "فاتورة إلكترونية", "zatca",
@@ -83,6 +83,14 @@ describe("channelsSearchEntries", () => {
     ]) {
       expect(all).toContain(word.toLowerCase());
     }
+  });
+
+  test("quick replies are findable and honest (no stored-replies backend yet)", () => {
+    const entry = channelsSearchEntries.find((e) => e.synonyms.includes("ردود سريعة"));
+    expect(entry).toBeTruthy();
+    expect(entry.route).toBe("/settings/channels");
+    expect(entry.controlId).toBe("rd-quick-replies-note");
+    expect(entry.helper).toContain("لسه");
   });
 
   test("nothing points at a control that does not exist (no fake API-key page)", () => {

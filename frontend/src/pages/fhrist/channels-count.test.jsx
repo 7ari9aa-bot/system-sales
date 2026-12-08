@@ -43,7 +43,7 @@ describe('unified inbox lists five channels, Telegram included', () => {
 
   it('lists Telegram in every channel enumeration', () => {
     // Page copy: hero/section bodies, feature cards, FAQs, workflow descs.
-    // Files that spell channel names in Arabic (واتساب/ماسنجر/إنستغرام)
+    // Files that spell channel names in Arabic (واتساب/ماسنجر/إنستجرام)
     // must use تيليجرام; files that keep the Latin brand names in Arabic
     // copy (WhatsApp/Messenger/Instagram) use the Latin Telegram.
     for (const [name, src] of [
@@ -88,7 +88,7 @@ describe('unified inbox lists five channels, Telegram included', () => {
     // Messenger, and Instagram. The earlier test missed it because it
     // only required Telegram somewhere in the file.
     const posts2 = blogs[1]
-    expect(posts2).toContain('واتساب وماسنجر وإنستغرام وتيليجرام')
+    expect(posts2).toContain('واتساب وماسنجر وإنستجرام وتيليجرام')
     expect(posts2).toContain('WhatsApp, Messenger, Instagram, and Telegram')
   })
 })

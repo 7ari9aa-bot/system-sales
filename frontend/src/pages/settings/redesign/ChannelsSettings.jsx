@@ -96,7 +96,16 @@ export function ChannelsSettings({ openChannel } = {}) {
   const [greetingSaving, setGreetingSaving] = React.useState(false);
   const [greetingSaved, setGreetingSaved] = React.useState(false);
 
+  const messengerConnected = Boolean(messenger?.connected);
   React.useEffect(() => {
+    // D23: never ask the backend for a greeting we know cannot exist — that
+    // is where the red English "Messenger is not connected" came from. The
+    // section below explains in Arabic what to do instead.
+    if (!messengerConnected) {
+      setGreetingLoaded(true);
+      setGreetingError("");
+      return undefined;
+    }
     let alive = true;
     loadMessengerGreeting(api)
       .then((text) => {
@@ -107,17 +116,17 @@ export function ChannelsSettings({ openChannel } = {}) {
       })
       .catch((err) => {
         if (alive) {
-          setGreetingError(err?.message || "");
+          setGreetingError(friendlyChannelError(err?.message, isAr));
           setGreetingLoaded(true);
         }
       });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [messengerConnected, isAr]);
 
   async function saveGreeting() {
-    if (greetingSaving || !greetingLoaded) return;
+    if (greetingSaving || !greetingLoaded || !messenger?.connected) return;
     setGreetingSaving(true);
     setGreetingError("");
     setGreetingSaved(false);
@@ -125,7 +134,7 @@ export function ChannelsSettings({ openChannel } = {}) {
       await saveMessengerGreeting(api, greeting);
       setGreetingSaved(true);
     } catch (err) {
-      setGreetingError(err?.message || t("channels.saveFailed"));
+      setGreetingError(friendlyChannelError(err?.message, isAr) || t("channels.saveFailed"));
     } finally {
       setGreetingSaving(false);
     }
@@ -210,7 +219,7 @@ export function ChannelsSettings({ openChannel } = {}) {
       setNotice(
         result.credentials_verified
           ? t("channels.verifyOk")
-          : result.message || t("channels.verifyRejected")
+          : friendlyChannelError(result.message, isAr) || t("channels.verifyRejected")
       );
     } catch (verifyError) {
       setFormError(friendlyChannelError(verifyError?.message, isAr) || t("channels.verifyFailed"));
@@ -272,7 +281,7 @@ export function ChannelsSettings({ openChannel } = {}) {
           onCancel={cancelPageChoice}
         />
       ) : null}
-      {error && <SettingsNotice tone="error" className="mb-3">{error}</SettingsNotice>}
+      {error && <SettingsNotice tone="error" className="mb-3">{friendlyChannelError(error, isAr)}</SettingsNotice>}
       {formError && !editingId && <SettingsNotice tone="error" className="mb-3">{formError}</SettingsNotice>}
       {notice && <SettingsNotice tone="success" className="mb-3">{notice}</SettingsNotice>}
       {metaConnecting && (
@@ -313,7 +322,9 @@ export function ChannelsSettings({ openChannel } = {}) {
                   <ChannelIcon channel={channel.id} />
                   <div className="min-w-0 flex-1">
                     <div className="text-[13.5px] font-medium">{localizedChannelName}</div>
-                    <div className="text-[12px] text-muted-foreground">{status}</div>
+                    <div className="text-[12px] text-muted-foreground">
+                      {t(`rd.channels.explain.${channel.id}`, "")}
+                    </div>
                     {channel.displayName && channel.displayName !== localizedChannelName && (
                       <div className="text-[11px] text-muted-foreground">{channel.displayName}</div>
                     )}
@@ -537,7 +548,7 @@ export function ChannelsSettings({ openChannel } = {}) {
               }}
               onBlur={() => void saveGreeting()}
               placeholder={t("rd.channels.greeting.placeholder")}
-              className="min-h-16 w-full min-w-64 rounded-lg border border-border bg-surface px-3 py-2 text-[13px] sm:w-80"
+              className="min-h-16 w-full min-w-64 rounded-lg border border-border bg-surface px-3 py-2 text-[13px] placeholder:italic placeholder:text-muted-foreground/70 sm:w-80"
             />
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] text-muted-foreground">
@@ -563,6 +574,16 @@ export function ChannelsSettings({ openChannel } = {}) {
         {/* The greeting autosaves on blur (quiet "✓ تم الحفظ") — no save
             button: a text field that needs a button is the pattern the
             research rejects for low-stakes text. */}
+      </div>
+
+      {/* D24: no stored quick-replies backend exists (only per-message
+          quick-reply buttons in the inbox), so no fake management UI —
+          an honest note the settings search can land on. */}
+      <div className="mt-6 border-t border-border pt-5" data-testid="rd-quick-replies-note">
+        <div className="mb-2 text-[13px] font-semibold">{t("rd.channels.quickReplies.title")}</div>
+        <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+          {t("rd.channels.quickReplies.desc")}
+        </p>
       </div>
     </SettingsShell>
   );

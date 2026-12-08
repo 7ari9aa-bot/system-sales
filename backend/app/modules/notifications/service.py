@@ -33,7 +33,7 @@ CURRENCY_AR: dict[str, str] = {
 CHANNEL_AR: dict[str, str] = {
     "whatsapp": "واتساب",
     "messenger": "ماسنجر",
-    "instagram": "إنستغرام",
+    "instagram": "إنستجرام",
     "telegram": "تيليجرام",
     "webchat": "الموقع",
 }

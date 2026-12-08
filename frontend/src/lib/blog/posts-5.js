@@ -270,7 +270,7 @@ export const POSTS_5 = {
         c('تغيير السعر أو الخصم: مبيعات أعلى بعد خصم كبير قد تعني ربحًا أقل. قارن الإيراد والهامش معًا، لا الإيراد وحده.', 'A price or discount change: higher sales after a big discount may mean lower profit. Compare revenue and margin together, not revenue alone.'),
         c('طلب واحد كبير: عميل اشترى كمية لمرة واحدة يشوه المتوسط. اذكر الطلبات غير العادية في هامش التقرير بدل أن تدعها تصنع قاعدة.', 'One large order: a customer buying a batch once distorts the average. Note unusual orders in the margin of the report instead of letting them create a rule.'),
         c('تغيير طريقة القياس: إن بدأت تسجل المحادثات هذا الأسبوع فقط، فمعدل التحويل غير قابل للمقارنة بأي أسبوع سابق. ابدأ القياس واعتبر أول أسبوع خط أساس.', 'A change in how you measure: if you only started recording conversations this week, conversion cannot be compared with any earlier week. Start measuring and treat the first week as a baseline.'),
-        c('تغيّر القناة: انتقال محادثات من واتساب إلى إنستغرام لا يدل على أن واتساب تراجع، بل أن الناس غيّروا المكان. انظر إلى الإجمالي قبل أن تحكم على قناة.', 'A channel shift: conversations moving from WhatsApp to Instagram does not mean WhatsApp declined, it means people changed place. Look at the total before judging a channel.'),
+        c('تغيّر القناة: انتقال محادثات من واتساب إلى إنستجرام لا يدل على أن واتساب تراجع، بل أن الناس غيّروا المكان. انظر إلى الإجمالي قبل أن تحكم على قناة.', 'A channel shift: conversations moving from WhatsApp to Instagram does not mean WhatsApp declined, it means people changed place. Look at the total before judging a channel.'),
       ] },
       { h: c('متى يكون الرقم المرتفع خبرًا سيئًا', 'When a higher number is bad news') },
       { p: c(

@@ -25,7 +25,7 @@
  */
 import React from "react";
 import { BellOff, Loader2, Mail, Smartphone, Sparkles } from "lucide-react";
-import { useT } from "@/lib/i18n";
+import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import SettingsShell, { SettingRow } from "@/components/settings/SettingsShell";
 import { SettingsNotice, SettingsTextInput } from "@/components/settings/ui";
@@ -61,8 +61,41 @@ export async function saveNotificationPref(apiFn, body) {
   return apiFn("/users/me/notification-preferences", { method: "PUT", body });
 }
 
+/** Arabic piece count with agreement + space (D26: never "2قطعة").
+ * 1 قطعة واحدة، 2 قطعتان، 3–10 قطع، 11+ قطعة. */
+export function pieceCountLabel(n, isAr) {
+  const count = Number(n) || 0;
+  if (!isAr) return `${count} pcs`;
+  if (count === 1) return "قطعة واحدة";
+  if (count === 2) return "قطعتان";
+  if (count >= 3 && count <= 10) return `${count} قطع`;
+  return `${count} قطعة`;
+}
+
+/** Friendly Arabic/English name for the zone quiet hours are counted in. */
+export function quietZoneLabel(zone, t) {
+  if (zone === "Africa/Cairo") return t("rd.notif.quiet.zone.cairo");
+  if (zone === "Asia/Riyadh") return t("rd.notif.quiet.zone.riyadh");
+  if (!zone || zone === "UTC") return t("rd.notif.quiet.zone.utc");
+  return zone;
+}
+
+/** "22:00" -> "10:00 مساءً" (D25: Arabic صباحًا/مساءً, never raw PM/AM). */
+export function formatQuietTime(hhmm, isAr) {
+  const match = /^(\d{1,2}):(\d{2})/.exec(String(hhmm || ""));
+  if (!match) return "";
+  const hour = Number(match[1]);
+  const minute = match[2];
+  const hour12 = hour % 12 === 0 ? 12 : hour % 12;
+  if (!isAr) return `${hour12}:${minute} ${hour >= 12 ? "PM" : "AM"}`;
+  const suffix = hour === 12 ? "ظهرًا" : hour >= 12 ? "مساءً" : "صباحًا";
+  return `${hour12}:${minute} ${suffix}`;
+}
+
 export function NotificationsSettings() {
   const t = useT();
+  const { lang } = useI18n();
+  const isAr = lang === "ar";
   const [state, setState] = React.useState(null);
   const [busy, setBusy] = React.useState("");
   const [error, setError] = React.useState("");
@@ -101,7 +134,7 @@ export function NotificationsSettings() {
       setState(next);
       setNotice(t("notif.saved"));
     } catch (failure) {
-      setError(failure?.message || t("notif.saveFailed"));
+      setError(isAr && failure?.message && !/[\u0600-\u06FF]/.test(failure.message) ? t("notif.saveFailed") : failure?.message || t("notif.saveFailed"));
     } finally {
       setBusy("");
     }
@@ -113,7 +146,7 @@ export function NotificationsSettings() {
       await store.saveKey(key, value);
       setNotice(t("notif.saved"));
     } catch (failure) {
-      setError(failure?.message || t("notif.saveFailed"));
+      setError(isAr && failure?.message && !/[\u0600-\u06FF]/.test(failure.message) ? t("notif.saveFailed") : failure?.message || t("notif.saveFailed"));
     }
   }
 
@@ -230,7 +263,7 @@ export function NotificationsSettings() {
                 −
               </button>
               <span data-testid="rd-low-stock-threshold" className="min-w-12 text-center text-[13px] font-semibold">
-                {threshold} <small className="font-normal text-muted-foreground">{t("rd.notif.events.lowStock.unit")}</small>
+                {pieceCountLabel(threshold, isAr)}
               </span>
               <button
                 type="button"
@@ -274,11 +307,24 @@ export function NotificationsSettings() {
         </SettingRow>
       </div>
 
+      {/* D25: ONE channels section. The store master and the personal
+          switch for the same channel live in the same row, labelled
+          «للمحل كله» / «ليّا أنا», so the two layers can never read as a
+          contradiction (email on+disabled here, off over there). */}
       <div className="mb-2 mt-6 text-[13px] font-semibold">{t("rd.notif.channels.title")}</div>
       <div className="border-b border-border">
         {channels.map((channel, index) => {
           const Icon = CHANNEL_ICON[channel.channel] || BellOff;
-          const silent = channel.channel !== "in_app" && workspace[channel.channel] === false;
+          const masterKey =
+            channel.channel === "email"
+              ? "notifications.email_enabled"
+              : channel.channel === "push"
+                ? "notifications.push_enabled"
+                : null;
+          const masterOn = masterKey
+            ? Boolean(store.values[masterKey] ?? workspace[channel.channel] ?? channel.channel === "push")
+            : true;
+          const silent = Boolean(masterKey) && !masterOn;
           return (
             <SettingRow
               key={channel.channel}
@@ -287,56 +333,55 @@ export function NotificationsSettings() {
                 channel.locked
                   ? t("notif.channel.inApp.desc")
                   : silent
-                    ? t("notif.channel.workspaceOff")
+                    ? t("rd.notif.channels.storeOff")
                     : t(`notif.channel.${channel.channel}.desc`)
               }
               last={index === channels.length - 1}
             >
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <Icon className="h-4 w-4 text-muted-foreground" />
-                <Switch
-                  aria-label={t(channel.label_key)}
-                  data-testid={`rd-notif-${channel.channel}`}
-                  checked={channel.enabled}
-                  disabled={channelSwitchDisabled({
-                    locked: channel.locked,
-                    silent,
-                    busy: Boolean(busy),
-                    loaded: state != null,
-                  })}
-                  onCheckedChange={(value) =>
-                    void savePref(channel.channel, { [`${channel.channel}_enabled`]: value })
-                  }
-                />
+                {masterKey && (
+                  <span className="flex items-center gap-2">
+                    <span className="text-[12px] text-muted-foreground">
+                      {t("rd.notif.channels.scopeStore")}
+                    </span>
+                    <Switch
+                      aria-label={`${t(channel.label_key)} — ${t("rd.notif.channels.scopeStore")}`}
+                      data-testid={`rd-notif-master-${channel.channel}`}
+                      checked={masterOn}
+                      disabled={!mayWrite || store.loading || Boolean(store.savingKey)}
+                      onCheckedChange={(value) => void saveStoreKey(masterKey, value)}
+                    />
+                  </span>
+                )}
+                <span className="flex items-center gap-2">
+                  {!channel.locked && (
+                    <span className="text-[12px] text-muted-foreground">
+                      {t("rd.notif.channels.scopeMe")}
+                    </span>
+                  )}
+                  <Switch
+                    aria-label={`${t(channel.label_key)} — ${t("rd.notif.channels.scopeMe")}`}
+                    data-testid={`rd-notif-${channel.channel}`}
+                    checked={channel.enabled}
+                    disabled={channelSwitchDisabled({
+                      locked: channel.locked,
+                      silent,
+                      busy: Boolean(busy),
+                      loaded: state != null,
+                    })}
+                    onCheckedChange={(value) =>
+                      void savePref(channel.channel, { [`${channel.channel}_enabled`]: value })
+                    }
+                  />
+                </span>
               </div>
             </SettingRow>
           );
         })}
       </div>
-
-      <div className="mb-2 mt-6 text-[13px] font-semibold">{t("rd.notif.masters.title")}</div>
-      <div className="border-b border-border">
-        <SettingRow label={t("rd.notif.masters.email")} desc={t("rd.notif.masters.email.desc")}>
-          <Switch
-            aria-label={t("rd.notif.masters.email")}
-            data-testid="rd-notif-master-email"
-            checked={Boolean(store.values["notifications.email_enabled"] ?? false)}
-            disabled={!mayWrite || store.loading}
-            onCheckedChange={(value) => void saveStoreKey("notifications.email_enabled", value)}
-          />
-        </SettingRow>
-        <SettingRow label={t("rd.notif.masters.push")} desc={t("rd.notif.masters.push.desc")} last>
-          <Switch
-            aria-label={t("rd.notif.masters.push")}
-            data-testid="rd-notif-master-push"
-            checked={Boolean(store.values["notifications.push_enabled"] ?? true)}
-            disabled={!mayWrite || store.loading}
-            onCheckedChange={(value) => void saveStoreKey("notifications.push_enabled", value)}
-          />
-        </SettingRow>
-      </div>
       {!mayWrite && (
-        <p className="mt-2 text-[12.5px] text-muted-foreground">{t("settings.access.readOnly")}</p>
+        <p className="mt-2 text-[12.5px] text-muted-foreground">{t("rd.notif.channels.readOnlyStore")}</p>
       )}
 
       <div className="mb-2 mt-6 text-[13px] font-semibold">{t("rd.notif.sounds.title")}</div>
@@ -364,6 +409,7 @@ export function NotificationsSettings() {
           />
         </SettingRow>
         <SettingRow label={t("notif.quiet.start")} desc={t("notif.quiet.start.desc")}>
+          <span className="flex items-center gap-2">
           <SettingsTextInput
             type="time"
             value={quiet.start || "22:00"}
@@ -374,12 +420,15 @@ export function NotificationsSettings() {
             dir="ltr"
             width="sm"
           />
+          <span className="text-[12px] text-muted-foreground">{formatQuietTime(quiet.start || "22:00", isAr)}</span>
+          </span>
         </SettingRow>
         <SettingRow
           label={t("notif.quiet.end")}
-          desc={t("notif.quiet.timezone", { zone: state?.timezone || "UTC" })}
+          desc={t("notif.quiet.timezone", { zone: quietZoneLabel(state?.timezone, t) })}
           last
         >
+          <span className="flex items-center gap-2">
           <SettingsTextInput
             type="time"
             value={quiet.end || "07:00"}
@@ -390,6 +439,8 @@ export function NotificationsSettings() {
             dir="ltr"
             width="sm"
           />
+          <span className="text-[12px] text-muted-foreground">{formatQuietTime(quiet.end || "07:00", isAr)}</span>
+          </span>
         </SettingRow>
       </div>
 
