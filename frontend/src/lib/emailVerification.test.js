@@ -8,7 +8,7 @@
 // change lands here and nowhere else:
 //   POST /auth/verify-email        {email, code}          (was: {token})
 //   POST /auth/resend-verification  {email, captcha_token?}
-//   POST /auth/email-change/confirm {code, email?}        (was: {token})
+//   POST /auth/email-change/confirm {code, email}        (was: {token})
 //   POST /auth/email-change/resend  {email}
 // Code length / cooldown follow the big-platform pattern: 6 digits (Google,
 // GitHub, Stripe, WhatsApp), 60s resend cooldown, single-use, time-limited.
@@ -86,7 +86,7 @@ describe("resendVerificationCode", () => {
 });
 
 describe("confirmEmailChangeCode — the change-email step is a code too", () => {
-  it("posts the code (and the new address when the page knows it), never a token", async () => {
+  it("posts the code and the new address, never a token", async () => {
     publicApi.mockResolvedValue({ status: "applied" });
     await lib.confirmEmailChangeCode({ code: "654321", email: "new@example.com" });
     expect(publicApi).toHaveBeenCalledWith("/auth/email-change/confirm", {
@@ -94,12 +94,9 @@ describe("confirmEmailChangeCode — the change-email step is a code too", () =>
     });
     expect(JSON.stringify(publicApi.mock.calls[0])).not.toContain("token");
   });
-  it("posts only the code when no address is on the page", async () => {
-    publicApi.mockResolvedValue({ status: "applied" });
-    await lib.confirmEmailChangeCode({ code: "654321" });
-    expect(publicApi).toHaveBeenCalledWith("/auth/email-change/confirm", {
-      body: { code: "654321" },
-    });
+  it("refuses a code without the address (the server requires the inbox)", async () => {
+    await expect(lib.confirmEmailChangeCode({ code: "654321" })).rejects.toThrow();
+    expect(publicApi).not.toHaveBeenCalled();
   });
 });
 

@@ -342,7 +342,9 @@ async def test_email_verification_marks_the_account_verified(db):
     from app.modules.identity.services.verification_codes import hash_verification_code
 
     code = get_envelope_store().decrypt(row.encrypted_token).value
-    assert row.token_hash == hash_verification_code(code)
+    assert row.token_hash == hash_verification_code(
+        code, purpose="email_verify", user_id=user.id, email=email
+    )
 
     verified = await AuthService.verify_email(db, email=email, code=code)
     await db.refresh(user)
@@ -432,7 +434,9 @@ async def test_accept_invitation_refuses_an_unverified_existing_account(db, tena
     db.add(
         EmailVerificationToken(
             user_id=squatter.id,
-            token_hash=hash_verification_code(raw_code),
+            token_hash=hash_verification_code(
+                raw_code, purpose="email_verify", user_id=squatter.id, email=squatter.email
+            ),
             encrypted_token=get_envelope_store().encrypt(raw_code),
             requested_at=now,
             expires_at=now + timedelta(minutes=10),

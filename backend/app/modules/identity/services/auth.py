@@ -1784,22 +1784,25 @@ class AuthService:
 
         from app.core.secrets import get_envelope_store
 
+        def _bound(candidate: str) -> str:
+            return hash_verification_code(
+                candidate, purpose="email_verify", user_id=user.id, email=user.email
+            )
+
         code = generate_verification_code()
         for _attempt in range(5):
-            # A 6-digit code has a million values and token_hash is unique:
-            # two owners can draw the same code, so a live row carrying this
-            # hash means redraw instead of failing the signup. (The unique
-            # constraint stays as the backstop; the residual race — two
-            # signups drawing the same code in the same instant — is left
-            # to it, because recovering from a failed flush would need a
-            # rollback, and services never own the transaction.)
+            # The hash is bound to this account, so another owner drawing
+            # the same six digits no longer collides. token_hash is still
+            # unique across ALL rows (consumed ones keep theirs), so this
+            # account redrawing a code it was issued before would clash —
+            # redraw instead of failing the signup. (The unique constraint
+            # stays as the backstop for the residual same-instant race,
+            # because recovering from a failed flush would need a rollback,
+            # and services never own the transaction.)
             clash = (
                 await session.execute(
                     select(EmailVerificationToken.id)
-                    .where(
-                        EmailVerificationToken.token_hash == hash_verification_code(code),
-                        EmailVerificationToken.consumed_at.is_(None),
-                    )
+                    .where(EmailVerificationToken.token_hash == _bound(code))
                     .limit(1)
                 )
             ).scalar_one_or_none()
@@ -1811,7 +1814,7 @@ class AuthService:
         session.add(
             EmailVerificationToken(
                 user_id=user.id,
-                token_hash=hash_verification_code(code),
+                token_hash=_bound(code),
                 encrypted_token=get_envelope_store().encrypt(code),
                 requested_at=now,
                 expires_at=now + VERIFICATION_CODE_TTL,
@@ -1854,17 +1857,36 @@ class AuthService:
         if status is not None and status.locked:
             raise VerificationCodeLockedError(retry_after_seconds=status.retry_after_seconds)
         now = _now()
-        row = (
-            await session.execute(
-                select(EmailVerificationToken)
-                .where(EmailVerificationToken.token_hash == hash_verification_code(code))
-                .with_for_update()
-            )
-        ).scalar_one_or_none()
+        # Resolve the ACCOUNT first and scope the lookup to it: the hash is
+        # bound to (purpose, user, email), so a code issued to someone else
+        # can never match this account's row, and two accounts holding the
+        # same six digits verify independently. The old global lookup also
+        # 500'd when two live rows shared a code value.
+        # Plain SELECT, no FOR UPDATE: users' UPDATE policy is self/token
+        # scoped pre-GUC, so a locking read can silently match nothing
+        # (the trap request_password_reset documents). The row lock is
+        # taken below, once the code has proven possession.
+        user = (await session.execute(select(User).where(User.email == email))).scalar_one_or_none()
+        row = None
+        if user is not None:
+            row = (
+                await session.execute(
+                    select(EmailVerificationToken)
+                    .where(
+                        EmailVerificationToken.user_id == user.id,
+                        EmailVerificationToken.token_hash
+                        == hash_verification_code(
+                            code, purpose="email_verify", user_id=user.id, email=email
+                        ),
+                    )
+                    .with_for_update()
+                )
+            ).scalar_one_or_none()
         if row is None:
-            # No live row carries this code at all: a wrong guess. The
-            # frontend reads this as "wrong — try again", not "expired —
-            # ask for a fresh code" (see VerificationCodeInvalidError).
+            # This account has no such code: a wrong guess, charged to this
+            # account's budget. The frontend reads this as "wrong — try
+            # again", not "expired — ask for a fresh code" (see
+            # VerificationCodeInvalidError).
             status = await record_verification_failure(email)
             if status is not None and status.locked:
                 raise VerificationCodeLockedError(retry_after_seconds=status.retry_after_seconds)

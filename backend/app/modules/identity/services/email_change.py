@@ -75,19 +75,27 @@ class EmailChangeService:
 
         from app.core.secrets import get_envelope_store
         from app.modules.identity.services.verification_codes import (
-            generate_verification_code,
             hash_verification_code,
         )
 
         store = get_envelope_store()
         for side in SIDES:
-            code = generate_verification_code()
+            inbox = user.email if side == "old" else target
+            code = await EmailChangeService._draw_code(
+                session, user_id=user.id, email=inbox, side=side
+            )
             session.add(
                 EmailChangeToken(
                     user_id=user.id,
                     side=side,
                     new_email=target,
-                    token_hash=hash_verification_code(code),
+                    token_hash=hash_verification_code(
+                        code,
+                        purpose="email_change",
+                        user_id=user.id,
+                        email=inbox,
+                        side=side,
+                    ),
                     encrypted_token=store.encrypt(code),
                     requested_at=now,
                     expires_at=now + CHANGE_TTL,
@@ -113,7 +121,6 @@ class EmailChangeService:
         """
         from app.modules.identity.services.verification_codes import (
             VERIFICATION_CODE_RESEND_COOLDOWN_SECONDS,
-            generate_verification_code,
             hash_verification_code,
         )
 
@@ -159,13 +166,22 @@ class EmailChangeService:
 
         store = get_envelope_store()
         for side in SIDES:
-            code = generate_verification_code()
+            inbox = user.email if side == "old" else new_email
+            code = await EmailChangeService._draw_code(
+                session, user_id=user.id, email=inbox, side=side
+            )
             session.add(
                 EmailChangeToken(
                     user_id=user.id,
                     side=side,
                     new_email=new_email,
-                    token_hash=hash_verification_code(code),
+                    token_hash=hash_verification_code(
+                        code,
+                        purpose="email_change",
+                        user_id=user.id,
+                        email=inbox,
+                        side=side,
+                    ),
                     encrypted_token=store.encrypt(code),
                     requested_at=now,
                     expires_at=now + CHANGE_TTL,
@@ -176,17 +192,55 @@ class EmailChangeService:
         return True
 
     @staticmethod
+    async def _draw_code(session, *, user_id, email: str, side: str) -> str:
+        """A fresh code whose bound hash is unused.
+
+        token_hash is unique across all rows (consumed ones keep theirs);
+        the bound hash already separates accounts and sides, so the only
+        clash left is this account redrawing a code it held before.
+        """
+        from app.modules.identity.services.verification_codes import (
+            generate_verification_code,
+            hash_verification_code,
+        )
+
+        for _attempt in range(5):
+            code = generate_verification_code()
+            clash = (
+                await session.execute(
+                    select(EmailChangeToken.id)
+                    .where(
+                        EmailChangeToken.token_hash
+                        == hash_verification_code(
+                            code,
+                            purpose="email_change",
+                            user_id=user_id,
+                            email=email,
+                            side=side,
+                        )
+                    )
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if clash is None:
+                return code
+        raise ValidationError("could not issue a confirmation code, try again")
+
+    @staticmethod
     async def confirm(session, *, code: str, email: str | None = None) -> str:
         """Confirm one side. Returns 'old', 'new', or 'applied' when the swap ran.
 
-        ``email`` is the inbox the code arrived in: the old side's code goes
-        to the current address, the new side's to the target, so the inbox
-        disambiguates which side this code confirms. It is OPTIONAL
-        (frontend ``emailVerification.js``): the code alone suffices,
-        because each side's code is its own row and the side — and the
-        inbox it went to — is read off the matching row. The guess budget
-        is per inbox (5 wrong tries), like the signup code.
+        ``email`` — the inbox the code arrived in — is REQUIRED. It used to
+        be optional, and a code-only confirm was checked against every live
+        email-change code in the system while charging no account's guess
+        budget: a guessing oracle whose hit rate scaled with the number of
+        changes in flight (review team 3, S3-SEC-1). Naming the inbox
+        scopes the lookup to that inbox's rows, the bound hash scopes it
+        to the account and side, and every wrong guess is charged to that
+        inbox's budget (5 tries, like the signup code).
         """
+        import hmac as _hmac
+
         from app.modules.identity.errors import VerificationCodeInvalidError
         from app.modules.identity.services.verification_codes import (
             hash_verification_code,
@@ -197,58 +251,74 @@ class EmailChangeService:
 
         now = _now()
         inbox = email.strip().lower() if email else None
-        if inbox is not None:
-            # The strict path: a locked inbox answers locked before any
-            # code is even looked at, so it cannot be probed during a
-            # lockout.
-            status = await verification_code_status(inbox)
+        if not inbox:
+            raise ValidationError("the email address the code was sent to is required")
+        # A locked inbox answers locked before any code is even looked at,
+        # so it cannot be probed during a lockout.
+        status = await verification_code_status(inbox)
+        if status is not None and status.locked:
+            raise VerificationCodeLockedError(retry_after_seconds=status.retry_after_seconds)
+
+        async def _fail(error):
+            status = await record_verification_failure(inbox)
             if status is not None and status.locked:
                 raise VerificationCodeLockedError(retry_after_seconds=status.retry_after_seconds)
-        row = (
-            await session.execute(
-                select(EmailChangeToken)
-                .where(EmailChangeToken.token_hash == hash_verification_code(code))
-                .with_for_update()
-            )
-        ).scalar_one_or_none()
-        if row is None:
-            # No live row carries this code: a wrong guess.
-            if inbox is not None:
-                status = await record_verification_failure(inbox)
-                if status is not None and status.locked:
-                    raise VerificationCodeLockedError(
-                        retry_after_seconds=status.retry_after_seconds
+            raise error
+
+        # Candidate rows for THIS inbox only: the old side of the account
+        # currently at this address, or the new side of a change moving to
+        # it. The bound hash then picks the exact account+side row; a code
+        # issued to anyone else cannot match.
+        candidates = (
+            (
+                await session.execute(
+                    select(EmailChangeToken)
+                    .join(User, User.id == EmailChangeToken.user_id)
+                    .where(
+                        sa.or_(
+                            sa.and_(
+                                EmailChangeToken.side == "old",
+                                sa.func.lower(User.email) == inbox,
+                            ),
+                            sa.and_(
+                                EmailChangeToken.side == "new",
+                                EmailChangeToken.new_email == inbox,
+                            ),
+                        )
                     )
-            raise VerificationCodeInvalidError("this confirmation code is incorrect")
+                    .order_by(EmailChangeToken.requested_at.desc())
+                    .limit(20)
+                    .with_for_update(of=EmailChangeToken)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        row = None
+        for candidate in candidates:
+            expected = hash_verification_code(
+                code,
+                purpose="email_change",
+                user_id=candidate.user_id,
+                email=inbox,
+                side=candidate.side,
+            )
+            if _hmac.compare_digest(expected, candidate.token_hash):
+                row = candidate
+                break
+        if row is None:
+            await _fail(VerificationCodeInvalidError("this confirmation code is incorrect"))
         user = (
             await session.execute(select(User).where(User.id == row.user_id).with_for_update())
         ).scalar_one_or_none()
         if user is None:
             raise NotFoundError("account not available")
-        # The inbox this code went to: the current address for the old
-        # side, the target for the new one. Sent explicitly it must match;
-        # omitted it is read off the row.
-        expected_inbox = user.email.strip().lower() if row.side == "old" else row.new_email
-        if inbox is None:
-            inbox = expected_inbox
-            status = await verification_code_status(inbox)
-            if status is not None and status.locked:
-                raise VerificationCodeLockedError(retry_after_seconds=status.retry_after_seconds)
-        if inbox != expected_inbox:
-            status = await record_verification_failure(inbox)
-            if status is not None and status.locked:
-                raise VerificationCodeLockedError(retry_after_seconds=status.retry_after_seconds)
-            raise VerificationCodeInvalidError("this confirmation code is incorrect")
         if row.consumed_at is not None:
-            status = await record_verification_failure(inbox)
-            if status is not None and status.locked:
-                raise VerificationCodeLockedError(retry_after_seconds=status.retry_after_seconds)
-            raise VerificationTokenInvalidError("this confirmation code is invalid or was used")
+            await _fail(
+                VerificationTokenInvalidError("this confirmation code is invalid or was used")
+            )
         if row.expires_at <= now:
-            status = await record_verification_failure(inbox)
-            if status is not None and status.locked:
-                raise VerificationCodeLockedError(retry_after_seconds=status.retry_after_seconds)
-            raise VerificationTokenInvalidError("this confirmation code has expired")
+            await _fail(VerificationTokenInvalidError("this confirmation code has expired"))
 
         row.consumed_at = now
         row.encrypted_token = ""
