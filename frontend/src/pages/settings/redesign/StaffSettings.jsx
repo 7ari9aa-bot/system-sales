@@ -14,6 +14,7 @@
  * require customer, hold cart, record-only sales, settle-every-method,
  * shift-variance reason/threshold, cash-movement limit.
  */
+import { SettingsContentSkeleton } from "@/components/settings/redesign/SettingsPageSkeleton";
 import React from "react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
@@ -302,7 +303,7 @@ export function StaffSettings() {
   if (s.loading) {
     return (
       <RedesignPage title="الموظفون" sub="موظفوك اللي بيبيعوا في المحل. من هنا تدعو كاشير جديد، وتسجّل رقمك السري كمالك، وتحدد إيه اللي يقدر الكاشير يعمله زيادة.">
-        <p className="py-6 text-[13px] text-muted-foreground">جارٍ التحميل…</p>
+        <SettingsContentSkeleton />
       </RedesignPage>
     );
   }

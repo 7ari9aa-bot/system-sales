@@ -8,6 +8,7 @@
  * the value changed before approval: after submitting it says the
  * request is pending and links to the approval list.
  */
+import { SettingsContentSkeleton } from "@/components/settings/redesign/SettingsPageSkeleton";
 import React from "react";
 import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
@@ -109,7 +110,7 @@ export default function ApprovalPolicySection({ fields, testId }) {
   }
 
   if (!original && !error) {
-    return <p className="px-4 py-3 text-[13px] text-muted-foreground">جارٍ التحميل…</p>;
+    return <div className="px-4 py-3"><SettingsContentSkeleton rows={2} /></div>;
   }
 
   return (

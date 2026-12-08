@@ -109,7 +109,8 @@ describe("floating voice circle — drag bounds (f)", () => {
   it("clamps the dragged circle inside the viewport so it can never hide off-screen", () => {
     // 44px circle (HAMED 2026-12-07): 800 - 44 - 8 - 8 (badge overhang) = 740, 600 - 44 - 8 = 548.
     expect(clampCirclePosition({ x: 5000, y: 5000 }, 800, 600)).toEqual({ x: 740, y: 548 });
-    expect(clampCirclePosition({ x: -50, y: -20 }, 800, 600)).toEqual({ x: 8, y: 8 });
+    // Top is the page-title gutter (72), not the old 8: see gutter test file.
+    expect(clampCirclePosition({ x: -50, y: -20 }, 800, 600)).toEqual({ x: 8, y: 72 });
     expect(clampCirclePosition({ x: 100, y: 200 }, 800, 600)).toEqual({ x: 100, y: 200 });
   });
 });

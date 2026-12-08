@@ -16,7 +16,7 @@ import {
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { PageHeader, Badge } from "@/components/dashboard/ui";
 import { formatCurrency } from "@/lib/dashboardData";
-import { api } from "@/lib/api";
+import { api, apiCached, peekCache } from "@/lib/api";
 import { useI18n, useT } from "@/lib/i18n";
 import CustomerDrawer from "@/components/customers/CustomerDrawer";
 import { cn } from "@/lib/utils";
@@ -31,9 +31,9 @@ export default function Customers() {
   const [query, setQuery] = useState("");
   const [filterSegment, setFilterSegment] = useState("all"); // all | vip | active | blocked | has_phone
   const [sortBy, setSortBy] = useState("ltv_desc"); // ltv_desc | newest | name_asc
-  const [customers, setCustomers] = useState(null);
+  const [customers, setCustomers] = useState(() => peekCache("/customers?limit=150")?.items ?? null);
   const [selected, setSelected] = useState(null);
-  const [nextCursor, setNextCursor] = useState(null);
+  const [nextCursor, setNextCursor] = useState(() => peekCache("/customers?limit=150")?.next_cursor ?? null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [reloadAttempt, setReloadAttempt] = useState(0);
   const [error, setError] = useState(null);
@@ -115,7 +115,9 @@ export default function Customers() {
     setError(null);
     const params = new URLSearchParams({ limit: "150" });
     if (debouncedQuery) params.set("search", debouncedQuery);
-    api(`/customers?${params.toString()}`)
+    // ttlMs 0: always the network answer, but the response warms the cache
+    // the next visit seeds from (peekCache above).
+    apiCached(`/customers?${params.toString()}`, { ttlMs: 0 })
       .then((response) => {
         if (!alive) return;
         setCustomers(response?.items || []);
@@ -135,6 +137,13 @@ export default function Customers() {
       setSelected((prev) => ({ ...prev, ...updated }));
     }
   }
+
+  const statsPending = customers === null && !error;
+  const statsUnknown = customers === null && Boolean(error);
+  const statValue = (value) =>
+    statsPending ? (
+      <span role="status" aria-label={isAr ? "جارٍ تحميل إحصائيات العملاء" : "Loading customer stats"} className="block h-6 w-16 animate-pulse rounded-md bg-muted" />
+    ) : statsUnknown ? "—" : value;
 
   // Summary Metrics
   const metrics = useMemo(() => {
@@ -222,7 +231,7 @@ export default function Customers() {
           <div className="min-w-0">
             <div className="text-[12px] text-muted-foreground">{isAr ? "إجمالي العملاء" : "Total Customers"}</div>
             <div className="font-display text-[22px] font-bold text-foreground tabular-nums mt-0.5">
-              {metrics.total}{nextCursor ? "+" : ""}
+              {statValue(<>{metrics.total}{nextCursor ? "+" : ""}</>)}
             </div>
           </div>
         </div>
@@ -234,7 +243,7 @@ export default function Customers() {
           <div className="min-w-0">
             <div className="text-[12px] text-muted-foreground">{isAr ? "كبار العملاء" : "Top customers"}</div>
             <div className="font-display text-[22px] font-bold text-foreground tabular-nums mt-0.5">
-              {metrics.vips}
+              {statValue(metrics.vips)}
             </div>
           </div>
         </div>
@@ -246,7 +255,7 @@ export default function Customers() {
           <div className="min-w-0">
             <div className="text-[12px] text-muted-foreground">{isAr ? "إجمالي مشترياتهم" : "Total spent"}</div>
             <div className="font-display text-[20px] font-bold text-foreground tabular-nums mt-0.5">
-              {formatCurrency(metrics.totalLtv)}
+              {statValue(formatCurrency(metrics.totalLtv))}
             </div>
           </div>
         </div>
@@ -258,7 +267,7 @@ export default function Customers() {
           <div className="min-w-0">
             <div className="text-[12px] text-muted-foreground">{isAr ? "متوسط قيمة العميل" : "Avg spent"}</div>
             <div className="font-display text-[20px] font-bold text-foreground tabular-nums mt-0.5">
-              {formatCurrency(metrics.avgLtv)}
+              {statValue(formatCurrency(metrics.avgLtv))}
             </div>
           </div>
         </div>
@@ -322,7 +331,7 @@ export default function Customers() {
             </button>
           ))}
           <span className="ms-auto text-[11.5px] text-muted-foreground">
-            {isAr ? `عرض ${filtered.length} من أصل ${metrics.total}${nextCursor ? "+" : ""}` : `Showing ${filtered.length} of ${metrics.total}${nextCursor ? "+" : ""}`}
+            {customers === null ? "" : isAr ? `عرض ${filtered.length} من أصل ${metrics.total}${nextCursor ? "+" : ""}` : `Showing ${filtered.length} of ${metrics.total}${nextCursor ? "+" : ""}`}
           </span>
         </div>
       </div>
@@ -361,13 +370,23 @@ export default function Customers() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
+              {customers === null && loading && !error &&
+                Array.from({ length: 6 }, (_, i) => (
+                  <tr key={`skeleton-${i}`} aria-hidden="true">
+                    <td className="px-5 py-3.5"><div className="flex items-center gap-3"><span className="h-10 w-10 animate-pulse rounded-2xl bg-muted" /><span className="h-4 w-32 animate-pulse rounded bg-muted" /></div></td>
+                    <td className="px-5 py-3.5"><span className="block h-4 w-28 animate-pulse rounded bg-muted" /></td>
+                    <td className="px-5 py-3.5"><span className="ms-auto block h-4 w-16 animate-pulse rounded bg-muted" /></td>
+                    <td className="px-5 py-3.5"><span className="mx-auto block h-5 w-14 animate-pulse rounded-full bg-muted" /></td>
+                    <td className="px-5 py-3.5"><span className="mx-auto block h-8 w-24 animate-pulse rounded-lg bg-muted" /></td>
+                  </tr>
+                ))}
               {filtered.map((customer) => {
                 const ltvVal = Number(customer.lifetime_value || 0);
                 const isVipCust = ltvVal >= 1000;
                 const isBlockedCust = Boolean(customer.is_blocked);
 
                 return (
-                  <tr key={customer.id} className="hover:bg-surface/50 transition-colors group">
+                  <tr key={customer.id} className="hover:bg-surface/50 transition-colors group [content-visibility:auto]">
                     {/* Customer Name & Avatar */}
                     <td className="px-5 py-3.5 text-start">
                       <button
@@ -456,10 +475,8 @@ export default function Customers() {
           </table>
         </div>
 
-        {customers === null && loading && (
-          <div className="py-16 grid place-items-center text-muted-foreground">
-            <Loader2 className="h-6 w-6 animate-spin text-primary" />
-          </div>
+        {customers === null && loading && !error && (
+          <span role="status" className="sr-only">{isAr ? "جارٍ تحميل العملاء…" : "Loading customers…"}</span>
         )}
 
         {customers !== null && filtered.length === 0 && (

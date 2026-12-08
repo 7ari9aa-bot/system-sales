@@ -9,7 +9,7 @@ import { createSaleSession } from "./saleSession";
 import { receiptFromApi } from "./receiptAdapter";
 import { sellableCustomers } from "./customerRule";
 import { heldFromApi, holdPayload, restoreHeld } from "./heldCarts";
-import { rowFromDetail, saleReceipts } from "./salesLog";
+import { listRowIsComplete, rowFromDetail, rowFromList, saleReceipts } from "./salesLog";
 import { invoiceFromApi, returnsOf } from "./invoiceDetail";
 import { returnRows } from "./returnsLog";
 import { exchangeRows } from "./exchangesLog";
@@ -278,9 +278,30 @@ export function usePosSale({ sessionId, registerId, catalog = [], onSold, loadFr
 }
 
 /**
- * Every sale receipt of one shift, completed with its detail (total, pieces, payment, return state).
- * The list endpoint only has number/time/returned units, so details are read a few at a time.
+ * List rows -> log rows. The list endpoint carries the log facts, so this
+ * is normally zero extra requests; a row from an older backend (deploy
+ * skew: the frontend lands before the API) falls back to its detail read,
+ * a few at a time, exactly as before.
  */
+async function logRows(client, sales, extra = {}) {
+  const rows = new Array(sales.length);
+  const incomplete = [];
+  sales.forEach((r, i) => {
+    if (listRowIsComplete(r)) rows[i] = { ...rowFromList(r, extra), sessionId: r.session_id ?? null };
+    else incomplete.push(i);
+  });
+  for (let k = 0; k < incomplete.length; k += 6) {
+    const chunk = incomplete.slice(k, k + 6);
+    const batch = await Promise.all(chunk.map((i) => client.receipt(sales[i].id)));
+    batch.forEach((d, j) => {
+      const i = chunk[j];
+      rows[i] = { ...rowFromDetail(d, extra), sessionId: sales[i].session_id ?? null };
+    });
+  }
+  return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+
+/** Every sale receipt of one shift, newest first — one list request. */
 export function useShiftSales(sessionId, { cashier = "" } = {}) {
   return useQuery({
     queryKey: ["cashier", "shift-sales", sessionId, cashier],
@@ -288,36 +309,20 @@ export function useShiftSales(sessionId, { cashier = "" } = {}) {
     staleTime: 10_000,
     queryFn: async () => {
       const list = saleReceipts((await posApi.receipts(sessionId)) ?? []);
-      const rows = [];
-      for (let i = 0; i < list.length; i += 6) {
-        const batch = await Promise.all(list.slice(i, i + 6).map((r) => posApi.receipt(r.id)));
-        rows.push(...batch.map((d) => rowFromDetail(d, { cashier })));
-      }
-      return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      return logRows(posApi, list.map((r) => ({ ...r, session_id: r.session_id ?? sessionId })), { cashier });
     },
   });
 }
 
 /**
- * Every sale receipt of every shift, newest first — the "كل الورديات" view of the sales log.
- * Same fan-out the returns/exchanges logs already use (one receipts list per session, details
- * in batches of six): reading past sales must not force the reader to pick shifts one by one,
- * and must not need any shift to be open.
+ * Every sale receipt of every shift, newest first — the "كل الورديات" view of the sales log:
+ * one receipts list per session, in parallel, and no per-invoice detail fan-out. Reading past
+ * sales must not force the reader to pick shifts one by one, and must not need any shift open.
  */
 export async function fetchAllShiftSales(client = posApi, sessions = null) {
   const list = sessions ?? ((await client.listSessions()) ?? []);
   const perSession = await Promise.all(list.map(async (s) => ((await client.receipts(s.id)) ?? []).map((r) => ({ ...r, session_id: r.session_id ?? s.id }))));
-  const flat = perSession.flat();
-  const sales = saleReceipts(flat);
-  const rows = [];
-  for (let i = 0; i < sales.length; i += 6) {
-    const chunk = sales.slice(i, i + 6);
-    const batch = await Promise.all(chunk.map((r) => client.receipt(r.id)));
-    // The batch keeps the chunk's order, so the session is matched by position, not by
-    // guessing which id field the detail carries.
-    rows.push(...batch.map((d, j) => ({ ...rowFromDetail(d, {}), sessionId: chunk[j].session_id ?? null })));
-  }
-  return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  return logRows(client, saleReceipts(perSession.flat()));
 }
 
 export function useAllShiftSales(shifts, { enabled = true } = {}) {

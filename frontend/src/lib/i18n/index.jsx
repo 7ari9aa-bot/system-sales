@@ -150,7 +150,14 @@ export function useOptionalT() {
   const ctx = useContext(I18nContext);
   return useCallback(
     (key, fallback) => {
-      if (!ctx) return typeof fallback === "string" ? fallback : key;
+      if (!ctx) {
+        if (typeof fallback === "string") return fallback;
+        // Vars form: the caller's _fallback is its own-language template.
+        if (fallback && typeof fallback === "object" && "_fallback" in fallback) {
+          return fallback._fallback.replace(/\{(\w+)\}/g, (_, k) => (fallback[k] != null ? String(fallback[k]) : `{${k}}`));
+        }
+        return key;
+      }
       return ctx.t(key, fallback);
     },
     [ctx],

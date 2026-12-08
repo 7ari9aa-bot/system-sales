@@ -32,7 +32,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { useT } from "@/lib/i18n";
+import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { accountPrimaryName } from "@/lib/accountDisplay";
 import { preloadRedesignRoute } from "./settingsRedesignRoutes";
@@ -86,7 +86,7 @@ export default function SettingsRedesignSidebar({
   drawerOpen = true,
   onCloseDrawer,
 }) {
-  const t = useT();
+  const { t, lang } = useI18n();
   const { pathname } = useLocation();
   const [advancedOpen, setAdvancedOpen] = React.useState(initialAdvancedOpen);
   // Same identity rule as the dashboard sidebar (PR #174): brand first, then
@@ -112,7 +112,7 @@ export default function SettingsRedesignSidebar({
         drawerOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
       )}
     >
-      <div dir="rtl" className="flex flex-col flex-1 min-h-0 px-3 py-3.5">
+      <div dir={lang === "ar" ? "rtl" : "ltr"} className="flex flex-col flex-1 min-h-0 px-3 py-3.5">
         {onCloseDrawer && (
           <div className="flex justify-end lg:hidden">
             <button
@@ -136,13 +136,13 @@ export default function SettingsRedesignSidebar({
           className={cn("rs-sidebar-profile", pathname === "/settings/account" && "on")}
         >
           <span className="rs-avatar" aria-hidden="true">{initial}</span>
-          <span className="min-w-0 flex-1 text-right">
+          <span className="min-w-0 flex-1 text-start">
             <span className="rs-sidebar-profile-name truncate" title={displayName}>{displayName}</span>
             <span className="rs-sidebar-profile-role truncate">
               {redesignProfileRoleLine({ roleCode: access?.roleCode, t })}
             </span>
           </span>
-          <ChevronLeft className="rs-nav-chevron h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <ChevronLeft className={`rs-nav-chevron h-4 w-4 shrink-0 text-muted-foreground ${lang === "ar" ? "" : "rotate-180"}`} aria-hidden="true" />
         </Link>
 
         <div className="rs-sidebar-label">{t("settings.redesign.nav.groupLabel", "إعدادات المحل")}</div>
@@ -164,7 +164,7 @@ export default function SettingsRedesignSidebar({
               >
                 <Icon aria-hidden="true" />
                 <span className="flex-1 min-w-0 truncate">{t(item.labelKey)}</span>
-                <ChevronLeft className="rs-nav-chevron" aria-hidden="true" />
+                <ChevronLeft className={`rs-nav-chevron ${lang === "ar" ? "" : "rotate-180"}`} aria-hidden="true" />
               </Link>
             );
           })}
@@ -183,7 +183,7 @@ export default function SettingsRedesignSidebar({
                 {/* One short line: the long sentence wrapped to two lines
                     and clipped. The items it listed are right below it
                     when expanded. */}
-                <span className="flex-1 min-w-0 truncate text-right">
+                <span className="flex-1 min-w-0 truncate text-start">
                   {t("settings.redesign.nav.advanced", "إعدادات متقدمة")}
                 </span>
                 <ChevronDown className="rs-nav-chevron" aria-hidden="true" />

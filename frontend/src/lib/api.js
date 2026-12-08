@@ -559,6 +559,30 @@ export function peekCache(path) {
  */
 export const OVERVIEW_PATH = "/analytics/overview?days=30";
 
+/**
+ * Start the session check before React mounts. main.jsx calls this while
+ * the dictionary chunk is still parsing; AuthContext consumes the same
+ * promise instead of issuing /auth/me only after first render — on a hard
+ * refresh that serialised entry -> dictionary -> me -> page chunk -> data.
+ * One-shot: consumed once, never reused for a later re-check.
+ */
+let primedSessionCheck = null;
+export function primeSessionCheck() {
+  if (!getTokens()) return null;
+  if (!primedSessionCheck) {
+    primedSessionCheck = api("/auth/me");
+    // AuthContext attaches its own handlers when it consumes this; the
+    // catch here only keeps an unconsumed failure from going unhandled.
+    primedSessionCheck.catch(() => {});
+  }
+  return primedSessionCheck;
+}
+export function consumePrimedSessionCheck() {
+  const primed = primedSessionCheck;
+  primedSessionCheck = null;
+  return primed;
+}
+
 export function prefetchDashboard() {
   const paths = [
     "/analytics/dashboard",

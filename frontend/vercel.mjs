@@ -92,6 +92,9 @@ export function createVercelConfig({
     .filter(Boolean)
     .join(" ");
 
+  // The two sha256 hashes allow index.html's inline scripts (market
+  // redirect + boot shell) under CSP — without them the browser refused
+  // both. bootShell.test.js recomputes them from index.html.
   return {
     headers: [
       {
@@ -99,7 +102,7 @@ export function createVercelConfig({
         headers: [
           {
             key: "Content-Security-Policy",
-            value: `default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' https://connect.facebook.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src ${connectSources}; frame-src 'self' https://www.facebook.com https://web.facebook.com; worker-src 'self' blob:; upgrade-insecure-requests`,
+            value: `default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'sha256-MWRkQnUjqd7OWXmhT00KwC5xMgt+nQhuqCAnYfDF9Xw=' 'sha256-dbN8CDVk+F4f2LujUZc/xYr8MSxLk3+HdBCEYZ6PIZ4=' https://connect.facebook.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src ${connectSources}; frame-src 'self' https://www.facebook.com https://web.facebook.com; worker-src 'self' blob:; upgrade-insecure-requests`,
           },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Content-Type-Options", value: "nosniff" },

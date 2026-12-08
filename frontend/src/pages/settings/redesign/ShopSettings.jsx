@@ -17,6 +17,7 @@
  * NOT here on purpose (no backend): a shared-inventory toggle, branch phone
  * / address fields. Those gaps are in the build log.
  */
+import { SettingsContentSkeleton } from "@/components/settings/redesign/SettingsPageSkeleton";
 import React from "react";
 import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
@@ -259,7 +260,7 @@ export function ShopSettings() {
   if (s.loading) {
     return (
       <RedesignPage title="المحل والفروع" sub="بيانات محلك وفروعك. أي تعديل هنا بيتحفظ فوراً وبيظهر في الفواتير والمحادثات.">
-        <p className="py-6 text-[13px] text-muted-foreground">جارٍ التحميل…</p>
+        <SettingsContentSkeleton />
       </RedesignPage>
     );
   }

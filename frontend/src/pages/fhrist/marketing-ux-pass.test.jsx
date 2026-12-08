@@ -70,7 +70,9 @@ describe('first paint is not blocked by a font @import chain (finding 11)', () =
   })
 
   it('index.html loads every used family in one stylesheet link, incl. Inter', () => {
-    const links = indexHtml.match(/fonts\.googleapis\.com\/css2\?[^"]+/g) || []
+    // Speed round 2: the stylesheet loads async from the boot script with
+    // an identical <noscript> fallback — one unique URL, two mentions.
+    const links = [...new Set(indexHtml.match(/fonts\.googleapis\.com\/css2\?[^"']+/g) || [])]
     expect(links).toHaveLength(1)
     expect(links[0]).toContain('family=Inter')
     expect(links[0]).toContain('IBM+Plex+Sans+Arabic')

@@ -23,6 +23,20 @@ export function useShifts({ employees = {} } = {}) {
   return { ...query, data };
 }
 
+/**
+ * The shift list WITHOUT the per-day reports: id/number/date/status only.
+ * Screens that merely name or pick a shift (the sales log) used useShifts,
+ * so they waited on up to REPORT_DAYS report requests before their own
+ * data could even start. Report figures stay null here (unknown, not zero).
+ */
+export function useShiftList() {
+  return useQuery({
+    queryKey: ["cashier", "shift-list"],
+    staleTime: 10_000,
+    queryFn: async () => shiftsFromApi(await loadAllSessions((q) => posApi.listSessions(q)), {}),
+  });
+}
+
 function useShiftRows() {
   return useQuery({
     queryKey: SHIFTS_KEY,

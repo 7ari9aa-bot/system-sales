@@ -22,7 +22,10 @@
  *  bottom-5 corner — the corner is where the assistant send button, the
  *  product save bar, report cards and the barcode actions live, and the
  *  idle circle sat on top of all of them. 96px clears those bottom bars;
- *  a position the owner dragged to is still theirs and is not moved.
+ *  a position the owner dragged to is still theirs and is not moved —
+ *  except out of the page-title band: the clamp reserves TITLE_GUTTER_TOP
+ *  at the top, so a circle saved at the top-right no longer covers page
+ *  titles (Luna live finding 5, speed round 2).
  *
  *  Size (HAMED 2026-12-07): 44px — visibly smaller than the old 56px, still
  *  exactly the 44pt minimum touch target, so the circle stays comfortably
@@ -207,20 +210,31 @@ const IDLE_Z = "z-40";
 const LIVE_Z = "z-[70]";
 const DRAG_TAP_SLOP = 6;
 const MARGIN = 8;
+/** Page-title gutter (Luna live finding 5, speed round 2): the idle circle
+ *  covered page titles at the top-right. The default spot is bottom-24, so
+ *  it only gets up there from a dragged/saved position — and the clamp
+ *  allowed y=8, inside the 64px header / page-title band. The clamp now
+ *  reserves this gutter at the top (64px band + MARGIN, which also keeps
+ *  the dismiss badge, 8px above the circle, below the band), so no saved
+ *  or dragged position can sit over a title. A viewport too short for the
+ *  gutter keeps the circle on-screen instead (see clampCirclePosition). */
+export const TITLE_GUTTER_TOP = 64 + MARGIN;
 
 /** Keep a dragged circle inside the viewport, so it can never hide off-screen.
  *  The right edge also reserves the dismiss × badge's overhang past the
  *  circle's top-end corner (BADGE_OVERHANG): without it the badge's right edge
- *  lands exactly on the viewport edge — under a classic scrollbar. */
+ *  lands exactly on the viewport edge — under a classic scrollbar. The top
+ *  edge reserves TITLE_GUTTER_TOP so the circle never covers a page title. */
 export function clampCirclePosition(pos, viewportWidth, viewportHeight) {
   const maxX = Math.max(
     MARGIN,
     (viewportWidth ?? 0) - CIRCLE_SIZE - MARGIN - BADGE_OVERHANG,
   );
   const maxY = Math.max(MARGIN, (viewportHeight ?? 0) - CIRCLE_SIZE - MARGIN);
+  const minY = Math.min(TITLE_GUTTER_TOP, maxY);
   return {
     x: Math.max(MARGIN, Math.min(pos?.x ?? MARGIN, maxX)),
-    y: Math.max(MARGIN, Math.min(pos?.y ?? MARGIN, maxY)),
+    y: Math.max(minY, Math.min(pos?.y ?? minY, maxY)),
   };
 }
 

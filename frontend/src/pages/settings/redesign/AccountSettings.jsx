@@ -17,6 +17,7 @@
  *   (localStorage salesos.lang), NOT the dead `organization.default_language`
  *   key (it has no reader).
  */
+import { SettingsContentSkeleton } from "@/components/settings/redesign/SettingsPageSkeleton";
 import React from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -63,9 +64,9 @@ export async function saveAccountField(apiFn, body) {
 
 /** Change the account password. The 8-character minimum is the server's
  * rule, checked here so a short password never leaves the screen. */
-export async function changeAccountPassword(apiFn, { current, next }) {
+export async function changeAccountPassword(apiFn, { current, next, tooShortMessage }) {
   if (!next || next.length < 8) {
-    throw new Error("كلمة السر لازم تكون 8 حروف أو أرقام على الأقل");
+    throw new Error(tooShortMessage || "كلمة السر لازم تكون 8 حروف أو أرقام على الأقل");
   }
   await apiFn("/auth/password/change", {
     method: "POST",
@@ -211,7 +212,7 @@ export function AccountSettings() {
     setPwError("");
     setPwNotice("");
     try {
-      await changeAccountPassword(api, { current, next });
+      await changeAccountPassword(api, { current, next, tooShortMessage: t("rd.account.password.tooShort") });
       setCurrent("");
       setNext("");
       setConfirm("");
@@ -385,7 +386,7 @@ export function AccountSettings() {
   return (
     <SettingsShell title={t("rd.account.title")} subtitle={t("rd.account.desc")}>
       <div className="rs-section-stack">
-        <SectionRail title="بياناتي" desc="اسمك وبيانات التواصل ولغة التطبيق.">
+        <SectionRail title={t("rd.account.profile.title")} desc={t("rd.account.profile.desc")}>
         <div className="flex flex-col gap-3 px-4 pb-3 pt-3 sm:flex-row sm:items-center">
           <AccountAvatar user={user} size="lg" />
           <div className="min-w-0 w-[min(420px,100%)]">
@@ -481,7 +482,7 @@ export function AccountSettings() {
               inputMode="tel"
               dir="ltr"
               aria-label={t("profile.phone")}
-              placeholder="مثال: 0100 123 4567"
+              placeholder={t("rd.account.phone.example")}
               width="sm"
               className="min-w-[180px] flex-1"
               data-testid="rd-account-phone"
@@ -521,7 +522,7 @@ export function AccountSettings() {
         </SettingRow>
 
         </SectionRail>
-        <SectionRail title={t("rd.account.security.title")} desc="كلمة السر والتحقق بخطوتين وقفل الشاشة.">
+        <SectionRail title={t("rd.account.security.title")} desc={t("rd.account.security.desc")}>
         <div>
           <form onSubmit={submitPassword} data-testid="rd-password-form">
             <SettingRow label={t("login.password.title")} desc={t("login.password.desc")}>
@@ -670,26 +671,26 @@ export function AccountSettings() {
         </SectionRail>
 
         {isOwner && (
-          <FoldedSection title="سياسات أمان المحل" desc="قواعد تسري على كل الفريق — تغييرها بيحتاج اعتماد.">
+          <FoldedSection title={t("rd.account.securityPolicies.title")} desc={t("rd.account.securityPolicies.desc")}>
             <ApprovalPolicySection
               testId="rd-security-policies"
               fields={[
-                { key: "security.require_strong_passwords", type: "bool", default: true, label: "إلزام كلمات مرور قوية", desc: "12 حرفًا على الأقل ورفض الكلمات الشائعة عند التسجيل وتغيير كلمة السر." },
-                { key: "security.api_key_rotation_days", type: "number", default: 90, min: 0, max: 365, unit: "يوم", label: "تدوير مفاتيح API", desc: "كل كام يوم النظام يطلب تدوير مفتاح API. صفر يعني بلا تدوير إلزامي." },
-                { key: "security.audit_retention_days", type: "number", default: 365, min: 0, max: 2555, unit: "يوم", label: "الاحتفاظ بسجل التدقيق", desc: "كم يوم تُحفظ سجلات التدقيق قبل حذفها. صفر يعني عدم الحذف." },
-                { key: "security.ip_allowlist", type: "list", default: [], label: "عناوين IP المسموح بها", desc: "عنوان في كل سطر. سيبها فاضية للسماح للجميع — خلي بالك ما تقفلش نفسك بره." },
+                { key: "security.require_strong_passwords", type: "bool", default: true, label: t("rd.account.policy.strongPasswords"), desc: t("rd.account.policy.strongPasswords.desc") },
+                { key: "security.api_key_rotation_days", type: "number", default: 90, min: 0, max: 365, unit: t("rd.account.unit.days"), label: t("rd.account.policy.apiRotation"), desc: t("rd.account.policy.apiRotation.desc") },
+                { key: "security.audit_retention_days", type: "number", default: 365, min: 0, max: 2555, unit: t("rd.account.unit.days"), label: t("rd.account.policy.auditRetention"), desc: t("rd.account.policy.auditRetention.desc") },
+                { key: "security.ip_allowlist", type: "list", default: [], label: t("rd.account.policy.ipAllowlist"), desc: t("rd.account.policy.ipAllowlist.desc") },
               ]}
             />
           </FoldedSection>
         )}
 
         {isOwner && (
-          <FoldedSection title="خصوصية العملاء" desc="موافقات العملاء وطلبات بياناتهم المسجلة في النظام.">
+          <FoldedSection title={t("rd.account.privacy.title")} desc={t("rd.account.privacy.desc")}>
             <CustomerPrivacySummary />
           </FoldedSection>
         )}
 
-        <SectionRail title="الأجهزة المسجلة" desc="الجلسات المفتوحة على حسابك." bare>
+        <SectionRail title={t("rd.account.devices.title")} desc={t("rd.account.devices.desc")} bare>
         <div data-testid="rd-devices">
           <SignedInDevicesCard
             devices={devices}
@@ -703,7 +704,7 @@ export function AccountSettings() {
         </div>
         </SectionRail>
 
-        <SectionRail title={t("rd.account.emailChange.title")} desc="تغيير بريد الدخول بيحتاج تأكيد بكود.">
+        <SectionRail title={t("rd.account.emailChange.title")} desc={t("rd.account.emailChange.desc")}>
         <div className="px-4 py-3" data-testid="rd-email-change">
           {emailSentTo ? (
             <div className="rounded-lg border border-[var(--st-border)] bg-[var(--st-surface-muted)] p-4 text-[13px] leading-7">
@@ -738,7 +739,7 @@ export function AccountSettings() {
         </div>
         </SectionRail>
 
-        <SectionRail title="إغلاق الحساب" desc="طلب إغلاق حسابك الشخصي.">
+        <SectionRail title={t("rd.account.closure.title")} desc={t("rd.account.closure.desc")}>
         <div data-testid="rd-account-closure">
           <AccountClosureCard
             embedded
@@ -763,6 +764,7 @@ export function AccountSettings() {
  * request needs a customer context and stays out of account settings.
  */
 export function CustomerPrivacySummary() {
+  const t = useT();
   const [state, setState] = React.useState(null);
   React.useEffect(() => {
     let alive = true;
@@ -781,22 +783,22 @@ export function CustomerPrivacySummary() {
     });
     return () => { alive = false; };
   }, []);
-  if (!state) return <p className="px-4 py-3 text-[13px] text-muted-foreground">جارٍ التحميل…</p>;
+  if (!state) return <div className="px-4 py-3"><SettingsContentSkeleton rows={2} /></div>;
   if (state.error) {
-    return <p className="px-4 py-3 text-[13px] text-muted-foreground">مش متاح لحسابك عرض سجل خصوصية العملاء.</p>;
+    return <p className="px-4 py-3 text-[13px] text-muted-foreground">{t("rd.account.privacy.unavailable")}</p>;
   }
   return (
     <div data-testid="rd-customer-privacy">
       <div className="rs-dense-row grid items-center gap-x-6 border-b border-border px-4 py-1.5 min-h-[46px] sm:grid-cols-[minmax(180px,300px)_auto] sm:justify-start">
-        <span className="text-[14px] font-medium">موافقات مسجلة</span>
+        <span className="text-[14px] font-medium">{t("rd.account.privacy.consents")}</span>
         <span className="text-[13px] text-muted-foreground">{state.consents}</span>
       </div>
       <div className="rs-dense-row grid items-center gap-x-6 px-4 py-1.5 min-h-[46px] sm:grid-cols-[minmax(180px,300px)_auto] sm:justify-start">
-        <span className="text-[14px] font-medium">طلبات بيانات لسه شغالة</span>
+        <span className="text-[14px] font-medium">{t("rd.account.privacy.pendingRequests")}</span>
         <span className="text-[13px] text-muted-foreground">{state.pending}</span>
       </div>
       <p className="px-4 pb-3 text-[12.5px] leading-relaxed text-muted-foreground">
-        فتح طلب حذف أو تصدير لعميل بيتم من ملف العميل نفسه، عشان ما يتنفذش على عميل غلط.
+        {t("rd.account.privacy.note")}
       </p>
     </div>
   );

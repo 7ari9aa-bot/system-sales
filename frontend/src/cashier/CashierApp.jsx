@@ -3,6 +3,7 @@ import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { Toaster } from "@/cashier/components/ui/sonner";
 import PageSkeleton from "@/cashier/components/ui-kit/PageSkeleton";
 import "./cashier.css";
+import { useOptionalLang } from "@/lib/i18n";
 
 // كل صفحات الكاشير تُحمَّل عند الطلب حتى لا تثقل باقي النظام.
 const Page0 = lazy(() => import("./routes/_authed/activity-log.jsx"));
@@ -33,15 +34,16 @@ const WORK_SURFACE = /^\/cashier\/(pos|returns|exchanges)\/?$/;
 
 function CashierLayout() {
   const { pathname } = useLocation();
+  const dir = useOptionalLang() === "ar" ? "rtl" : "ltr";
   const fixed = WORK_SURFACE.test(pathname);
   // الهيكل (السايدبار والتنقل) جاي من DashboardLayout في النظام الرئيسي؛ هنا بس الثيم المعزول.
   return (
-    <div className={fixed ? "cashier-root cashier-fixed" : "cashier-root"} dir="rtl">
+    <div className={fixed ? "cashier-root cashier-fixed" : "cashier-root"} dir={dir}>
       <Suspense fallback={<PageSkeleton />}>
         <Outlet />
       </Suspense>
       {/* Every toast() in the cashier (sale done, stock warnings, errors) needs this host; the main app mounts a different toaster. */}
-      <Toaster position="top-center" dir="rtl" />
+      <Toaster position="top-center" dir={dir} />
     </div>
   );
 }

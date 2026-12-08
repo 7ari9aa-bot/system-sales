@@ -50,17 +50,38 @@ function productionLikeRouting() {
 
 
 /**
- * Emit /dict-preload.js naming the hashed ar/en dictionary chunks.
+ * Emit /dict-preload.js: preload hints that run in parallel with the
+ * entry bundle instead of after it.
  *
- * Dictionaries are lazy chunks now (only the active language downloads).
- * Without a preload, the active dictionary fetch would start only after
- * the entry bundle executes and imports the i18n module — a serial round
- * trip on first visit. index.html loads this tiny script in <head>; it
- * reads the stored language and modulepreloads exactly that one chunk in
- * parallel with the entry. The file itself is unhashed and revalidates
- * (max-age=0), so a deploy's new chunk names are picked up immediately;
- * the chunks it names are immutable-cached.
+ * 1. The active language dictionary (only that one — dictionaries are
+ *    lazy chunks; without a preload the fetch would start only after
+ *    the entry executes and imports the i18n module).
+ * 2. The current route's page chunk. Every page is lazy, and on a hard
+ *    refresh the chunk download used to start only after /auth/me
+ *    answered (ProtectedRoute gates the Outlet), serialising
+ *    entry -> me -> chunk -> data. Preloading by pathname overlaps the
+ *    chunk with the entry parse and the session check. Specifiers must
+ *    match App.jsx's lazy() imports or Vite emits a second copy.
+ *
+ * The file itself is unhashed and revalidates (max-age=0), so a deploy's
+ * new chunk names are picked up immediately; the chunks it names are
+ * immutable-cached. It loads async: hints must never block first paint
+ * (the inline boot shell in index.html owns that).
  */
+const ROUTE_CHUNKS = [
+  ["/dashboard", "/src/pages/Home.jsx"],
+  ["/customers", "/src/pages/Customers.jsx"],
+  ["/cashier", "/src/cashier/CashierApp.jsx"],
+  ["/inbox", "/src/pages/Inbox.jsx"],
+  ["/sales-assistant", "/src/pages/SalesAssistant.jsx"],
+  ["/analytics", "/src/pages/Analytics.jsx"],
+  ["/login", "/src/pages/Login.jsx"],
+];
+// Marketing pages render through the Fihrist chunk; anything that is not
+// an app/auth screen preloads it.
+const MARKETING_CHUNK = "/src/pages/Fihrist.jsx";
+const APP_PATH = /^\/(dashboard|inbox|instagram|facebook|customers|products|inventory|pos|cashier|sales-assistant|marketing|analytics|owner|usage|website|settings|choose-app|apps|setup|orders|login|register|forgot-password|reset-password|verify-email|accept-invitation|confirm-email-change)(\/|$)/;
+
 function dictPreload() {
   return {
     name: 'dict-preload',
@@ -73,23 +94,37 @@ function dictPreload() {
     },
     generateBundle(_options, bundle) {
       const chunks = {};
+      const routes = {};
+      let marketing = null;
       for (const item of Object.values(bundle)) {
         if (item.type !== 'chunk') continue;
         const facade = item.facadeModuleId || '';
         if (facade.endsWith('/src/lib/i18n/ar.js')) chunks.ar = `/${item.fileName}`;
         if (facade.endsWith('/src/lib/i18n/en.js')) chunks.en = `/${item.fileName}`;
+        for (const [prefix, suffix] of ROUTE_CHUNKS) {
+          if (facade.endsWith(suffix)) routes[prefix] = `/${item.fileName}`;
+        }
+        if (facade.endsWith(MARKETING_CHUNK)) marketing = `/${item.fileName}`;
       }
       if (!chunks.ar || !chunks.en) {
         throw new Error(`dict-preload: dictionary chunks not found (${JSON.stringify(chunks)})`);
+      }
+      const missing = ROUTE_CHUNKS.filter(([prefix]) => !routes[prefix]).map(([p]) => p);
+      if (missing.length || !marketing) {
+        throw new Error(`dict-preload: route chunks not found (${missing.join(',')}${marketing ? '' : ' marketing'})`);
       }
       this.emitFile({
         type: 'asset',
         fileName: 'dict-preload.js',
         source:
-          '(function(){try{var c=' + JSON.stringify(chunks) + ';' +
+          '(function(){try{var c=' + JSON.stringify(chunks) + ';var r=' + JSON.stringify(routes) + ';' +
           'var lang=window.localStorage.getItem("salesos.lang")||"en";' +
-          'var href=c[lang]||c.en;var l=document.createElement("link");' +
-          'l.rel="modulepreload";l.href=href;document.head.appendChild(l);' +
+          'function pre(href){if(!href)return;var l=document.createElement("link");l.rel="modulepreload";l.href=href;document.head.appendChild(l);}' +
+          'pre(c[lang]||c.en);' +
+          'var p=window.location.pathname;var hit=null;' +
+          'for(var k in r){if(p===k||p.indexOf(k+"/")===0){hit=r[k];break;}}' +
+          'if(!hit&&!(' + APP_PATH.source + ').test(p))hit=' + JSON.stringify(marketing) + ';' +
+          'pre(hit);' +
           '}catch(e){}})();\n',
       });
     },

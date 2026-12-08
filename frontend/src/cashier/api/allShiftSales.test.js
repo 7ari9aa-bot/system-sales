@@ -58,3 +58,28 @@ describe("fetchReturnableSales", () => {
     expect(rows.map((r) => r.receipt.id)).toEqual(["r2"]);
   });
 });
+
+describe("fetchAllShiftSales with complete list rows (speed round 2)", () => {
+  it("never reads a receipt detail: the list row carries the log facts", async () => {
+    const client = {
+      listSessions: async () => [{ id: "s1" }],
+      receipts: async () => [
+        {
+          id: "r1", kind: "sale", number: "POS-1", order_id: "o1", session_id: "s1",
+          issued_at: "2026-12-03T10:00:00Z", grand_total: "150.00", refunded_total: "50.00",
+          returned_units: 1, pieces: 3, customer_name: "عميلة", payment_methods: ["cash"],
+          fully_returned: false, lines: [{ sku: "SH-1", title: "قميص", quantity: 3 }],
+        },
+      ],
+      receipt: async () => { throw new Error("detail fan-out is back"); },
+    };
+    const rows = await fetchAllShiftSales(client);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      number: "POS-1", total: 150, returnedTotal: 50, netTotal: 100,
+      pieces: 3, piecesNet: 2, customerName: "عميلة", payment: "cash",
+      status: "partial_return", sessionId: "s1", receipt: null,
+    });
+    expect(rows[0].items[0]).toMatchObject({ code: "SH-1", name: "قميص" });
+  });
+});

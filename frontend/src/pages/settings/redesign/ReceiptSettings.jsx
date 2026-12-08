@@ -21,6 +21,7 @@
  * drill-in rows. The einvoice divergence strip stays on EtaIdentityPanel
  * (W3's Advanced einvoice page) until the registry↔profile mirror lands.
  */
+import { SettingsContentSkeleton } from "@/components/settings/redesign/SettingsPageSkeleton";
 import React from "react";
 import { api } from "@/lib/api";
 import { useOptionalAuth } from "@/lib/AuthContext";
@@ -235,7 +236,7 @@ export function ReceiptSettings() {
   if (s.loading) {
     return (
       <RedesignPage title="الفاتورة والضريبة" sub="إيه اللي يظهر في الفاتورة، والضريبة بتتحسب إزاي. جرّب التغيير وشوف المعاينة — وبعدين احفظ.">
-        <p className="py-6 text-[13px] text-muted-foreground">جارٍ التحميل…</p>
+        <SettingsContentSkeleton />
       </RedesignPage>
     );
   }
