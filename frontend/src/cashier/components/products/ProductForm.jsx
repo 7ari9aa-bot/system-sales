@@ -166,7 +166,7 @@ function validateBatchModels(modelsList, warehouses, primaryWarehouseId, baseSku
       const sku = String(r.sku || "").trim();
       if (sku) {
         if (allSkus.has(sku)) {
-          return `كود SKU (${sku}) مكرر في أكثر من موديل بالدفعة (${mName})`;
+          return `كود الصنف (${sku}) مكرر في أكثر من موديل بالدفعة (${mName})`;
         }
         allSkus.add(sku);
       }
@@ -1241,7 +1241,7 @@ export default function ProductForm({
           <div className={SECTION_HEAD}>
             <span className={DOT} />
             <h2 className={SECTION_TITLE}>جدول التركيبات والمخزون للموديل</h2>
-            <span className={SECTION_HINT}>SKU وباركود ورصيد افتتاحي لكل تركيبة لون × مقاس{cur.thirdAxis ? ` × ${cur.thirdAxis}` : ""} مع إمكانية تخصيص المقاسات المتوفرة فقط</span>
+            <span className={SECTION_HINT}>كود صنف وباركود ورصيد افتتاحي لكل تركيبة لون × مقاس{cur.thirdAxis ? ` × ${cur.thirdAxis}` : ""} مع إمكانية تخصيص المقاسات المتوفرة فقط</span>
           </div>
           <fieldset disabled={isCurLocked} className={cn("mt-[18px] space-y-3", isCurLocked ? "opacity-75 pointer-events-none select-none" : "")}>
             {activeWarehouses.length > 0 && (

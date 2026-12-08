@@ -56,6 +56,8 @@ async def ingest_telemetry(
     """Best-effort, anonymous, no auth — a telemetry write must never break a page."""
     if not is_valid_event(body):
         return {"ok": False}
-    ip = request.client.host if request.client else None
+    from app.core.client_ip import client_ip
+
+    ip = client_ip(request)
     await record_visitor_event(session, body, ip=ip, user_agent=request.headers.get("user-agent"))
     return {"ok": True}

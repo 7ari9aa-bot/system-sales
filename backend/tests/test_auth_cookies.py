@@ -119,7 +119,9 @@ async def test_logout_clears_with_the_same_paths(db, app_sessions_on_test_connec
     client = _client()
     async with client:
         await client.post("/api/v1/auth/login", json={"email": email, "password": password})
-        logout = await client.post("/api/v1/auth/logout", json={})
+        # Cookie-sourced logout owes the double-submit CSRF header.
+        csrf = client.cookies.get(auth_cookies.CSRF_COOKIE)
+        logout = await client.post("/api/v1/auth/logout", json={}, headers={"X-CSRF-Token": csrf})
     assert logout.status_code == 204
     access = _set_cookie_for(logout, auth_cookies.ACCESS_COOKIE)
     refresh = _set_cookie_for(logout, auth_cookies.REFRESH_COOKIE)
@@ -154,7 +156,11 @@ async def test_refresh_accepts_the_cookie_when_the_body_is_empty(
     client = _client()
     async with client:
         await client.post("/api/v1/auth/login", json={"email": email, "password": password})
-        refreshed = await client.post("/api/v1/auth/refresh", json={})
+        # Cookie-sourced refresh owes the double-submit CSRF header.
+        csrf = client.cookies.get(auth_cookies.CSRF_COOKIE)
+        refreshed = await client.post(
+            "/api/v1/auth/refresh", json={}, headers={"X-CSRF-Token": csrf}
+        )
     assert refreshed.status_code == 200
     assert {"access_token", "refresh_token"} <= set(refreshed.json())
 

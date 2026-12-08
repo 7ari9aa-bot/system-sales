@@ -42,10 +42,59 @@ export function normalizeArabic(text) {
     .replace(/[أإآٱ]/g, "ا")
     .replace(/ى/g, "ي")
     .replace(/ة/g, "ه")
+    .replace(/ؤ/g, "و")
+    .replace(/ئ/g, "ي")
+    // Arabic-Indic digits (١٢٣) are how many owners type numbers.
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/[\u064B-\u0652\u0670]/g, "")
     .replace(/\u0640/g, "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/**
+ * Words an owner wraps around the thing they want ("عايز أغيّر الباسورد",
+ * "how do I change the tax") — they carry no destination, so they must not
+ * veto the match. Only the meaningful tokens have to land somewhere.
+ */
+const QUERY_STOPWORDS = new Set([
+  "عايز", "عاوز", "عايزه", "اريد", "أريد", "ابغي", "أبغى", "ازاي", "إزاي",
+  "كيف", "فين", "وين", "اغير", "أغير", "تغيير", "اعمل", "أعمل", "اضبط",
+  "ال", "في", "من", "علي", "على", "الى", "إلى", "عن", "هو", "هي", "انا",
+  "أنا", "لي", "عندي", "بتاعي", "بتاع", "ده", "دي", "كده", "ممكن", "لو",
+  "سمحت", "فضلك", "how", "do", "i", "to", "the", "a", "an", "change",
+  "set", "where", "is", "my", "can", "please", "want",
+]);
+
+function queryTokens(query) {
+  const tokens = normalizeArabic(query).split(" ").filter(Boolean);
+  const meaningful = tokens.filter((token) => !QUERY_STOPWORDS.has(token));
+  // A query of ONLY stopwords ("تغيير" alone) still searches as typed.
+  return meaningful.length ? meaningful : tokens;
+}
+
+/** One-edit typo tolerance for longer words: ضريبة→ضريبه already collapses,
+ * but فاتورة typed فاتورا / خصم typed خسم should still land. Short words
+ * stay exact — one edit on 2–3 letters matches half the index. */
+function withinOneEdit(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  let j = 0;
+  let edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i += 1; j += 1; continue; }
+    edits += 1;
+    if (edits > 1) return false;
+    if (a.length > b.length) i += 1;
+    else if (b.length > a.length) j += 1;
+    else { i += 1; j += 1; }
+  }
+  return edits + (a.length - i) + (b.length - j) <= 1;
+}
+
+function fuzzyWordMatch(token, text) {
+  if (token.length < 4) return false;
+  return text.split(" ").some((word) => word.length >= 4 && withinOneEdit(token, word));
 }
 
 function entryText(entry) {
@@ -68,7 +117,7 @@ function synonymText(entry) {
  * hits. Returns the matching entries, best first, without mutating them.
  */
 export function searchSettingsEntries(entries, query, { limit = 8 } = {}) {
-  const tokens = normalizeArabic(query).split(" ").filter(Boolean);
+  const tokens = queryTokens(query);
   if (tokens.length === 0 || !Array.isArray(entries)) return [];
   const scored = [];
   for (const entry of entries) {
@@ -81,6 +130,7 @@ export function searchSettingsEntries(entries, query, { limit = 8 } = {}) {
       if (label.includes(token)) score += 10;
       else if (synonyms.includes(token)) score += 6;
       else if (text.includes(token)) score += 3;
+      else if (fuzzyWordMatch(token, text)) score += 2;
       else {
         matched = false;
         break;
@@ -100,7 +150,7 @@ export function searchSettingsEntries(entries, query, { limit = 8 } = {}) {
  */
 export function closestSettingsEntries(entries, query, count = 3) {
   if (!Array.isArray(entries) || entries.length === 0) return [];
-  const tokens = normalizeArabic(query).split(" ").filter(Boolean);
+  const tokens = queryTokens(query);
   const wordsOf = (entry) => entryText(entry).split(" ").filter(Boolean);
   const scored = entries.map((entry, index) => {
     const words = wordsOf(entry);
@@ -157,7 +207,7 @@ export const settingsSearchEntries = [
   {
     id: "staff",
     label: "الكاشير والموظفون",
-    helper: "الرقم السري للكاشير وماذا يستطيع الكاشير أن يفعل",
+    helper: "دعوة الكاشيرين، والرقم السري للمالك، وماذا يستطيع الكاشير أن يفعل",
     synonyms: ["كاشير", "رقم سري", "PIN", "pin", "باسورد", "كلمة سر", "موظف", "موظفون", "staff", "cashier", "password"],
     route: "/settings/staff",
     controlId: "staff-pin",

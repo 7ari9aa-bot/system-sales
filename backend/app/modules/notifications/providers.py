@@ -165,7 +165,8 @@ class FCMPushProvider:
 
         settings = get_settings()
         if not settings.fcm_configured:
-            logger.debug("fcm.not_configured — skipping push to %s", token)
+            # Never log the device token itself.
+            logger.warning("fcm.not_configured — push skipped (no FCM credentials)")
             return
         access_token = await self._access_token(settings)
         message: dict[str, Any] = {

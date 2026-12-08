@@ -541,7 +541,25 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=[o.strip() for o in settings.cors_origins.split(",")],
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "If-Match"],
+        # The headers the first-party frontend actually sends (api.js
+        # double-submit + scope headers, the POS manager-PIN grant, raw
+        # media uploads): a cross-origin deployment's preflight must not
+        # refuse the app's own calls.
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "If-Match",
+            "X-CSRF-Token",
+            "X-Tenant-Id",
+            "X-Workspace-Id",
+            "X-Location-Id",
+            "X-Manager-PIN-Grant",
+            "X-Filename",
+            "X-Title",
+            "X-Description",
+            "X-As-Sticker",
+            "X-Schedule-At",
+        ],
     )
     app.add_middleware(SecurityHeadersMiddleware)
 

@@ -249,7 +249,7 @@ export function SubscriptionPanel() {
         {t("settings.billing.plan.whereToEdit")}{" "}
         {/* The note says the plan limits are counted elsewhere, so it carries the way there:
             billing stays money only, and the numbers have one home. */}
-        <Link to="/settings/billing/usage" className="font-medium text-primary hover:underline">
+        <Link to="/settings/usage" className="font-medium text-primary hover:underline">
           {t("settings.billing.plan.usageLink")}
         </Link>
       </p>

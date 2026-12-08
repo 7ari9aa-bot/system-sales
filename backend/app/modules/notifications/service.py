@@ -380,6 +380,9 @@ class NotificationService:
             if existing is not None:
                 return existing
             raise
+        await NotificationService._announce(
+            session, tenant_id, user_id, notif, event_type="notification.created", kind=kind
+        )
         await NotificationService._route_external(
             session,
             tenant_id,
@@ -503,6 +506,18 @@ class NotificationService:
                     + ". افتح المحادثة للرد."
                 )
                 await session.flush()
+                # Message 2..n in the thread: same row id, so without this
+                # trigger the live bell never re-rings (the frontend diff
+                # keys on id; it now also watches payload.count).
+                await NotificationService._announce(
+                    session,
+                    tenant_id,
+                    user_id,
+                    existing,
+                    event_type="notification.updated",
+                    kind="new_message",
+                    count=count,
+                )
                 if first_row is None:
                     first_row = existing
                 continue
@@ -545,7 +560,73 @@ class NotificationService:
         return first_row
 
     @staticmethod
+    async def _announce(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        user_id: uuid.UUID,
+        notif: Notification,
+        *,
+        event_type: str,
+        kind: str,
+        count: int | None = None,
+    ) -> None:
+        """Stage the live-bell trigger on ``notification.events`` (same tx).
+
+        The in-app row is the record; this event is only how an open
+        dashboard learns about it NOW. It must fire regardless of the
+        email/push masters and the person's external switches — under the
+        shipped defaults (email master off, person push off) routing staged
+        nothing, so the bell and its sound waited for the 60s quiet poll.
+        Trigger-only payload: the bell re-reads its own rows through the
+        authenticated API, so no title/body/email ever rides the stream.
+        """
+        from app.core.events.writer import add_outbox_event
+
+        payload: dict[str, Any] = {
+            "notification_id": str(notif.id),
+            "user_id": str(user_id),
+            "kind": kind,
+        }
+        if count is not None:
+            payload["count"] = count
+        await add_outbox_event(
+            session,
+            aggregate_type="notification",
+            aggregate_id=notif.id,
+            event_type=event_type,
+            tenant_id=tenant_id,
+            producer="notifications",
+            payload=payload,
+        )
+
+    @staticmethod
     async def _route_external(
+        session: AsyncSession, tenant_id: uuid.UUID, user_id: uuid.UUID, **kwargs
+    ) -> None:
+        """Best-effort external routing inside a SAVEPOINT.
+
+        Catching the exception is not enough: a database error inside
+        routing leaves the Postgres transaction aborted, so the caller's
+        commit (checkout, return, webhook ingest) failed anyway — the exact
+        outcome the best-effort contract promises never happens. The
+        savepoint rolls the routing writes back and leaves the caller's
+        transaction usable.
+        """
+        try:
+            async with session.begin_nested():
+                await NotificationService._route_external_inner(
+                    session, tenant_id, user_id, **kwargs
+                )
+        except Exception:  # noqa: BLE001 — the bell is best-effort by contract
+            logger.warning(
+                "notification.route_external_failed kind=%s user=%s",
+                kwargs.get("kind"),
+                user_id,
+                exc_info=True,
+            )
+
+    @staticmethod
+    async def _route_external_inner(
         session: AsyncSession,
         tenant_id: uuid.UUID,
         user_id: uuid.UUID,
@@ -583,91 +664,81 @@ class NotificationService:
         from app.core.settings_read import resolve_settings
         from app.modules.notifications.digest import NotificationAggregator
 
-        try:
-            channels = await resolve_settings(
+        channels = await resolve_settings(
+            session,
+            tenant_id,
+            [
+                "notifications.email_enabled",
+                "notifications.push_enabled",
+                "notifications.digest_mode",
+                "notifications.quiet_hours_start",
+                "notifications.quiet_hours_end",
+            ],
+        )
+        pref = await NotificationPreferencesService.read(session, tenant_id, user_id)
+        person_email = True if pref is None else pref.email_enabled
+        person_push = False if pref is None else pref.push_enabled
+        want_email = bool(channels["notifications.email_enabled"]) and person_email
+        want_push = bool(channels["notifications.push_enabled"]) and person_push
+        if not want_email and not want_push:
+            return
+        quiet = False
+        if pref is not None and pref.quiet_start is not None and pref.quiet_end is not None:
+            local_now = await person_local_time(session, tenant_id, user_id)
+            quiet = NotificationAggregator._in_quiet_hours(pref, now_time=local_now)
+        if not quiet:
+            quiet = await NotificationAggregator._tenant_quiet_hours_active(session, tenant_id)
+        digest_mode = channels["notifications.digest_mode"] or "realtime"
+        if priority != "critical" and (quiet or digest_mode != "realtime"):
+            await NotificationAggregator.add_to_digest(
                 session,
                 tenant_id,
-                [
-                    "notifications.email_enabled",
-                    "notifications.push_enabled",
-                    "notifications.digest_mode",
-                    "notifications.quiet_hours_start",
-                    "notifications.quiet_hours_end",
-                ],
+                user_id,
+                dedupe_key=f"digest:{kind}",
+                payload={
+                    "kind": kind,
+                    "title": title,
+                    "title_ar": title_ar,
+                    "body": body,
+                    "body_ar": body_ar,
+                },
+                channels={"email": want_email, "push": want_push, "in_app": True},
             )
-            pref = await NotificationPreferencesService.read(session, tenant_id, user_id)
-            person_email = True if pref is None else pref.email_enabled
-            person_push = False if pref is None else pref.push_enabled
-            want_email = bool(channels["notifications.email_enabled"]) and person_email
-            want_push = bool(channels["notifications.push_enabled"]) and person_push
-            if not want_email and not want_push:
-                return
+            from app.core.metrics import increment as _increment
 
-            quiet = False
-            if pref is not None and pref.quiet_start is not None and pref.quiet_end is not None:
-                local_now = await person_local_time(session, tenant_id, user_id)
-                quiet = NotificationAggregator._in_quiet_hours(pref, now_time=local_now)
-            if not quiet:
-                quiet = await NotificationAggregator._tenant_quiet_hours_active(session, tenant_id)
-            digest_mode = channels["notifications.digest_mode"] or "realtime"
-            if priority != "critical" and (quiet or digest_mode != "realtime"):
-                await NotificationAggregator.add_to_digest(
-                    session,
-                    tenant_id,
-                    user_id,
-                    dedupe_key=f"digest:{kind}",
-                    payload={
-                        "kind": kind,
-                        "title": title,
-                        "title_ar": title_ar,
-                        "body": body,
-                        "body_ar": body_ar,
-                    },
-                    channels={"email": want_email, "push": want_push, "in_app": True},
-                )
-                from app.core.metrics import increment as _increment
-
-                await _increment(
-                    "notification_delivery_total",
-                    value=1,
-                    strict=False,
-                    outcome="held",
-                )
-                return
-
-            display_title = title_ar or title or kind
-            display_body = body_ar or body
-            outcome = "delivered"
-            if want_email:
-                await NotificationService._send_email(
-                    session, tenant_id, user_id, title=display_title, body=display_body
-                )
-                outcome = "delivered"
-            if want_push:
-                await NotificationService._send_push(
-                    session,
-                    tenant_id,
-                    user_id,
-                    title=display_title,
-                    body=display_body,
-                    sound=sound,
-                )
-                outcome = "delivered"
-            from app.core.metrics import increment
-
-            await increment(
+            await _increment(
                 "notification_delivery_total",
                 value=1,
                 strict=False,
-                outcome=outcome,
+                outcome="held",
             )
-        except Exception:  # noqa: BLE001 — the bell is best-effort by contract
-            logger.warning(
-                "notification.route_external_failed kind=%s user=%s",
-                kind,
+            return
+        display_title = title_ar or title or kind
+        display_body = body_ar or body
+        outcome = "delivered"
+        if want_email:
+            await NotificationService._send_email(
+                session, tenant_id, user_id, title=display_title, body=display_body
+            )
+            outcome = "delivered"
+        if want_push:
+            await NotificationService._send_push(
+                session,
+                tenant_id,
                 user_id,
-                exc_info=True,
+                title=display_title,
+                body=display_body,
+                sound=sound,
             )
+            outcome = "delivered"
+        from app.core.metrics import increment
+
+        await increment(
+            "notification_delivery_total",
+            value=1,
+            strict=False,
+            outcome=outcome,
+        )
 
     @staticmethod
     async def send_due_digests(

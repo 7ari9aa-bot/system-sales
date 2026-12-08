@@ -146,7 +146,7 @@ export default function ProductsCatalogPage() {
                 <span>جدول</span>
               </button>
             </div>
-            <Link to="/inventory/import" className={GHOST}>
+            <Link to="/cashier/inventory/import" className={GHOST}>
               <Upload className="h-4 w-4" /> استيراد من Excel
             </Link>
             <Link to={addHref} data-testid="catalog-add-product" className={PRIMARY}>
@@ -162,7 +162,7 @@ export default function ProductsCatalogPage() {
               <input
                 value={filters.term}
                 onChange={(e) => patch({ term: e.target.value })}
-                placeholder="ابحث بالاسم أو الكود أو SKU"
+                placeholder="ابحث بالاسم أو كود الصنف أو الباركود"
                 className={`${FIELD} w-full pr-9`}
                 aria-label="بحث في المنتجات"
               />
@@ -202,7 +202,19 @@ export default function ProductsCatalogPage() {
         </div>
 
         <div className="overflow-hidden rounded-[18px] border border-[#e6e1da] bg-white shadow-[0_1px_2px_rgba(40,30,20,.05)]">
-          {products.isLoading && rows.length === 0 ? (
+          {products.isError && rows.length === 0 ? (
+            // A failed load is not an empty catalog: saying "no products"
+            // here tells the owner their products are gone.
+            <div role="alert" className="flex flex-col items-center gap-3 p-10 text-center">
+              <p className="text-[15px] font-semibold text-[#2a2622]">تعذّر تحميل المنتجات</p>
+              <p className="max-w-[420px] text-[13px] text-[#8a8277]">
+                المنتجات موجودة، بس التحميل وقف. اتأكد من الاتصال وحاول تاني.
+              </p>
+              <button type="button" onClick={() => products.refetch()} className={PRIMARY}>
+                <RotateCcw className="h-4 w-4" /> حاول تاني
+              </button>
+            </div>
+          ) : products.isLoading && rows.length === 0 ? (
             <p className="p-8 text-center text-[13px] text-[#8a8277]">جاري تحميل المنتجات…</p>
           ) : rows.length === 0 ? (
             <div className="flex flex-col items-center gap-3 p-10 text-center">
@@ -216,7 +228,7 @@ export default function ProductsCatalogPage() {
               </p>
               <div className="flex flex-wrap justify-center gap-2">
                 <Link to={addHref} data-testid="catalog-add-product-empty" className={PRIMARY}><Plus className="h-4 w-4" /> إضافة منتج</Link>
-                <Link to="/inventory/import" className={GHOST}><Upload className="h-4 w-4" /> استيراد من Excel</Link>
+                <Link to="/cashier/inventory/import" className={GHOST}><Upload className="h-4 w-4" /> استيراد من Excel</Link>
               </div>
             </div>
           ) : viewMode === "cards" ? (

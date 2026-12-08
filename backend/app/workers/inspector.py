@@ -11,7 +11,10 @@ list what is stuck and move entries back to their source stream:
 Requeueing copies the dead entry (fields intact) back to its source stream —
 meta ``source_stream`` when present, else the DLQ stream minus its suffix —
 and deletes it from the DLQ. The consumer group will pick it up as a new
-entry; keep in mind the original ``attempts`` counter travels with it.
+entry with a FRESH attempts budget: a manual requeue is an operator saying
+"the cause is fixed, try again properly" — carrying the exhausted counter
+gave the replay exactly one try before it dead-lettered again on any
+transient blip (Sidekiq/Stripe manual-retry semantics reset the count).
 """
 
 from __future__ import annotations
@@ -24,7 +27,7 @@ from typing import Any
 import redis.asyncio as aioredis
 
 from app.core.errors import ValidationError
-from app.core.events.bus import DLQ_SUFFIX
+from app.core.events.bus import ATTEMPTS_META_KEY, DLQ_SUFFIX
 from app.core.events.schemas import deserialize
 from app.core.redis import get_redis
 
@@ -122,7 +125,11 @@ async def requeue(client: aioredis.Redis, stream: str, entry_id: str) -> bool:
     if not entries:
         return False
     found_id, fields = entries[0]
-    source = _source_stream(stream, _loads(fields.get("meta")))
+    meta = _loads(fields.get("meta"))
+    source = _source_stream(stream, meta)
+    meta[ATTEMPTS_META_KEY] = 0
+    meta.pop("dlq_reason", None)
+    fields = {**fields, "meta": json.dumps(meta)}
     await client.xadd(source, fields)
     await client.xdel(stream, found_id)
     return True

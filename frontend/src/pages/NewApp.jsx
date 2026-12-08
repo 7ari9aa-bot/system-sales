@@ -8,6 +8,7 @@ import VerticalCardGrid from "@/components/auth/VerticalCardGrid";
 import ShopDataForm from "@/components/auth/ShopDataForm";
 import { fetchVerticals, createApp } from "@/lib/apps";
 import { authErrorText } from "@/lib/errorMessages";
+import { fetchPlanPrices, planPriceLine } from "@/lib/planPrices";
 
 const c = (ar, en) => ({ ar, en });
 const tx = (copy, locale) => copy[locale];
@@ -36,6 +37,14 @@ export default function NewApp() {
     licenceNumber: "",
   });
   const [error, setError] = useState("");
+  // The Starter monthly price for this shop's country — a second app is
+  // billed separately, so its price is named before confirming, in money.
+  const [planPrices, setPlanPrices] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    fetchPlanPrices(shopData.country).then((prices) => { if (alive) setPlanPrices(prices); });
+    return () => { alive = false; };
+  }, [shopData.country]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -123,7 +132,10 @@ export default function NewApp() {
               before confirming (design §3, §10.4). */}
           <p className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3 text-[12.5px] leading-relaxed text-emerald-700 dark:text-emerald-300" dir="auto">
             {tx(
-              c("سيُنشأ هذا التطبيق على باقة Starter — تجربة مجانية 14 يوماً، ثم تُحاسَب عليه منفصلاً عن تطبيقك الأول.", "This app will be created on the Starter plan — a 14-day free trial, then billed separately from your first app."),
+              c(
+                `سيُنشأ هذا التطبيق على باقة Starter — تجربة مجانية 14 يوماً من غير بطاقة ومفيش خصم تلقائي بعدها. لو كمّلت، سعره ${planPriceLine(planPrices, "starter", "ar") || "الشهري موجود في صفحة الأسعار"}، ويُحاسَب منفصلاً عن تطبيقك الأول.`,
+                `This app will be created on the Starter plan — a 14-day free trial, no card, no automatic charge after. If you continue it costs ${planPriceLine(planPrices, "starter", "en") || "the monthly price on the pricing page"}, billed separately from your first app.`,
+              ),
               locale,
             )}
           </p>

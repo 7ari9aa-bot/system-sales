@@ -24,7 +24,8 @@ _DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
 #: The Vercel AI Gateway's OpenAI-compatible HTTP base — the same gateway
 #: live voice already speaks to over ``wss://ai-gateway.vercel.sh/v1/live``.
 #: Voice features (TTS previews) route through it when no explicit TTS
-#: config exists; the gateway serves ``/audio/speech`` behind this base.
+#: config exists; speech goes to the gateway's v4 ``speech-model``
+#: endpoint (it serves no REST ``/audio/speech`` — probed live).
 _AI_GATEWAY_HTTP_BASE_URL = "https://ai-gateway.vercel.sh/v1"
 
 
@@ -288,8 +289,8 @@ class Settings(BaseSettings):
         ``/audio/speech`` either — probed live, every ``/v1/audio/*`` path
         404s — so voice previews now call the gateway's v4 ``speech-model``
         endpoint directly with the gateway key and no longer use this
-        fallback; the general TTS client in conversations/voice.py still
-        does, and needs the same v4 migration as a separate change.)
+        fallback; the general TTS client in conversations/voice.py now
+        takes the same v4 path when it resolves through the gateway.)
         An operator who set either explicit ``AI_TTS_*`` field keeps their own vendor.
         """
         return not self.ai_tts_base_url and not self.ai_tts_api_key and bool(self.gpt_live_api_key)

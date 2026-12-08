@@ -224,10 +224,29 @@ async def confirm_password_reset(
     return Response(status_code=204, headers={"Cache-Control": "no-store"})
 
 
+def _require_csrf_for_cookie_token(request: Request, body_token: str | None) -> None:
+    """Cookie-sourced refresh/logout owe the double-submit CSRF check.
+
+    These routes have no CurrentUserDep (the refresh token IS the
+    credential), so the CSRF gate in get_current_user never ran for them:
+    a cross-site form could log the victim out, or rotate their refresh
+    chain, riding the SameSite=None refresh cookie. A token presented in
+    the BODY (desktop/Bearer flow) cannot be attached cross-site and is
+    exempt, exactly like a Bearer header.
+    """
+    if body_token or not request.cookies.get(cookies.REFRESH_COOKIE):
+        # No cookie credential rides along: nothing for a cross-site form
+        # to abuse (logout stays an idempotent 204, refresh a plain 401).
+        return
+    if not cookies.csrf_satisfied(request, cookie_authenticated=True):
+        raise PermissionDeniedError("missing or mismatched csrf token")
+
+
 @router.post("/auth/refresh", response_model=schemas.TokenPair)
 async def refresh(
     body: schemas.RefreshRequest, request: Request, session: DbSession, response: Response
 ):
+    _require_csrf_for_cookie_token(request, body.refresh_token)
     user_agent, ip = _client_meta(request)
     refresh_token = body.refresh_token or request.cookies.get(cookies.REFRESH_COOKIE)
     if not refresh_token:
@@ -243,6 +262,7 @@ async def refresh(
 async def logout(
     body: schemas.RefreshRequest, request: Request, session: DbSession, response: Response
 ):
+    _require_csrf_for_cookie_token(request, body.refresh_token)
     refresh_token = body.refresh_token or request.cookies.get(cookies.REFRESH_COOKIE)
     if refresh_token:
         await service.AuthService.logout(session, refresh_token=refresh_token)
@@ -555,10 +575,10 @@ async def confirm_email_change(
     body: schemas.EmailChangeConfirm, session: DbSession, response: Response
 ):
     """Confirm one side with the code that inbox received; the swap runs when
-    the other side is already confirmed. ``email`` is optional — the code
-    alone suffices, because each side's code is its own row."""
+    the other side is already confirmed. ``email`` (the inbox) is required:
+    it is whose guess budget the attempt counts against."""
     status = await service.EmailChangeService.confirm(
-        session, code=body.code, email=str(body.email) if body.email else None
+        session, code=body.code, email=str(body.email)
     )
     response.headers["Cache-Control"] = "no-store"
     return {"status": status}

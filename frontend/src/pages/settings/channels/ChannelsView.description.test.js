@@ -8,14 +8,16 @@ import { readFileSync } from "node:fs";
 
 const src = readFileSync(new URL("../../../lib/i18n/ar.js", import.meta.url), "utf8");
 
-describe("channel setup note glosses the English terms in Arabic", () => {
+describe("channel setup note keeps technical terms away from owners", () => {
   it("does not drop bare English terms into the Arabic sentence", () => {
     expect(src).not.toContain("إعداد رابط Callback وApp Secret وVerify Token");
   });
 
-  it("gives each technical name an Arabic gloss", () => {
-    expect(src).toContain("رابط الاستدعاء (Callback)");
-    expect(src).toContain("سرّ التطبيق (App Secret)");
-    expect(src).toContain("رمز التحقق (Verify Token)");
+  it("keeps technical names out of the owner-facing Arabic entirely", () => {
+    // Stronger than a gloss: owners never see Callback/App Secret/Verify
+    // Token at all (HAMED's rule — webhooks are not owner surface).
+    expect(src).not.toContain("(Callback)");
+    expect(src).not.toContain("(App Secret)");
+    expect(src).not.toContain("(Verify Token)");
   });
 });

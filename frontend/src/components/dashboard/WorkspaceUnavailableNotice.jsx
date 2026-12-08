@@ -25,19 +25,19 @@ export default function WorkspaceUnavailableNotice({ onRetry }) {
       className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-5 text-sm"
     >
       <h2 className="text-base font-semibold text-destructive">
-        {isRtl ? "مساحة العمل غير متاحة" : "Workspace unavailable"}
+        {isRtl ? "التطبيق ده مش متاح لحسابك" : "This app isn't available to your account"}
       </h2>
       <p className="mt-2 text-muted-foreground">
         {isRtl
-          ? "مساحة العمل المحفوظة دي مش متاحة لحسابك دلوقتي، فتم إيقاف عرض بياناتها. راجع بيانات مساحة العمل، ثم أعد تحميل لوحة التحكم."
-          : "This workspace isn't available to your account right now, so its data is not shown. Review your workspace, then reload the dashboard."}
+          ? "المتصفح كان فاكر تطبيق مش من تطبيقات حسابك، فمش هنعرض بياناته. اختر تطبيقك من تطبيقاتك، أو أعد تحميل لوحة التحكم."
+          : "This browser remembered an app that is not one of yours, so its data is not shown. Choose one of your apps, or reload the dashboard."}
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <Link
-          to="/settings/workspace/data"
+          to="/choose-app"
           className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"
         >
-          {isRtl ? "بيانات مساحة العمل" : "Workspace settings"}
+          {isRtl ? "اختر تطبيقك" : "Choose your app"}
         </Link>
         {onRetry ? (
           <button type="button" onClick={onRetry} className="text-sm text-primary hover:underline">

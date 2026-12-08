@@ -423,3 +423,19 @@ async def test_both_money_events_reach_a_consumer_as_decimals(db: AsyncSession, 
     assert created["grand_total"] == Decimal("25.50")
     assert isinstance(refunded["amount"], Decimal)
     assert refunded["amount"] == Decimal("5.25")
+
+
+async def test_a_sub_cent_payment_or_refund_is_a_validation_error_not_a_500(
+    db: AsyncSession, tenant_ctx
+) -> None:
+    """0.001 passes the router's gt=0 but rounds to 0.00 stored. The refusal
+    must be the domain ValidationError (422), never a bare ValueError (500)."""
+    from app.modules.errors import ValidationError
+
+    tenant_id = tenant_ctx.tenant_id
+    order = await _order_with_stock(db, tenant_id)
+    with pytest.raises(ValidationError):
+        await OrderService.add_payment(db, tenant_id, order.id, method="cash", amount="0.001")
+    payment = await OrderService.add_payment(db, tenant_id, order.id, method="cash", amount="25.50")
+    with pytest.raises(ValidationError):
+        await OrderService.register_refund(db, tenant_id, order.id, payment.id, amount="0.001")

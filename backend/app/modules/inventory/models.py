@@ -107,6 +107,10 @@ class InventoryBalance(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin
             name="uq_inventory_balances_tenant_wh_variant",
         ),
         CheckConstraint("quarantined >= 0", name="ck_inventory_balances_quarantined"),
+        # fe2026120801: stock invariants at the DB level, matching the
+        # service layer's InsufficientStockError and the location balances.
+        CheckConstraint("on_hand >= 0", name="ck_inventory_balances_on_hand"),
+        CheckConstraint("reserved >= 0", name="ck_inventory_balances_reserved"),
     )
 
 

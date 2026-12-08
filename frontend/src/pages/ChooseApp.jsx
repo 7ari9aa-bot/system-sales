@@ -53,7 +53,9 @@ export default function ChooseApp() {
                     ? tx(c("تطبيق مطعم", "Restaurant app"), locale)
                     : app.vertical === "pharmacy"
                       ? tx(c("تطبيق صيدلية", "Pharmacy app"), locale)
-                      : app.vertical === "retail"
+                      : app.vertical === "shoes"
+                        ? tx(c("تطبيق أحذية", "Shoes app"), locale)
+                        : app.vertical === "retail"
                         ? tx(c("تطبيق تجارة عامة", "Retail app"), locale)
                         : tx(c("تطبيق", "App"), locale)}
               </span>

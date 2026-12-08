@@ -103,7 +103,7 @@ describe("Register — the 5-step signup", () => {
     // a coming-soon card is a card, not a dead-end link: no contact-sales link anywhere
     expect(screen.queryByText(/تواصل مع المبيعات/)).toBeNull();
     fireEvent.click(screen.getByText("أحذية"));
-    expect(await screen.findByText(/تطبيق أحذية قريباً/)).toBeTruthy();
+    expect(await screen.findByText(/تطبيق أحذية لسه مش جاهز/)).toBeTruthy();
     expect(screen.queryByText(/سيبقى تطبيق/)).toBeNull();
     expect(screen.getByText("التالي").disabled).toBe(true);
     // picking a live card states the rule BEFORE confirming
@@ -338,15 +338,15 @@ describe("SetupChecklist — step 5, after login", () => {
         </I18nProvider>
       </MemoryRouter>,
     );
-    for (const title of ["أضف أول 5 منتجات", "هوية المحل", "اربط واتساب", "رقم الكاشير السري", "جرّب فاتورة"]) {
+    for (const title of ["أضف أول 5 منتجات", "بيانات المحل والفاتورة", "اربط واتساب", "الرقم السري للمالك", "جرّب فاتورة"]) {
       expect(await screen.findByText(title)).toBeTruthy();
     }
     // every step names how long it takes
     expect(screen.getAllByText(/دقائق|دقيقة/).length).toBeGreaterThanOrEqual(5);
     expect(screen.getByText("أضف أول 5 منتجات").closest("a").getAttribute("href")).toBe("/cashier/products/new");
-    expect(screen.getByText("هوية المحل").closest("a").getAttribute("href")).toBe("/settings/store/brand-identity");
-    expect(screen.getByText("اربط واتساب").closest("a").getAttribute("href")).toBe("/settings/channels/whatsapp");
-    expect(screen.getByText("رقم الكاشير السري").closest("a").getAttribute("href")).toBe("/settings/pos/pos-settings");
+    expect(screen.getByText("بيانات المحل والفاتورة").closest("a").getAttribute("href")).toBe("/settings/shop");
+    expect(screen.getByText("اربط واتساب").closest("a").getAttribute("href")).toBe("/settings/channels");
+    expect(screen.getByText("الرقم السري للمالك").closest("a").getAttribute("href")).toBe("/settings/staff");
     expect(screen.getByText("جرّب فاتورة").closest("a").getAttribute("href")).toBe("/cashier/pos");
     fireEvent.click(screen.getByText(/تخطَّ|تخطي/));
     expect(await screen.findByText("dashboard page")).toBeTruthy();

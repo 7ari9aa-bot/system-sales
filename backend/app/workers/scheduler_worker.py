@@ -327,6 +327,31 @@ def register_job_handler(job_type: str, fn: Callable) -> None:
     _HANDLERS[job_type] = fn
 
 
+def recurring_failure_outcome(
+    job_type: str, *, attempts: int, max_attempts: int, now: datetime
+) -> dict | None:
+    """Re-arm fields for a recurring sweep that just spent its retry budget.
+
+    A recurring row IS the schedule (one row per job_type+tenant, re-armed in
+    place). Marking it ``failed`` at max_attempts therefore did not fail one
+    occurrence — it deleted the schedule: the seeder inserts-if-absent, so
+    nothing ever revived it and the sweep (digest, daily summary, retention,
+    reservation expiry, …) silently stopped forever after five transient
+    failures. The correct terminal state for one bad occurrence is the next
+    occurrence, with the error kept on the row for the operator. One-shot
+    jobs and recurring jobs with budget left return None (normal handling).
+    """
+    if job_type not in RECURRING_JOBS or attempts < max_attempts:
+        return None
+    interval, _payload = RECURRING_JOBS[job_type]
+    return {
+        "status": "queued",
+        "attempts": 0,
+        "run_at": now + interval,
+        "next_attempt_at": None,
+    }
+
+
 async def _handle_reconcile_messages(session, tenant_id, payload: dict) -> dict:
     from app.modules.conversations.service import ConversationService
 
@@ -876,7 +901,22 @@ async def ensure_recurring_jobs() -> None:
                             max_attempts=5,
                             idempotency_key=f"recurring:{job_type}:{tenant_id}",
                         )
-                        .on_conflict_do_nothing(index_elements=["idempotency_key"])
+                        # A recurring row that reached "failed" (five transient
+                        # failures under the old terminal handling) is a dead
+                        # schedule, not a finished job: revive it. Live rows
+                        # (queued/retrying/processing) are untouched — the
+                        # WHERE on the conflict update is what keeps a running
+                        # sweep from being reset under its worker.
+                        .on_conflict_do_update(
+                            index_elements=["idempotency_key"],
+                            set_={
+                                "status": "queued",
+                                "attempts": 0,
+                                "run_at": now,
+                                "next_attempt_at": None,
+                            },
+                            where=(ScheduledJob.status == "failed"),
+                        )
                     )
                     await session.execute(stmt)
     if tenant_ids:
@@ -896,10 +936,18 @@ class SchedulerWorker(StreamWorker):
     #: healthy poll loop over an empty table — which is how the RLS bug survived.
     bootstrap_done: bool = False
 
+    #: How often recurring jobs are re-seeded after boot. Seeding only at
+    #: boot meant a tenant created afterwards had NO recurring sweeps
+    #: (digest, daily summary, retention, expiry…) until the next worker
+    #: restart/deploy. The seeder is idempotent, so re-running it on this
+    #: cadence is what gives new tenants their schedule.
+    seed_interval_seconds: float = 300.0
+
     def __init__(self, bus) -> None:
         super().__init__(bus)
         self._global_sweeper_last_run: dict[str, float] = {}
         self._sweeper_heartbeat_at: float = 0.0
+        self._last_seed_at: float | None = None
 
     async def handle(self, event: Event) -> None:
         # The scheduler does not consume stream events; run() drives polling.
@@ -940,10 +988,18 @@ class SchedulerWorker(StreamWorker):
             # therefore meant no recurring job was EVER seeded and nothing ever
             # retried — a permanent, invisible failure. The table being empty in
             # production is exactly how that looked from the outside.
-            if not self.bootstrap_done:
+            import time as _time
+
+            seed_due = (
+                not self.bootstrap_done
+                or self._last_seed_at is None
+                or _time.monotonic() - self._last_seed_at >= self.seed_interval_seconds
+            )
+            if seed_due:
                 try:
                     await ensure_recurring_jobs()
                     self.bootstrap_done = True
+                    self._last_seed_at = _time.monotonic()
                 except Exception:  # noqa: BLE001 — never block the poll loop
                     logger.exception("scheduler.bootstrap_failed — retrying next poll")
             try:
@@ -1011,10 +1067,17 @@ class SchedulerWorker(StreamWorker):
 
         processed = 0
         for tenant_id in tenant_ids:
-            async with SessionLocal() as session:
-                async with session.begin():
-                    await bind_tenant(session, tenant_id)
-                    processed += await self._drain_tenant(session, tenant_id)
+            # One tenant's failure outside the per-job savepoint (claim
+            # query, commit, connection drop) must not abort the poll for
+            # every tenant after it — with unordered enumeration a poison
+            # tenant could starve the rest on every pass.
+            try:
+                async with SessionLocal() as session:
+                    async with session.begin():
+                        await bind_tenant(session, tenant_id)
+                        processed += await self._drain_tenant(session, tenant_id)
+            except Exception:  # noqa: BLE001 — isolate, then keep draining
+                logger.exception("scheduler.tenant_poll_failed tenant=%s", tenant_id)
         return processed
 
     async def _drain_tenant(self, session, tenant_id) -> int:
@@ -1053,8 +1116,28 @@ class SchedulerWorker(StreamWorker):
             job.attempts += 1
             job.status = "processing"
             if handler is None:
-                job.status = "failed"
                 job.last_error = f"no handler for {job.job_type}"
+                # A recurring schedule must survive a deploy where its
+                # handler is briefly unregistered, for the same reason it
+                # survives exhausted attempts: failed here deletes the
+                # schedule. Re-arm it; the error stays visible on the row.
+                rearm = recurring_failure_outcome(
+                    job.job_type,
+                    attempts=job.max_attempts,
+                    max_attempts=job.max_attempts,
+                    now=now,
+                )
+                if rearm is not None:
+                    logger.error(
+                        "scheduler.recurring_no_handler job_type=%s tenant=%s "
+                        "— re-armed for next interval",
+                        job.job_type,
+                        tenant_id,
+                    )
+                    for field, value in rearm.items():
+                        setattr(job, field, value)
+                else:
+                    job.status = "failed"
                 processed += 1
                 continue
             try:
@@ -1080,7 +1163,25 @@ class SchedulerWorker(StreamWorker):
                 # Backoff with jitter — the previous code left
                 # next_attempt_at NULL, burning all 5 attempts in ~25s.
                 job.last_error = str(exc)[:500]
-                if job.attempts >= job.max_attempts:
+                rearm = recurring_failure_outcome(
+                    job.job_type,
+                    attempts=job.attempts,
+                    max_attempts=job.max_attempts,
+                    now=now,
+                )
+                if rearm is not None:
+                    # Never terminally fail a schedule (see the helper):
+                    # keep last_error, run again next interval.
+                    logger.error(
+                        "scheduler.recurring_exhausted job_type=%s tenant=%s "
+                        "error=%s — re-armed for next interval",
+                        job.job_type,
+                        tenant_id,
+                        job.last_error,
+                    )
+                    for field, value in rearm.items():
+                        setattr(job, field, value)
+                elif job.attempts >= job.max_attempts:
                     job.status = "failed"
                 else:
                     job.status = "retrying"

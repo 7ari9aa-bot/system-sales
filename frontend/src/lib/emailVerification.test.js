@@ -94,12 +94,9 @@ describe("confirmEmailChangeCode — the change-email step is a code too", () =>
     });
     expect(JSON.stringify(publicApi.mock.calls[0])).not.toContain("token");
   });
-  it("posts only the code when no address is on the page", async () => {
-    publicApi.mockResolvedValue({ status: "applied" });
-    await lib.confirmEmailChangeCode({ code: "654321" });
-    expect(publicApi).toHaveBeenCalledWith("/auth/email-change/confirm", {
-      body: { code: "654321" },
-    });
+  it("refuses a code with no inbox named — the guess budget needs one", async () => {
+    await expect(lib.confirmEmailChangeCode({ code: "654321" })).rejects.toThrow(/inbox/);
+    expect(publicApi).not.toHaveBeenCalled();
   });
 });
 

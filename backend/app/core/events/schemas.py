@@ -156,6 +156,13 @@ DOMAIN_EVENT_TYPES: tuple[str, ...] = (
     # a worker can deliver them when a provider is configured.
     "notification.email",
     "notification.push",
+    # Review Team 1: the in-app row announces itself on notification.events
+    # regardless of the email/push gates, so the live bell + sound do not
+    # wait for the 60s poll under the shipped defaults. Trigger-only payload
+    # (notification_id/user_id/kind); an aggregation bump re-announces as
+    # notification.updated so message 2..n in a thread still rings.
+    "notification.created",
+    "notification.updated",
     "order.cancelled",
     "order.created",
     "order.deposit_policy_changed",

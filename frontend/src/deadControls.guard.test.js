@@ -1,0 +1,91 @@
+/**
+ * Dead-control guard (review team 1, 2026-12-08): controls that look
+ * actionable must land somewhere real. Each assertion below was a live
+ * dead end on main 6a41760f. Source-level, like the settings manifest
+ * tests that read App.jsx — these are wiring facts, not rendering facts.
+ */
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+const srcRoot = path.dirname(fileURLToPath(import.meta.url));
+const read = (rel) => readFileSync(path.join(srcRoot, rel), "utf8");
+
+describe("no dead controls (review team 1)", () => {
+  it("catalog Excel import links go to the cashier import route, not the 404 /inventory/import", () => {
+    const page = read("cashier/components/products/ProductsCatalogPage.jsx");
+    expect(page).not.toContain('to="/inventory/import"');
+    expect(page).toContain('to="/cashier/inventory/import"');
+  });
+
+  it("dashboard AI-orders card stays in the app instead of leaving for the marketing /ai page", () => {
+    const pulse = read("components/dashboard/sections/BusinessPulse.jsx");
+    expect(pulse).not.toContain('to="/ai"');
+    expect(pulse).toContain('to="/sales-assistant"');
+  });
+
+  it("help menu items land where their labels promise (no docs/shortcuts page exists)", () => {
+    const header = read("components/dashboard/Header.jsx");
+    const items = header.match(/const HELP_ITEMS = \[([\s\S]*?)\];/)[1];
+    expect(items).not.toContain('id: "shortcuts"');
+    // Nothing dumps the user on /settings or the account-settings redirect:
+    // "Support page" opens the real support page, "Contact support" mails.
+    // (The settings item itself legitimately goes to /settings.)
+    expect(items).not.toContain('id: "docs", to: "/settings"');
+    expect(items).not.toContain("/settings/security");
+    expect(items).toContain('to: "/support"');
+    expect(items).toContain('href: "mailto:support@fihrist.world"');
+  });
+
+  it("workspace-unavailable notice sends the owner to choose one of their apps", () => {
+    const notice = read("components/dashboard/WorkspaceUnavailableNotice.jsx");
+    expect(notice).not.toContain("/settings/workspace/data");
+    expect(notice).toContain('to="/choose-app"');
+  });
+
+  it("billing usage link goes to the usage page, not the dropped billing/usage redirect", () => {
+    const panels = read("components/settings/BillingPanels.jsx");
+    expect(panels).not.toContain('to="/settings/billing/usage"');
+    expect(panels).toContain('to="/settings/usage"');
+  });
+
+  it("marketing demo filter/edit buttons act instead of sitting dead (both copies)", () => {
+    for (const rel of ["components/fihrist/Shared.jsx", "pages/Fihrist.jsx"]) {
+      const text = read(rel);
+      // No bare demo-filter / muted Edit button without a handler.
+      expect(text, rel).not.toMatch(/<button className="demo-filter"[^>]*>/);
+      expect(text, rel).not.toMatch(/<button className="muted">/);
+    }
+  });
+
+  it("app switcher follows the dashboard language, not the marketing locale key", () => {
+    const switcher = read("components/dashboard/AppSwitcher.jsx");
+    // Dashboard language lives in salesos.lang via I18nProvider; fh_locale is
+    // the marketing/auth key, so an English dashboard got Arabic labels here.
+    expect(switcher).not.toContain("fh_locale");
+    expect(switcher).toMatch(/useI18n|useOptionalLang/);
+    expect(switcher).toContain('aria-haspopup="menu"');
+    expect(switcher).toContain("Escape");
+  });
+
+  it("icon-only close buttons carry an accessible name", () => {
+    for (const rel of [
+      "components/inbox/ChannelContactDrawer.jsx",
+      "components/inbox/ChannelEmojiStickerPicker.jsx",
+    ]) {
+      const text = read(rel);
+      // Every onClose icon button is labelled; none is a bare <X> button.
+      const bare = text.match(/<button[^>]*onClick=\{onClose\}[^>]*>\s*<X/g) || [];
+      for (const tag of bare) expect(tag, rel).toContain("aria-label");
+    }
+  });
+
+  it("voice dismiss badge and notification demo close have a 44px hit area", () => {
+    const voice = read("voice/FloatingVoiceCall.jsx");
+    const dismiss = voice.match(/data-testid="floating-voice-circle-dismiss"[\s\S]*?className="([^"]+)"/)[1];
+    expect(dismiss).toContain("after:-inset-2.5");
+    const notif = read("pages/settings/redesign/NotificationsSettings.jsx");
+    expect(notif).toMatch(/aria-label=\{t\("ls\.close"\)\}[\s\S]{0,200}min-h-11/);
+  });
+});

@@ -19,6 +19,7 @@ from app.modules.identity.service import AuthService, TenantLifecycleService
 from app.modules.identity.services import offboarding
 from app.modules.identity.services.offboarding import (
     DELETION_MANIFEST,
+    OPTIONAL_MANIFEST_TABLES,
     delete_order,
     delete_tenant,
     tenant_scoped_tables,
@@ -67,7 +68,9 @@ async def test_manifest_has_no_duplicates_or_unknown_tables(db: AsyncSession) ->
         "public.outbox_events",
         "public.tenants",
     }
-    unknown = sorted(set(qualified) - existing)
+    unknown = sorted(
+        set(qualified) - existing - {f"public.{name}" for name in OPTIONAL_MANIFEST_TABLES}
+    )
     assert unknown == [], f"manifest entries with no such table: {unknown}"
     handlings = {handling for _, handling in DELETION_MANIFEST}
     assert handlings <= {
@@ -98,8 +101,15 @@ async def test_manifest_order_matches_the_live_fk_graph(db: AsyncSession) -> Non
         for schema, table in await delete_order(db)
         if table not in offboarding._SKIPPED_TABLES
     }
+    census_names = {table for _schema, table in await tenant_scoped_tables(db)}
     manifest_ordered = {
-        qualified for qualified, handling in DELETION_MANIFEST if handling in ORDERED_HANDLINGS
+        qualified
+        for qualified, handling in DELETION_MANIFEST
+        if handling in ORDERED_HANDLINGS
+        and not (
+            qualified.split(".", 1)[1] in OPTIONAL_MANIFEST_TABLES
+            and qualified.split(".", 1)[1] not in census_names
+        )
     }
     assert manifest_ordered == live_with_guarded
     live_delete = {
@@ -108,7 +118,13 @@ async def test_manifest_order_matches_the_live_fk_graph(db: AsyncSession) -> Non
         if table not in offboarding._GUARDED_TABLES and table not in offboarding._SKIPPED_TABLES
     }
     assert {
-        qualified for qualified, handling in DELETION_MANIFEST if handling == "delete"
+        qualified
+        for qualified, handling in DELETION_MANIFEST
+        if handling == "delete"
+        and not (
+            qualified.split(".", 1)[1] in OPTIONAL_MANIFEST_TABLES
+            and qualified.split(".", 1)[1] not in census_names
+        )
     } == live_delete
 
 
@@ -258,3 +274,28 @@ async def test_delete_tenant_refuses_when_the_manifest_is_incomplete(
     )
     with pytest.raises(RuntimeError, match="webhook_events"):
         await delete_tenant(db, tenant.id)
+
+
+async def test_partition_children_are_not_manifest_tables(db: AsyncSession) -> None:
+    """Monthly ai_usage partitions must not break delete_tenant.
+
+    Regression (review team 1, 2026-12-08): the census counted partition
+    children as tenant tables and the manifest hardcoded the partitions
+    that existed when it was generated (2026_12..2027_03), so production
+    — which also has 2026_09/10/11 — refused every tenant delete, and
+    each new pre-created month would refuse again. Deleting the
+    partitioned parent removes rows from all children.
+    """
+    import re
+
+    census = {table for _schema, table in await tenant_scoped_tables(db)}
+    assert "ai_usage" in census
+    assert not [t for t in census if re.fullmatch(r"ai_usage_\d{4}_\d{2}", t)]
+    assert "ai_usage_default" not in census
+    manifest_names = {qualified.split(".", 1)[1] for qualified in MANIFEST_TABLES}
+    assert not [t for t in manifest_names if re.fullmatch(r"ai_usage_\d{4}_\d{2}", t)]
+    assert "ai_usage_default" not in manifest_names
+    # Round-2 tables the manifest missed, and the production-only legacy
+    # tables, are covered (the latter optionally, where they exist).
+    assert {"manager_pins", "size_charts"} <= manifest_names
+    assert OPTIONAL_MANIFEST_TABLES <= manifest_names
