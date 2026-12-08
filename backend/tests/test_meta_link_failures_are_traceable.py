@@ -7,6 +7,10 @@ an expired window from a tampered state from a corrupt ticket.
 
 from __future__ import annotations
 
+# Browser binding (review team 3, S3-SEC-2): states minted by hand in these
+# tests carry the hash of a fixed nonce, and every client presents it as
+# the binding cookie — the same pair the start route would have set.
+import hashlib as _hashlib
 import json
 import uuid
 
@@ -19,6 +23,10 @@ from app.core.errors import ValidationError
 from app.core.security import create_access_token, create_oauth_state_token
 from app.modules.customers import meta_oauth as mo
 from tests.test_meta_oauth import _app, _config_patch, _popup_result
+
+_BINDING_NONCE = "test-binding-nonce"
+_BH = _hashlib.sha256(_BINDING_NONCE.encode()).hexdigest()
+_BINDING_COOKIES = {"oauth_binding": _BINDING_NONCE}
 
 pytestmark = pytest.mark.asyncio
 
@@ -39,7 +47,9 @@ def flags(monkeypatch):
 
 async def _callback(db, tenant_ctx, **params):
     async with AsyncClient(
-        transport=ASGITransport(app=_app(db, tenant_ctx)), base_url="http://test"
+        transport=ASGITransport(app=_app(db, tenant_ctx)),
+        base_url="http://test",
+        cookies=_BINDING_COOKIES,
     ) as client:
         return await client.get(CALLBACK, params=params, follow_redirects=False)
 
@@ -68,7 +78,8 @@ async def test_a_state_that_is_not_an_oauth_state_is_recorded(db, tenant_ctx, mo
 async def test_an_unknown_provider_in_the_state_is_recorded(db, tenant_ctx, monkeypatch, flags):
     _config_patch(monkeypatch)
     state = create_oauth_state_token(
-        str(tenant_ctx.user.id), {"tenant_id": str(tenant_ctx.tenant_id), "provider": "tiktok"}
+        str(tenant_ctx.user.id),
+        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "tiktok", "bh": _BH},
     )
     response = await _callback(db, tenant_ctx, code="c", state=state)
     assert _popup_result(response)["error"] == "invalid_provider"

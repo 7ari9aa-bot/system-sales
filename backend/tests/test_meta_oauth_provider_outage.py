@@ -7,6 +7,11 @@ hunting for a setup mistake that did not exist.
 
 from __future__ import annotations
 
+# Browser binding (review team 3, S3-SEC-2): states minted by hand in these
+# tests carry the hash of a fixed nonce, and every client presents it as
+# the binding cookie — the same pair the start route would have set.
+import hashlib as _hashlib
+
 import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -21,6 +26,10 @@ from tests.test_meta_oauth import (
     _patch_graph,
     _popup_result,
 )
+
+_BINDING_NONCE = "test-binding-nonce"
+_BH = _hashlib.sha256(_BINDING_NONCE.encode()).hexdigest()
+_BINDING_COOKIES = {"oauth_binding": _BINDING_NONCE}
 
 pytestmark = pytest.mark.asyncio
 
@@ -83,10 +92,12 @@ async def _callback(db, tenant_ctx, monkeypatch, *, step: str, broken: httpx.Res
     _patch_graph(monkeypatch, _graph(broken_step=step, broken=broken))
     state = create_oauth_state_token(
         str(tenant_ctx.user.id),
-        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "messenger"},
+        {"tenant_id": str(tenant_ctx.tenant_id), "provider": "messenger", "bh": _BH},
     )
     async with AsyncClient(
-        transport=ASGITransport(app=_app(db, tenant_ctx)), base_url="http://test"
+        transport=ASGITransport(app=_app(db, tenant_ctx)),
+        base_url="http://test",
+        cookies=_BINDING_COOKIES,
     ) as c:
         response = await c.get(
             "/api/v1/integrations/meta/oauth/callback",

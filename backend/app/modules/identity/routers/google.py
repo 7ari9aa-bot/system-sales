@@ -31,6 +31,13 @@ from fastapi.responses import RedirectResponse
 
 from app.core.config import get_settings
 from app.core.errors import PermissionDeniedError, ValidationError
+from app.core.oauth_binding import (
+    BINDING_CLAIM,
+    clear_binding_cookie,
+    mint_binding,
+    set_binding_cookie,
+    verify_binding,
+)
 from app.core.security import create_oauth_state_token, decode_token
 from app.modules.identity import cookies
 from app.modules.identity import service as service
@@ -47,6 +54,10 @@ _GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 _GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 
 _PROVIDER = "google"
+_STATE_TTL_SECONDS = 600
+# The binding cookie is scoped to the auth surface: the callback is the
+# only route that ever needs to read it.
+_BINDING_COOKIE_PATH = "/api/v1/auth"
 _DEFAULT_LANDING = "/dashboard"
 _VISITOR_ID = re.compile(r"[A-Za-z0-9_-]{8,64}")
 # Same shape as RegisterRequest.plan_code: a malformed code is dropped.
@@ -103,7 +114,11 @@ def safe_return_to(raw: str | None) -> str:
 
 
 def _login_error(code: str) -> RedirectResponse:
-    return RedirectResponse(url=f"/login?error={quote(code)}", status_code=302)
+    response = RedirectResponse(url=f"/login?error={quote(code)}", status_code=302)
+    # Every callback outcome ends the flow: the binding cookie is
+    # single-use, so a replayed callback URL finds nothing to match.
+    clear_binding_cookie(response, path=_BINDING_COOKIE_PATH)
+    return response
 
 
 def _register_error(code: str) -> RedirectResponse:
@@ -111,7 +126,9 @@ def _register_error(code: str) -> RedirectResponse:
     sign-up that fails for want of a store name lands where the name is
     supplied — /login has no name field, only a footer link back, and the
     typed name died with the OAuth state, so the old redirect looped."""
-    return RedirectResponse(url=f"/register?error={quote(code)}", status_code=302)
+    response = RedirectResponse(url=f"/register?error={quote(code)}", status_code=302)
+    clear_binding_cookie(response, path=_BINDING_COOKIE_PATH)
+    return response
 
 
 def _with_google_marker(url: str) -> str:
@@ -183,7 +200,13 @@ async def google_authorize(
             else None
         ),
     }
-    state = create_oauth_state_token(_PROVIDER, claims, ttl_seconds=600)
+    # Browser binding + PKCE (RFC 9700 §4.7 / RFC 7636): the nonce and
+    # the PKCE verifier stay in an HttpOnly cookie in THIS browser; the
+    # state carries only the nonce's hash. A callback presented by any
+    # other browser — the login-CSRF shape — is refused.
+    binding = mint_binding(with_pkce=True)
+    claims[BINDING_CLAIM] = binding.claim_hash
+    state = create_oauth_state_token(_PROVIDER, claims, ttl_seconds=_STATE_TTL_SECONDS)
     query = urlencode(
         {
             "client_id": client_id,
@@ -192,9 +215,13 @@ async def google_authorize(
             "scope": "openid email profile",
             "state": state,
             "prompt": "select_account",
+            "code_challenge": binding.code_challenge,
+            "code_challenge_method": "S256",
         }
     )
-    return RedirectResponse(url=f"{_GOOGLE_AUTH_URL}?{query}", status_code=302)
+    response = RedirectResponse(url=f"{_GOOGLE_AUTH_URL}?{query}", status_code=302)
+    set_binding_cookie(response, binding, path=_BINDING_COOKIE_PATH, max_age=_STATE_TTL_SECONDS)
+    return response
 
 
 @router.get("/auth/google/callback")
@@ -216,6 +243,11 @@ async def google_callback(
         return _login_error("google_invalid_state")
     if claims.get("type") != "oauth_state" or claims.get("provider") != _PROVIDER:
         return _login_error("google_invalid_state")
+    code_verifier = verify_binding(request, claims)
+    if not code_verifier:
+        # Not the browser that started this flow (or a replay after the
+        # cookie was cleared): refuse before touching the code.
+        return _login_error("google_invalid_state")
 
     client_id, client_secret = _google_config()
     if not client_id or not client_secret:
@@ -231,6 +263,7 @@ async def google_callback(
                     "client_secret": client_secret,
                     "redirect_uri": _redirect_uri(request),
                     "grant_type": "authorization_code",
+                    "code_verifier": code_verifier,
                 },
             )
             if token_res.status_code != 200:
@@ -308,5 +341,8 @@ async def google_callback(
         url=_with_google_marker(safe_return_to(claims.get("return_to"))), status_code=302
     )
     cookies.set_auth_cookies(response, pair.access_token, pair.refresh_token)
+    # Single-use: the binding dies with the completed flow, so replaying
+    # this callback URL is refused.
+    clear_binding_cookie(response, path=_BINDING_COOKIE_PATH)
     response.headers["Cache-Control"] = "no-store"
     return response
