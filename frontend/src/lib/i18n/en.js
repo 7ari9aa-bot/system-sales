@@ -506,7 +506,7 @@ export default {
   "settings.redesign.nav.label": "Settings sections",
   "settings.redesign.nav.groupLabel": "Shop settings",
   "settings.redesign.nav.shop": "Shop & branches",
-  "settings.redesign.nav.staff": "Cashiers & staff",
+  "settings.redesign.nav.staff": "Staff",
   "settings.redesign.nav.receipt": "Receipt & tax",
   "settings.redesign.nav.returns": "Returns, discounts & loyalty",
   "settings.redesign.nav.channels": "Channels & messages",

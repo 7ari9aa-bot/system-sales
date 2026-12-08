@@ -506,7 +506,7 @@ export default {
   "settings.redesign.nav.label": "أقسام الإعدادات",
   "settings.redesign.nav.groupLabel": "إعدادات المحل",
   "settings.redesign.nav.shop": "المحل والفروع",
-  "settings.redesign.nav.staff": "الكاشير والموظفون",
+  "settings.redesign.nav.staff": "الموظفون",
   "settings.redesign.nav.receipt": "الفاتورة والضريبة",
   "settings.redesign.nav.returns": "المرتجعات والخصومات والولاء",
   "settings.redesign.nav.channels": "القنوات والرسائل",

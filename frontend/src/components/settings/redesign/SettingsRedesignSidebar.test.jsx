@@ -2,7 +2,7 @@
  * Redesign sidebar — failing-first.
  *
  * The prototype's sidebar, exactly: profile button on top (owner name + "مالك المحل —
- * حسابي"), 6 nav items (المحل والفروع / الكاشير والموظفون / الفاتورة والضريبة /
+ * حسابي"), 6 nav items (المحل والفروع / الموظفون / الفاتورة والضريبة /
  * المرتجعات والخصومات والولاء / القنوات والرسائل / التنبيهات), collapsed Advanced labelled
  * "إعدادات متقدمة: الخطة والفوترة، الفوترة الإلكترونية، الباركود".
  * Sidebar physically LEFT in RTL (prototype + old layout both do this). Advanced is
@@ -103,7 +103,7 @@ describe("SettingsRedesignSidebar", () => {
     const html = renderSidebar();
     for (const label of [
       "المحل والفروع",
-      "الكاشير والموظفون",
+      "الموظفون",
       "الفاتورة والضريبة",
       "المرتجعات والخصومات والولاء",
       "القنوات والرسائل",

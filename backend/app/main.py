@@ -325,6 +325,54 @@ _ARABIC_VALIDATION: tuple[tuple[re.Pattern[str], str], ...] = (
 
 _LOCATION_LABELS = {"body": "حقل", "query": "الوسيط", "path": "المسار", "header": "الترويسة"}
 
+# Owner-facing Arabic names for API fields. The structured ``detail`` keeps
+# the English field name for machines; the human line must never show it
+# ("حقل email: قيمة غير مقبولة" told an owner nothing). Unknown fields fall
+# back to a plain "الحقل" rather than leaking the raw name.
+_FIELD_LABELS_AR = {
+    "email": "البريد الإلكتروني",
+    "name": "الاسم",
+    "full_name": "الاسم الكامل",
+    "phone": "رقم التليفون",
+    "password": "كلمة السر",
+    "current_password": "كلمة السر الحالية",
+    "new_password": "كلمة السر الجديدة",
+    "code": "الكود",
+    "pin": "الرقم السري",
+    "current_pin": "الرقم السري الحالي",
+    "role_code": "الدور",
+    "currency": "العملة",
+    "timezone": "المنطقة الزمنية",
+    "address": "العنوان",
+    "city": "المدينة",
+    "website": "الموقع الإلكتروني",
+    "hours": "ساعات العمل",
+    "open": "وقت الفتح",
+    "close": "وقت الإغلاق",
+    "closed": "مغلق",
+    "is_active": "حالة التشغيل",
+    "amount": "المبلغ",
+    "price": "السعر",
+    "quantity": "الكمية",
+    "limit": "الحد الأقصى للنتائج",
+    "category_id": "الفئة",
+    "business_date": "تاريخ العمل",
+    "date": "التاريخ",
+    "title": "العنوان",
+    "content": "النص",
+    "key": "الإعداد",
+    "value": "القيمة",
+    "settings": "الإعدادات",
+    "scope": "النطاق",
+    "sat": "يوم السبت",
+    "sun": "يوم الأحد",
+    "mon": "يوم الاثنين",
+    "tue": "يوم الثلاثاء",
+    "wed": "يوم الأربعاء",
+    "thu": "يوم الخميس",
+    "fri": "يوم الجمعة",
+}
+
 
 def _arabic_validation_message(msg: str) -> str:
     """رسالة pydantic الإنجليزية ← جملة عربية فصيحة، بلا فقدان السبب."""
@@ -337,12 +385,16 @@ def _arabic_validation_message(msg: str) -> str:
 
 
 def _arabic_location(loc: str) -> str:
-    """``body.name`` ← «حقل name» مع الإبقاء على اسم الحقل الإنجليزي (عقد الـAPI)."""
+    """``body.email`` ← «حقل البريد الإلكتروني»؛ ``body.hours.sat`` ←
+    «حقل ساعات العمل — يوم السبت». No raw English field name reaches the
+    owner; unknown fields read as a plain «الحقل»."""
     head, _, rest = loc.partition(".")
-    label = _LOCATION_LABELS.get(head)
-    if not label or not rest:
-        return loc
-    return f"{label} {rest}"
+    if head not in _LOCATION_LABELS or not rest:
+        return "الحقل"
+    parts = [_FIELD_LABELS_AR.get(part, "الحقل") for part in rest.split(".") if part]
+    # De-duplicate consecutive fallbacks (body.foo.bar -> one «الحقل»).
+    deduped = [p for i, p in enumerate(parts) if i == 0 or p != parts[i - 1] or p != "الحقل"]
+    return f"{_LOCATION_LABELS[head]} {' — '.join(deduped)}"
 
 
 def _field_error_message(detail: object) -> str:

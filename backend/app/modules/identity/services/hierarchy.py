@@ -23,6 +23,16 @@ from app.modules.identity.models import (
 
 DAY_KEYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
+_DAY_AR = {
+    "sat": "السبت",
+    "sun": "الأحد",
+    "mon": "الاثنين",
+    "tue": "الثلاثاء",
+    "wed": "الأربعاء",
+    "thu": "الخميس",
+    "fri": "الجمعة",
+}
+
 
 def _normalise_hours(hours: dict) -> dict | None:
     """A branch week, or None for "follows the store".
@@ -34,7 +44,7 @@ def _normalise_hours(hours: dict) -> dict | None:
         return None
     unknown = [d for d in hours if d not in DAY_KEYS]
     if unknown:
-        raise ValidationError(f"unknown day(s): {', '.join(sorted(unknown))}")
+        raise ValidationError("يوم غير معروف في ساعات العمل — راجع أيام الأسبوع وحاول مرة أخرى.")
     out: dict[str, dict] = {}
     for day in DAY_KEYS:
         spec = hours.get(day)
@@ -48,9 +58,9 @@ def _normalise_hours(hours: dict) -> dict | None:
             continue
         open_at, close_at = spec.get("open"), spec.get("close")
         if not open_at or not close_at:
-            raise ValidationError(f"{day}: a trading day needs both open and close")
+            raise ValidationError(f"يوم {_DAY_AR[day]} مفتوح من غير مواعيد — اكتب وقت الفتح ووقت الإغلاق أو علّمه مغلقًا.")
         if close_at <= open_at:
-            raise ValidationError(f"{day}: closing time must be after opening time")
+            raise ValidationError(f"يوم {_DAY_AR[day]}: وقت الإغلاق لازم يكون بعد وقت الفتح.")
         out[day] = {"open": open_at, "close": close_at}
     return out or None
 

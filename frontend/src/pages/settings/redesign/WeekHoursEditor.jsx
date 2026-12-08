@@ -1,0 +1,77 @@
+/**
+ * WeekHoursEditor — 7 structured days (open/closed + from–to), the
+ * Shopify/Square pattern, shared by shop hours and branch hours.
+ * "انسخ مواعيد أول يوم مفتوح لكل الأيام" is the copy-to-all convenience.
+ */
+import React from "react";
+import { WEEK_DAYS } from "./workingHours";
+
+export function WeekHoursEditor({ week, onChange, idPrefix }) {
+  const setDay = (key, change) =>
+    onChange({ ...week, [key]: { ...week[key], ...change } });
+
+  const firstOpen = WEEK_DAYS.find((d) => !week[d.key].closed && week[d.key].open && week[d.key].close);
+  const copyToAll = () => {
+    if (!firstOpen) return;
+    const source = week[firstOpen.key];
+    const next = {};
+    for (const d of WEEK_DAYS) next[d.key] = week[d.key].closed ? week[d.key] : { ...source };
+    onChange(next);
+  };
+
+  return (
+    <div>
+      {WEEK_DAYS.map((d) => (
+        <div
+          key={d.key}
+          className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2.5 text-[13px] last:border-b-0"
+        >
+          <span className="w-16 shrink-0 font-medium">{d.ar}</span>
+          <label className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
+            <input
+              type="checkbox"
+              id={`${idPrefix}-${d.key}-closed`}
+              checked={week[d.key].closed}
+              onChange={(e) => setDay(d.key, { closed: e.target.checked })}
+            />
+            مغلق
+          </label>
+          {!week[d.key].closed && (
+            <>
+              <input
+                type="time"
+                dir="ltr"
+                aria-label={`${d.ar} — وقت الفتح`}
+                value={week[d.key].open}
+                onChange={(e) => setDay(d.key, { open: e.target.value })}
+                className="rounded-md border border-border bg-background px-1.5 py-1 text-[12.5px]"
+              />
+              <span className="text-muted-foreground">إلى</span>
+              <input
+                type="time"
+                dir="ltr"
+                aria-label={`${d.ar} — وقت الإغلاق`}
+                value={week[d.key].close}
+                onChange={(e) => setDay(d.key, { close: e.target.value })}
+                className="rounded-md border border-border bg-background px-1.5 py-1 text-[12.5px]"
+              />
+            </>
+          )}
+        </div>
+      ))}
+      {firstOpen ? (
+        <div className="px-4 py-2">
+          <button
+            type="button"
+            onClick={copyToAll}
+            className="text-[12.5px] font-semibold text-primary underline"
+          >
+            انسخ مواعيد {firstOpen.ar} لكل الأيام المفتوحة
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export default WeekHoursEditor;

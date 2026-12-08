@@ -99,8 +99,8 @@ export const shopStaffSearchEntries = [
   // ---- Staff (/settings/staff) ----
   {
     id: "staff-list",
-    label: "الكاشيرون",
-    helper: "الكاشيرون اللي بيبيعوا في محلك.",
+    label: "الموظفون",
+    helper: "الموظفون اللي بيبيعوا في محلك (الكاشيرون).",
     synonyms: ["كاشير", "كاشيرون", "موظف", "موظفون", "موظفين", "cashier", "staff", "employee"],
     route: "/settings/staff",
     controlId: "staff-list",

@@ -81,10 +81,10 @@ function PinPad({ hasPin, onClose, onSaved }) {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="pin-title">
       <div className="w-full max-w-[360px] rounded-2xl bg-background p-5 shadow-xl">
         <h3 id="pin-title" className="text-[17px] font-semibold">
-          تغيير الرقم السري للمالك
+          {hasPin ? "تغيير الرقم السري للمالك" : "تعيين الرقم السري للمالك"}
         </h3>
         <p className="mt-1 text-[13px] text-muted-foreground">
-          اكتب الرقم السري الجديد (4–8 أرقام). الكاشير بيطلبه منك عند الخصم الكبير أو المرتجع الكبير.
+          اكتب {hasPin ? "الرقم السري الجديد" : "رقماً سرياً"} (4–8 أرقام). الكاشير بيطلبه منك عند الخصم الكبير أو المرتجع الكبير — الرقم ده بتاعك أنت، ما تديهوش للكاشير.
         </p>
         {hasPin ? (
           <label className="mt-3 block text-[13px] font-medium">
@@ -100,15 +100,19 @@ function PinPad({ hasPin, onClose, onSaved }) {
             />
           </label>
         ) : null}
-        <div className="mt-3 flex justify-center gap-2" aria-label="الرقم السري الجديد">
-          {Array.from({ length: 8 }).map((_, i) => (
+        <div className="mt-3 flex justify-center gap-2" dir="ltr" aria-label={`الرقم السري الجديد — اتكتب ${pin.length} من 4–8 أرقام`}>
+          {Array.from({ length: Math.max(4, pin.length) }).map((_, i) => (
             <span
               key={i}
+              data-pin-dot={i < pin.length ? "filled" : "empty"}
               className={`h-3.5 w-3.5 rounded-full border-2 ${i < pin.length ? "border-primary bg-primary" : "border-muted-foreground/40"}`}
             />
           ))}
         </div>
-        <div className="mt-4 grid grid-cols-3 gap-2">
+        <p className="mt-1 text-center text-[12px] text-muted-foreground">
+          {pin.length < 4 ? `لسه ${4 - pin.length} أرقام على الأقل` : "جاهز للحفظ — تقدر تزود لحد 8 أرقام"}
+        </p>
+        <div className="mt-4 grid grid-cols-3 gap-2" dir="ltr">
           {["1", "2", "3", "4", "5", "6", "7", "8", "9", "c", "0", "b"].map((k) => (
             <button
               key={k}
@@ -116,7 +120,7 @@ function PinPad({ hasPin, onClose, onSaved }) {
               onClick={() => press(k)}
               className="h-[52px] rounded-xl border border-border bg-background text-[19px] font-semibold hover:bg-muted/60"
             >
-              {k === "c" ? "مسح" : k === "b" ? "حذف" : k}
+              {k === "c" ? "مسح الكل" : k === "b" ? "حذف رقم" : k}
             </button>
           ))}
         </div>
@@ -139,7 +143,7 @@ function PinPad({ hasPin, onClose, onSaved }) {
             disabled={pin.length < 4 || saving || (hasPin && currentPin.length < 4)}
             className="h-10 flex-1 rounded-lg bg-primary text-[14px] font-semibold text-primary-foreground disabled:opacity-40"
           >
-            حفظ الرقم الجديد
+            {hasPin ? "حفظ الرقم الجديد" : "حفظ الرقم السري"}
           </button>
         </div>
       </div>
@@ -175,7 +179,7 @@ export function StaffSettings() {
       setMembers(Array.isArray(rows) ? rows : []);
       setMembersError("");
     } catch (e) {
-      setMembersError(e?.message || "تعذّر تحميل الكاشيرون.");
+      setMembersError(e?.message || "تعذّر تحميل الموظفين.");
     } finally {
       setMembersLoading(false);
     }
@@ -228,7 +232,7 @@ export function StaffSettings() {
       await api(`/tenants/${tenantId}/members/${member.id}`, { method: "DELETE" });
       await loadMembers();
     } catch (e) {
-      setMembersError(e?.message || "تعذّر إلغاء دخول الكاشير — جرّب تاني.");
+      setMembersError(e?.message || "تعذّر إلغاء دخول الموظف — جرّب تاني.");
     } finally {
       setBusyMember("");
     }
@@ -239,7 +243,7 @@ export function StaffSettings() {
 
   if (s.loading) {
     return (
-      <RedesignPage title="الكاشير والموظفون" sub="الكاشير بيبيع وبيحصّل الفلوس دائماً. من هنا تدعو الكاشيرين، وتسجّل رقمك السري كمالك، وتحدد إيه اللي يقدر الكاشير يعمله زيادة.">
+      <RedesignPage title="الموظفون" sub="موظفوك اللي بيبيعوا في المحل. من هنا تدعو كاشير جديد، وتسجّل رقمك السري كمالك، وتحدد إيه اللي يقدر الكاشير يعمله زيادة.">
         <p className="py-6 text-[13px] text-muted-foreground">جارٍ التحميل…</p>
       </RedesignPage>
     );
@@ -247,16 +251,16 @@ export function StaffSettings() {
 
   return (
     <RedesignPage
-      title="الكاشير والموظفون"
-      sub="الكاشير بيبيع وبيحصّل الفلوس دائماً. من هنا تدعو الكاشيرين، وتسجّل رقمك السري كمالك، وتحدد إيه اللي يقدر الكاشير يعمله زيادة."
+      title="الموظفون"
+      sub="موظفوك اللي بيبيعوا في المحل. من هنا تدعو كاشير جديد، وتسجّل رقمك السري كمالك، وتحدد إيه اللي يقدر الكاشير يعمله زيادة."
     >
       <SavedLine saved={s.saved} error={s.error} />
 
-      <DenseGroup title="الكاشيرون" id="staff-list">
+      <DenseGroup title="الموظفون" id="staff-list">
         {membersLoading ? (
-          <p className="px-4 py-3 text-[13px] text-muted-foreground">جارٍ تحميل الكاشيرون…</p>
+          <p className="px-4 py-3 text-[13px] text-muted-foreground">جارٍ تحميل الموظفين…</p>
         ) : cashiers.length === 0 ? (
-          <p className="px-4 py-3 text-[13px] text-muted-foreground">لسه مفيش كاشير — ابعت أول دعوة من تحت.</p>
+          <p className="px-4 py-3 text-[13px] text-muted-foreground">لسه مفيش موظفين — ابعت أول دعوة لكاشير من تحت.</p>
         ) : (
           cashiers.map((m) => (
             <div
@@ -283,7 +287,7 @@ export function StaffSettings() {
           <input
             value={inviteEmail}
             onChange={(e) => setInviteEmail(e.target.value)}
-            placeholder="بريد الكاشير الجديد"
+            placeholder="بريد الموظف الجديد (كاشير)"
             inputMode="email"
             dir="ltr"
             className="h-10 min-w-[140px] flex-1 rounded-lg border border-border bg-background px-3 text-[14px]"
@@ -328,7 +332,7 @@ export function StaffSettings() {
             onClick={() => setPinOpen(true)}
             className="h-9 shrink-0 rounded-lg border border-border bg-background px-3 text-[13px] font-semibold"
           >
-            تغيير الرقم السري للمالك
+            {hasPin ? "تغيير الرقم السري للمالك" : "تعيين الرقم السري للمالك"}
           </button>
         </DenseRow>
         {pinNotice ? (
@@ -349,7 +353,7 @@ export function StaffSettings() {
           onSaved={() => {
             setHasPin(true);
             setPinOpen(false);
-            setPinNotice("اتغيّر الرقم السري للمالك.");
+            setPinNotice(hasPin ? "اتغيّر الرقم السري للمالك." : "اتعيّن الرقم السري للمالك.");
           }}
         />
       ) : null}

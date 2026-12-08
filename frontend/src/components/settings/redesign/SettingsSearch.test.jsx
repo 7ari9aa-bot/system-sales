@@ -38,12 +38,12 @@ const ENTRIES = [
   },
   {
     id: "staff-pin",
-    label: "الكاشير والموظفون",
+    label: "الموظفون",
     helper: "الرقم السري للكاشير",
     synonyms: ["كاشير", "PIN"],
     route: "/settings/staff",
     controlId: "cashier-pin",
-    breadcrumb: "الإعدادات / الكاشير والموظفون",
+    breadcrumb: "الإعدادات / الموظفون",
   },
 ];
 
@@ -68,7 +68,7 @@ describe("SettingsSearch rendering", () => {
     expect(html).toContain("الفاتورة والضريبة");
     expect(html).toContain("ماذا يظهر في الفاتورة، ونسبة الضريبة");
     expect(html).toContain("الإعدادات / الفاتورة والضريبة");
-    expect(html).not.toContain("الكاشير والموظفون");
+    expect(html).not.toContain("الموظفون");
   });
 
   test("an unknown query shows no-results: 3 closest settings + a support link", () => {

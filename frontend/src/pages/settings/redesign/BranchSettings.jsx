@@ -11,30 +11,11 @@
 import React from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "@/lib/api";
-import { hoursPayload } from "@/components/settings/BranchPanels";
+import { WeekHoursEditor } from "./WeekHoursEditor";
+import { blankWeek, branchHoursPayload, validateWeek, weekFromBranchHours } from "./workingHours";
 import { loadShopBranches } from "./redesignSettings";
 import { DenseGroup, RedesignPage, RowToggle, SavedLine } from "./RedesignRows";
 
-const DAYS = [
-  { key: "sat", ar: "السبت" },
-  { key: "sun", ar: "الأحد" },
-  { key: "mon", ar: "الاثنين" },
-  { key: "tue", ar: "الثلاثاء" },
-  { key: "wed", ar: "الأربعاء" },
-  { key: "thu", ar: "الخميس" },
-  { key: "fri", ar: "الجمعة" },
-];
-
-function blankWeek(hours) {
-  const next = {};
-  for (const d of DAYS) {
-    const spec = hours?.[d.key] || null;
-    next[d.key] = spec
-      ? { closed: Boolean(spec.closed), open: spec.open || "", close: spec.close || "" }
-      : { closed: true, open: "", close: "" };
-  }
-  return next;
-}
 
 export function BranchSettings() {
   const { branchId } = useParams();
@@ -45,12 +26,8 @@ export function BranchSettings() {
   const [form, setForm] = React.useState(null);
   const [week, setWeek] = React.useState(null);
   const [saving, setSaving] = React.useState(false);
-  const [disarmTimer, setDisarmTimer] = React.useState(null);
-  const [armed, setArmed] = React.useState(false);
-
-  React.useEffect(() => () => {
-    if (disarmTimer) clearTimeout(disarmTimer);
-  }, [disarmTimer]);
+  const [confirmStop, setConfirmStop] = React.useState(false);
+  const [hoursMode, setHoursMode] = React.useState("inherit");
 
   React.useEffect(() => {
     let alive = true;
@@ -61,7 +38,9 @@ export function BranchSettings() {
         setBranch(found);
         if (found) {
           setForm({ name: found.name, code: found.code || "", is_active: found.is_active });
-          setWeek(blankWeek(found.hours));
+          const own = weekFromBranchHours(found.hours);
+          setHoursMode(own ? "own" : "inherit");
+          setWeek(own || blankWeek());
         }
         setLoading(false);
       })
@@ -84,7 +63,17 @@ export function BranchSettings() {
     setSaving(true);
     setError("");
     try {
-      await api(`/hierarchy/locations/${branch.id}`, { method: "PATCH", body });
+      const updated = await api(`/hierarchy/locations/${branch.id}`, { method: "PATCH", body });
+      if (updated && typeof updated === "object" && updated.name) {
+        setBranch((b) => ({ ...b, ...updated }));
+        setForm((f) => ({
+          name: updated.name,
+          code: updated.code || "",
+          is_active: updated.is_active,
+        }));
+      } else {
+        setBranch((b) => ({ ...b, ...body }));
+      }
       flash();
       return true;
     } catch (e) {
@@ -121,32 +110,31 @@ export function BranchSettings() {
 
   const saveHours = () => {
     if (!week) return;
-    void patch({ hours: hoursPayload(week) });
-  };
-
-  const clearHours = () => {
-    void patch({ hours: {} }).then((ok) => {
-      if (ok) setWeek(blankWeek(null));
-    });
+    if (hoursMode === "inherit") {
+      void patch({ hours: {} });
+      return;
+    }
+    const errors = validateWeek(week);
+    if (errors.length) {
+      setError(errors.join(" "));
+      setSaved("");
+      return;
+    }
+    void patch({ hours: branchHoursPayload(week) });
   };
 
   const stopBranch = () => {
-    if (!armed) {
-      setArmed(true);
-      setDisarmTimer(setTimeout(() => setArmed(false), 3500));
-      return;
-    }
-    setArmed(false);
     void patch({ is_active: false }).then((ok) => {
-      if (ok) setForm((f) => ({ ...f, is_active: false }));
+      if (ok) {
+        setForm((f) => ({ ...f, is_active: false }));
+        setBranch((b) => ({ ...b, is_active: false }));
+        setConfirmStop(false);
+      }
     });
   };
 
-  const setDay = (key, change) =>
-    setWeek((w) => ({ ...w, [key]: { ...w[key], ...change } }));
-
   return (
-    <RedesignPage title={`بيانات الفرع — ${branch.name}`} sub="بيانات الفرع ده بس. التعديل بيتحفظ فوراً وبيأثر على الفرع ده بس.">
+    <RedesignPage title={`بيانات الفرع — ${form?.name || branch.name}`} sub="بيانات الفرع ده بس. التعديل بيتحفظ فوراً وبيأثر على الفرع ده بس.">
       <Link to="/settings/shop" className="text-[13px] font-semibold text-primary">
         ‹ رجوع للمحل والفروع
       </Link>
@@ -194,50 +182,38 @@ export function BranchSettings() {
           }}
         />
         <p className="px-4 py-2 text-[12.5px] text-muted-foreground">
-          رقم التليفون وعنوان الفرع لسه مالهمش حقل في النظام — بيتسجلوا على مستوى المحل.
+          رقم تليفون المحل وعنوانه بيتكتبوا في «بيانات المحل» وبيظهروا للعملاء على كل الفروع.
         </p>
       </DenseGroup>
 
       <DenseGroup title="ساعات عمل الفرع" id="branch-hours">
-        <div className="px-4 py-2 text-[12.5px] text-muted-foreground">
-          {branch.hours ? "ساعات خاصة بالفرع." : "يتبع ساعات المحل — حدّد ساعات خاصة لو الفرع بيفتح في مواعيد مختلفة."}
+        <div className="flex flex-wrap gap-2 border-b border-border px-4 py-3" role="radiogroup" aria-label="ساعات عمل الفرع">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={hoursMode === "inherit"}
+            onClick={() => setHoursMode("inherit")}
+            className={`h-9 rounded-lg border px-3 text-[13px] font-semibold ${hoursMode === "inherit" ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background"}`}
+          >
+            يتبع ساعات المحل
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={hoursMode === "own"}
+            onClick={() => setHoursMode("own")}
+            className={`h-9 rounded-lg border px-3 text-[13px] font-semibold ${hoursMode === "own" ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background"}`}
+          >
+            ساعات خاصة بالفرع
+          </button>
         </div>
-        {week &&
-          DAYS.map((d) => (
-            <div
-              key={d.key}
-              className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2.5 text-[13px] last:border-b-0"
-            >
-              <span className="w-16 shrink-0 font-medium">{d.ar}</span>
-              <label className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
-                <input
-                  type="checkbox"
-                  checked={week[d.key].closed}
-                  onChange={(e) => setDay(d.key, { closed: e.target.checked })}
-                />
-                مغلق
-              </label>
-              {!week[d.key].closed && (
-                <>
-                  <input
-                    type="time"
-                    aria-label={`${d.ar} — وقت الفتح`}
-                    value={week[d.key].open}
-                    onChange={(e) => setDay(d.key, { open: e.target.value })}
-                    className="rounded-md border border-border bg-background px-1.5 py-1 text-[12.5px]"
-                  />
-                  <span className="text-muted-foreground">إلى</span>
-                  <input
-                    type="time"
-                    aria-label={`${d.ar} — وقت الإغلاق`}
-                    value={week[d.key].close}
-                    onChange={(e) => setDay(d.key, { close: e.target.value })}
-                    className="rounded-md border border-border bg-background px-1.5 py-1 text-[12.5px]"
-                  />
-                </>
-              )}
-            </div>
-          ))}
+        {hoursMode === "inherit" ? (
+          <p className="px-4 py-3 text-[13px] text-muted-foreground">
+            الفرع بيفتح ويقفل في نفس مواعيد المحل. اختر «ساعات خاصة بالفرع» لو مواعيده مختلفة.
+          </p>
+        ) : week ? (
+          <WeekHoursEditor week={week} onChange={setWeek} idPrefix="branch-hours" />
+        ) : null}
         <div className="flex flex-wrap items-center gap-3 px-4 py-3">
           <button
             type="button"
@@ -247,16 +223,6 @@ export function BranchSettings() {
           >
             حفظ ساعات الفرع
           </button>
-          {branch.hours ? (
-            <button
-              type="button"
-              onClick={clearHours}
-              disabled={saving}
-              className="h-9 rounded-lg border border-border bg-background px-4 text-[13px] font-semibold disabled:opacity-40"
-            >
-              مسح ساعات الفرع (يتبع ساعات المحل)
-            </button>
-          ) : null}
         </div>
       </DenseGroup>
 
@@ -270,14 +236,34 @@ export function BranchSettings() {
           </div>
           <button
             type="button"
-            onClick={stopBranch}
+            onClick={() => setConfirmStop(true)}
             disabled={saving || form?.is_active === false}
             className="h-10 shrink-0 rounded-lg border border-destructive/40 bg-background px-4 text-[13px] font-semibold text-destructive disabled:opacity-40"
           >
-            {armed ? "متأكد؟ اضغط تاني عشان توقّف الفرع" : "إيقاف الفرع"}
+            {form?.is_active === false ? "الفرع متوقف" : "إيقاف الفرع"}
           </button>
         </div>
       </DenseGroup>
+      {confirmStop ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="stop-branch-title">
+          <div className="w-full max-w-[380px] rounded-2xl bg-background p-5 shadow-xl">
+            <h3 id="stop-branch-title" className="text-[17px] font-semibold">
+              إيقاف «{form?.name || branch.name}»؟
+            </h3>
+            <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
+              الفرع هيتوقف عن البيع ومش هيظهر للكاشير ولا للعملاء. بياناته ومبيعاته القديمة بتفضل محفوظة، وتقدر ترجّعه شغال في أي وقت من «الفرع شغال» فوق.
+            </p>
+            <div className="mt-4 flex gap-2">
+              <button type="button" onClick={() => setConfirmStop(false)} className="h-10 flex-1 rounded-lg border border-border bg-background text-[14px] font-semibold">
+                إلغاء
+              </button>
+              <button type="button" onClick={stopBranch} disabled={saving} className="h-10 flex-1 rounded-lg bg-destructive px-4 text-[14px] font-semibold text-white disabled:opacity-40">
+                أيوه، أوقف الفرع
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </RedesignPage>
   );
 }

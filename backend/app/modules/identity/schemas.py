@@ -808,7 +808,9 @@ class BranchDayHours(BaseModel):
     @model_validator(mode="after")
     def _open_needs_close(self):
         if not self.closed and bool(self.open) != bool(self.close):
-            raise ValueError("a trading day needs both open and close")
+            raise ValueError("اليوم المفتوح يحتاج وقت فتح ووقت إغلاق معًا")
+        if not self.closed and self.open and self.close and self.close <= self.open:
+            raise ValueError("وقت الإغلاق لازم يكون بعد وقت الفتح")
         return self
 
 

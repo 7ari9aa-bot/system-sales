@@ -176,7 +176,7 @@ export function closestSettingsEntries(entries, query, count = 3) {
 const FRAGMENT_BREADCRUMBS = {
   "/settings/shop": "الإعدادات / المحل والفروع",
   "/settings/shop/branches/:branchId": "الإعدادات / المحل والفروع / الفرع",
-  "/settings/staff": "الإعدادات / الكاشير والموظفون",
+  "/settings/staff": "الإعدادات / الموظفون",
   "/settings/receipt": "الإعدادات / الفاتورة والضريبة",
   "/settings/returns": "الإعدادات / المرتجعات والخصومات والولاء",
   "/settings/channels": "الإعدادات / القنوات والرسائل",
@@ -206,12 +206,12 @@ export const settingsSearchEntries = [
   },
   {
     id: "staff",
-    label: "الكاشير والموظفون",
+    label: "الموظفون",
     helper: "دعوة الكاشيرين، والرقم السري للمالك، وماذا يستطيع الكاشير أن يفعل",
     synonyms: ["كاشير", "رقم سري", "PIN", "pin", "باسورد", "كلمة سر", "موظف", "موظفون", "staff", "cashier", "password"],
     route: "/settings/staff",
     controlId: "staff-pin",
-    breadcrumb: "الإعدادات / الكاشير والموظفون",
+    breadcrumb: "الإعدادات / الموظفون",
   },
   {
     id: "receipt",
