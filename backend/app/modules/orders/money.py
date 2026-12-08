@@ -121,6 +121,12 @@ def to_money(value: object, field: str = "amount", quantum: Decimal = MONEY_QUAN
     # than leaking a driver-level error out of the service.
     if not amount.is_finite():
         raise ValueError(f"{field} must be a finite number")
+    # ``Decimal("1e100").quantize(...)`` raises InvalidOperation (the result
+    # needs more digits than the context holds), which is NOT the ValueError
+    # callers turn into a 422 — a typed ``1e100`` discount escaped as a 500.
+    # No MONEY column holds anything near this magnitude, so refuse it here.
+    if amount.adjusted() > 20:
+        raise ValueError(f"{field} is too large")
     return amount.quantize(quantum, rounding=ROUND_HALF_UP)
 
 
@@ -152,12 +158,16 @@ def exact_money(value: object, field: str = "amount") -> Decimal:
         raise ValueError(f"{field} must be a valid number") from exc
     if not amount.is_finite():
         raise ValueError(f"{field} must be a finite number")
+    # Magnitude BEFORE quantize: quantizing ``1e100`` raises InvalidOperation,
+    # not the ValueError this function's callers turn into a 422.
+    if amount > _MAX_EXACT_AMOUNT:
+        raise ValueError(f"{field} is too large")
+    if amount.adjusted() > 20:
+        raise ValueError(f"{field} is too large")
     if amount != amount.quantize(MONEY_QUANTUM):
         raise ValueError(f"{field} must have at most 2 decimal places")
     if amount <= 0:
         raise ValueError(f"{field} must be greater than zero")
-    if amount > _MAX_EXACT_AMOUNT:
-        raise ValueError(f"{field} is too large")
     return amount.quantize(MONEY_QUANTUM)
 
 

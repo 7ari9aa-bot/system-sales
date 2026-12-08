@@ -128,7 +128,9 @@ class CustomerAccountService:
 
         Returns None when the whole sale was paid now (nothing goes on account).
         """
-        replay = await CustomerAccountService._replay(session, tenant_id, idempotency_key)
+        replay = await CustomerAccountService._replay(
+            session, tenant_id, idempotency_key, customer_id, "charge"
+        )
         if replay is not None:
             return replay
         account = await CustomerAccountService._require_open(session, tenant_id, customer_id)
@@ -176,7 +178,9 @@ class CustomerAccountService:
     ) -> CustomerLedgerEntry:
         """The customer pays down what they owe. Paying more than they owe is refused: the
         surplus is a deposit and must be recorded as one, on purpose."""
-        replay = await CustomerAccountService._replay(session, tenant_id, idempotency_key)
+        replay = await CustomerAccountService._replay(
+            session, tenant_id, idempotency_key, customer_id, "payment"
+        )
         if replay is not None:
             return replay
         await CustomerAccountService._require_open(session, tenant_id, customer_id)
@@ -208,7 +212,9 @@ class CustomerAccountService:
         actor_user_id: uuid.UUID | None = None,
     ) -> CustomerLedgerEntry:
         """Money taken in advance: the shop now holds credit for the customer."""
-        replay = await CustomerAccountService._replay(session, tenant_id, idempotency_key)
+        replay = await CustomerAccountService._replay(
+            session, tenant_id, idempotency_key, customer_id, "deposit"
+        )
         if replay is not None:
             return replay
         await CustomerAccountService._require_open(session, tenant_id, customer_id)
@@ -238,7 +244,9 @@ class CustomerAccountService:
     ) -> Decimal:
         """Use up as much of the customer's deposit as the sale can take. Returns the amount used
         (0.00 when they hold none), so the till knows what is left to collect."""
-        replay = await CustomerAccountService._replay(session, tenant_id, idempotency_key)
+        replay = await CustomerAccountService._replay(
+            session, tenant_id, idempotency_key, customer_id, "deposit_applied"
+        )
         if replay is not None:
             return Decimal(str(replay.amount))
         await CustomerAccountService._require_open(session, tenant_id, customer_id)
@@ -457,7 +465,9 @@ class CustomerAccountService:
                 session.add(entry)
                 await session.flush()
         except IntegrityError as exc:
-            replay = await CustomerAccountService._replay(session, tenant_id, idempotency_key)
+            replay = await CustomerAccountService._replay(
+                session, tenant_id, idempotency_key, customer_id, entry_type
+            )
             if replay is not None:
                 return replay
             raise ConflictError("this ledger entry conflicts with an existing one") from exc
@@ -465,12 +475,23 @@ class CustomerAccountService:
 
     @staticmethod
     async def _replay(
-        session: AsyncSession, tenant_id: uuid.UUID, key: str | None
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        key: str | None,
+        customer_id: uuid.UUID,
+        entry_type: str,
     ) -> CustomerLedgerEntry | None:
-        """The entry an earlier identical request already posted: resending changes nothing."""
+        """The entry an earlier identical request already posted: resending changes nothing.
+
+        The key alone is not the request: the same key reused for a different
+        customer or a different kind of entry is a client bug, and replaying
+        the first customer's entry for the second silently dropped their
+        posting (Stripe's rule: a key reused with different parameters is an
+        error, never a replay).
+        """
         if not key:
             return None
-        return (
+        entry = (
             await session.execute(
                 select(CustomerLedgerEntry).where(
                     CustomerLedgerEntry.tenant_id == tenant_id,
@@ -478,6 +499,13 @@ class CustomerAccountService:
                 )
             )
         ).scalar_one_or_none()
+        if entry is None:
+            return None
+        if entry.customer_id != customer_id or entry.entry_type != entry_type:
+            raise ConflictError(
+                "this idempotency key was already used for a different ledger entry"
+            )
+        return entry
 
     @staticmethod
     async def _locked(

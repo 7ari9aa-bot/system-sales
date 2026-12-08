@@ -1341,16 +1341,16 @@ class PosService(PosReceiptReads):
             ),
             "subtotal",
         )
-        line_discounts = to_money(
-            sum(
-                (
-                    price * quantity * pct / Decimal("100")
-                    for _v, quantity, price, pct in prepared
-                    if pct
-                ),
-                Decimal("0"),
+        # Sum of the per-line rounded discounts — the same figures
+        # create_order stores on the lines, so a quote, the discount ceiling
+        # and the order itself share one arithmetic to the piaster.
+        line_discounts = sum(
+            (
+                to_money(price * quantity * pct / Decimal("100"), "line discount")
+                for _v, quantity, price, pct in prepared
+                if pct
             ),
-            "line discounts",
+            Decimal("0.00"),
         )
         return subtotal, prepared, line_discounts
 
@@ -3552,6 +3552,17 @@ class PosService(PosReceiptReads):
     # ------------------------------------------------------------- returns ----
 
     @staticmethod
+    def _ensure_sale_not_cancelled(order: object, what: str) -> None:
+        """A cancelled sale is terminal: its money and stock were already unwound.
+
+        A void restocks and refunds, then cancels the order — but it writes no
+        return line and its restock reason is ``void``, so a later return of
+        the same sale passed every cap and restocked/refunded a second time.
+        """
+        if getattr(order, "status", None) == "cancelled":
+            raise ConflictError(f"this sale was cancelled (voided): it cannot be {what} again")
+
+    @staticmethod
     def _return_line_totals(
         order_subtotal: Decimal,
         order_discount: Decimal,
@@ -3779,6 +3790,7 @@ class PosService(PosReceiptReads):
         ).scalar_one_or_none()
         if order is None:
             raise NotFoundError(f"order {order_id} not found")
+        PosService._ensure_sale_not_cancelled(order, "returned or exchanged")
 
         sold: dict[UUID, dict] = {}
         sold_net = Decimal("0")
@@ -4219,6 +4231,7 @@ class PosService(PosReceiptReads):
         ).scalar_one_or_none()
         if order is None:
             raise NotFoundError(f"order {order_id} not found")
+        PosService._ensure_sale_not_cancelled(order, "voided")
 
         sale_receipt = (
             await session.execute(
@@ -5167,6 +5180,7 @@ class PosService(PosReceiptReads):
         ).scalar_one_or_none()
         if order is None:
             raise NotFoundError(f"order {order_id} not found")
+        PosService._ensure_sale_not_cancelled(order, "returned or exchanged")
 
         sold: dict[UUID, dict] = {}
         sold_net = Decimal("0")
