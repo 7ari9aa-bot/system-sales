@@ -42,6 +42,7 @@ export function productToForm(
   identifiersByVariant = {},
   identifierIdsByVariant = {},
   reorderByVariant = {},
+  stockByVariant = {},
 ) {
   const variants = (product.variants ?? []).map((v) => ({
     id: v.id,
@@ -55,6 +56,10 @@ export function productToForm(
     unitCost: v.unit_cost != null ? String(v.unit_cost) : "",
     // حد التنبيه بيتحمّل مع التركيبة: من غيره الشاشة كانت بتفتح على صفر وتحفظ صفر.
     reorderLevel: String(reorderByVariant[v.id] ?? 0),
+    // الرصيد الحقيقي للعرض: من غيره صفحة التعديل كانت بتقول «0 قطعة»
+    // والمخزون فيه 100. الحفظ بيتجاهل رصيد التركيبات الموجودة (planProductEdit
+    // ما بيبعتش stock) — تغيير الرصيد من حركات المخزون، مش من هنا.
+    stock: Number(stockByVariant[v.id] ?? 0) || 0,
   }));
   const uniq = (xs) => [...new Set(xs.filter(Boolean))];
   const firstCost = variants.find((v) => v.unitCost !== "")?.unitCost;

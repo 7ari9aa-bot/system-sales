@@ -153,16 +153,20 @@ export async function readProductForEdit(productId) {
   const { product, barcodes, barcodeIds } = await catalogApi.productForEdit(productId);
   const ids = (product.variants ?? []).map((v) => v.id);
   let reorder = {};
+  let stock = {};
   if (ids.length) {
-    // The stock screen's rows are the only read that carries reorder_level.
-    const rows = await posApi.stock("?limit=500").catch(() => []);
+    // The stock screen's rows are the only read that carries reorder_level
+    // (and on_hand, so the edit page shows real pieces, not 0).
+    // posApi.stock adds the "?" itself — passing "?limit=500" made
+    // /pos/stock??limit=500 and the limit never applied.
+    const rows = await posApi.stock("limit=500").catch(() => []);
     const wanted = new Set(ids);
     const list = Array.isArray(rows) ? rows : [];
-    reorder = Object.fromEntries(
-      list.filter((r) => wanted.has(r.variant_id)).map((r) => [r.variant_id, r.reorder_level ?? 0]),
-    );
+    const mine = list.filter((r) => wanted.has(r.variant_id));
+    reorder = Object.fromEntries(mine.map((r) => [r.variant_id, r.reorder_level ?? 0]));
+    stock = Object.fromEntries(mine.map((r) => [r.variant_id, Number(r.on_hand) || 0]));
   }
-  return productToForm(product, barcodes, barcodeIds, reorder);
+  return productToForm(product, barcodes, barcodeIds, reorder, stock);
 }
 
 /** One product from the backend, shaped for the editor form. A temporary failure is retried, a 404 is not. */
